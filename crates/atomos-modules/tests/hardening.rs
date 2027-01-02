@@ -1437,8 +1437,9 @@ fn udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw() {
     // found as UDF, or found as any other filesystem and named `udf`, which
     // udisks reads as `found:udf`. Every list otherwise udisks's own UDF's.
     let udf = computed(&Level::default(), &built_in, "udf");
-    let named: Vec<String> = atomos_config::expectations::UDF_SIGNATURES
+    let named: Vec<String> = atomos_media_interface::SIGNATURES
         .iter()
+        .filter(|signature| **signature != "udf")
         .map(|signature| format!("{signature}:udf"))
         .collect();
     for key in std::iter::once("udf").chain(named.iter().map(String::as_str)) {
@@ -1529,11 +1530,11 @@ fn udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw() {
 
 #[test]
 fn udf_is_laid_under_every_signature_libblkid_finds_a_filesystem_as() {
-    // The signatures are libblkid's, in udisks's lower case, `udf` not
-    // among them -- and every filesystem udisks has lists of is one.
+    // The signatures are libblkid's, in udisks's lower case, `udf` among
+    // them -- and every filesystem udisks has lists of is one.
     let built_in = level(UDISKS_BUILT_IN);
-    let signatures = atomos_config::expectations::UDF_SIGNATURES;
-    assert_eq!(signatures.len(), 46);
+    let signatures = atomos_media_interface::SIGNATURES;
+    assert_eq!(signatures.len(), 47);
     assert!(
         signatures.windows(2).all(|pair| pair[0] < pair[1]),
         "{signatures:?}"
@@ -1541,13 +1542,13 @@ fn udf_is_laid_under_every_signature_libblkid_finds_a_filesystem_as() {
     assert!(
         signatures
             .iter()
-            .all(|signature| *signature == signature.to_lowercase() && *signature != "udf"),
+            .all(|signature| *signature == signature.to_lowercase()),
         "{signatures:?}"
     );
     for key in built_in.allow.keys().chain(built_in.defaults.keys()) {
         let found = key.split(':').next().unwrap_or(key);
         assert!(
-            found == "defaults" || found == "udf" || signatures.contains(&found),
+            found == "defaults" || signatures.contains(&found),
             "{found}"
         );
     }

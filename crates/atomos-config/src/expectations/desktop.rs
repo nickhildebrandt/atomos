@@ -295,24 +295,79 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         &carried,
         &Origin::placed("locale", &config.locale),
     ));
-    out.push(Expectation {
+    out.push(console_off_the_screen(origin()));
+    out.push(favoured_dynamic_modifications(origin()));
+    // The media service's mounter, where the image carries it.
+    out.extend(
+        carried
+            .contains(&&atomos_programs::HOTPLUG)
+            .then(|| mounter_in_the_machine_s_namespace(origin())),
+    );
+    out
+}
+
+/// The console kept off the screen a session draws on: a word of the
+/// kernel's command line, held as it booted.
+fn console_off_the_screen(origin: Origin) -> Expectation {
+    Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots: only another boot \
-             changes it",
+         changes it",
         ),
         id: "desktop:screen/console".to_owned(),
         level: Level::Two,
-        origin: origin(),
+        origin,
         check: Check::CommandSucceeds {
             argv: ["sh", "-c", CONSOLE_ON_THE_SCREEN, "sh"]
                 .into_iter()
                 .map(str::to_owned)
                 .collect(),
         },
-    });
-    out.push(favoured_dynamic_modifications(origin()));
-    out
+    }
+}
+
+/// The media service's mounter holds the baseline but for what would give
+/// it a mount namespace of its own (`atomos_program_manifest::THE_MACHINES`,
+/// the table the unit module writes its unit from), and has no private
+/// mounts or network, which would give it one too: as `systemctl show`
+/// reads its unit, so that a mount it makes is the machine's, for Files
+/// (the coordinator's ruling of 2026-12-30). Broken by `ProtectSystem=`
+/// dropped in, which would keep every mount it makes from the machine.
+fn mounter_in_the_machine_s_namespace(origin: Origin) -> Expectation {
+    let unit = super::hardening::MOUNTER_UNIT;
+    let mut shown: Vec<(&str, &str)> =
+        super::baseline_as_systemd_shows(atomos_program_manifest::THE_MACHINES).collect();
+    shown.extend([("PrivateMounts", "no"), ("PrivateNetwork", "no")]);
+    let properties: Vec<&str> = shown.iter().map(|(property, _)| *property).collect();
+    // A property set to nothing -- `TemporaryFileSystem=` lifted -- left out
+    // on both sides: whether `systemctl show` prints it empty or not at all
+    // is systemd's to choose, and either says nothing is set.
+    let expected: Vec<String> = shown
+        .iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(property, value)| format!("'{property}={value}'"))
+        .collect();
+    Expectation {
+        breaker: super::dropped_in(unit, Section::Service, "ProtectSystem=strict\n"),
+        id: "desktop:media/mounter_in_the_machine_s_namespace".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                // Sorted on both sides: systemd prints them in an order of
+                // its own.
+                format!(
+                    "[ \"$(systemctl show --property={} {unit} | grep -v '=$' | sort)\" = \
+                     \"$(printf '%s\\n' {} | sort)\" ]",
+                    properties.join(","),
+                    expected.join(" ")
+                ),
+            ],
+        },
+    }
 }
 
 /// The cgroup2 hierarchy favours dynamic modifications

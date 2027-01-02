@@ -3,13 +3,15 @@
 //! The media stack's claims (decision 0220): the sound stack starting for
 //! each person, a unit of the system's manager in the person's session
 //! slice (D-20261223-0822), each under its ceiling as the hardening holds
-//! every unit, and GStreamer's plugins where a desktop session is.
+//! every unit, and GStreamer's plugins where a desktop session is; and the
+//! media service's two units, each enforced under its own profile.
 
 use atomos_config::expectations::{Breaker, Check, Level, PathKind, under_its_ceiling};
 use atomos_config::media::{CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, SILENCE_DROP_IN, sound_units};
 use atomos_test_world::answer::Outcome;
 
 use super::common::claims::{claim, claims, claims_on};
+use super::common::projects::alone;
 
 /// Ada at a desktop.
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
@@ -419,4 +421,61 @@ fn a_kiosk_s_account_is_no_person_the_sound_stack_runs_for() {
         .filter(|id| id.starts_with("media:sound/starts_for_a_person/"))
         .collect();
     assert_eq!(starting, ["media:sound/starts_for_a_person/ada"]);
+}
+
+/// Verifies: M4.9, D-20261230-0038-3, REQ-PERIPHERAL-138. Technique:
+/// partition -- a desktop machine and one without a desktop. Oracle:
+/// specification (coretech-r95 B-1: a new unit brings its own profile;
+/// CONTRIBUTING §15.22).
+///
+/// Where a desktop opens a person's session, the media service and its
+/// mounter run under their own profiles, `atomos-media` and
+/// `atomos-media-mounter`, enforced, each claimed loaded and ordered after
+/// the one loader; neither is a debt row of `UNPROFILED`; a machine
+/// without a desktop runs neither.
+#[test]
+fn the_media_service_and_its_mounter_are_enforced_under_their_own_profiles() {
+    use atomos_config::expectations::{
+        ENFORCED, MEDIA_UNIT, MOUNTER_UNIT, UNPROFILED, enforced_on,
+    };
+    let desktop = DESKTOP;
+    let config =
+        alone(desktop).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    let enforced = enforced_on(&config);
+    let expectations = claims(desktop);
+    for (unit, profile) in [
+        (MEDIA_UNIT, "atomos-media"),
+        (MOUNTER_UNIT, "atomos-media-mounter"),
+    ] {
+        assert!(ENFORCED.contains(&unit), "{unit}");
+        assert!(
+            enforced.iter().any(|each| each == unit),
+            "{unit} in {enforced:?}"
+        );
+        assert!(
+            UNPROFILED.iter().all(|debt| debt.unit != unit),
+            "{unit} is enforced and a debt row"
+        );
+        claim(
+            &expectations,
+            &format!("hardening:apparmor/enforced/{profile}"),
+        );
+        let ordered = claim(
+            &expectations,
+            &format!("hardening:apparmor/loaded_before/{unit}"),
+        );
+        assert!(
+            matches!(&ordered.check, Check::CommandOutputContains { needle, .. }
+                if needle == "atomos-apparmor-profiles.service"),
+            "{:?}",
+            ordered.check
+        );
+    }
+    let bare =
+        alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert!(
+        enforced_on(&bare)
+            .iter()
+            .all(|unit| unit != MEDIA_UNIT && unit != MOUNTER_UNIT)
+    );
 }

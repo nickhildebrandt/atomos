@@ -810,6 +810,22 @@ fn unsayable_effects(service: &Service) -> Option<String> {
                 .to_owned(),
         );
     }
+    // Mounting for the machine, the mounter's case and its exception
+    // (CONTRIBUTING §15.22) are one: the case that is given no mount
+    // namespace mounts so under its grant, and nothing else does.
+    let machine_s = matches!(service.program.mounting, Mounting::TheMachines { .. });
+    if machine_s != (service.program.user == User::Root(Root::Mounter))
+        || machine_s != (service.program.exception == Some(Exception::MachineMounts))
+        || (machine_s && !service.program.hidden.is_empty())
+    {
+        return Some(
+            "it mounts for the machine, in the machine's mount namespace, which only the media \
+             service's mounter does, as root for its case under its exception (CONTRIBUTING \
+             §15.22) and with no path hidden, which would give it a mount namespace of its own, \
+             and that case always does"
+                .to_owned(),
+        );
+    }
     if service.program.succeeding == Succeeding::Restarts
         && (service.program.kind != Kind::Oneshot
             || service.conditions.is_empty()

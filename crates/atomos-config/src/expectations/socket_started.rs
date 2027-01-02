@@ -3,7 +3,8 @@
 //! The units held under a ceiling that a socket starts, claimed by their
 //! sockets: such a unit runs only while it is asked, so a running machine
 //! is asked whether its socket is active and listens where it is to, not
-//! whether the unit runs (decision 0224). The scan service is the one.
+//! whether the unit runs (decision 0224): the scan service, and the media
+//! service's mounter.
 
 use super::{Check, Expectation, Level, Origin, Outcome, Section, dropped_in};
 use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
@@ -29,12 +30,21 @@ impl Starting {
 }
 
 /// Every unit held under a ceiling that its socket starts: the scan
-/// service, whose socket is a stream (decision 0224).
-const STARTED_BY_A_SOCKET: [Starting; 1] = [Starting {
-    unit: SCAND_UNIT,
-    path: SCAND_SOCKET,
-    kind: "Stream",
-}];
+/// service, whose socket is a stream (decision 0224), and the media
+/// service's mounter, whose socket carries records (the coordinator's
+/// R31-11).
+const STARTED_BY_A_SOCKET: [Starting; 2] = [
+    Starting {
+        unit: SCAND_UNIT,
+        path: SCAND_SOCKET,
+        kind: "Stream",
+    },
+    Starting {
+        unit: super::hardening::MOUNTER_UNIT,
+        path: atomos_media_interface::MOUNTER,
+        kind: "SequentialPacket",
+    },
+];
 
 /// The socket that starts `unit`, where a socket does.
 pub(super) fn started_by(unit: &str) -> Option<Starting> {

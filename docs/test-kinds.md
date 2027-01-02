@@ -128,6 +128,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-time | yes | yes | yes | yes |
 | atomos-time-record | yes | yes | yes | yes |
 | atomos-time-interface | yes | no -- one constant, held by its unit tests and by the tests of each side that names it: the time service's own and the configuration's claims and coherence | no -- reads nothing | no -- reads nothing |
+| atomos-media-interface | yes | no -- one table, three names and the mounter's request and answer, held by its unit and property tests and by the tests of each side that names them: the media service's own and the configuration's claims | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-example-operation | yes | no -- data and one loop, held to the examples as checked out and to a stand-in `atomos` by its unit tests, and taken by the bench's tests and by the effect stage's test of each example, which operates and builds every example it founds | no -- what it reads is what a build of atomos's own says, by lines: constants, two rules over a text and the refusals' lines, each partition held by its unit tests | no -- it reads nothing anybody hands it: only what a build of atomos's own says |
 | atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |

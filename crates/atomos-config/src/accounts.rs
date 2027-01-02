@@ -284,6 +284,14 @@ pub const REALTIME: Own = Own {
     module: "desktop",
 };
 
+/// The media service, which mounts a person's sticks and cards through its
+/// mounter, whose socket is this account's alone, on a machine with the
+/// desktop (the coordinator's R31-11).
+pub const MEDIA: Own = Own {
+    name: "atomos-media",
+    module: "desktop",
+};
+
 /// The signer, which uses a key the machine's TPM holds, in the TPM's group
 /// (roadmap M4.69): `atomos_signer::USER`.
 pub const SIGNER: Own = Own {
@@ -367,6 +375,7 @@ pub const ATOMOS: &[Own] = &[
     SUPPLICANT,
     BLUETOOTH,
     REALTIME,
+    MEDIA,
     SEARCH_FEED,
     DRAWING,
     GREETER,

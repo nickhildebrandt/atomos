@@ -193,6 +193,7 @@
 
 mod consoles;
 mod drawing;
+mod mounting;
 mod scans;
 mod search;
 mod watched;
@@ -230,10 +231,14 @@ use crate::systemd::{self, Framing, Listening, Service, Stage, Starts};
 use crate::systemfile::{self, SystemFile};
 use consoles::{consoles_first, consoles_laid};
 use drawing::{drawing_laid, drawing_step};
+use mounting::{media_laid, media_step};
 use scans::{scans_laid, scans_step};
 use search::search_laid;
 
 pub use consoles::{CONSOLES_DROP_IN, consoles, consoles_halted};
+pub use mounting::{
+    MEDIA_POLICY, MEDIA_SERVICE, MOUNTER_SERVICE, media_policy, media_service, mounter,
+};
 pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
 pub use search::{search_bus_file, search_entry, search_feed, search_unit};
 pub use watched::watched_units;
@@ -599,6 +604,11 @@ const SECRETS_PART: &str = "secrets";
 /// The step of the grant of realtime scheduling.
 const REALTIME_PART: &str = "realtime";
 
+/// The step of the media service and its mounter: one of its own, which
+/// makes the service's account, and so reads and writes the account
+/// database.
+const MEDIA_PART: &str = "media";
+
 /// The step of the scan service: one of its own, which makes its account,
 /// and so reads and writes the account database.
 const SCANS_PART: &str = "scans";
@@ -656,6 +666,7 @@ impl Legacy for Desktop {
         // the module's own, of no input -- so that no plan passes that a
         // build would refuse (`bus::compiled_policy`).
         crate::bus::compiled_policy(ID, REALTIME_POLICY, &realtime_policy())?;
+        crate::bus::compiled_policy(ID, MEDIA_POLICY, &media_policy())?;
         let written = written(&programs)?;
         Ok(desktop
             .value
@@ -712,6 +723,7 @@ impl Legacy for Desktop {
             Some(SCANS_PART) => return scans_laid(build),
             Some(SEARCH_PART) => return search_laid(build, person),
             Some(REALTIME_PART) => return realtime_laid(build),
+            Some(MEDIA_PART) => return media_laid(build),
             Some(DRAWING_PART) => return drawing_laid(build),
             Some(GREETER_PART) => return greeter_laid(build),
             _ => {}
@@ -775,6 +787,7 @@ fn persons_steps(
         taken(&atomos_programs::CLOCKS_ALARMS).then(|| alarms_step(person, declared)),
         Some(secrets_step(person, declared)),
         taken(&atomos_programs::REALTIME).then(|| realtime_step(person, declared)),
+        taken(&atomos_programs::HOTPLUG).then(|| media_step(person, declared)),
         taken(&atomos_programs::SCAND).then(|| scans_step(person, declared)),
         Some(drawing_step(person, declared)),
         taken(&atomos_programs::GREETER).then(|| greeter_step(person, declared)),

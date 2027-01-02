@@ -18,9 +18,9 @@ use std::num::NonZeroU8;
 use atomos_program_manifest::facts::DISCONNECTED;
 use atomos_program_manifest::{
     ABI, Access, AddressFamily, Capability, Class, Command, Device, Disconnected, Enforcement,
-    Exception, Grant, Handed, Kind, Mounting, Network, Observed, PersonBus, PersonsOwn, Pids,
-    Preserved, Profile, ProgramManifest, Root, Rule, Screen, Session, Shown, Slice, SocketType,
-    User,
+    Exception, Grant, Handed, Kind, MACHINE_S_MOUNTS_DENIED, Mounting, Network, Observed,
+    PersonBus, PersonsOwn, Pids, Preserved, Profile, ProgramManifest, Root, Rule, Screen, Session,
+    Shown, Slice, SocketType, User,
 };
 
 use common::plain;
@@ -934,6 +934,158 @@ fn only_a_program_that_mounts_in_its_own_namespace_may_mount_and_unmount() {
             .rules()
             .all(|rule| !matches!(rule, Rule::Mount { .. } | Rule::Umount { .. }))
     );
+}
+
+/// Verifies: STD-SEC-38, M4.9, REQ-PERIPHERAL-139. Technique: partition.
+/// Oracle: specification (CONTRIBUTING §15.22: what the walls lifted for
+/// the mounter held, its profile holds).
+/// The media service's mounter mounts for the machine each of its types on
+/// a medium's directory within a person's beneath its place and nowhere
+/// else, writes that place alone and a drive's two switches in sysfs, and
+/// reads no other process, though its exception lifts `ProtectProc=`.
+#[test]
+fn the_mounter_mounts_its_types_two_levels_beneath_its_place_and_reads_no_other_process() {
+    let mounter = ProgramManifest {
+        mounting: Mounting::TheMachines {
+            beneath: "/run/media",
+            types: &["vfat", "iso9660"],
+        },
+        user: User::Root(Root::Mounter),
+        exception: Some(Exception::MachineMounts),
+        ..plain()
+    };
+    let profile = profile_of(&mounter);
+    let mounts: Vec<Rule> = grant(&profile, "It mounts for the machine")
+        .iter()
+        .filter(|rule| !matches!(rule, Rule::Deny { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(
+        mounts,
+        [
+            Rule::Mount {
+                fstype: "vfat",
+                at: "/run/media/*/*/".to_owned(),
+            },
+            Rule::Mount {
+                fstype: "iso9660",
+                at: "/run/media/*/*/".to_owned(),
+            },
+            Rule::Umount {
+                at: "/run/media/*/*/".to_owned(),
+            },
+            file("/run/media/", Access::Write),
+            file("/run/media/*/", Access::Write),
+            file("/run/media/*/*/", Access::Write),
+            file("/sys/devices/**/usb[0-9]*/**/delete", Access::WriteOnly),
+            file("/sys/devices/**/usb[0-9]*/**/remove", Access::WriteOnly),
+        ]
+    );
+    assert!(profile.rules().all(|rule| *rule != Rule::TraceRead));
+    // No temporary file system of its own, and none of the machine's.
+    assert!(profile.rules().all(|rule| !matches!(rule,
+        Rule::File { path, .. } if path.starts_with("/tmp") || path.starts_with("/var/tmp"))));
+    assert!(profile.rules().any(|rule| *rule
+        == Rule::File {
+            owner: true,
+            path: "/proc/[0-9]*/**".to_owned(),
+            access: Access::Read,
+        }));
+}
+
+/// Whether `profile` holds what the mounter's lifted walls no longer stop
+/// (the coordinator's word of 2027-01-01 on the mediamounts review's
+/// decision 1 (a)): each of [`MACHINE_S_MOUNTS_DENIED`] denied, no grant
+/// that writes below `/proc/sys` or sysfs but a drive's two switches, and
+/// no grant at all below `/home` or `/root`. What is amiss, where it is.
+fn holds_the_lifted_walls(profile: &Profile) -> Result<(), String> {
+    for (path, letters) in MACHINE_S_MOUNTS_DENIED {
+        let denied = Rule::Deny {
+            path: (*path).to_owned(),
+            letters,
+        };
+        if !profile.rules().any(|rule| *rule == denied) {
+            return Err(format!("{path} {letters} is not denied"));
+        }
+    }
+    let switches = [
+        "/sys/devices/**/usb[0-9]*/**/delete",
+        "/sys/devices/**/usb[0-9]*/**/remove",
+    ];
+    for rule in profile.rules() {
+        let Rule::File { path, access, .. } = rule else {
+            continue;
+        };
+        let tunable = path.starts_with("/proc/sys") || path.starts_with("/sys");
+        if tunable && access.writes() && !switches.contains(&path.as_str()) {
+            return Err(format!("{path} is granted {}", access.letters()));
+        }
+        if path.starts_with("/home") || path.starts_with("/root") {
+            return Err(format!("{path} is granted {}", access.letters()));
+        }
+    }
+    Ok(())
+}
+
+/// Verifies: STD-SEC-38, M4.9, REQ-PERIPHERAL-139. Technique: fault-injection.
+/// Oracle: specification (the coordinator's word of 2027-01-01 on the
+/// mediamounts review's decision 1 (a); CONTRIBUTING §15.22).
+/// The mounter's profile denies, in its own words, a write to the
+/// kernel's tunables and every access to the homes, which the ten walls
+/// lifted for it no longer stop, and grants neither; the profile's text
+/// says each denial. The breakers: the profile without its denials, and
+/// with a grant that writes a tunable or reads a home, each refused.
+#[test]
+fn the_mounter_s_profile_denies_the_tunables_and_the_homes_its_walls_no_longer_hide() {
+    let mounter = ProgramManifest {
+        mounting: Mounting::TheMachines {
+            beneath: "/run/media",
+            types: &["vfat"],
+        },
+        user: User::Root(Root::Mounter),
+        exception: Some(Exception::MachineMounts),
+        ..plain()
+    };
+    let profile = profile_of(&mounter);
+    assert_eq!(holds_the_lifted_walls(&profile), Ok(()));
+    let text = profile.text();
+    for line in [
+        "  deny /proc/sys/** w,\n",
+        "  deny /sys/kernel/** w,\n",
+        "  deny /home/{,**} rwlkmx,\n",
+        "  deny /root/{,**} rwlkmx,\n",
+    ] {
+        assert!(text.contains(line), "{line:?} is not said:\n{text}");
+    }
+    // No other program's profile denies anything: its walls hold.
+    assert!(
+        profile_of(&plain())
+            .rules()
+            .all(|rule| !matches!(rule, Rule::Deny { .. }))
+    );
+
+    let mut undenied = profile.clone();
+    for grant in &mut undenied.grants {
+        grant
+            .rules
+            .retain(|rule| !matches!(rule, Rule::Deny { .. }));
+    }
+    assert!(holds_the_lifted_walls(&undenied).is_err(), "no denials");
+    for (path, access) in [
+        ("/proc/sys/kernel/**", Access::Write),
+        ("/sys/module/**", Access::WriteOnly),
+        ("/home/**", Access::Read),
+    ] {
+        let mut granted = profile.clone();
+        granted.grants.push(Grant {
+            because: "A breaker's grant.".to_owned(),
+            rules: vec![file(path, access)],
+        });
+        assert!(
+            holds_the_lifted_walls(&granted).is_err(),
+            "{path} {access:?} granted"
+        );
+    }
 }
 
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.

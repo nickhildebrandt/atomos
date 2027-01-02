@@ -475,6 +475,9 @@ impl Disk {
         if matches!(self.written, Written::Recorded { .. }) && matches!(place, Place::Virtio(_)) {
             device.push_str(",request-merging=off");
         }
+        if self.bus == Bus::UsbRemovable {
+            device.push_str(",removable=on");
+        }
         if let Bus::Scsi { wwn: Some(wwn) } = self.bus {
             let _ = write!(device, ",wwn={wwn:#018x}");
         }

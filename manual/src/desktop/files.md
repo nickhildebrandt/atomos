@@ -560,7 +560,11 @@ app, from the list of recent files the apps of the desktop share.
 Under the places, the sidebar lists the drives that are mounted where you
 reach them, such as USB sticks, memory cards and disks the system
 mounted for you, and file systems mounted below your home folder. Choose
-one to see its files. The list follows as drives come and go.
+one to see its files. The list follows as drives come and go. A drive
+plugged in while nobody was at the machine or while it was locked is not
+mounted for you, nor is a drive or card put later into the same USB port
+or a hub on it, until you mount one there yourself or the machine starts
+again.
 
 {{#picture files-drive}}
 

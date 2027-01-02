@@ -9,7 +9,7 @@ use atomos_unit_file::written::Line;
 use crate::{
     AddressFamily, BASELINE, BluetoothAccess, Capability, ClockAccess, Device, Exception,
     GroupAccess, Helpers, Kind, Mounting, Network, OPENS_BENEATH, PERSON_UMASK, Pids,
-    ProgramManifest, REALTIME_LIMITED_BECAUSE, Realtime, Root, SystemCalls, User,
+    ProgramManifest, REALTIME_LIMITED_BECAUSE, Realtime, Root, SystemCalls, THE_MACHINES, User,
 };
 
 /// The loopback's network, as `IPAddressAllow=` reads it: every address the
@@ -171,7 +171,20 @@ impl Walls<'_> {
         // A network namespace of its own for one that reaches no network,
         // and for one that reaches local sockets alone: a socket bound to a
         // path is reached across it, as a database's is.
-        if self.program.network.namespaced() {
+        // But not for one that mounts for the machine: `PrivateNetwork=`
+        // gives a unit a mount namespace of its own too, to mount `/sys` in
+        // anew (systemd.exec(5)), and no mount made in one reaches the
+        // machine. It opens no socket at all, which its families say.
+        if self.program.network.namespaced()
+            && matches!(self.program.mounting, Mounting::TheMachines { .. })
+        {
+            lines.push(Line::Comment(
+                "PrivateNetwork= left out: it mounts for the machine, and PrivateNetwork= would \
+                 give it a mount namespace of its own, to mount /sys in anew (systemd.exec(5)); \
+                 it opens no socket of any family."
+                    .to_owned(),
+            ));
+        } else if self.program.network.namespaced() {
             lines.push(Line::directive("PrivateNetwork", "yes"));
         }
         // And no address at all, for one that opens no socket of IP's: said
@@ -275,6 +288,21 @@ impl Walls<'_> {
     fn baseline(self) -> Vec<Line> {
         let mut lines = Vec::new();
         for (directive, value) in BASELINE {
+            // One that mounts for the machine is given no mount namespace:
+            // nothing mounted in one reaches the machine.
+            if matches!(self.program.mounting, Mounting::TheMachines { .. })
+                && THE_MACHINES
+                    .iter()
+                    .any(|departure| departure.directive() == *directive)
+            {
+                lines.push(Line::Comment(format!(
+                    "{directive}= left out: it mounts for the machine, below /run/media for \
+                     Files, and {directive}= would give it a mount namespace of its own, whose \
+                     mounts systemd makes slaves of the machine's so that none reaches it \
+                     (systemd.exec(5), PrivateMounts= and MountFlags=)."
+                )));
+                continue;
+            }
             // An excepted unit is missing exactly the directives its case
             // cannot live with, and the unit says which and why.
             if self
@@ -376,12 +404,21 @@ impl Walls<'_> {
             // The clock's calls, which @system-service leaves out.
             lines.push(Line::directive("SystemCallFilter", "@clock"));
         }
-        if matches!(self.program.mounting, Mounting::OwnNamespace { .. }) {
-            lines.push(Line::directive(
-                "SystemCallFilter",
-                SystemCalls::Mount.group(),
-            ));
-            lines.push(Line::directive("PrivateMounts", "yes"));
+        match self.program.mounting {
+            Mounting::OwnNamespace { .. } => {
+                lines.push(Line::directive(
+                    "SystemCallFilter",
+                    SystemCalls::Mount.group(),
+                ));
+                lines.push(Line::directive("PrivateMounts", "yes"));
+            }
+            Mounting::TheMachines { .. } => {
+                lines.push(Line::directive(
+                    "SystemCallFilter",
+                    SystemCalls::Mount.group(),
+                ));
+            }
+            Mounting::Never => {}
         }
         if self.program.helpers == Helpers::Confined {
             // A helper lays its own Landlock domain and seccomp filter
@@ -573,9 +610,14 @@ impl Walls<'_> {
 
     /// Whether it is among the machine's processes and reads others by
     /// number: all of them but the console's holder, which reads its own
-    /// alone.
+    /// alone, and the media service's mounter, among them only so that its
+    /// mounts are the machine's (CONTRIBUTING §15.22), which reads none.
     fn reads_the_machine_s_processes(self) -> bool {
-        self.sees_the_machine_s_processes() && self.program.user != User::Root(Root::ConsoleHolder)
+        self.sees_the_machine_s_processes()
+            && !matches!(
+                self.program.user,
+                User::Root(Root::ConsoleHolder | Root::Mounter)
+            )
     }
 
     /// Whether its unit shows it other processes than its own: where
@@ -583,10 +625,12 @@ impl Walls<'_> {
     /// processes by number or whose exception lifts it -- the one fact its
     /// `AppArmor` profile's reading of them follows.
     pub(crate) fn shows_other_processes(self) -> bool {
+        // The mounter's exception lifts `ProtectProc=` for its mount
+        // namespace alone, and it reads no other process: its profile
+        // keeps the wall the directive was (D-20261231-1857-5).
         self.reads_the_machine_s_processes()
-            || self
-                .program
-                .exception
-                .is_some_and(|exception| exception.lifts("ProtectProc"))
+            || self.program.exception.is_some_and(|exception| {
+                exception != Exception::MachineMounts && exception.lifts("ProtectProc")
+            })
     }
 }

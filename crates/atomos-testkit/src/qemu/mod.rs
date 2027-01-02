@@ -386,7 +386,7 @@ pub fn beside(file: &Path, bus: Bus, n: usize) -> Disk {
             Bus::Virtio | Bus::Bridged => None,
             Bus::Sata => Some(serial_number(&format!("ATOMOS-SATA-{n}"))),
             Bus::Nvme => Some(serial_number(&format!("ATOMOS-NVME-{n}"))),
-            Bus::Usb => Some(serial_number(&format!("ATOMOS-USB-{n}"))),
+            Bus::Usb | Bus::UsbRemovable => Some(serial_number(&format!("ATOMOS-USB-{n}"))),
             Bus::Scsi { .. } => Some(serial_number(&format!("ATOMOS-SCSI-{n}"))),
         },
         ..booted_from(file)

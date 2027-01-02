@@ -2083,6 +2083,158 @@ fn the_grant_is_where_and_as_the_configuration_claims_it() {
     }
 }
 
+/// The media mounter's walls as its profile holds them (decision
+/// D-20261231-1857-5, CONTRIBUTING, section 15.22): no path directive, the ten of
+/// the machine's mount namespace each said left out, and a profile that
+/// mounts the table's types beneath `/run/media` alone.
+fn held_by_its_profile(image: &atomos_modulekit::rootfs::Rootfs, mounter: &str) {
+    // No path said: either directive would give it a namespace.
+    for directive in ["ReadOnlyPaths=", "ReadWritePaths=", "InaccessiblePaths="] {
+        assert!(
+            !mounter.contains(&format!("\n{directive}")),
+            "{directive} in {mounter}"
+        );
+    }
+    // Its profile mounts the table's types beneath /run/media alone.
+    let profile = text(image, "/etc/apparmor.d/atomos-media-mounter");
+    for line in [
+        "  mount fstype=vfat -> /run/media/*/*/,\n",
+        "  mount fstype=iso9660 -> /run/media/*/*/,\n",
+        "  umount /run/media/*/*/,\n",
+        "  capability sys_admin,\n",
+    ] {
+        assert!(profile.contains(line), "{line:?} in {profile}");
+    }
+    assert!(!profile.contains("  ptrace (read),\n"), "{profile}");
+    for departure in atomos_program_manifest::THE_MACHINES {
+        let directive = departure.directive();
+        assert!(
+            !mounter.contains(&format!("\n{directive}=")),
+            "{directive}= in {mounter}"
+        );
+        assert!(
+            mounter.contains(&format!(
+                "# {directive}= left out: it mounts for the machine"
+            )),
+            "{directive} said in {mounter}"
+        );
+    }
+    for namespace in [
+        "PrivateMounts=",
+        "PrivateNetwork=",
+        "PrivateUsers=",
+        "PrivatePIDs=",
+    ] {
+        // As a directive: the comments that say why each is left out name
+        // it.
+        assert!(
+            !mounter.contains(&format!("\n{namespace}")),
+            "{namespace} in {mounter}"
+        );
+    }
+}
+
+/// Requirement: the media service and its mounter (the coordinator's
+/// ruling of 2026-12-30): the service an account of its own
+/// with no capability, in the machine's network namespace for udev, owning
+/// its name; the mounter root for its case with `CAP_SYS_ADMIN` and
+/// `CAP_CHOWN` alone, in the machine's mount namespace, opening no socket,
+/// started by a socket only the service's account may connect to.
+/// Technique: scenario, a desktop machine built and one without a
+/// desktop. Oracle: the ruling, decision 0327 and systemd.exec(5).
+#[test]
+fn a_desktop_session_s_machine_mounts_a_person_s_media_by_a_service_and_its_mounter() {
+    use atomos_modules::desktop::{MEDIA_POLICY, media_policy};
+
+    let image = build(&desktop(""), &Recording::default());
+    let service = text(&image, "/etc/systemd/system/atomos-media.service");
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-hotplug media --seat seat0\n",
+        "Type=notify\n",
+        "User=atomos-media\n",
+        "CapabilityBoundingSet=\n",
+        "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
+        "RuntimeDirectory=atomos-media\n",
+        "RuntimeDirectoryPreserve=yes\n",
+        "ProtectSystem=strict\n",
+        "NoNewPrivileges=yes\n",
+        "WantedBy=multi-user.target\n",
+        // Its own profile, enforced (coretech-r95 B-1).
+        "AppArmorProfile=atomos-media\n",
+        "ReadOnlyPaths=/sys/class/block /sys/devices /sys/bus /run/udev/data \
+         /run/systemd/users /run/systemd/sessions /sys/fs/cgroup/user.slice\n",
+    ] {
+        assert!(service.contains(line), "{line:?} in {service}");
+    }
+    // udev announces on its netlink group in the machine's namespace alone.
+    assert!(!service.contains("PrivateNetwork="), "{service}");
+    let mounter = text(&image, "/etc/systemd/system/atomos-media-mounter.service");
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-hotplug mounter\n",
+        "User=root\n",
+        "CapabilityBoundingSet=CAP_CHOWN CAP_SYS_ADMIN\n",
+        "RestrictAddressFamilies=none\n",
+        "SystemCallFilter=@mount\n",
+        "DeviceAllow=block-sd rw\n",
+        "DeviceAllow=block-sr r\n",
+        "DevicePolicy=closed\n",
+        "NoNewPrivileges=yes\n",
+        "StandardInput=socket\n",
+        // Its own profile, enforced, and the whole of /proc said under
+        // its exception (D-20261231-1857-5, CONTRIBUTING, section 15.22).
+        "AppArmorProfile=atomos-media-mounter\n",
+        "X-AtomosWholeProc=a granted exception of CONTRIBUTING §15\n",
+    ] {
+        assert!(mounter.contains(line), "{line:?} in {mounter}");
+    }
+    held_by_its_profile(&image, &mounter);
+    let socket = text(&image, "/etc/systemd/system/atomos-media-mounter.socket");
+    for line in [
+        "ListenSequentialPacket=/run/atomos-media-mounter/socket\n",
+        "SocketMode=0600\n",
+        "SocketUser=atomos-media\n",
+        "Accept=no\n",
+    ] {
+        assert!(socket.contains(line), "{line:?} in {socket}");
+    }
+    let passwd = text(&image, "/etc/passwd");
+    assert!(
+        passwd.lines().any(|line| line.starts_with("atomos-media:")
+            && line.ends_with(":/nonexistent:/usr/sbin/nologin")),
+        "{passwd}"
+    );
+    let policy = text(&image, MEDIA_POLICY);
+    assert_eq!(policy, media_policy());
+    assert!(policy.starts_with("<!-- Written by atomos: "), "{policy}");
+    for line in [
+        "<policy user=\"atomos-media\">\n    <allow own=\"de.ts13.atomos.Media\"/>\n",
+        "<policy context=\"default\">\n    <allow send_destination=\"de.ts13.atomos.Media\"/>\n",
+    ] {
+        assert!(policy.contains(line), "{line:?} in {policy}");
+    }
+    // Without a desktop session, none of it.
+    let bare = build("", &Recording::default());
+    assert!(!bare.exists("/etc/systemd/system/atomos-media.service"));
+    assert!(!bare.exists("/etc/systemd/system/atomos-media-mounter.socket"));
+    assert!(!bare.exists(MEDIA_POLICY));
+}
+
+/// Requirement: the names the units are laid under are the ones the
+/// claims of the finished machine read. Technique: example. Oracle: the
+/// configuration's constants.
+#[test]
+fn the_media_units_are_the_ones_the_claims_read() {
+    use atomos_modules::desktop::{MEDIA_SERVICE, MOUNTER_SERVICE};
+    assert_eq!(
+        format!("{MEDIA_SERVICE}.service"),
+        atomos_config::expectations::MEDIA_UNIT
+    );
+    assert_eq!(
+        format!("{MOUNTER_SERVICE}.service"),
+        atomos_config::expectations::MOUNTER_UNIT
+    );
+}
+
 #[test]
 fn the_name_the_bus_lets_the_grant_own_is_the_one_it_takes() {
     assert_eq!(

@@ -9,27 +9,26 @@
 mod common;
 
 use std::io::Write as _;
-use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 
 use atomos_arguments::Invocation;
 use atomos_hotplug::command_line::COMMAND_LINE;
 use atomos_hotplug::kernel;
-use atomos_hotplug::program::{self, Announcements, Places, SIGNALS_LOST};
+use atomos_hotplug::program::{self, Places, SIGNALS_LOST};
 use atomos_hotplug::service::{USB_NAME, USB_STATE};
 use atomos_journal::message::hotplug::{
     KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
-    MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE,
-    SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_GATES_OPENED, USB_HELD, USB_OWN_FILES_HELD,
-    USB_RUNTIME_DIRECTORY_UNUSABLE, USB_STATE_SEEN,
+    MEDIA_MOUNTER_UNUSABLE, MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT,
+    PRESENCE_LATCH_UNREADABLE, SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_GATES_OPENED,
+    USB_HELD, USB_OWN_FILES_HELD, USB_RUNTIME_DIRECTORY_UNUSABLE, USB_STATE_SEEN,
 };
 use atomos_journal::message::journal::COMMAND_LINE_REFUSED;
 use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 
-use common::{KEYBOARD, Machine, STICK, is, said};
+use common::{KEYBOARD, Machine, STICK, Told, heard_until, is, said};
 
 /// Verifies: REQ-ARG-15, REQ-PERIPHERAL-19. Technique: partition --
 /// `--version`, `--help` and a word it does not know. Oracle:
@@ -74,55 +73,6 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
 fn invoked(words: &[&str]) -> Invocation {
     atomos_testkit::command_line::started(&COMMAND_LINE, words)
         .unwrap_or_else(|why| panic!("{why}"))
-}
-
-/// A test's announcements: a socket the test writes a byte to.
-struct Told(UnixStream);
-
-impl AsFd for Told {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
-    }
-}
-
-impl Announcements for Told {
-    /// A byte read is a round due; the test's end of the socket closed ends
-    /// the run, as a socket the kernel no longer serves would.
-    fn drained(&self) -> Result<bool, kernel::Error> {
-        let mut byte = [0_u8; 1];
-        // Woken by logind alone, nothing waits here: read without waiting.
-        self.0.set_nonblocking(true).map_err(|_| closed())?;
-        match std::io::Read::read(&mut &self.0, &mut byte) {
-            Ok(0) => Err(closed()),
-            // `n`: an announcement of a device of another bus.
-            Ok(_) => Ok(byte != *b"n"),
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => Ok(false),
-            Err(_) => Err(closed()),
-        }
-    }
-}
-
-/// The test's end of the socket closed, as the run is told it.
-fn closed() -> kernel::Error {
-    kernel::Error::Read(atomos_syscall_process::Errno::PIPE)
-}
-
-/// Reads `heard` into `journal` until an entry of it is `wanted`, or the
-/// test's patience is spent: whether one is.
-fn heard_until(
-    heard: &mpsc::Receiver<Recorded>,
-    journal: &mut Vec<Recorded>,
-    wanted: impl Fn(&Recorded) -> bool,
-) -> bool {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !journal.iter().any(&wanted) {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        match heard.recv_timeout(left) {
-            Ok(entry) => journal.push(entry),
-            Err(_) => return false,
-        }
-    }
-    true
 }
 
 /// An entry that says the USB interface `name` is held while the machine
@@ -1004,4 +954,49 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         2
     );
     assert!(journal.entries.is_empty(), "{journal:?}");
+}
+
+/// Verifies: REQ-PERIPHERAL-138. Technique: partition. Oracle:
+/// specification.
+/// The program started as the media service on a machine's root serves
+/// until its announcements are no longer heard, said, and ends with 1; as
+/// its mounter on a root without the mounter's socket, that is said, and
+/// 1, nothing served.
+#[test]
+fn started_as_the_media_service_or_its_mounter_ends_where_it_cannot_go_on() {
+    let machine = Machine::new();
+    let root = rooted(&machine);
+    let (wake, told) = UnixStream::pair().expect("a pair");
+    drop(wake);
+    let mut journal = Recording::default();
+    assert_eq!(
+        program::started(
+            &invoked(&["media", "--seat=seat0"]),
+            &root,
+            || Ok(Told(told)),
+            released(),
+            None,
+            &mut journal
+        ),
+        1
+    );
+    assert_eq!(
+        journal.said().last(),
+        Some(&USB_ANNOUNCEMENTS_UNHEARD.id),
+        "{journal:?}"
+    );
+    let never = || -> Result<Told, kernel::Error> { panic!("nothing is listened to") };
+    let mut journal = Recording::default();
+    assert_eq!(
+        program::started(
+            &invoked(&["mounter"]),
+            &root,
+            never,
+            released(),
+            None,
+            &mut journal
+        ),
+        1
+    );
+    assert_eq!(journal.said(), [MEDIA_MOUNTER_UNUSABLE.id], "{journal:?}");
 }

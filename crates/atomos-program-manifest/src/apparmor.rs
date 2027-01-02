@@ -192,6 +192,16 @@ pub enum Rule {
         /// The mount points, as `AppArmor` reads them.
         at: String,
     },
+    /// A path, or a pattern of paths, and what may never be done with it,
+    /// whatever a grant says: a deny rule outranks every grant, one a later
+    /// grant adds too (`apparmor.d(5)`, "Deny rules"). `letters` as
+    /// `AppArmor` reads them, without an execute's modifier.
+    Deny {
+        /// The path, or the pattern, as `AppArmor` reads it.
+        path: String,
+        /// What is denied.
+        letters: &'static str,
+    },
     /// Reading another process's state through `/proc`, which the kernel
     /// asks as a trace's read (`ptrace (read)`, `ptrace(2)`'s
     /// `PTRACE_MODE_READ`).
@@ -394,6 +404,8 @@ const CLASSES: &[(&str, &[&str])] = &[
     // NVMe's namespaces and partitions, all of the extended major.
     ("blkext", &["/dev/nvme[0-9]*n[0-9]*"]),
     ("mmc", &["/dev/mmcblk[0-9]*"]),
+    // The optical drives, SCSI's CD-ROM driver's.
+    ("sr", &["/dev/sr[0-9]*"]),
     ("device-mapper", &["/dev/dm-[0-9]*"]),
     // NVMe's controllers, which take its commands.
     ("nvme", &["/dev/nvme[0-9]", "/dev/nvme[0-9][0-9]"]),
@@ -459,6 +471,39 @@ const SLOT_PARTITIONS: &[&str] = &[
     "/dev/mmcblk[0-9]*p[0-9]*",
 ];
 
+/// What the walls lifted for one that mounts for the machine no longer
+/// stop, its profile denies in so many words (CONTRIBUTING §15.22; the
+/// coordinator's word of 2027-01-01 on the mediamounts review's decision
+/// 1 (a)): a write to the kernel's tunables -- what `ProtectKernelTunables=`
+/// made read-only: `/proc/sys`, `/proc/sysrq-trigger` and sysfs but a
+/// drive's two switches, which its grants name below a USB host alone --,
+/// and every access to two of the three places `ProtectHome=` hid,
+/// `/home` and `/root`. The third, `/run/user`, is left without a denial
+/// on purpose: homeplaces lays a person's places in
+/// `/run/user/atomos-home-places` through the mounter (its note to this
+/// block of 2026-12-31), and the coordinator's condition named `/home`
+/// alone. Its grants give nothing in any of the three; the denials hold
+/// what a grant added later would give. The `SELinux` policy of the same unit (block
+/// `07-selinuxmanifest1`) is to deny the same.
+pub const MACHINE_S_MOUNTS_DENIED: &[(&str, &str)] = &[
+    ("/proc/sys/**", "w"),
+    ("/proc/sysrq-trigger", "w"),
+    ("/sys/kernel/**", "w"),
+    ("/sys/module/**", "w"),
+    ("/sys/fs/**", "w"),
+    ("/sys/power/**", "w"),
+    ("/sys/firmware/**", "w"),
+    ("/sys/bus/**", "w"),
+    ("/sys/class/**", "w"),
+    ("/sys/block/**", "w"),
+    ("/sys/devices/system/**", "w"),
+    ("/sys/devices/virtual/**", "w"),
+    ("/sys/devices/**/block/**", "w"),
+    ("/sys/devices/**/power/**", "w"),
+    ("/home/{,**}", "rwlkmx"),
+    ("/root/{,**}", "rwlkmx"),
+];
+
 /// The `AppArmor` profile of one program ([`ProgramManifest::profile`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
@@ -498,7 +543,12 @@ impl Profile {
         grants.extend(compiler.programs(&handed.conditions)?);
         grants.extend(compiler.directories()?);
         grants.extend(compiler.paths()?);
-        grants.push(Compiler::temporary());
+        // Not for one that mounts for the machine, which has no
+        // temporary file systems of its own (`PrivateTmp=` lifted, §15.22)
+        // and writes none of the machine's.
+        if !matches!(program.mounting, Mounting::TheMachines { .. }) {
+            grants.push(Compiler::temporary());
+        }
         grants.extend(compiler.devices()?);
         grants.push(compiler.processes());
         grants.extend(compiler.capabilities());
@@ -579,6 +629,7 @@ fn line(rule: &Rule, name: &str) -> String {
         Rule::Dbus => "dbus,".to_owned(),
         Rule::Mount { fstype, at } => format!("mount fstype={fstype} -> {at},"),
         Rule::Umount { at } => format!("umount {at},"),
+        Rule::Deny { path, letters } => format!("deny {path} {letters},"),
         Rule::TraceRead => "ptrace (read),".to_owned(),
         Rule::ReadBy => "ptrace (readby),".to_owned(),
         Rule::SignalFromItsManager => "signal (receive) peer=unconfined,".to_owned(),
@@ -1175,10 +1226,15 @@ impl Compiler<'_> {
 
     /// What it mounts: a filesystem of ZFS's, in a mount namespace of its
     /// own, on a directory directly beneath the one its manifest names, and
-    /// nowhere else ([`Mounting::OwnNamespace`]).
+    /// nowhere else ([`Mounting::OwnNamespace`]); or, for the machine
+    /// ([`Mounting::TheMachines`]), [`Self::machine_s_mounts`].
     fn mounts(&self) -> Result<Option<Grant>, Unsayable> {
-        let Mounting::OwnNamespace { beneath } = self.program.mounting else {
-            return Ok(None);
+        let beneath = match self.program.mounting {
+            Mounting::Never => return Ok(None),
+            Mounting::TheMachines { beneath, types } => {
+                return self.machine_s_mounts(beneath, types).map(Some);
+            }
+            Mounting::OwnNamespace { beneath } => beneath,
         };
         let at = self.said(beneath.trim_end_matches('/'), "/*/")?;
         Ok(Some(Grant {
@@ -1194,6 +1250,66 @@ impl Compiler<'_> {
                 Rule::Umount { at },
             ],
         }))
+    }
+
+    /// What the media service's mounter mounts for the machine, which no
+    /// namespace of its own holds it to (CONTRIBUTING §15.22): each of the
+    /// kernel's `types` it names, on a medium's directory within a person's
+    /// directory beneath `beneath` and nowhere else, taken down from there
+    /// alone; those directories made, given and taken away, which is all it
+    /// writes beneath; and a drive let go by its two switches in sysfs, a
+    /// SCSI disk's `delete` and a USB device's `remove`, written alone.
+    fn machine_s_mounts(&self, beneath: &str, types: &[&'static str]) -> Result<Grant, Unsayable> {
+        let at = self.said(beneath.trim_end_matches('/'), "/*/*/")?;
+        let mut rules: Vec<Rule> = types
+            .iter()
+            .map(|fstype| Rule::Mount {
+                fstype,
+                at: at.clone(),
+            })
+            .collect();
+        rules.push(Rule::Umount { at });
+        // Its place, a person's directory in it and a medium's in that: the
+        // directories it makes, hands over and takes away -- never what a
+        // medium mounted there holds.
+        let beneath = beneath.trim_end_matches('/');
+        for pattern in ["/", "/*/", "/*/*/"] {
+            rules.push(Rule::File {
+                owner: false,
+                path: self.said(beneath, pattern)?,
+                access: Access::Write,
+            });
+        }
+        // A drive's switches below a USB host's root hub alone: the SCSI
+        // disk's `delete` and the USB device's `remove` -- never those of a
+        // disk or a device of the machine's own on another bus.
+        for switch in ["delete", "remove"] {
+            rules.push(Rule::File {
+                owner: false,
+                path: format!("/sys/devices/**/usb[0-9]*/**/{switch}"),
+                access: Access::WriteOnly,
+            });
+        }
+        // What its lifted walls no longer stop, denied outright.
+        rules.extend(
+            MACHINE_S_MOUNTS_DENIED
+                .iter()
+                .map(|(path, letters)| Rule::Deny {
+                    path: (*path).to_owned(),
+                    letters,
+                }),
+        );
+        Ok(Grant {
+            because: format!(
+                "It mounts for the machine, in its mount namespace (@mount, CONTRIBUTING \
+                 §15.22): the kernel's types {} on a medium's directory within a person's \
+                 beneath {beneath}, which it makes and takes away; and a drive let go by its \
+                 switches in sysfs. The kernel's tunables are never written, the homes never \
+                 touched.",
+                types.join(" ")
+            ),
+            rules,
+        })
     }
 
     /// What no mount of its own namespace holds, read where its profile

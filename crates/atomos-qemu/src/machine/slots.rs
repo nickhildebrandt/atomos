@@ -119,7 +119,7 @@ impl Machine {
         if sata > SATA_PORTS {
             return Err(Error::Ports { disks: sata });
         }
-        let usb = on(Bus::Usb);
+        let usb = on(Bus::Usb) + on(Bus::UsbRemovable);
         if usb > USB_PORTS {
             return Err(Error::UsbPorts { disks: usb });
         }
@@ -128,7 +128,7 @@ impl Machine {
             fitting(index, disk)?;
             match (disk.bus, disk.slot) {
                 (_, None) => {}
-                (Bus::Sata | Bus::Usb, Some(slot)) => {
+                (Bus::Sata | Bus::Usb | Bus::UsbRemovable, Some(slot)) => {
                     return Err(Error::Unslotted { disk: index, slot });
                 }
                 (Bus::Virtio | Bus::Nvme | Bus::Scsi { .. } | Bus::Bridged, Some(slot)) => {
@@ -149,7 +149,7 @@ impl Machine {
                     port += 1;
                     Place::Sata(port - 1)
                 }
-                Bus::Usb => {
+                Bus::Usb | Bus::UsbRemovable => {
                     stick += 1;
                     Place::Usb(stick)
                 }

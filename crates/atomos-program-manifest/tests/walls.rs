@@ -16,7 +16,7 @@ use atomos_program_manifest::{
     AddressFamily, BASELINE, BluetoothAccess, COMPOSITOR_OWN, COMPOSITOR_TOLD, Capability,
     ClockAccess, Command, Device, Exception, Group, GroupAccess, HANDED_BACK, Helpers, Input, Kind,
     Mounting, Network, PersonBus, PersonsOwn, ProgramManifest, Restart, Root, Screen, Session,
-    SessionEnvironment, Stopped, SystemCalls, User, facts,
+    SessionEnvironment, Stopped, SystemCalls, THE_MACHINES, User, facts,
 };
 
 use common::plain;
@@ -622,7 +622,7 @@ fn capabilities_are_bounded_and_given_once_each_in_one_order() {
 
 #[test]
 fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
-    let cases: [(Device, &[&str]); 11] = [
+    let cases: [(Device, &[&str]); 12] = [
         (Device::Tunnel, &["/dev/net/tun rw"]),
         (Device::Virtualisation, &["/dev/kvm rw"]),
         (Device::Tpm, &["/dev/tpmrm0 rw"]),
@@ -637,6 +637,7 @@ fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
                 "block-mmc rw",
             ],
         ),
+        (Device::OpticalDiscs, &["block-sr r"]),
         (Device::PtpClocks, &["char-ptp r"]),
         (Device::SerialLine, &["/dev/ttyS0 rw"]),
         (Device::Framebuffer, &["/dev/char/29:0 w"]),
@@ -783,6 +784,7 @@ fn every_device_named_by_a_fixed_node_is_in_the_named_list_once() {
         | Device::GraphicsCompute
         | Device::Zfs
         | Device::Disks
+        | Device::OpticalDiscs
         | Device::PtpClocks
         | Device::SerialLine
         | Device::Framebuffer => true,
@@ -810,6 +812,7 @@ fn every_device_named_by_a_fixed_node_is_in_the_named_list_once() {
             Device::GraphicsCompute,
             Device::Zfs,
             Device::Disks,
+            Device::OpticalDiscs,
             Device::PtpClocks,
             Device::SerialLine,
             Device::Framebuffer,
@@ -1265,6 +1268,7 @@ fn a_package_s_daemon_runs_as_root_for_one_of_four_cases_that_argue_their_socket
         Root::ClusterAuthorities,
         Root::ContainerHost,
         Root::Install,
+        Root::Mounter,
     ] {
         assert!(!case.packaged(), "{case:?}");
         assert_eq!(
@@ -1453,6 +1457,92 @@ fn only_a_kind_that_stands_stays_active_once_its_program_ended() {
     ] {
         assert!(!kind.stays(), "{kind:?}");
     }
+}
+
+/// Requirement: the media service's mounter mounts for the machine (the
+/// coordinator's ruling of 2026-12-30): its calls, and no directive that
+/// would give it a mount namespace of its own -- each of [`THE_MACHINES`]
+/// left out with its reason, and `PrivateNetwork=` with them -- while every
+/// other directive of the baseline holds. Technique: partition of the
+/// baseline's directives into those that mount and those that do not.
+/// Oracle: systemd 257's systemd.exec(5), `PrivateMounts=`, `MountFlags=`
+/// and `PrivateNetwork=`.
+#[test]
+fn a_program_that_mounts_for_the_machine_is_given_no_namespace_of_its_own() {
+    let mounter = ProgramManifest {
+        user: User::Root(Root::Mounter),
+        mounting: Mounting::TheMachines {
+            beneath: "/run/media",
+            types: &["vfat", "ext4"],
+        },
+        network: Network::None,
+        exception: Some(Exception::MachineMounts),
+        ..plain()
+    };
+    // Its exception lifts exactly what mounting for the machine leaves
+    // out (D-20261231-1857-5), ProcSubset among it, so that the unit says
+    // the whole of /proc.
+    for (directive, _) in BASELINE {
+        assert_eq!(
+            Exception::MachineMounts.lifts(directive),
+            THE_MACHINES
+                .iter()
+                .any(|departure| departure.directive() == *directive),
+            "{directive}"
+        );
+    }
+    assert!(Exception::MachineMounts.lifts("ProcSubset"));
+    assert_eq!(Exception::MachineMounts.calls(), [] as [&str; 0]);
+    assert!(Exception::MachineMounts.because().contains("§15.22"));
+    let decided = mounter.walls().decided();
+    assert_eq!(
+        values(&decided, "SystemCallFilter"),
+        ["@system-service memfd_secret", "@mount"]
+    );
+    assert_eq!(values(&decided, "PrivateMounts"), [] as [&str; 0]);
+    for departure in THE_MACHINES {
+        let directive = departure.directive();
+        assert_eq!(values(&decided, directive), [] as [&str; 0], "{directive}");
+        assert!(
+            decided.iter().any(|line| line.starts_with(&format!(
+                "# {directive}= left out: it mounts for the machine"
+            ))),
+            "{directive}"
+        );
+        assert!(
+            BASELINE.iter().any(|(each, _)| *each == directive),
+            "{directive} is the baseline's"
+        );
+    }
+    for (directive, value) in BASELINE {
+        if THE_MACHINES
+            .iter()
+            .all(|departure| departure.directive() != *directive)
+        {
+            assert_eq!(values(&decided, directive)[0], *value, "{directive}");
+        }
+    }
+    let reach = mounter.walls().reach();
+    assert_eq!(values(&reach, "PrivateNetwork"), [] as [&str; 0]);
+    assert_eq!(values(&reach, "RestrictAddressFamilies"), ["none"]);
+    assert!(
+        reach
+            .iter()
+            .any(|line| line.starts_with("# PrivateNetwork= left out: it mounts for the machine"))
+    );
+    // Its case: among the machine's processes, for a reason said; no
+    // socket of any family, no manager; why it is root said.
+    let case = Root::Mounter;
+    assert!(
+        case.shares_processes()
+            .is_some_and(|why| why.contains("MountAPIVFS="))
+    );
+    assert!(!case.local_sockets() && !case.hears_the_kernel() && !case.reaches_the_network());
+    assert_eq!(case.acts_on_the_manager(), None);
+    assert_eq!(case.answers_its_stop(), None);
+    assert!(case.because().contains("CAP_SYS_ADMIN"));
+    // Any other program that reaches nothing keeps its network namespace.
+    assert_eq!(values(&plain().walls().reach(), "PrivateNetwork"), ["yes"]);
 }
 
 #[test]

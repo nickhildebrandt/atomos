@@ -119,6 +119,156 @@ profile "atomos-drawing" {
   # What its trace recorded it reading, executing and connecting to.
   /sys/devices/pci0000:00/0000:00:01.0/drm/ r,
 }
+== /etc/apparmor.d/atomos-media  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-media service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-media service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-media" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-hotplug mr,
+  # RuntimeDirectory=atomos-media
+  /run/atomos-media/ rwkl,
+  /run/atomos-media/** rwkl,
+  # ReadOnlyPaths=/sys/class/block /sys/devices /sys/bus /run/udev/data /run/systemd/users /run/systemd/sessions /sys/fs/cgroup/user.slice
+  /sys/class/block r,
+  /sys/class/block/ r,
+  /sys/class/block/** r,
+  /sys/devices r,
+  /sys/devices/ r,
+  /sys/devices/** r,
+  /sys/bus r,
+  /sys/bus/ r,
+  /sys/bus/** r,
+  /run/udev/data r,
+  /run/udev/data/ r,
+  /run/udev/data/** r,
+  /run/systemd/users r,
+  /run/systemd/users/ r,
+  /run/systemd/users/** r,
+  /run/systemd/sessions r,
+  /run/systemd/sessions/ r,
+  /run/systemd/sessions/** r,
+  /sys/fs/cgroup/user.slice r,
+  /sys/fs/cgroup/user.slice/ r,
+  /sys/fs/cgroup/user.slice/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_NETLINK
+  network unix seqpacket,
+  network netlink dgram,
+  network netlink raw,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-media",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-media-mounter  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-media-mounter service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-media-mounter service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-media-mounter" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-hotplug mr,
+  # ReadOnlyPaths=/sys/class/block /sys/devices /sys/bus /run/udev/data
+  /sys/class/block r,
+  /sys/class/block/ r,
+  /sys/class/block/** r,
+  /sys/devices r,
+  /sys/devices/ r,
+  /sys/devices/** r,
+  /sys/bus r,
+  /sys/bus/ r,
+  /sys/bus/** r,
+  /run/udev/data r,
+  /run/udev/data/ r,
+  /run/udev/data/** r,
+  # DeviceAllow=block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw, block-sr r
+  /dev/sd[a-z]* rw,
+  /dev/vd[a-z]* rw,
+  /dev/nvme[0-9]*n[0-9]* rw,
+  /dev/mmcblk[0-9]* rw,
+  /dev/sr[0-9]* r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=chown sys_admin
+  capability chown,
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The sockets its manager binds and hands it (ListenStream= and the others).
+  network unix seqpacket,
+  unix,
+  # It mounts for the machine, in its mount namespace (@mount, CONTRIBUTING §15.22): the kernel's types vfat exfat ext4 btrfs xfs ntfs3 udf iso9660 on a medium's directory within a person's beneath /run/media, which it makes and takes away; and a drive let go by its switches in sysfs. The kernel's tunables are never written, the homes never touched.
+  mount fstype=vfat -> /run/media/*/*/,
+  mount fstype=exfat -> /run/media/*/*/,
+  mount fstype=ext4 -> /run/media/*/*/,
+  mount fstype=btrfs -> /run/media/*/*/,
+  mount fstype=xfs -> /run/media/*/*/,
+  mount fstype=ntfs3 -> /run/media/*/*/,
+  mount fstype=udf -> /run/media/*/*/,
+  mount fstype=iso9660 -> /run/media/*/*/,
+  umount /run/media/*/*/,
+  /run/media/ rw,
+  /run/media/*/ rw,
+  /run/media/*/*/ rw,
+  /sys/devices/**/usb[0-9]*/**/delete w,
+  /sys/devices/**/usb[0-9]*/**/remove w,
+  deny /proc/sys/** w,
+  deny /proc/sysrq-trigger w,
+  deny /sys/kernel/** w,
+  deny /sys/module/** w,
+  deny /sys/fs/** w,
+  deny /sys/power/** w,
+  deny /sys/firmware/** w,
+  deny /sys/bus/** w,
+  deny /sys/class/** w,
+  deny /sys/block/** w,
+  deny /sys/devices/system/** w,
+  deny /sys/devices/virtual/** w,
+  deny /sys/devices/**/block/** w,
+  deny /sys/devices/**/power/** w,
+  deny /home/{,**} rwlkmx,
+  deny /root/{,**} rwlkmx,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-media-mounter",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-realtime  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-realtime service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -702,6 +852,7 @@ nogroup:x:65534:
 atomos-time:x:823:
 atomos-time-steer:x:469:
 atomos-realtime:x:513:
+atomos-media:x:788:
 atomos-drawing:x:702:
 atomos-greeter:x:566:
 atomos-search-feed:x:146:
@@ -718,6 +869,7 @@ nogroup:*::
 atomos-time:!::
 atomos-time-steer:!::
 atomos-realtime:!::
+atomos-media:!::
 atomos-drawing:!::
 atomos-greeter:!::
 atomos-search-feed:!::
@@ -742,6 +894,7 @@ nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
+atomos-media:x:788:788:atomos-media:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
 atomos-greeter:x:566:566:atomos-greeter:/nonexistent:/usr/sbin/nologin
 atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
@@ -754,6 +907,7 @@ nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-time-steer:!:::::::
 atomos-realtime:!:::::::
+atomos-media:!:::::::
 atomos-drawing:!:::::::
 atomos-greeter:!:::::::
 atomos-search-feed:!:::::::
@@ -1321,6 +1475,151 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=0.8
+== /etc/systemd/system/atomos-media-mounter.service  file, 0644, 0:0
+# Written by atomos: the atomos-media-mounter service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Mount and unmount a person's sticks and cards as the media service asks
+Requires=atomos-media-mounter.socket
+After=atomos-media-mounter.socket
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=exec
+Slice=workload.slice
+OOMScoreAdjust=500
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-hotplug mounter
+Restart=on-failure
+# As root (§12b): this unit mounts a person's stick or card for the machine below /run/media, which takes CAP_SYS_ADMIN in the machine's namespaces, makes the person's directory there theirs, which takes CAP_CHOWN, and lets a drive go by its switches in sysfs, root's files; it opens no socket, and answers the media service alone on the one systemd hands it.
+User=root
+Group=root
+X-AtomosMachinePIDs=it mounts for the machine, and a PID namespace of its own mounts /proc in a mount namespace of its own (MountAPIVFS=, systemd.exec(5)), where its mounts would stay; it reads no process, and signals none
+
+# ReadWritePaths= and ReadOnlyPaths= left out: it mounts for the machine, and either would give it a mount namespace of its own; its AppArmor profile holds the paths it writes and reads.
+MemoryMax=32M
+TasksMax=2
+
+# Decided by atomos, not by the service (§12).
+# PrivateNetwork= left out: it mounts for the machine, and PrivateNetwork= would give it a mount namespace of its own, to mount /sys in anew (systemd.exec(5)); it opens no socket of any family.
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_CHOWN CAP_SYS_ADMIN
+AmbientCapabilities=CAP_CHOWN CAP_SYS_ADMIN
+DeviceAllow=block-sd rw
+DeviceAllow=block-virtblk rw
+DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
+DeviceAllow=block-sr r
+AppArmorProfile=atomos-media-mounter
+NoNewPrivileges=yes
+# ProtectSystem= left out: it mounts for the machine, below /run/media for Files, and ProtectSystem= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+# ProtectHome= left out: it mounts for the machine, below /run/media for Files, and ProtectHome= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+# PrivateTmp= left out: it mounts for the machine, below /run/media for Files, and PrivateTmp= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+# TemporaryFileSystem= left out: it mounts for the machine, below /run/media for Files, and TemporaryFileSystem= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+# ProtectProc= left out: it mounts for the machine, below /run/media for Files, and ProtectProc= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+# ProcSubset= left out: it mounts for the machine, below /run/media for Files, and ProcSubset= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+# ProtectKernelTunables= left out: it mounts for the machine, below /run/media for Files, and ProtectKernelTunables= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+# ProtectKernelModules= left out: it mounts for the machine, below /run/media for Files, and ProtectKernelModules= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+# ProtectKernelLogs= left out: it mounts for the machine, below /run/media for Files, and ProtectKernelLogs= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+# ProtectControlGroups= left out: it mounts for the machine, below /run/media for Files, and ProtectControlGroups= would give it a mount namespace of its own, whose mounts systemd makes slaves of the machine's so that none reaches it (systemd.exec(5), PrivateMounts= and MountFlags=).
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=@mount
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit mounts a person's stick or card for the machine below /run/media, for Files and every program of the person's (D-20261231-1857-5, CONTRIBUTING §15.22), and therefore has each directive lifted that would give it a mount namespace of its own, ProcSubset among them, each said below with why: systemd makes every mount of such a namespace a slave of the machine's, and none reaches it; every other directive holds, and its AppArmor profile holds what it reads, the devices it opens and where it mounts.
+X-AtomosWholeProc=a granted exception of CONTRIBUTING §15
+X-AtomosExposure=3.9
+== /etc/systemd/system/atomos-media-mounter.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-media-mounter service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Mount and unmount a person's sticks and cards as the media service asks
+
+[Socket]
+ListenSequentialPacket=/run/atomos-media-mounter/socket
+SocketMode=0600
+SocketUser=atomos-media
+SocketGroup=atomos-media
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-media.service  file, 0644, 0:0
+# Written by atomos: the atomos-media service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Mount a person's sticks and cards for the person at the screen
+StartLimitIntervalSec=0
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=notify
+Slice=workload.slice
+OOMScoreAdjust=500
+ExecStart=/usr/lib/atomos/atomos-hotplug media --seat seat0
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+User=atomos-media
+Group=atomos-media
+RuntimeDirectory=atomos-media
+RuntimeDirectoryPreserve=yes
+ReadOnlyPaths=/sys/class/block /sys/devices /sys/bus /run/udev/data /run/systemd/users /run/systemd/sessions /sys/fs/cgroup/user.slice
+MemoryMax=96M
+TasksMax=2
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+AppArmorProfile=atomos-media
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.2
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=a stick plugged in while a person is present is mounted for them, whether or not anything asks the media service
 == /etc/systemd/system/atomos-realtime.service  file, 0644, 0:0
 # Written by atomos: the atomos-realtime service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1854,6 +2153,7 @@ WantedBy=sockets.target
 Wants=atomos-consoles.service
 After=atomos-consoles.service
 == /etc/systemd/system/multi-user.target.wants/atomos-desktop.service  link to ../atomos-desktop.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-media.service  link to ../atomos-media.service, 0777, 0:0
 == /etc/systemd/system/rescue.service.d/20-atomos-consoles.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of rescue.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1862,6 +2162,7 @@ After=atomos-consoles.service
 [Unit]
 Wants=atomos-consoles.service
 After=atomos-consoles.service
+== /etc/systemd/system/sockets.target.wants/atomos-media-mounter.socket  link to ../atomos-media-mounter.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-search-feed.socket  link to ../atomos-search-feed.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
 == /etc/systemd/system/user-36398-session.slice.d/30-atomos-seat-account.conf  file, 0644, 0:0
@@ -1898,6 +2199,8 @@ enable fstrim.timer
 
 # The units the desktop module runs:
 enable atomos-desktop.service
+enable atomos-media-mounter.socket
+enable atomos-media.service
 enable atomos-search-feed.socket
 enable atomos-session-manager.service
 enable atomos-wake.socket
@@ -2566,6 +2869,16 @@ Name=org.freedesktop.RealtimeKit1
 Exec=/bin/false
 User=atomos-realtime
 SystemdService=atomos-realtime.service
+== /usr/share/dbus-1/system.d/atomos-media.conf  file, 0644, 0:0
+<!-- Written by atomos: who may own and call the media service's name on the system bus (the coordinator's R31-11). Changes here are replaced on the next build. -->
+<busconfig>
+  <policy user="atomos-media">
+    <allow own="de.ts13.atomos.Media"/>
+  </policy>
+  <policy context="default">
+    <allow send_destination="de.ts13.atomos.Media"/>
+  </policy>
+</busconfig>
 == /usr/share/dbus-1/system.d/atomos-realtime.conf  file, 0644, 0:0
 <!-- Written by atomos: who may own and call the grant of realtime scheduling's name on the system bus (decision 0253). Changes here are replaced on the next build. -->
 <busconfig>

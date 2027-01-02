@@ -6,6 +6,7 @@ the system bus:
   <allow send_destination="org.freedesktop.DBus"/> <!-- the bus's defaults -->
   <allow receive_type="*"/> <!-- the bus's defaults -->
   <deny send_destination="org.freedesktop.DBus" send_interface="org.freedesktop.systemd1.Activator"/> <!-- the bus's defaults -->
+  <allow send_destination="de.ts13.atomos.Media"/> <!-- /usr/share/dbus-1/system.d/atomos-media.conf, line 7 -->
   <allow send_destination="org.freedesktop.RealtimeKit1"/> <!-- /usr/share/dbus-1/system.d/atomos-realtime.conf, line 7 -->
   <deny own="org.freedesktop.nm_priv_helper"/> <!-- /usr/share/dbus-1/system.d/nm-priv-helper.conf, line 10 -->
   <deny send_destination="org.freedesktop.nm_priv_helper"/> <!-- /usr/share/dbus-1/system.d/nm-priv-helper.conf, line 11 -->
@@ -305,6 +306,9 @@ the system bus:
 </policy>
 <policy user="513">
   <allow own="org.freedesktop.RealtimeKit1"/> <!-- /usr/share/dbus-1/system.d/atomos-realtime.conf, line 4 -->
+</policy>
+<policy user="788">
+  <allow own="de.ts13.atomos.Media"/> <!-- /usr/share/dbus-1/system.d/atomos-media.conf, line 4 -->
 </policy>
 <policy user="843">
   <allow own="fi.w1.wpa_supplicant1"/> <!-- /etc/dbus-1/system.d/atomos-wpa-supplicant.conf, line 10 -->

@@ -254,6 +254,11 @@ pub enum Device {
     /// write as it imports one, which the kernel holds to the device policy
     /// of the process that asks.
     Disks,
+    /// The optical drives' discs, to read (`block-sr`): a CD's or a DVD's
+    /// ISO 9660 or UDF, which the media service's mounter mounts read-only
+    /// for a person (Q-636), and which the kernel holds to the device
+    /// policy of the process that mounts it as it opens the drive.
+    OpticalDiscs,
     /// The PTP hardware clocks, to read: on a virtual machine whose
     /// hypervisor is KVM, the host's clock, `/dev/ptp_kvm` -- granted by
     /// its class, as udev names the device only once its driver loaded,
@@ -309,13 +314,14 @@ impl Device {
     /// Every device named here by a fixed node, its number or its class,
     /// whoever is granted it: all but a slot, which is named by its link
     /// ([`Device::Slot`]), and a word's own lines ([`Device::Word`]).
-    pub const NAMED: [Self; 9] = [
+    pub const NAMED: [Self; 10] = [
         Self::Tunnel,
         Self::Virtualisation,
         Self::Tpm,
         Self::GraphicsCompute,
         Self::Zfs,
         Self::Disks,
+        Self::OpticalDiscs,
         Self::PtpClocks,
         Self::SerialLine,
         Self::Framebuffer,
@@ -336,6 +342,7 @@ impl Device {
                 "block-blkext rw",
                 "block-mmc rw",
             ],
+            Self::OpticalDiscs => &["block-sr r"],
             Self::PtpClocks => &["char-ptp r"],
             Self::SerialLine => &["/dev/ttyS0 rw"],
             Self::Framebuffer => &["/dev/char/29:0 w"],
@@ -440,7 +447,86 @@ pub enum Mounting {
         /// The directory its mount points lie directly beneath, absolute.
         beneath: &'static str,
     },
+    /// For the machine, in the machine's own mount namespace, with `@mount`
+    /// added to the calls the baseline allows: a person's stick or card,
+    /// mounted below `/run/media` for Files and every other process of the
+    /// person's to see. systemd gives a unit a mount namespace for every
+    /// directive that changes what it sees of the file system, and makes
+    /// every mount in it a slave first, so that nothing the unit mounts
+    /// reaches the machine -- `MountFlags=shared` does not bring it back
+    /// (systemd 257's systemd.exec(5), `PrivateMounts=` and `MountFlags=`).
+    /// So each such directive of the baseline is lifted, and the unit says
+    /// which and why ([`THE_MACHINES`]), under the mounter's exception
+    /// ([`Exception::MachineMounts`], CONTRIBUTING §15.22). The media
+    /// service's mounter's alone ([`crate::Root::Mounter`]), which the unit
+    /// writer holds both ways: that case mounts so, and nothing else does.
+    /// Its `AppArmor` profile holds it to the kernel's types it names and
+    /// to the mount points two levels beneath `beneath` (a person's
+    /// directory, then the medium's), which it makes and takes away.
+    TheMachines {
+        /// The directory its mount points lie beneath, absolute.
+        beneath: &'static str,
+        /// The kernel's file system types it mounts, as `mount(2)` names
+        /// them.
+        types: &'static [&'static str],
+    },
 }
+
+/// The baseline's directives that give a unit a mount namespace of its own,
+/// lifted for one that mounts for the machine ([`Mounting::TheMachines`]),
+/// each as systemd shows it once it is left out: what the file system shows
+/// (`ProtectSystem=`, `ProtectHome=`), its temporary directories and
+/// `/dev/shm` (`PrivateTmp=`, `TemporaryFileSystem=`), its `/proc`
+/// (`ProtectProc=`, `ProcSubset=`), and the kernel's files made read-only
+/// or hidden (`ProtectKernelTunables=`, `ProtectKernelModules=`,
+/// `ProtectKernelLogs=`, `ProtectControlGroups=`) -- each made by mounts in
+/// a namespace of the unit's (systemd.exec(5)). What does not mount keeps
+/// holding: the bounding set, `NoNewPrivileges=`, the system call filter,
+/// the device policy, `ProtectClock=` and `ProtectHostname=` (a UTS
+/// namespace alone). The unit writer writes the unit from this table, and
+/// the desktop's claim reads `systemctl show` against it.
+pub const THE_MACHINES: &[Departure] = &[
+    Departure::Lifted {
+        directive: "ProtectSystem",
+        shown: "no",
+    },
+    Departure::Lifted {
+        directive: "ProtectHome",
+        shown: "no",
+    },
+    Departure::Lifted {
+        directive: "PrivateTmp",
+        shown: "no",
+    },
+    Departure::Lifted {
+        directive: "TemporaryFileSystem",
+        shown: "",
+    },
+    Departure::Lifted {
+        directive: "ProtectProc",
+        shown: "default",
+    },
+    Departure::Lifted {
+        directive: "ProcSubset",
+        shown: "all",
+    },
+    Departure::Lifted {
+        directive: "ProtectKernelTunables",
+        shown: "no",
+    },
+    Departure::Lifted {
+        directive: "ProtectKernelModules",
+        shown: "no",
+    },
+    Departure::Lifted {
+        directive: "ProtectKernelLogs",
+        shown: "no",
+    },
+    Departure::Lifted {
+        directive: "ProtectControlGroups",
+        shown: "no",
+    },
+];
 
 /// How a unit of a named exception to the [`crate::BASELINE`] departs from it
 /// in one directive: what the unit writer writes, and what a claim reads
@@ -872,6 +958,17 @@ pub enum Exception {
     /// account's name; no other home is seen, nothing else lifted. Said only
     /// of a unit of a named account ([`crate::User::Fixed`]).
     OwnHome,
+    /// The media service's mounter, which mounts a person's stick or card
+    /// for the machine (the owner's D-20261231-1857-5, the question mm-1;
+    /// CONTRIBUTING §15.22): nothing mounted in a mount namespace of a
+    /// unit's own reaches the machine, so every directive of the baseline
+    /// that gives it one -- [`THE_MACHINES`], `ProcSubset` among them -- is
+    /// lifted, each said in the unit with why; every other directive holds,
+    /// and its `AppArmor` profile holds the files, devices and mounts those
+    /// walls held. Said only of the mounter's case
+    /// ([`crate::Root::Mounter`]) mounting for the machine
+    /// ([`crate::Mounting::TheMachines`]), each refused without the others.
+    MachineMounts,
 }
 
 impl Exception {
@@ -888,6 +985,10 @@ impl Exception {
             // The realtime policies it sets, and the other users' processes
             // it reads of.
             Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
+            // Each that gives it a mount namespace of its own.
+            Self::MachineMounts => THE_MACHINES
+                .iter()
+                .any(|departure| departure.directive() == directive),
             Self::ChangeFeed | Self::PacketFilter | Self::PacketFilterTable | Self::OwnHome => {
                 false
             }
@@ -908,7 +1009,8 @@ impl Exception {
             // key of its own (`pkey_alloc`, `pkey_mprotect`, `pkey_free`:
             // systemd's `@pkey`), which only its writer's thread may write.
             Self::Browser => &["chroot", "@pkey"],
-            Self::RealtimeGrant | Self::ContainerHost | Self::OwnHome => &[],
+            // Its `@mount` is its mounting's, as every program that mounts.
+            Self::RealtimeGrant | Self::ContainerHost | Self::OwnHome | Self::MachineMounts => &[],
             // A program loaded, its maps made and written, and the program
             // attached; or a pinned table opened, read and written: each is
             // a command of the one call.
@@ -930,7 +1032,8 @@ impl Exception {
             | Self::RealtimeGrant
             | Self::ContainerHost
             | Self::ChangeFeed
-            | Self::OwnHome => &[],
+            | Self::OwnHome
+            | Self::MachineMounts => &[],
         }
     }
 
@@ -1005,6 +1108,16 @@ impl Exception {
                                  @system-service leaves out; has ProtectHome narrowed to \
                                  read-only, as it opens each home's mount point where the mount \
                                  table names it, and writes none of it"
+                .to_owned(),
+            Self::MachineMounts => "mounts a person's stick or card for the machine below \
+                                    /run/media, for Files and every program of the person's \
+                                    (D-20261231-1857-5, CONTRIBUTING §15.22), and therefore has \
+                                    each directive lifted that would give it a mount namespace \
+                                    of its own, ProcSubset among them, each said below with \
+                                    why: systemd makes every mount of such a namespace a slave \
+                                    of the machine's, and none reaches it; every other directive \
+                                    holds, and its AppArmor profile holds what it reads, the \
+                                    devices it opens and where it mounts"
                 .to_owned(),
             Self::OwnHome => "makes the places of the home of the account it runs as, as \
                               that account, holding no right (D-20261226-1659), and therefore \

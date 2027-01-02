@@ -1,0 +1,13 @@
+S:disk/by-uuid/1A2B-3C4D
+S:disk/by-label/FOTOS
+L:0
+I:9318204
+E:ID_FS_LABEL=FOTOS
+E:ID_FS_LABEL_ENC=FOTOS
+E:ID_FS_UUID=1A2B-3C4D
+E:ID_FS_TYPE=vfat
+E:ID_FS_USAGE=filesystem
+E:ID_BUS=usb
+G:systemd
+Q:systemd
+V:1

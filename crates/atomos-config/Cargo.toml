@@ -156,6 +156,11 @@ atomos-lease-names-definition = { workspace = true }
 # 0284), which a machine's own multicast DNS is classified by
 # (`traffic:encrypted`).
 atomos-mdns = { workspace = true }
+# The file systems a person's media are mounted as, and the signatures
+# libblkid finds on them, which the media service mounts by and the
+# hardening claims and udisks's options name: one table, from the interface
+# crate both depend on (§5d rule 4).
+atomos-media-interface = { workspace = true }
 # The kernel's mount table's one name (§5d rule 28): where the desktop's
 # claim of the control groups' option reads it (rule R22.51).
 atomos-mounts = { workspace = true }

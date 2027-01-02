@@ -310,6 +310,27 @@ atomos-kiosk.service 1.1
 atomos-lease-names.service 0.8
     SupplementaryGroups
     RestrictAddressFamilies_AF_UNIX
+atomos-media-mounter.service 3.9
+    UserOrDynamicUser
+    PrivateMounts
+    PrivateNetwork
+    PrivateTmp
+    ProtectControlGroups
+    ProtectKernelModules
+    ProtectKernelTunables
+    ProtectKernelLogs
+    ProtectHome
+    ProtectSystem
+    CapabilityBoundingSet_CAP_SYS_ADMIN
+    CapabilityBoundingSet_CAP_CHOWN_FSETID_SETFCAP
+    ProtectProc
+    ProcSubset
+    SystemCallFilter_mount
+    AmbientCapabilities
+atomos-media.service 1.2
+    PrivateNetwork
+    RestrictAddressFamilies_AF_UNIX
+    RestrictAddressFamilies_AF_NETLINK
 atomos-node-health.service 0.8
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK

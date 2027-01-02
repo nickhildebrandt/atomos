@@ -75,6 +75,27 @@ impl Session {
     }
 }
 
+/// The person present at the seat: the account of its active session.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Person {
+    /// The account's number.
+    pub uid: u32,
+    /// Its primary group's number.
+    pub gid: u32,
+    /// Its name.
+    pub name: String,
+}
+
+/// The person present at the seat, and the session they are present in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Present {
+    /// The person.
+    pub person: Person,
+    /// The object path of their session at the seat, which ends at their
+    /// logout.
+    pub session: String,
+}
+
 /// What logind said, as the latch hears it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Heard {

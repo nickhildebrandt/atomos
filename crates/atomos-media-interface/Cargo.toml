@@ -1,0 +1,33 @@
+[package]
+name = "atomos-media-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the media service and the build that sets it up share (C-DEPS-3): its name and object on the system bus, /run/media, the one table of the file systems a person's stick, card or disc is mounted as -- by libblkid's signature, as the kernel's type, read-only or written, by itself or by the person's act, with its options -- which the service mounts by and atomos-config's hardening names, and the request the service sends its mounter, the one of its processes that mounts, and the answer, written and read"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The service's name and object, built from atomos's namespace (decision
+# 0319).
+atomos-namespace = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A request to the mounter read back as itself, whatever its fields (§7:
+# every parser boundary); the afl target is
+# fuzz/targets/read_media_request.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

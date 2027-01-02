@@ -77,6 +77,10 @@ const DEPARTURES: [(&str, &str); 53] = [
         "the command line samples it (kfence.sample_interval)",
     ),
     (
+        "CONFIG_BLK_DEV_WRITE_MOUNTED",
+        "the command line refuses it (bdev_allow_write_mounted=0, REQ-PERIPHERAL-118)",
+    ),
+    (
         "CONFIG_WERROR",
         "a warning of a newer compiler would stop a security point release",
     ),
@@ -105,10 +109,6 @@ const DEPARTURES: [(&str, &str); 53] = [
     (
         "CONFIG_TRIM_UNUSED_KSYMS",
         "OpenZFS's module needs symbols nothing in the tree uses",
-    ),
-    (
-        "CONFIG_BLK_DEV_WRITE_MOUNTED",
-        "unmeasured with the tools that write to a mounted disk",
     ),
     // One kernel for every machine (D-20261223-0652: a development
     // environment on any image).

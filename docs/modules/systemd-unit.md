@@ -466,6 +466,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-kiosk-program.service` | the machine's | kiosk | when another unit or a program asks for it |  |
 | `atomos-kiosk.service` | the machine's | kiosk | at every boot, `multi-user.target` | the kiosk's screen is shown from the start |
 | `atomos-lease-names.service` | the machine's | networks | with `unbound.service` | the resolver forgets every name it was told when it stops, and is told them again |
+| `atomos-media-mounter.service` | the machine's | desktop | by its socket |  |
+| `atomos-media.service` | the machine's | desktop | at every boot, `multi-user.target` | a stick plugged in while a person is present is mounted for them, whether or not anything asks the media service |
 | `atomos-node-health.service` | the machine's | health | at every boot, `multi-user.target` | a temperature, a fan or a memory controller past its limit is said as it happens, which nothing asks for |
 | `atomos-node-journal.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
 | `atomos-node-security.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |

@@ -183,12 +183,7 @@ impl<'a> Event<'a> {
             .split(|byte| *byte == 0)
             .enumerate()
             .map(|(index, field)| {
-                field
-                    .iter()
-                    .position(|byte| *byte == b'=')
-                    .filter(|at| *at > 0)
-                    .map(|at| (&field[..at], &field[at + 1..]))
-                    .ok_or(Refusal::Field { index })
+                super::uevent::key_and_value(field).ok_or(Refusal::Field { index })
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
         let mut keys = BTreeSet::new();

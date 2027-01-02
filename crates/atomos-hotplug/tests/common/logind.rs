@@ -38,6 +38,9 @@ pub(crate) struct Seat {
     pub(crate) active: Arc<Mutex<&'static str>>,
     /// The session's `LockedHint`.
     pub(crate) locked: Arc<AtomicBool>,
+    /// Whether the session's person logged out: `ListSessions` lists no
+    /// session.
+    pub(crate) logged_out: Arc<AtomicBool>,
     /// The manager's `PreparingForSleep`.
     pub(crate) sleeping: Arc<AtomicBool>,
     /// logind's end of each `delay` inhibitor handed out -- kept once the
@@ -51,6 +54,10 @@ pub(crate) struct Seat {
     /// Whether the machine goes to sleep -- `PrepareForSleep` sent -- just
     /// before the next `Inhibit` is answered, as the call waits.
     pub(crate) sleep_at_inhibit: Arc<AtomicBool>,
+    /// The session the seat switches to once its active session was asked
+    /// the next time: [`OTHER_SESSION`], another person's, as a switch at
+    /// the seat lands between two of a caller's reads.
+    pub(crate) switch_to: Arc<Mutex<Option<&'static str>>>,
 }
 
 impl Seat {
@@ -117,8 +124,13 @@ impl Logind {
                             .send(&sleep(true), Timeout::Answer.duration())
                             .expect("a signal sent");
                     }
+                    let listing = call
+                        .member()
+                        .is_some_and(|member| member.as_ref() == "ListSessions");
                     let (answer, kept) = if inhibit {
                         inhibited(&call, &seat)
+                    } else if listing {
+                        (listed(&call, &seat), None)
                     } else {
                         (answered(&call, &seat), None)
                     };
@@ -203,24 +215,101 @@ fn answered(call: &Message, seat: &Seat) -> Message {
     if *seat.garbled.lock().expect("the seat") == Some(property.as_str()) {
         return returned(call, 7_u32.into());
     }
+    // What is asked of the other person's session, or of their user, is
+    // theirs.
+    let of_the_other = call
+        .path()
+        .is_some_and(|path| *path == *OTHER_SESSION || *path == *OTHER_USER);
     let value: Value = match property.as_str() {
-        "ActiveSession" => Value::Struct(vec![
-            "c1".into(),
-            Value::ObjectPath(
-                ObjectPath::read(*seat.active.lock().expect("the seat")).expect("a path"),
-            ),
+        "ActiveSession" => {
+            let mut active = seat.active.lock().expect("the seat");
+            let answer = Value::Struct(vec![
+                "c1".into(),
+                Value::ObjectPath(ObjectPath::read(*active).expect("a path")),
+            ]);
+            if let Some(next) = seat.switch_to.lock().expect("the seat").take() {
+                *active = next;
+            }
+            answer
+        }
+        "User" if of_the_other => Value::Struct(vec![
+            OTHER_UID.into(),
+            Value::ObjectPath(ObjectPath::read(OTHER_USER).expect("a path")),
         ]),
+        "Name" if of_the_other => OTHER_PERSON.into(),
+        "GID" if of_the_other => OTHER_UID.into(),
         "Class" => "user".into(),
         "Type" => "wayland".into(),
         "State" => "active".into(),
         "Remote" => false.into(),
         "LockedHint" => seat.locked.load(Ordering::SeqCst).into(),
         "PreparingForSleep" => seat.sleeping.load(Ordering::SeqCst).into(),
+        "User" => Value::Struct(vec![
+            person_uid().into(),
+            Value::ObjectPath(ObjectPath::read(USER).expect("a path")),
+        ]),
+        "Name" => PERSON.into(),
+        "GID" => atomos_syscall::process::getgid().as_raw().into(),
         _ => {
             return Message::error(call, UNKNOWN_PROPERTY, "no").expect("an error");
         }
     };
     returned(call, value)
+}
+
+/// The person of the session: the test's own account, so that the test's
+/// own connection asks as the person present.
+pub(crate) const PERSON: &str = "anna";
+
+/// The person's user object.
+const USER: &str = "/org/freedesktop/login1/user/_1000";
+
+/// Another person's session on the seat, locked or the greeter's: never
+/// the present person's.
+pub(crate) const OTHER_SESSION: &str = "/org/freedesktop/login1/session/c2";
+
+/// The other person, by name.
+pub(crate) const OTHER_PERSON: &str = "bert";
+
+/// The other person's account's number, and their group's.
+pub(crate) const OTHER_UID: u32 = 4242;
+
+/// The other person's user object.
+const OTHER_USER: &str = "/org/freedesktop/login1/user/_4242";
+
+/// The person's account's number: the test's own.
+pub(crate) fn person_uid() -> u32 {
+    atomos_syscall::process::getuid().as_raw()
+}
+
+/// The answer to `call`, a `ListSessions`: the person's session on the
+/// seat, as `a(susso)`, or none once they logged out.
+fn listed(call: &Message, seat: &Seat) -> Message {
+    let sessions = if seat.logged_out.load(Ordering::SeqCst) {
+        Vec::new()
+    } else {
+        vec![Value::Struct(vec![
+            "c1".into(),
+            person_uid().into(),
+            PERSON.into(),
+            "seat0".into(),
+            Value::ObjectPath(ObjectPath::read(SESSION).expect("a path")),
+        ])]
+    };
+    let element = Type::Struct(vec![
+        Type::String,
+        Type::Uint32,
+        Type::String,
+        Type::String,
+        Type::ObjectPath,
+    ]);
+    Message::method_return(call)
+        .and_then(|answer| {
+            answer.with_body(vec![Value::Array(
+                Array::new(element, sessions).expect("sessions"),
+            )])
+        })
+        .expect("an answer")
 }
 
 /// The answer to `call` with `value` in its variant.

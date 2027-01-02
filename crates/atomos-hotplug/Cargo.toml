@@ -6,12 +6,17 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it"
+description = "The services of devices plugged in: the one that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it; and the media service (the coordinator's R31-11), a person's stick or card mounted, unmounted and ejected for the person at the seat by the kernel's own driver, of the owner's file systems alone"
 
 [package.metadata.atomos]
-carried = false
+# The media service and its mounter (R31-11): the Desktop root takes them,
+# laid by the desktop module wherever a person sits at the machine; the USB
+# service, the same program's other duty, has no unit on any image yet
+# (REQ-PERIPHERAL-94).
+desktop = true
 domain = "machine"
 role = "service"
+serves = ["de.ts13.atomos.Media"]
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -30,11 +35,21 @@ atomos-checksum = { workspace = true }
 # 0150).
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
+# The loop the mounter waits on its socket in (coretech-r83 D-11).
+atomos-event-loop = { workspace = true }
 # The decision and the kernel's switches, the same PID 1 decides by while
 # it looks for the system (decision 0310).
 atomos-init = { workspace = true }
 # Its journal lines' priorities, and READY told to systemd (§5d rule 27).
 atomos-journal = { workspace = true }
+# What the media service and the build share: its name on the bus, where
+# people's media are mounted, and the owner's list of file systems with
+# their kernel types and options (C-DEPS-3: no crate links this program's
+# library for them).
+atomos-media-interface = { workspace = true }
+# The kernel's mount table, its one reader: which drives the system uses,
+# and the media service's own mounts found again after a restart.
+atomos-mounts = { workspace = true }
 # logind's interfaces, each held to freedesktop.org's namespace as the
 # program is compiled (decision 0319).
 atomos-namespace = { workspace = true }
@@ -42,12 +57,19 @@ atomos-namespace = { workspace = true }
 # standard output, a refusal where the program says it
 # (atomos_output::invoked, §6b).
 atomos-output = { workspace = true }
+# Who may ask the media service: a person in front of the machine, judged
+# by the one admission of callers (decision 0216; coretech-r86 E-1).
+atomos-peer = { workspace = true }
 # The memory its own files hold, written for a person by the one writer
 # of a quantity (CONTRIBUTING §5d, "A quantity for a person").
 atomos-quantity-notation = { workspace = true }
 # Its own program and libraries held in memory where it takes logind's
 # delay lock, as the way to sleep's files are held (decision 0400).
 atomos-resident-interface = { workspace = true }
+# The mounter's socket accepted, a failure to accept -- no descriptor
+# free -- waited out and said at each doubling, never its end (coretech-r83
+# D-11).
+atomos-serving = { workspace = true }
 # The kernel: its announcements' netlink socket and the poll the service
 # waits in (decision 0125).
 atomos-syscall = { workspace = true }

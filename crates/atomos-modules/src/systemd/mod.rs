@@ -73,9 +73,9 @@ use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
     AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Input,
-    JOURNAL_CONTROL, Kind, Limits, NOTIFY_SOCKET, Output, PCR_EXTENSION, Patience, Pids, Preserved,
-    ProgramManifest, Restart, Root, Screen, Session, Shown, Slice, Stopped, Succeeding, User,
-    facts,
+    JOURNAL_CONTROL, Kind, Limits, Mounting, NOTIFY_SOCKET, Output, PCR_EXTENSION, Patience, Pids,
+    Preserved, ProgramManifest, Restart, Root, Screen, Session, Shown, Slice, Stopped, Succeeding,
+    User, facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
 use atomos_unit_file::written::{Line, Part, Unit, command_line, listed, literal, quoted};
@@ -1170,11 +1170,24 @@ fn what_it_does(service: &Service) -> Part {
 
     directories(&mut part, service);
     what_it_sees(&mut part, service);
-    if !service.program.writable.is_empty() {
-        part.directive("ReadWritePaths", listed(&service.program.writable));
-    }
-    if !service.program.readable.is_empty() {
-        part.directive("ReadOnlyPaths", listed(&service.program.readable));
+    if matches!(service.program.mounting, Mounting::TheMachines { .. }) {
+        // A path said by either directive is a bind mount, in a mount
+        // namespace of the unit's own, whose mounts never reach the
+        // machine: its AppArmor profile alone holds them (§15.22).
+        if !service.program.writable.is_empty() || !service.program.readable.is_empty() {
+            part.blank().comment(
+                "ReadWritePaths= and ReadOnlyPaths= left out: it mounts for the machine, and \
+                 either would give it a mount namespace of its own; its AppArmor profile holds \
+                 the paths it writes and reads.",
+            );
+        }
+    } else {
+        if !service.program.writable.is_empty() {
+            part.directive("ReadWritePaths", listed(&service.program.writable));
+        }
+        if !service.program.readable.is_empty() {
+            part.directive("ReadOnlyPaths", listed(&service.program.readable));
+        }
     }
     if !service.program.hidden.is_empty() {
         // Each where it is: one not made yet -- another service's runtime

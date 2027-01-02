@@ -14,13 +14,17 @@
 //! - [`program`]: the run, round after round;
 //! - [`journal`]: the messages more than one place says;
 //! - [`command_line`]: its command line's tree, by which `main` reads its
-//!   words.
+//!   words;
+//! - [`media`]: the media service, a second program of the same
+//!   announcements and presence: a person's stick or card mounted for the
+//!   person at the seat (the coordinator's R31-11).
 
 #![forbid(unsafe_code)]
 
 pub mod command_line;
 pub mod journal;
 pub mod kernel;
+pub mod media;
 pub mod opening;
 pub mod presence;
 pub mod program;

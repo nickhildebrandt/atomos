@@ -1583,6 +1583,8 @@ enable fstrim.timer
 
 # The units the desktop module runs:
 enable atomos-desktop.service
+enable atomos-media-mounter.socket
+enable atomos-media.service
 enable atomos-search-feed.socket
 enable atomos-session-manager.service
 enable atomos-wake.socket

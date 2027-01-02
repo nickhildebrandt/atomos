@@ -23,6 +23,19 @@
 //! announcement heard is the kernel's, or one root made. udev's group,
 //! the second, carries libudev's own form, read by [`super::udev`].
 //!
+//! **udev's database** ([`Record`]): what udev made of a device it
+//! handled -- among it what libblkid read off a disk, its file system's
+//! type and label -- is kept in a record of its own under [`DATABASE`],
+//! one line per entry (systemd's `device_update_db`,
+//! `src/libsystemd/sd-device/device-private.c`): a letter, `:`, the
+//! entry, and a newline. Its properties are the `E:` lines, each the same
+//! `KEY=VALUE` an announcement's field is and read by the same reader of
+//! a field; the other letters -- `S:` a link, `L:` a link's priority, `G:`
+//! and `Q:` the tags, `I:` when it was first handled, `V:` the record's
+//! version, and any a newer udev adds -- are passed over. udev writes the
+//! record before it tells its own group of the event, so a listener of
+//! that group reads the record whole.
+//!
 //! **What a listener hears** is said once, as a [`Matcher`]: a value its
 //! caller composes of a device's subsystem (one of a set), the start of its
 //! path, the action announced and a field's value, all or any of them --
@@ -43,6 +56,7 @@
 //! matched; an announcement lost to a burst (`ENOBUFS`), or one that could
 //! not be read, may have been any of them, and counts for each.
 
+use std::collections::BTreeSet;
 use std::os::fd::{AsFd, OwnedFd};
 use std::time::{Duration, Instant};
 
@@ -188,14 +202,7 @@ impl<'a> Announcement<'a> {
             .ok_or(Refusal::Header)?;
         let fields = strings
             .enumerate()
-            .map(|(index, field)| {
-                field
-                    .iter()
-                    .position(|byte| *byte == b'=')
-                    .filter(|at| *at > 0)
-                    .map(|at| (&field[..at], &field[at + 1..]))
-                    .ok_or(Refusal::Field { index })
-            })
+            .map(|(index, field)| key_and_value(field).ok_or(Refusal::Field { index }))
             .collect::<Result<Vec<_>, Refusal>>()?;
         let field = |key: &'static str| {
             fields
@@ -264,6 +271,155 @@ impl<'a> Announcement<'a> {
     #[must_use]
     pub fn fields(&self) -> &[(&'a [u8], &'a [u8])] {
         &self.fields
+    }
+}
+
+/// A field of the `KEY=VALUE` form the kernel's announcements, udev's
+/// events and udev's database all write: its key, before the first `=`
+/// and never empty, and its value, every byte after it; `None` for one
+/// that is no such field. The one reader of the form in atomos.
+#[must_use]
+pub(crate) fn key_and_value(field: &[u8]) -> Option<(&[u8], &[u8])> {
+    field
+        .iter()
+        .position(|byte| *byte == b'=')
+        .filter(|at| *at > 0)
+        .map(|at| (&field[..at], &field[at + 1..]))
+}
+
+/// Where udev keeps its database: a record for each device it handled.
+pub const DATABASE: &str = "/run/udev/data";
+
+/// The record udev keeps of the block device numbered `major`:`minor`:
+/// [`DATABASE`]`/b<major>:<minor>`, as systemd's `device_get_device_id`
+/// names a device by its number.
+#[must_use]
+pub fn record_path(major: u32, minor: u32) -> String {
+    format!("{DATABASE}/b{major}:{minor}")
+}
+
+/// Why bytes are no record of udev's database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum DatabaseRefusal {
+    /// The last byte of a record that holds any is no newline: cut off,
+    /// or not udev's.
+    #[error("a record of udev's database does not end with a newline")]
+    Unterminated,
+    /// A line holds a NUL, which udev never writes.
+    #[error("line {index} of a record of udev's database holds a NUL")]
+    Nul {
+        /// Its place among the lines, from nought.
+        index: usize,
+    },
+    /// A line is not a letter, `:` and its entry.
+    #[error("line {index} of a record of udev's database is not a letter, `:` and its entry")]
+    Line {
+        /// Its place among the lines, from nought.
+        index: usize,
+    },
+    /// A property's line is not `E:KEY=VALUE`, its key not empty.
+    #[error("line {index} of a record of udev's database is a property that is not KEY=VALUE")]
+    Property {
+        /// Its place among the lines, from nought.
+        index: usize,
+    },
+    /// A property's key is given again, which udev never writes.
+    #[error("line {index} of a record of udev's database gives a property's key again")]
+    Repeated {
+        /// Its place among the lines, from nought.
+        index: usize,
+    },
+    /// The time the device was first handled (`I:`) is no number of
+    /// microseconds, or is given again.
+    #[error("line {index} of a record of udev's database is no single time of its first handling")]
+    FirstHandled {
+        /// Its place among the lines, from nought.
+        index: usize,
+    },
+}
+
+/// One record of udev's database, read: its properties, each key and value
+/// in the order udev wrote them, and when udev first handled the device.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Record<'a> {
+    properties: Vec<(&'a [u8], &'a [u8])>,
+    first_handled: Option<u64>,
+}
+
+impl<'a> Record<'a> {
+    /// The record `bytes` is, as udev writes one; an empty file is a record
+    /// of no properties.
+    ///
+    /// # Errors
+    ///
+    /// A [`DatabaseRefusal`] that says what udev never writes: no newline at
+    /// the end, a NUL, a line that is no letter, `:` and an entry, a
+    /// property that is no `KEY=VALUE`, a key given twice, a time of the
+    /// first handling that is no number or is given twice.
+    pub fn read(bytes: &'a [u8]) -> Result<Self, DatabaseRefusal> {
+        let Some((last, ended)) = bytes.split_last() else {
+            return Ok(Self::default());
+        };
+        if *last != b'\n' {
+            return Err(DatabaseRefusal::Unterminated);
+        }
+        let mut properties: Vec<(&'a [u8], &'a [u8])> = Vec::new();
+        let mut keys = BTreeSet::new();
+        let mut first_handled = None;
+        for (index, line) in ended.split(|byte| *byte == b'\n').enumerate() {
+            if line.contains(&0) {
+                return Err(DatabaseRefusal::Nul { index });
+            }
+            let (letter, entry) = match line {
+                [letter, b':', entry @ ..] if letter.is_ascii_alphabetic() => (*letter, entry),
+                _ => return Err(DatabaseRefusal::Line { index }),
+            };
+            if letter == b'I' {
+                let stamp = std::str::from_utf8(entry)
+                    .ok()
+                    .filter(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
+                    .and_then(|digits| digits.parse::<u64>().ok());
+                if stamp.is_none() || first_handled.is_some() {
+                    return Err(DatabaseRefusal::FirstHandled { index });
+                }
+                first_handled = stamp;
+                continue;
+            }
+            if letter != b'E' {
+                continue;
+            }
+            let property = key_and_value(entry).ok_or(DatabaseRefusal::Property { index })?;
+            if !keys.insert(property.0) {
+                return Err(DatabaseRefusal::Repeated { index });
+            }
+            properties.push(property);
+        }
+        Ok(Self {
+            properties,
+            first_handled,
+        })
+    }
+
+    /// When udev first handled the device (`I:`), in microseconds of
+    /// `CLOCK_MONOTONIC`; none where the record does not say.
+    #[must_use]
+    pub const fn first_handled(&self) -> Option<u64> {
+        self.first_handled
+    }
+
+    /// The value of the property named `key`, where the record holds one.
+    #[must_use]
+    pub fn property(&self, key: &str) -> Option<&'a [u8]> {
+        self.properties
+            .iter()
+            .find(|(name, _)| *name == key.as_bytes())
+            .map(|(_, value)| *value)
+    }
+
+    /// Every property, as key and value in the order udev wrote them.
+    #[must_use]
+    pub fn properties(&self) -> &[(&'a [u8], &'a [u8])] {
+        &self.properties
     }
 }
 
@@ -1652,6 +1808,213 @@ mod tests {
             prop_assert!(kept || !matcher.matches(&read), "{matcher:?}");
             if exact {
                 prop_assert_eq!(kept, matcher.matches(&read), "{:?}", matcher);
+            }
+        }
+    }
+
+    mod database {
+        use std::collections::BTreeMap;
+
+        use proptest::prelude::{Strategy as _, prop, prop_assert_eq, proptest};
+
+        use super::super::{DATABASE, DatabaseRefusal, Record, key_and_value, record_path};
+
+        /// A USB stick's partition as systemd 257's udev writes its record
+        /// (`device_update_db`): its links, their priority, when it was
+        /// first handled, its properties, its tags and the record's version.
+        const STICK: &[u8] = b"S:disk/by-uuid/1A2B-3C4D\n\
+            S:disk/by-label/FOTOS\n\
+            S:disk/by-id/usb-Generic_Flash_Disk_7E1A-0:0-part1\n\
+            L:0\n\
+            I:9318204\n\
+            E:ID_FS_LABEL=FOTOS\n\
+            E:ID_FS_LABEL_ENC=FOTOS\n\
+            E:ID_FS_UUID=1A2B-3C4D\n\
+            E:ID_FS_VERSION=FAT32\n\
+            E:ID_FS_TYPE=vfat\n\
+            E:ID_FS_USAGE=filesystem\n\
+            E:ID_BUS=usb\n\
+            E:ID_PART_ENTRY_SCHEME=dos\n\
+            G:systemd\n\
+            Q:systemd\n\
+            V:1\n";
+
+        /// Verifies: REQ-NETLINK-50. Technique: partition. Oracle: specification.
+        /// Each kind of line a record holds -- a link, a priority, a time, a
+        /// property, a tag, the version -- and a letter no udev writes yet:
+        /// the properties are read, in udev's order, and the time of its
+        /// first handling; systemd's
+        /// `device_update_db` and `device_read_db_internal_filename`.
+        #[test]
+        fn a_stick_s_record_reads_its_properties_in_udev_s_order() {
+            let record = Record::read(STICK).expect("a record");
+            assert_eq!(
+                record.first_handled(),
+                Some(9_318_204),
+                "when it was first handled"
+            );
+            assert_eq!(
+                Record::read(b"E:A=1\n").expect("read").first_handled(),
+                None
+            );
+            assert_eq!(record.property("ID_FS_TYPE"), Some(&b"vfat"[..]));
+            assert_eq!(record.property("ID_FS_LABEL"), Some(&b"FOTOS"[..]));
+            assert_eq!(record.property("ID_FS_USAGE"), Some(&b"filesystem"[..]));
+            assert_eq!(record.property("DEVNAME"), None);
+            assert_eq!(record.properties().len(), 8);
+            assert_eq!(record.properties()[0], (&b"ID_FS_LABEL"[..], &b"FOTOS"[..]));
+            assert_eq!(
+                record.properties()[7],
+                (&b"ID_PART_ENTRY_SCHEME"[..], &b"dos"[..])
+            );
+            let newer = Record::read(b"E:A=1\nZ:what a newer udev keeps\nE:B=c=d\n").expect("read");
+            assert_eq!(newer.property("B"), Some(&b"c=d"[..]), "an = in a value");
+            assert_eq!(newer.properties().len(), 2);
+            assert_eq!(Record::read(b""), Ok(Record::default()), "an empty record");
+            assert_eq!(
+                Record::read(b"E:EMPTY=\n").expect("read").property("EMPTY"),
+                Some(&b""[..])
+            );
+        }
+
+        /// Verifies: REQ-NETLINK-50. Technique: partition, boundary-value. Oracle: specification.
+        /// What udev never writes, each refused with why: a record cut short
+        /// anywhere inside its last line, a NUL, a line of no letter or no
+        /// `:`, an empty line, a property that is no `KEY=VALUE`, a key
+        /// given twice.
+        #[test]
+        fn what_udev_never_writes_is_refused_with_why() {
+            assert_eq!(
+                Record::read(&STICK[..STICK.len() - 1]),
+                Err(DatabaseRefusal::Unterminated)
+            );
+            assert_eq!(Record::read(b"E:A=1"), Err(DatabaseRefusal::Unterminated));
+            assert_eq!(
+                Record::read(b"E:A=1\nE:B=\0\n"),
+                Err(DatabaseRefusal::Nul { index: 1 })
+            );
+            for (line, index) in [
+                (&b"E\n"[..], 0),
+                (b"E:A=1\n\n", 1),
+                (b"EA=1\n", 0),
+                (b":A=1\n", 0),
+                (b"1:A=1\n", 0),
+                (b"\xc3\x89:A=1\n", 0),
+            ] {
+                assert_eq!(
+                    Record::read(line),
+                    Err(DatabaseRefusal::Line { index }),
+                    "{line:?}"
+                );
+            }
+            assert_eq!(
+                Record::read(b"S:x\nE:NOVALUE\n"),
+                Err(DatabaseRefusal::Property { index: 1 })
+            );
+            assert_eq!(
+                Record::read(b"E:=value\n"),
+                Err(DatabaseRefusal::Property { index: 0 })
+            );
+            assert_eq!(
+                Record::read(b"E:ID_FS_TYPE=vfat\nG:x\nE:ID_FS_TYPE=jfs\n"),
+                Err(DatabaseRefusal::Repeated { index: 2 })
+            );
+            assert_eq!(
+                DatabaseRefusal::Repeated { index: 2 }.to_string(),
+                "line 2 of a record of udev's database gives a property's key again"
+            );
+            for (record, index) in [
+                (&b"I:12a\n"[..], 0),
+                (b"I:\n", 0),
+                (b"I:-1\n", 0),
+                (b"I:99999999999999999999\n", 0),
+                (b"I:1\nE:A=1\nI:2\n", 2),
+            ] {
+                assert_eq!(
+                    Record::read(record),
+                    Err(DatabaseRefusal::FirstHandled { index }),
+                    "{}",
+                    String::from_utf8_lossy(record)
+                );
+            }
+        }
+
+        /// Verifies: REQ-NETLINK-50. Technique: partition. Oracle: specification.
+        /// A block device's record is named by its numbers below udev's
+        /// database, as systemd's `device_get_device_id` names it (`b8:17`),
+        /// and a field is read by the one reader of `KEY=VALUE`.
+        #[test]
+        fn a_block_device_s_record_is_named_by_its_numbers() {
+            assert_eq!(DATABASE, "/run/udev/data");
+            assert_eq!(record_path(8, 17), "/run/udev/data/b8:17");
+            assert_eq!(record_path(179, 0), "/run/udev/data/b179:0");
+            assert_eq!(key_and_value(b"A=b=c"), Some((&b"A"[..], &b"b=c"[..])));
+            assert_eq!(key_and_value(b"=b"), None);
+            assert_eq!(key_and_value(b"A"), None);
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+            /// Verifies: REQ-NETLINK-50. Technique: property. Oracle: invariant.
+            /// A record written as udev writes one from any properties --
+            /// keys of any bytes but `=`, a NUL and a newline, values of any
+            /// but the last two -- among lines of the other letters, and
+            /// the time of its first handling or none, reads back the same
+            /// properties in the same order, and the same time.
+            #[test]
+            fn any_record_udev_could_write_reads_back_its_properties(
+                properties in prop::collection::btree_map(
+                    prop::collection::vec(prop::num::u8::ANY.prop_filter(
+                        "a key's byte",
+                        |byte| ![b'=', 0, b'\n'].contains(byte),
+                    ), 1..16),
+                    prop::collection::vec(prop::num::u8::ANY.prop_filter(
+                        "a value's byte",
+                        |byte| ![0, b'\n'].contains(byte),
+                    ), 0..32),
+                    0..12,
+                ),
+                others in prop::collection::vec(
+                    (
+                        prop::sample::select(vec![b'S', b'L', b'G', b'Q', b'V', b'W']),
+                        prop::collection::vec(prop::num::u8::ANY.prop_filter(
+                            "an entry's byte",
+                            |byte| ![0, b'\n'].contains(byte),
+                        ), 0..24),
+                    ),
+                    0..6,
+                ),
+                first_handled in prop::option::of(prop::num::u64::ANY),
+            ) {
+                let properties: BTreeMap<Vec<u8>, Vec<u8>> = properties;
+                let mut written = Vec::new();
+                if let Some(first_handled) = first_handled {
+                    written.extend(format!("I:{first_handled}\n").bytes());
+                }
+                for ((letter, entry), (key, value)) in others.iter().zip(&properties) {
+                    written.extend([*letter, b':']);
+                    written.extend(entry);
+                    written.push(b'\n');
+                    written.extend(b"E:");
+                    written.extend(key);
+                    written.push(b'=');
+                    written.extend(value);
+                    written.push(b'\n');
+                }
+                for (key, value) in properties.iter().skip(others.len()) {
+                    written.extend(b"E:");
+                    written.extend(key);
+                    written.push(b'=');
+                    written.extend(value);
+                    written.push(b'\n');
+                }
+                let record = Record::read(&written).expect("a record udev could write");
+                prop_assert_eq!(record.first_handled(), first_handled);
+                prop_assert_eq!(record.properties().len(), properties.len());
+                for ((key, value), (read_key, read_value)) in properties.iter().zip(record.properties()) {
+                    prop_assert_eq!(&key[..], *read_key);
+                    prop_assert_eq!(&value[..], *read_value);
+                }
             }
         }
     }

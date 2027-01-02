@@ -2722,7 +2722,7 @@ can test.
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-resident` | The service that keeps every file the way to sleep and back reads in memory, locked, so that no step of it waits for a disk that sleeps inside itself (decision 0400): the list the image's build derives, read and held |
 | `atomos-resident-interface` | What the service that holds the way to sleep and back in memory shares with the build and every program that holds as it holds (decision 0400): the list's path, its bound in bytes and its one reader and writer, and a file held open, mapped and locked |
-| `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
+| `atomos-hotplug` | The services of devices plugged in: the one that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it; and the media service (the coordinator's R31-11), a person's stick or card mounted, unmounted and ejected for the person at the seat by the kernel's own driver, of the owner's file systems alone |
 | `atomos-varlink` | Varlink (decision 0136): its messages read and written, a stream cut into them by one framer with no socket of its own -- pushed the bytes a reader took on its ordinary side, reading into secret memory through the reader it is handed on its secret side --, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline and one on atomos-event-loop that never waits, the one server form on atomos-serving, and the service interface every Varlink service answers |
 | `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, a histogram declared with its bounds and what a family measures, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, the record a program keeps between its runs, and the one text writer of a program in a pod |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
@@ -2752,6 +2752,7 @@ can test.
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds -- the image's date, or the latest time the machine vouches for, which that one alone keeps in the TPM (decision 0207, amended 2026-12-29); and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
 | `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status`, its server, `atomos-time trusted` -- what the backup's thinning asks -- and the synchroniser started again in a boot read, and which atomos-testd writes for the world's time servers; and the one wait for the clock, which the time service's wait and the updater's check of the minimum version wait by |
 | `atomos-time-interface` | What the time service and the build that sets it up share (decisions 0207 and 0367): where the build writes the service's configuration |
+| `atomos-media-interface` | What the media service and the build that sets it up share (C-DEPS-3): its name and object on the system bus, /run/media, the one table of the file systems a person's stick, card or disc is mounted as -- by libblkid's signature, as the kernel's type, read-only or written, by itself or by the person's act, with its options -- which the service mounts by and atomos-config's hardening names, and the request the service sends its mounter, the one of its processes that mounts, and the answer, written and read |
 | `atomos-node` | The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); the machine's status, evaluated once on it by the runtime catalogue's checks and served read-only as the Varlink interface `de.ts13.atomos.Status`, each caller told what its tier sees (decision 0302); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base; and the networks kept apart that the machine is a client of, observed without privilege for a device that reaches it directly past their provider |
 | `atomos-node-health` | The health part of the agent every machine runs (roadmap M7.16, decision 0256 §6): the hardware monitors' alarms and temperatures against their critical marks, and the memory controllers' counts of corrected and uncorrected errors, watched by the kernel's notifications and announcements and read again each minute, each change said once in the journal as a message of the catalogue, and its verdict told to systemd; a program of its own beside atomos-node, which links no TLS for it |
 | `atomos-device-plugin` | The core of the kubelet's device plugin that hands /dev/kvm to a cluster's pods where KubeVirt does not (decision 0386, roadmap M9.54), to be a program of its own beside atomos-node: the resource's name chosen by one function, the device as the kernel has it, the devices advertised, a container's allocation of the device node alone and never a mount, and the kubelet's directory of plugins reconciled -- its messages and its gRPC transport to come on atomos-protobuf and atomos-http |
@@ -3804,6 +3805,9 @@ inherited from the workspace, each by the crate it is:
   reach -- the last without the kernel's interface a caller is judged by.
   Not `atomos-namespace`'s: an app's ID is any app's, another vendor's too,
   where the namespace is the names atomos coins.
+  `atomos-media-interface` is such a crate on `atomos-namespace` alone:
+  the media service's name and the table of the file systems it mounts,
+  which `atomos-config` re-exports beside udisks's options for its claims.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, and `atomos-http-agent`, the policy, bounded read and failures it
   fetches with (decision 0405), on `atomos-http`, whose one reader of a
@@ -19768,10 +19772,10 @@ that came from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **fourteen** granted exceptions, and all fourteen are named
+There are exactly **seventeen** granted exceptions, and all seventeen are named
 here — under the numbers they were granted with, so that what cites one by
-its number still finds it; the second, the eighth, the tenth and the
-fourteenth places are withdrawn ones. The fourth was withdrawn and is
+its number still finds it; the second, the eighth, the tenth, the thirteenth
+and the fourteenth places are withdrawn ones. The fourth was withdrawn and is
 granted again, the eleventh, the nineteenth and the twenty-first are
 granted and not built yet, the twelfth is built and leaves with atomos Setup (M8.24),
 and the fifth narrowed to dpkg when apt left:
@@ -20286,6 +20290,53 @@ and the fifth narrowed to dpkg when apt left:
     refuses them) or one program linking every app's engines, which would
     put the PDF and media engines on every machine and take each command's
     own privilege away.
+
+22. **The media service's mounter may have every wall lifted that gives a
+    unit a mount namespace of its own, `ProcSubset=` among them** (the
+    question mm-1; Nick, 2026-12-31 18:57, D-20261231-1857-5: the
+    coordinator decides how it is confined, on the conditions that
+    mounting and unmounting work reliably, as fast as a plain mount, and
+    that the confinement stops only where it would break the function;
+    roadmap M22.755). The mounter mounts a person's stick or card below
+    `/run/media/<person>/` for Files and every program of the person's,
+    and a mount made in a mount namespace of a unit's own never reaches
+    the machine: systemd makes every mount of such a namespace a slave of
+    the machine's, whatever `MountFlags=` says. So the ten directives of
+    the baseline that give a unit one -- `ProtectSystem`, `ProtectHome`,
+    `PrivateTmp`, `TemporaryFileSystem`, `ProtectProc`, `ProcSubset`,
+    `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs`
+    and `ProtectControlGroups` (`atomos_program_manifest::THE_MACHINES`)
+    -- are lifted, each said in the unit with why, and the unit says the
+    whole of `/proc` (`X-AtomosWholeProc=`); for the same reason its unit
+    writes no other directive that gives one -- no `PrivateNetwork=` (it
+    reaches no network all the same: `RestrictAddressFamilies=none`), no
+    `PrivatePIDs=`, `PrivateMounts=` or `PrivateUsers=`, and no path
+    directive (`ReadOnlyPaths=`, `ReadWritePaths=`, `InaccessiblePaths=`);
+    every other directive of the baseline holds -- no network of any family, `CAP_SYS_ADMIN` and
+    `CAP_CHOWN` alone, `@mount` the one group beyond `@system-service`, the
+    disks and discs alone among the devices -- and its enforced `AppArmor`
+    profile holds the files it reads, the devices it opens and where it
+    mounts, and denies in so many words what the lifted walls no longer
+    stop: a write to the kernel's tunables (`/proc/sys`, and sysfs but a
+    drive's two switches below a USB host) and every access to `/home`
+    and `/root` (`atomos_program_manifest::MACHINE_S_MOUNTS_DENIED`, held
+    by a test and its breakers) -- the third place `ProtectHome=` hides,
+    `/run/user`, left without a denial on purpose, as homeplaces lays a
+    person's places in `/run/user/atomos-home-places` through the mounter,
+    and granted nothing there either; the unit's SELinux domain
+    (07-selinuxmanifest1) is to deny the same. All ten directives lifted
+    are confirmed by the coordinator's word of 2027-01-01 on the
+    mediamounts review's decision 1 (a), each of them building a mount
+    namespace whose mounts never reach Files. The scope is one unit, written by one module through the unit
+    builder by one named case (`Exception::MachineMounts` with
+    `Root::Mounter` and `Mounting::TheMachines`), each refused without the
+    others; it takes requests only from the media service's account, on
+    the one socket systemd hands it. The risk is a root process with
+    `CAP_SYS_ADMIN` in the machine's mount namespace that sees the
+    machine's files and processes as root does, held by its profile, its
+    capabilities and its system calls instead; the alternatives were
+    udisks2, whose daemon holds every capability and is confined by
+    nothing of atomos's, or no stick seen by Files.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

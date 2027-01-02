@@ -490,6 +490,10 @@ atomos-machine-record = { workspace = true }
 # engine draws as nothing: the characters of a catalogue that need no
 # glyph, in the desktop's acceptance of its faces.
 atomos-matching = { workspace = true }
+# The owner's table of the file systems a person's medium is mounted as,
+# whose ext4 row the QEMU mounter test mounts by hand as the mounter does
+# (decision D-20261231-1857-5).
+atomos-media-interface = { workspace = true }
 # The socket a provider of `io.systemd.Metrics` listens at, by its one
 # function: the QEMU test of shipping reads the brake's there, and breaks it
 # (roadmap M7.2).

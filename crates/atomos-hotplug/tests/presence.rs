@@ -219,3 +219,53 @@ fn each_of_logind_s_signals_tells_the_latch_what_it_says() {
     }
     assert_eq!(told(Some("PropertiesChanged"), Some(SESSION), &[]), []);
 }
+
+/// Verifies: REQ-PERIPHERAL-5, REQ-PERIPHERAL-138. Technique: fault-injection. Oracle: specification.
+/// The seat switches to another person's session right after its active
+/// session was asked (the mediamounts review, finding 4): the person
+/// present is read of the session judged -- its user, name and group --,
+/// never of the one the seat switched to, whose person is not present.
+/// The breaker: the person read of the seat's active session asked again,
+/// which names the other person and their session.
+#[test]
+fn the_person_present_is_read_of_the_session_judged_not_of_one_switched_to() {
+    let bus = Bus::configured("hotplug-person", Configuration::system().owning(LOGIND));
+    let seat = Seat::unlocked();
+    *seat.switch_to.lock().expect("the seat") = Some(played::OTHER_SESSION);
+    let logind = played::Logind::start(&bus, seat.clone());
+    let mut heard = Logind::connect(bus.address(), "seat0").expect("connected");
+    let mut latch = Latch::default();
+    let present = heard
+        .person(&mut latch)
+        .expect("asked")
+        .expect("a person present");
+    assert_eq!(present.session, SESSION);
+    assert_eq!(present.person.name, played::PERSON);
+    assert_eq!(present.person.uid, played::person_uid());
+    assert_ne!(present.person.name, played::OTHER_PERSON);
+    assert_ne!(present.person.uid, played::OTHER_UID);
+    assert_eq!(
+        *seat.active.lock().expect("the seat"),
+        played::OTHER_SESSION,
+        "the seat switched as the session was judged"
+    );
+    logind.stop();
+}
+
+/// Verifies: REQ-PERIPHERAL-5, REQ-PERIPHERAL-138. Technique: fault-injection. Oracle: specification.
+/// logind answering the judged session's `User` in a shape it never
+/// gives: no person is made of it -- the caller is told logind's answer
+/// was of another shape, and nobody is taken as present by a guess.
+#[test]
+fn a_session_s_user_of_another_shape_names_no_person() {
+    let bus = Bus::configured("hotplug-user-shape", Configuration::system().owning(LOGIND));
+    let seat = Seat::unlocked();
+    *seat.garbled.lock().expect("the seat") = Some("User");
+    let logind = played::Logind::start(&bus, seat);
+    let mut heard = Logind::connect(bus.address(), "seat0").expect("connected");
+    let mut latch = Latch::default();
+    let error = heard.person(&mut latch).expect_err("another shape");
+    let said = atomos_error::said(&error);
+    assert!(said.contains("session's User"), "{said}");
+    logind.stop();
+}

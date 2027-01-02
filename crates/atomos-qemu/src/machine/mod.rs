@@ -817,8 +817,15 @@ pub enum Bus {
     Nvme,
     /// A USB stick: QEMU's mass-storage device on a port of the machine's
     /// xHCI controller, whose disk the kernel counts only once its USB and
-    /// SCSI drivers have found it, as a real stick's.
+    /// SCSI drivers have found it, as a real stick's. It says it is
+    /// fixed (`removable` 0), as QEMU's device does by default.
     Usb,
+    /// A USB stick as most are made: [`Bus::Usb`]'s device, on the same
+    /// ports, that says it is removable (`removable=on`, the SCSI
+    /// inquiry's RMB bit; the kernel's `removable` 1), as the claims of a
+    /// person's media tell it (attack-r13's Tests; the mediamounts review,
+    /// finding 6).
+    UsbRemovable,
     /// virtio behind a `PCIe` root port of its own, as a device on a port a
     /// cable plugs in -- a Thunderbolt tunnel, a hot-plug slot -- is behind
     /// a bridge: the device a kernel's EFI stub keeps from memory until the

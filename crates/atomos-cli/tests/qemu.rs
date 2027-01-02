@@ -107,6 +107,11 @@ mod unseen;
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
 mod desktop_places;
+// A person's medium on a desktop mounted by the media service and its
+// mounter, and the mounter held to the owner's conditions (roadmap M22.755,
+// D-20261231-1857-5).
+#[path = "qemu/media_mounted.rs"]
+mod media_mounted;
 // The compositor in the protected dialog's trusted base (decision 0297,
 // point 2): its environment told whole, a crash of it leaving no core.
 #[path = "qemu/desktop_trusted.rs"]

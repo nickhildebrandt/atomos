@@ -1438,6 +1438,62 @@ fn a_device_with_no_slot_left_is_refused_naming_it() {
     }
 }
 
+/// A stick that says it is removable (the mediamounts review, finding 6)
+/// is QEMU's `usb-storage` told `removable=on`, on the next port of the
+/// same controller as a fixed one, which is told nothing of it; the two
+/// count together against the controller's ports.
+#[test]
+fn a_removable_usb_stick_is_told_removable_on_the_same_ports() {
+    let machine = Machine {
+        disks: vec![
+            disk("/run/m/fixed.raw", Bus::Usb),
+            disk("/run/m/stick.raw", Bus::UsbRemovable),
+        ],
+        ..bare()
+    };
+    let slots = machine.slots().expect("placed");
+    assert_eq!(slots.disks, [Place::Usb(1), Place::Usb(2)]);
+    let told = told(&machine);
+    // Each stick's device, as QEMU is told it: the words up to the next
+    // space.
+    let device = |drive: &str| -> String {
+        let start = format!("-device usb-storage,drive={drive},");
+        told.split(" -device ")
+            .map(|part| format!("-device {part}"))
+            .find(|part| part.starts_with(&start))
+            .and_then(|part| part.split(' ').nth(1).map(str::to_owned))
+            .unwrap_or_else(|| panic!("{drive} untold: {told}"))
+    };
+    let fixed = device("disk0");
+    assert!(fixed.contains(",port=1"), "{fixed}");
+    assert!(!fixed.contains("removable"), "{fixed}");
+    let stick = device("disk1");
+    assert!(stick.contains(",port=2"), "{stick}");
+    assert!(
+        stick.ends_with(",removable=on") || stick.contains(",removable=on,"),
+        "{stick}"
+    );
+    let full = Machine {
+        disks: (0..=USB_PORTS)
+            .map(|n| {
+                disk(
+                    "/run/m/stick",
+                    if n % 2 == 0 {
+                        Bus::Usb
+                    } else {
+                        Bus::UsbRemovable
+                    },
+                )
+            })
+            .collect(),
+        ..bare()
+    };
+    assert!(
+        matches!(full.slots(), Err(Error::UsbPorts { .. })),
+        "more sticks than ports"
+    );
+}
+
 #[test]
 fn a_usb_stick_is_on_a_port_of_the_xhci_controller_told_before_it_in_the_last_slot_free() {
     let machine = Machine {

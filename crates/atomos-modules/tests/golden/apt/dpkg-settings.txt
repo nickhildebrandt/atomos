@@ -396,6 +396,16 @@ path-exclude /usr/lib/modules/*/qnx6.ko*
 path-exclude /usr/lib/modules/*/romfs.ko*
 path-exclude /usr/lib/modules/*/sysv.ko*
 path-exclude /usr/lib/modules/*/ufs.ko*
+path-exclude /usr/lib/modules/*/reiserfs.ko*
+path-exclude /usr/lib/modules/*/jfs.ko*
+path-exclude /usr/lib/modules/*/f2fs.ko*
+path-exclude /usr/lib/modules/*/ocfs2.ko*
+path-exclude /usr/lib/modules/*/ocfs2_dlm.ko*
+path-exclude /usr/lib/modules/*/ocfs2_dlmfs.ko*
+path-exclude /usr/lib/modules/*/ocfs2_nodemanager.ko*
+path-exclude /usr/lib/modules/*/ocfs2_stack_o2cb.ko*
+path-exclude /usr/lib/modules/*/ocfs2_stack_user.ko*
+path-exclude /usr/lib/modules/*/ocfs2_stackglue.ko*
 path-exclude /usr/lib/modules/*/vivid.ko*
 path-exclude /usr/lib/modules/*/scsi_transport_iscsi.ko*
 path-exclude /usr/lib/modules/*/libiscsi.ko*

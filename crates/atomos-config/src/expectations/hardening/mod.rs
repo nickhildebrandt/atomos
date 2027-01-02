@@ -65,7 +65,7 @@ pub use consoles::{
 };
 pub use enforced::PARSER_RUN_BY_THE_LOADER_ALONE;
 pub use media::{
-    GRAPHICS_DEVICE_RULES, POLKIT_PACKAGE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
+    GRAPHICS_DEVICE_RULES, MEDIA_UNIT, MOUNTER_UNIT, POLKIT_PACKAGE, UDISKS_BESIDE_POLKIT,
     UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, graphics_device_rules,
     udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
@@ -162,6 +162,18 @@ const KERNEL_COMMAND_LINE: &[&str] = &[
     // No 32-bit program runs, nor any 32-bit system call (Q-267): a second
     // way into the kernel nothing an atomos image ships uses.
     "ia32_emulation=0",
+    // Nothing opens a mounted file system's own device -- the partition's
+    // node, never the whole disk it lies on -- to write it beneath its
+    // driver (REQ-PERIPHERAL-118, M22.164): a stranger's stick the media
+    // service mounted is changed through its driver alone, and a program
+    // that writes a partition -- the installer, the updater, a tool that
+    // labels or repairs -- takes the mount down first, as each of atomos's
+    // does. A whole disk's writer is held off a mounted one by its own
+    // `O_EXCL` open and the act's lock, not by this word.
+    // Debian's kernel and atomos's recipe allow it by default
+    // (`CONFIG_BLK_DEV_WRITE_MOUNTED=y`); the kernel reports the switch
+    // nowhere, so `the_line_as_a_whole` holds the word.
+    "bdev_allow_write_mounted=0",
 ];
 
 /// The words of the kernel's command line that harden an image whose
@@ -316,19 +328,24 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::telemetry::SECURITY_UNIT,
     crate::schema::dns::SERVED_UNIT,
     crate::schema::telemetry::STATUS_UNIT,
+    // The media service and its mounter, root with CAP_SYS_ADMIN in the
+    // machine's mount namespace (D-20261230-0038-3, coretech-r95 B-1;
+    // CONTRIBUTING §15.22).
+    MEDIA_UNIT,
+    MOUNTER_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
 /// unit comes from -- the device vault's, the holder of the way to sleep,
 /// the status agent every machine runs, the shipper of the security
-/// events, the observer of overlaps, the watch of the pods' tasks, what
-/// owns the links, the consoles' unit of a halting desktop, the resolver's
-/// front over TLS, the units that give the kernel a parameter and the
-/// restart's wait -- and not the whole list, which every machine's claims
-/// and its hardening module's packages ask this of. On a cluster's member,
-/// also the unit of the founding's answers, started by a connection k3s's
-/// unit makes, which no daemon's claim asks.
+/// events, the observer of overlaps, the watch of the pods' tasks, the
+/// media service's, what owns the links, the consoles' unit of a halting
+/// desktop, the resolver's front over TLS, the units that give the kernel a
+/// parameter and the restart's wait -- and not the whole list, which every
+/// machine's claims and its hardening module's packages ask this of. On a
+/// cluster's member, also the unit of the founding's answers, started by a
+/// connection k3s's unit makes, which no daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
@@ -337,6 +354,7 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     units.extend(shippers(config).into_iter().map(str::to_owned));
     units.extend(overlap_observer(config));
     units.extend(pod_tasks_watch(config));
+    units.extend(media::units(config));
     units.extend(links_owner(config));
     units.extend(consoles_halted(config));
     units.extend(resolver_front(config));
@@ -2193,6 +2211,9 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     // session, as the desktop module lays them there.
     if let Some(desktop) = &config.desktop {
         daemons.push(REALTIME_UNIT.to_owned());
+        // And the media service and its mounter, which a socket starts.
+        daemons.push(MEDIA_UNIT.to_owned());
+        daemons.push(MOUNTER_UNIT.to_owned());
         daemons.push(DRAWING_UNIT.to_owned());
         daemons.push(SESSION_MANAGER_UNIT.to_owned());
         // And the login screen and its compositor, laid there and started

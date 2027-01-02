@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The messages of atomos-hotplug, which admits the devices plugged in.
+//! The messages of atomos-hotplug, which admits the devices plugged in
+//! and mounts a person's media.
 
 use super::declaration::messages;
 
@@ -452,6 +453,171 @@ messages! {
                       the verdict stands.",
         remedy: "Unplug the device: it is not what it says it is, or it is faulty. If \
                  you trust it, report it to atomos.",
+        finding: None,
+    };
+
+    /// A person's medium was mounted for them.
+    MEDIA_MOUNTED = {
+        id: "media-mounted",
+        message_id: 0x0118_d8d6_bd58_4e50_b3fc_3d29_4f25_2df9,
+        kind: Information,
+        category: Build,
+        title: "A person's medium is mounted",
+        explanation: "The media service mounted a volume of a stick, a card or a disk for the \
+                      person present at the seat, below /run/media/<person>/, by the kernel's \
+                      own driver for its file system and with nosuid, nodev, noexec and \
+                      nosymfollow; NTFS, UDF and ISO 9660 read-only. The entry names the volume, \
+                      its file system and where it is mounted.",
+        remedy: "Nothing to do: the medium is in Files' sidebar. It is unmounted, what was \
+                 written to it synced, when the session it was mounted in ends; Files' own \
+                 unmount and eject come with roadmap M22.759.",
+        finding: None,
+    };
+
+    /// A medium holds a file system atomos does not mount.
+    MEDIA_NOT_MOUNTED = {
+        id: "media-not-mounted",
+        message_id: 0x6d16_456b_46f1_4a2c_be9d_3741_edc2_2c9a,
+        kind: Operational,
+        category: Reliability,
+        title: "A medium holds a file system atomos does not mount",
+        explanation: "A volume of a person's medium holds a file system that is not among those \
+                      atomos mounts for people -- FAT, exFAT, ext2 to ext4, Btrfs, XFS, NTFS \
+                      (read-only), UDF and ISO 9660 -- or holds none, so the kernel is never \
+                      handed it. The entry names the volume and its type as udev's libblkid \
+                      found it.",
+        remedy: "Read the medium on a machine that reads its file system, or copy what it holds \
+                 to a medium formatted as exFAT.",
+        finding: None,
+    };
+
+    /// A volume could not be mounted.
+    MEDIA_MOUNT_FAILED = {
+        id: "media-mount-failed",
+        message_id: 0xf7f1_da56_304e_43de_9668_c342_104f_9582,
+        kind: Operational,
+        category: Reliability,
+        title: "A medium could not be mounted",
+        explanation: "The media service could not mount a volume of a person's medium: its \
+                      directory below /run/media could not be made, the device was not the one \
+                      udev announced, or the kernel refused the file system -- a damaged one, an \
+                      NTFS volume Windows left hibernated or unclean, which atomos never mounts \
+                      by force. The entry says which, with the kernel's answer.",
+        remedy: "Take the medium out and put it in again; if it is refused again, check it on \
+                 the machine that wrote it, and for NTFS shut Windows down fully.",
+        finding: None,
+    };
+
+    /// A mount of a person's medium was taken down.
+    MEDIA_UNMOUNTED = {
+        id: "media-unmounted",
+        message_id: 0xbd10_f6ff_4c20_4140_93a6_e1e0_b1c9_1d07,
+        kind: Information,
+        category: Build,
+        title: "A medium is unmounted",
+        explanation: "The media service unmounted a volume it had mounted for a person -- on \
+                      their request, because they logged out, or because the medium was taken \
+                      out -- and the kernel wrote what it held first, unless the medium was \
+                      taken out before. The entry names the volume and why.",
+        remedy: "Nothing to do, unless the medium was taken out while mounted: then what was \
+                 being written to it may be lost; put it in again and check its files.",
+        finding: None,
+    };
+
+    /// A mount could not be taken down.
+    MEDIA_UNMOUNT_FAILED = {
+        id: "media-unmount-failed",
+        message_id: 0x0403_a631_8ba6_4d14_995b_19e9_ef46_9187,
+        kind: Operational,
+        category: Reliability,
+        title: "A medium could not be unmounted",
+        explanation: "The media service could not unmount a volume it had mounted for a person: \
+                      a program still has a file on it open (the kernel's answer is 'Device or \
+                      resource busy'). The mount stays as it was.",
+        remedy: "Close the programs that use files on the medium, then unmount it again; do not \
+                 take it out until it is unmounted.",
+        finding: None,
+    };
+
+    /// A drive could not be let go.
+    MEDIA_EJECT_FAILED = {
+        id: "media-eject-failed",
+        message_id: 0xc736_2f3f_9ab5_434c_a85c_d7d0_a531_ed44,
+        kind: Operational,
+        category: Reliability,
+        title: "A drive could not be ejected",
+        explanation: "The media service unmounted every volume of a drive the person ejected, \
+                      but the kernel refused to let the drive go or to turn its port off. Its \
+                      volumes are unmounted all the same, and what was written to them is on the \
+                      medium.",
+        remedy: "The medium can be taken out: its volumes are unmounted.",
+        finding: None,
+    };
+
+    /// A request of the media service was refused.
+    MEDIA_REQUEST_REFUSED = {
+        id: "media-request-refused",
+        message_id: 0xbc1f_e2a1_9072_41bb_a46d_c872_8bb4_df8c,
+        kind: Operational,
+        category: Security,
+        title: "A request to mount, unmount or eject was refused",
+        explanation: "The media service refused a request to mount, unmount or eject: the caller \
+                      was not the person present at the seat, unlocked, or asked for a volume \
+                      that is not theirs, not known, holds a file system atomos does not mount, \
+                      or whose medium is in an act -- formatted, repaired, resized, moved, \
+                      restored or erased -- or one was interrupted. The entry names the \
+                      caller's account and why.",
+        remedy: "A person mounts, unmounts and ejects their own media while their session is the \
+                 seat's active one and unlocked; nothing else may.",
+        finding: None,
+    };
+
+    /// The media service cannot serve on the system bus.
+    MEDIA_BUS_UNUSABLE = {
+        id: "media-bus-unusable",
+        message_id: 0xdd43_0ebb_3c94_4d47_8721_5e7c_0dee_ad78,
+        kind: Operational,
+        category: Reliability,
+        title: "The media service cannot serve on the system bus",
+        explanation: "The media service could not reach the system bus or own its name there, or \
+                      its connection failed, so no request to mount, unmount or eject is \
+                      answered and Files lists no medium that is not mounted. Media plugged in \
+                      while a person is present are still mounted, as long as the service runs.",
+        remedy: "Read the entries before this one; systemd starts the service again.",
+        finding: None,
+    };
+
+    /// The media service's mounter cannot serve.
+    MEDIA_MOUNTER_UNUSABLE = {
+        id: "media-mounter-unusable",
+        message_id: 0x1b5f_ddd9_12f7_4e40_acc9_e4b3_7e7f_0628,
+        kind: Operational,
+        category: Reliability,
+        title: "The media service's mounter cannot serve",
+        explanation: "The mounter, the part of the media service that mounts and unmounts \
+                      people's media, was not handed its socket by systemd, or the socket \
+                      failed, so it ended: no medium is mounted, unmounted or ejected until \
+                      systemd starts it again on the next request.",
+        remedy: "Read the entries before this one; systemd starts the mounter again when the \
+                 media service asks it.",
+        finding: None,
+    };
+
+    /// The media service cannot keep the USB ports it marked.
+    MEDIA_MARKS_NOT_KEPT = {
+        id: "media-marks-not-kept",
+        message_id: 0xccd6_77ee_921b_41eb_adda_ce64_3887_db90,
+        kind: Operational,
+        category: Reliability,
+        title: "The USB ports marked while nobody was present could not be kept",
+        explanation: "The media service remembers each USB port something came to while nobody \
+                      was present, so that no medium that comes there later is mounted by \
+                      itself until the person mounts one there, and keeps them in its runtime \
+                      directory, so that a restart forgets none. It could not write them, for \
+                      the reason the entry gives: the service holds them while it runs, and a \
+                      restart of it now would forget them.",
+        remedy: "See what is wrong with /run/atomos-media/absent -- the file system full, or \
+                 something else in its place -- and mend that.",
         finding: None,
     };
 }

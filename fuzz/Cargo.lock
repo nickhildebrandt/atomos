@@ -657,6 +657,7 @@ dependencies = [
  "atomos-layer-memory",
  "atomos-lease-names-definition",
  "atomos-mdns",
+ "atomos-media-interface",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-network-plan",
@@ -1575,6 +1576,7 @@ dependencies = [
  "atomos-machine-record",
  "atomos-matching",
  "atomos-mdns",
+ "atomos-media-interface",
  "atomos-metadata",
  "atomos-metrics",
  "atomos-migrate-simulator",
@@ -2443,6 +2445,14 @@ dependencies = [
  "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-media-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-namespace",
  "thiserror",
 ]
 

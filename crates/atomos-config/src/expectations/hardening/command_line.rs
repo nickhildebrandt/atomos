@@ -10,6 +10,11 @@ use super::{
 };
 use crate::schema::Config;
 
+/// Where every machine's ESP is mounted (`atomos_image_names::ESP`, as the
+/// updates' claims name it): a file system of a block device's that is
+/// mounted on every atomos machine, from the initramfs on.
+const ESP: &str = "/efi";
+
 /// Whether the running kernel took each word of [`kernel_command_line`]
 /// beyond the two [`modules`](super::modules) asks: asked of what it
 /// reports, what it said as it booted or what it does -- never of
@@ -83,6 +88,7 @@ pub(super) fn command_line(config: &Config) -> Vec<Expectation> {
         proc_mem(config),
     ];
     out.push(ia32());
+    out.push(written_beneath());
     out.push(the_line_as_a_whole(PtraceScope::of(config)));
     out.extend(kfence());
     out
@@ -250,6 +256,39 @@ fn ia32() -> Expectation {
             needle: "Exec format error".to_owned(),
         },
     }
+}
+
+/// That no program opens a mounted file system's own device to write it
+/// beneath its driver (`bdev_allow_write_mounted=0`, REQ-PERIPHERAL-118):
+/// the device the ESP is mounted from, which every machine mounts, opened to
+/// be written by `sh`'s redirection, which writes nothing even where it is
+/// let through, and refused as busy -- `bdev_may_open()` in the kernel's
+/// `block/bdev.c` refuses a device whose writes its file system's mount
+/// restricted. The word guards that partition's own node alone, never the
+/// whole disk it lies on: the disk's node opens to be written as before,
+/// and a program that writes a whole disk is held off a mounted one by its
+/// own exclusive open (`O_EXCL`) and the act's lock. The kernel reports the
+/// switch nowhere, so it is asked what it does.
+fn written_beneath() -> Expectation {
+    kernel_claim(
+        "write_mounted",
+        Level::Three,
+        Check::CommandOutputContains {
+            argv: [
+                "env",
+                "LC_ALL=C",
+                "sh",
+                "-c",
+                "exec 2>&1; device=$(findmnt -n -o SOURCE --mountpoint \"$0\") || exit; \
+                 [ -b \"$device\" ] || { echo \"$0 is mounted from $device, no block device\"; \
+                 exit 1; }; : 3>>\"$device\" && echo \"$device opened to be written\"",
+                ESP,
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "Device or resource busy".to_owned(),
+        },
+    )
 }
 
 /// Whether each word of the image's hardening, every argument after the

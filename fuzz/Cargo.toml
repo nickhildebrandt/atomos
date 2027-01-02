@@ -720,9 +720,10 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # events, udev's events on its netlink group and a receive's control data
 # (`read_directory_entries`, `read_socket_address`, `read_drm_events`,
 # `read_format_modifiers`, `read_fanotify_events`, `read_inotify_events`,
-# `read_udev_event`, `walk_control_messages`); the kernel's announcements of its devices
-# and the matchers and socket filters of their listeners (`read_kernel_uevent`);
-# and the memory files and sends of the client
+# `read_udev_event`, `walk_control_messages`); the kernel's announcements of
+# its devices and the matchers and socket filters of their listeners
+# (`read_kernel_uevent`) and udev's database's records of them
+# (`read_udev_record`); and the memory files and sends of the client
 # `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 # A control group's `cpu.stat` and `memory.peak`
@@ -1087,6 +1088,9 @@ atomos-drive-model = { path = "../crates/atomos-drive-model" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake-interface = { path = "../crates/atomos-wake-interface" }
+# A record on the media service's mounter's socket and its answer
+# (`read_media_request`, roadmap M22.755).
+atomos-media-interface = { path = "../crates/atomos-media-interface" }
 # The list of what the way to sleep reads, as the service that holds it
 # reads it (`read_resident_list`, decision 0400).
 atomos-resident-interface = { path = "../crates/atomos-resident-interface" }
@@ -2602,6 +2606,14 @@ path = "targets/read_monitor_layouts.rs"
 [[bin]]
 name = "read_udev_event"
 path = "targets/read_udev_event.rs"
+
+[[bin]]
+name = "read_udev_record"
+path = "targets/read_udev_record.rs"
+
+[[bin]]
+name = "read_media_request"
+path = "targets/read_media_request.rs"
 
 [[bin]]
 name = "read_yaml"

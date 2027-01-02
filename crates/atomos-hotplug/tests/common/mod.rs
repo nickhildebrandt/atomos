@@ -10,10 +10,16 @@
 
 pub(crate) mod logind;
 
+use std::os::fd::{AsFd, BorrowedFd};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 
+use atomos_hotplug::kernel;
+use atomos_hotplug::program::Announcements;
 use atomos_journal::entry::FieldName;
 use atomos_journal::{Priority, Recorded};
+use atomos_testkit::timeout::Timeout;
 
 /// Whether `entry` is an instance of `message` at `priority` whose fields
 /// hold each of `fields` (decision 0256: a test matches an identity, never
@@ -271,4 +277,53 @@ impl Machine {
             std::fs::write(file, value).expect("a fact");
         }
     }
+}
+
+/// A test's announcements: a socket the test writes a byte to.
+pub(crate) struct Told(pub(crate) UnixStream);
+
+impl AsFd for Told {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+impl Announcements for Told {
+    /// A byte read is a round due; the test's end of the socket closed ends
+    /// the run, as a socket the kernel no longer serves would.
+    fn drained(&self) -> Result<bool, kernel::Error> {
+        let mut byte = [0_u8; 1];
+        // Woken by logind alone, nothing waits here: read without waiting.
+        self.0.set_nonblocking(true).map_err(|_| closed())?;
+        match std::io::Read::read(&mut &self.0, &mut byte) {
+            Ok(0) => Err(closed()),
+            // `n`: an announcement of a device of another bus.
+            Ok(_) => Ok(byte != *b"n"),
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => Ok(false),
+            Err(_) => Err(closed()),
+        }
+    }
+}
+
+/// The test's end of the socket closed, as the run is told it.
+pub(crate) fn closed() -> kernel::Error {
+    kernel::Error::Read(atomos_syscall_process::Errno::PIPE)
+}
+
+/// Reads `heard` into `journal` until an entry of it is `wanted`, or the
+/// test's patience is spent: whether one is.
+pub(crate) fn heard_until(
+    heard: &mpsc::Receiver<Recorded>,
+    journal: &mut Vec<Recorded>,
+    wanted: impl Fn(&Recorded) -> bool,
+) -> bool {
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    while !journal.iter().any(&wanted) {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match heard.recv_timeout(left) {
+            Ok(entry) => journal.push(entry),
+            Err(_) => return false,
+        }
+    }
+    true
 }

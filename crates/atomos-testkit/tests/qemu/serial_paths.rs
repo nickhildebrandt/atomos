@@ -196,7 +196,7 @@ fn link_rule(bus: Bus) -> Rule {
         Bus::Virtio | Bus::Bridged => Rule::Attribute,
         Bus::Nvme => Rule::Nvme,
         Bus::Sata => Rule::Ata,
-        Bus::Usb => Rule::Usb,
+        Bus::Usb | Bus::UsbRemovable => Rule::Usb,
         Bus::Scsi { .. } => Rule::Scsi,
     }
 }
@@ -207,7 +207,7 @@ fn bus_word(bus: Bus) -> &'static str {
         Bus::Virtio | Bus::Bridged => "virtio",
         Bus::Nvme => "nvme",
         Bus::Sata => "sata",
-        Bus::Usb => "usb",
+        Bus::Usb | Bus::UsbRemovable => "usb",
         Bus::Scsi { .. } => "scsi",
     }
 }
@@ -381,7 +381,7 @@ fn udev_s_serial(bus: Bus, links: &[&str]) -> Option<String> {
         Bus::Virtio | Bus::Bridged => ("virtio-", ""),
         Bus::Nvme => ("nvme-QEMU_NVMe_Ctrl_", "_1"),
         Bus::Sata => ("ata-QEMU_HARDDISK_", ""),
-        Bus::Usb => ("usb-QEMU_QEMU_HARDDISK_", "-0:0"),
+        Bus::Usb | Bus::UsbRemovable => ("usb-QEMU_QEMU_HARDDISK_", "-0:0"),
         // `scsi-<digit><identifier>`: what follows the digit.
         Bus::Scsi { .. } => {
             return links.iter().find_map(|link| {

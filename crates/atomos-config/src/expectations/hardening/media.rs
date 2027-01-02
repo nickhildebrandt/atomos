@@ -4,12 +4,41 @@
 //! graphics cards: the mount options a person's filesystems are given --
 //! UDF read-only alone (Q-636) -- and atomos's rule for the cards' primary
 //! nodes (decision 0293); the hardening expectations read them back.
+//!
+//! The file systems a person's media are mounted as, and the signatures
+//! libblkid finds a medium as, are the media service's one table
+//! ([`atomos_media_interface::FILE_SYSTEMS`], [`SIGNATURES`]), which it shares with the build through
+//! `atomos-media-interface` (CONTRIBUTING §5d rule 4): named here, beside
+//! udisks's options, which lay UDF's lists under every signature but `udf`
+//! itself.
+//!
+//! The media service's two units, which the hardening enforces, are named
+//! here beside them.
 
 use std::fmt::Write as _;
 
+use atomos_media_interface::SIGNATURES;
 use atomos_yaml::Spanned;
 
 use crate::schema::Config;
+
+/// The unit of the media service (the coordinator's R31-11), which the
+/// desktop module lays wherever the Desktop root takes `atomos-hotplug`.
+pub const MEDIA_UNIT: &str = "atomos-media.service";
+
+/// The unit of the media service's mounter, laid beside it and started by
+/// its socket ([`atomos_media_interface::MOUNTER`]).
+pub const MOUNTER_UNIT: &str = "atomos-media-mounter.service";
+
+/// The media service and its mounter, wherever a desktop opens a person's
+/// session, as the desktop module lays them.
+pub(super) fn units(config: &Config) -> Vec<String> {
+    if config.desktop.is_some() {
+        vec![MEDIA_UNIT.to_owned(), MOUNTER_UNIT.to_owned()]
+    } else {
+        Vec::new()
+    }
+}
 
 /// Where udisks reads the mount options it is given beside its built-in
 /// ones: the one file of its configuration level, read at every mount.
@@ -58,7 +87,7 @@ pub fn udisks_declared(config: &Config) -> Option<&Spanned<String>> {
 /// (`UDISKS_PROTECTION`). A caller may name the type itself; where it is
 /// not the signature udisks found, udisks reads the lists of
 /// `signature:named`, so UDF's are laid under every signature a medium can
-/// be found as ([`UDF_SIGNATURES`]).
+/// be found as ([`SIGNATURES`], `udf` itself left out).
 ///
 /// Laid by the hardening module where udisks is: where the configuration
 /// names its package ([`udisks_declared`]), the one way it enters an image. One text
@@ -85,7 +114,7 @@ pub fn udisks_mount_options() -> String {
         "\n# The same where a caller names udf for a medium udisks found as another\n\
          # filesystem: udisks then reads the lists of found:udf.\n",
     );
-    for signature in UDF_SIGNATURES {
+    for signature in SIGNATURES.iter().filter(|signature| **signature != "udf") {
         let _ = writeln!(out, "{signature}:udf_defaults={UDF_DEFAULTS}");
         let _ = writeln!(out, "{signature}:udf_allow={UDF_ALLOW}");
     }
@@ -196,61 +225,6 @@ const UDF_DEFAULTS: &str = "uid=$UID,gid=$GID,iocharset=utf8,ro";
 
 /// What a caller may ask of UDF: udisks 2.10's list, which holds no `rw`.
 const UDF_ALLOW: &str = "uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete";
-
-/// Every signature a medium udisks offers to mount can be found as: each
-/// that libblkid (util-linux 2.41.5, Debian 13's) reports with the usage
-/// `filesystem` but `udf` itself, in the lower case udisks looks it up in:
-/// udisks 2.10.1's `calculate_fs_type` lowers the probed type
-/// (`g_ascii_strdown`) before it names the lists `found:named`, so
-/// libblkid's `VMFS` and `ReFS` are read as `vmfs` and `refs`.
-pub const UDF_SIGNATURES: &[&str] = &[
-    "apfs",
-    "bcachefs",
-    "befs",
-    "bfs",
-    "btrfs",
-    "cramfs",
-    "drbdproxy_datalog",
-    "erofs",
-    "exfat",
-    "exfs",
-    "ext2",
-    "ext3",
-    "ext4",
-    "ext4dev",
-    "f2fs",
-    "gfs",
-    "gfs2",
-    "hfs",
-    "hfsplus",
-    "hpfs",
-    "iso9660",
-    "jfs",
-    "minix",
-    "mpool",
-    "nilfs2",
-    "nss",
-    "ntfs",
-    "ocfs",
-    "ocfs2",
-    "oracleasm",
-    "refs",
-    "reiser4",
-    "reiserfs",
-    "romfs",
-    "squashfs",
-    "squashfs3",
-    "sysv",
-    "ubifs",
-    "ufs",
-    "vfat",
-    "vmfs",
-    "vxfs",
-    "xenix",
-    "xfs",
-    "zfs_member",
-    "zonefs",
-];
 
 /// The filesystems a person writes to: udisks 2.10's lists
 /// (`data/builtin_mount_options.conf`), each with `rw` added, as each

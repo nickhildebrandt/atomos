@@ -54,8 +54,8 @@ use atomos_programs::Program;
 
 pub use addresses::Group;
 pub use apparmor::{
-    ABI, Access, Class, Disconnected, Enforcement, Grant, Handed, Observed, Profile, Rule,
-    SocketType, TRACED_STEPS, Unsayable,
+    ABI, Access, Class, Disconnected, Enforcement, Grant, Handed, MACHINE_S_MOUNTS_DENIED,
+    Observed, Profile, Rule, SocketType, TRACED_STEPS, Unsayable,
 };
 pub use baseline::{BASELINE, OPENS_BENEATH, REALTIME_LIMITED_BECAUSE, Realtime};
 pub use compile::Walls;
@@ -79,8 +79,8 @@ pub use variables::{BYPASSING, Unsettable, Variable};
 pub use walls::{
     A_BROWSER, A_BROWSER_BEARS, AN_ACCOUNT_LOOK_UP_BEARS, AN_EGL_PROGRAM_BEARS,
     AN_SSH_SERVER_BEARS, AddressFamily, BORNE, BROWSER_PROGRAM, BluetoothAccess, Borne, Capability,
-    ClockAccess, Departure, Device, Exception, Mounting, Network, RUNS, Runs, SystemCalls, borne,
-    run_by,
+    ClockAccess, Departure, Device, Exception, Mounting, Network, RUNS, Runs, SystemCalls,
+    THE_MACHINES, borne, run_by,
 };
 
 /// Whether a program starts helpers that confine themselves (decision

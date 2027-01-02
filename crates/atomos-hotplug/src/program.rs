@@ -29,8 +29,7 @@ use atomos_init::peripherals::drivers::Families;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::Field;
 use atomos_journal::message::hotplug::{
-    KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
-    MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE,
+    KERNEL_RELEASE_UNKNOWN, LOGIND_SIGNALS_LOST, MODULE_TABLES_UNFORMED, PRESENCE_LATCH_UNREADABLE,
     SLEEP_DELAY_REFUSED, USB_OWN_FILE_UNHELD, USB_OWN_FILES_HELD, USB_RUNTIME_DIRECTORY_UNUSABLE,
 };
 use atomos_journal::{Journal, Priority};
@@ -123,17 +122,20 @@ fn held(journal: &mut dyn Journal) -> Held {
 
 /// The program run as `invocation` asks, its command line read by its tree
 /// ([`command_line`]), on the machine whose root is `root` (`/` on a
-/// machine): `open`, every gate opened ([`opening::open`]); or
-/// `serve [--seat=SEAT]`, the service on the kernel's announcements, which
-/// `listen` opens, its modules found by the running kernel's release, as
-/// `released` answers it (`uname(2)`'s on a machine, which no confinement
-/// hides, where `ProcSubset=pid` hides `/proc/sys`), systemd told it is up
-/// on `notify`, the socket it named (`NOTIFY_SOCKET`). Its exit status: 1
-/// where the announcements cannot be listened to or the running kernel's
-/// release is not answered, where the service returned -- it does only
-/// where it cannot go on -- or where a switch refused to open; 0 where
-/// every gate opened; the usage status for an invocation of neither
-/// command, which the tree never gives.
+/// machine): `open`, every gate opened ([`opening::open`]); `mounter`,
+/// the media service's mounter on the socket systemd hands it
+/// ([`crate::media::mounter`]); `media --seat=SEAT`, the media service
+/// ([`crate::media`]) on udev's announcements, which `listen` opens then;
+/// or `serve [--seat=SEAT]`, the service on the kernel's announcements,
+/// which `listen` opens, its modules found by the running kernel's
+/// release, as `released` answers it (`uname(2)`'s on a machine, which no
+/// confinement hides, where `ProcSubset=pid` hides `/proc/sys`), systemd
+/// told it is up on `notify`, the socket it named (`NOTIFY_SOCKET`). Its
+/// exit status: 1 where the announcements cannot be listened to or the
+/// running kernel's release is not answered, where a service returned --
+/// it does only where it cannot go on -- or where a switch refused to
+/// open; 0 where every gate opened; the usage status for an invocation of
+/// no command, which the tree never gives.
 pub fn started<A: Announcements>(
     invocation: &Invocation,
     root: &Path,
@@ -148,7 +150,11 @@ pub fn started<A: Announcements>(
     if std::ptr::eq(command, &raw const command_line::OPEN) {
         return u8::from(!opening::open(&Bus::under(&sys), &runtime, journal));
     }
-    if !std::ptr::eq(command, &raw const command_line::SERVE) {
+    if std::ptr::eq(command, &raw const command_line::MOUNTER) {
+        return mounter(root, std::io::stdin().as_fd().try_clone_to_owned(), journal);
+    }
+    let media = std::ptr::eq(command, &raw const command_line::MEDIA);
+    if !media && !std::ptr::eq(command, &raw const command_line::SERVE) {
         return command_line::COMMAND_LINE.usage;
     }
     // A seat the tree read as text, or none.
@@ -166,6 +172,15 @@ pub fn started<A: Announcements>(
             return 1;
         }
     };
+    if let (true, Some(seat)) = (media, seat.as_deref()) {
+        let places = crate::media::bus::places(root, system_bus(root));
+        let hands = crate::media::mounter::Client::at(
+            &root.join(atomos_media_interface::MOUNTER.trim_start_matches('/')),
+        );
+        let mut ready = || drop(atomos_journal::notify::notify(notify, "READY=1"));
+        crate::media::bus::serve(&places, seat, &announcements, hands, &mut ready, journal);
+        return 1;
+    }
     let release = match release_named(released) {
         Ok(release) => release,
         Err(error) => {
@@ -198,6 +213,93 @@ pub fn started<A: Announcements>(
         journal,
     );
     1
+}
+
+/// The media service's mounter on the machine whose root is `root`, on
+/// `listener`, the socket systemd hands it as its standard input
+/// (`StandardInput=socket`, `Accept=no`: systemd then counts it in no
+/// `LISTEN_FDS`, so `atomos_syscall::io::take_inherited` would find none),
+/// as the power service, scand and the device signer take theirs,
+/// answering the account the socket's file is systemd's for (`SocketUser=`,
+/// the media service's): its exit status, 1 where it ended -- it does only
+/// where the socket was not handed or was shut, or its file is root's.
+fn mounter(
+    root: &Path,
+    listener: Result<OwnedFd, std::io::Error>,
+    journal: &mut dyn Journal,
+) -> u8 {
+    let socket = root.join(atomos_media_interface::MOUNTER.trim_start_matches('/'));
+    match answering(&socket, listener) {
+        Ok((listener, service)) => {
+            let places = crate::media::bus::places(root, String::new());
+            let hands = crate::media::hands::Machine {
+                devices: root.join("dev"),
+                media: places.media.clone(),
+            };
+            crate::media::mounter::Mounter::new(
+                hands,
+                &places.sys,
+                &places.records,
+                &places.media,
+                &places.table,
+                service,
+            )
+            .serve(listener, journal);
+        }
+        Err(error) => crate::journal::mounter_unusable(journal, said(&error)),
+    }
+    1
+}
+
+/// The mounter's socket, `listener`, and the account it answers: the
+/// owner of `socket`, its file, where that is not root; else why not.
+fn answering(
+    socket: &Path,
+    listener: Result<OwnedFd, std::io::Error>,
+) -> Result<(OwnedFd, atomos_syscall::process::Uid), Unserved> {
+    use std::os::unix::fs::MetadataExt as _;
+    let listener = listener.map_err(Unserved::Untaken)?;
+    let unread = |source| Unserved::Unread {
+        path: socket.to_path_buf(),
+        source,
+    };
+    let owner = std::fs::metadata(socket).map_err(unread)?.uid();
+    if owner == 0 {
+        return Err(Unserved::Root {
+            path: socket.to_path_buf(),
+        });
+    }
+    let service = atomos_syscall::process::Uid::new(owner)
+        .ok()
+        .ok_or(Unserved::NoUser)?;
+    Ok((listener, service))
+}
+
+/// Why the mounter cannot serve.
+#[derive(Debug, thiserror::Error)]
+enum Unserved {
+    /// Its standard input, systemd's socket, could not be taken.
+    #[error("systemd's socket could not be taken")]
+    Untaken(#[source] std::io::Error),
+    /// The socket's file could not be read.
+    #[error("{} could not be read", path.display())]
+    Unread {
+        /// The socket's file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The socket's file is root's: no account of the media service's is
+    /// known to answer.
+    #[error("{} is root's, so no account of the media service's is known to answer", path.display())]
+    Root {
+        /// The socket's file.
+        path: PathBuf,
+    },
+    /// The socket's file names no user.
+    #[error("the socket's file names no user")]
+    NoUser,
 }
 
 /// Why the running kernel's release is not known.
@@ -433,9 +535,8 @@ impl Run {
             Ok(()) => self.unkept = false,
             Err(error) if !self.unkept => {
                 self.unkept = true;
-                journal.say(
-                    Priority::Warning,
-                    &PRESENCE_LATCH_NOT_KEPT,
+                crate::journal::latch_not_kept(
+                    journal,
                     format_args!(
                         "the latch cannot be kept, so a restart of the service would forget a \
                          lock it heard: {}",
@@ -498,9 +599,8 @@ pub fn said_lost(count: u64, journal: &mut dyn Journal) {
 
 /// That logind can no longer be heard, said.
 fn heard_no_more(error: &crate::presence::logind::Error, journal: &mut dyn Journal) {
-    journal.say(
-        Priority::Warning,
-        &LOGIND_LOST,
+    crate::journal::logind_lost(
+        journal,
         format_args!(
             "logind cannot be heard, so nobody counts as present until it is again: {}",
             said(error)
@@ -513,9 +613,8 @@ fn heard_no_more(error: &crate::presence::logind::Error, journal: &mut dyn Journ
 fn connected(address: &str, seat: &str, journal: &mut dyn Journal) -> Option<Logind> {
     Logind::connect(address, seat)
         .map_err(|error| {
-            journal.say(
-                Priority::Warning,
-                &LOGIND_UNREACHABLE,
+            crate::journal::logind_unreachable(
+                journal,
                 format_args!(
                     "logind cannot be reached, so nobody counts as present until it is: {}",
                     said(&error)
@@ -585,6 +684,7 @@ mod tests {
     use std::path::Path;
     use std::time::Instant;
 
+    use atomos_journal::message::hotplug::MEDIA_MOUNTER_UNUSABLE;
     use atomos_syscall::net::netlink::uevent::Spacing;
     use atomos_testkit::uevent::announcement;
 
@@ -620,6 +720,61 @@ mod tests {
         let asked = Instant::now();
         assert!(wait(&kernel, None, true, &mut spacing).expect("ran out"));
         assert!(asked.elapsed() >= super::AGAIN, "{:?}", asked.elapsed());
+    }
+
+    /// Verifies: REQ-PERIPHERAL-138. Technique: partition. Oracle:
+    /// specification (homeplaces f3-1: the mounter answers the media
+    /// service's account alone, the owner of its socket's file).
+    /// The mounter's socket not handed, its file not there, and its file
+    /// root's are each why it cannot serve; a file of another account's
+    /// names the account it answers.
+    #[test]
+    fn the_mounter_answers_the_owner_of_its_socket_s_file_where_that_is_not_root() {
+        let root = tempfile::tempdir().expect("a directory");
+        let handed = || OwnedFd::from(std::fs::File::open("/dev/null").expect("/dev/null"));
+        let refused = |socket: &Path, listener: Result<OwnedFd, std::io::Error>, wanted: &str| {
+            let error = super::answering(socket, listener)
+                .map(|_| ())
+                .expect_err(wanted);
+            let said = atomos_error::said(&error);
+            assert!(said.contains(wanted), "{said}");
+        };
+        let denied = Err(std::io::ErrorKind::PermissionDenied.into());
+        refused(root.path(), denied, "systemd's socket could not be taken");
+        refused(
+            &root.path().join("nowhere"),
+            Ok(handed()),
+            "nowhere could not be read",
+        );
+        refused(Path::new("/"), Ok(handed()), "/ is root's");
+        let (_, service) = super::answering(root.path(), Ok(handed())).expect("answered");
+        assert_eq!(service, atomos_syscall::process::getuid());
+    }
+
+    /// Verifies: REQ-PERIPHERAL-138. Technique: fault-injection. Oracle:
+    /// specification.
+    /// The mounter started on a root whose socket's file is not there, and
+    /// on one whose socket is a file no loop can watch: each said, and 1.
+    #[test]
+    fn a_mounter_that_cannot_serve_says_so_and_ends_with_1() {
+        let root = tempfile::tempdir().expect("a directory");
+        let file = || OwnedFd::from(std::fs::File::open("/dev/null").expect("/dev/null"));
+        for made in [false, true] {
+            let socket = root
+                .path()
+                .join(atomos_media_interface::MOUNTER.trim_start_matches('/'));
+            if made {
+                std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
+                std::fs::write(&socket, "").expect("its file");
+            }
+            let mut journal = atomos_journal::Recording::default();
+            assert_eq!(super::mounter(root.path(), Ok(file()), &mut journal), 1);
+            assert_eq!(
+                journal.said(),
+                [MEDIA_MOUNTER_UNUSABLE.id],
+                "{made}: {journal:?}"
+            );
+        }
     }
 
     #[test]

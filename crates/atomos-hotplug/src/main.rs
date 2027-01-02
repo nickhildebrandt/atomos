@@ -13,7 +13,11 @@
 //! - `atomos-hotplug serve --seat=seat0`: a machine a person sits at, whose
 //!   presence logind says;
 //! - `atomos-hotplug open`: every gate opened, where the service could not
-//!   run ([`atomos_hotplug::opening`]).
+//!   run ([`atomos_hotplug::opening`]);
+//! - `atomos-hotplug media --seat=seat0`: the media service, a person's
+//!   sticks and cards mounted for them ([`atomos_hotplug::media`]);
+//! - `atomos-hotplug mounter`: the media service's mounter, on the socket
+//!   systemd hands it ([`atomos_hotplug::media::mounter`]).
 //!
 //! What each does is [`atomos_hotplug::program::started`]'s, on the
 //! machine's root.
@@ -24,7 +28,7 @@ use std::ops::ControlFlow;
 use std::path::Path;
 use std::process::ExitCode;
 
-use atomos_hotplug::command_line::COMMAND_LINE;
+use atomos_hotplug::command_line::{COMMAND_LINE, MEDIA};
 use atomos_hotplug::kernel::Kernel;
 use atomos_hotplug::program;
 
@@ -42,10 +46,17 @@ fn main() -> ExitCode {
         ControlFlow::Break(status) => return ExitCode::from(status),
     };
     let notify = std::env::var("NOTIFY_SOCKET").ok();
+    // The media service hears udev, which announces a block device once its
+    // record is written; the USB service hears the kernel itself.
+    let listen = if std::ptr::eq(invocation.command(), &raw const MEDIA) {
+        Kernel::udev
+    } else {
+        Kernel::open
+    };
     ExitCode::from(program::started(
         &invocation,
         Path::new("/"),
-        Kernel::open,
+        listen,
         program::running_release,
         notify.as_deref(),
         &mut atomos_journal::Process,

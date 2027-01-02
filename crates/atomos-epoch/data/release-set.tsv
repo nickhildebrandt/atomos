@@ -48,6 +48,7 @@ atomos-console-host	atomos-console-host	desktop	release	-	usr/lib/atomos
 atomos-files	atomos-files	desktop	release	schema	usr/bin
 atomos-files-thumbnailer	atomos-files-thumbnailer	desktop	release	-	usr/libexec/atomos
 atomos-greeter	atomos-greeter	desktop	release	-	usr/lib/atomos
+atomos-hotplug	atomos-hotplug	desktop	release	-	usr/lib/atomos
 atomos-login	atomos-login	desktop	release	-	usr/lib/atomos
 atomos-operations	atomos-operations	desktop	release	-	usr/lib/atomos
 atomos-picture-loader	atomos-picture-loader	desktop	release	-	usr/libexec/atomos

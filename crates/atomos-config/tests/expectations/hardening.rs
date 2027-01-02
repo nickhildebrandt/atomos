@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use atomos_config::error::Location;
 use atomos_config::expectations::{
     Breaker, Check, GRAPHICS_DEVICE_RULES, Level, Origin, PTRACE_SCOPE, PtraceScope,
-    UDF_SIGNATURES, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
+    UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
     kernel_command_line, udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
 use atomos_test_world::answer::Outcome;
@@ -214,7 +214,10 @@ fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
         text.contains("\nudf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro\n"),
         "{text}"
     );
-    for signature in UDF_SIGNATURES {
+    for signature in atomos_media_interface::SIGNATURES
+        .iter()
+        .filter(|signature| **signature != "udf")
+    {
         assert!(
             text.contains(&format!(
                 "\n{signature}:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro\n"
@@ -291,6 +294,7 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
             "kfence.sample_interval=100" => "hardening:kernel/kfence",
             "kfence.deferrable=1" => "hardening:kernel/kfence_deferrable",
             "ia32_emulation=0" => "hardening:kernel/ia32",
+            "bdev_allow_write_mounted=0" => "hardening:kernel/write_mounted",
             // The three the kernel reports nowhere: where a system call's
             // stack starts, and whether a copy was checked, are the kernel's
             // alone to see; and the EFI stub's, which says nothing and is

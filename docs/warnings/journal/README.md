@@ -402,6 +402,16 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`usb-admitted`](#usb-admitted) | `atomos-hotplug` | A USB device's interface gets its driver |
 | [`usb-held`](#usb-held) | `atomos-hotplug` | A USB device's interface is held without its driver |
 | [`usb-refused`](#usb-refused) | `atomos-hotplug` | A USB device or interface is refused |
+| [`media-mounted`](#media-mounted) | `atomos-hotplug` | A person's medium is mounted |
+| [`media-not-mounted`](#media-not-mounted) | `atomos-hotplug` | A medium holds a file system atomos does not mount |
+| [`media-mount-failed`](#media-mount-failed) | `atomos-hotplug` | A medium could not be mounted |
+| [`media-unmounted`](#media-unmounted) | `atomos-hotplug` | A medium is unmounted |
+| [`media-unmount-failed`](#media-unmount-failed) | `atomos-hotplug` | A medium could not be unmounted |
+| [`media-eject-failed`](#media-eject-failed) | `atomos-hotplug` | A drive could not be ejected |
+| [`media-request-refused`](#media-request-refused) | `atomos-hotplug` | A request to mount, unmount or eject was refused |
+| [`media-bus-unusable`](#media-bus-unusable) | `atomos-hotplug` | The media service cannot serve on the system bus |
+| [`media-mounter-unusable`](#media-mounter-unusable) | `atomos-hotplug` | The media service's mounter cannot serve |
+| [`media-marks-not-kept`](#media-marks-not-kept) | `atomos-hotplug` | The USB ports marked while nobody was present could not be kept |
 | [`ingress-asked-wrongly`](#ingress-asked-wrongly) | `atomos-ingress` | The ingress program was started wrongly |
 | [`ingress-loaded`](#ingress-loaded) | `atomos-ingress` | The ingress program is loaded |
 | [`ingress-not-loaded`](#ingress-not-loaded) | `atomos-ingress` | The ingress program could not be loaded |
@@ -5906,6 +5916,126 @@ The service refused the USB device or interface ATOMOS_USB_NAME names while the 
 ### What to do
 
 Unplug the device: it is not what it says it is, or it is faulty. If you trust it, report it to atomos.
+
+## media-mounted
+
+**A person's medium is mounted.** · Said by `atomos-hotplug` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=0118d8d6bd584e50b3fc3d294f252df9`
+
+### What it says
+
+The media service mounted a volume of a stick, a card or a disk for the person present at the seat, below /run/media/<person>/, by the kernel's own driver for its file system and with nosuid, nodev, noexec and nosymfollow; NTFS, UDF and ISO 9660 read-only. The entry names the volume, its file system and where it is mounted.
+
+### What to do
+
+Nothing to do: the medium is in Files' sidebar. It is unmounted, what was written to it synced, when the session it was mounted in ends; Files' own unmount and eject come with roadmap M22.759.
+
+## media-not-mounted
+
+**A medium holds a file system atomos does not mount.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6d16456b46f14a2cbe9d3741edc22c9a`
+
+### What it says
+
+A volume of a person's medium holds a file system that is not among those atomos mounts for people -- FAT, exFAT, ext2 to ext4, Btrfs, XFS, NTFS (read-only), UDF and ISO 9660 -- or holds none, so the kernel is never handed it. The entry names the volume and its type as udev's libblkid found it.
+
+### What to do
+
+Read the medium on a machine that reads its file system, or copy what it holds to a medium formatted as exFAT.
+
+## media-mount-failed
+
+**A medium could not be mounted.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f7f1da56304e43de9668c342104f9582`
+
+### What it says
+
+The media service could not mount a volume of a person's medium: its directory below /run/media could not be made, the device was not the one udev announced, or the kernel refused the file system -- a damaged one, an NTFS volume Windows left hibernated or unclean, which atomos never mounts by force. The entry says which, with the kernel's answer.
+
+### What to do
+
+Take the medium out and put it in again; if it is refused again, check it on the machine that wrote it, and for NTFS shut Windows down fully.
+
+## media-unmounted
+
+**A medium is unmounted.** · Said by `atomos-hotplug` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=bd10f6ff4c20414093a6e1e0b1c91d07`
+
+### What it says
+
+The media service unmounted a volume it had mounted for a person -- on their request, because they logged out, or because the medium was taken out -- and the kernel wrote what it held first, unless the medium was taken out before. The entry names the volume and why.
+
+### What to do
+
+Nothing to do, unless the medium was taken out while mounted: then what was being written to it may be lost; put it in again and check its files.
+
+## media-unmount-failed
+
+**A medium could not be unmounted.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0403a6318ba64d14995b19e9ef469187`
+
+### What it says
+
+The media service could not unmount a volume it had mounted for a person: a program still has a file on it open (the kernel's answer is 'Device or resource busy'). The mount stays as it was.
+
+### What to do
+
+Close the programs that use files on the medium, then unmount it again; do not take it out until it is unmounted.
+
+## media-eject-failed
+
+**A drive could not be ejected.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c7362f3f9ab5434ca85cd7d0a531ed44`
+
+### What it says
+
+The media service unmounted every volume of a drive the person ejected, but the kernel refused to let the drive go or to turn its port off. Its volumes are unmounted all the same, and what was written to them is on the medium.
+
+### What to do
+
+The medium can be taken out: its volumes are unmounted.
+
+## media-request-refused
+
+**A request to mount, unmount or eject was refused.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=bc1fe2a1907241bba46dc8728bb4df8c`
+
+### What it says
+
+The media service refused a request to mount, unmount or eject: the caller was not the person present at the seat, unlocked, or asked for a volume that is not theirs, not known, holds a file system atomos does not mount, or whose medium is in an act -- formatted, repaired, resized, moved, restored or erased -- or one was interrupted. The entry names the caller's account and why.
+
+### What to do
+
+A person mounts, unmounts and ejects their own media while their session is the seat's active one and unlocked; nothing else may.
+
+## media-bus-unusable
+
+**The media service cannot serve on the system bus.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=dd430ebb3c944d4787215e7c0deead78`
+
+### What it says
+
+The media service could not reach the system bus or own its name there, or its connection failed, so no request to mount, unmount or eject is answered and Files lists no medium that is not mounted. Media plugged in while a person is present are still mounted, as long as the service runs.
+
+### What to do
+
+Read the entries before this one; systemd starts the service again.
+
+## media-mounter-unusable
+
+**The media service's mounter cannot serve.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1b5fddd912f74e40acc9e4b37e7f0628`
+
+### What it says
+
+The mounter, the part of the media service that mounts and unmounts people's media, was not handed its socket by systemd, or the socket failed, so it ended: no medium is mounted, unmounted or ejected until systemd starts it again on the next request.
+
+### What to do
+
+Read the entries before this one; systemd starts the mounter again when the media service asks it.
+
+## media-marks-not-kept
+
+**The USB ports marked while nobody was present could not be kept.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ccd677ee921b41ebaddace643887db90`
+
+### What it says
+
+The media service remembers each USB port something came to while nobody was present, so that no medium that comes there later is mounted by itself until the person mounts one there, and keeps them in its runtime directory, so that a restart forgets none. It could not write them, for the reason the entry gives: the service holds them while it runs, and a restart of it now would forget them.
+
+### What to do
+
+See what is wrong with /run/atomos-media/absent -- the file system full, or something else in its place -- and mend that.
 
 ## ingress-asked-wrongly
 

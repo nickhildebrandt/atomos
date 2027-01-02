@@ -278,6 +278,23 @@ pub enum Root {
     /// its end at every start, holds that one capability and opens no
     /// socket.
     Policy,
+    /// The media service's mounter (the coordinator's R31-11, and the
+    /// coordinator's ruling of 2026-12-30 on two processes): what mounts a
+    /// person's stick or card below `/run/media/<person>/` for the media
+    /// service, which asks it over the one socket systemd hands it, and takes
+    /// the mount down again. `mount(2)` and `umount2(2)` of a block device take
+    /// `CAP_SYS_ADMIN` in the machine's user namespace, and the mounts are the
+    /// machine's, for Files: so it runs in the machine's mount namespace
+    /// ([`crate::Mounting::TheMachines`]), which no namespace of its own --
+    /// user, mount, or the PID namespace whose `/proc` is mounted in one --
+    /// would leave it. The person's directory is made root's and the person's
+    /// group's, which takes `CAP_CHOWN`; a drive's `delete` and `remove`
+    /// switches in sysfs are root's files. It opens no socket of any family --
+    /// it accepts on the one it is handed -- so no manager's socket is in its
+    /// reach by a `/run` it sees (decision 0327): it runs among the machine's
+    /// processes, keeps running while it is asked, and is stopped as anything
+    /// is.
+    Mounter,
 }
 
 impl Root {
@@ -315,6 +332,11 @@ impl Root {
                      package's unit runs it",
                 )
             }
+            Self::Mounter => Some(
+                "it mounts for the machine, and a PID namespace of its own mounts /proc in a \
+                 mount namespace of its own (MountAPIVFS=, systemd.exec(5)), where its mounts \
+                 would stay; it reads no process, and signals none",
+            ),
             Self::Storage
             | Self::PoolUpkeep
             | Self::JournalRetention
@@ -394,7 +416,8 @@ impl Root {
             | Self::ContainerHost
             | Self::Install
             | Self::VaultOpened
-            | Self::Policy => false,
+            | Self::Policy
+            | Self::Mounter => false,
         }
     }
 
@@ -491,7 +514,8 @@ impl Root {
             | Self::DeviceVaultRecord
             | Self::Barrier
             | Self::JournalBack
-            | Self::Policy => None,
+            | Self::Policy
+            | Self::Mounter => None,
         }
     }
 
@@ -536,7 +560,8 @@ impl Root {
             | Self::HostKeyMaking
             | Self::DeviceVault
             | Self::DeviceVaultRecord
-            | Self::Policy => None,
+            | Self::Policy
+            | Self::Mounter => None,
         }
     }
 
@@ -661,6 +686,13 @@ impl Root {
             Self::Policy => {
                 "loads the enforced services' AppArmor profiles into the kernel's policy, \
                  root's alone to write with CAP_MAC_ADMIN, before the services start under them"
+            }
+            Self::Mounter => {
+                "mounts a person's stick or card for the machine below /run/media, which takes \
+                 CAP_SYS_ADMIN in the machine's namespaces, makes the person's directory there \
+                 theirs, which takes CAP_CHOWN, and lets a drive go by its switches in sysfs, \
+                 root's files; it opens no socket, and answers the media service alone on the \
+                 one systemd hands it"
             }
         }
     }

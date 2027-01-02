@@ -403,6 +403,11 @@ proptest! {
                     // Only where its manifest says it reaches what no mount
                     // of its namespace holds.
                     Rule::Disconnected => prop_assert!(program.disconnected.is_some()),
+                    // Only for one that mounts for the machine.
+                    Rule::Deny { .. } => {
+                        let machine_s = matches!(program.mounting, Mounting::TheMachines { .. });
+                        prop_assert!(machine_s, "{:?}", program.mounting);
+                    }
                     Rule::Capability(_)
                     | Rule::ReadBy
                     | Rule::SignalFromItsManager

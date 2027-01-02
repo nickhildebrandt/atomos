@@ -7,7 +7,9 @@
 //!
 //! A socket's options, socket(7), ip(7) and ipv6(7): each read or set by a
 //! function of its own, with its value's own type; and the one connect a
-//! timeout bounds, [`connect_unix_stream_within`], which takes it off again.
+//! timeout bounds, [`connect_unix_stream_within`] -- and its form for a
+//! socket of records, [`connect_unix_seqpacket_within`] --, which takes it
+//! off again.
 
 use std::net::Ipv4Addr;
 use std::os::fd::{AsFd, OwnedFd};
@@ -141,16 +143,42 @@ pub fn socket_timeout(socket: impl AsFd, which: Timeout) -> Result<Option<Durati
 /// [`Errno::TIMEDOUT`] where `within` passes, at once where it is none;
 /// what the kernel answered: [`Errno::NOENT`] where no socket is at the
 /// address, [`Errno::CONNREFUSED`] where nothing listens on it.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the connect's own bound, taken off before the stream is handed out: nothing is read or written on the socket while it has a timeout (CONTRIBUTING.md §5d rule 38)"
-)]
 pub fn connect_unix_stream_within(
     address: &SocketAddrUnix,
     within: Duration,
 ) -> Result<UnixStream, Errno> {
+    connect_unix_within(SocketType::STREAM, address, within).map(UnixStream::from)
+}
+
+/// A Unix socket of records (`SOCK_SEQPACKET`) connected to `address`
+/// within `within`, handed out with no timeout: connect(2) of one waits as
+/// a stream's does (Linux's `unix_seqpacket_connect` is
+/// `unix_stream_connect`), bounded as [`connect_unix_stream_within`]
+/// bounds it.
+///
+/// # Errors
+///
+/// As [`connect_unix_stream_within`]'s.
+pub fn connect_unix_seqpacket_within(
+    address: &SocketAddrUnix,
+    within: Duration,
+) -> Result<OwnedFd, Errno> {
+    connect_unix_within(SocketType::SEQPACKET, address, within)
+}
+
+/// A Unix socket of `kind` connected to `address` within `within`, handed
+/// out with no timeout ([`connect_unix_stream_within`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the connect's own bound, taken off before the socket is handed out: nothing is read or written on the socket while it has a timeout (CONTRIBUTING.md §5d rule 38)"
+)]
+fn connect_unix_within(
+    kind: SocketType,
+    address: &SocketAddrUnix,
+    within: Duration,
+) -> Result<OwnedFd, Errno> {
     let started = Instant::now();
-    let stream = super::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    let stream = super::socket(AddressFamily::UNIX, kind, None)?;
     loop {
         let left = within.saturating_sub(started.elapsed());
         if left.is_zero() {
@@ -165,7 +193,7 @@ pub fn connect_unix_stream_within(
         }
     }
     set_socket_timeout(&stream, Timeout::Send, None)?;
-    Ok(UnixStream::from(stream))
+    Ok(stream)
 }
 
 /// `setsockopt(SO_LINGER)`: how long a close waits for what is unsent;
@@ -1898,11 +1926,19 @@ mod tests {
     /// name, `name` and the process's ID, taking `backlog` connections
     /// waiting: its address, and the listener, held by the test.
     fn listening(name: &str, backlog: i32) -> (crate::net::SocketAddrUnix, std::os::fd::OwnedFd) {
+        listening_as(SocketType::STREAM, name, backlog)
+    }
+
+    /// A listening Unix socket of `kind` at an abstract name of its own.
+    fn listening_as(
+        kind: SocketType,
+        name: &str,
+        backlog: i32,
+    ) -> (crate::net::SocketAddrUnix, std::os::fd::OwnedFd) {
         let name = format!("atomos-syscall-{name}-{}", std::process::id());
         let address =
             crate::net::SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short");
-        let listener =
-            crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        let listener = crate::net::socket(AddressFamily::UNIX, kind, None).expect("made");
         crate::net::bind(&listener, &address).expect("bound");
         crate::net::listen(&listener, backlog).expect("listening");
         (address, listener)
@@ -1977,6 +2013,35 @@ mod tests {
         assert_eq!(
             super::connect_unix_stream_within(&unheard, answer).err(),
             Some(Errno::CONNREFUSED)
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-117. Technique: boundary, partition. Oracle: specification.
+    ///
+    /// A socket of records is connected as a stream is, bounded alike: a
+    /// listener whose queue stays full holds its connect no longer than it
+    /// is given; one with room connects it, handed out with no timeout, a
+    /// socket of records still. Against Linux's `unix_seqpacket_connect`,
+    /// which is `unix_stream_connect` (`net/unix/af_unix.c`).
+    #[test]
+    fn a_socket_of_records_is_connected_within_a_time_as_a_stream_is() {
+        let answer = atomos_testkit::timeout::Timeout::Answer.duration();
+        let (full, _listener) = listening_as(SocketType::SEQPACKET, "records-full", 0);
+        let _waiting =
+            super::connect_unix_seqpacket_within(&full, answer).expect("one waits in the queue");
+        let given = Duration::from_millis(100);
+        let started = std::time::Instant::now();
+        let refused = super::connect_unix_seqpacket_within(&full, given);
+        let took = started.elapsed();
+        assert_eq!(refused.err(), Some(Errno::TIMEDOUT));
+        assert!(took >= given && took < answer, "{took:?}");
+        let (room, _listener) = listening_as(SocketType::SEQPACKET, "records-room", 1);
+        let socket = super::connect_unix_seqpacket_within(&room, answer).expect("connected");
+        assert_eq!(super::socket_timeout(&socket, Timeout::Send), Ok(None));
+        assert_eq!(
+            super::socket_type(&socket),
+            Ok(SocketType::SEQPACKET),
+            "a socket of records"
         );
     }
 

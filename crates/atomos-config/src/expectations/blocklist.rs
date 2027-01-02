@@ -135,19 +135,58 @@ pub const BLOCKED: &[(&str, &[&str])] = &[
     ),
     (
         "old filesystems a machine has no reason to mount, and whose parsers are \
-         a way in for a crafted disk. squashfs is not here: the image is one. \
-         Nor is udf: DVDs, Blu-ray discs and Windows' installation media are \
-         UDF, and udisks, where a machine has it, mounts it read-only alone (Q-636)",
+         a way in for a crafted disk -- a stranger's stick names its own type to \
+         libblkid, and the media service mounts only the owner's (Q-636 as \
+         amended by D-20261223-0532-2 and D-20261227-1338-2), but a module that \
+         is loadable is a parser a medium can reach. squashfs is not here: the \
+         image is one. Nor is udf: DVDs, Blu-ray discs and Windows' installation \
+         media are UDF, which the media service mounts read-only alone, by the \
+         person's act (Q-636)",
         &[
             // Not built in Debian's kernel today; listed so that it stays out
             // if it ever is.
             "cramfs",
             // Built, and refused: a Mac's HFS and HFS+ among them, which stay
             // blocked (Q-636).
-            "freevxfs", "jffs2", "hfs", "hfsplus", "gfs2",
-            // And the rest of the exotic ones no atomos machine mounts (Q-074).
-            "adfs", "affs", "befs", "bfs", "efs", "hpfs", "minix", "nilfs2", "omfs", "qnx4", "qnx6",
-            "romfs", "sysv", "ufs",
+            "freevxfs",
+            "jffs2",
+            "hfs",
+            "hfsplus",
+            "gfs2",
+            // And the rest of the exotic ones no atomos machine mounts (Q-074),
+            // ReiserFS among them.
+            "adfs",
+            "affs",
+            "befs",
+            "bfs",
+            "efs",
+            "hpfs",
+            "minix",
+            "nilfs2",
+            "omfs",
+            "qnx4",
+            "qnx6",
+            "romfs",
+            "sysv",
+            "ufs",
+            "reiserfs",
+            // The rarely used file systems that leave the kernel (krn-3's
+            // fourth group, D-20261227-1338): JFS, which Debian's 6.12 still
+            // builds.
+            "jfs",
+            // F2FS leaves the kernel and Q-636's list (D-20261227-1338-2).
+            "f2fs",
+            // OCFS2, a cluster file system no atomos machine shares a disk by
+            // (03-kernelcut's cluster file systems, which the owner confirmed
+            // in krn-1), with every module of its stack: a stick that
+            // carries its superblock reaches none of its parsers.
+            "ocfs2",
+            "ocfs2_dlm",
+            "ocfs2_dlmfs",
+            "ocfs2_nodemanager",
+            "ocfs2_stack_o2cb",
+            "ocfs2_stack_user",
+            "ocfs2_stackglue",
         ],
     ),
     (
@@ -379,6 +418,37 @@ mod tests {
         assert!(!blocked("hid"));
         assert!(!blocked("usbhid"));
         assert!(!blocked("hid-generic"));
+    }
+
+    /// Verifies: REQ-PERIPHERAL-136, REQ-PERIPHERAL-22. Technique: partition.
+    /// Oracle: specification, Q-636 as amended by D-20261223-0532-2 and
+    /// D-20261227-1338-2, and the attack-r13 proof that Debian's 6.12 loads
+    /// `jfs`, `reiserfs`, `ocfs2` and `f2fs` for a stick.
+    /// Every kernel type the media service mounts a person's medium as stays
+    /// loadable, and the file systems the owner cut are refused by name.
+    #[test]
+    fn the_media_service_s_types_stay_loadable_and_those_the_owner_cut_do_not() {
+        for file_system in &atomos_media_interface::FILE_SYSTEMS {
+            assert!(
+                !blocked(&Name::new(file_system.kernel)),
+                "{}",
+                file_system.kernel
+            );
+        }
+        for cut in [
+            "jfs",
+            "f2fs",
+            "reiserfs",
+            "ocfs2",
+            "ocfs2_stack_o2cb",
+            "ocfs2_stack_user",
+            "ocfs2_stackglue",
+            "ocfs2_nodemanager",
+            "ocfs2_dlm",
+            "ocfs2_dlmfs",
+        ] {
+            assert!(blocked(&Name::new(cut)), "{cut}");
+        }
     }
 
     #[test]

@@ -849,3 +849,61 @@ fn the_container_host_s_root_and_its_exception_come_together_or_not_at_all() {
         assert!(!rendered.contains_key(lifted), "{lifted}:\n{unit}");
     }
 }
+
+/// Requirement: CONTRIBUTING §15.22 -- a unit mounts for the machine only
+/// as the media service's mounter, under its exception. Technique: error
+/// guessing, the case of another root. Oracle: §15.22.
+#[test]
+fn a_unit_that_mounts_for_the_machine_as_another_is_refused() {
+    let refused = systemd::install(
+        &mut Rootfs::new(),
+        atomos_modules::systemd::ID,
+        &Service::declared(ProgramManifest {
+            mounting: Mounting::TheMachines {
+                beneath: "/run/media",
+                types: &["vfat"],
+            },
+            user: User::Root(Root::Storage),
+            kind: Kind::Oneshot,
+            restart: Restart::Never,
+            ..plain()
+        }),
+    )
+    .expect_err("not the mounter");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("it mounts for the machine, in the machine's mount namespace"),
+        "{said}"
+    );
+}
+
+/// Requirement: CONTRIBUTING §15.22 -- the media service's mounter, which
+/// mounts for the machine, is given no path directive, each of which would
+/// give it a mount namespace of its own, and its unit says so where its
+/// manifest names paths, which its `AppArmor` profile holds instead.
+/// Technique: partition, the mounter with its paths and without any.
+/// Oracle: systemd.exec(5) (`ReadWritePaths=`, `ReadOnlyPaths=`).
+#[test]
+fn the_mounter_s_unit_names_no_path_and_says_why_only_where_it_has_one() {
+    let with_paths = atomos_modules::desktop::mounter();
+    assert!(
+        !with_paths.program.readable.is_empty(),
+        "the mounter's manifest names paths"
+    );
+    let without = Service::declared(ProgramManifest {
+        writable: Vec::new(),
+        readable: Vec::new(),
+        ..(*with_paths.program).clone()
+    });
+    for (service, says) in [(with_paths, true), (without, false)] {
+        let unit = unit_of(&service);
+        let rendered = directives(&unit);
+        assert!(!rendered.contains_key("ReadWritePaths"), "{unit}");
+        assert!(!rendered.contains_key("ReadOnlyPaths"), "{unit}");
+        assert_eq!(
+            unit.contains("ReadWritePaths= and ReadOnlyPaths= left out"),
+            says,
+            "{unit}"
+        );
+    }
+}

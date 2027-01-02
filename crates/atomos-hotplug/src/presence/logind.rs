@@ -26,7 +26,7 @@ use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
 
-use super::{Heard, Latch, Session};
+use super::{Heard, Latch, Person, Present, Session};
 
 /// logind's name on the system bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -45,6 +45,10 @@ const SESSION: ReverseDomainName =
 /// A seat's interface.
 const SEAT: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Seat");
+
+/// A user's interface.
+const USER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.User");
 
 /// Where logind keeps its sessions' objects.
 const SESSIONS: &str = "/org/freedesktop/login1/session";
@@ -83,6 +87,11 @@ pub struct Logind {
     ask_sleep: bool,
     /// How many of logind's signals were lost since last asked.
     lost: u64,
+    /// Whether anything came, or was lost, since [`Logind::anything_since`] was
+    /// last asked: what a caller that heard through another call -- a
+    /// person's presence asked while a request is answered -- has not yet
+    /// judged.
+    unjudged: bool,
 }
 
 impl Logind {
@@ -108,6 +117,7 @@ impl Logind {
             owner: Some(owner),
             ask_sleep: true,
             lost: 0,
+            unjudged: false,
         })
     }
 
@@ -127,7 +137,15 @@ impl Logind {
         self.ask_sleep |= lost > 0;
         self.lost += lost;
         latch.lost(lost);
+        self.unjudged |= came || lost > 0;
         Ok(came || lost > 0)
+    }
+
+    /// Whether anything came, or was lost, since this was last asked,
+    /// however it was heard: by [`Logind::hear`] itself, or within
+    /// [`Logind::present`] and [`Logind::person`].
+    pub fn anything_since(&mut self) -> bool {
+        std::mem::take(&mut self.unjudged)
     }
 
     /// Whether a message came while a call waited, read already: the
@@ -184,6 +202,15 @@ impl Logind {
     ///
     /// Where the connection failed or logind answered in another shape.
     pub fn present(&mut self, latch: &mut Latch) -> Result<bool, Error> {
+        Ok(self.judged(latch)?.is_some())
+    }
+
+    /// The path of the seat's session judged present by `latch`, as
+    /// [`Logind::present`] judges it; none where nobody is present. The
+    /// one session asked and judged, so that what is read of its person
+    /// is read of the very session judged, never of one the seat switched
+    /// to meanwhile (the mediamounts review, finding 4).
+    fn judged(&mut self, latch: &mut Latch) -> Result<Option<String>, Error> {
         self.hear(latch)?;
         if self.ask_sleep {
             let sleeping = self
@@ -200,11 +227,96 @@ impl Logind {
         // A lock that came while the session was asked counts before the
         // answer does.
         self.hear(latch)?;
-        Ok(latch.present(session.as_ref()))
+        if !latch.present(session.as_ref()) {
+            return Ok(None);
+        }
+        Ok(session.map(|session| session.path))
     }
 
-    /// The seat's active session and its facts; none where it has none.
-    fn session(&mut self) -> Result<Option<Session>, Error> {
+    /// The person present now, by `latch`, as [`Logind::present`] judges
+    /// presence: the account of the seat's active session -- its number,
+    /// its name and its group, read from logind's `User` and `Name` of the
+    /// session and `GID` of its user -- and that session, where it is
+    /// present, and nobody where nobody is. Each is read of the session
+    /// judged, by its path, not of the seat's active session asked again.
+    ///
+    /// # Errors
+    ///
+    /// As [`Logind::present`].
+    pub fn person(&mut self, latch: &mut Latch) -> Result<Option<Present>, Error> {
+        let Some(session) = self.judged(latch)? else {
+            return Ok(None);
+        };
+        let user = self
+            .connection
+            .property(LOGIND, &session, SESSION, "User", PATIENCE)?;
+        let fields = user.fields().unwrap_or_default();
+        let (Some(uid), Some(object)) = (
+            fields.first().and_then(Value::uint32),
+            fields
+                .get(1)
+                .and_then(Value::object_path)
+                .map(ToString::to_string),
+        ) else {
+            return Err(Error::Unexpected {
+                what: "session's User",
+            });
+        };
+        let name = self
+            .connection
+            .property(LOGIND, &session, SESSION, "Name", PATIENCE)?
+            .string()
+            .map(str::to_owned)
+            .ok_or(Error::Unexpected { what: "Name" })?;
+        let gid = self
+            .connection
+            .property(LOGIND, &object, USER, "GID", PATIENCE)?
+            .uint32()
+            .ok_or(Error::Unexpected { what: "GID" })?;
+        Ok(Some(Present {
+            person: Person { uid, gid, name },
+            session,
+        }))
+    }
+
+    /// The object paths of the sessions logind holds (`ListSessions`), on
+    /// any seat or none: a session missing from them was logged out of.
+    ///
+    /// # Errors
+    ///
+    /// Where the connection failed or logind answered in another shape.
+    pub fn sessions(&mut self) -> Result<std::collections::BTreeSet<String>, Error> {
+        let call = Message::method_call(MANAGER_PATH, "ListSessions")
+            .and_then(|call| call.with_interface(MANAGER))
+            .and_then(|call| call.with_destination(LOGIND))
+            .map_err(connection::Error::from)?;
+        let answer = self.connection.call(&call, PATIENCE)?;
+        let body = answer.body().map_err(connection::Error::from)?;
+        let sessions = body
+            .first()
+            .and_then(Value::array)
+            .ok_or(Error::Unexpected {
+                what: "ListSessions",
+            })?;
+        sessions
+            .items()
+            .iter()
+            .map(|session| {
+                session
+                    .fields()
+                    .and_then(|fields| fields.get(4))
+                    .and_then(Value::object_path)
+                    .map(ToString::to_string)
+                    .ok_or(Error::Unexpected {
+                        what: "ListSessions",
+                    })
+            })
+            .collect()
+    }
+
+    /// The object path of the seat's active session; none where it has
+    /// none.
+    fn active_path(&mut self) -> Result<Option<String>, Error> {
         let seat = format!("{MANAGER_PATH}/seat/{}", self.seat);
         let active = self
             .connection
@@ -217,9 +329,14 @@ impl Logind {
             .ok_or(Error::Unexpected {
                 what: "seat's ActiveSession",
             })?;
-        if path == "/" {
+        Ok((path != "/").then_some(path))
+    }
+
+    /// The seat's active session and its facts; none where it has none.
+    fn session(&mut self) -> Result<Option<Session>, Error> {
+        let Some(path) = self.active_path()? else {
             return Ok(None);
-        }
+        };
         let mut text = |name: &'static str| -> Result<String, Error> {
             self.connection
                 .property(LOGIND, &path, SESSION, name, PATIENCE)?
@@ -312,8 +429,10 @@ pub fn told(member: Option<&str>, path: Option<&str>, body: &[Value]) -> Vec<Hea
 }
 
 /// The rules the service asks the bus for: logind's `Lock` and its
-/// sessions' properties as they change, the manager's `PrepareForSleep`,
-/// and who holds logind's name.
+/// sessions' properties as they change, the manager's `PrepareForSleep`
+/// and `SessionRemoved` -- the end of a session, after which the media
+/// service unmounts what it mounted for it --, and who holds logind's
+/// name.
 ///
 /// # Errors
 ///
@@ -335,6 +454,11 @@ pub fn rules() -> Result<Vec<MatchRule>, matching::Error> {
             .sender(LOGIND)?
             .interface(MANAGER.word())?
             .member("PrepareForSleep")?
+            .path(MANAGER_PATH)?,
+        signal()
+            .sender(LOGIND)?
+            .interface(MANAGER.word())?
+            .member("SessionRemoved")?
             .path(MANAGER_PATH)?,
         signal()
             .sender(BUS.word())?
