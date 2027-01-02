@@ -58,8 +58,10 @@ fn run_where_zfs_is(
 /// pools of their own (`tests/pooled.rs`, roadmap M0.358), on the disks of
 /// [`scratch_disks`](super::scratch_disks): every call and every refusal of OpenZFS's held to
 /// what the image's own OpenZFS answers, of the build the binding is of,
-/// and RAIDZ laid out as `zpool create` lays it out. Built for the host by
-/// cargo, beneath `at`, and handed to the machine on standard input.
+/// and RAIDZ laid out as `zpool create` lays it out; and the backup
+/// endpoint's store on a pool of files (`atomos-backup-endpoint`'s
+/// `store::tests::pools_of_files`). Built for the host by cargo, beneath
+/// `at`, and handed to the machine on standard input.
 pub(super) fn binding_held_where_zfs_is(at: &Path, port: u16, root: &Path) {
     let own = handed_tests(at, "atomos-zfs", &["--lib"], "atomos_zfs");
     // The address sanitiser's test is the host's: an image has no compiler,
@@ -129,6 +131,38 @@ pub(super) fn binding_held_where_zfs_is(at: &Path, port: u16, root: &Path) {
             && said.contains("test result: ok. 2 passed"),
         "the pools' look before a write, or a creation killed and finished, did not hold on a \
          real disk:\n{said}"
+    );
+    // The backup endpoint's store on a pool of files of its own: what it
+    // lists, a sealed dataset told from one in the clear, a send's holds
+    // however it ends, and its streams -- whole,
+    // from a bookmark and from a snapshot -- received by ZFS itself
+    // (REQ-BACKUP-157, REQ-ZFS-15; decision 0054 as the coordinator amended
+    // it 2026-12-30).
+    let endpoint = handed_tests(
+        at,
+        "atomos-backup-endpoint",
+        &["--lib"],
+        "atomos_backup_endpoint",
+    );
+    let stored = [
+        "store::tests::pools_of_files::the_store_lists_what_a_real_pool_holds",
+        "store::tests::pools_of_files::the_store_tells_a_sealed_dataset_from_one_in_the_clear",
+        "store::tests::pools_of_files::\
+         a_send_on_a_real_pool_holds_its_snapshots_while_it_is_written_and_lets_go_however_it_ends",
+    ];
+    let (ran, said) = run_where_zfs_is(
+        (port, root),
+        &endpoint,
+        "",
+        &format!("--exact {}", stored.join(" ")),
+    );
+    assert!(
+        ran && said.contains("ZFS DEVICE")
+            && stored
+                .iter()
+                .all(|test| said.contains(&format!("test {test} ... ok")))
+            && said.contains("test result: ok. 3 passed"),
+        "the backup endpoint's store did not hold on a real pool:\n{said}"
     );
 }
 

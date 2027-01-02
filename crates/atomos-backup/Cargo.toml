@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The one reading of a snapshot's signature as its property keeps it
+# (coretech-r85 E-1), the backup's grammar both sides read.
+atomos-backup-endpoint-interface = { workspace = true }
 # A moment of the backup's, the prefix of every snapshot's name, and the
 # backup's names both sides read: its datasets' list, its settings, its
 # user properties, the moment marker and the words its claims find -- never

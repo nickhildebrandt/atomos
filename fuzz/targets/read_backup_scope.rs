@@ -3,18 +3,17 @@
 //! Verifies: REQ-BACKUP-182, REQ-BACKUP-7. Technique: syntax. Oracle:
 //! relation.
 //!
-//! The scope a key's `authorized_keys` line forces on the backup's endpoint
-//! (Q-454, decision 0127), as the endpoint is started with it: `own`,
-//! `returned <machine>`, `copy <volume> [other-site]` or `hub <volume>`
-//! (section 7: every
-//! parser boundary). Read or refused, never a panic; a scope read written
-//! again as the very words, and read back as itself; a refusal said in
-//! words. Its seeds are each scope and a dataset where a volume stands;
-//! the lines are written by the build, from the project.
+//! The scope a key may ask the backup's endpoint in (Q-454, decision 0127),
+//! as the endpoint's settings admit the key for it: `own`, `returned
+//! <machine>`, `copy <volume> [other-site]` or `hub <volume>` (section 7:
+//! every parser boundary). Read or refused, never a panic; a scope read
+//! written again as the very words, and read back as itself; a refusal
+//! said in words. Its seeds are each scope and a dataset where a volume
+//! stands; the lines are written by the build, from the project.
 //!
 //! Checksums: none.
 
-use atomos_config::schema::backup::Scope;
+use atomos_backup_endpoint_interface::Scope;
 
 /// One run: the input read as a scope.
 fn exercise(data: &[u8]) {

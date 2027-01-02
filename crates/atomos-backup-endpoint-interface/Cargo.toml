@@ -1,0 +1,58 @@
+[package]
+name = "atomos-backup-endpoint-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What crosses the network between a machine and its backup hub (Q-454, M10.46): the scope a key may ask in, the request a client writes to the backup's endpoint, the endpoint's answer and its frames, and the list it gives -- a dataset's snapshots and bookmarks, a replicated volume's, the machine's signed deposits of its keys --, each one line of one grammar with one reader and one writer, for both sides; the port and the principal a connection is made for"
+
+[package.metadata.atomos]
+domain = "machine"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A moment of the backup's, the name every snapshot and bookmark of the
+# backup's has.
+atomos-backup-moment = { workspace = true }
+# The longest of the names an operator gives, one DNS label, which a
+# dataset's two parts are held to.
+atomos-brake = { workspace = true }
+# A signature's base64, and a key's in the settings, written one way (§4,
+# decision 0074).
+atomos-cryptography = { workspace = true }
+# The one grammar of the names an operator gives (decision 0271), which a
+# dataset's two parts and a machine's name follow.
+atomos-dns = { workspace = true }
+# The longest name of a pool (Q-370), whose members' names a GPT entry
+# holds: from the members' own crate, as the installer reads it.
+atomos-pool-members = { workspace = true }
+# A replicated volume's generations and the chain its copies pull by, which
+# a home's list carries (decision 0127; the coordinator's ruling Q1 (a) of
+# 2026-12-31 on backupendpoint2).
+atomos-replication = { workspace = true }
+# Each side's settings, in the one form a program of atomos is handed its
+# settings in (decision 0367).
+atomos-setting-lines = { workspace = true }
+# A deposit's words and the text the machine signs of it, which the list
+# carries: the vault's one wrap to the project's backup key (Q1 (a), as
+# above).
+atomos-vault = { workspace = true }
+# The remainder of a send cut short, the fields a copy's `resume` asks,
+# typed as the sender judges it (D-20261231-0818-4), never a resume
+# token's text (simpler-r77).
+atomos-zfs-model = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

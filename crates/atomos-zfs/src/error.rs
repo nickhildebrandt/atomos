@@ -254,6 +254,25 @@ impl Error {
         }
     }
 
+    /// Whether the kernel answered `EPIPE`: what [`crate::Zfs::send`]
+    /// answers where the reading end of what it writes into was closed --
+    /// its reader gone, no fault of the pool's -- and nothing else.
+    #[must_use]
+    pub fn is_broken_pipe(&self) -> bool {
+        matches!(self, Self::Kernel { code, .. }
+            if std::io::Error::from_raw_os_error(code.0).kind() == std::io::ErrorKind::BrokenPipe)
+    }
+
+    /// Whether the kernel answered `EINTR`: what [`crate::Zfs::send`]
+    /// answers where a signal came while it wrote -- the `SIGPIPE` the
+    /// kernel raises at a pipe whose reading end was closed among them,
+    /// which the send meets before its `EPIPE` -- and nothing else.
+    #[must_use]
+    pub fn is_interrupted(&self) -> bool {
+        matches!(self, Self::Kernel { code, .. }
+            if std::io::Error::from_raw_os_error(code.0).kind() == std::io::ErrorKind::Interrupted)
+    }
+
     /// Whether libzfs refused as the pool busy (`EZFS_BUSY`): another
     /// reference to it open, and for nothing else.
     #[must_use]
@@ -553,6 +572,16 @@ mod tests {
         assert!(refused(crate::raw::ffi::EZFS_BUSY).is_busy());
         assert!(!refused(crate::raw::ffi::EZFS_PROPSPACE).is_busy());
         assert!(!Error::KeyLength(31).is_busy());
+        // A send whose reader went, told from a send the pool failed.
+        let sending = |code| Error::Kernel {
+            doing: "sending data/j@a raw, whole".to_owned(),
+            code: KernelCode(code),
+        };
+        assert!(sending(32).is_broken_pipe());
+        assert!(!sending(5).is_broken_pipe());
+        assert!(!refused(32).is_broken_pipe());
+        assert!(sending(4).is_interrupted());
+        assert!(!sending(32).is_interrupted() && !refused(4).is_interrupted());
         let lasted = |holders: &[&str]| Error::Busy {
             refused: Box::new(Error::Library {
                 doing: "letting go of the pool data".to_owned(),

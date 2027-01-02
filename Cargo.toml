@@ -62,6 +62,8 @@ members = [
     "crates/atomos-mounts",
     "crates/atomos-backup",
     "crates/atomos-backup-moment",
+    "crates/atomos-backup-endpoint-interface",
+    "crates/atomos-backup-endpoint",
     "crates/atomos-recipe",
     "crates/atomos-base-line",
     "crates/atomos-recipe-runner",
@@ -867,6 +869,7 @@ atomos-multiprecision = { path = "crates/atomos-multiprecision", version = "0.1.
 atomos-giac = { path = "crates/atomos-giac", version = "0.1.0" }
 atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
 atomos-backup-moment = { path = "crates/atomos-backup-moment", version = "0.1.0" }
+atomos-backup-endpoint-interface = { path = "crates/atomos-backup-endpoint-interface", version = "0.1.0" }
 atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.0" }
 atomos-elf = { path = "crates/atomos-elf", version = "0.1.0" }
 atomos-plugin-registries = { path = "crates/atomos-plugin-registries", version = "0.1.0" }

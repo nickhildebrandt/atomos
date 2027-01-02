@@ -328,40 +328,53 @@ accept for each address (`/etc/atomos/backup/known_hosts`,
 `StrictHostKeyChecking=yes`).
 
 **What crosses the network is one grammar**, each line with one reader and
-one writer in Rust (`atomos_config::schema::backup`), fuzzed
-(`read_backup_request`, `read_backup_list`) and read back as the very text
-it was written as: the request, `list` or
+one writer in Rust (`atomos_backup_endpoint_interface`), fuzzed
+(`read_backup_request`, `read_backup_list`, `read_backup_answer`) and read
+back as the very text it was written as: the request, `list` or
 `send <pool>/<dataset> atomos-<moment> [<guid>]`, one space between its
-words; and the list, a line each, each ended by a line feed --
-`<pool>/<dataset>@atomos-<moment> <guid> <signature|->` for a snapshot,
-from a machine alone `<pool>/<dataset>#atomos-<moment> <guid>` for a
-bookmark, and
+words; the answer's line, `given` or `refused <why>`; and, after `given`,
+what was asked in frames -- each its length's line, in decimal digits with
+no leading zero, and that many bytes, 64 KiB at most -- ended by a frame of
+none, so that an answer is whole only where that frame is read and never
+where the connection ends (REQ-BACKUP-222, D-20270101-1455-7). The list is
+a line each, each ended by a line feed --
+`<pool>/<dataset>@atomos-<moment> <guid> <size> <signature|->` for a
+snapshot, its size the bytes it refers to as its sender holds it, by which
+a fetch judges the room it needs (REQ-BACKUP-212); from a machine alone
+`<pool>/<dataset>#atomos-<moment> <guid>` for a bookmark; and
 `deposit <pool>[/<dataset>] SHA256:<fingerprint> <share> <key> <signature>`
 for a **deposit**: a pool's key, or the key of a dataset with one of its
 own, wrapped to the project's backup public key (`atomos_vault::deposit`,
 Q-397, roadmap M10.16) -- the fingerprint that public key's, the share and
 the key wrapped the unpadded base64 of 32 and 48 bytes, the signature the
 machine's, as a snapshot's is and never `-`, a list holding one deposit of
-each pool and of each dataset at most. It travels in the list beside the
-snapshots, since a raw stream carries no property of a user's, and is
-opened only on an administrator's computer, held to the machine's
-signature over it (below, *The deposits*). A dataset is a pool's name and
-a name right below its root, each by the one grammar of names (a pool's 32 characters at most, a dataset's
-63); a moment is `YYYYMMDDTHHMMSSZ`, a second of the calendar in UTC from 1970; a GUID a whole number of 64
-bits from 1, without a leading zero, as `zfs get -p guid` says it; a
-signature the SSHSIG's standard base64, padded, shorter than the 8192 bytes
-a user property holds. A list whose last line has no end -- an answer cut
-short within a line -- is refused, and so is a bookmark in the hub's; an
-answer cut between two lines reads as the lines before, which is why a
-reader judges how the client ended as well. A restore order names its pool
-and its moments by the same rules (`read_restore_order`). The requirements
-are [the specification's](../specification/backup.md). The endpoint, the
-pull and the fetch are shell today and hold the lines to the same grammar
-by their own expressions, looser in places -- runs of spaces, a snapshot
-named by any word after `atomos-` -- and the pull asks for a whole stream
-with a space after the snapshot, which the grammar refuses; their ports to
-Rust write and read every line with these types alone, both sides at once
-(roadmap M10.46).
+each pool and of each dataset at most (REQ-BACKUP-6). It travels in the
+list beside the snapshots, since a raw stream carries no property of a
+user's, and is opened only on an administrator's computer, held to the
+machine's signature over it (below, *The deposits*). A dataset is a pool's
+name and a name right below its root, each by the one grammar of names (a
+pool's 32 characters at most, a dataset's 63); a moment is
+`YYYYMMDDTHHMMSSZ`, a second of the calendar in UTC from 1970; a GUID a
+whole number of 64 bits from 1, without a leading zero, as
+`zfs get -p guid` says it; a signature the SSHSIG's standard base64,
+padded, shorter than the 8192 bytes a user property holds. A list whose
+last line has no end is refused, and so is a bookmark in the hub's. A
+restore order names its pool and its moments by the same rules
+(`read_restore_order`). The requirements are
+[the specification's](../specification/backup.md). Rust's endpoint,
+`atomos-backup-endpoint`, speaks this grammar over mutual TLS on TCP 7444;
+no image lays it until the pull and the fetch are ported onto it (roadmap
+M10.44). **The SSH form the images carry until then speaks the shell's
+lines, not these:** its endpoint, pull and fetch are shell, which write a
+snapshot's line as `<pool>/<dataset>@atomos-<moment> <guid> <signature|->`
+with no size, give no answer's line and no frames -- a list ends where the
+connection does, so that one cut between two lines reads as the lines
+before, which is why a reader there judges how the client ended as well --
+and hold the lines by their own expressions, looser in places: runs of
+spaces, a snapshot named by any word after `atomos-`, and a pull asking for
+a whole stream with a space after the snapshot, which the grammar refuses.
+Their ports to Rust write and read every line with the interface's types
+alone, both sides at once (roadmap M10.46).
 
 **A replicated volume's copies speak the same grammar**
 ([decision 0127](../decisions/0127-volumes-replicated-by-atomos.md);

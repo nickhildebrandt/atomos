@@ -93,6 +93,17 @@ pub enum Property {
     LogicalReferenced,
 }
 
+/// The properties a sealed dataset holds as received: its encryption's,
+/// which a raw stream carries and no account sets ([`Dataset::sealed`]).
+pub const RECEIVED_WITH_ITS_ENCRYPTION: [&str; 6] = [
+    "encryption",
+    "encryptionroot",
+    "keyformat",
+    "keylocation",
+    "pbkdf2iters",
+    "pbkdf2salt",
+];
+
 impl Property {
     /// Its number, `zfs_prop_t`'s.
     fn number(self) -> ffi::zfs_prop_t {
@@ -240,6 +251,28 @@ impl<'a> Dataset<'a> {
             return Ok(Vec::new());
         };
         Ok(answer::received(&nvlist::read(&packed)?)?)
+    }
+
+    /// Whether it is sealed as a machine's raw stream leaves it: encrypted,
+    /// its own encryption root, under a raw key, and holding as received
+    /// nothing but its encryption's properties ([`RECEIVED_WITH_ITS_ENCRYPTION`])
+    /// -- no property an account set on it, which a raw stream would carry
+    /// in the clear. What a hub sends a machine back of, and what a
+    /// machine's check of a restore takes alone: one judgement for both.
+    ///
+    /// # Errors
+    ///
+    /// [`Dataset::received_properties`]'s.
+    pub fn sealed(&self) -> Result<bool, Error> {
+        let received = self.received_properties()?;
+        Ok(self
+            .property(Property::Encryption)
+            .is_some_and(|value| value != "off")
+            && self.property(Property::EncryptionRoot).as_deref() == Some(self.name.as_str())
+            && self.property(Property::KeyFormat).as_deref() == Some("raw")
+            && received
+                .iter()
+                .all(|property| RECEIVED_WITH_ITS_ENCRYPTION.contains(&property.as_str())))
     }
 
     /// Its property `name` -- native or a user's -- set to `value`

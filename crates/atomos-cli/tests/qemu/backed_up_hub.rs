@@ -32,8 +32,9 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_backup_endpoint_interface::RECEIVED;
 use atomos_backup_moment::keeping::SETTINGS;
-use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, THIN_UNIT};
+use atomos_config::schema::backup::{RECEIVED_AT, THIN_UNIT};
 use atomos_modules::backup::programs::SOURCES;
 use atomos_qemu::machine::Display;
 use atomos_testkit::qemu::{self, Machines, workspace};

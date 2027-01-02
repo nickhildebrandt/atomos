@@ -81,17 +81,6 @@ const KEY: &str = "key";
 /// What `keystatus` says of a dataset whose key is loaded.
 const AVAILABLE: &str = "available";
 
-/// The properties a sealed dataset holds as received: its encryption's,
-/// which a raw stream carries and no account sets.
-const RECEIVED_WITH_ITS_ENCRYPTION: [&str; 6] = [
-    "encryption",
-    "encryptionroot",
-    "keyformat",
-    "keylocation",
-    "pbkdf2iters",
-    "pbkdf2salt",
-];
-
 /// `atomos-backup check <pool> asked|ordered`: what was fetched of `pool`
 /// checked, each dataset judged alone and said in `journal`; for its
 /// restore order, of the datasets it has not put in place yet, what is
@@ -610,17 +599,9 @@ fn readied<'a>(asking: &Asking<'a>, name: &str) -> Result<Ready<'a>, Refusal> {
     if kind != "filesystem" {
         return Err(Refusal::NotFilesystem { fetched, kind });
     }
-    let received = dataset
-        .received_properties()
-        .map_err(|why| failed("reading what it was received with", &why))?;
     let sealed = dataset
-        .property(Property::Encryption)
-        .is_some_and(|value| value != "off")
-        && dataset.property(Property::EncryptionRoot).as_deref() == Some(fetched.as_str())
-        && dataset.property(Property::KeyFormat).as_deref() == Some("raw")
-        && received
-            .iter()
-            .all(|property| RECEIVED_WITH_ITS_ENCRYPTION.contains(&property.as_str()));
+        .sealed()
+        .map_err(|why| failed("reading what it was received with", &why))?;
     if !sealed {
         return Err(Refusal::NotSealed { fetched });
     }

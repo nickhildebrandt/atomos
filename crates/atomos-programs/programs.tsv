@@ -6,6 +6,7 @@
 atomos-archive-manager	atomos-archive-manager	usr/bin	release	desktop
 atomos-archive-reader	atomos-archive-reader	usr/libexec/atomos	release	desktop
 atomos-backup	atomos-backup	usr/lib/atomos	release	beside
+atomos-backup-endpoint	atomos-backup-endpoint	usr/lib/atomos	release	none
 atomos-bus	atomos-bus	usr/libexec/atomos	release	none
 atomos-bus-launch	atomos-bus-launch	usr/lib/atomos	release	none
 atomos-calculator	atomos-calculator	usr/bin	release	desktop

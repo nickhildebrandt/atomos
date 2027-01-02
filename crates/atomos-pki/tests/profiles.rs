@@ -560,6 +560,61 @@ fn an_admission_is_what_a_receiver_takes_and_no_more() {
     reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
 )]
 #[test]
+fn an_admission_is_issued_by_an_ed25519_key_in_pem_and_by_no_other_kind() {
+    // Requirement: decision 0098 -- a receiver admits an issuer by its
+    // Ed25519 key alone; the receiver's own judgement is the oracle.
+    let administrator = PrivateKey::made(KeyKind::probe(Kind::Ed25519)).expect("a key");
+    let now = NOW + 100;
+    let asked = Asked {
+        administrator: "ada",
+        principal: "files",
+        from: now - 300,
+        until: now + 600,
+    };
+    let pem = administrator.pem().expect("PEM");
+    let credential = profile::admitted_by(pem.expose_secret().as_bytes(), &asked).expect("issued");
+    let raw: [u8; 32] = administrator
+        .public()
+        .expect("public")
+        .raw()
+        .expect("raw")
+        .try_into()
+        .expect("32 bytes");
+    let admission = admission::judged(
+        &credential.certificate().expect("DER"),
+        &[Admitted {
+            name: "ada".to_owned(),
+            key: raw,
+            until: now + DAY,
+        }],
+        &["files".to_owned()],
+        now,
+    )
+    .expect("admitted");
+    assert_eq!(
+        (
+            admission.administrator.as_str(),
+            admission.principal.as_str()
+        ),
+        ("ada", "files")
+    );
+    let other = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
+    let other = other.pem().expect("PEM");
+    assert!(matches!(
+        profile::admitted_by(other.expose_secret().as_bytes(), &asked),
+        Err(Unissued::AdmittingKind)
+    ));
+    assert!(matches!(
+        profile::admitted_by(b"no key", &asked),
+        Err(Unissued::Cryptography(_))
+    ));
+}
+
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+#[test]
 fn the_pinned_the_signer_s_and_the_world_s_certificates_say_their_profile() {
     let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let pem = key.pem().expect("PEM");

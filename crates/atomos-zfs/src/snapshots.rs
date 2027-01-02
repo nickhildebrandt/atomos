@@ -32,6 +32,10 @@ pub struct Listed {
     pub createtxg: u64,
     /// When it was taken, in seconds since the epoch.
     pub creation: u64,
+    /// The bytes it refers to (`referenced`): what a whole raw stream of it
+    /// carries, near enough -- the size a hub lists of a backup, by which a
+    /// fetch judges the room it needs before it receives.
+    pub referenced: u64,
     /// Its user properties by name, each with its value -- its
     /// `atomos:generation` among them -- set on it or inherited.
     pub properties: Vec<(String, String)>,
@@ -154,6 +158,29 @@ impl Zfs {
             .collect::<Result<Vec<_>, Error>>()?;
         listed.sort_by(|a, b| (a.createtxg, &a.snapshot).cmp(&(b.createtxg, &b.snapshot)));
         Ok(listed)
+    }
+
+    /// The datasets right below `dataset` -- filesystems and volumes alike,
+    /// as libzfs lists a dataset's children; never a snapshot or a
+    /// bookmark -- each by its whole name, sorted by it
+    /// (`zfs_iter_filesystems_v2()`, `<libzfs.h>`; `libzfs_core` lists
+    /// none): what a hub's endpoint finds a machine's datasets and their
+    /// generations by.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] where the dataset cannot be opened or listed;
+    /// [`Error::Name`] for a name ZFS answered that atomos does not take.
+    #[doc(alias = "zfs_iter_filesystems_v2")]
+    pub fn children(&self, dataset: &Dataset) -> Result<Vec<Dataset>, Error> {
+        let named = self.dataset(dataset.as_str())?.children()?;
+        let mut children = named
+            .iter()
+            .map(String::as_str)
+            .map(Dataset::new)
+            .collect::<Result<Vec<_>, _>>()?;
+        children.sort();
+        Ok(children)
     }
 
     /// The hold `tag` put on `snapshot`, standing until it is let go
@@ -392,6 +419,7 @@ fn listing(one: &raw::Listed) -> Result<Listed, Error> {
         guid: one.guid,
         createtxg: one.createtxg,
         creation: one.creation,
+        referenced: one.referenced,
         properties: answer::user_properties(&nvlist::read(&one.properties)?)?,
     })
 }
@@ -663,6 +691,7 @@ mod tests {
             guid: 1,
             createtxg: 2,
             creation: 3,
+            referenced: 4,
             properties,
         };
         let packed = |list: NvList| list.encoded().expect("a list written");
@@ -672,7 +701,10 @@ mod tests {
         ))
         .expect("read");
         assert_eq!(read.snapshot.as_str(), "data@a");
-        assert_eq!((read.guid, read.createtxg, read.creation), (1, 2, 3));
+        assert_eq!(
+            (read.guid, read.createtxg, read.creation, read.referenced),
+            (1, 2, 3, 4)
+        );
         assert_eq!(
             read.properties,
             vec![("atomos:generation".to_owned(), "0.2".to_owned())]

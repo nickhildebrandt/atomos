@@ -8,6 +8,7 @@
 //! are atomos-backup's, in Rust (crates/atomos-backup), the form
 //! 02-backupport ports these into.
 
+use atomos_backup_endpoint_interface::RECEIVED;
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{
     DATASETS, LOCAL_KEEP_DAYS, MOMENT, MOMENT_MARKER, NAMESPACE, ORDERED, ORDERS, PLACED, REFUSED,
@@ -15,7 +16,7 @@ use atomos_backup_moment::keeping::{
 };
 use atomos_config::schema::backup::{
     BOOKMARK_DAYS, BROKEN_CHAIN, CONFIRMED, DATASETS_SENT, ENDPOINT_ACCOUNT, HEADROOM, KEPT_WHOLE,
-    NAME_UNJUDGED, NOTHING_TO_FETCH, PORT, PULLED, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED,
+    NAME_UNJUDGED, NOTHING_TO_FETCH, PORT, PULLED, RECEIVED_AT, RECEIVES, REPLACED,
     RESTORE_ACCOUNT, RESTORES, SENDS, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, TAKEN_AT,
     THIN_ACCOUNT, THINS,
 };

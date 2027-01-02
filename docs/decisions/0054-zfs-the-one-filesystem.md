@@ -22,6 +22,21 @@ in a virtual machine, and the rejection stands again;
 D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN) ·
 **Paragraphs:** §3, §12a, §12c, §13, §15
 
+> **Amended 2026-12-30** (the coordinator's ruling of 2026-12-30 21:5x
+> on the independent review of block backupendpoint, finding 10, option
+> (a), the coordinator deciding as this decision's owner; roadmap M10.44,
+> REQ-ZFS-15): **a raw send goes on from a snapshot as well as from a
+> bookmark.** `atomos-zfs`'s `Stream::FromSnapshot` sends a snapshot from
+> an earlier snapshot of its dataset, where no bookmark of it is kept --
+> a machine restored, whose pool holds the snapshots it received and no
+> bookmark -- as the shell's `zfs send -i <snapshot>` did before the
+> backup's endpoint was ported. The endpoint holds the snapshot it starts
+> from as long as the send, under the send's own tag, and takes one only
+> of the backup's name and of an earlier transaction group. Its condition,
+> met: the store's test on a real pool sends from a snapshot and has ZFS
+> receive it (`atomos-backup-endpoint`'s
+> `store::tests::pools_of_files`, run on the pooled machine).
+
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
 > **Amended 2026-12-20** (reconciliation R-38, R-39, R-44; Q-585, the

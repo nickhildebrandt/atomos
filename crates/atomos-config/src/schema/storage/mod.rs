@@ -787,7 +787,7 @@ pub const ENCRYPTION: &str = "aes-256-gcm";
 
 /// The containers atomos makes plain on a pool, each just below its root
 /// and never mounted: a backup hub's, which it receives the machines'
-/// backups below ([`super::backup::RECEIVED`]); a restore's, which it
+/// backups below ([`atomos_backup_endpoint_interface::RECEIVED`]); a restore's, which it
 /// receives a pool's backups into ([`atomos_backup_moment::keeping::STAGING`]); and the
 /// one a restore moves the datasets it replaces into
 /// ([`super::backup::REPLACED`]); and the pool's headroom, which the
@@ -800,7 +800,7 @@ pub const ENCRYPTION: &str = "aes-256-gcm";
 /// point 1, held on the review of block unsealeddegraded, 2026-12-30
 /// 22:13).
 pub const CONTAINERS: [&str; 4] = [
-    super::backup::RECEIVED,
+    atomos_backup_endpoint_interface::RECEIVED,
     atomos_backup_moment::keeping::STAGING,
     super::backup::REPLACED,
     atomos_hardware::headroom::DATASET,

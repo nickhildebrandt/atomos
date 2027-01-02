@@ -47,7 +47,7 @@ use std::net::IpAddr;
 use atomos_cryptography::certificate::{
     self, AlternativeName, Certificate, ExtendedKeyUsage, Issuer, Request, Role, Serial,
 };
-use atomos_cryptography::key::{PrivateKey, PublicKey};
+use atomos_cryptography::key::{Kind, PrivateKey, PublicKey};
 use atomos_cryptography::policy;
 use atomos_cryptography::policy::Purpose;
 use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
@@ -282,6 +282,10 @@ pub enum Unissued {
         /// The kind, as the register names it.
         kind: &'static str,
     },
+    /// An admission is asked of a key that is no Ed25519 key, the one kind
+    /// a receiver admits an issuer by.
+    #[error("the key given is no Ed25519 key, the one kind a receiver admits an issuer by")]
+    AdmittingKind,
     /// A leaf names nothing.
     #[error("{profile} names no one")]
     Nameless {
@@ -594,6 +598,24 @@ pub fn admitted(issuer: &PrivateKey, asked: &Asked<'_>) -> Result<Credential, Un
         asked.until,
     )?;
     Ok(Credential::new(&certificate, key)?)
+}
+
+/// The credential [`admitted`] gives for `asked`, issued by the Ed25519 key
+/// `issuer` is -- PKCS #8 in PEM, a machine's own key --, read, used and let
+/// go here: a program that holds such a key in a file reaches its one
+/// connection without naming a private key itself.
+///
+/// # Errors
+///
+/// [`Unissued::AdmittingKind`] where the key is of another kind, before
+/// anything is issued; [`Unissued::Cryptography`] where it does not read;
+/// what [`admitted`] refuses.
+pub fn admitted_by(issuer: &[u8], asked: &Asked<'_>) -> Result<Credential, Unissued> {
+    let key = PrivateKey::read_pem(issuer)?;
+    if key.kind() != Some(Kind::Ed25519) {
+        return Err(Unissued::AdmittingKind);
+    }
+    admitted(&key, asked)
 }
 
 /// Whether a profile that names its one subject by a text -- an

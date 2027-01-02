@@ -722,6 +722,7 @@ mod tests {
         assert_eq!(
             judging,
             [
+                "atomos-backup-endpoint",
                 "atomos-cli",
                 "atomos-dyndns",
                 "atomos-exchange-rates",
