@@ -623,11 +623,16 @@ case $role in
                 # those its dataset grants its descendents.
                 zfs allow -u atomos-backup hold,release,send:encrypted "$pool/$name"
                 zfs allow -u atomos-snapshot bookmark,destroy,mount,snapshot,userprop "$pool/$name"
-                quota=$(( $(zfs get -H -p -o value used "$pool/$name") + room ))
+                # What it takes of the pool: what it holds, or what it has
+                # reserved where that is more -- ZFS refuses a quota below a
+                # reservation, and the journal's dataset keeps one (Q-287).
+                used=$(zfs get -H -p -o value used "$pool/$name")
+                reserved=$(zfs get -H -p -o value reservation "$pool/$name")
+                quota=$(( (used > reserved ? used : reserved) + room ))
                 said=$(zfs set "quota=$quota" "$pool/$name" 2>&1) ||
                     echo "<4>$pool/$name is bounded by no new quota: $said"
             done < "/etc/atomos/backup/datasets/$pool"
-            echo "each dataset of $pool backed up is bounded by a quota $room bytes above what it holds"
+            echo "each dataset of $pool backed up is bounded by a quota $room bytes above what it holds or has reserved"
             zfs allow -u atomos-restore create,destroy,mount,receive:append,userprop "$pool/atomos-restore"
             echo "the backup's accounts hold their powers over $pool"
         done ;;

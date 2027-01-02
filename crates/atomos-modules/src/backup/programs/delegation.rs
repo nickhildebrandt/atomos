@@ -98,11 +98,16 @@ case $role in
                 # those its dataset grants its descendents.
                 zfs allow -u @ENDPOINT_ACCOUNT@ @SENDS@ "$pool/$name"
                 zfs allow -u @SNAPSHOT_ACCOUNT@ @SNAPSHOTS@ "$pool/$name"
-                quota=$(( $(zfs get -H -p -o value used "$pool/$name") + room ))
+                # What it takes of the pool: what it holds, or what it has
+                # reserved where that is more -- ZFS refuses a quota below a
+                # reservation, and the journal's dataset keeps one (Q-287).
+                used=$(zfs get -H -p -o value used "$pool/$name")
+                reserved=$(zfs get -H -p -o value reservation "$pool/$name")
+                quota=$(( (used > reserved ? used : reserved) + room ))
                 said=$(zfs set "quota=$quota" "$pool/$name" 2>&1) ||
                     echo "<4>$pool/$name is bounded by no new quota: $said"
             done < "@DATASETS@/$pool"
-            echo "each dataset of $pool backed up is bounded by a quota $room bytes above what it holds"
+            echo "each dataset of $pool backed up is bounded by a quota $room bytes above what it holds or has reserved"
             zfs allow -u @RESTORE_ACCOUNT@ @RESTORES@ "$pool/@STAGING@"
             echo "the backup's accounts hold their powers over $pool"
         done ;;
@@ -368,12 +373,16 @@ mod tests {
     fn each_dataset_backed_up_is_bounded_by_a_quota_that_leaves_the_pool_its_headroom() {
         let machine = files();
         machine.zfs(&["set", "used=5000000", "data/srv"]);
+        // The journal's dataset keeps a reservation above what it holds
+        // (Q-287): ZFS refuses a quota below it, so it is bounded above it.
+        machine.zfs(&["set", "reservation=134217728", "data/atomos-journal"]);
         let free = 1_073_741_824;
         let delegated = machine.run("delegate-the-backup", &["machine", "data"], None);
         assert!(delegated.status.success(), "{}", told(&delegated));
         let room = free - HEADROOM;
         assert!(told(&delegated).contains(&format!(
-            "each dataset of data backed up is bounded by a quota {room} bytes above what it holds"
+            "each dataset of data backed up is bounded by a quota {room} bytes above what it holds \
+             or has reserved"
         )));
         assert_eq!(
             machine.property("data/srv", "quota"),
@@ -381,8 +390,9 @@ mod tests {
         );
         assert_eq!(
             machine.property("data/atomos-journal", "quota"),
-            (98_304 + room).to_string()
+            (134_217_728 + room).to_string()
         );
+        machine.zfs(&["set", "reservation=0", "data/atomos-journal"]);
 
         // A disk added: the quota follows the pool's size at the next
         // start.
