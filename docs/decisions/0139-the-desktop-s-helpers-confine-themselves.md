@@ -40,7 +40,10 @@ mapping); amended 2026-12-31
 (Files's thumbnailer links nothing of Files's model); amended 2027-01-01
 [below](#amendment-2027-01-01-block-foreignbytesconfined-roadmap-m4341-services-parse-foreign-bytes-as-apps-do)
 (a service, and `atomos scan`'s reading of its feeds, parses foreign bytes
-in a confined helper as an app does; the table of exempt parses)
+in a confined helper as an app does; the table of exempt parses), and
+2027-01-02 in its paragraph on the scan's child (roadmap M4.361: the scan
+keeps each feed under its own digest and holds the reader's word of what
+a packed feed unpacks to, never a name in the store)
 
 ## Context
 
@@ -920,23 +923,31 @@ the decision keeps every device out of confined programs, not handed
 bytes). Other steps of the command-line tool are not reached until the
 coordinator extends it.
 
-**The scan's child.** The scan
-runs from no image and as no unit, in the one binary of atomos's command
-line, so its reader is that binary started again at its own absolute path
-with a first argument of its own (`atomos_scan::confined::ENTRY`), which
-`main` reads before anything else but its refusal under the sandbox's
-profile, which comes first (REQ-SEC-11); every feed -- OSV's archives and their
-records, Debian's tracker, NVD's feeds and their `.meta`, CISA's
-catalogue, FIRST's scores, Google's listing of Chromium's releases -- is
-read in it, one reader per document, and the gzip the fetch once unpacked
-on arrival is unpacked there. The scan keeps the fetch, the store, the
-digest of each feed as it came and the matcher, and calls no feed's
-reader: it reads the reader's answer, CBOR in the deterministic form, by a
-total reader of its own, and takes a document's value only where the
-reader held it to the digest the store keeps it under. That the command
-line ships as one binary is why the dependency direction cannot keep the
-readers from the scan's process; a test keeps them out of its path
-(`crates/atomos-scan/tests/confined.rs`).
+**The scan's child.** The scan runs from no image and as no unit, in the
+one binary of atomos's command line, so its reader is that binary started
+again at its own absolute path with a first argument of its own
+(`atomos_scan::confined::ENTRY`), which `main` reads before anything else
+but its refusal under the sandbox's profile, which comes first
+(REQ-SEC-11); every feed -- OSV's archives and their records, Debian's
+tracker, NVD's feeds and their `.meta`, CISA's catalogue, FIRST's scores,
+Google's listing of Chromium's releases -- is read in it, one reader per
+document, and the gzip the fetch once unpacked on arrival is unpacked
+there. The scan keeps the fetch, the store, the digest of each feed as it
+came and the matcher, and calls no feed's reader: it reads the reader's
+answer, CBOR in the deterministic form, by a total reader of its own, and
+takes a document's value only where the reader says it read what the scan
+took of it itself (amended 2027-01-02, block scanowndigest, roadmap
+M4.361): the store keeps each document under the scan's own SHA-256 of the
+bytes as its publisher sent them, and before each read the scan hashes the
+store's bytes -- those bytes, or its own gzip packing of JSON sent as it
+is -- and holds them to what it took. What a reader says a gzip file its
+publisher sent unpacks to is the reader's word: kept beside the document,
+held to NVD's `.meta` and to what a reader says of the same bytes later,
+refused by the feed's name where it differs, and never the name of an
+entry, so that a reader a feed took over can lie about that feed alone.
+That the command line ships as one binary is why the dependency direction
+cannot keep the readers from the scan's process; a test keeps them out of
+its path (`crates/atomos-scan/tests/confined.rs`).
 
 **The table of exempt parses.** Each row is read on the tree the
 amendment was laid on; a row whose proof moves is read again where it

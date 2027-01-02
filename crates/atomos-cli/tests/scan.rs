@@ -343,9 +343,9 @@ fn tables_end_as_the_fixtures_say(tables: &str) {
         report_line(tables, "CVE-2008-3844"),
         "a CVSS score of 9.3, and not urgent: Debian holds it unimportant for its build"
     );
-    let tracker = std::fs::read(fixtures().join("tracker.json")).expect("the export");
+    let tracker = std::fs::read(fixtures().join("tracker.json.gz")).expect("the export");
     // When the tracker's export was fetched, and its digest on a line of
-    // its own: the fixtures' export.
+    // its own: the fixtures' export, as its publisher sent it gzip-packed.
     let row = report_line(tables, "debian-security-tracker");
     let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&tracker));
     let moments = row.strip_suffix(&format!(" {digest}")).unwrap_or_default();
@@ -929,15 +929,13 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
     .expect("the catalogue")
     .kept;
     let sha256 = elsewhere.sha256.clone();
-    let document = atomos_cache::Store::open(at.join("elsewhere/scan"))
-        .expect("the store there")
-        .get(&sha256)
-        .expect("read")
-        .expect("kept there");
-    atomos_cache::Store::open(at.join("cache/scan"))
-        .expect("the store")
-        .put(&sha256, &document)
-        .expect("copied");
+    // The document, and what the scan there took of it as it kept it.
+    let there = atomos_cache::Store::open(at.join("elsewhere/scan")).expect("the store there");
+    let here = atomos_cache::Store::open(at.join("cache/scan")).expect("the store");
+    for key in [sha256.clone(), atomos_scan::fetch::stored(&sha256)] {
+        let entry = there.get(&key).expect("read").expect("kept there");
+        here.put(&key, &entry).expect("copied");
+    }
     let report: atomos_json::Value =
         atomos_json::from_str(&std::fs::read_to_string(at.join("feeds.json")).expect("the report"))
             .expect("JSON");

@@ -595,15 +595,16 @@ decision 0066 sets it (amended 2026-12-24, D-20261222-2056-2, and
 2026-12-28), but where atomos approves less for a feed's host (URLhaus's
 API, X25519 alone, 0066's amendment of 2026-12-29); every feed's publisher
 spoke TLS 1.3 when measured on 2026-12-24 -- and asked first whether it
-changed since it was kept, by its entity tag and its date. None of them is signed by its publisher, so the
-scan holds what it can: NVD's feed to the size and SHA-256 its `.meta` file
-says -- asked for once more where the two disagree, since NVD may change
-both between the two requests -- and every feed to its own SHA-256, under
-which it is kept in the cache, `<cache>/scan`, as long as the scan's root
-reaches it -- the feeds of its last fetch and of every reproduction since
-([the cache](cache.md#it-does-not-grow-without-bound)) -- and read back only
-if it still is. A report names every feed it
-took by that digest.
+changed since it was kept, by its entity tag and its date. None of them is
+signed by its publisher, so the scan holds what it can: NVD's feed to the
+size and SHA-256 its `.meta` file says -- asked for once more where the two
+disagree, since NVD may change both between the two requests -- and every
+feed to the SHA-256 the scan takes itself of its bytes as its publisher
+sent them, under which it is kept in the cache, `<cache>/scan`, as long as
+the scan's root reaches it -- the feeds of its last fetch and of every
+reproduction since ([the cache](cache.md#it-does-not-grow-without-bound))
+-- and read back only if it still is. A report names every feed it took by
+that digest.
 
 A feed is written to the cache as it arrives and read from it as it is
 parsed -- never held whole in memory: the readers stream, the tracker's
@@ -615,20 +616,30 @@ the packages it matches, not the size of the feeds.
 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) as
 amended 2027-01-01, roadmap M4.341). What a feed's publisher wrote is read
 in a confined child of the scan's own, the feeds' reader: `atomos` itself
-started again, one reader per document, handed the document as the file
-the cache keeps it in, open for reading alone, and confined before it reads
-a byte -- it opens no path, reaches no port, starts no program, writes no
+started again, one reader per document, handed the document as the file the
+cache keeps it in, open for reading alone, and confined before it reads a
+byte -- it opens no path, reaches no port, starts no program, writes no
 file, and ends at any system call off the list its work was traced to. It
 unpacks what came packed, reads each feed by that feed's reader, and
 answers typed values, which the scan reads by a reader of its own and takes
-only where the reader read the document the cache keeps under its digest.
-A reader that fails in the middle of a feed -- ended by its filter, by its
-limits or by a fault of its own, or answering what does not read -- costs
-the scan that feed, said by the feed's name and how the reader ended, and
-nothing of the feed is taken. What the scan keeps of its own beside the
-feeds -- the latest of each, what it knows of a document, NVD's
-assessments reduced -- is kept under the seal every step's result is kept
-under, and made again from the kept feed where the seal does not hold.
+only where the reader read what the scan itself took of the document
+(roadmap M4.361): before each read the scan hashes the bytes the cache
+holds and holds them to its own digest -- of the bytes as they came, or of
+its gzip packing of JSON sent as it is -- and what a reader says a gzip
+file its publisher sent unpacks to is that reader's word, kept beside the
+document, held to NVD's `.meta` and to what a reader says of the same bytes
+later, refused by the feed's name where it differs, and never the name of
+anything the cache keeps. A JSON feed is read only where the scan's record
+of how it kept it stands beside it: one kept before that record was, or
+copied from another cache without it, is fetched again by a scan that
+fetches and refused by its name by a reproduction. A reader that fails in
+the middle of a feed -- ended by its filter, by its limits or by a fault of
+its own, or answering what does not read -- costs the scan that feed, said
+by the feed's name and how the reader ended, and nothing of the feed is
+taken. What the scan keeps of its own beside the feeds -- the latest of
+each, what it knows of a document, NVD's assessments reduced -- is kept
+under the seal every step's result is kept under, and made again from the
+kept feed where the seal does not hold.
 
 | Option | What is fetched |
 | --- | --- |
@@ -729,21 +740,27 @@ four, and an NVD year up to six hundred unpacked; what NVD says of each CVE is k
 `--json` writes one answer in the one envelope of every command's answer
 (`atomos_output::envelope`, roadmap M3.19) -- `{"result": ..., "findings":
 [...]}`, no version or format number in it before 1.0 -- the `findings`
-what the scan said beside it,
-each its `id`, `kind` and `text` as the catalogue has them. Its `result`
-names the `feeds` --
-each by `feed`, `url`, `sha256`, `size`, `fetched`, the `modified` and
-`entity_tag` its publisher said, and `dated`, the moment its content is of
-as this machine knows it -- and each of the `images`: its
-`bill_of_materials`, the `image` and its `sha256`, the `release`, how many
-`source_packages`, `crates` and `go_modules` were `assessed`, the `counts` of each rating and of those
-that are urgent (`urgent`), the `vulnerabilities`, the `maintenance`
--- each advisory of its crates that is no vulnerability: its `id`,
-`aliases`, `package`, RustSec's kind of it (`informational`:
-`unmaintained`, `notice`), `status`, `fixed`, the `rating` a mirror of
-GitHub's gives it, `description` and `sources` -- and what is
-`unassessed` -- each `component` with its `reason` (`no_source`,
-`no_version`, `no_feed`, `unknown_upstream`, `unknown_line`, `unknown_crates`, `fork`) and `why` -- and its `browsers`: each its `browser`, `package`, `version`, Google's `channel`, its `newest` release (`version`, `day`), the day the listing is `of`, and where it is `behind`, the first release it lacks (`since`), the `days`, whether they are `at_least` that, how many `releases` and `milestones`, the day it was `due`, the `urgent` findings that make it due at once, and its `level`. A vulnerability is:
+what the scan said beside it, each its `id`, `kind` and `text` as the
+catalogue has them. Its `result` names the `feeds` -- each by `feed`,
+`url`, the `sha256` and `size` of its document as its publisher sent it,
+`fetched`, the `modified` and `entity_tag` its publisher said, and `dated`,
+the moment its content is of as this machine knows it -- and each of the
+`images`: its `bill_of_materials`, the `image` and its `sha256`, the
+`release`, how many `source_packages`, `crates` and `go_modules` were
+`assessed`, the `counts` of each rating and of those that are urgent
+(`urgent`), the `vulnerabilities`, the `maintenance` -- each advisory of
+its crates that is no vulnerability: its `id`, `aliases`, `package`,
+RustSec's kind of it (`informational`: `unmaintained`, `notice`), `status`,
+`fixed`, the `rating` a mirror of GitHub's gives it, `description` and
+`sources` -- and what is `unassessed` -- each `component` with its `reason`
+(`no_source`, `no_version`, `no_feed`, `unknown_upstream`, `unknown_line`,
+`unknown_crates`, `fork`) and `why` -- and its `browsers`: each its
+`browser`, `package`, `version`, Google's `channel`, its `newest` release
+(`version`, `day`), the day the listing is `of`, and where it is `behind`,
+the first release it lacks (`since`), the `days`, whether they are
+`at_least` that, how many `releases` and `milestones`, the day it was
+`due`, the `urgent` findings that make it due at once, and its `level`. A
+vulnerability is:
 
 | Member | |
 | --- | --- |

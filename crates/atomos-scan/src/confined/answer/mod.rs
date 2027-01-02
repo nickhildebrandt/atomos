@@ -77,10 +77,11 @@ const ADMITTED: Admission<'static> = Admission {
     form: Some(Form::Deterministic),
 };
 
-/// What the reader held a document to: the SHA-256 of what its name in
-/// the store is the digest of -- a JSON feed's text as it unpacks, any
-/// other's bytes as they came -- in lowercase hexadecimal, and how many
-/// bytes that was.
+/// What the reader held a document to: the SHA-256 of a JSON feed's text
+/// as it unpacks, or of any other's bytes as they came, in lowercase
+/// hexadecimal, and how many bytes that was -- the reader's word, which
+/// the scan holds to what it took of the document itself, and which names
+/// nothing in the store (`crate::fetch`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
     /// The digest, in lowercase hexadecimal.

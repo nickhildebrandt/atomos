@@ -47,14 +47,16 @@ pub struct Request {
     pub work: Work,
 }
 
-/// What the reader reads of a document, each held to the digest its name
-/// in the store is, and each by the feed's one reader (`crate::feeds`).
+/// What the reader reads of a document, each held to a digest the scan
+/// took of it -- or, of what a gzip file its publisher sent unpacks to, to
+/// a reader's word kept beside it -- and each by the feed's one reader
+/// (`crate::feeds`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Work {
     /// 0: a gzip file, unpacked: the digest and size of what it unpacks to,
     /// within the bound of a feed's document -- a JSON feed its publisher
-    /// sent packed, named by its text, and NVD's feed, held to its
-    /// `.meta`.
+    /// sent packed, and NVD's feed, held to its `.meta` --: the reader's
+    /// word, kept beside the document, never its name in the store.
     Unpacked,
     /// 1: NVD's `.meta`, as it came.
     Meta,

@@ -1151,7 +1151,9 @@ mod tests {
         )
         .expect("a report");
         let summary = format!("{:?}", kept(root, &report).expect("a report"));
-        assert!(summary.contains("3 entries"), "{summary}");
+        // The document, what the scan took of it as it kept it, what is
+        // known of it and NVD's assessments of it reduced.
+        assert!(summary.contains("4 entries"), "{summary}");
         let reached = atomos_cache::roots::Roots::of(root)
             .all()
             .into_iter()

@@ -877,13 +877,14 @@ impl Writing<'_> {
     }
 
     /// What is written of the payload so far, as a reader of its own, open
-    /// for reading alone: an entry to be held to a digest that only a
-    /// reader in another process can take before the store keeps it under
-    /// that digest -- a feed its publisher sent gzip-packed, named by what
-    /// it unpacks to (the scan's confined reader, decision 0139 as amended
-    /// 2027-01-01). The file is opened again through the descriptor it is
-    /// written by, never by a name: it may have none until it is kept
-    /// ([`Staged`]), and whatever the staging folder holds is not read.
+    /// for reading alone: an entry a reader in another process is to be
+    /// asked of before the store keeps it -- a feed its publisher sent
+    /// gzip-packed, of which the scan's confined reader says what it
+    /// unpacks to, a word kept beside it and never its name (decision 0139
+    /// as amended 2027-01-01 and 2027-01-02). The file is opened again
+    /// through the descriptor it is written by, never by a name: it may
+    /// have none until it is kept ([`Staged`]), and whatever the staging
+    /// folder holds is not read.
     ///
     /// # Errors
     ///

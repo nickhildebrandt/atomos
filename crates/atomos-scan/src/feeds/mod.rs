@@ -301,10 +301,13 @@ pub struct Kept {
     pub feed: String,
     /// Where it was fetched from.
     pub url: String,
-    /// The SHA-256 of its document, in lowercase hexadecimal: what it is
-    /// kept under, and held to whenever it is read.
+    /// The SHA-256 of its document as its publisher sent it -- gzip-packed,
+    /// where it was --, in lowercase hexadecimal, as the scan took it: what
+    /// it is kept under, and what it is held to whenever it is read -- the
+    /// store's bytes, or, of JSON the scan packed, what the reader says it
+    /// read of them.
     pub sha256: String,
-    /// How large its document is, in bytes.
+    /// How large its document is as its publisher sent it, in bytes.
     pub size: u64,
     /// When it was fetched, RFC 3339 in UTC.
     pub fetched: String,

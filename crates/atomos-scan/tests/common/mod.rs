@@ -166,3 +166,12 @@ pub(crate) fn crates() -> BTreeSet<String> {
         .map(str::to_owned)
         .collect()
 }
+
+/// The feeds `keeper` takes as `taking` says, for the fixtures' packages,
+/// crates and Go modules.
+pub(crate) fn fed(
+    keeper: &Keeper,
+    taking: &atomos_scan::fetch::Taking,
+) -> Result<atomos_scan::fetch::Feeds, atomos_scan::fetch::Error> {
+    keeper.feeds("Debian:13", &packages(), &crates(), &modules(), taking)
+}

@@ -4,8 +4,8 @@
       {
         "feed": "debian-security-tracker",
         "url": "https://localhost:<port>/tracker/data/json",
-        "sha256": "c97d43ab35f9744f5df8ef07d8dc397b2a594e3c136306fcea7628c474de785a",
-        "size": 2380,
+        "sha256": "697de78c31a49759236562073cea3b289dfce45282baa769a47a3f727ad606af",
+        "size": 660,
         "fetched": "<when it was fetched>",
         "modified": "<its publisher's date>",
         "entity_tag": "\"tracker-1\"",

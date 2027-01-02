@@ -31,6 +31,8 @@
 //! feed's `.meta`; as `misheld` it answers the `.meta` held to a document
 //! it was not handed; as `lying` it answers every feed -- and NVD's `.meta`
 //! -- by a value no document says, held to the document's digest; as
+//! `usurping` it says every gzip file it unpacks unpacks to the digest and
+//! size of another feed's document, CISA's catalogue kept beside it; as
 //! `traced` it is the reader confined with a list of every call, for the
 //! trace.
 //!
@@ -83,7 +85,7 @@ use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    addresses, client, crates, fixture, gzipped, modules, packages, published, tagged, usage,
+    addresses, client, crates, fed, fixture, gzipped, modules, packages, published, tagged, usage,
 };
 
 /// The first argument that makes this binary the probe.
@@ -134,8 +136,18 @@ const PANICKING_META: &str = "panicking-meta";
 /// is linked as.
 const MISHELD: &str = "misheld";
 
+/// The name a reader that says a packed feed unpacks to another feed's
+/// document ([`USURPED`]) is linked as.
+const USURPING: &str = "usurping";
+
+/// The document whose digest and size the reader linked as `usurping` says
+/// every packed feed unpacks to: a catalogue of CISA's, as the test
+/// publishes and keeps it before that reader is asked.
+const USURPED: &[u8] = b"{\"catalogVersion\": \"2027.01.02\", \
+    \"dateReleased\": \"2027-01-02T00:00:00Z\", \"vulnerabilities\": []}";
+
 /// Every reader that misbehaves, by its name.
-const MISBEHAVING: [&str; 11] = [
+const MISBEHAVING: [&str; 12] = [
     PANICKING,
     CRASHING,
     SPINNING,
@@ -147,6 +159,7 @@ const MISBEHAVING: [&str; 11] = [
     PANICKING_UNPACKED,
     PANICKING_META,
     MISHELD,
+    USURPING,
 ];
 
 /// The list's file, beneath the manifest.
@@ -262,6 +275,10 @@ fn trials() -> Vec<Trial> {
             "the_scan_takes_what_its_reader_answers_and_reads_no_feed_itself",
             the_scan_takes_what_its_reader_answers_and_reads_no_feed_itself,
         ),
+        Trial::test(
+            "a_reader_that_names_another_feed_s_document_replaces_nothing_and_is_refused",
+            a_reader_that_names_another_feed_s_document_replaces_nothing_and_is_refused,
+        ),
     ]
 }
 
@@ -338,6 +355,7 @@ fn misbehaving(name: &str) -> ! {
                 Some(asked) if name == MISHELD && asked.work == Work::Meta => {
                     misheld(given, &asked)
                 }
+                Some(asked) if name == USURPING && asked.work == Work::Unpacked => usurped(given),
                 Some(asked) if asked.work == misbehaves_at(name) => misbehaved(name, given, &asked),
                 _ => child::work(&given.input, &given.channel, request),
             }
@@ -419,8 +437,8 @@ fn served(channel: &dyn atomos_confinement::channel::Serving) -> std::io::Error 
 /// so that the scan takes it as it takes any answer, and what it takes is
 /// the reader's word alone. Of NVD's `.meta`, the moment it says is the
 /// stand-in's and its digest and size the document's own, which NVD's feed
-/// is held to. What a packed feed unpacks to is no value: the document's
-/// name in the store, answered as the reader answers it.
+/// is held to. What a packed feed unpacks to is no value: the reader's word
+/// the document is held to, answered as the reader answers it.
 fn lied(given: &helper::Given, asked: &Request) -> std::io::Error {
     let truth = child::answered(&given.input, asked);
     let answer = match &asked.work {
@@ -460,6 +478,22 @@ fn misheld(given: &helper::Given, asked: &Request) -> std::io::Error {
         }),
         _ => truth,
     };
+    let _ = child::sent(&given.channel, &answer);
+    served(&given.channel)
+}
+
+/// What the reader linked as `usurping` answers of a gzip file it is asked
+/// to unpack: that it unpacks to [`USURPED`], by its digest and size -- the
+/// name another feed's document is kept under, were the reader's word a
+/// name in the store.
+fn usurped(given: &helper::Given) -> std::io::Error {
+    let answer = answer::written(&Answer::Read {
+        held: Held {
+            sha256: common::sha256(USURPED),
+            size: USURPED.len() as u64,
+        },
+        value: (),
+    });
     let _ = child::sent(&given.channel, &answer);
     served(&given.channel)
 }
@@ -1623,4 +1657,141 @@ fn the_scan_takes_what_its_reader_answers_and_reads_no_feed_itself() -> Result<(
         return Err(format!("the reader itself on no catalogue: {read:?}").into());
     }
     Ok(())
+}
+
+/// The tracker's export as `published` publishes it, tagged `tag`, sent
+/// gzip-packed as `packed` where a request takes gzip.
+fn tracker_sent(packed: Vec<u8>, tag: &str) -> atomos_testkit::published::Document {
+    atomos_testkit::published::Document {
+        gzip: Some(packed),
+        ..tagged(fixture("tracker.json"), tag)
+    }
+}
+
+/// Verifies: M4.361, M4.341. Technique: fault-injection, scenario. Oracle: specification.
+///
+/// A feed is kept under the scan's own digest of what its publisher sent;
+/// what the reader says a packed feed unpacks to names nothing in the
+/// store, is kept beside it as the reader's word and held to what is said
+/// of the same bytes later and to NVD's `.meta`. A reader that says
+/// Debian's tracker, sent gzip-packed, and NVD's feed unpack to the digest
+/// and size of CISA's catalogue kept beside them, with its control (the
+/// reader itself, once the tracker's publisher sends other bytes): the
+/// catalogue's entry keeps its bytes and is read as it was kept; the
+/// tracker is kept under the digest of what its publisher sent, and the lie
+/// is refused by the tracker's name where the tracker is read and where the
+/// same bytes are fetched again; NVD's feed is refused as unlike its
+/// `.meta`. Its breaker is 9a37a3fff396's keeping of a JSON feed under
+/// what the reader says it unpacks to, in `Keeper::answered`: the tracker
+/// is kept over the catalogue, whose entry then holds the tracker's bytes.
+fn a_reader_that_names_another_feed_s_document_replaces_nothing_and_is_refused()
+-> Result<(), Failed> {
+    let directory = tempfile::tempdir().map_err(|error| atomos_error::said(&error))?;
+    let published = published();
+    published.publish("/kev.json", tagged(USURPED.to_vec(), "kev-usurped"));
+    let honest = keeper(directory.path(), &published, Reader::at(this_binary()));
+    let said = |error: Error| -> Failed { atomos_error::said(&error).into() };
+    let catalogue = honest
+        .take(&atomos_scan::feeds::Feed::Kev, &Taking::Live)
+        .map_err(said)?
+        .kept;
+    if catalogue.sha256 != common::sha256(USURPED) {
+        return Err(format!("the catalogue kept as {catalogue:?}").into());
+    }
+    let store = atomos_cache::Store::open(directory.path()).map_err(|error| said_of(&error))?;
+    let entry = store
+        .get(&catalogue.sha256)
+        .map_err(|error| said_of(&error))?;
+
+    let usurper = keeper(directory.path(), &published, Reader::at(linked(USURPING)));
+    let tracker = usurper
+        .take(&atomos_scan::feeds::Feed::Tracker, &Taking::Live)
+        .map_err(said)?
+        .kept;
+    if store
+        .get(&catalogue.sha256)
+        .map_err(|error| said_of(&error))?
+        != entry
+    {
+        return Err("the catalogue's entry was replaced by the reader's word".into());
+    }
+    if (tracker.sha256.as_str(), tracker.size)
+        != (
+            common::sha256(&fixture("tracker.json.gz")).as_str(),
+            fixture("tracker.json.gz").len() as u64,
+        )
+    {
+        return Err(format!("the tracker kept as {tracker:?}").into());
+    }
+
+    // Read, the tracker is held to the reader's word, and a reader that
+    // reads it is refused by the tracker's name.
+    let lie = format!(
+        "not the {} bytes of SHA-256 {}",
+        USURPED.len(),
+        common::sha256(USURPED)
+    );
+    match fed(&honest, &Taking::Live) {
+        Err(error @ Error::Misread { .. })
+            if error.to_string().starts_with(
+                "debian-security-tracker: what its reader says of its document is not what the \
+                 scan holds it to: the reader said it read the ",
+            ) && error.to_string().contains(&lie)
+                && error
+                    .to_string()
+                    .ends_with("a reader said the document unpacks to when it was fetched") => {}
+        other => return Err(format!("the tracker read: {other:?}").into()),
+    }
+    // Its same bytes fetched again: what a reader says now is held to the
+    // word of the reader before.
+    published.publish(
+        "/tracker/data/json",
+        tracker_sent(fixture("tracker.json.gz"), "tracker-again"),
+    );
+    match honest.take(&atomos_scan::feeds::Feed::Tracker, &Taking::Live) {
+        Err(Error::Misread { feed, why })
+            if feed == "debian-security-tracker"
+                && why.contains(&lie)
+                && why.ends_with("a reader said when it was fetched before") => {}
+        other => return Err(format!("the tracker fetched again: {other:?}").into()),
+    }
+    // NVD's feed: the word held to its `.meta`, as before.
+    let years = BTreeSet::from([2026]);
+    match usurper.assessments(&BTreeSet::new(), &years, &Taking::Live) {
+        Err(Error::Unlike { feed, why })
+            if feed == "nvd-2026" && why.starts_with("unpacked, it is not the ") => {}
+        other => return Err(format!("NVD's feed: {other:?}").into()),
+    }
+
+    // Other bytes of the tracker: read by the reader itself, and the
+    // catalogue as it was kept.
+    // The fixture's export is gzip at level 9: at level 1, other bytes.
+    let mut packing = atomos_archive_encoder::Encoder::new(
+        atomos_archive_encoder::Encoding::Gzip(atomos_archive_methods::Gzip(1)),
+        Vec::new(),
+    )
+    .map_err(|error| atomos_error::said(&error))?;
+    packing
+        .write_all(&fixture("tracker.json"))
+        .map_err(|error| atomos_error::said(&error))?;
+    let repacked = packing
+        .finish()
+        .map_err(|error| atomos_error::said(&error))?;
+    if repacked == fixture("tracker.json.gz") {
+        return Err("the tracker packed anew is the fixture's packing".into());
+    }
+    published.publish("/tracker/data/json", tracker_sent(repacked, "tracker-3"));
+    let read = fed(&honest, &Taking::Live).map_err(said)?;
+    if read.catalogue.version != "2027.01.02" || !read.taken[4].current {
+        return Err(format!("the catalogue read: {:?}", read.taken[4]).into());
+    }
+    if read.tracker.packages.is_empty() {
+        return Err("the tracker read empty".into());
+    }
+    Ok(())
+}
+
+/// What the store said, as a test's failure.
+fn said_of(error: &atomos_cache::Error) -> Failed {
+    atomos_error::said(&error).into()
 }

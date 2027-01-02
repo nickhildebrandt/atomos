@@ -14,17 +14,21 @@
 //! requests. Every wait is bounded: half a minute to connect, a quarter of
 //! an hour for a feed of hundreds of megabytes to arrive.
 //!
-//! **Kept** in a store of the cache (`atomos-cache`), under its document's
-//! SHA-256 -- JSON gzip-compressed, a compressed file as it came -- written
-//! as it arrives, never held whole in memory. **Read** by the feeds' reader
-//! alone ([`crate::confined`], decision 0139 as amended 2027-01-01): the
-//! scan hands it the file a document is kept in and never reads a byte of
-//! a document for what it means -- not even to unpack it: what a gzip file
-//! a publisher sent unpacks to, which names a JSON feed and which NVD's
-//! `.meta` holds its feed to, is the reader's answer --, and holds the
-//! document to its digest by what the reader says it read. What the last
-//! fetch took of each feed is kept beside: what the next fetch asks whether
-//! it still is. And what this machine knows of each document ([`Taken`]):
+//! **Kept** in a store of the cache (`atomos-cache`), under the SHA-256
+//! the scan takes of its document as its publisher sent it -- JSON sent as
+//! it is gzip-packed, anything else as it came -- written as it arrives,
+//! never held whole in memory; no name in the store comes from anything a
+//! reader says. **Read** by the feeds' reader alone ([`crate::confined`],
+//! decision 0139 as amended 2027-01-01): the scan hands it the file a
+//! document is kept in and never reads a byte of a document for what it
+//! means -- not even to unpack it: what a gzip file a publisher sent
+//! unpacks to, which NVD's `.meta` holds its feed to, is the reader's word,
+//! kept beside the document and held to what a reader says of it later.
+//! Before each read the scan hashes the store's bytes itself and holds them
+//! to what it took of them, and then holds what the reader says it read to
+//! that, or to the reader's word (`document`). What the last fetch took
+//! of each feed is kept beside: what the next fetch asks whether it still
+//! is. And what this machine knows of each document ([`Taken`]):
 //! when its publisher last confirmed it current, and the moment its content
 //! is of, read as it is taken ([`Feed::dating`]) -- how old a report's
 //! feeds are is this machine's knowledge, never the report's word. Each of
@@ -161,7 +165,8 @@ pub enum Error {
         /// The feed.
         feed: String,
     },
-    /// A feed's document that is no longer kept, or not as its digest says.
+    /// A feed's document that is no longer kept, not as the scan keeps one,
+    /// or whose bytes are not what the scan took of them.
     #[error(
         "{feed} of SHA-256 {sha256} is not kept here (any more): only a scan that fetches anew \
          can take {feed}"
@@ -171,6 +176,19 @@ pub enum Error {
         feed: String,
         /// The digest it is named by.
         sha256: String,
+    },
+    /// What the feeds' reader says of a document is not what the scan holds
+    /// it to: that it read another than the one it was handed -- whose
+    /// bytes the scan held to its own digest first --, or that a document
+    /// unpacks to another than a reader said it does before. A reader taken
+    /// over by that document, now or before, or broken. Nothing it said of
+    /// the feed is taken, and nothing in the store is named by it.
+    #[error("{feed}: what its reader says of its document is not what the scan holds it to: {why}")]
+    Misread {
+        /// The feed.
+        feed: String,
+        /// What the reader said, and what the scan held it to.
+        why: String,
     },
     /// A document that does not read.
     #[error("{feed} does not read: {why}")]
@@ -487,7 +505,11 @@ impl Keeper {
             let mut body = answer.undecoded();
             let received = arrival::received(&mut body, self.store.writing()?, packing, ARRIVING)
                 .map_err(|unreceived| self.unreceived(feed, unreceived))?;
-            let Received { mut writing, body } = received;
+            let Received {
+                mut writing,
+                body,
+                packed,
+            } = received;
             let unpacked = if asked {
                 Some(self.unpacked(feed, writing.payload())?)
             } else {
@@ -508,11 +530,20 @@ impl Keeper {
                     });
                 }
             }
-            let (sha256, size) = match (feed.form(), unpacked) {
-                (Form::Json, Some(unpacked)) => unpacked,
-                _ => body,
+            // Under the scan's own digest of what its publisher sent; what
+            // the reader said it unpacks to is kept beside, as its word.
+            let (sha256, size) = body;
+            let keeping = document::Stored {
+                packed: packed.map(document::Digested::from),
+                unpacked: unpacked.map(document::Digested::from),
             };
+            self.as_said_before(&name, &sha256, &keeping)?;
             writing.keep(&sha256)?;
+            // A document read as it came needs no record: its bytes are
+            // held to its name.
+            if keeping != document::Stored::default() {
+                self.keep(&stored(&sha256), &keeping)?;
+            }
             return Ok(Fetched::Kept(Kept {
                 feed: name,
                 url,
@@ -529,7 +560,8 @@ impl Keeper {
 
     /// What the gzip file written unpacks to, as the feeds' reader says it
     /// of its `payload` -- what is written, read again
-    /// ([`atomos_cache::Writing::payload`]): its digest and size.
+    /// ([`atomos_cache::Writing::payload`]): its digest and size, the
+    /// reader's word, which names nothing in the store.
     ///
     /// # Errors
     ///
@@ -549,6 +581,36 @@ impl Keeper {
             Ok(Answer::Read { held, .. }) => Ok((held.sha256, held.size)),
             Ok(Answer::Refused { .. }) => Err(self.unreceived(feed, Unreceived::Unpacked)),
             Err(failure) => Err(not_read(&feed.to_string(), failure)),
+        }
+    }
+
+    /// That what the reader says the document of digest `sha256` unpacks to,
+    /// as `keeping` holds it, is what a reader said of it when it was
+    /// fetched before, where one did: a reader's word is held to another's
+    /// of the same bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Misread`], where the two differ.
+    fn as_said_before(
+        &self,
+        feed: &str,
+        sha256: &str,
+        keeping: &document::Stored,
+    ) -> Result<(), Error> {
+        let before = self
+            .record::<document::Stored>(&stored(sha256))
+            .and_then(|before| before.unpacked);
+        match (&keeping.unpacked, before) {
+            (Some(now), Some(before)) if *now != before => Err(Error::Misread {
+                feed: feed.to_owned(),
+                why: format!(
+                    "the reader said it unpacks to the {} bytes of SHA-256 {}, not the {} \
+                     bytes of SHA-256 {} a reader said when it was fetched before",
+                    now.size, now.sha256, before.size, before.sha256
+                ),
+            }),
+            _ => Ok(()),
         }
     }
 
@@ -606,17 +668,18 @@ impl Keeper {
             feed: name.to_owned(),
             why,
         };
-        document::held_to(answer, &sha256, text.len() as u64)
-            .ok_or_else(|| {
-                unlike("the feeds' reader read another .meta than it was handed".to_owned())
-            })?
-            .map_err(|refusal| {
+        match document::held_to(answer, &sha256, text.len() as u64) {
+            document::HeldTo::Handed(outcome) => outcome.map_err(|refusal| {
                 if refusal.why == crate::confined::child::NO_TEXT {
                     failed(refusal.why)
                 } else {
                     unlike(refusal.why)
                 }
-            })
+            }),
+            document::HeldTo::Another(_) => Err(unlike(
+                "the feeds' reader read another .meta than it was handed".to_owned(),
+            )),
+        }
     }
 
     /// The tracker and OSV's records of `ecosystem` -- a release's,
@@ -816,13 +879,21 @@ impl Keeper {
     }
 
     /// `taken`'s document, read by the feeds' reader as `work` says and
-    /// held to its digest ([`document::read`]).
+    /// held to what the scan took of it, as its record beside it says
+    /// ([`document::read`]).
     fn document<T: crate::confined::answer::Answered>(
         &self,
         taken: &Taken,
         work: Work,
     ) -> Result<T, Error> {
-        document::read(&self.store, &self.reader, &taken.kept, work)
+        let kept_as = self.record::<document::Stored>(&stored(&taken.kept.sha256));
+        document::read(
+            &self.store,
+            &self.reader,
+            &taken.kept,
+            kept_as.as_ref(),
+            work,
+        )
     }
 }
 
@@ -868,6 +939,15 @@ fn known_key(feed: &str, sha256: &str) -> String {
     named("atomos scan known", &[feed.as_bytes(), sha256.as_bytes()])
 }
 
+/// The key what the scan took of the document of digest `sha256` as it
+/// kept it is kept under, beside the document: the digest and size of
+/// what the scan packed of it, or what the feeds' reader said it unpacks
+/// to. A JSON feed is read only where it is there.
+#[must_use]
+pub fn stored(sha256: &str) -> String {
+    named("atomos scan stored", &[sha256.as_bytes()])
+}
+
 /// The key NVD's assessments of the feed of digest `sha256` are kept under,
 /// reduced: the digest of what they are, and of the code that reduced them
 /// (the epoch `REDUCED` its build script derives) -- so that a form another
@@ -881,9 +961,10 @@ pub fn reduced(sha256: &str) -> String {
 }
 
 /// Every entry of a scan's store the feeds `pinned` are kept under --
-/// each document, what is known of it, and NVD's assessments of it
-/// reduced -- as references of the machine's cache: what a root of the
-/// report that names them reaches (`atomos cache keep`).
+/// each document, what the scan took of it as it kept it, what is known of
+/// it, and NVD's assessments of it reduced -- as references of the
+/// machine's cache: what a root of the report that names them reaches
+/// (`atomos cache keep`).
 #[must_use]
 pub fn references(pinned: &[Kept]) -> std::collections::BTreeSet<atomos_cache::usage::Reference> {
     let place = atomos_cache::places::SCAN;
@@ -892,6 +973,7 @@ pub fn references(pinned: &[Kept]) -> std::collections::BTreeSet<atomos_cache::u
         .flat_map(|kept| {
             [
                 kept.sha256.clone(),
+                stored(&kept.sha256),
                 known_key(&kept.feed, &kept.sha256),
                 reduced(&kept.sha256),
             ]
@@ -911,7 +993,7 @@ mod tests {
     use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 
     use super::arrival::Unreceived;
-    use super::{Error, Keeper, joined, known_key, latest_key, named, reduced, references};
+    use super::{Error, Keeper, joined, known_key, latest_key, named, reduced, references, stored};
     use crate::confined::Reader;
     use crate::feeds::{Addresses, Feed, Kept};
 
@@ -1017,6 +1099,7 @@ mod tests {
             .collect();
         let mut expected = vec![
             kept.sha256.clone(),
+            stored(&kept.sha256),
             known_key(&kept.feed, &kept.sha256),
             reduced(&kept.sha256),
         ];
@@ -1082,9 +1165,12 @@ mod tests {
             known_key(feed, digest),
             reduced(digest),
             latest_key(&crate::feeds::Feed::Kev),
+            stored(digest),
         ];
         assert_ne!(keys[0], keys[1]);
         assert_ne!(keys[1], keys[2]);
+        assert_ne!(keys[3], keys[1]);
+        assert_ne!(keys[3], digest, "never the document's own name");
         // A field's bytes moved into its neighbour are another key, as the
         // formatted string the key was once could not tell.
         assert_ne!(known_key("nvd-2024a", "b"), known_key("nvd-2024", "ab"));

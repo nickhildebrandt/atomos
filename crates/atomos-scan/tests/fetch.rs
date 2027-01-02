@@ -15,19 +15,13 @@ use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Gzip;
 use atomos_cache::Store;
 use atomos_scan::feeds::{Addresses, Feed, Kept};
-use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
+use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced, stored};
 use atomos_testkit::published::{Document, Heard, Published, YEARS};
 
 use common::{
-    addresses, client, crates, fixture, gzipped, keeper, modules, packages, published, reader,
+    addresses, client, crates, fed, fixture, gzipped, keeper, modules, packages, published, reader,
     sha256, tagged, unchecked, usage,
 };
-
-/// The feeds `keeper` takes as `taking` says, for the fixtures' packages,
-/// crates and Go modules.
-fn fed(keeper: &Keeper, taking: &Taking) -> Result<Feeds, Error> {
-    keeper.feeds("Debian:13", &packages(), &crates(), &modules(), taking)
-}
 
 /// What was heard of `path`.
 fn of(heard: &[Heard], path: &str) -> Vec<(bool, u16)> {
@@ -192,13 +186,16 @@ fn every_feed_is_fetched_kept_and_then_asked_only_whether_it_changed() {
 /// What `feeds` names of each feed it fetched from `published`: the
 /// document's own digest and size, its tags, where it came from.
 fn as_published(feeds: &Feeds, published: &Published) {
+    // The tracker's export, sent gzip-packed: kept under the scan's own
+    // digest of what its publisher sent, never what a reader says it
+    // unpacks to.
     let tracker = &feeds.taken[0].kept;
     assert_eq!(
         tracker.sha256,
-        sha256(&fixture("tracker.json")),
-        "the document, unpacked"
+        sha256(&fixture("tracker.json.gz")),
+        "the document as it was sent"
     );
-    assert_eq!(tracker.size, fixture("tracker.json").len() as u64);
+    assert_eq!(tracker.size, fixture("tracker.json.gz").len() as u64);
     assert_eq!(tracker.entity_tag.as_deref(), Some("\"tracker-1\""));
     assert_eq!(tracker.url, published.url("/tracker/data/json"));
     assert!(tracker.fetched.ends_with('Z'), "{}", tracker.fetched);
@@ -415,6 +412,35 @@ fn a_feed_found_unchanged_and_not_as_it_was_kept_is_fetched_again_whole() {
         of(&published.heard(), "/tracker/data/json"),
         [(false, 200), (true, 304), (false, 200)]
     );
+}
+
+/// Verifies: M4.361. Technique: state-transition. Oracle: specification.
+///
+/// A JSON feed kept with no record of how the scan kept it -- as every
+/// JSON entry was before the scan kept one -- is not read: a live scan that
+/// finds it unchanged at its publisher fetches it again whole,
+/// unconditionally, reads it and keeps its record anew.
+fn a_json_feed_kept_without_the_scan_s_record_is_fetched_anew_and_read() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let first = fed(&keeper, &Taking::Live).expect("the feeds");
+    let kev = &first.taken[4].kept;
+    assert_eq!(kev.feed, "cisa-kev");
+    // The record's file where the store lays its key: its first two
+    // characters a folder, the rest its name (atomos-cache's `Store`).
+    let key = stored(&kev.sha256);
+    let record = directory.path().join(&key[..2]).join(&key[2..]);
+    std::fs::remove_file(&record).expect("the record taken away");
+    let again = fed(&keeper, &Taking::Live).expect("the feeds again");
+    assert_eq!(again.catalogue, first.catalogue);
+    assert!(!again.taken[4].current, "fetched anew");
+    assert_eq!(
+        of(&published.heard(), "/kev.json"),
+        [(false, 200), (true, 304), (false, 200)],
+        "found unchanged, then fetched unconditionally"
+    );
+    assert!(record.exists(), "its record kept anew");
 }
 
 fn an_archive_not_as_it_was_kept_is_not_read() {
@@ -1227,6 +1253,10 @@ fn main() -> std::process::ExitCode {
             common::trial(
                 "osv_s_records_of_the_go_modules_wanted_alone_are_read_and_none_of_none",
                 osv_s_records_of_the_go_modules_wanted_alone_are_read_and_none_of_none,
+            ),
+            common::trial(
+                "a_json_feed_kept_without_the_scan_s_record_is_fetched_anew_and_read",
+                a_json_feed_kept_without_the_scan_s_record_is_fetched_anew_and_read,
             ),
             common::trial(
                 "fewer_packages_wanted_are_less_read",

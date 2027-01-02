@@ -11,19 +11,20 @@ use std::io::{Read, Write};
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
 
-use crate::digesting::Digesting;
+use crate::digesting::{Digesting, Passing};
 use crate::feeds::Form;
 
 /// What each read of a body asks for: 64 KiB, so that a feed of hundreds of
 /// mebibytes is read and stored in a few thousand pieces.
 const PIECE: usize = 64 << 10;
 
-/// Where an answer goes in the store: as it came, or gzip-packed.
+/// Where an answer goes in the store: as it came, or gzip-packed -- what
+/// the packing writes hashed on its way into the store.
 enum Stored<W: Write> {
     /// As it came: a compressed file, or JSON its publisher sent packed.
     As(W),
     /// Packed: JSON its publisher sent as it is.
-    Packing(Encoder<W>),
+    Packing(Encoder<Passing<W>>),
 }
 
 impl<W: Write> Stored<W> {
@@ -34,10 +35,15 @@ impl<W: Write> Stored<W> {
         }
     }
 
-    fn finish(self) -> Result<W, std::io::Error> {
+    /// The store's writer, and the digest and size of what was packed into
+    /// it, where it was.
+    fn finish(self) -> Result<(W, Option<(String, u64)>), std::io::Error> {
         match self {
-            Self::As(writing) => Ok(writing),
-            Self::Packing(packing) => packing.finish(),
+            Self::As(writing) => Ok((writing, None)),
+            Self::Packing(packing) => {
+                let (writing, packed) = packing.finish()?.finish();
+                Ok((writing, Some(packed)))
+            }
         }
     }
 }
@@ -46,8 +52,12 @@ impl<W: Write> Stored<W> {
 pub(super) struct Received<W> {
     /// The answer, written as the store keeps it.
     pub(super) writing: W,
-    /// The digest and size of its body, as it came.
+    /// The digest and size of its body, as it came: what it is kept under.
     pub(super) body: (String, u64),
+    /// The digest and size of what the store holds of it, where that is
+    /// not its body -- JSON its publisher sent as it is, packed here --:
+    /// what the scan holds the store's bytes to before they are read.
+    pub(super) packed: Option<(String, u64)>,
 }
 
 /// Why an answer could not be received.
@@ -75,7 +85,10 @@ pub(super) fn received<W: Write>(
     let mut stored = if packing {
         // gzip's fastest level, 1, which every build of the encoder takes:
         // a refusal of it would be the store's writer's, the one it wraps.
-        Stored::Packing(Encoder::new(Encoding::Gzip(Gzip(1)), writing).map_err(Unreceived::Store)?)
+        Stored::Packing(
+            Encoder::new(Encoding::Gzip(Gzip(1)), Passing::new(writing))
+                .map_err(Unreceived::Store)?,
+        )
     } else {
         Stored::As(writing)
     };
@@ -92,16 +105,19 @@ pub(super) fn received<W: Write>(
         whole.write_all(piece).map_err(Unreceived::Body)?;
         stored.write_all(piece).map_err(Unreceived::Store)?;
     }
+    let (writing, packed) = stored.finish().map_err(Unreceived::Store)?;
     Ok(Received {
-        writing: stored.finish().map_err(Unreceived::Store)?,
+        writing,
         body: whole.finish(),
+        packed,
     })
 }
 
 /// Whether a feed's answer is packed by the scan before it is kept, and
 /// whether what it unpacks to is asked of the feeds' reader before it is
-/// kept: JSON sent as it is is packed; gzip -- JSON sent packed, named by
-/// its text, and NVD's feed, whose `.meta` names it unpacked -- is asked.
+/// kept: JSON sent as it is is packed; gzip -- JSON sent packed, of which
+/// the reader's word of what it unpacks to is kept beside it, and NVD's
+/// feed, whose `.meta` holds that word -- is asked.
 pub(super) fn handled(form: Form, encoded: bool, nvd: bool) -> (bool, bool) {
     match form {
         Form::Json => (!encoded, encoded),
@@ -148,6 +164,7 @@ mod tests {
                 8
             )
         );
+        assert_eq!(got.packed, None, "the store holds the body");
         got.writing.keep("abcd").expect("kept");
         assert_eq!(store.get("abcd").expect("read"), Some(b"not gzip".to_vec()));
 
@@ -159,8 +176,17 @@ mod tests {
             ARRIVING,
         )
         .unwrap_or_else(|_| panic!("received"));
+        let held = packed.packed.clone();
         packed.writing.keep("abce").expect("kept");
         let kept = store.get("abce").expect("read").expect("there");
+        // What the store holds, hashed as it was packed into it.
+        assert_eq!(
+            held,
+            Some((
+                atomos_hexadecimal::encode(atomos_cryptography::digest::content(&kept)),
+                kept.len() as u64
+            ))
+        );
         let everything = Bounds {
             expanded_bytes: u64::MAX,
             memory_bytes: PRESET_MEMORY,
