@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_output::{Concluded, Outcome, Output, Summary};
 use atomos_test_world::answer::{Judged, Outcome as Planted, Speaker, Taken, astray};
 use atomos_test_world::refusal;
@@ -122,7 +122,7 @@ pub(super) fn broken_by(
             },
         )?;
         let console = running.console()?;
-        Ok::<_, anyhow::Error>((
+        Ok::<_, atomos_error::Error>((
             said.get(from..).unwrap_or_default().to_owned(),
             console.get(console_from..).unwrap_or_default().to_owned(),
         ))
@@ -218,11 +218,11 @@ pub(super) fn verdict(display: &str, broken: &[BrokenClaim], run: &Path) -> Resu
     if said.is_empty() {
         return Ok(());
     }
-    anyhow::bail!(
+    Err(Error::message(format!(
         "{}; what both machines said is kept in {}",
         said.join("; "),
         run.display()
-    )
+    )))
 }
 
 /// `said`, what the daemon said in the breaking run as its transcript holds
@@ -286,11 +286,11 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
 /// refusal, or a record that could have been lost unseen.
 fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
     if denied.contains("TESTD failed ") {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "the refusals on {display} did not hold to none once its claims were broken \
              and mended: {}",
             denied.trim_end()
-        );
+        )));
     }
     Ok(())
 }
@@ -1607,7 +1607,7 @@ mod tests {
         let broken = unless_unbroken(&unbroken, "a:two", || Ok((failed.clone(), None)));
         assert_eq!(broken.ok().map(|((came, _), _)| came), Some(failed));
         let refused = unless_unbroken(&unbroken, "a:three", || {
-            Err(anyhow::anyhow!("the prober is gone"))
+            Err(atomos_error::Error::message("the prober is gone"))
         });
         assert!(refused.is_err());
     }

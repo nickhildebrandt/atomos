@@ -377,15 +377,17 @@ pub fn cover(family: Family, ranges: impl IntoIterator<Item = (u128, u128)>) -> 
     out
 }
 
-/// Why a text is no prefix.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{text:?} is no address with its prefix length: write `192.0.2.1/24` or `2001:db8::1/64`, \
-     the length at most 32 for IPv4 and 128 for IPv6"
-)]
-pub struct Error {
-    /// The text as it was given.
-    pub text: String,
+atomos_error::error! {
+    /// Why a text is no prefix.
+    #[error(
+        "{text:?} is no address with its prefix length: write `192.0.2.1/24` or `2001:db8::1/64`, \
+         the length at most 32 for IPv4 and 128 for IPv6"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The text as it was given.
+        pub text: String,
+    }
 }
 
 impl FromStr for Prefix {

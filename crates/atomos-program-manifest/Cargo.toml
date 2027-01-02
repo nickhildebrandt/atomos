@@ -15,6 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The typed error of a path a profile cannot say, and why a name is no
+# variable a unit's processes are started with (`Unsettable`), as every
+# library crate types its errors (decision 0007).
+atomos-error = { workspace = true }
 # The local networks a program's reach is held to, each the one
 # vocabulary's prefix (decision 0364): a leaf, which links nothing.
 atomos-ip-address = { workspace = true }
@@ -29,10 +33,6 @@ atomos-programs = { workspace = true }
 # unit module typed as its typed form types it (`written::Line`), with the
 # one rendering of a line a claim compares -- a leaf (roadmap M3.340).
 atomos-unit-file = { workspace = true }
-# The typed error of a path a profile cannot say, and why a name is no
-# variable a unit's processes are started with (`Unsettable`), as every
-# library crate types its errors (decision 0007).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

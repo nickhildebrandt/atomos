@@ -79,23 +79,25 @@ pub enum Input {
     Motion,
 }
 
-/// Why a mark does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It does not begin with the harness's prefix.
-    #[error("a mark of the harness begins with \"{PREFIX}\"")]
-    Foreign,
-    /// It begins so, but says nothing the harness writes.
-    #[error(
-        "\"{0}\" is no mark of the harness: start, stop, trigger <name>, input key|motion or span open|close"
-    )]
-    Unknown(String),
-    /// A trigger's name is empty, too long, or holds more than lower-case
-    /// letters, digits and hyphens.
-    #[error(
-        "the trigger's name \"{0}\" is not 1 to {NAME_MOST} lower-case letters, digits and hyphens"
-    )]
-    Name(String),
+atomos_error::error! {
+    /// Why a mark does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It does not begin with the harness's prefix.
+        #[error("a mark of the harness begins with \"{PREFIX}\"")]
+        Foreign,
+        /// It begins so, but says nothing the harness writes.
+        #[error(
+            "\"{0}\" is no mark of the harness: start, stop, trigger <name>, input key|motion or span open|close"
+        )]
+        Unknown(String),
+        /// A trigger's name is empty, too long, or holds more than lower-case
+        /// letters, digits and hyphens.
+        #[error(
+            "the trigger's name \"{0}\" is not 1 to {NAME_MOST} lower-case letters, digits and hyphens"
+        )]
+        Name(String),
+    }
 }
 
 impl Input {

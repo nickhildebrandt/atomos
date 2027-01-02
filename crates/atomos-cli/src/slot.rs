@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Error, anyhow};
+use atomos_error::{Context as _, Error};
 use atomos_image::disk::OwnedSystem;
 use atomos_image::verity::Written;
 use atomos_installer::held::Held;
@@ -62,11 +62,11 @@ pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<OwnedSystem, Error> {
     );
     let (loader, version) = beside_the_system(path)?;
     let held = atomos_image::verity::named(cmdline, &partition).ok_or_else(|| {
-        anyhow!(
+        Error::message(format!(
             "{}: its command line does not say how its system is held, as a build of atomos \
              writes it",
             path.display()
-        )
+        ))
     })?;
     Ok(OwnedSystem {
         image,
@@ -91,12 +91,12 @@ fn read_beside(path: &Path, file: &Path) -> Result<Vec<u8>, Error> {
 }
 
 /// Why the UKI at `path` is refused where its command line names no slot.
-fn no_slot(path: &Path) -> anyhow::Error {
-    anyhow!(
+fn no_slot(path: &Path) -> atomos_error::Error {
+    Error::message(format!(
         "{}: its command line names no slot, and every machine reads its system from one \
          (decision 0063): it is no UKI a build of atomos writes",
         path.display()
-    )
+    ))
 }
 
 /// What a build wrote beside the UKI at `path` but the system: the boot
@@ -108,11 +108,11 @@ fn beside_the_system(path: &Path) -> Result<(Vec<u8>, String), Error> {
     );
     let version =
         atomos_engine::manifest::version(&String::from_utf8_lossy(&record)).ok_or_else(|| {
-            anyhow!(
+            Error::message(format!(
                 "{}: the record beside it names no version, as a build of atomos writes one \
                  (Q-325)",
                 path.with_extension("manifest.json").display()
-            )
+            ))
         })?;
     Ok((loader, version))
 }
@@ -152,11 +152,11 @@ impl Described {
             .with_context(|| format!("reading the command line of {}", path.display()))?;
         let line = String::from_utf8_lossy(cmdline);
         let held = atomos_image::verity::named(as_given(&line), &partition).ok_or_else(|| {
-            anyhow!(
+            Error::message(format!(
                 "{}: its command line does not say how its system is held, as a build of \
                      atomos writes it",
                 path.display()
-            )
+            ))
         })?;
         Ok(OwnedSystem {
             image,
@@ -190,10 +190,10 @@ pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
         return Err(no_slot(path));
     }
     let version = atomos_engine::manifest::version(&built.record).ok_or_else(|| {
-        anyhow!(
+        Error::message(format!(
             "{}: the record beside it names no version, as a build of atomos writes one (Q-325)",
             path.with_extension("manifest.json").display()
-        )
+        ))
     })?;
     Ok(Described {
         uki: built.uki,

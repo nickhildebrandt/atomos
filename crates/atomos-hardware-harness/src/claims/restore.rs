@@ -153,22 +153,24 @@ pub struct Timed {
     pub read: Duration,
 }
 
-/// Why the file was not measured.
-#[derive(Debug, thiserror::Error)]
-pub enum Fault {
-    /// The file could not be made new.
-    #[error("the file could not be made")]
-    Made(#[source] std::io::Error),
-    /// The file could not be written or synced.
-    #[error("the file could not be written")]
-    Written(#[source] std::io::Error),
-    /// It could not be read past the page cache: the file system takes no
-    /// `O_DIRECT`, and what it gave back would be the memory's.
-    #[error("the file system reads nothing past its cache (O_DIRECT)")]
-    Direct(#[source] Errno),
-    /// It could not be read back whole.
-    #[error("the file could not be read back whole")]
-    Read(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the file was not measured.
+    #[derive(Debug)]
+    pub enum Fault {
+        /// The file could not be made new.
+        #[error("the file could not be made")]
+        Made(#[source] std::io::Error),
+        /// The file could not be written or synced.
+        #[error("the file could not be written")]
+        Written(#[source] std::io::Error),
+        /// It could not be read past the page cache: the file system takes no
+        /// `O_DIRECT`, and what it gave back would be the memory's.
+        #[error("the file system reads nothing past its cache (O_DIRECT)")]
+        Direct(#[source] Errno),
+        /// It could not be read back whole.
+        #[error("the file could not be read back whole")]
+        Read(#[source] std::io::Error),
+    }
 }
 
 /// The file at `path` made new, to be written and read back through this

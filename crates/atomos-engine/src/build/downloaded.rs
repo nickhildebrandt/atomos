@@ -34,72 +34,74 @@ use atomos_modulekit::step::Step;
 
 use crate::manifest::{Downloaded, GoModule, GoProgram, GoReplacement, digest};
 
-/// Why a download laid into the image cannot be named as it is.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A download a step lays, or lays a file of, was pinned to no file: a
-    /// build pins every download before it keys a step.
-    #[error("the download {name} a step lays at {path} is pinned to no file")]
-    Unpinned {
-        /// The download, by its name.
-        name: String,
-        /// Where its step lays it.
-        path: String,
-    },
-    /// The finished tree holds no file where a step laid a download: a later
-    /// step took it out.
-    #[error("the download {name} was laid at {path}, and the finished tree holds no file there")]
-    Gone {
-        /// The download, by its name.
-        name: String,
-        /// Where its step laid it.
-        path: String,
-    },
-    /// The finished tree holds other bytes where a step laid a download
-    /// than the file pinned: a later step wrote over it.
-    #[error(
-        "the download {name} was laid at {path} as sha256:{pinned}, and the finished tree holds \
-         sha256:{held} there: a later step wrote over it"
-    )]
-    Replaced {
-        /// The download, by its name.
-        name: String,
-        /// Where its step laid it.
-        path: String,
-        /// The SHA-256 it was pinned to.
-        pinned: String,
-        /// The SHA-256 of what the tree holds there.
-        held: String,
-    },
-    /// A downloaded program's own build information does not read.
-    #[error("the Go build information of the download {name}, laid at {path}, does not read")]
-    Unread {
-        /// The download, by its name.
-        name: String,
-        /// Where its step laid it.
-        path: String,
-        /// What the reader of ELF said.
-        #[source]
-        source: Box<atomos_elf::Error>,
-    },
-    /// A download its module names the Go program of a main module is no
-    /// such program: its build information names another main module, or
-    /// none.
-    #[error(
-        "the download {name}, laid at {path}, is named the Go program of {module}, and its own \
-         build information names {}",
-        main.as_deref().map_or_else(|| "no main module".to_owned(), |main| format!("{main} instead"))
-    )]
-    Module {
-        /// The download, by its name.
-        name: String,
-        /// Where its step laid it.
-        path: String,
-        /// The main module its module names ([`atomos_modulekit::download::Wanted::module`]).
-        module: String,
-        /// The main module its build information names, where it names one.
-        main: Option<String>,
-    },
+atomos_error::error! {
+    /// Why a download laid into the image cannot be named as it is.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A download a step lays, or lays a file of, was pinned to no file: a
+        /// build pins every download before it keys a step.
+        #[error("the download {name} a step lays at {path} is pinned to no file")]
+        Unpinned {
+            /// The download, by its name.
+            name: String,
+            /// Where its step lays it.
+            path: String,
+        },
+        /// The finished tree holds no file where a step laid a download: a later
+        /// step took it out.
+        #[error("the download {name} was laid at {path}, and the finished tree holds no file there")]
+        Gone {
+            /// The download, by its name.
+            name: String,
+            /// Where its step laid it.
+            path: String,
+        },
+        /// The finished tree holds other bytes where a step laid a download
+        /// than the file pinned: a later step wrote over it.
+        #[error(
+            "the download {name} was laid at {path} as sha256:{pinned}, and the finished tree holds \
+             sha256:{held} there: a later step wrote over it"
+        )]
+        Replaced {
+            /// The download, by its name.
+            name: String,
+            /// Where its step laid it.
+            path: String,
+            /// The SHA-256 it was pinned to.
+            pinned: String,
+            /// The SHA-256 of what the tree holds there.
+            held: String,
+        },
+        /// A downloaded program's own build information does not read.
+        #[error("the Go build information of the download {name}, laid at {path}, does not read")]
+        Unread {
+            /// The download, by its name.
+            name: String,
+            /// Where its step laid it.
+            path: String,
+            /// What the reader of ELF said.
+            #[source]
+            source: Box<atomos_elf::Error>,
+        },
+        /// A download its module names the Go program of a main module is no
+        /// such program: its build information names another main module, or
+        /// none.
+        #[error(
+            "the download {name}, laid at {path}, is named the Go program of {module}, and its own \
+             build information names {}",
+            main.as_deref().map_or_else(|| "no main module".to_owned(), |main| format!("{main} instead"))
+        )]
+        Module {
+            /// The download, by its name.
+            name: String,
+            /// Where its step laid it.
+            path: String,
+            /// The main module its module names ([`atomos_modulekit::download::Wanted::module`]).
+            module: String,
+            /// The main module its build information names, where it names one.
+            main: Option<String>,
+        },
+    }
 }
 
 /// How every version of a Go module begins (Go's module reference,

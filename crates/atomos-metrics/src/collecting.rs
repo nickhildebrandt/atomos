@@ -24,25 +24,27 @@ pub const MESSAGE: usize = 64 << 10;
 /// The most bytes one provider's reading holds, its replies' together.
 pub const BYTES: usize = 4 << 20;
 
-/// Why a provider could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its socket could not be connected to: it is not there, or nobody
-    /// listens.
-    #[error("its socket could not be connected to")]
-    Unreached(#[source] Connection),
-    /// It did not answer within its time.
-    #[error("it did not answer within {0:?}")]
-    Late(Duration),
-    /// The connection failed, or carried what is no Varlink.
-    #[error("its connection failed")]
-    Connection(#[source] Connection),
-    /// Its replies are more bytes than [`BYTES`].
-    #[error("its replies are more than {BYTES} bytes")]
-    Large,
-    /// Its replies are no reading: why.
-    #[error(transparent)]
-    Problem(#[from] Problem),
+atomos_error::error! {
+    /// Why a provider could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its socket could not be connected to: it is not there, or nobody
+        /// listens.
+        #[error("its socket could not be connected to")]
+        Unreached(#[source] Connection),
+        /// It did not answer within its time.
+        #[error("it did not answer within {0:?}")]
+        Late(Duration),
+        /// The connection failed, or carried what is no Varlink.
+        #[error("its connection failed")]
+        Connection(#[source] Connection),
+        /// Its replies are more bytes than [`BYTES`].
+        #[error("its replies are more than {BYTES} bytes")]
+        Large,
+        /// Its replies are no reading: why.
+        #[error(transparent)]
+        Problem(#[from] Problem),
+    }
 }
 
 /// The replies to `method`, called with `more` on `client`, by `deadline`:

@@ -23,27 +23,29 @@ pub const READY: &[u8] = b"+";
 /// bytes at most.
 pub const MAXIMUM_ANSWER: usize = 2048;
 
-/// An answer that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// More bytes than [`MAXIMUM_ANSWER`].
-    #[error("an answer of {0} bytes, more than {MAXIMUM_ANSWER}")]
-    Long(usize),
-    /// Bytes that are no UTF-8.
-    #[error("an answer that is no UTF-8")]
-    Encoding,
-    /// No mark it begins with, or an unknown one.
-    #[error("an answer of no kind")]
-    Unmarked,
-    /// A value of nothing.
-    #[error("an empty value")]
-    Empty,
-    /// The word of no error's kind.
-    #[error("an error's kind of no word: {0:?}")]
-    Kind(String),
-    /// A first datagram that is not the helper's word that it is ready.
-    #[error("a first word that is not the helper's readiness")]
-    Unready,
+atomos_error::error! {
+    /// An answer that does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// More bytes than [`MAXIMUM_ANSWER`].
+        #[error("an answer of {0} bytes, more than {MAXIMUM_ANSWER}")]
+        Long(usize),
+        /// Bytes that are no UTF-8.
+        #[error("an answer that is no UTF-8")]
+        Encoding,
+        /// No mark it begins with, or an unknown one.
+        #[error("an answer of no kind")]
+        Unmarked,
+        /// A value of nothing.
+        #[error("an empty value")]
+        Empty,
+        /// The word of no error's kind.
+        #[error("an error's kind of no word: {0:?}")]
+        Kind(String),
+        /// A first datagram that is not the helper's word that it is ready.
+        #[error("a first word that is not the helper's readiness")]
+        Unready,
+    }
 }
 
 /// An answer.

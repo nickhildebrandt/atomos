@@ -54,51 +54,53 @@ pub struct Header {
     pub anchored: Option<u64>,
 }
 
-/// Why a region holds no copy, or none of this ESP's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// No copy was ever written there, or it was wiped: no magic.
-    #[error("it holds no machine record")]
-    Absent,
-    /// The region is shorter than a copy's head.
-    #[error("its {length} bytes are shorter than a copy's head")]
-    Short {
-        /// The region's length.
-        length: usize,
-    },
-    /// The copy is another ESP's.
-    #[error(
-        "it is the copy of another ESP, {}",
-        atomos_hexadecimal::encode(.partition)
-    )]
-    Elsewhere {
-        /// The partition GUID it names.
-        partition: [u8; 16],
-    },
-    /// The anchor's flag is neither of its two, or a count stands beside
-    /// "not anchored".
-    #[error("its anchor is flagged {flag} with the count {count}")]
-    Anchor {
-        /// The flag.
-        flag: u8,
-        /// The count beside it.
-        count: u64,
-    },
-    /// The body's length runs past the region or past a copy's bound.
-    #[error(
-        "its body of {length} bytes runs past its region or the {} bytes a copy holds at most",
-        MOST
-    )]
-    Long {
-        /// The body's length, as the head says it.
-        length: u32,
-    },
-    /// The checksum does not hold: an accident, or a forgery.
-    #[error("its checksum does not hold")]
-    Checksum,
-    /// Its body is no record.
-    #[error("its body is no record")]
-    Entries(#[source] Unrecorded),
+atomos_error::error! {
+    /// Why a region holds no copy, or none of this ESP's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// No copy was ever written there, or it was wiped: no magic.
+        #[error("it holds no machine record")]
+        Absent,
+        /// The region is shorter than a copy's head.
+        #[error("its {length} bytes are shorter than a copy's head")]
+        Short {
+            /// The region's length.
+            length: usize,
+        },
+        /// The copy is another ESP's.
+        #[error(
+            "it is the copy of another ESP, {}",
+            atomos_hexadecimal::encode(partition)
+        )]
+        Elsewhere {
+            /// The partition GUID it names.
+            partition: [u8; 16],
+        },
+        /// The anchor's flag is neither of its two, or a count stands beside
+        /// "not anchored".
+        #[error("its anchor is flagged {flag} with the count {count}")]
+        Anchor {
+            /// The flag.
+            flag: u8,
+            /// The count beside it.
+            count: u64,
+        },
+        /// The body's length runs past the region or past a copy's bound.
+        #[error(
+            "its body of {length} bytes runs past its region or the {} bytes a copy holds at most",
+            MOST
+        )]
+        Long {
+            /// The body's length, as the head says it.
+            length: u32,
+        },
+        /// The checksum does not hold: an accident, or a forgery.
+        #[error("its checksum does not hold")]
+        Checksum,
+        /// Its body is no record.
+        #[error("its body is no record")]
+        Entries(#[source] Unrecorded),
+    }
 }
 
 /// A copy whose head was read and held to its region, before its checksum
@@ -244,14 +246,16 @@ impl Checked {
     }
 }
 
-/// A record and its head too long for a copy's room.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a copy of {length} bytes is longer than the {most} a region holds")]
-pub struct Long {
-    /// The copy's length.
-    pub length: usize,
-    /// The most a copy holds.
-    pub most: u64,
+atomos_error::error! {
+    /// A record and its head too long for a copy's room.
+    #[error("a copy of {length} bytes is longer than the {most} a region holds")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Long {
+        /// The copy's length.
+        pub length: usize,
+        /// The most a copy holds.
+        pub most: u64,
+    }
 }
 
 /// A copy's head and body as a writer has them, before it hashes and tags

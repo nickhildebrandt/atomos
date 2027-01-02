@@ -113,63 +113,67 @@ pub enum Layer {
     Project(Value),
 }
 
-/// Why an entry is no entry of its setting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// The program has no setting of that name.
-    #[error("the program has no setting of that name")]
-    Unknown,
-    /// The setting is fixed by atomos: the project decides none of it.
-    #[error("the setting is fixed by atomos")]
-    Fixed,
-    /// The layer is another level's: a preset or a lock of a project's
-    /// setting, a value of a person's or a machine's.
-    #[error("the setting is not decided so at its level")]
-    Level,
-    /// A preset or a lock of a private setting (D-20261222-2231).
-    #[error("the setting is private: the project neither presets nor locks it")]
-    Private,
-    /// An offer where the setting is bounded by none, or none where it is.
-    #[error("an offer the setting is not bounded by, or none where it is")]
-    Offer,
-    /// A machine's setting whose offer holds several values without a
-    /// preset or a lock, or one value with either.
-    #[error(
-        "a machine's setting is given exactly one of a preset and a lock where it offers several values, and neither where it offers one"
-    )]
-    Choices,
-    /// A value outside the offer, or an offer of a person's setting that
-    /// leaves its initial value out with neither a preset nor a lock.
-    #[error("a value outside the offer, or an offer without the initial value and no preset")]
-    OutsideOffer,
-    /// A value of another kind.
-    #[error(transparent)]
-    Value(Refusal),
-    /// The file is no map of the form the module's text says.
-    #[error("the file is not of the image's settings file's form")]
-    Form,
-    /// The holder is empty, or a lock has none.
-    #[error("the locks' holder is empty, or a lock has none")]
-    Holder,
+atomos_error::error! {
+    /// Why an entry is no entry of its setting.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Fault {
+        /// The program has no setting of that name.
+        #[error("the program has no setting of that name")]
+        Unknown,
+        /// The setting is fixed by atomos: the project decides none of it.
+        #[error("the setting is fixed by atomos")]
+        Fixed,
+        /// The layer is another level's: a preset or a lock of a project's
+        /// setting, a value of a person's or a machine's.
+        #[error("the setting is not decided so at its level")]
+        Level,
+        /// A preset or a lock of a private setting (D-20261222-2231).
+        #[error("the setting is private: the project neither presets nor locks it")]
+        Private,
+        /// An offer where the setting is bounded by none, or none where it is.
+        #[error("an offer the setting is not bounded by, or none where it is")]
+        Offer,
+        /// A machine's setting whose offer holds several values without a
+        /// preset or a lock, or one value with either.
+        #[error(
+            "a machine's setting is given exactly one of a preset and a lock where it offers several values, and neither where it offers one"
+        )]
+        Choices,
+        /// A value outside the offer, or an offer of a person's setting that
+        /// leaves its initial value out with neither a preset nor a lock.
+        #[error("a value outside the offer, or an offer without the initial value and no preset")]
+        OutsideOffer,
+        /// A value of another kind.
+        #[error(transparent)]
+        Value(Refusal),
+        /// The file is no map of the form the module's text says.
+        #[error("the file is not of the image's settings file's form")]
+        Form,
+        /// The holder is empty, or a lock has none.
+        #[error("the locks' holder is empty, or a lock has none")]
+        Holder,
+    }
 }
 
-/// An entry refused, by its setting's name, or the file's form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The file is no CBOR in the deterministic form within the bound.
-    #[error("the image's settings file is no CBOR in the deterministic form")]
-    Cbor(#[from] atomos_cbor::Error),
-    /// The file's form, or its holder.
-    #[error(transparent)]
-    File(Fault),
-    /// A setting's entry.
-    #[error("the setting {name}: {fault}")]
-    Setting {
-        /// The setting's name, escaped.
-        name: String,
-        /// What is wrong with its entry.
-        fault: Fault,
-    },
+atomos_error::error! {
+    /// An entry refused, by its setting's name, or the file's form.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// The file is no CBOR in the deterministic form within the bound.
+        #[error("the image's settings file is no CBOR in the deterministic form")]
+        Cbor(#[from] atomos_cbor::Error),
+        /// The file's form, or its holder.
+        #[error(transparent)]
+        File(Fault),
+        /// A setting's entry.
+        #[error("the setting {name}: {fault}")]
+        Setting {
+            /// The setting's name, escaped.
+            name: String,
+            /// What is wrong with its entry.
+            fault: Fault,
+        },
+    }
 }
 
 /// What the project decided of one program's settings.

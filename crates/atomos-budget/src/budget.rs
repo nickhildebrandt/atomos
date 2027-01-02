@@ -68,17 +68,19 @@ impl std::fmt::Display for Resource {
     }
 }
 
-/// A budget's refusal: what was asked of which resource, and what the
-/// account that refused had left.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the budget refused {asked} {resource}: {available} left")]
-pub struct Exhausted {
-    /// The resource asked for.
-    pub resource: Resource,
-    /// How much was asked.
-    pub asked: u64,
-    /// How much the refusing account had left when it refused.
-    pub available: u64,
+atomos_error::error! {
+    /// A budget's refusal: what was asked of which resource, and what the
+    /// account that refused had left.
+    #[error("the budget refused {asked} {resource}: {available} left")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Exhausted {
+        /// The resource asked for.
+        pub resource: Resource,
+        /// How much was asked.
+        pub asked: u64,
+        /// How much the refusing account had left when it refused.
+        pub available: u64,
+    }
 }
 
 /// Something holding reservations of an account that it can give up when

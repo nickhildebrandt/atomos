@@ -139,14 +139,16 @@ impl std::fmt::Display for Place {
     }
 }
 
-/// Why a read did not end: where, and what failed there.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("reading {at}: {why}")]
-pub(crate) struct Unread {
-    /// Where, below the snapshot's root.
-    pub(crate) at: Place,
-    /// What failed.
-    pub(crate) why: String,
+atomos_error::error! {
+    /// Why a read did not end: where, and what failed there.
+    #[error("reading {at}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct Unread {
+        /// Where, below the snapshot's root.
+        pub(crate) at: Place,
+        /// What failed.
+        pub(crate) why: String,
+    }
 }
 
 /// `errno`, failed at `path`.
@@ -236,17 +238,24 @@ pub(crate) enum Passed {
     Linked,
 }
 
-/// Why a walk ended unread: what it would have held past its bound -- a
-/// dataset never judged whole unread.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("reading {at}: {}", self.said())]
-pub(crate) struct Beyond {
-    /// Where, below the snapshot's root.
-    pub(crate) at: Place,
-    /// Which bound.
-    pub(crate) passed: Passed,
-    /// The bound, in bytes.
-    pub(crate) most: usize,
+atomos_error::error! {
+    /// Why a walk ended unread: what it would have held past its bound -- a
+    /// dataset never judged whole unread.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct Beyond {
+        /// Where, below the snapshot's root.
+        pub(crate) at: Place,
+        /// Which bound.
+        pub(crate) passed: Passed,
+        /// The bound, in bytes.
+        pub(crate) most: usize,
+    }
+}
+
+impl std::fmt::Display for Beyond {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "reading {}: {}", self.at, self.said())
+    }
 }
 
 impl Beyond {
@@ -267,22 +276,24 @@ impl Beyond {
     }
 }
 
-/// Why the walk of a tree ended before its last entry.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Ended {
-    /// A read failed.
-    #[error(transparent)]
-    Unread(#[from] Unread),
-    /// The tree holds more than the walk may hold to read it.
-    #[error(transparent)]
-    Beyond(#[from] Beyond),
-    /// The read was told to stop ([`Count::stop`]), and did, at `at` below
-    /// the snapshot's root: neither whole nor refused.
-    #[error("reading {at}: the read was stopped before it ended")]
-    Stopped {
-        /// Where, below the snapshot's root.
-        at: Place,
-    },
+atomos_error::error! {
+    /// Why the walk of a tree ended before its last entry.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) enum Ended {
+        /// A read failed.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+        /// The tree holds more than the walk may hold to read it.
+        #[error(transparent)]
+        Beyond(#[from] Beyond),
+        /// The read was told to stop ([`Count::stop`]), and did, at `at` below
+        /// the snapshot's root: neither whole nor refused.
+        #[error("reading {at}: the read was stopped before it ended")]
+        Stopped {
+            /// Where, below the snapshot's root.
+            at: Place,
+        },
+    }
 }
 
 /// Why the read of a file ended before its last byte ([`file()`]).

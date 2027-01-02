@@ -113,73 +113,75 @@ pub const LONGEST_HOLD: Duration = Duration::from_mins(10);
 /// The uid of root, who confirms or rolls back any checkpoint.
 const ROOT: u32 = 0;
 
-/// Why a call is refused at T0, before anything of it is written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A lease that names its own address as its router.
-    #[error("the lease of {network} names its own address {address} as its router")]
-    OwnRouter {
-        /// The network.
-        network: InterfaceName,
-        /// The address.
-        address: IpAddr,
-    },
-    /// A lease of an address another link holds.
-    #[error(
-        "the lease of {network} gives the address {address}, which the link {link} holds: no \
-         address is on two links"
-    )]
-    Taken {
-        /// The network.
-        network: InterfaceName,
-        /// The address.
-        address: IpAddr,
-        /// The link that holds it.
-        link: InterfaceName,
-    },
-    /// A served lease of no prefix of its network's.
-    #[error("the served lease of {address} is of no prefix of {network}'s")]
-    Outside {
-        /// The address.
-        address: Ipv4Addr,
-        /// The network.
-        network: InterfaceName,
-    },
-    /// A network holding the most served leases.
-    #[error("{network} holds {SERVED} served leases, the most the model holds")]
-    Served {
-        /// The network.
-        network: InterfaceName,
-    },
-    /// A set holding the most elements.
-    #[error("the set {set} holds {ELEMENTS} elements, the most the model holds")]
-    Elements {
-        /// The set.
-        set: String,
-    },
-    /// A change of a person's profiles the layer refuses.
-    #[error(transparent)]
-    Profiles(#[from] layer::Refusal),
-    /// A change of the profiles, or a checkpoint, asked by anyone but who
-    /// took the open checkpoint, or a second checkpoint asked by them.
-    #[error(
-        "the checkpoint {0} is open: until it is confirmed or rolled back, the profiles are \
-         changed under it alone, by who took it"
-    )]
-    Checkpointed(u64),
-    /// A checkpoint's time out of its bounds.
-    #[error(
-        "a checkpoint waits {FIRST_ROLLBACK:?} to {LAST_ROLLBACK:?} to be confirmed, not \
-         {0:?}"
-    )]
-    Rollback(Duration),
-    /// No open checkpoint of the number.
-    #[error("no checkpoint {0} is open")]
-    NoCheckpoint(u64),
-    /// A checkpoint confirmed or rolled back by anyone but who took it or
-    /// root: its number is no secret, and gives no right.
-    #[error("the checkpoint {0} is confirmed or rolled back by who took it, or by root")]
-    NotTaken(u64),
+atomos_error::error! {
+    /// Why a call is refused at T0, before anything of it is written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A lease that names its own address as its router.
+        #[error("the lease of {network} names its own address {address} as its router")]
+        OwnRouter {
+            /// The network.
+            network: InterfaceName,
+            /// The address.
+            address: IpAddr,
+        },
+        /// A lease of an address another link holds.
+        #[error(
+            "the lease of {network} gives the address {address}, which the link {link} holds: no \
+             address is on two links"
+        )]
+        Taken {
+            /// The network.
+            network: InterfaceName,
+            /// The address.
+            address: IpAddr,
+            /// The link that holds it.
+            link: InterfaceName,
+        },
+        /// A served lease of no prefix of its network's.
+        #[error("the served lease of {address} is of no prefix of {network}'s")]
+        Outside {
+            /// The address.
+            address: Ipv4Addr,
+            /// The network.
+            network: InterfaceName,
+        },
+        /// A network holding the most served leases.
+        #[error("{network} holds {SERVED} served leases, the most the model holds")]
+        Served {
+            /// The network.
+            network: InterfaceName,
+        },
+        /// A set holding the most elements.
+        #[error("the set {set} holds {ELEMENTS} elements, the most the model holds")]
+        Elements {
+            /// The set.
+            set: String,
+        },
+        /// A change of a person's profiles the layer refuses.
+        #[error(transparent)]
+        Profiles(#[from] layer::Refusal),
+        /// A change of the profiles, or a checkpoint, asked by anyone but who
+        /// took the open checkpoint, or a second checkpoint asked by them.
+        #[error(
+            "the checkpoint {0} is open: until it is confirmed or rolled back, the profiles are \
+             changed under it alone, by who took it"
+        )]
+        Checkpointed(u64),
+        /// A checkpoint's time out of its bounds.
+        #[error(
+            "a checkpoint waits {FIRST_ROLLBACK:?} to {LAST_ROLLBACK:?} to be confirmed, not \
+             {0:?}"
+        )]
+        Rollback(Duration),
+        /// No open checkpoint of the number.
+        #[error("no checkpoint {0} is open")]
+        NoCheckpoint(u64),
+        /// A checkpoint confirmed or rolled back by anyone but who took it or
+        /// root: its number is no secret, and gives no right.
+        #[error("the checkpoint {0} is confirmed or rolled back by who took it, or by root")]
+        NotTaken(u64),
+    }
 }
 
 /// The layers a transaction admits (research section 4.6): the persons'
@@ -301,18 +303,20 @@ pub struct Advanced {
     pub cause: Option<(Started, By)>,
 }
 
-/// An advance the kernel stopped: why, and what it had done before it was
-/// stopped -- generations committed and calls answered, which are the
-/// service's to keep, publish and answer all the same, or the firewall's
-/// writer would wait for a tightening it is never told.
-#[derive(Debug, thiserror::Error)]
-#[error("an advance was stopped by the kernel")]
-pub struct Stopped {
-    /// Why.
-    #[source]
-    pub error: Error,
-    /// What it had done.
-    pub advanced: Box<Advanced>,
+atomos_error::error! {
+    /// An advance the kernel stopped: why, and what it had done before it was
+    /// stopped -- generations committed and calls answered, which are the
+    /// service's to keep, publish and answer all the same, or the firewall's
+    /// writer would wait for a tightening it is never told.
+    #[error("an advance was stopped by the kernel")]
+    #[derive(Debug)]
+    pub struct Stopped {
+        /// Why.
+        #[source]
+        pub error: Error,
+        /// What it had done.
+        pub advanced: Box<Advanced>,
+    }
 }
 
 /// The transactions of one service.

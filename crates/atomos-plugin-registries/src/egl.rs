@@ -23,25 +23,27 @@ pub struct Vendor {
     pub library: String,
 }
 
-/// Why a text is no vendor's file glvnd loads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The text is no JSON cJSON reads alike (`:372`, `:311-314`).
-    #[error(transparent)]
-    Json(#[from] json::Error),
-    /// `file_format_version` is missing or no string (`:316-319`).
-    #[error("the file has no file_format_version string")]
-    NoVersion,
-    /// `file_format_version` is no version glvnd reads: major 1, minor 0
-    /// (`:273-301`).
-    #[error("file_format_version {0:?} is no 1.0 version, which glvnd reads")]
-    Version(String),
-    /// `ICD` is missing or no object (`:324-327`).
-    #[error("the file has no ICD object")]
-    NoIcd,
-    /// `ICD.library_path` is missing, no string or empty (`:329-332`).
-    #[error("ICD has no library_path naming a library")]
-    NoLibrary,
+atomos_error::error! {
+    /// Why a text is no vendor's file glvnd loads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The text is no JSON cJSON reads alike (`:372`, `:311-314`).
+        #[error(transparent)]
+        Json(#[from] json::Error),
+        /// `file_format_version` is missing or no string (`:316-319`).
+        #[error("the file has no file_format_version string")]
+        NoVersion,
+        /// `file_format_version` is no version glvnd reads: major 1, minor 0
+        /// (`:273-301`).
+        #[error("file_format_version {0:?} is no 1.0 version, which glvnd reads")]
+        Version(String),
+        /// `ICD` is missing or no object (`:324-327`).
+        #[error("the file has no ICD object")]
+        NoIcd,
+        /// `ICD.library_path` is missing, no string or empty (`:329-332`).
+        #[error("ICD has no library_path naming a library")]
+        NoLibrary,
+    }
 }
 
 /// A vendor's file, `text`.

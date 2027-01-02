@@ -243,32 +243,34 @@ fn timeline_said(machine: &Machine, evidence: &mut Vec<String>) {
     }
 }
 
-/// Why one cycle was not measured.
-#[derive(Debug, thiserror::Error)]
-enum Unslept {
-    /// The kernel's sleep statistics could not be read.
-    #[error("the kernel's sleep statistics were not read")]
-    Statistics(#[source] machine::Error),
-    /// The wake alarm could not be armed.
-    #[error("the wake alarm was not armed")]
-    Armed(#[source] sleep::Error),
-    /// The machine slept, and its alarm could not be cleared after: one
-    /// that fired early, or not at all, would wake a later sleep.
-    #[error("the alarm stayed set after the sleep")]
-    Disarmed(#[source] machine::Error),
-    /// The kernel refused or failed the sleep, and its alarm was cleared.
-    #[error("the sleep failed")]
-    Failed(#[source] machine::Error),
-    /// The kernel refused or failed the sleep, and its alarm could not be
-    /// cleared either.
-    #[error("the sleep failed, and the alarm stayed set ({left})")]
-    FailedArmed {
-        /// Why the sleep failed.
-        #[source]
-        source: machine::Error,
-        /// Why the alarm could not be cleared, said whole.
-        left: String,
-    },
+atomos_error::error! {
+    /// Why one cycle was not measured.
+    #[derive(Debug)]
+    enum Unslept {
+        /// The kernel's sleep statistics could not be read.
+        #[error("the kernel's sleep statistics were not read")]
+        Statistics(#[source] machine::Error),
+        /// The wake alarm could not be armed.
+        #[error("the wake alarm was not armed")]
+        Armed(#[source] sleep::Error),
+        /// The machine slept, and its alarm could not be cleared after: one
+        /// that fired early, or not at all, would wake a later sleep.
+        #[error("the alarm stayed set after the sleep")]
+        Disarmed(#[source] machine::Error),
+        /// The kernel refused or failed the sleep, and its alarm was cleared.
+        #[error("the sleep failed")]
+        Failed(#[source] machine::Error),
+        /// The kernel refused or failed the sleep, and its alarm could not be
+        /// cleared either.
+        #[error("the sleep failed, and the alarm stayed set ({left})")]
+        FailedArmed {
+            /// Why the sleep failed.
+            #[source]
+            source: machine::Error,
+            /// Why the alarm could not be cleared, said whole.
+            left: String,
+        },
+    }
 }
 
 /// One cycle: the alarm armed, the machine asleep, the sleep measured; or

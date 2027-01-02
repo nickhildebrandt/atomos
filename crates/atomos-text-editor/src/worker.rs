@@ -191,20 +191,22 @@ fn is_socket(path: &std::path::Path) -> bool {
     std::fs::metadata(path).is_ok_and(|metadata| metadata.file_type().is_socket())
 }
 
-/// A directory of the program's own that others than its owner may reach,
-/// there already: a departure from the plan, said and never set back
-/// (CONTRIBUTING §3, "A state is set once"; D-20261223-0423-2).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{} has the mode {mode:o}: others than its owner may reach what the program keeps there, \
-     and it is never set back",
-    directory.display()
-)]
-pub struct Exposed {
-    /// The directory.
-    pub directory: PathBuf,
-    /// Its mode.
-    pub mode: u32,
+atomos_error::error! {
+    /// A directory of the program's own that others than its owner may reach,
+    /// there already: a departure from the plan, said and never set back
+    /// (CONTRIBUTING §3, "A state is set once"; D-20261223-0423-2).
+    #[error(
+        "{} has the mode {mode:o}: others than its owner may reach what the program keeps there, \
+         and it is never set back",
+        directory.display()
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Exposed {
+        /// The directory.
+        pub directory: PathBuf,
+        /// Its mode.
+        pub mode: u32,
+    }
 }
 
 /// Makes `directory` and its parents where missing, each its owner's alone

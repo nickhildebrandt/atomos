@@ -62,37 +62,39 @@ pub const LONGEST: usize = 64 * 1024;
 /// (`atomos_bus::controller`).
 pub const MOST: usize = 32;
 
-/// Why a service file names no service a bus can start.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Longer than [`LONGEST`].
-    #[error("it is longer than {LONGEST} bytes")]
-    Long,
-    /// A text `dbus-daemon` does not read as GLib does, or GLib refuses,
-    /// at its line.
-    #[error("it does not read as a key file in dbus-daemon's dialect")]
-    KeyFile(#[from] keyfile::Error),
-    /// No `Name` in the service's group, or no such group.
-    #[error("it names no service: no Name= in a group [{GROUP}]")]
-    Unnamed,
-    /// A `Name` that is no well-known bus name.
-    #[error("its Name= {0:?} is no well-known bus name")]
-    Name(String),
-    /// A file not named for the name it gives.
-    #[error("it gives the name {name}, and is not named {name}{SUFFIX}")]
-    Misnamed {
-        /// The name the file gives.
-        name: String,
-    },
-    /// A file that names no unit to start the service by.
-    #[error(
-        "it names no unit (SystemdService=), so {name} could be started only by D-Bus's \
-         set-user-ID activation helper, which no image carries (decision 0325)"
-    )]
-    NoUnit {
-        /// The name it gives.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a service file names no service a bus can start.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Longer than [`LONGEST`].
+        #[error("it is longer than {LONGEST} bytes")]
+        Long,
+        /// A text `dbus-daemon` does not read as GLib does, or GLib refuses,
+        /// at its line.
+        #[error("it does not read as a key file in dbus-daemon's dialect")]
+        KeyFile(#[from] keyfile::Error),
+        /// No `Name` in the service's group, or no such group.
+        #[error("it names no service: no Name= in a group [{GROUP}]")]
+        Unnamed,
+        /// A `Name` that is no well-known bus name.
+        #[error("its Name= {0:?} is no well-known bus name")]
+        Name(String),
+        /// A file not named for the name it gives.
+        #[error("it gives the name {name}, and is not named {name}{SUFFIX}")]
+        Misnamed {
+            /// The name the file gives.
+            name: String,
+        },
+        /// A file that names no unit to start the service by.
+        #[error(
+            "it names no unit (SystemdService=), so {name} could be started only by D-Bus's \
+             set-user-ID activation helper, which no image carries (decision 0325)"
+        )]
+        NoUnit {
+            /// The name it gives.
+            name: String,
+        },
+    }
 }
 
 /// What starts a service the bus is asked for.

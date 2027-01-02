@@ -60,78 +60,82 @@ pub const LARGEST: u64 = 512 << 20;
 /// How many files are fetched at once.
 const AT_ONCE: usize = 8;
 
-/// Why a project's dependencies could not be supplied.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The lock could not be read.
-    #[error(transparent)]
-    Unread(#[from] Unread),
-    /// Entries of the lock that are not pinned.
-    #[error(transparent)]
-    Refused(#[from] Refusals),
-    /// A download could not be had.
-    #[error("{entry}, from {url}")]
-    Unfetched {
-        /// The entry, as the lock names it.
-        entry: String,
-        /// Its address.
-        url: String,
-        /// What fetching it said.
-        #[source]
-        source: Unfetched,
-    },
-    /// What came is not the file the lock pins.
-    #[error(
-        "{entry}, from {url}, is {length} bytes that are not the {digest} the lock pins: \
-         nothing from it is used"
-    )]
-    Mismatched {
-        /// The entry, as the lock names it.
-        entry: String,
-        /// Its address.
-        url: String,
-        /// How many bytes came.
-        length: u64,
-        /// The hash it is pinned by.
-        digest: String,
-    },
-    /// A crate whose files do not lie as one tree: never one
-    /// [`atomos_ecosystem::cargo::unpacked`] gave, which refuses a file
-    /// twice or below a link.
-    #[error("a crate's files do not lie as one tree")]
-    Unplaced(#[source] atomos_modulekit::rootfs::Error),
-    /// A crate that did not unpack as Cargo's directory source reads it.
-    #[error("{entry}")]
-    Unpacked {
-        /// The crate, as the lock names it.
-        entry: String,
-        /// Why not.
-        #[source]
-        source: atomos_ecosystem::cargo::Unpacked,
-    },
-    /// The form the tool reads could not be laid.
-    #[error("{}", .path.display())]
-    Unlaid {
-        /// The file or directory.
-        path: PathBuf,
-        /// What the file system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a project's dependencies could not be supplied.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The lock could not be read.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+        /// Entries of the lock that are not pinned.
+        #[error(transparent)]
+        Refused(#[from] Refusals),
+        /// A download could not be had.
+        #[error("{entry}, from {url}")]
+        Unfetched {
+            /// The entry, as the lock names it.
+            entry: String,
+            /// Its address.
+            url: String,
+            /// What fetching it said.
+            #[source]
+            source: Unfetched,
+        },
+        /// What came is not the file the lock pins.
+        #[error(
+            "{entry}, from {url}, is {length} bytes that are not the {digest} the lock pins: \
+             nothing from it is used"
+        )]
+        Mismatched {
+            /// The entry, as the lock names it.
+            entry: String,
+            /// Its address.
+            url: String,
+            /// How many bytes came.
+            length: u64,
+            /// The hash it is pinned by.
+            digest: String,
+        },
+        /// A crate whose files do not lie as one tree: never one
+        /// [`atomos_ecosystem::cargo::unpacked`] gave, which refuses a file
+        /// twice or below a link.
+        #[error("a crate's files do not lie as one tree")]
+        Unplaced(#[source] atomos_modulekit::rootfs::Error),
+        /// A crate that did not unpack as Cargo's directory source reads it.
+        #[error("{entry}")]
+        Unpacked {
+            /// The crate, as the lock names it.
+            entry: String,
+            /// Why not.
+            #[source]
+            source: atomos_ecosystem::cargo::Unpacked,
+        },
+        /// The form the tool reads could not be laid.
+        #[error("{}", path.display())]
+        Unlaid {
+            /// The file or directory.
+            path: PathBuf,
+            /// What the file system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
-/// A lock that could not be read, by its ecosystem.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// npm's.
-    #[error("the project's package-lock.json")]
-    Npm(#[source] atomos_ecosystem::npm::Error),
-    /// Cargo's.
-    #[error("the project's Cargo.lock")]
-    Cargo(#[source] atomos_ecosystem::cargo::Error),
-    /// Go's.
-    #[error("the project's go.sum and go.mod")]
-    Go(#[source] atomos_ecosystem::go::Error),
+atomos_error::error! {
+    /// A lock that could not be read, by its ecosystem.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// npm's.
+        #[error("the project's package-lock.json")]
+        Npm(#[source] atomos_ecosystem::npm::Error),
+        /// Cargo's.
+        #[error("the project's Cargo.lock")]
+        Cargo(#[source] atomos_ecosystem::cargo::Error),
+        /// Go's.
+        #[error("the project's go.sum and go.mod")]
+        Go(#[source] atomos_ecosystem::go::Error),
+    }
 }
 
 /// What a project's command is given of its dependencies.

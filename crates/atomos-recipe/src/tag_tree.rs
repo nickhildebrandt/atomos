@@ -289,87 +289,91 @@ struct RawTagTree {
     exceptions: Vec<Exception>,
 }
 
-/// Why a tag's tree as written is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unstated {
-    /// Neither a pinned tree nor an absent one nor a holder, or more than
-    /// one.
-    #[error(
-        "a tag's tree is either pinned -- object, commit, tree, export_tree, url and content -- \
-         or absent with its reason, or, where the project keeps no repository, its \
-         no_repository and its holder: exactly one of them"
-    )]
-    NotOneWay,
-    /// A project that keeps no repository and names no second holder, or a
-    /// holder named beside a project's repository.
-    #[error(
-        "a release whose project keeps no repository is held to a second holder of its source, \
-         and only it: no_repository and holder come together, or the release is refused"
-    )]
-    NoHolder,
-    /// A holder's description or archive whose address names no file.
-    #[error("a holder's description and archive are files: each address names one")]
-    Fileless,
-    /// An absent tree, an exception, a removal or a trust that does not
-    /// say why.
-    #[error("a tag's tree that is absent, and every exception, removal and trust, says why")]
-    Unexplained,
-    /// An exception, a removal or a trust that names no file.
-    #[error(
-        "an exception, a removal and a trust name the files they are the reason for: one at least"
-    )]
-    Empty,
-    /// A path accounted for twice.
-    #[error(
-        "{0} is accounted for twice: a file is regenerated, trusted, removed or one exception's, \
-         once"
-    )]
-    Twice(String),
+atomos_error::error! {
+    /// Why a tag's tree as written is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unstated {
+        /// Neither a pinned tree nor an absent one nor a holder, or more than
+        /// one.
+        #[error(
+            "a tag's tree is either pinned -- object, commit, tree, export_tree, url and content -- \
+             or absent with its reason, or, where the project keeps no repository, its \
+             no_repository and its holder: exactly one of them"
+        )]
+        NotOneWay,
+        /// A project that keeps no repository and names no second holder, or a
+        /// holder named beside a project's repository.
+        #[error(
+            "a release whose project keeps no repository is held to a second holder of its source, \
+             and only it: no_repository and holder come together, or the release is refused"
+        )]
+        NoHolder,
+        /// A holder's description or archive whose address names no file.
+        #[error("a holder's description and archive are files: each address names one")]
+        Fileless,
+        /// An absent tree, an exception, a removal or a trust that does not
+        /// say why.
+        #[error("a tag's tree that is absent, and every exception, removal and trust, says why")]
+        Unexplained,
+        /// An exception, a removal or a trust that names no file.
+        #[error(
+            "an exception, a removal and a trust name the files they are the reason for: one at least"
+        )]
+        Empty,
+        /// A path accounted for twice.
+        #[error(
+            "{0} is accounted for twice: a file is regenerated, trusted, removed or one exception's, \
+             once"
+        )]
+        Twice(String),
+    }
 }
 
-/// Why a tag's object and its commit are not the chain a recipe pins.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlinked {
-    /// An annotated tag whose object was not given, or a lightweight one
-    /// given an object.
-    #[error(
-        "the tag {0} is {1}: its object is read where it is annotated, and none where it is \
-         lightweight, named by its commit"
-    )]
-    Object(String, &'static str),
-    /// The tag object read is another than the one pinned.
-    #[error("the tag object read is {found}, and the recipe pins {pinned}")]
-    TagName {
-        /// git's name of the object read.
-        found: String,
-        /// The object the recipe pins.
-        pinned: String,
-    },
-    /// The tag object names another commit, or no commit.
-    #[error("the tag object names no commit {0}: its header says another, or none")]
-    TagCommit(String),
-    /// The commit read is another than the one pinned.
-    #[error("the commit read is {found}, and the recipe pins {pinned}")]
-    CommitName {
-        /// git's name of the commit read.
-        found: String,
-        /// The commit the recipe pins.
-        pinned: String,
-    },
-    /// The commit names another tree, or none.
-    #[error("the commit names no tree {0}: its header says another, or none")]
-    CommitTree(String),
-    /// The tag object is another tag's.
-    #[error("the tag object is the tag {found}'s, and the recipe names the tag {named}")]
-    TagNamed {
-        /// The tag its header names.
-        found: String,
-        /// The tag the recipe names.
-        named: String,
-    },
-    /// The tag object names no tag.
-    #[error("the tag object names no tag (it has no tag line), and the recipe names the tag {0}")]
-    TagUnnamed(String),
+atomos_error::error! {
+    /// Why a tag's object and its commit are not the chain a recipe pins.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unlinked {
+        /// An annotated tag whose object was not given, or a lightweight one
+        /// given an object.
+        #[error(
+            "the tag {0} is {1}: its object is read where it is annotated, and none where it is \
+             lightweight, named by its commit"
+        )]
+        Object(String, &'static str),
+        /// The tag object read is another than the one pinned.
+        #[error("the tag object read is {found}, and the recipe pins {pinned}")]
+        TagName {
+            /// git's name of the object read.
+            found: String,
+            /// The object the recipe pins.
+            pinned: String,
+        },
+        /// The tag object names another commit, or no commit.
+        #[error("the tag object names no commit {0}: its header says another, or none")]
+        TagCommit(String),
+        /// The commit read is another than the one pinned.
+        #[error("the commit read is {found}, and the recipe pins {pinned}")]
+        CommitName {
+            /// git's name of the commit read.
+            found: String,
+            /// The commit the recipe pins.
+            pinned: String,
+        },
+        /// The commit names another tree, or none.
+        #[error("the commit names no tree {0}: its header says another, or none")]
+        CommitTree(String),
+        /// The tag object is another tag's.
+        #[error("the tag object is the tag {found}'s, and the recipe names the tag {named}")]
+        TagNamed {
+            /// The tag its header names.
+            found: String,
+            /// The tag the recipe names.
+            named: String,
+        },
+        /// The tag object names no tag.
+        #[error("the tag object names no tag (it has no tag line), and the recipe names the tag {0}")]
+        TagUnnamed(String),
+    }
 }
 
 impl TryFrom<RawTagTree> for TagTree {
@@ -643,78 +647,76 @@ pub enum CrateTag {
     Untagged(String),
 }
 
-/// Why a crate's entry does not name the tree it is held to as a crate's
-/// is named: what `cargo package` makes of a tag's tree, compared file by
-/// file (`atomos_engine::tagged::held`).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum CrateUnstated {
-    /// No tree.
-    #[error(
-        "{0}: a crate a cargo build compiles names its repository's tree (tag_tree), which the \
-         crate is held to before the build"
-    )]
-    Treeless(String),
-    /// A tree absent, or a second holder's.
-    #[error(
-        "{0}: a crate's tree is pinned -- object, commit, tree, export_tree, url and content -- \
-         never absent and never a second holder's: the repository its .cargo_vcs_info.json names \
-         serves it"
-    )]
-    Unpinned(String),
-    /// Neither a tag nor why there is none, or both.
-    #[error(
-        "{0}: a crate names its release tag (tag), or why no annotated tag names its commit \
-         (untagged): exactly one"
-    )]
-    NotOneTag(String),
-    /// A tag pinned without its object: a lightweight tag.
-    #[error(
-        "{0}: its tag is pinned without a tag's object -- a lightweight tag, whose name no object \
-         holds, so that nothing holds the commit to it: pin an annotated tag's object, or say in \
-         untagged that a lightweight tag alone names the commit, and which"
-    )]
-    Lightweight(String),
-    /// A commit no annotated tag names, pinned with a tag's object.
-    #[error(
-        "{0}: a commit no annotated tag names has no tag's object: its tree names the commit as \
-         its object"
-    )]
-    UntaggedObject(String),
-    /// A crate untagged without its reason.
-    #[error(
-        "{0}: a crate whose commit no annotated tag names says why (untagged): no tag names it, \
-         or a lightweight one alone, and which"
-    )]
-    Unexplained(String),
-    /// A file regenerated or removed: a crate is unpacked as it is.
-    #[error(
-        "{0}: {1}: a crate is unpacked as it is: its tree regenerates and removes nothing, and \
-         accounts for each file it holds otherwise as trusted or an exception"
-    )]
-    Unpacked(String, String),
-    /// A file cargo package writes, accounted for by the entry.
-    #[error(
-        "{0}: {1} is cargo package's own, held to cargo's rules for every crate: a crate's tree \
-         accounts for none of {vcs_info}, {original} and {lock}",
-        vcs_info = atomos_cargo::packaged::VCS_INFO,
-        original = atomos_cargo::packaged::ORIGINAL_MANIFEST,
-        lock = atomos_cargo::packaged::LOCK
-    )]
-    Packaged(String, String),
-    /// A rewritten manifest taken as an exception.
-    #[error(
-        "{0}: its {manifest} is accounted for as an exception: the manifest cargo package rewrote \
-         is the build's own, trusted by its SHA-256 with the row that is to derive it from the \
-         tree's",
-        manifest = atomos_cargo::packaged::MANIFEST
-    )]
-    Manifest(String),
-    /// An export at crates.io: the crate itself, which is no tree.
-    #[error(
-        "{0}: its tree's url is at {1}, a registry's: a crate is held to its repository's export \
-         of the tag, which its forge serves, never to a crate"
-    )]
-    Registry(String, String),
+atomos_error::error! {
+    /// Why a crate's entry does not name the tree it is held to as a crate's
+    /// is named: what `cargo package` makes of a tag's tree, compared file by
+    /// file (`atomos_engine::tagged::held`).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum CrateUnstated {
+        /// No tree.
+        #[error(
+            "{0}: a crate a cargo build compiles names its repository's tree (tag_tree), which the \
+             crate is held to before the build"
+        )]
+        Treeless(String),
+        /// A tree absent, or a second holder's.
+        #[error(
+            "{0}: a crate's tree is pinned -- object, commit, tree, export_tree, url and content -- \
+             never absent and never a second holder's: the repository its .cargo_vcs_info.json names \
+             serves it"
+        )]
+        Unpinned(String),
+        /// Neither a tag nor why there is none, or both.
+        #[error(
+            "{0}: a crate names its release tag (tag), or why no annotated tag names its commit \
+             (untagged): exactly one"
+        )]
+        NotOneTag(String),
+        /// A tag pinned without its object: a lightweight tag.
+        #[error(
+            "{0}: its tag is pinned without a tag's object -- a lightweight tag, whose name no object \
+             holds, so that nothing holds the commit to it: pin an annotated tag's object, or say in \
+             untagged that a lightweight tag alone names the commit, and which"
+        )]
+        Lightweight(String),
+        /// A commit no annotated tag names, pinned with a tag's object.
+        #[error(
+            "{0}: a commit no annotated tag names has no tag's object: its tree names the commit as \
+             its object"
+        )]
+        UntaggedObject(String),
+        /// A crate untagged without its reason.
+        #[error(
+            "{0}: a crate whose commit no annotated tag names says why (untagged): no tag names it, \
+             or a lightweight one alone, and which"
+        )]
+        Unexplained(String),
+        /// A file regenerated or removed: a crate is unpacked as it is.
+        #[error(
+            "{0}: {1}: a crate is unpacked as it is: its tree regenerates and removes nothing, and \
+             accounts for each file it holds otherwise as trusted or an exception"
+        )]
+        Unpacked(String, String),
+        /// A file cargo package writes, accounted for by the entry.
+        #[error(
+            "{0}: {1} is cargo package's own, held to cargo's rules for every crate: a crate's tree \
+             accounts for none of {vcs_info}, {original} and {lock}", .0, .1, vcs_info = atomos_cargo::packaged::VCS_INFO, original = atomos_cargo::packaged::ORIGINAL_MANIFEST, lock = atomos_cargo::packaged::LOCK
+        )]
+        Packaged(String, String),
+        /// A rewritten manifest taken as an exception.
+        #[error(
+            "{0}: its {manifest} is accounted for as an exception: the manifest cargo package rewrote \
+             is the build's own, trusted by its SHA-256 with the row that is to derive it from the \
+             tree's", .0, manifest = atomos_cargo::packaged::MANIFEST
+        )]
+        Manifest(String),
+        /// An export at crates.io: the crate itself, which is no tree.
+        #[error(
+            "{0}: its tree's url is at {1}, a registry's: a crate is held to its repository's export \
+             of the tag, which its forge serves, never to a crate"
+        )]
+        Registry(String, String),
+    }
 }
 
 /// A crate's tag and its tree, as its entry `named` writes them -- the

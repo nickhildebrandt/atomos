@@ -95,51 +95,53 @@ fn key_named(name: &str) -> Option<u16> {
     }
 }
 
-/// Why an app was not opened, or what it holds not read.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Unopened {
-    /// The virtual keyboard was not made.
-    #[error("the virtual keyboard was not made")]
-    Keyboard(#[from] input::Error),
-    /// The keyboard's event node was not read.
-    #[error("the virtual keyboard's event node was not read")]
-    Node(#[from] attach::Error),
-    /// The compositor did not tell that the session took the keyboard.
-    #[error("the session did not take the virtual keyboard")]
-    Untaken(#[source] observer::Error),
-    /// The compositor's observation was not reached.
-    #[error("the session was not observed")]
-    Observed(#[from] observer::Error),
-    /// Nothing serves the observation's socket.
-    #[error("{} could not be connected to", path.display())]
-    Unreached {
-        /// The socket.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The process that serves it could not be told.
-    #[error("what serves the observation could not be told")]
-    Untold(#[from] atomos_peer::Refusal),
-    /// Another program than the compositor serves it: root types into the
-    /// session by what that server tells, so nothing is typed.
-    #[error("process {pid}, which serves the observation, runs {}, not the compositor", program.display())]
-    NotTheCompositor {
-        /// The process.
-        pid: u32,
-        /// What it runs.
-        program: PathBuf,
-    },
-    /// The app was not opened as a person opens it.
-    #[error(transparent)]
-    Opened(#[from] person::Error),
-    /// The compositor named no unit for the app's window.
-    #[error("the compositor named no unit for window {0}")]
-    NoUnit(u32),
-    /// What the unit's processes hold was not read.
-    #[error("what the app's unit holds was not read")]
-    Held(#[from] memory::Error),
+atomos_error::error! {
+    /// Why an app was not opened, or what it holds not read.
+    #[derive(Debug)]
+    pub(crate) enum Unopened {
+        /// The virtual keyboard was not made.
+        #[error("the virtual keyboard was not made")]
+        Keyboard(#[from] input::Error),
+        /// The keyboard's event node was not read.
+        #[error("the virtual keyboard's event node was not read")]
+        Node(#[from] attach::Error),
+        /// The compositor did not tell that the session took the keyboard.
+        #[error("the session did not take the virtual keyboard")]
+        Untaken(#[source] observer::Error),
+        /// The compositor's observation was not reached.
+        #[error("the session was not observed")]
+        Observed(#[from] observer::Error),
+        /// Nothing serves the observation's socket.
+        #[error("{} could not be connected to", path.display())]
+        Unreached {
+            /// The socket.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The process that serves it could not be told.
+        #[error("what serves the observation could not be told")]
+        Untold(#[from] atomos_peer::Refusal),
+        /// Another program than the compositor serves it: root types into the
+        /// session by what that server tells, so nothing is typed.
+        #[error("process {pid}, which serves the observation, runs {}, not the compositor", program.display())]
+        NotTheCompositor {
+            /// The process.
+            pid: u32,
+            /// What it runs.
+            program: PathBuf,
+        },
+        /// The app was not opened as a person opens it.
+        #[error(transparent)]
+        Opened(#[from] person::Error),
+        /// The compositor named no unit for the app's window.
+        #[error("the compositor named no unit for window {0}")]
+        NoUnit(u32),
+        /// What the unit's processes hold was not read.
+        #[error("what the app's unit holds was not read")]
+        Held(#[from] memory::Error),
+    }
 }
 
 /// The app `id` opened by typing `name` on the machine `at` shows, its

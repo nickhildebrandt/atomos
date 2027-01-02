@@ -102,18 +102,20 @@ struct RawWatch {
     holder: Option<Https>,
 }
 
-/// Why a watch as written is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwatchable {
-    /// A GitHub repository not named `owner/name`.
-    #[error("github: {0} is no repository: owner/name")]
-    Repository(String),
-    /// None, or more than one, place.
-    #[error(
-        "a watch sees releases in one place: github, gitlab, listing, kernel, gnome or chromium \
-         -- exactly one"
-    )]
-    NotOnePlace,
+atomos_error::error! {
+    /// Why a watch as written is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwatchable {
+        /// A GitHub repository not named `owner/name`.
+        #[error("github: {0} is no repository: owner/name")]
+        Repository(String),
+        /// None, or more than one, place.
+        #[error(
+            "a watch sees releases in one place: github, gitlab, listing, kernel, gnome or chromium \
+             -- exactly one"
+        )]
+        NotOnePlace,
+    }
 }
 
 impl TryFrom<RawWatch> for Watch {

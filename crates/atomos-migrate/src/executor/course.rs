@@ -39,25 +39,27 @@ const LINE: [Event; 9] = [
     Event::Finalised,
 ];
 
-/// What the world shows of a unit that the plan does not account for:
-/// nothing is asked of it. The halt on it is the halt on the fleet's
-/// signals, the executor's second part (roadmap M16.7, its note of
-/// 2026-12-25: a deviation the plan did not intend is warned of and halts,
-/// never reconciled).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Deviation {
-    /// Its facts are no path of the diagram: out of service, writing or on
-    /// trial without an admission.
-    #[error(transparent)]
-    Path(#[from] Inadmissible),
-    /// It writes or tries a generation the plan does not move it to.
-    #[error("{unit} tries {generation}, which the plan does not move it to")]
-    Generation {
-        /// The unit.
-        unit: Unit,
-        /// The generation it writes or tries.
-        generation: Generation,
-    },
+atomos_error::error! {
+    /// What the world shows of a unit that the plan does not account for:
+    /// nothing is asked of it. The halt on it is the halt on the fleet's
+    /// signals, the executor's second part (roadmap M16.7, its note of
+    /// 2026-12-25: a deviation the plan did not intend is warned of and halts,
+    /// never reconciled).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Deviation {
+        /// Its facts are no path of the diagram: out of service, writing or on
+        /// trial without an admission.
+        #[error(transparent)]
+        Path(#[from] Inadmissible),
+        /// It writes or tries a generation the plan does not move it to.
+        #[error("{unit} tries {generation}, which the plan does not move it to")]
+        Generation {
+            /// The unit.
+            unit: Unit,
+            /// The generation it writes or tries.
+            generation: Generation,
+        },
+    }
 }
 
 /// A unit's course, as one observation shows it at one moment.

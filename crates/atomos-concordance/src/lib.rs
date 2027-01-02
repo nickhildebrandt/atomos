@@ -379,12 +379,14 @@ impl Carried {
     }
 }
 
-/// Why text is no [`Carried::summary`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("it is not what an image carries, as a build enters it: {why}")]
-pub struct Unsummarised {
-    /// What the reader said.
-    pub why: String,
+atomos_error::error! {
+    /// Why text is no [`Carried::summary`].
+    #[error("it is not what an image carries, as a build enters it: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unsummarised {
+        /// What the reader said.
+        pub why: String,
+    }
 }
 
 /// One thing of a [`Concordance`]: its one build, and the images that carry
@@ -701,30 +703,32 @@ fn each_entered<T>(
     Ok(Some(images))
 }
 
-/// Why an image could not be joined to the images of its run, or the run's
-/// images read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unjoined {
-    /// Its file could not be written into the run's directory.
-    #[error("what the image carries could not be entered as {}: {why}", .path.display())]
-    Unwritten {
-        /// The file, or the directory, that could not be written.
-        path: PathBuf,
-        /// What writing it said.
-        why: String,
-    },
-    /// The run's directory, or a file of it, does not read as images
-    /// entered.
-    #[error("the run's images entered could not be read at {}: {why}", .path.display())]
-    Unread {
-        /// The file, or the directory, that does not read.
-        path: PathBuf,
-        /// Why.
-        why: String,
-    },
-    /// The image carries a thing the run carries as more than one build.
-    #[error(transparent)]
-    Diverged(#[from] Diverged),
+atomos_error::error! {
+    /// Why an image could not be joined to the images of its run, or the run's
+    /// images read.
+    #[derive(Debug)]
+    pub enum Unjoined {
+        /// Its file could not be written into the run's directory.
+        #[error("what the image carries could not be entered as {}: {why}", path.display())]
+        Unwritten {
+            /// The file, or the directory, that could not be written.
+            path: PathBuf,
+            /// What writing it said.
+            why: String,
+        },
+        /// The run's directory, or a file of it, does not read as images
+        /// entered.
+        #[error("the run's images entered could not be read at {}: {why}", path.display())]
+        Unread {
+            /// The file, or the directory, that does not read.
+            path: PathBuf,
+            /// Why.
+            why: String,
+        },
+        /// The image carries a thing the run carries as more than one build.
+        #[error(transparent)]
+        Diverged(#[from] Diverged),
+    }
 }
 
 /// One thing carried as more than one build.
@@ -763,19 +767,21 @@ const DIVERGED: Message = Message::counted(
     "the images carry %s things as more than one build",
 );
 
-/// Why images are no [`Concordance`]: they carry more than one build of a
-/// thing.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{}, where each is built once (decision 0318):\n{}\nthe images of a project are built by \
-     one atomos, from its one lock list, with its keys",
-    DIVERGED.english_counted(.divergences.len() as u64),
-    each_said(.divergences)
-)]
-pub struct Diverged {
-    /// Each thing carried as more than one build, in the order of what it
-    /// is.
-    pub divergences: Vec<Divergence>,
+atomos_error::error! {
+    /// Why images are no [`Concordance`]: they carry more than one build of a
+    /// thing.
+    #[error(
+        "{}, where each is built once (decision 0318):\n{}\nthe images of a project are built by \
+         one atomos, from its one lock list, with its keys",
+        DIVERGED.english_counted(divergences.len() as u64),
+        each_said(divergences)
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Diverged {
+        /// Each thing carried as more than one build, in the order of what it
+        /// is.
+        pub divergences: Vec<Divergence>,
+    }
 }
 
 /// `divergences`, a line or more each.

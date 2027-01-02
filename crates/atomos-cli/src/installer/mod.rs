@@ -41,8 +41,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_config::schema::Target;
+use atomos_error::{Context as _, Error};
 use atomos_image::installer::{Carried, Menu};
 use atomos_image::sector;
 use atomos_installer::device::{Laid, Onto};
@@ -131,14 +131,13 @@ fn write(
         }
         Delivered::Virtual(machine) => {
             if let Some(given) = settings.first() {
-                anyhow::bail!(
+                return Err(Error::message(format!(
                     "--settings {given} names a machine a medium installs, and {} is a virtual \
                      machine, whose disk carries no settings: its build binds them, derived of \
                      the project or given -- `atomos build {} --settings <file>` -- and nothing \
                      has been written",
-                    machine.name,
-                    machine.name
-                );
+                    machine.name, machine.name
+                )));
             }
             // Named as a raw disk's file, before the destination is opened:
             // a device's name -- which is none -- is refused as no raw
@@ -307,11 +306,11 @@ fn asked(
         | (Some(device), (false, _), Asked::BeforeWriting) => {
             confirmed(device, yes, output, &atomos_tui::confirm)
         }
-        (None, (_, Some(name)), Asked::BeforeReading) => anyhow::bail!(
+        (None, (_, Some(name)), Asked::BeforeReading) => Err(Error::message(format!(
             "--yes={name} names a device to write over, and {} is a file: nothing has been \
              written",
             destination.display()
-        ),
+        ))),
         _ => Ok(()),
     }
 }
@@ -361,16 +360,20 @@ pub(crate) fn confirmed(
     if yes {
         return match named {
             Some(given) if given == name => Ok(()),
-            Some(given) => anyhow::bail!(
-                "--yes={given} names another disk than {}, which is {name} ({said}): nothing has \
+            Some(given) => {
+                return Err(Error::message(format!(
+                    "--yes={given} names another disk than {}, which is {name} ({said}): nothing has \
                  been written",
-                path.display()
-            ),
-            None => anyhow::bail!(
-                "writing over {} ({name}: {said}) is confirmed by its name, under --yes as well: \
+                    path.display()
+                )));
+            }
+            None => {
+                return Err(Error::message(format!(
+                    "writing over {} ({name}: {said}) is confirmed by its name, under --yes as well: \
                  --yes={name} -- nothing has been written",
-                path.display()
-            ),
+                    path.display()
+                )));
+            }
         };
     }
     let confirmed = output.suspended(|| {
@@ -383,10 +386,10 @@ pub(crate) fn confirmed(
         )
     })?;
     if !confirmed {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "not confirmed, and nothing has been written to {}",
             path.display()
-        );
+        )));
     }
     Ok(())
 }
@@ -432,27 +435,29 @@ fn settings_of(machines: &[Installed], given: &[String]) -> Result<Vec<Given>, E
                 format!("--settings {one:?}: it is <machine>=<file> -- nothing has been written")
             })?;
         if !machines.iter().any(|installed| installed.name == machine) {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "--settings names {machine}, which is no machine this medium carries -- it \
                  carries {} -- and nothing has been written",
                 carried()
-            );
+            )));
         }
         if named.insert(machine, Path::new(file)).is_some() {
-            anyhow::bail!("--settings names {machine} twice, and nothing has been written");
+            return Err(Error::message(format!(
+                "--settings names {machine} twice, and nothing has been written"
+            )));
         }
     }
     machines
         .iter()
         .map(|machine| {
             let Some(at) = named.get(machine.name.as_str()) else {
-                anyhow::bail!(
+                return Err(Error::message(format!(
                     "{} is given no settings, and atomos Setup installs a machine from the medium \
                      onto the disks its settings name: give --settings <machine>=<file> for each \
                      of {} -- nothing has been written",
                     machine.name,
                     carried()
-                );
+                )));
             };
             let whose = || {
                 format!(
@@ -495,12 +500,12 @@ struct Given {
 /// A file named for another format, said before anything is opened.
 fn raw_or_none(destination: &Path) -> Result<(), Error> {
     match atomos_image::raw::named_for_another(destination) {
-        Some(format) => anyhow::bail!(
+        Some(format) => Err(Error::message(format!(
             "{} ends as a {format} disk image's file, and a medium is a raw disk: a hypervisor \
              or qemu-img would read it as no {format} -- name it with .img or .raw -- nothing \
              has been written",
             destination.display()
-        ),
+        ))),
         None => Ok(()),
     }
 }
@@ -527,11 +532,11 @@ fn delivered(config: Option<&Path>, output: &Output) -> Result<Delivered, Error>
     // disk, and is refused, naming the variable and the build that runs it.
     reading::valued(reading::filled_of(&named)?)?;
     let Some(Place::Machine { project, .. }) = named.first() else {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} is no machine of a project: an installer medium is a project's, carrying every \
              machine it installs, and a virtual machine's disk a machine's of one",
             config.unwrap_or(Path::new(".")).display()
-        );
+        )));
     };
     // Another machine's refusal is said where the virtual machine alone is
     // delivered: the medium is of every machine, refused for any one's file.
@@ -560,12 +565,12 @@ fn delivered(config: Option<&Path>, output: &Output) -> Result<Delivered, Error>
         .collect();
     machines.retain(|machine| machine.config.target.value != Target::Vm);
     if machines.is_empty() {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} installs no machine from a medium: each of its machines is a virtual machine, \
              whose disk is written by naming it -- `atomos installer write <machine>.img \
              <machine>`, the one raw image every hypervisor imports (decision 0141)",
             project.display()
-        );
+        )));
     }
     Ok(Delivered::Medium(project.file().to_owned(), machines))
 }
@@ -775,12 +780,12 @@ fn not_the_build(onto: &Onto, destination: &Path, built: &Path) -> Result<(), Er
         .iter()
         .find(|file| std::fs::metadata(file).is_ok_and(|file| (file.dev(), file.ino()) == there))
     {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} is {}, of a build it is written from, and nothing has been written: name \
              another file",
             destination.display(),
             file.display()
-        );
+        )));
     }
     Ok(())
 }
@@ -809,11 +814,11 @@ fn read_back(written: &std::fs::File, at: &Path, carried: &[Carried<'_>]) -> Res
     if file(atomos_image::disk::BOOT_FILE) != loader
         || file(atomos_image::installer::LOADER_CONF) != Some(menu.conf.as_bytes())
     {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} does not start systemd-boot where the firmware looks, or not with the menu of \
              its machines",
             at.display()
-        );
+        )));
     }
     for (one, entry) in carried.iter().zip(&menu.entries) {
         let image = atomos_image::installer::boot_image(one.machine, one.version);
@@ -824,13 +829,13 @@ fn read_back(written: &std::fs::File, at: &Path, carried: &[Carried<'_>]) -> Res
                 file(&atomos_image::installer::signed(one.machine, name)) != Some(*bytes)
             })
         {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "{} does not start what was built of {}: its ESP holds another UKI at {image}, \
                  another entry than the one starting its Setup, settings other than its own, or \
                  not the version signed for it",
                 at.display(),
                 one.machine
-            );
+            )));
         }
     }
     Ok(())
@@ -988,7 +993,7 @@ mod tests {
         at: &Path,
         destination: &Path,
         files: Option<sector::Size>,
-    ) -> Result<(), anyhow::Error> {
+    ) -> Result<(), atomos_error::Error> {
         command(
             &Medium::Write {
                 destination: destination.to_owned(),
@@ -1060,7 +1065,7 @@ mod tests {
         let images = image.parent().expect("its directory");
         // The office's laptop and desk take no updates: never opened.
         let openings = std::cell::Cell::new(0);
-        let mut counted = || -> Result<_, anyhow::Error> {
+        let mut counted = || -> Result<_, atomos_error::Error> {
             openings.set(openings.get() + 1);
             Ok(Some(project.key.clone()))
         };
@@ -1106,7 +1111,7 @@ mod tests {
         );
         // No key: nothing signed, the stick installs, and that is said once.
         let (output, kept) = Output::kept(false);
-        let mut keyless = || -> Result<_, anyhow::Error> {
+        let mut keyless = || -> Result<_, atomos_error::Error> {
             openings.set(openings.get() + 1);
             Ok(None)
         };
@@ -1123,7 +1128,7 @@ mod tests {
     }
 
     /// `result`'s error, said with its causes.
-    fn refused(result: Result<(), anyhow::Error>) -> String {
+    fn refused(result: Result<(), atomos_error::Error>) -> String {
         atomos_error::said(result.expect_err("refused").as_ref())
     }
 
@@ -1246,7 +1251,7 @@ mod tests {
         let medium = at.join("medium.img");
         // The office read -- every build verified and opened -- then
         // `replaced`, then the medium laid out and written.
-        let replaced_then_written = |replaced: &dyn Fn()| -> Result<(), anyhow::Error> {
+        let replaced_then_written = |replaced: &dyn Fn()| -> Result<(), atomos_error::Error> {
             let super::Delivered::Medium(project, machines) =
                 super::delivered(Some(&at.join("atomos.project.yaml")), &output)?
             else {
@@ -1254,13 +1259,14 @@ mod tests {
             };
             let onto = super::Onto::opened(&medium, None)?;
             let given = super::settings_of(&machines, &settings(at))?;
-            let mut read = machines
+            let read: Result<Vec<_>, atomos_error::Error> = machines
                 .iter()
                 .zip(given)
                 .map(|(machine, given)| {
                     super::read_of((machine, given), at, (&onto, &medium), &output)
                 })
-                .collect::<Result<Vec<_>, anyhow::Error>>()?;
+                .collect();
+            let mut read = read?;
             // The laptop's version as signed for its stick, and its
             // approval: laid beside its UKI.
             read[0].signed = Some(stick_signed());

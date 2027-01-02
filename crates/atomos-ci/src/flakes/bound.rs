@@ -32,14 +32,16 @@ pub enum Bound {
 /// it, `<kind>/<name>` -- with what of it is bound.
 pub type Listed = BTreeMap<(String, String), Bound>;
 
-/// A row of the list out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{LIST}:{line}: {why}")]
-pub struct Unformed {
-    /// Its line, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// A row of the list out of its form.
+    #[error("{LIST}:{line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unformed {
+        /// Its line, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 /// The list's `text` read.

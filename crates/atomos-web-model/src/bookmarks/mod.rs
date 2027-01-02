@@ -115,34 +115,41 @@ impl Bookmark {
     }
 }
 
-/// Why a change to the bookmarks was refused. An address and a tag's name
-/// are a person's content: each is kept as a field its text does not say
-/// (decision 0122).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A bookmark of the address is there already.
-    #[error("the address is bookmarked already")]
-    Present(String),
-    /// No bookmark of the address is there.
-    #[error("the address is not bookmarked")]
-    Absent(String),
-    /// A tag's name not of a name's form.
-    #[error(
-        "the tag's name is empty, longer than 256 characters, or holds a control character or a space at an end"
-    )]
-    TagName(String),
-    /// No such tag.
-    #[error("there is no tag of that name")]
-    NoTag(Tag),
-    /// The favourites renamed or deleted.
-    #[error("the favourites cannot be renamed or deleted")]
-    Favourites,
-    /// More bookmarks than are kept.
-    #[error("more than {MOST_BOOKMARKS} bookmarks")]
-    TooMany,
-    /// More tags than are kept.
-    #[error("more than {MOST_TAGS} tags")]
-    TooManyTags,
+atomos_error::error! {
+    /// Why a change to the bookmarks was refused. An address and a tag's name
+    /// are a person's content: each is kept as a field its text does not say
+    /// (decision 0122).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A bookmark of the address is there already.
+        Present(String),
+        /// No bookmark of the address is there.
+        Absent(String),
+        /// A tag's name not of a name's form.
+        TagName(String),
+        /// No such tag.
+        NoTag(Tag),
+        /// The favourites renamed or deleted.
+        Favourites,
+        /// More bookmarks than are kept.
+        TooMany,
+        /// More tags than are kept.
+        TooManyTags,
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Present(..) => formatter.write_str("the address is bookmarked already"),
+            Self::Absent(..) => formatter.write_str("the address is not bookmarked"),
+            Self::TagName(..) => formatter.write_str("the tag's name is empty, longer than 256 characters, or holds a control character or a space at an end"),
+            Self::NoTag(..) => formatter.write_str("there is no tag of that name"),
+            Self::Favourites => formatter.write_str("the favourites cannot be renamed or deleted"),
+            Self::TooMany => write!(formatter, "more than {MOST_BOOKMARKS} bookmarks"),
+            Self::TooManyTags => write!(formatter, "more than {MOST_TAGS} tags"),
+        }
+    }
 }
 
 /// The bookmarks and the tags.

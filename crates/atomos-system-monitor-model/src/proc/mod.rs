@@ -37,23 +37,25 @@ pub mod uptime;
 /// `include/asm-generic/param.h`'s -- whatever the kernel's own `HZ`.
 pub(crate) const USER_HZ: u64 = 100;
 
-/// Why a file was not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// What the bytes say is not what the kernel writes in the file.
-    #[error("{file} is not as the kernel writes it: {why}")]
-    Malformed {
-        /// The file, as proc(5) names it: `/proc/<pid>/stat`.
-        file: &'static str,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// A process's status names no users, as its one reader reads it.
-    #[error("/proc/<pid>/status names no users")]
-    Status(#[from] atomos_peer::status::Error),
-    /// The machine's memory is not as its one reader reads it.
-    #[error("/proc/meminfo is not as the kernel writes it")]
-    Meminfo(#[from] atomos_syscall_process::meminfo::Error),
+atomos_error::error! {
+    /// Why a file was not read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// What the bytes say is not what the kernel writes in the file.
+        #[error("{file} is not as the kernel writes it: {why}")]
+        Malformed {
+            /// The file, as proc(5) names it: `/proc/<pid>/stat`.
+            file: &'static str,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// A process's status names no users, as its one reader reads it.
+        #[error("/proc/<pid>/status names no users")]
+        Status(#[from] atomos_peer::status::Error),
+        /// The machine's memory is not as its one reader reads it.
+        #[error("/proc/meminfo is not as the kernel writes it")]
+        Meminfo(#[from] atomos_syscall_process::meminfo::Error),
+    }
 }
 
 /// The fields of `line`, as the kernel separates them: by runs of spaces

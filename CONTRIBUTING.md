@@ -2988,7 +2988,7 @@ can test.
 | `atomos-checksum` | atomos's non-cryptographic checksums and hashes, each computed once: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's an append-only file's record checks with, from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, which the cache epochs, a cache root's file, a USB device's mark, a test's directory, the flakes' draws and the synthetic project are named by |
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
 | `atomos-monotonic` | The one reading of now (§5d rule 28): the kernel's clocks of elapsed time -- the monotonic one as an Instant and in the kernel's own form, and the boot clock, which counts a suspend -- and the pauses a wait takes, through one seam, with a deadline reckoned on it; the kernel's clocks and a sleep in a program, a clock only the test moves in a test, so that the test holds a bound by its cause (§5d rule 45) |
-| `atomos-erasure` | The erasure code of atomos's S3: a Cauchy Reed-Solomon code over GF(2^8) in its XOR form, systematic, its first parity the exclusive or and its parity shards stable as more are added, each codec recorded per blob, in safe Rust, of the libraries on thiserror alone |
+| `atomos-erasure` | The erasure code of atomos's S3: a Cauchy Reed-Solomon code over GF(2^8) in its XOR form, systematic, its first parity the exclusive or and its parity shards stable as more are added, each codec recorded per blob, in safe Rust, on atomos-error and on no library |
 | `atomos-fnmatch` | The one matcher of shell patterns in atomos: whether a name matches a pattern as the GNU C library's fnmatch(3) decides it, with its flags for paths, escapes and a leading period, in steps bounded by the lengths, never exponential; what the presets, dpkg's filters, kmod's aliases, the sysctl globs, Cargo's members and the CI's lists are matched with |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
 | `atomos-append` | The append form of a program's state (§5d rule 52): payloads framed by their length and CRC-32C, read back whole with a torn tail named by its offset and every other fault refused, and appended and cut with their data synced |
@@ -3065,7 +3065,7 @@ can test.
 | `atomos-mime` | The shared MIME database: its cache read and written |
 | `atomos-quantity-notation` | atomos's one writer of a quantity for a person, the desktop's and the command line's, on no GTK and no GLib: memory in binary units, what is stored or sent in decimal ones, a line's rate in bits, a share, a temperature in the locale's measurement system, a frequency, a power, a resolution, a paper's size by its PWG 5101.1 name and a count, each in the base it is sold and specified in, in the locale's numbers and the crate's own message domain, and the one reader of a size a person writes: a whole number and its unit's symbol written out (CONTRIBUTING §5d, roadmap M22.628) |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
-| `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
+| `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on atomos-error alone, which PID 1 and every other crate reach |
 | `atomos-git-object` | One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- reading only, the transport the caller's |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
 | `atomos-selinux-compiler` | atomos's SELinux policy compiler: the base policy every image holds, written as values of the typed policy model -- the kernel's classes and permissions, its initial security identifiers, the policy capabilities, the labelling of every file system atomos mounts and the categories' skeleton --; the typed policy model's names resolved as CIL resolves them, its attributes expanded to their types and its rules to the pairs of types they reach, and every neverallow proven over what the policy grants, a violation refused naming both rules by their reasons; linked by the policy module alone |
@@ -3152,7 +3152,7 @@ inherited from the workspace, each by the crate it is:
   table of mount points says whether the kernel names atomos's directory on
   the ESP otherwise than the record's writer, on `atomos-syscall-process`,
   whose one replacement of a file and lock write the record of the pools'
-  GUIDs, and on `thiserror`; where the running machine mounts its ESP is
+  GUIDs, and on `atomos-error`; where the running machine mounts its ESP is
   `atomos-init`'s name. It holds what atomos knows of a pool's members --
   their type, their names, the list, each partition's entry and the
   record -- apart from what the pools decide, so that a crate that marks
@@ -3456,7 +3456,7 @@ inherited from the workspace, each by the crate it is:
   values and every answer that holds them are kept and wiped in (decision
   0156), on `atomos-http`, whose one reader of a `Retry-After` reads a
   refusal's, the wait bounded by the client's own most, and on
-  `thiserror`. It is the one client
+  `atomos-error`. It is the one client
   of Kubernetes' API in the workspace (decision 0389): synchronous, every
   request bounded, no redirect followed, an object written back whole
   as it was read, and a Secret written by server-side apply, never forced.
@@ -3544,15 +3544,15 @@ inherited from the workspace, each by the crate it is:
   running -- no socket, no wait, no process -- and no `unsafe`. The bus
   reads it; the engine and the modules compile what they ship and write
   with it, and so never link the bus's program (§5d rule 4).
-- `atomos-pgwire` depends on `atomos-text-location` alone, for the place a
-  refusal of its lexer names (`Location`, C-REFUSALS-1); of the libraries,
-  on `thiserror` alone. It reads and writes PostgreSQL's messages and lexes and
-  classifies SQL, and does no input or output, so that the pooler, its fuzz
-  targets and its tests read a message and a statement alike (decision
-  0158).
+- `atomos-pgwire` depends on `atomos-text-location`, for the place a
+  refusal of its lexer names (`Location`, C-REFUSALS-1), and on
+  `atomos-error`; on no library. It reads and writes PostgreSQL's messages
+  and lexes and classifies SQL, and does no input or output, so that the
+  pooler, its fuzz targets and its tests read a message and a statement
+  alike (decision 0158).
 - `atomos-pooler` depends on `atomos-pgwire`, whose messages and classifier
   its engine is made of, and on `atomos-error`, which says its errors
-  (§5d rule 39); of the libraries, on `thiserror` alone. The engine reads no socket and no clock -- bytes in,
+  (§5d rule 39) and declares them (§5d rule 22); on no library. The engine reads no socket and no clock -- bytes in,
   actions out -- so that the program that will run it (roadmap M5.139)
   holds the sockets, and the tests and the fuzz target drive it whole
   (decision 0158).
@@ -3572,7 +3572,7 @@ inherited from the workspace, each by the crate it is:
   without its libpq binding (D-20261223-0140; the binding is atomos's
   own, D-20261227-1953-5), whose `jsonb` its document is bound to and
   read from, on `serde`, which describes a document's type to its JSON,
-  and on `thiserror`. It
+  and on `atomos-error`. It
   holds no connection: its migrations, statements, table of SQLSTATEs,
   document and ledger tables are data and pure functions, which the
   connection, the pool and the migration runner of the second part
@@ -3588,7 +3588,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-peer`, which names a Unix peer's user, on `atomos-journal` and
   `atomos-error`, by which a thread says the connections it severed with
   their cause, and on `atomos-cryptography`, whose TLS it speaks without
-  blocking under the one policy; of the libraries, on `thiserror` alone. It holds the
+  blocking under the one policy; on no library. It holds the
   sockets, the buffers and the deadlines of the servers and proxies that
   serve on it, and knows no protocol: the pooler, the HTTP server and the
   edge are its services (roadmap M5.139, M4.204).
@@ -3611,14 +3611,15 @@ inherited from the workspace, each by the crate it is:
   the same definition; of the libraries, on `jiff`, the local time a
   trashed file's record says (decision 0227). `atomos-portal-interface`
   depends on `atomos-dbus`, whose event-loop connection its client calls
-  on, on `atomos-event-loop`, which times a request's deadline, and on
-  `atomos-namespace`, whose standard's names the portal's are; of the
-  libraries, on `thiserror` alone: no program's library, so that every
-  library program reaches the portal through it and none links the portal
-  (§5d rule 4). The portal runs on the target, a user service of the
-  person's in `session.slice`, and links no GLib: it reads dconf's
-  databases and the compiled schemas itself. None of the atomos Desktop's
-  GTK crates is its, and it starts no program.
+  on, on `atomos-event-loop`, which times a request's deadline, on
+  `atomos-namespace`, whose standard's names the portal's are, and on
+  `atomos-error`, its errors' one form; of the libraries, on none: no
+  program's library, so that every library program reaches the portal
+  through it and none links the portal (§5d rule 4). The portal runs on
+  the target, a user service of the person's in `session.slice`, and
+  links no GLib: it reads dconf's databases and the compiled schemas
+  itself. None of the atomos Desktop's GTK crates is its, and it starts
+  no program.
 - `atomos-instance-channel` depends on `atomos-varlink`, whose messages
   the issuer's interface is written and read in, on `atomos-namespace`,
   which names it, on `atomos-cryptography`, whose base64 carries the
@@ -3844,12 +3845,12 @@ inherited from the workspace, each by the crate it is:
   workspace's one matcher of ECMA-262's patterns, which JSON Schema asks a
   `pattern` to be read as, so that CycloneDX's schema and an API's
   description mean one thing by a pattern (decision 0119, Q-418).
-- `atomos-erasure` depends, of the libraries, on `thiserror` alone, which
-  derives its error as every library's (M23.9, §5d rule 22): the code its
-  S3 keeps every blob in is a format kept for as long as the data exists,
-  so nothing of another's decides a byte of it; the gateway
-  that stripes a blob and the storage daemons that rebuild a shard both
-  reach it.
+- `atomos-erasure` depends on `atomos-error` alone, which declares its
+  error as every library's (M23.9, §5d rule 22), and on no library: the
+  code its S3 keeps every blob in is a format kept for as long as the data
+  exists, so nothing of another's decides a byte of it; the gateway that
+  stripes a blob and the storage daemons that rebuild a shard both reach
+  it.
 - `atomos-app-id` depends on nothing of this project: an app's ID and its unit's names by
   systemd's convention (decision 0239), which the reader of a caller's unit,
   the build that names an app's unit and every reader of an app's profile
@@ -3891,9 +3892,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-ingress-definition` depends on `atomos-programs`, whose one
   table says where the loader lies, and on `atomos-network-plan`, whose one
   rule of a socket's name (`is_socket`) an attachment's socket is held to,
-  and on nothing else of this project; of the libraries, on `hex`, which
-  writes a hardware address as Kea writes one, and `thiserror` alone. It
-  holds the XDP ingress program's
+  and on `atomos-error`, and on nothing else of this project; of the
+  libraries, on `hex` alone, which writes a hardware address as Kea
+  writes one. It holds the XDP ingress program's
   one definition -- its sources and the layout of its maps and pins, the
   budgets, a network's attachment and its reader, Kea's leases, each
   network's statement and the units' names -- as data and pure readers,
@@ -3917,7 +3918,7 @@ inherited from the workspace, each by the crate it is:
   type holds every name of the file to RFC 1035's bounds (decision 0271),
   on `atomos-ingress-definition`, whose hardware address as Kea writes one
   a machine of the project is bound by, and on nothing else of this
-  project; of the libraries, on `thiserror` alone. It holds each
+  project but `atomos-error`, and on no library. It holds each
   network's file of names -- where it lies, its one writer and its one
   reader -- as data and a pure reader, so that what the build writes and
   what the program reads are one format, and the configuration and the
@@ -4304,8 +4305,8 @@ inherited from the workspace, each by the crate it is:
   profile writer writes and the client agrees to; and its one form of a
   socket's name -- a hardware address or a PCI slot -- is what the
   configuration and the settings both hold one to (§5d rule 28).
-- `atomos-ip-address` depends on nothing of this project, and of the
-  libraries on `serde` and `thiserror` alone. It is the one vocabulary of
+- `atomos-ip-address` depends on nothing of this project but
+  `atomos-error`, and of the libraries on `serde` alone. It is the one vocabulary of
   an IP address's prefix and scope (decision 0364): a prefix and every
   computation on its bits, and the blocks of IANA's special-purpose and
   address space registries, each with its scope and its reach, held as
@@ -4322,8 +4323,8 @@ inherited from the workspace, each by the crate it is:
   prefixes a rule's address sets are drawn in, and `atomos-text-location`,
   whose one place type its refusals name, and `atomos-hexadecimal`, the
   one hexadecimal codec (decision 0053), by which a written content's
-  bytes and a DCERPC interface's UUID are spelt, and of the libraries on
-  `thiserror`. It
+  bytes and a DCERPC interface's UUID are spelt, and `atomos-error`, and on
+  no library. It
   reads Suricata 8's rule language into one normal form
   (decision 0402): pure, no input or output and no clock, so that the
   intrusion detection engine, its comparison with Suricata and the
@@ -4360,8 +4361,8 @@ inherited from the workspace, each by the crate it is:
   does not link. It is harness (§5d rule 3): `atomos-manual-build`'s task
   `intrusion-rules traffic` and tests are its users, and no build ships
   it.
-- `atomos-ruleset` depends on nothing of this project, and of the
-  libraries on `thiserror` alone. It reads the text the kernel loads and
+- `atomos-ruleset` depends on nothing of this project but
+  `atomos-error`, and on no library. It reads the text the kernel loads and
   proves it against an intent its caller says (decision 0309): what
   generates a ruleset may not reach into what proves it, so the proof
   holds of the text, not of the generator's meaning. `atomos-modules`
@@ -4878,10 +4879,10 @@ inherited from the workspace, each by the crate it is:
   (§14b).
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
-- `atomos-yaml` depends of this project on `atomos-text-location` alone,
+- `atomos-yaml` depends of this project on `atomos-text-location`,
   the place its events and refusals name and the kind they name a refused
-  value by, and of the libraries on
-  `serde` and `thiserror` alone. It is a language too, read on both sides of
+  value by, and on `atomos-error`, and of the libraries on
+  `serde` alone. It is a language too, read on both sides of
   the workspace -- the build's configuration and the target's settings file
   -- so it carries nothing either side could not, and no process, file or
   clock (decision 0126).
@@ -4890,7 +4891,7 @@ inherited from the workspace, each by the crate it is:
   the place its refusals name and the kind they name a refused value by,
   and `atomos-secret`, whose wipe takes what its readers copy and drop
   (decision 0156), and of the libraries on
-  `serde`, `itoa`, `memchr`, `zmij` and `thiserror`: serde_json 1.0.157
+  `serde`, `itoa`, `memchr` and `zmij`: serde_json 1.0.157
   adopted (roadmap M3.104), what the original linked and no more.
   It is the one reader and writer of JSON on every side of the workspace
   -- a Varlink message, a registry's answer, a bill of materials, the
@@ -4899,8 +4900,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-jsonpath` depends of this project on `atomos-matching`, for
   atomos's one Unicode version (`UNICODE_VERSION`), which its General
   Category table is generated for and asserts as it is built, and on
-  `atomos-json`, whose value it queries, and of the libraries on
-  `thiserror` alone.
+  `atomos-json`, whose value it queries, and on `atomos-error`, and on no
+  library.
 - `atomos-yaml-edit` depends of this project on `atomos-yaml`, whose
   events it lays a file out from and reads every edit back with, and on
   `atomos-cryptography`, `atomos-secret`, `atomos-syscall`,
@@ -4918,22 +4919,20 @@ inherited from the workspace, each by the crate it is:
   Normalized Path names a node of a person's dashboard the check refuses,
   `atomos-catalogue`, whose verdicts' one table a panel of verdicts and a
   companion are said by, and `atomos-hexadecimal`, in which a uid's digits
-  are written, and of the libraries on `serde`, `serde_json` and
-  `thiserror`. It does no input or
+  are written, and of the libraries on `serde` and `serde_json`. It does
+  no input or
   output: the configuration hands it a workload's declaration and a file's
   bytes, and writes what it answers (roadmap M5.167).
-- `atomos-xml` depends on `atomos-text-location` alone of this project, for
-  the one place type of every text format, `Location`, and the lines a
-  place is counted over. It is a language as YAML is, read by
+- `atomos-xml` depends on `atomos-text-location` and `atomos-error` alone of
+  this project: the one place type of every text format, `Location`, and
+  the lines a place is counted over, and the one way its errors are made. It is a language as YAML is, read by
   `atomos-bus-policy`, `atomos-escl`, `atomos-openraster`, `atomos-wayland-scanner` and `atomos-exchange-rates`, so it carries no
   process, file or socket either (decision 0248). Of the libraries it
-  depends on `memchr`, which finds the bytes that end a construct, and
-  `thiserror`.
+  depends on `memchr` alone, which finds the bytes that end a construct.
 - `atomos-mime` depends on `atomos-xml`, by which the packages'
   definitions of MIME types and each type's document are read and the
   documents written, and on `atomos-text-location`, whose place a refusal
-  names, and
-  of the libraries on `thiserror` alone. The cache is bytes its caller
+  names, and on `atomos-error`, and on no library. The cache is bytes its caller
   read, so it carries no process, file or socket either: `atomos-engine`
   writes the database through it into every image that holds
   shared-mime-info's definitions, in place of
@@ -4942,7 +4941,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-code-coverage` depends of this project on `atomos-xml`, whose
   escaping Cobertura's XML is written with, `atomos-error`, by which a
   refusal of V8's JSON is said whole, and `atomos-json`, V8's coverage
-  being JSON, and of the libraries on `serde` and `thiserror`. It
+  being JSON, and of the libraries on `serde`. It
   holds no process, file or clock: a format and its model, read wherever a
   person's coverage is read (decision 0277 §9).
 - `atomos-http-agent` depends on `atomos-http`, whose client machine writes
@@ -4956,8 +4955,8 @@ inherited from the workspace, each by the crate it is:
   coded by, on `atomos-secret`, whose box holds a
   forward proxy's request with its credentials, on `atomos-uri`, the one
   reader of URI references, which resolves a redirect's `Location`
-  against the address it came from (RFC 3986), and on `thiserror`, and on
-  nothing else: the one client's driver, its policies,
+  against the address it came from (RFC 3986), and on `atomos-error`,
+  and on nothing else: the one client's driver, its policies,
   pool, redirects and bounded read, with no TLS and no network of its own,
   so that a program that relays HTTP over a device's links links no
   OpenSSL (decision 0405).
@@ -4966,7 +4965,7 @@ inherited from the workspace, each by the crate it is:
   it asks over, whose uninterrupted socket its TCP step connects with and
   whose base64 a proxy's credentials are sent in, on `atomos-secret`,
   whose box holds those credentials, on `atomos-http`, by which it reads a
-  proxy's address's authority, on `thiserror` for a proxy's address that
+  proxy's address's authority, on `atomos-error` for a proxy's address that
   does not read, on `atomos-uri`, the one percent-decoder those
   credentials are read by straight into the box (decision 0366), and on
   `atomos-syscall` and `atomos-syscall-process`, the
@@ -4988,8 +4987,8 @@ inherited from the workspace, each by the crate it is:
   certificate and taking the member by the cluster's authority alone, on
   `atomos-cryptography`, whose base64 its keys and values are in and whose
   reader takes the certificate, on `atomos-secret`, whose box holds the
-  client's key, on `atomos-error`, and of the libraries on `serde_json` and
-  `thiserror` alone. What it decides -- the quorum's count, the turn's
+  client's key, on `atomos-error`, and of the libraries on `serde_json`
+  alone. What it decides -- the quorum's count, the turn's
   steps -- is a state machine over a trait of etcd's questions, so that a
   model of three voters and two publishers runs it without a member
   (decision 0148, amended 2026-12-26). The updater, on the target, and the
@@ -5006,9 +5005,9 @@ inherited from the workspace, each by the crate it is:
   each method, `atomos-archive-methods`', which both select by -- which is
   the coding it says, so that a program links the library of each coding
   it codes or decodes and no other -- so that every client and server of
-  atomos codes a body alike; of the libraries, on `jiff`, the one
-  calendar (decision 0107), whose days an HTTP date is counted in and
-  whose printer writes the date a sender writes, on `thiserror` and
+  atomos codes a body alike; on `atomos-error`; and of the libraries, on
+  `jiff`, the one calendar (decision 0107), whose days an HTTP date is
+  counted in and whose printer writes the date a sender writes, and on
   `memchr`, by whose search a multipart body's delimiter is found in its
   content in linear time (roadmap M5.223). It reads and writes HTTP/1.1's
   messages and does no input or output -- but for `receive`, which takes
@@ -5024,8 +5023,8 @@ inherited from the workspace, each by the crate it is:
   `Retry-After`, which every client and server of atomos reads them by.
   Its tests hold it to `httparse`, the reader hyper
   reads by, which no crate links.
-- `atomos-uri` depends on nothing of this project; of the libraries, on
-  `thiserror` alone (decision 0405, point 7): a leaf, Apache-2.0, so that every
+- `atomos-uri` depends on nothing of this project but `atomos-error`, and
+  on no library (decision 0405, point 7): a leaf, Apache-2.0, so that every
   program that reads a URI reference -- the one client's `Location`, HTTP's
   request target, a configuration's address, the build, the desktop's GPL
   models -- reads it by one grammar, RFC 3986's, its host by one rule, and
@@ -5388,8 +5387,8 @@ inherited from the workspace, each by the crate it is:
   what a record means, so that every log of a program's state -- the
   browser's history, the operations journal -- is torn, read and cut one
   way.
-- `atomos-find` depends on `atomos-patterns` alone of this project, and
-  on memchr and thiserror ([decision
+- `atomos-find` depends on `atomos-patterns` and `atomos-error` alone of
+  this project, and on memchr ([decision
   0453](docs/decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md),
   the coordinator's ruling of 2026-12-31): a search over chunks the
   caller holds and walks through one cursor trait, its offsets the
@@ -5398,8 +5397,8 @@ inherited from the workspace, each by the crate it is:
   which find never links itself (a test of its manifest holds it), and
   nothing of a ring, a rope, a screen or a highlight, so that the Console
   and the Text Editor find one way and each holds its text as it must.
-- `atomos-debian` depends on nothing of this project, and of the libraries
-  on `thiserror` alone. It is Debian's own formats, read once ([decision
+- `atomos-debian` depends on nothing of this project but `atomos-error`,
+  and on no library. It is Debian's own formats, read once ([decision
   0273](docs/decisions/0273-debian-s-formats-read-once.md)): a control
   file's paragraphs (Debian Policy 5.1), the archive's `Packages` and
   release files, relationships (7.1), the order of versions (5.6.12),
@@ -5682,7 +5681,7 @@ inherited from the workspace, each by the crate it is:
   through, on `atomos-syscall`, by whose poll(2) a device that is stopped
   or moved stops listening, on `atomos-usb` and `atomos-syscall-process`,
   whose pipe and error numbers its interfaces of IPP over USB are and
-  answer with as usbfs does, and on `thiserror` for why a device could not
+  answer with as usbfs does, and on `atomos-error` for why a device could not
   be stood up. `atomos-escl-simulator` depends on it and on
   `atomos-cryptography`, for the fingerprint of a scanner's key, alone; the
   testkit's IPP printer (`atomos_testkit::ipp`) is served by it too. Both
@@ -5778,8 +5777,8 @@ inherited from the workspace, each by the crate it is:
   every program; nothing depends on it but the fuzz targets of what a
   caller sends and of the directory it is handed ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
-- `atomos-printer-raster` depends on nothing of this project, of the
-  libraries on `thiserror` alone: it writes PWG Raster (PWG 5102.4) and
+- `atomos-printer-raster` depends on nothing of this project but
+  `atomos-error`, and on no library: it writes PWG Raster (PWG 5102.4) and
   Apple Raster into any `Write` it is handed, band by band, and reads
   nothing, so that the print service writes a page as its tests do and a
   printer's own reader is no part of it. The one reader of the two
@@ -5807,7 +5806,7 @@ inherited from the workspace, each by the crate it is:
   reader declares once, every row read and written by it, and the
   repository's lists' declaration and rows (§10) -- which the rules of
   `atomos-conformance`, the CI's driver and the product's readers of their
-  own tables read by alike. A leaf on `thiserror` alone, so that both sides
+  own tables read by alike. A leaf on `atomos-error` alone, so that both sides
   may link it and the driver still links nothing of the product (§5a, "a
   function both the driver and the product need lives in a leaf").
 - `atomos-hexadecimal` depends on nothing of this project: bytes written
@@ -5816,7 +5815,7 @@ inherited from the workspace, each by the crate it is:
   and identity, upper case and upper case separated where a format names a
   thing so, read strictly in lower case where atomos wrote the text and in
   either case where another's format allows both, into a vector or an
-  array of exactly its length. A leaf on `thiserror` alone, so that PID 1,
+  array of exactly its length. A leaf on `atomos-error` alone, so that PID 1,
   the build and the desktop write and read hexadecimal by one function and
   none wraps a strict reading of its own.
 - `atomos-directories` depends on nothing of this project: a person's
@@ -6082,7 +6081,7 @@ inherited from the workspace, each by the crate it is:
   own runners run (roadmap M5.254), and whose hybrid lazy DFA is its fast
   runner of a person's own text in memory alone, never a stream's nor a
   foreign pattern's (decision 0425 as amended 2026-12-31) -- and on
-  thiserror for its errors, nothing else: a leaf, so that the intrusion
+  atomos-error for its errors, nothing else: a leaf, so that the intrusion
   detection engine, the reverse proxy's inspection, the schemas' patterns
   and find match with one matcher and none of them reaches another
   through it.
@@ -6192,10 +6191,10 @@ inherited from the workspace, each by the crate it is:
   0225](docs/decisions/0225-the-fluidity-harness.md), amended
   2026-12-25). `atomos-compositor-interface` depends on `atomos-json` and
   `atomos-namespace` -- the observation's name and socket are atomos's own
-  (decision 0319) --, on serde and thiserror, and on nothing else: a pure
-  leaf the GPL compositor (roadmap M22.6), the harness and the session
-  driver all reach, which builds whatever the product does, so that the
-  driver still builds while the product does not. It holds the
+  (decision 0319) --, on `atomos-error` and serde, and on nothing else: a
+  pure leaf the GPL compositor (roadmap M22.6), the harness and the
+  session driver all reach, which builds whatever the product does, so
+  that the driver still builds while the product does not. It holds the
   compositor's observation's events (the session road, D-20261227-1526-4)
   as it holds the frame records: one writer, the compositor's, and one
   reader, the session driver's.
@@ -6508,7 +6507,7 @@ inherited from the workspace, each by the crate it is:
   among them, which reads its words as a program of the started system,
   `atomos-init consoles-onto-the-screen`, by its tree, and PID 1's
   kernel words as the kernel reads them (D-20261223-0659-4): a leaf on
-  `thiserror`, which PID 1 links already, so the initramfs carries no
+  `atomos-error`, which PID 1 links already, so the initramfs carries no
   library more. A program's help, version and refusal reach its streams
   through `atomos_output::invoked` alone, and a daemon's refusal the
   journal through `atomos_output::invoked_with_refusals` and `atomos_journal::Lines`.
@@ -6608,8 +6607,8 @@ inherited from the workspace, each by the crate it is:
   nothing else of this project: no GLib and no toolkit, so that the
   terminal's daemon and its view both read it. A program that
   links a GPL crate among them is conveyed under the GPL (§11).
-- `atomos-statistics` depends on nothing of this project, and of others
-  on `thiserror`'s derive alone: a leaf every side of the table may
+- `atomos-statistics` depends on nothing of this project but
+  `atomos-error`, whose macro declares its errors, and on no library: a leaf every side of the table may
   reach, so that every measurement atomos judges is said in one
   definition of each statistic ([decision
   0343](docs/decisions/0343-the-statistics-of-every-measurement.md)). The
@@ -7598,17 +7597,27 @@ other reader, review: until M0.2 (01-standardsregistry).
 
 ### Writing
 
-22. **A library's error is a type of its own crate** (C-ERROR-4, C-ERROR-5), made with `thiserror`,
-    which says its cause once (§6) — but in `atomos-jinja`, which depends on
-    nothing at all (decision 0030) and writes its one `impl Error` by hand,
-    listed in `ci/hand-written-errors.tsv`. `String` and `&str` are never an error
+22. **A library's error is a type of its own crate** (C-ERROR-4, C-ERROR-5), declared in
+    `atomos_error::error!`, which writes its `Display`, its `Error` and its
+    `From` the one way and says its cause once (§6; decision 0455): the
+    message in `#[error("...")]` on the struct or each variant, after its
+    documentation -- a named field by its name, a tuple's fields that are
+    no cause by their place among themselves, `{0}` the first of them, or
+    any field as `.0` among the arguments -- the cause a
+    field marked `#[source]` or `#[from]`, and `#[error(transparent)]` for a
+    variant that hands one field's message and cause on. A message computed
+    from the value as a whole is a `Display` written out beside the type,
+    which the macro then leaves alone. The one exception is `atomos-jinja`,
+    which depends on nothing at all (decision 0030) and writes its one
+    `impl Error` by hand, listed in `ci/hand-written-errors.tsv`. `String` and `&str` are never an error
     type outside `atomos-cli` and test code. There is no `type Result` alias:
     a `Result` in a signature the workspace writes names its error, both its
     parameters -- `Result<Vec<u8>, io::Error>`, not `io::Result<Vec<u8>>`;
     `Result<(), fmt::Error>` in a helper a formatter calls -- so that the
     error a function returns is read where it returns it, one spelling for
-    one type (C-ERROR-1). anyhow's alias is no exception: `atomos-cli`
-    writes `Result<T, Error>` with anyhow's `Error` imported. A foreign
+    one type (C-ERROR-1). The command line is no exception: `atomos-cli`
+    writes `Result<T, Error>` with `atomos_error::Error`, the one error with
+    its context, imported. A foreign
     trait's implementation writes the signature its trait gave it
     (`fmt::Display::fmt` returns `fmt::Result`); the workspace's own traits
     are written in one form, declaration and implementations alike; test
@@ -7620,7 +7629,7 @@ other reader, review: until M0.2 (01-standardsregistry).
     Hash, Default` as needed, in that order, then `Serialize, Deserialize`,
     then every other crate's derive -- zeroize's `Zeroize`, `ZeroizeOnDrop`
     -- in the alphabetical order of its name, a path before it not counted,
-    then `thiserror::Error` last. A `derive` inside a `cfg_attr` is a list
+    then a derive named `Error`, by any path, last. A `derive` inside a `cfg_attr` is a list
     of its own, in the same order (C-FORM-3).
 25. **Imports are three groups**, a blank line between and none inside one:
     `std` (and `core`, `alloc`); external and workspace crates; `crate`,
@@ -8547,7 +8556,7 @@ C, `en_US` and `de_DE` to CLDR 49's.
     alone, within the time the bound gives it.
 39. **An error reported to a person or a test, or made text, is said
     whole** (C-ERROR-7), by `atomos_error::said` -- `said(error.as_ref())` for
-    anyhow's: its message, then each cause under it, each once. An error
+    the command line's `atomos_error::Error`: its message, then each cause under it, each once. An error
     says its cause once, as its source when the cause is an error (§6),
     so its `Display` alone leaves out why: a sandbox test failed with "the
     sandbox at …/2330087-0", and the full disk under it was never printed
@@ -8561,13 +8570,13 @@ C, `en_US` and `de_DE` to CLDR 49's.
     `atomos_gstreamer::said` off it --, the same walk on
     `atomos_error::said_by` with GLib's text withheld (§12d, C-JOURNAL-3).
     Text is the boundary where
-    an error stops being one before it is reported: a `format!`, anyhow's
-    `anyhow!` and `bail!`, a `map_err(|error| error.to_string())`, the
+    an error stops being one before it is reported: a `format!`, a
+    `map_err(|error| error.to_string())`, the
     `why` of another error -- an https client's failure flattened to a
     `String` lost the io error under it there. Every error value is held
     to the one form, whether it has a source today or not: a source added
-    later must not go unsaid where nobody looks, and anyhow's `{error:#}`,
-    which does say the chain, is refused for the same uniformity, not
+    later must not go unsaid where nobody looks, and `{error:#}`, which
+    the command line's `atomos_error::Error` writes as its whole chain, is refused for the same uniformity, not
     because it loses a cause. `Debug` is the fallback only for a value
     that has no `Display` -- an `Err` that holds no error -- since it
     writes every field, those `Display` keeps to itself among them;
@@ -9052,8 +9061,9 @@ C, `en_US` and `de_DE` to CLDR 49's.
     wayland-server's dispatch delegations, until protocol code is generated
     once and checked in (M22.74) -- and the same item written for many
     types or forms, such as an operator's four forms or a trait for each
-    tuple arity, or `format!`'s arguments forwarded, which only a macro can
-    do. Never a language of its own inside logic: control flow that a
+    tuple arity, an error type's `Display`, `Error` and `From`
+    (`atomos_error::error!`, decision 0455), or `format!`'s arguments
+    forwarded, which only a macro can do. Never a language of its own inside logic: control flow that a
     function, `?` or a method says is written as one, so that a reader
     reads Rust and nothing the file invents. The workspace writes no
     procedural macros. The macros adopted with minijinja that break the
@@ -9150,7 +9160,7 @@ an assertion's message (proptest's among them), `print!`, `eprint!` and
 their lines, `write!` and `writeln!` to standard error or output,
 a line of the build side's `event!`, a program's `say!`, `say(…)`
 and PID 1's `last_words(…)`, a tool's `output.error`, `note`, `warning`, `notice` and `outcome` -- and for
-text made of an error -- `format!`, `anyhow!`, `bail!`, `ensure!`, and a
+text made of an error -- `format!`, and a
 closure handed a `Result`'s error that answers `error.to_string()` or is
 `ToString::to_string` -- that writes an error value bare: `{error}`,
 `{error:#}`, or `{}` with `error`, `*error`, `error.to_string()` or
@@ -9350,8 +9360,8 @@ and the crates without `atomos-cryptography`.
     journal;`) --, nor named in its format string as a capture (`{key}`),
     nor an operand of an error's construction: a struct literal or a call of
     a path one of whose segments is an error's type -- one the product's
-    code declares so, deriving `Error` by any path or implementing a trait
-    named `Error`, whatever its name (`Unkeyed::Short { .. }`,
+    code declares so, in atomos-error's `error!`, deriving `Error` by any
+    path or implementing a trait named `Error`, whatever its name (`Unkeyed::Short { .. }`,
     `Refusal::Wrong(..)`), or a type named `Error` or ending in `Error`,
     another crate's among them (`Error::Refused { .. }`,
     `std::io::Error::other(..)`); `Self` is the type of the `impl` it is
@@ -10297,7 +10307,12 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 
 ## §6 Error handling
 
-`thiserror` for library errors, `anyhow` **only** at the CLI boundary. No
+Every error type is declared in `atomos_error::error!` (§5d rule 22), and
+the command line's error with its context is `atomos_error::Error`, at the
+CLI boundary alone (decision 0455): outside atomos-cli and atomos-error no
+Rust file names `atomos_error::Error` or `atomos_error::Context`, nor takes
+the crate whole, and no Rust file or manifest calls the crate by another
+name (C-ERROR-10). No
 `unwrap()` and no `expect()` outside tests, ever (C-PANIC-1). No `panic!` or
 `unreachable!` outside tests either, but where a failure is genuinely a
 programming error, and there with a message that names the violated
@@ -10500,9 +10515,10 @@ the workspace but the two test kits, compiled without its tests, so that a
 test needs no allowance to stop where what it expected is not so. The
 `lint` stage's rule of §6 (`atomos-conformance`, `panics`) holds that
 nothing of the product lifts either, since an attribute in the code
-outranks the command line. `deny.toml` lets `anyhow` be a dependency
-of `atomos-cli` alone (and of the manual's toolchain, which
-`atomos-manual-build` alone reaches), so no other crate can name it.
+outranks the command line. `deny.toml` lets neither `anyhow` nor
+`thiserror` be a dependency of any member: `anyhow` only of the manual's
+toolchain, which `atomos-manual-build` alone reaches, and `thiserror` only
+of the foreign crates that bring it, so no crate of ours can name either.
 Validation tests assert on the rendered message, including line and column,
 so a lost span breaks the build.
 
@@ -14674,7 +14690,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9), a fix's fault named in the escape ledger's words and an escape's entry added by its own commit (§7a rule 14) | commit, feature, release |
 | `format` | rustfmt: in the commit tier over the packages the change touched since its base -- the run's own where the gate names it recorded green (`ATOMOS_GREEN_BASE`), else its newest ancestor on `develop` -- where the tree has a staged or changed file, and every package entering the set by the workspace's `members` or `exclude`; every package where the tree is clean -- HEAD as it stands, a commit judged: a train's, a landing's tip -- and where the change touches the toolchain's pin, the edition `[workspace.package]` gives the members, a configuration of rustfmt's out of every package or the job's own code, or leaves the workspace's manifest one the one reader of a manifest refuses or a package's own (`atomos_ci::touched`); every package in the other tiers | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), every lift of a call that changes persistent state saying its class, an act's, an applied configuration's and a debt's in a program's crate alone, declared in its manifest, each debt a row of `ci/repairs.tsv`, and the owner's acts the book's table (C-STATE-1, §3 "A state is set once", §11e), each core technology's one owner, its libraries, replaced packages and primitives, and every format read fuzzed through its owner (C-TECHNOLOGIES-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/technologies.tsv` with its `standard:` (C-FORMATS-3, §13a), an external interface's spelling that no type reaches written by its owner alone and the files its row grants beside it -- a path it opens, a program it starts, a name or a line it writes, as `ci/technologies.tsv`, `ci/tools.tsv` and `docs/desktop/settings.tsv` say: the kernel's mount table, a unit's sections, the service manager's method, systemd's verifier of units, the screen lock's switches named by no one (C-SPELLINGS-1, §7a rule 19), each row's item its owner defines (C-SPELLINGS-2, §7a rule 19), the system's manager addressed by its well-known name only in the files that hold the system bus (C-MANAGER-1, §3 the system's manager), the kernel's accounts of memory and of the processors -- a control group's `memory.current`, `memory.stat`, `memory.peak` and `memory.events`, `/proc/stat` and `/proc/meminfo` -- named only by their owners (C-FORMATS-4, §4), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), no secret printed (C-SECRET-1, §5d.48), a secret compared in constant time (C-SECRET-2, §5d rule 56), no secret said (C-SECRET-3, §5d rule 57), the desktop's one motion (C-MOTION-1, §5d.49), every ordering weaker than SeqCst given its reason on the line above it (C-ORDERING-1, §7a rule 13 orderings), every OpenAPI document of the workspace held to the API Standard's rules whose check is `lint` (C-API-2, Q-355), no global with interior mutability in the user interface library's crates, the crates on its runtime and their components' (C-GLOBALS-1, §5d rule 54), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10), every requirement of the vault and the TPM in force and met whose technique is `fault-injection` traced by a test of that technique or a debt on `ci/fault-injection-owed.tsv` (C-SPEC-4, §7a.5) and, on the change's last tree on the day of the run, the table of cited standards (C-SPEC-6, §7a.2) --, no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), the terminal emulator's tables -- its commands, its modes, its colour names -- what VTE's lists and X.Org's rgb.txt make of them (C-TERMINAL-1, §5d rule 7), every type the configuration's reader reads from text reached from a file a person writes, each field read by its type and destructured by its type's description, bound by its name and given to a `Field::of`, `_` only where serde skips it (C-SCHEMA-1, §11c), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), every picture of the manual pinned to its source's bytes (C-PICTURES-1, §8a), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its processor time's shift and its wall time's (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one, and every test that asks it a row of `ci/oracles-asked.tsv`, every row such a test (C-ORACLES-2, §7), the tree's pins, `ci/pins.tsv`, the rows its sources write -- the toolchain's pin, the list of the host's tools, Vale's installer and the adopted crates' manifests -- each word in its form (C-PINS-1, §2), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), every bound of an answer to a datagram anyone may send an item its crate defines, a constant of its row's factor (C-AMPLIFICATION-1, §12), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10), every formal model's announcements in their form (C-MODELS-1, §7 formal models) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13), a setting's handle made only in a constant, so that an unsound definition stops the build (C-SETTINGS-1, decision 0410 point 1) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1 to C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit, nor a run by its invocation (C-JOURNAL-1, §12d), the stop told to systemd by atomos-journal's `last_words` alone (C-JOURNAL-2, §12d), no writer of the journal in the desktop's apps' and session's code, or a crate's that links GLib, reading, capturing or handed a person's content -- a path, a title, a name, a file's address -- nor, in a crate that links GLib, saying an error but by a GLib-aware form, or a file of it taking `atomos_journal` or `atomos_error` in by a glob (C-JOURNAL-3, §12d), a civil date, a count of days and a moment's time of day worked out by jiff alone, the engine's moments past 9999 the one declared place (C-CALENDAR-1, §4 one calendar), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every row of a list of `ci/` naming what the tree has, by the kinds its header declares, and every word of `clippy.toml`'s `doc-valid-idents` one a documentation comment writes (C-LISTS-3, §10); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); no Unix socket a test reaches by a path below a directory the code made itself, but below the test kit's (C-SOCKETS-1, §5d rule 31); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and the escape ledger's words those of `atomos_conformance::faults`, its impacts rule 13's keys (C-ESCAPES-1, §7a rule 14), and each of its entries an escape in those words, its level the book's, where it was seen and its regression's red said, its remedy typed, an environment not modelled a row of the table of differences (C-ESCAPES-2, §7a rule 14); the product's threat model indexing every record's threat model and no other, each of its boundaries with a table of its threats, each threat under its boundary, in STRIDE's letters, endangering assets it lists and answered or carried by a roadmap row, and its next review a year on at most (C-THREATS-1, §7a rule 13); and the documentation's two rules that read every Rust file's tokens, here where they are lexed once for all the stage's rules rather than a second time in `docs` (roadmap M0.532): the links of the code's documentation comments (C-DOCS-8) and the runtime catalogue's entries and the journal's messages each raised once, with unique identifiers (C-WARNINGS-2): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled; and beside them the affected stage's reading of the crates (`atomos_ci::affected::readable`) asked of the files the index holds, with no change, each place that would refuse every selection -- a crate that names the repository's root or climbs to it -- failed at its line (`lint/selection`, M0.27, roadmap M0.767, REQ-CI-6245) | commit, feature, release |
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), every lift of a call that changes persistent state saying its class, an act's, an applied configuration's and a debt's in a program's crate alone, declared in its manifest, each debt a row of `ci/repairs.tsv`, and the owner's acts the book's table (C-STATE-1, §3 "A state is set once", §11e), each core technology's one owner, its libraries, replaced packages and primitives, and every format read fuzzed through its owner (C-TECHNOLOGIES-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/technologies.tsv` with its `standard:` (C-FORMATS-3, §13a), an external interface's spelling that no type reaches written by its owner alone and the files its row grants beside it -- a path it opens, a program it starts, a name or a line it writes, as `ci/technologies.tsv`, `ci/tools.tsv` and `docs/desktop/settings.tsv` say: the kernel's mount table, a unit's sections, the service manager's method, systemd's verifier of units, the screen lock's switches named by no one (C-SPELLINGS-1, §7a rule 19), each row's item its owner defines (C-SPELLINGS-2, §7a rule 19), the system's manager addressed by its well-known name only in the files that hold the system bus (C-MANAGER-1, §3 the system's manager), the kernel's accounts of memory and of the processors -- a control group's `memory.current`, `memory.stat`, `memory.peak` and `memory.events`, `/proc/stat` and `/proc/meminfo` -- named only by their owners (C-FORMATS-4, §4), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), no secret printed (C-SECRET-1, §5d.48), a secret compared in constant time (C-SECRET-2, §5d rule 56), no secret said (C-SECRET-3, §5d rule 57), the desktop's one motion (C-MOTION-1, §5d.49), every ordering weaker than SeqCst given its reason on the line above it (C-ORDERING-1, §7a rule 13 orderings), every OpenAPI document of the workspace held to the API Standard's rules whose check is `lint` (C-API-2, Q-355), no global with interior mutability in the user interface library's crates, the crates on its runtime and their components' (C-GLOBALS-1, §5d rule 54), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10), every requirement of the vault and the TPM in force and met whose technique is `fault-injection` traced by a test of that technique or a debt on `ci/fault-injection-owed.tsv` (C-SPEC-4, §7a.5) and, on the change's last tree on the day of the run, the table of cited standards (C-SPEC-6, §7a.2) --, no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), the terminal emulator's tables -- its commands, its modes, its colour names -- what VTE's lists and X.Org's rgb.txt make of them (C-TERMINAL-1, §5d rule 7), every type the configuration's reader reads from text reached from a file a person writes, each field read by its type and destructured by its type's description, bound by its name and given to a `Field::of`, `_` only where serde skips it (C-SCHEMA-1, §11c), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), every picture of the manual pinned to its source's bytes (C-PICTURES-1, §8a), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its processor time's shift and its wall time's (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39), no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6) and the command line's error named by the command line alone (C-ERROR-10, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one, and every test that asks it a row of `ci/oracles-asked.tsv`, every row such a test (C-ORACLES-2, §7), the tree's pins, `ci/pins.tsv`, the rows its sources write -- the toolchain's pin, the list of the host's tools, Vale's installer and the adopted crates' manifests -- each word in its form (C-PINS-1, §2), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), every bound of an answer to a datagram anyone may send an item its crate defines, a constant of its row's factor (C-AMPLIFICATION-1, §12), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10), every formal model's announcements in their form (C-MODELS-1, §7 formal models) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13), a setting's handle made only in a constant, so that an unsound definition stops the build (C-SETTINGS-1, decision 0410 point 1) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1 to C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit, nor a run by its invocation (C-JOURNAL-1, §12d), the stop told to systemd by atomos-journal's `last_words` alone (C-JOURNAL-2, §12d), no writer of the journal in the desktop's apps' and session's code, or a crate's that links GLib, reading, capturing or handed a person's content -- a path, a title, a name, a file's address -- nor, in a crate that links GLib, saying an error but by a GLib-aware form, or a file of it taking `atomos_journal` or `atomos_error` in by a glob (C-JOURNAL-3, §12d), a civil date, a count of days and a moment's time of day worked out by jiff alone, the engine's moments past 9999 the one declared place (C-CALENDAR-1, §4 one calendar), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every row of a list of `ci/` naming what the tree has, by the kinds its header declares, and every word of `clippy.toml`'s `doc-valid-idents` one a documentation comment writes (C-LISTS-3, §10); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); no Unix socket a test reaches by a path below a directory the code made itself, but below the test kit's (C-SOCKETS-1, §5d rule 31); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and the escape ledger's words those of `atomos_conformance::faults`, its impacts rule 13's keys (C-ESCAPES-1, §7a rule 14), and each of its entries an escape in those words, its level the book's, where it was seen and its regression's red said, its remedy typed, an environment not modelled a row of the table of differences (C-ESCAPES-2, §7a rule 14); the product's threat model indexing every record's threat model and no other, each of its boundaries with a table of its threats, each threat under its boundary, in STRIDE's letters, endangering assets it lists and answered or carried by a roadmap row, and its next review a year on at most (C-THREATS-1, §7a rule 13); and the documentation's two rules that read every Rust file's tokens, here where they are lexed once for all the stage's rules rather than a second time in `docs` (roadmap M0.532): the links of the code's documentation comments (C-DOCS-8) and the runtime catalogue's entries and the journal's messages each raised once, with unique identifiers (C-WARNINGS-2): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled; and beside them the affected stage's reading of the crates (`atomos_ci::affected::readable`) asked of the files the index holds, with no change, each place that would refuse every selection -- a crate that names the repository's root or climbs to it -- failed at its line (`lint/selection`, M0.27, roadmap M0.767, REQ-CI-6245) | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of a binding crate held by a running test (C-UNSAFE-2), the binding crates read from the table of binding crates (§3), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; every key of a manifest's tables of dependencies named by the code it is for, C-DEPS-4, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; the test programs' line tables and their compression, C-PROFILE-1, §2; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3, and every program's revocation source, C-CRYPTO-4; the text stack's libraries and their tables of Unicode, C-UNICODE-2, §6b; and what atomos's Rust names of an upstream adopted in part, C-ADOPTED-1, §5d rule 47), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); what a release ships linking neither the cache epochs' crate nor a reading of TOML (C-CRATES-4, §5); the CI's driver linking what decision 0200's table lists for it, and nothing beside (C-CRATES-5, §5); a command linking no toolkit and none of the own user interface library's crates, through whatever crate of the workspace or of the lock between (C-CRATES-6, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's, and the page of the dependency tables held to what the index's sources and those graphs' licences write, each row that differs named with its source (§4); `cargo deny` over both and over each program a release ships -- its Rust handed empty, and in the commit tier standing on the base's verdict where nothing it rests on moved and that verdict is known green -- the base recorded green, or develop's merge base the gate names clear of an open red of the job (`ATOMOS_SHIPPED_CLEAR`) -- (`atomos_ci::deps::shipped_narrow`); `cargo audit` against the local advisory snapshot, never fetched; `cargo machete` over every crate and the fuzz targets in the feature and release tiers, C-DEPS-4 judging every manifest in the commit tier in its place; the advisories against adopted code (`cargo xtask __adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file, at the path the tree has it -- and in a version of the history at the path Git's renames since that commit take to it, each rename's new version still holding the finding, so that a file moves with its row in one change | commit, feature, release |

@@ -9,8 +9,8 @@
 
 use std::fmt::Write as _;
 
-use anyhow::{Error, anyhow};
 use atomos_config::expectations::wire::{NETWORKS, Network};
+use atomos_error::Error;
 
 use super::booting::way_out;
 use super::{Neighbour, plan};
@@ -38,7 +38,7 @@ pub(super) fn stood_on(
     let mut out = false;
     for (machine, _) in &segment.ports {
         let neighbour = &neighbours[machine - 1];
-        let said = |why: Error| anyhow!("{}: its networks, {why}", neighbour.name);
+        let said = |why: Error| Error::message(format!("{}: its networks, {why}", neighbour.name));
         if !out
             && let Some(line) = way_out(&neighbour.carried.networks, &segment.name).map_err(said)?
         {

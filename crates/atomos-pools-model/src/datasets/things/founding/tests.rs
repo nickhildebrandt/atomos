@@ -48,15 +48,17 @@ impl Default for Pool {
     }
 }
 
-/// Why the pool in memory refused a call.
-#[derive(Debug, thiserror::Error)]
-enum Refused {
-    /// The record was not read.
-    #[error("not read")]
-    NotRead,
-    /// The record was not written: the power lost.
-    #[error("not written")]
-    NotWritten,
+atomos_error::error! {
+    /// Why the pool in memory refused a call.
+    #[derive(Debug)]
+    enum Refused {
+        /// The record was not read.
+        #[error("not read")]
+        NotRead,
+        /// The record was not written: the power lost.
+        #[error("not written")]
+        NotWritten,
+    }
 }
 
 impl Store for Pool {

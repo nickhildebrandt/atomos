@@ -44,49 +44,51 @@ use atomos_oci::layer::{Allowance, Entry, Kind, Present, read_tar_headers};
 use crate::deliver;
 use crate::store::Cache;
 
-/// Why a build's container images could not be packed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An image is asked for, and no base layer is there to pack it on.
-    #[error(
-        "the module's container image {image:?} is packed on the release's base layer, which \
-         no build makes yet (roadmap M15.132)"
-    )]
-    Unbased {
-        /// The image.
-        image: &'static str,
-    },
+atomos_error::error! {
+    /// Why a build's container images could not be packed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An image is asked for, and no base layer is there to pack it on.
+        #[error(
+            "the module's container image {image:?} is packed on the release's base layer, which \
+             no build makes yet (roadmap M15.132)"
+        )]
+        Unbased {
+            /// The image.
+            image: &'static str,
+        },
 
-    /// The program an image packs was not handed to the build.
-    #[error(
-        "the container image {image:?} packs the program {program}, which the build was not \
-         handed"
-    )]
-    Unhanded {
-        /// The image.
-        image: &'static str,
-        /// The program.
-        program: &'static str,
-    },
+        /// The program an image packs was not handed to the build.
+        #[error(
+            "the container image {image:?} packs the program {program}, which the build was not \
+             handed"
+        )]
+        Unhanded {
+            /// The image.
+            image: &'static str,
+            /// The program.
+            program: &'static str,
+        },
 
-    /// An image is named as no file of a build and no image of a layout
-    /// may be.
-    #[error(
-        "the container image {image:?} is named otherwise than a module's container image is: \
-         lowercase letters and digits in words joined by single hyphens"
-    )]
-    Misnamed {
-        /// The image.
-        image: &'static str,
-    },
+        /// An image is named as no file of a build and no image of a layout
+        /// may be.
+        #[error(
+            "the container image {image:?} is named otherwise than a module's container image is: \
+             lowercase letters and digits in words joined by single hyphens"
+        )]
+        Misnamed {
+            /// The image.
+            image: &'static str,
+        },
 
-    /// The base layer does not read as a layer.
-    #[error("reading the base layer the container images are packed on")]
-    Base(#[source] atomos_oci::layer::Error),
+        /// The base layer does not read as a layer.
+        #[error("reading the base layer the container images are packed on")]
+        Base(#[source] atomos_oci::layer::Error),
 
-    /// A layer or the layout could not be written.
-    #[error("packing the container images")]
-    Written(#[source] atomos_oci::image::Error),
+        /// A layer or the layout could not be written.
+        #[error("packing the container images")]
+        Written(#[source] atomos_oci::image::Error),
+    }
 }
 
 /// What a build is asked to pack: the images its modules pack for its

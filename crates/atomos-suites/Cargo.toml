@@ -17,6 +17,7 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A digest written as hexadecimal digits: the one place (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The table's rows by the columns its reader declares once (roadmap
@@ -25,11 +26,8 @@ atomos-tsv = { workspace = true }
 # An origin's and a source's URL read by the one reader of RFC 3986, its
 # scheme and authority judged on the reference (decision 0405 point 7).
 atomos-uri = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The one configuration every property test runs by: its cases, its seed
 # and where it keeps a failing case (§5d rule 51).
 atomos-testkit = { workspace = true }

@@ -181,16 +181,18 @@ impl Mapped {
     }
 }
 
-/// Why the register could not be derived from the manifests: a manifest
-/// whose origin could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the origin {manifest} declares could not be read")]
-pub struct Error {
-    /// The manifest.
-    pub manifest: String,
-    /// Why.
-    #[source]
-    pub error: origin::Error,
+atomos_error::error! {
+    /// Why the register could not be derived from the manifests: a manifest
+    /// whose origin could not be read.
+    #[error("the origin {manifest} declares could not be read")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The manifest.
+        pub manifest: String,
+        /// Why.
+        #[source]
+        pub error: origin::Error,
+    }
 }
 
 /// The register of adopted code: every upstream every adopted crate of

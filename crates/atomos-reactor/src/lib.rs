@@ -411,43 +411,45 @@ pub(crate) enum Sources {
     Users(Census<User>),
 }
 
-/// Why a reactor did not start or did not run.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A call of the kernel's was refused.
-    #[error("the kernel refused the reactor's {call}")]
-    Kernel {
-        /// The call, as its manual page names it.
-        call: &'static str,
-        /// What the kernel answered.
-        #[source]
-        errno: Errno,
-    },
-    /// A thread's event loop failed.
-    #[error("a reactor thread's event loop failed")]
-    Loop(#[source] atomos_event_loop::Error),
-    /// A thread could not be started.
-    #[error("reactor thread {thread} could not be started")]
-    Spawned {
-        /// The thread's index.
-        thread: usize,
-        /// What the system answered.
-        #[source]
-        error: io::Error,
-    },
-    /// A thread ended by a panic.
-    #[error("reactor thread {thread} panicked")]
-    Panicked {
-        /// The thread's index.
-        thread: usize,
-    },
-    /// The reactor was given no processor to run on.
-    #[error("the reactor was given no processor")]
-    NoProcessor,
-    /// The socket the reactor was given is no listening stream socket of
-    /// TCP or a Unix socket.
-    #[error("the socket the reactor was given is no listening stream socket of TCP or Unix")]
-    NotListening,
+atomos_error::error! {
+    /// Why a reactor did not start or did not run.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A call of the kernel's was refused.
+        #[error("the kernel refused the reactor's {call}")]
+        Kernel {
+            /// The call, as its manual page names it.
+            call: &'static str,
+            /// What the kernel answered.
+            #[source]
+            errno: Errno,
+        },
+        /// A thread's event loop failed.
+        #[error("a reactor thread's event loop failed")]
+        Loop(#[source] atomos_event_loop::Error),
+        /// A thread could not be started.
+        #[error("reactor thread {thread} could not be started")]
+        Spawned {
+            /// The thread's index.
+            thread: usize,
+            /// What the system answered.
+            #[source]
+            error: io::Error,
+        },
+        /// A thread ended by a panic.
+        #[error("reactor thread {thread} panicked")]
+        Panicked {
+            /// The thread's index.
+            thread: usize,
+        },
+        /// The reactor was given no processor to run on.
+        #[error("the reactor was given no processor")]
+        NoProcessor,
+        /// The socket the reactor was given is no listening stream socket of
+        /// TCP or a Unix socket.
+        #[error("the socket the reactor was given is no listening stream socket of TCP or Unix")]
+        NotListening,
+    }
 }
 
 impl Error {

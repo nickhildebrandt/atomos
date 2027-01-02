@@ -27,6 +27,7 @@ version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
 atomos-arguments = { workspace = true }
 # The budget the fresh read of a saved PDF is held to.
 atomos-budget = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
@@ -47,11 +48,8 @@ atomos-quantity-notation = { workspace = true }
 # A page saved as PNG, by the encoder glycin's loaders use, until the one
 # picture writer takes it (08-picturewriteusers).
 png = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The workspace's one seeded stream, which a test's noisy page is drawn
 # from (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }

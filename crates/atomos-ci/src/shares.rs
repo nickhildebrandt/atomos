@@ -32,45 +32,47 @@ pub const DEBUGFS: &str = "/usr/sbin/debugfs";
 /// How long `debugfs` may take over one share.
 pub const DEADLINE: Duration = Duration::from_secs(600);
 
-/// Why the shares could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or directory could not be read, written or removed.
-    #[error("{} could not be read, written or removed", path.display())]
-    Io {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// `debugfs` could not be started, or ran past [`DEADLINE`].
-    #[error(transparent)]
-    Program(#[from] supervision::Error),
-    /// `debugfs` failed.
-    #[error("{program} ended with status {status}: {said}")]
-    Failed {
-        /// It, with its arguments.
-        program: String,
-        /// Its status, as a shell says it.
-        status: i32,
-        /// What it said.
-        said: String,
-    },
-    /// A record was not read off its share whole.
-    #[error(
-        "{} was not read off its share whole: {stated} byte(s) there, {} here",
-        record.display(),
-        read.map_or_else(|| "none".to_owned(), |read| read.to_string())
-    )]
-    Unread {
-        /// Where it was to be read to.
-        record: PathBuf,
-        /// Its length as the share's directory states it.
-        stated: u64,
-        /// Its length as read, where anything was.
-        read: Option<u64>,
-    },
+atomos_error::error! {
+    /// Why the shares could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or directory could not be read, written or removed.
+        #[error("{} could not be read, written or removed", path.display())]
+        Io {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// `debugfs` could not be started, or ran past [`DEADLINE`].
+        #[error(transparent)]
+        Program(#[from] supervision::Error),
+        /// `debugfs` failed.
+        #[error("{program} ended with status {status}: {said}")]
+        Failed {
+            /// It, with its arguments.
+            program: String,
+            /// Its status, as a shell says it.
+            status: i32,
+            /// What it said.
+            said: String,
+        },
+        /// A record was not read off its share whole.
+        #[error(
+            "{} was not read off its share whole: {stated} byte(s) there, {} here",
+            record.display(),
+            read.map_or_else(|| "none".to_owned(), |read| read.to_string())
+        )]
+        Unread {
+            /// Where it was to be read to.
+            record: PathBuf,
+            /// Its length as the share's directory states it.
+            stated: u64,
+            /// Its length as read, where anything was.
+            read: Option<u64>,
+        },
+    }
 }
 
 /// A record on a share: its name, and its length as the share's directory

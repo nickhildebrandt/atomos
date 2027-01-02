@@ -187,14 +187,16 @@ impl<S> Tool<S> {
     }
 }
 
-/// A list out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{LIST}, line {line}: {why}")]
-pub struct Malformed {
-    /// The line, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// A list out of its form.
+    #[error("{LIST}, line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The line, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 /// The columns of a row of the list, as its header declares them: `used

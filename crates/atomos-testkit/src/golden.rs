@@ -135,42 +135,44 @@ impl std::fmt::Display for Held {
     }
 }
 
-/// Why an output did not hold to its golden, or a golden could not be
-/// read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// There is no golden, and the run does not bless.
-    #[error("{} is not there; {REMEDY}", path.display())]
-    Missing {
-        /// Where it is looked for.
-        path: PathBuf,
-    },
-    /// The output does not hold to its golden.
-    #[error("the output is other than {}; {REMEDY}\n{difference}", path.display())]
-    Differs {
-        /// The golden.
-        path: PathBuf,
-        /// What differs.
-        difference: String,
-    },
-    /// The golden could not be read.
-    #[error("{} could not be read", path.display())]
-    Unreadable {
-        /// The golden.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The golden could not be written.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// The golden.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why an output did not hold to its golden, or a golden could not be
+    /// read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// There is no golden, and the run does not bless.
+        #[error("{} is not there; {REMEDY}", path.display())]
+        Missing {
+            /// Where it is looked for.
+            path: PathBuf,
+        },
+        /// The output does not hold to its golden.
+        #[error("the output is other than {}; {REMEDY}\n{difference}", path.display())]
+        Differs {
+            /// The golden.
+            path: PathBuf,
+            /// What differs.
+            difference: String,
+        },
+        /// The golden could not be read.
+        #[error("{} could not be read", path.display())]
+        Unreadable {
+            /// The golden.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The golden could not be written.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// The golden.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// `made` held to the golden file at `path` byte for byte, in the mode the

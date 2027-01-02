@@ -89,13 +89,15 @@ impl Token {
     }
 }
 
-/// SQL refused, and where: the place in the statement the server's lexer
-/// refuses it at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{location}: {fault}")]
-pub struct Error {
-    location: Location,
-    fault: Fault,
+atomos_error::error! {
+    /// SQL refused, and where: the place in the statement the server's lexer
+    /// refuses it at.
+    #[error("{location}: {fault}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        location: Location,
+        fault: Fault,
+    }
 }
 
 impl Error {

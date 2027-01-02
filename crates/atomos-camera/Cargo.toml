@@ -102,7 +102,6 @@ gstreamer-base = { workspace = true }
 # format).
 gstreamer-video = { workspace = true }
 gtk = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The headless display, the harness, the reference pictures and the

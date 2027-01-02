@@ -34,45 +34,47 @@ use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::termios::{LocalModes, OptionalActions, tcgetattr, tcsetattr};
 
-/// Why a question got no answer.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Asked with nobody there to answer.
-    #[error(
-        "{0} has to be confirmed by a person, and there is no terminal to ask one on: --yes \
-         confirms it in advance"
-    )]
-    Unattended(String),
+atomos_error::error! {
+    /// Why a question got no answer.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Asked with nobody there to answer.
+        #[error(
+            "{0} has to be confirmed by a person, and there is no terminal to ask one on: --yes \
+             confirms it in advance"
+        )]
+        Unattended(String),
 
-    /// The terminal or standard input could not be read or set.
-    #[error("{what}")]
-    Terminal {
-        /// What was being done.
-        what: String,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+        /// The terminal or standard input could not be read or set.
+        #[error("{what}")]
+        Terminal {
+            /// What was being done.
+            what: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
 
-    /// What was typed is not text.
-    #[error("{0} is not UTF-8 text")]
-    NotText(String),
+        /// What was typed is not text.
+        #[error("{0} is not UTF-8 text")]
+        NotText(String),
 
-    /// Nobody answered within the time the question waits.
-    #[error("{what} was not answered within {}", minutes(*.within))]
-    Unanswered {
-        /// What was asked.
-        what: String,
-        /// How long it waited.
-        within: Duration,
-    },
+        /// Nobody answered within the time the question waits.
+        #[error("{what} was not answered within {}", minutes(*within))]
+        Unanswered {
+            /// What was asked.
+            what: String,
+            /// How long it waited.
+            within: Duration,
+        },
 
-    /// A line longer than any answer here.
-    #[error("{what} is longer than {LONGEST} bytes, which no passphrase or secret here is")]
-    TooLong {
-        /// What was asked for.
-        what: String,
-    },
+        /// A line longer than any answer here.
+        #[error("{what} is longer than {LONGEST} bytes, which no passphrase or secret here is")]
+        TooLong {
+            /// What was asked for.
+            what: String,
+        },
+    }
 }
 
 /// The longest line an answer is.

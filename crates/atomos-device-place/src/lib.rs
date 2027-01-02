@@ -84,49 +84,51 @@ use std::path::Path;
 /// most a page.
 const MOST: u64 = 4096;
 
-/// Why a device is not part of the machine.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Nothing at the place it was to be named by: a class device the
-    /// kernel registered with no parent has no `device` link.
-    #[error("it is linked to no device")]
-    Unlinked,
-    /// Its tree hangs from a top of `/sys/devices` the firmware does not
-    /// describe, or from none below the root at all.
-    #[error("it hangs from {top}, which no firmware places in the machine")]
-    Unplaced {
-        /// The top it hangs from, or where it is where that is not below
-        /// the root's `devices`.
-        top: String,
-    },
-    /// A USB device on its way is plugged into a port the firmware does
-    /// not describe as hard-wired, or can be removed from it.
-    #[error("it is below the USB device {device}, which is not fixed in the machine")]
-    Pluggable {
-        /// The USB device, by its name on the bus.
-        device: String,
-    },
-    /// A Bluetooth device is on its way.
-    #[error("it is below the Bluetooth device {device}")]
-    Wireless {
-        /// The Bluetooth device: a controller, or a connection.
-        device: String,
-    },
-    /// A PCI device on its way says it is removable.
-    #[error("it is below the PCI device {device}, which can be removed from the machine")]
-    Removable {
-        /// The PCI device, by its address.
-        device: String,
-    },
-    /// A file of its way could not be read.
-    #[error("its place {place} could not be read")]
-    Unread {
-        /// The file, or the link.
-        place: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a device is not part of the machine.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Nothing at the place it was to be named by: a class device the
+        /// kernel registered with no parent has no `device` link.
+        #[error("it is linked to no device")]
+        Unlinked,
+        /// Its tree hangs from a top of `/sys/devices` the firmware does not
+        /// describe, or from none below the root at all.
+        #[error("it hangs from {top}, which no firmware places in the machine")]
+        Unplaced {
+            /// The top it hangs from, or where it is where that is not below
+            /// the root's `devices`.
+            top: String,
+        },
+        /// A USB device on its way is plugged into a port the firmware does
+        /// not describe as hard-wired, or can be removed from it.
+        #[error("it is below the USB device {device}, which is not fixed in the machine")]
+        Pluggable {
+            /// The USB device, by its name on the bus.
+            device: String,
+        },
+        /// A Bluetooth device is on its way.
+        #[error("it is below the Bluetooth device {device}")]
+        Wireless {
+            /// The Bluetooth device: a controller, or a connection.
+            device: String,
+        },
+        /// A PCI device on its way says it is removable.
+        #[error("it is below the PCI device {device}, which can be removed from the machine")]
+        Removable {
+            /// The PCI device, by its address.
+            device: String,
+        },
+        /// A file of its way could not be read.
+        #[error("its place {place} could not be read")]
+        Unread {
+            /// The file, or the link.
+            place: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// Whether the device `device` names is part of the machine whose sysfs is

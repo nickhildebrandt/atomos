@@ -368,21 +368,23 @@ fn begun(workload: Workload) -> Record {
     }
 }
 
-/// Why atomos-power did not say its state.
-#[derive(Debug, thiserror::Error)]
-pub enum Unsaid {
-    /// No service answers at its socket.
-    #[error("atomos-power was not reached at {POWER}")]
-    Unreached(#[source] atomos_varlink::connection::Error),
-    /// The call was not answered.
-    #[error("atomos-power did not answer {GET_STATE}")]
-    Unanswered(#[source] atomos_varlink::connection::Error),
-    /// The call was answered with an error, by its name.
-    #[error("atomos-power answered {GET_STATE} with {0}")]
-    Refused(String),
-    /// The answer has no profile or no choice in its state.
-    #[error("atomos-power's state says no profile and no choice: {0}")]
-    Shapeless(String),
+atomos_error::error! {
+    /// Why atomos-power did not say its state.
+    #[derive(Debug)]
+    pub enum Unsaid {
+        /// No service answers at its socket.
+        #[error("atomos-power was not reached at {POWER}")]
+        Unreached(#[source] atomos_varlink::connection::Error),
+        /// The call was not answered.
+        #[error("atomos-power did not answer {GET_STATE}")]
+        Unanswered(#[source] atomos_varlink::connection::Error),
+        /// The call was answered with an error, by its name.
+        #[error("atomos-power answered {GET_STATE} with {0}")]
+        Refused(String),
+        /// The answer has no profile or no choice in its state.
+        #[error("atomos-power's state says no profile and no choice: {0}")]
+        Shapeless(String),
+    }
 }
 
 /// The power profile atomos-power on `machine` says in force, and the one
@@ -823,15 +825,17 @@ fn framed(trace: Result<String, injection::Error>, record: &mut Record) {
     }
 }
 
-/// Why a span's frames were not counted.
-#[derive(Debug, thiserror::Error)]
-enum Uncounted {
-    /// The trace lacks a mark of the span: the edge's.
-    #[error("the trace holds no mark of the span's {}", .0.word())]
-    Unmarked(Edge),
-    /// The trace's frames were not told apart.
-    #[error(transparent)]
-    Unframed(#[from] frames::Refused),
+atomos_error::error! {
+    /// Why a span's frames were not counted.
+    #[derive(Debug)]
+    enum Uncounted {
+        /// The trace lacks a mark of the span: the edge's.
+        #[error("the trace holds no mark of the span's {}", .0.word())]
+        Unmarked(Edge),
+        /// The trace's frames were not told apart.
+        #[error(transparent)]
+        Unframed(#[from] frames::Refused),
+    }
 }
 
 /// The new frames `trace` holds between its span's marks, and the

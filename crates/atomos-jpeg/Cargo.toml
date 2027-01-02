@@ -34,15 +34,13 @@ name = "heap"
 # Every decode's bytes reserved and its work spent before they are
 # (decision 0254).
 atomos-budget = { workspace = true }
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 # The decoder glycin and hayro use, in safe Rust but for its SIMD paths
 # (decisions 0235, 0247 and 0254), a library of this crate alone
 # (ci/technologies.tsv).
 zune-jpeg = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The address space a decode may take, limited to its reservations.
 atomos-syscall-process = { workspace = true }
 # The trials the `heap` target lists and runs, with libtest's options

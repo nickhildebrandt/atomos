@@ -30,20 +30,22 @@ impl std::fmt::Display for SecurityHandler {
     }
 }
 
-/// Why a document could not be opened.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Neither the cross-reference data nor a scan of the file found a
-    /// document catalogue.
-    #[error("the file holds no document catalogue, not even after a scan of its objects")]
-    NoCatalogue,
-    /// The document is encrypted; its handler is not built yet.
-    #[error(
-        "the document is encrypted with {0}, and atomos reads no encrypted document yet: its security handlers are not built"
-    )]
-    Encrypted(SecurityHandler),
-    /// The budget or the request stopped the work before the document's
-    /// structure was read.
-    #[error("the document's structure was not read")]
-    Stopped(#[from] Stop),
+atomos_error::error! {
+    /// Why a document could not be opened.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Neither the cross-reference data nor a scan of the file found a
+        /// document catalogue.
+        #[error("the file holds no document catalogue, not even after a scan of its objects")]
+        NoCatalogue,
+        /// The document is encrypted; its handler is not built yet.
+        #[error(
+            "the document is encrypted with {0}, and atomos reads no encrypted document yet: its security handlers are not built"
+        )]
+        Encrypted(SecurityHandler),
+        /// The budget or the request stopped the work before the document's
+        /// structure was read.
+        #[error("the document's structure was not read")]
+        Stopped(#[from] Stop),
+    }
 }

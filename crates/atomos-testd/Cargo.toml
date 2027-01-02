@@ -289,9 +289,6 @@ atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# The daemon's refusals -- of an HTTP head, a segment, a key file, a page
-# of the manual, a confinement -- each a type of its own (§5d).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The runtime catalogue's reading of Unbound's own count of a project's

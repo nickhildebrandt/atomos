@@ -41,10 +41,12 @@ impl fmt::Display for Profile {
     }
 }
 
-/// A word that names no profile.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{0}\" is no power profile: power-saver, balanced or performance")]
-pub struct Unknown(pub String);
+atomos_error::error! {
+    /// A word that names no profile.
+    #[error("\"{0}\" is no power profile: power-saver, balanced or performance")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown(pub String);
+}
 
 impl FromStr for Profile {
     type Err = Unknown;

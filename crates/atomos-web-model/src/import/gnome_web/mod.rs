@@ -57,62 +57,64 @@ const LOG: &str = "history's write-ahead log";
 /// The largest file read: 1 GiB.
 pub const LARGEST: u64 = 1024 * 1024 * 1024;
 
-/// Why a GNOME Web profile could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file could not be read. The texts name a file by its role in
-    /// the profile alone: a path under a person's home is the caller's to
-    /// read, never said (decision 0122).
-    #[error("GNOME Web's {role} could not be read")]
-    Io {
-        /// The file's role: "bookmarks file", "history database" or
-        /// "history's write-ahead log".
-        role: &'static str,
-        /// The file.
-        path: PathBuf,
-        /// What the kernel answered.
-        #[source]
-        source: io::Error,
-    },
-    /// A file larger than is read.
-    #[error("GNOME Web's {role} is {length} bytes long, more than the {LARGEST} read")]
-    TooLarge {
-        /// The file's role.
-        role: &'static str,
-        /// The file.
-        path: PathBuf,
-        /// Its length.
-        length: u64,
-    },
-    /// The history's write-ahead log holds what the file does not.
-    #[error(
-        "GNOME Web still has its history open (its history's write-ahead log is not empty): close GNOME Web, then import again"
-    )]
-    Open {
-        /// The log.
-        path: PathBuf,
-    },
-    /// The bookmarks' file is no GVDB file of GNOME Web's.
-    #[error("the bookmarks file is no GNOME Web bookmarks file")]
-    Bookmarks(#[source] gvdb::Error),
-    /// A table GNOME Web's bookmarks file holds is missing.
-    #[error("the bookmarks file has no table {0:?}, which GNOME Web's always has")]
-    MissingTable(&'static str),
-    /// The history's database is not one this reader reads.
-    #[error("the history database is not read")]
-    History(#[source] sqlite::Error),
-    /// The history's visits name more addresses and titles than are
-    /// taken.
-    #[error("the history's visits name more than {LARGEST} bytes of addresses and titles")]
-    TooMuch,
-    /// The history's database lacks a column GNOME Web writes.
-    #[error("the history database's table {table} has no column {column}")]
-    MissingColumn {
-        /// The table.
-        table: &'static str,
-        /// The column.
-        column: &'static str,
-    },
+atomos_error::error! {
+    /// Why a GNOME Web profile could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file could not be read. The texts name a file by its role in
+        /// the profile alone: a path under a person's home is the caller's to
+        /// read, never said (decision 0122).
+        #[error("GNOME Web's {role} could not be read")]
+        Io {
+            /// The file's role: "bookmarks file", "history database" or
+            /// "history's write-ahead log".
+            role: &'static str,
+            /// The file.
+            path: PathBuf,
+            /// What the kernel answered.
+            #[source]
+            source: io::Error,
+        },
+        /// A file larger than is read.
+        #[error("GNOME Web's {role} is {length} bytes long, more than the {LARGEST} read")]
+        TooLarge {
+            /// The file's role.
+            role: &'static str,
+            /// The file.
+            path: PathBuf,
+            /// Its length.
+            length: u64,
+        },
+        /// The history's write-ahead log holds what the file does not.
+        #[error(
+            "GNOME Web still has its history open (its history's write-ahead log is not empty): close GNOME Web, then import again"
+        )]
+        Open {
+            /// The log.
+            path: PathBuf,
+        },
+        /// The bookmarks' file is no GVDB file of GNOME Web's.
+        #[error("the bookmarks file is no GNOME Web bookmarks file")]
+        Bookmarks(#[source] gvdb::Error),
+        /// A table GNOME Web's bookmarks file holds is missing.
+        #[error("the bookmarks file has no table {0:?}, which GNOME Web's always has")]
+        MissingTable(&'static str),
+        /// The history's database is not one this reader reads.
+        #[error("the history database is not read")]
+        History(#[source] sqlite::Error),
+        /// The history's visits name more addresses and titles than are
+        /// taken.
+        #[error("the history's visits name more than {LARGEST} bytes of addresses and titles")]
+        TooMuch,
+        /// The history's database lacks a column GNOME Web writes.
+        #[error("the history database's table {table} has no column {column}")]
+        MissingColumn {
+            /// The table.
+            table: &'static str,
+            /// The column.
+            column: &'static str,
+        },
+    }
 }
 
 /// What a GNOME Web profile holds.

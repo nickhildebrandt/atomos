@@ -205,50 +205,52 @@ impl std::fmt::Display for Pcrs {
     }
 }
 
-/// Why a credential is not handed on to be opened: each a way it is not
-/// sealed as atomos seals it, said as the reason the key is kept unopened
-/// and no key is made in its place.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The file could not be read.
-    #[error("it could not be read ({why})")]
-    Unread {
-        /// What the kernel said.
-        why: String,
-    },
-    /// The file is larger than any credential atomos seals.
-    #[error("it is larger than {LARGEST} bytes, which no sealed key is")]
-    Large,
-    /// The file is not base64.
-    #[error("it is not base64, as systemd-creds writes a credential")]
-    NotBase64,
-    /// The credential ends before its headers do.
-    #[error("it ends before its headers do")]
-    Short,
-    /// It is sealed otherwise than to the TPM by a signed policy.
-    #[error("it is sealed {0}")]
-    Sealed(Sealing),
-    /// The PCRs bound by their values are not 7 and 12.
-    #[error("it is bound to PCR {0} by value, not to PCR 7+12")]
-    Bound(Pcrs),
-    /// The PCRs are read in another bank than SHA-256.
-    #[error("its PCRs are read in the bank {0:#06x}, not SHA-256")]
-    Bank(u16),
-    /// The signed policy is for other PCRs than 11.
-    #[error("its signed policy is for PCR {0}, not PCR 11")]
-    Policed(Pcrs),
-    /// It is sealed to another public key than the image's.
-    #[error("it is sealed to another public key than the image's")]
-    OtherKey,
-    /// The image carries no signed PCR policy to hold it to.
-    #[error("the image carries no signed PCR policy to hold it to")]
-    NoPolicy,
-    /// The image's PCR public key could not be read.
-    #[error("the image's PCR public key could not be read ({why})")]
-    PolicyUnread {
-        /// What the kernel said.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a credential is not handed on to be opened: each a way it is not
+    /// sealed as atomos seals it, said as the reason the key is kept unopened
+    /// and no key is made in its place.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The file could not be read.
+        #[error("it could not be read ({why})")]
+        Unread {
+            /// What the kernel said.
+            why: String,
+        },
+        /// The file is larger than any credential atomos seals.
+        #[error("it is larger than {LARGEST} bytes, which no sealed key is")]
+        Large,
+        /// The file is not base64.
+        #[error("it is not base64, as systemd-creds writes a credential")]
+        NotBase64,
+        /// The credential ends before its headers do.
+        #[error("it ends before its headers do")]
+        Short,
+        /// It is sealed otherwise than to the TPM by a signed policy.
+        #[error("it is sealed {0}")]
+        Sealed(Sealing),
+        /// The PCRs bound by their values are not 7 and 12.
+        #[error("it is bound to PCR {0} by value, not to PCR 7+12")]
+        Bound(Pcrs),
+        /// The PCRs are read in another bank than SHA-256.
+        #[error("its PCRs are read in the bank {0:#06x}, not SHA-256")]
+        Bank(u16),
+        /// The signed policy is for other PCRs than 11.
+        #[error("its signed policy is for PCR {0}, not PCR 11")]
+        Policed(Pcrs),
+        /// It is sealed to another public key than the image's.
+        #[error("it is sealed to another public key than the image's")]
+        OtherKey,
+        /// The image carries no signed PCR policy to hold it to.
+        #[error("the image carries no signed PCR policy to hold it to")]
+        NoPolicy,
+        /// The image's PCR public key could not be read.
+        #[error("the image's PCR public key could not be read ({why})")]
+        PolicyUnread {
+            /// What the kernel said.
+            why: String,
+        },
+    }
 }
 
 /// Whether `file` -- a credential as the ESP keeps it, in base64 -- is

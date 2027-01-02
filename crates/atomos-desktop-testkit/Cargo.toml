@@ -133,7 +133,6 @@ atomos-xml = { workspace = true }
 gtk = { workspace = true }
 # The compiled programs' and the harness's scratch directories, removed with them.
 tempfile = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The SHA-256 of a face and of a file of fontconfig's configuration, by

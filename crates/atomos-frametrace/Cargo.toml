@@ -19,16 +19,14 @@ kind = "own"
 # interface serves them (desktop-quality FL-15, decision 0225), read by the
 # one definition the compositor writes them by (§5d rule 4).
 atomos-compositor-interface = { workspace = true }
+atomos-error = { workspace = true }
 # How the harness shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
 # The statistics every measure is said in, defined once (decision 0343):
 # percentiles, medians and the latency's confidence sequence.
 atomos-statistics = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A test's failure said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The workspace's one seeded stream, which the simulated runs' samples are
 # drawn from (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }

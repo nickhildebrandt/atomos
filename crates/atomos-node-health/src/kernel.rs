@@ -60,22 +60,24 @@ pub const LISTED: Matcher<'static> = Matcher::All(&[
 /// ([`Spacing`]). A notified alarm and the period are not held by it.
 pub const SPACING: Duration = Duration::from_secs(1);
 
-/// Why the watch cannot wait.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The kernel's announcements could not be listened to.
-    #[error("the kernel's announcements of its devices cannot be listened to")]
-    Listen(#[source] Errno),
-    /// The boot clock's timer could not be made or set.
-    #[error("a timer of the boot clock could not be made or set")]
-    Timer(#[source] Errno),
-    /// The wait failed.
-    #[error("the kernel's announcements and the alarms could not be waited for")]
-    Wait(#[source] Errno),
-    /// The socket of the announcements ended, which a netlink socket never
-    /// does.
-    #[error("the kernel's announcements ended")]
-    Ended,
+atomos_error::error! {
+    /// Why the watch cannot wait.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The kernel's announcements could not be listened to.
+        #[error("the kernel's announcements of its devices cannot be listened to")]
+        Listen(#[source] Errno),
+        /// The boot clock's timer could not be made or set.
+        #[error("a timer of the boot clock could not be made or set")]
+        Timer(#[source] Errno),
+        /// The wait failed.
+        #[error("the kernel's announcements and the alarms could not be waited for")]
+        Wait(#[source] Errno),
+        /// The socket of the announcements ended, which a netlink socket never
+        /// does.
+        #[error("the kernel's announcements ended")]
+        Ended,
+    }
 }
 
 /// What woke the watch.

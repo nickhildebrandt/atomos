@@ -74,16 +74,18 @@ pub struct Bound {
     pub within: Duration,
 }
 
-/// The table of budgets without stage 1's bound in its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{} has no row {STAGE_ONE} of a cpu-gate of processor-seconds held at most to its bound, \
-     <= <seconds>: {found}",
-    atomos_conformance::budgets::LIST
-)]
-pub struct Unbounded {
-    /// What the table holds of it instead: its row, or why it holds none.
-    pub found: String,
+atomos_error::error! {
+    /// The table of budgets without stage 1's bound in its form.
+    #[error(
+        "{} has no row {STAGE_ONE} of a cpu-gate of processor-seconds held at most to its bound, \
+         <= <seconds>: {found}",
+        atomos_conformance::budgets::LIST
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unbounded {
+        /// What the table holds of it instead: its row, or why it holds none.
+        pub found: String,
+    }
 }
 
 impl Bound {

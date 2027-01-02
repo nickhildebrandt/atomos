@@ -69,26 +69,28 @@ pub struct Change {
     pub newest: Option<Entry>,
 }
 
-/// Why a text is not an index.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A line is not what the index writes there.
-    #[error("the index's line {line:?} is not its {what}")]
-    Line {
-        /// The line.
-        line: String,
-        /// What it should be.
-        what: &'static str,
-    },
-    /// A recipe is not after the one before it in the order of names.
-    #[error("the index names the recipe {name} out of the order of names, or twice")]
-    Order {
-        /// The recipe's name.
-        name: String,
-    },
-    /// It names no recipe.
-    #[error("the index names no recipe")]
-    Empty,
+atomos_error::error! {
+    /// Why a text is not an index.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// A line is not what the index writes there.
+        #[error("the index's line {line:?} is not its {what}")]
+        Line {
+            /// The line.
+            line: String,
+            /// What it should be.
+            what: &'static str,
+        },
+        /// A recipe is not after the one before it in the order of names.
+        #[error("the index names the recipe {name} out of the order of names, or twice")]
+        Order {
+            /// The recipe's name.
+            name: String,
+        },
+        /// It names no recipe.
+        #[error("the index names no recipe")]
+        Empty,
+    }
 }
 
 impl Index {

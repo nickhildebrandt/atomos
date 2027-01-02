@@ -15,6 +15,7 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # How large a disk's sectors are, as sysfs says it: the one reader of the
 # machine's hardware.
 atomos-hardware = { workspace = true }
@@ -32,11 +33,8 @@ atomos-mounts = { workspace = true }
 # The record of the pools' GUIDs replaced whole and synced, under its lock,
 # by the one replacement of a file (§5d rule 28).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, its causes with it, as the record's tests read it.
-atomos-error = { workspace = true }
 # The crashes of a power cut, injected at each step of the writers' one
 # replacement (CONTRIBUTING.md §5d rule 52), which the record's test asks.
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

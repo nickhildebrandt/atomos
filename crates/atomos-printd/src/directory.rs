@@ -187,17 +187,19 @@ impl Rights {
     }
 }
 
-/// A file of the directory that does not read: which, the line counted
-/// from one, and what is wrong with it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of the {file}: {why}")]
-pub struct Malformed {
-    /// Which file: `printers` or `print rights`.
-    pub file: &'static str,
-    /// The line.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// A file of the directory that does not read: which, the line counted
+    /// from one, and what is wrong with it.
+    #[error("line {line} of the {file}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// Which file: `printers` or `print rights`.
+        pub file: &'static str,
+        /// The line.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 /// Whether `name` is a printer's: 1 to [`LONGEST_NAME`] ASCII letters,

@@ -231,31 +231,33 @@ impl fmt::Display for Quantity {
     }
 }
 
-/// Why a stroke or a dash made no path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The outline would hold more path elements than its bound.
-    #[error("the stroke would exceed its bound of {0} path elements")]
-    StrokeBound(usize),
-    /// The dash would make more path elements than its bound.
-    #[error("the dash would exceed its bound of {0} path elements")]
-    DashBound(usize),
-    /// The caller's budget stopped the work: its request is stale.
-    #[error(transparent)]
-    Stopped(#[from] Stop),
-    /// A quantity is not finite.
-    #[error("{0} is not finite")]
-    NotFinite(Quantity),
-    /// A width, miter limit or dash entry is below nought.
-    #[error("{0} is negative")]
-    Negative(Quantity),
-    /// The tolerance is nought or below.
-    #[error("the tolerance is not above nought")]
-    ToleranceNotPositive,
-    /// The dash array's entries are all nought, which ISO 32000-2
-    /// (8.4.3.6) makes no pattern.
-    #[error("the dash array's entries are all nought")]
-    DashOfNoLength,
+atomos_error::error! {
+    /// Why a stroke or a dash made no path.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The outline would hold more path elements than its bound.
+        #[error("the stroke would exceed its bound of {0} path elements")]
+        StrokeBound(usize),
+        /// The dash would make more path elements than its bound.
+        #[error("the dash would exceed its bound of {0} path elements")]
+        DashBound(usize),
+        /// The caller's budget stopped the work: its request is stale.
+        #[error(transparent)]
+        Stopped(#[from] Stop),
+        /// A quantity is not finite.
+        #[error("{0} is not finite")]
+        NotFinite(Quantity),
+        /// A width, miter limit or dash entry is below nought.
+        #[error("{0} is negative")]
+        Negative(Quantity),
+        /// The tolerance is nought or below.
+        #[error("the tolerance is not above nought")]
+        ToleranceNotPositive,
+        /// The dash array's entries are all nought, which ISO 32000-2
+        /// (8.4.3.6) makes no pattern.
+        #[error("the dash array's entries are all nought")]
+        DashOfNoLength,
+    }
 }
 
 /// Strokes `path` with `style` within `tolerance`: the outline, a path to

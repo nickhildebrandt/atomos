@@ -164,19 +164,21 @@ pub struct InView {
     zone: Name,
 }
 
-/// Why a zone in a view is no argument of a line Unbound reads whole.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the zone {zone} in the view {view} makes a command line of {length} bytes, longer than the \
-     {LONGEST_LINE} Unbound reads"
-)]
-pub struct TooLong {
-    /// The view's name.
-    pub view: String,
-    /// The zone, as it is written.
-    pub zone: String,
-    /// The longest line it makes.
-    pub length: usize,
+atomos_error::error! {
+    /// Why a zone in a view is no argument of a line Unbound reads whole.
+    #[error(
+        "the zone {zone} in the view {view} makes a command line of {length} bytes, longer than the \
+         {LONGEST_LINE} Unbound reads"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct TooLong {
+        /// The view's name.
+        pub view: String,
+        /// The zone, as it is written.
+        pub zone: String,
+        /// The longest line it makes.
+        pub length: usize,
+    }
 }
 
 impl InView {
@@ -229,19 +231,21 @@ pub struct RecordInView {
     record: Record,
 }
 
-/// Why a record in a view is no argument of a line Unbound reads whole.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the record {record} in the view {view} makes a command line of {length} bytes, longer than \
-     the {LONGEST_LINE} Unbound reads"
-)]
-pub struct RecordTooLong {
-    /// The view's name.
-    pub view: String,
-    /// The record, as it is written.
-    pub record: String,
-    /// The line it makes.
-    pub length: usize,
+atomos_error::error! {
+    /// Why a record in a view is no argument of a line Unbound reads whole.
+    #[error(
+        "the record {record} in the view {view} makes a command line of {length} bytes, longer than \
+         the {LONGEST_LINE} Unbound reads"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct RecordTooLong {
+        /// The view's name.
+        pub view: String,
+        /// The record, as it is written.
+        pub record: String,
+        /// The line it makes.
+        pub length: usize,
+    }
 }
 
 impl RecordInView {
@@ -286,10 +290,12 @@ impl RecordInView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct View(String);
 
-/// Why a text is no [`View`]'s name.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no view's name: 1 to 63 ASCII letters, digits, '-', '_' or '.'")]
-pub struct NotAView(pub String);
+atomos_error::error! {
+    /// Why a text is no [`View`]'s name.
+    #[error("{0:?} is no view's name: 1 to 63 ASCII letters, digits, '-', '_' or '.'")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NotAView(pub String);
+}
 
 impl View {
     /// The longest view's name: a DNS label's 63 bytes, longer than any

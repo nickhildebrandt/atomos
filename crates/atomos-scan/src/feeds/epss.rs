@@ -41,22 +41,24 @@ pub struct Likelihood {
 /// How many hundred-thousandths make one.
 pub const WHOLE: u32 = 100_000;
 
-/// Why the file does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The comment naming the model and its moment is missing, or names
-    /// no moment RFC 3339 reads.
-    #[error("EPSS's file does not begin with its model and its score date")]
-    Model,
-    /// The header is not `cve,epss,percentile`.
-    #[error("EPSS's file has no header of cve, epss and percentile")]
-    Header,
-    /// A line that is not a CVE and two fractions from nought to one.
-    #[error("EPSS's file's line {0} is not a CVE and two fractions from 0 to 1")]
-    Line(usize),
-    /// The file could not be read to its end: it does not unpack.
-    #[error("EPSS's file could not be read: {0}")]
-    Read(String),
+atomos_error::error! {
+    /// Why the file does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The comment naming the model and its moment is missing, or names
+        /// no moment RFC 3339 reads.
+        #[error("EPSS's file does not begin with its model and its score date")]
+        Model,
+        /// The header is not `cve,epss,percentile`.
+        #[error("EPSS's file has no header of cve, epss and percentile")]
+        Header,
+        /// A line that is not a CVE and two fractions from nought to one.
+        #[error("EPSS's file's line {0} is not a CVE and two fractions from 0 to 1")]
+        Line(usize),
+        /// The file could not be read to its end: it does not unpack.
+        #[error("EPSS's file could not be read: {0}")]
+        Read(String),
+    }
 }
 
 /// The scores `input` holds, read a line at a time as it streams in.

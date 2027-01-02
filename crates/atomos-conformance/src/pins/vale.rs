@@ -46,32 +46,34 @@ pub struct Pin {
     pub checksum: String,
 }
 
-/// Why the installer pins nothing that can be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A variable assigned a second time.
-    #[error("{SCRIPT}, line {line}: assigns {name} a second time")]
-    Twice {
-        /// The line, from one.
-        line: usize,
-        /// The variable.
-        name: &'static str,
-    },
-    /// A variable never assigned.
-    #[error("{SCRIPT} assigns no {0}: the pin is its VERSION, SHA256 and URL")]
-    Unassigned(&'static str),
-    /// A value out of its form.
-    #[error("{SCRIPT}, line {line}: {name} is {value:?}, not {form}")]
-    Word {
-        /// The line, from one.
-        line: usize,
-        /// The variable.
-        name: &'static str,
-        /// Its value, as the line writes it.
-        value: String,
-        /// The form it must have.
-        form: &'static str,
-    },
+atomos_error::error! {
+    /// Why the installer pins nothing that can be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A variable assigned a second time.
+        #[error("{SCRIPT}, line {line}: assigns {name} a second time")]
+        Twice {
+            /// The line, from one.
+            line: usize,
+            /// The variable.
+            name: &'static str,
+        },
+        /// A variable never assigned.
+        #[error("{SCRIPT} assigns no {0}: the pin is its VERSION, SHA256 and URL")]
+        Unassigned(&'static str),
+        /// A value out of its form.
+        #[error("{SCRIPT}, line {line}: {name} is {value:?}, not {form}")]
+        Word {
+            /// The line, from one.
+            line: usize,
+            /// The variable.
+            name: &'static str,
+            /// Its value, as the line writes it.
+            value: String,
+            /// The form it must have.
+            form: &'static str,
+        },
+    }
 }
 
 /// What `script`, the installer's text, pins.

@@ -90,37 +90,39 @@ const RELATIVE_MAKER_NOTES: [&[u8]; 5] = [
     b"Apple iOS\0",
 ];
 
-/// Why a structure could not be read or written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No TIFF header.
-    #[error("the TIFF structure has no header of a byte order and 42")]
-    Header,
-    /// A directory, an entry or a value runs past the bytes.
-    #[error("the TIFF structure is broken at its byte {0}")]
-    Broken(usize),
-    /// A directory read a second time: a pointer or a chain that leads
-    /// back.
-    #[error("the TIFF structure leads back to its directory at byte {0}")]
-    Loop(usize),
-    /// More directories, or deeper, than a structure may hold.
-    #[error("the TIFF structure holds more directories, or deeper, than it may")]
-    Crowded,
-    /// Values that overlap past the budget.
-    #[error("the TIFF structure's values overlap past twice its size")]
-    Overlapping,
-    /// Offsets of pieces without their counts, or counts of another
-    /// number.
-    #[error("the TIFF structure's offsets in tag {0} have no counts to match")]
-    Unpaired(u16),
-    /// Two values that may not move lie over one another, or over the
-    /// header; or a value is one no writer can lay anew, an old-style
-    /// JPEG table ([`UNMOVABLE`]).
-    #[error("the TIFF structure's value of tag {0} cannot keep its place")]
-    Unplaceable(u16),
-    /// A written structure larger than its offsets can address.
-    #[error("the TIFF structure written would be larger than 4 GiB")]
-    Large,
+atomos_error::error! {
+    /// Why a structure could not be read or written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No TIFF header.
+        #[error("the TIFF structure has no header of a byte order and 42")]
+        Header,
+        /// A directory, an entry or a value runs past the bytes.
+        #[error("the TIFF structure is broken at its byte {0}")]
+        Broken(usize),
+        /// A directory read a second time: a pointer or a chain that leads
+        /// back.
+        #[error("the TIFF structure leads back to its directory at byte {0}")]
+        Loop(usize),
+        /// More directories, or deeper, than a structure may hold.
+        #[error("the TIFF structure holds more directories, or deeper, than it may")]
+        Crowded,
+        /// Values that overlap past the budget.
+        #[error("the TIFF structure's values overlap past twice its size")]
+        Overlapping,
+        /// Offsets of pieces without their counts, or counts of another
+        /// number.
+        #[error("the TIFF structure's offsets in tag {0} have no counts to match")]
+        Unpaired(u16),
+        /// Two values that may not move lie over one another, or over the
+        /// header; or a value is one no writer can lay anew, an old-style
+        /// JPEG table ([`UNMOVABLE`]).
+        #[error("the TIFF structure's value of tag {0} cannot keep its place")]
+        Unplaceable(u16),
+        /// A written structure larger than its offsets can address.
+        #[error("the TIFF structure written would be larger than 4 GiB")]
+        Large,
+    }
 }
 
 /// A byte order.

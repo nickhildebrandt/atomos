@@ -60,10 +60,12 @@ impl Version {
     }
 }
 
-/// Why bytes name no version: they start with none of 1.0 to 1.7 and 2.0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the bytes start with no version of PDF: 1.0 to 1.7, or 2.0")]
-pub struct UnknownVersion;
+atomos_error::error! {
+    /// Why bytes name no version: they start with none of 1.0 to 1.7 and 2.0.
+    #[error("the bytes start with no version of PDF: 1.0 to 1.7, or 2.0")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct UnknownVersion;
+}
 
 /// The bytes of a version, as `1.7`.
 const VERSION_LENGTH: usize = 3;

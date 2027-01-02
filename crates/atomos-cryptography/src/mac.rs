@@ -56,13 +56,15 @@ const _: () = assert!(
     "a key of atomos's own reaches the policy's floor"
 );
 
-/// OpenSSL would not hold the secret as a key or would not MAC with it, or
-/// a tag was asked longer than the key's MAC.
-#[derive(Debug, thiserror::Error)]
-#[error("{why}")]
-pub struct Refused {
-    /// What OpenSSL said, or what this module refused before asking it.
-    pub why: crate::Refused,
+atomos_error::error! {
+    /// OpenSSL would not hold the secret as a key or would not MAC with it, or
+    /// a tag was asked longer than the key's MAC.
+    #[error("{why}")]
+    #[derive(Debug)]
+    pub struct Refused {
+        /// What OpenSSL said, or what this module refused before asking it.
+        pub why: crate::Refused,
+    }
 }
 
 impl From<atomos_openssl::error::ErrorStack> for Refused {

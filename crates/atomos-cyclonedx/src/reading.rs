@@ -90,101 +90,103 @@ const ANNOTATIONS: [&str; 7] = [
 /// next property or item is reached. CycloneDX's longest is a few.
 pub const DEPTH: usize = 32;
 
-/// Why a schema could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A document is no JSON.
-    #[error("schema document {document} is no JSON")]
-    Json {
-        /// Its place among the documents, from 1.
-        document: usize,
-        /// What the JSON reader said.
-        #[source]
-        source: atomos_json::Error,
-    },
-    /// A document names another meta-schema than draft 7's or 2020-12's.
-    #[error("{at} names the meta-schema {found}, neither JSON Schema draft 7's nor 2020-12's")]
-    Draft {
-        /// Where.
-        at: String,
-        /// What it names.
-        found: String,
-    },
-    /// A document other than the first has no `$id`, by which a `$ref`
-    /// could find it.
-    #[error("schema document {document} has no $id, so no reference can find it")]
-    Unidentified {
-        /// Its place among the documents, from 1.
-        document: usize,
-    },
-    /// Two documents have one `$id`.
-    #[error("two schema documents are {identifier}")]
-    Twice {
-        /// The identifier.
-        identifier: String,
-    },
-    /// A keyword the reader does not hold.
-    #[error(
-        "{at} holds the keyword {keyword}, which this checker does not hold in the \
-         document's dialect"
-    )]
-    Keyword {
-        /// Where.
-        at: String,
-        /// The keyword.
-        keyword: String,
-    },
-    /// A keyword whose value is not what JSON Schema says it is.
-    #[error("{at} gives {keyword} a value JSON Schema does not take: {expected}")]
-    Value {
-        /// Where.
-        at: String,
-        /// The keyword.
-        keyword: String,
-        /// What its value must be.
-        expected: &'static str,
-    },
-    /// A format the checker does not hold.
-    #[error("{at} names the format {format}, which this checker does not hold")]
-    Format {
-        /// Where.
-        at: String,
-        /// The format.
-        format: String,
-    },
-    /// A pattern ECMA-262 refuses, or that this checker does not hold.
-    #[error("{at} holds the pattern {pattern}, refused: {what} at character {character}")]
-    Pattern {
-        /// Where.
-        at: String,
-        /// The pattern.
-        pattern: String,
-        /// What was refused in it.
-        what: &'static str,
-        /// Where in it, counted in characters from 0.
-        character: usize,
-    },
-    /// A `$ref` that names no schema of the documents.
-    #[error("{at} refers to {reference}, which is no schema of the documents")]
-    Unresolved {
-        /// Where.
-        at: String,
-        /// The reference.
-        reference: String,
-    },
-    /// Schemas that apply each other in place, round in a circle: a check
-    /// would never end.
-    #[error("{at} applies itself in place, through $ref or a combination")]
-    Cycle {
-        /// Where.
-        at: String,
-    },
-    /// A chain of schemas applied in place longer than [`DEPTH`].
-    #[error("{at} begins a chain of more than {DEPTH} schemas applied in place")]
-    Deep {
-        /// Where.
-        at: String,
-    },
+atomos_error::error! {
+    /// Why a schema could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A document is no JSON.
+        #[error("schema document {document} is no JSON")]
+        Json {
+            /// Its place among the documents, from 1.
+            document: usize,
+            /// What the JSON reader said.
+            #[source]
+            source: atomos_json::Error,
+        },
+        /// A document names another meta-schema than draft 7's or 2020-12's.
+        #[error("{at} names the meta-schema {found}, neither JSON Schema draft 7's nor 2020-12's")]
+        Draft {
+            /// Where.
+            at: String,
+            /// What it names.
+            found: String,
+        },
+        /// A document other than the first has no `$id`, by which a `$ref`
+        /// could find it.
+        #[error("schema document {document} has no $id, so no reference can find it")]
+        Unidentified {
+            /// Its place among the documents, from 1.
+            document: usize,
+        },
+        /// Two documents have one `$id`.
+        #[error("two schema documents are {identifier}")]
+        Twice {
+            /// The identifier.
+            identifier: String,
+        },
+        /// A keyword the reader does not hold.
+        #[error(
+            "{at} holds the keyword {keyword}, which this checker does not hold in the \
+             document's dialect"
+        )]
+        Keyword {
+            /// Where.
+            at: String,
+            /// The keyword.
+            keyword: String,
+        },
+        /// A keyword whose value is not what JSON Schema says it is.
+        #[error("{at} gives {keyword} a value JSON Schema does not take: {expected}")]
+        Value {
+            /// Where.
+            at: String,
+            /// The keyword.
+            keyword: String,
+            /// What its value must be.
+            expected: &'static str,
+        },
+        /// A format the checker does not hold.
+        #[error("{at} names the format {format}, which this checker does not hold")]
+        Format {
+            /// Where.
+            at: String,
+            /// The format.
+            format: String,
+        },
+        /// A pattern ECMA-262 refuses, or that this checker does not hold.
+        #[error("{at} holds the pattern {pattern}, refused: {what} at character {character}")]
+        Pattern {
+            /// Where.
+            at: String,
+            /// The pattern.
+            pattern: String,
+            /// What was refused in it.
+            what: &'static str,
+            /// Where in it, counted in characters from 0.
+            character: usize,
+        },
+        /// A `$ref` that names no schema of the documents.
+        #[error("{at} refers to {reference}, which is no schema of the documents")]
+        Unresolved {
+            /// Where.
+            at: String,
+            /// The reference.
+            reference: String,
+        },
+        /// Schemas that apply each other in place, round in a circle: a check
+        /// would never end.
+        #[error("{at} applies itself in place, through $ref or a combination")]
+        Cycle {
+            /// Where.
+            at: String,
+        },
+        /// A chain of schemas applied in place longer than [`DEPTH`].
+        #[error("{at} begins a chain of more than {DEPTH} schemas applied in place")]
+        Deep {
+            /// Where.
+            at: String,
+        },
+    }
 }
 
 /// A document of the schema: its identifier, its dialect and its value.

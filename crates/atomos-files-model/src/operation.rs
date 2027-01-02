@@ -267,83 +267,85 @@ pub struct Subject<'a> {
     pub folder: &'a str,
 }
 
-/// Why an operation failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The person cancelled it.
-    #[error("the operation was cancelled")]
-    Cancelled,
-    /// A folder would go into itself or a folder inside it.
-    #[error("the folder {} cannot go into itself or a folder inside it", path.display())]
-    IntoItself {
-        /// The folder.
-        path: PathBuf,
-    },
-    /// A folder lies deeper than the bounds reach.
-    #[error("{} lies more than {limit} folders deep", path.display())]
-    TooDeep {
-        /// The first path too deep.
-        path: PathBuf,
-        /// How deep the bounds reach.
-        limit: usize,
-    },
-    /// More things than the bounds take.
-    #[error("more than {limit} items are named or below {}", path.display())]
-    TooMany {
-        /// Where the count passed the bound.
-        path: PathBuf,
-        /// How many the bounds take.
-        limit: usize,
-    },
-    /// No free name was found for a copy.
-    #[error("no free name was found for {} in {}", Path::new(name).display(), folder.display())]
-    NoFreeName {
-        /// The folder it was to go in.
-        folder: PathBuf,
-        /// The name it was to keep.
-        name: OsString,
-    },
-    /// A name that names no one file: empty, `.` or `..`, with a slash or
-    /// a nought, or longer than `NAME_MAX`.
-    #[error("{name:?} is no name of one file")]
-    Name {
-        /// The name.
-        name: String,
-    },
-    /// A path that names no file in a folder: the root, or one ending in
-    /// `..`.
-    #[error("{} names no file in a folder", path.display())]
-    Unnamed {
-        /// The path.
-        path: PathBuf,
-    },
-    /// Something could not be read.
-    #[error("could not read {}", path.display())]
-    Read {
-        /// What.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// Something could not be written or named.
-    #[error("could not write {}", path.display())]
-    Write {
-        /// What.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// Something could not be removed.
-    #[error("could not remove {}", path.display())]
-    Remove {
-        /// What.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
+atomos_error::error! {
+    /// Why an operation failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The person cancelled it.
+        #[error("the operation was cancelled")]
+        Cancelled,
+        /// A folder would go into itself or a folder inside it.
+        #[error("the folder {} cannot go into itself or a folder inside it", path.display())]
+        IntoItself {
+            /// The folder.
+            path: PathBuf,
+        },
+        /// A folder lies deeper than the bounds reach.
+        #[error("{} lies more than {limit} folders deep", path.display())]
+        TooDeep {
+            /// The first path too deep.
+            path: PathBuf,
+            /// How deep the bounds reach.
+            limit: usize,
+        },
+        /// More things than the bounds take.
+        #[error("more than {limit} items are named or below {}", path.display())]
+        TooMany {
+            /// Where the count passed the bound.
+            path: PathBuf,
+            /// How many the bounds take.
+            limit: usize,
+        },
+        /// No free name was found for a copy.
+        #[error("no free name was found for {} in {}", Path::new(name).display(), folder.display())]
+        NoFreeName {
+            /// The folder it was to go in.
+            folder: PathBuf,
+            /// The name it was to keep.
+            name: OsString,
+        },
+        /// A name that names no one file: empty, `.` or `..`, with a slash or
+        /// a nought, or longer than `NAME_MAX`.
+        #[error("{name:?} is no name of one file")]
+        Name {
+            /// The name.
+            name: String,
+        },
+        /// A path that names no file in a folder: the root, or one ending in
+        /// `..`.
+        #[error("{} names no file in a folder", path.display())]
+        Unnamed {
+            /// The path.
+            path: PathBuf,
+        },
+        /// Something could not be read.
+        #[error("could not read {}", path.display())]
+        Read {
+            /// What.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// Something could not be written or named.
+        #[error("could not write {}", path.display())]
+        Write {
+            /// What.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// Something could not be removed.
+        #[error("could not remove {}", path.display())]
+        Remove {
+            /// What.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+    }
 }
 
 impl Error {
@@ -453,17 +455,19 @@ fn renaming(source: &io::Error) -> Message {
     }
 }
 
-/// An operation that stopped part way: what it had done, and why it
-/// stopped.
-#[derive(Debug, thiserror::Error)]
-#[error("the operation stopped after it placed {} of what it was given", outcome.placed.len())]
-pub struct Stopped {
-    /// What it did before it stopped: what it placed is in its new place
-    /// and may be undone.
-    pub outcome: Outcome,
-    /// Why it stopped.
-    #[source]
-    pub error: Error,
+atomos_error::error! {
+    /// An operation that stopped part way: what it had done, and why it
+    /// stopped.
+    #[error("the operation stopped after it placed {} of what it was given", outcome.placed.len())]
+    #[derive(Debug)]
+    pub struct Stopped {
+        /// What it did before it stopped: what it placed is in its new place
+        /// and may be undone.
+        pub outcome: Outcome,
+        /// Why it stopped.
+        #[source]
+        pub error: Error,
+    }
 }
 
 /// Copies each of `sources` into the folder `destination` (the module's

@@ -434,23 +434,25 @@ pub struct Matrix {
     pub rows: Vec<Row>,
 }
 
-/// A layer a class requires that nothing the machine derives holds, and no
-/// weakening, run time, other machine or roadmap row accounts for:
-/// atomos's own fault.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the protection matrix's cell {flow} / {} is required and nothing holds it: no claim \
-     {wanted} is derived, and no weakening, run time, other machine or roadmap row accounts \
-     for it -- atomos's own fault (Q-494)",
-    .layer.abbreviation()
-)]
-pub struct Contradiction {
-    /// The flow.
-    pub flow: Flow,
-    /// The layer.
-    pub layer: Layer,
-    /// The claim that should hold it, as its id or its prefix.
-    pub wanted: String,
+atomos_error::error! {
+    /// A layer a class requires that nothing the machine derives holds, and no
+    /// weakening, run time, other machine or roadmap row accounts for:
+    /// atomos's own fault.
+    #[error(
+        "the protection matrix's cell {flow} / {} is required and nothing holds it: no claim \
+         {wanted} is derived, and no weakening, run time, other machine or roadmap row accounts \
+         for it -- atomos's own fault (Q-494)",
+        layer.abbreviation()
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Contradiction {
+        /// The flow.
+        pub flow: Flow,
+        /// The layer.
+        pub layer: Layer,
+        /// The claim that should hold it, as its id or its prefix.
+        pub wanted: String,
+    }
 }
 
 /// What one cell came to while it is computed: a cell, or the claim it

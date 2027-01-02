@@ -17,7 +17,7 @@ kind = "own"
 [dependencies]
 # Why a datagram is not one entry's whole fields, as an error of the crate's
 # own (§5d rule 22).
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The testkit's one configuration of a property test, its failing cases kept

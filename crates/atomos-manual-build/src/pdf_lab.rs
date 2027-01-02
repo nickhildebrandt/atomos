@@ -68,46 +68,48 @@ impl Lab {
     }
 }
 
-/// Why a task on the corpus failed.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The tables do not read.
-    #[error("the corpus's tables")]
-    Manifest(#[from] manifest::Error),
-    /// A source could not be listed.
-    #[error("the survey")]
-    Survey(#[from] survey::Error),
-    /// The table the survey made does not read with the sources: it is
-    /// not written.
-    #[error("the corpus table the survey made, which is not written")]
-    Unread(#[source] manifest::Error),
-    /// The seeds a former table made could not be listed or removed: the
-    /// set is not written.
-    #[error("the seeds in {} could not be replaced", path.display())]
-    Replace {
-        /// The directory, or the file that could not be removed.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file could not be written.
-    #[error("{} could not be written", path.display())]
-    Write {
-        /// Its path.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Where this user's cache is, nothing says, and no store is named.
-    #[error(
-        "neither XDG_CACHE_HOME nor HOME says where this user's cache is, and no store is named"
-    )]
-    Homeless,
-    /// Files could not be had: every one, each said with why.
-    #[error("{} of the corpus's files could not be had: {}", .0.len(), .0.join("; "))]
-    Unfilled(Vec<String>),
+atomos_error::error! {
+    /// Why a task on the corpus failed.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// The tables do not read.
+        #[error("the corpus's tables")]
+        Manifest(#[from] manifest::Error),
+        /// A source could not be listed.
+        #[error("the survey")]
+        Survey(#[from] survey::Error),
+        /// The table the survey made does not read with the sources: it is
+        /// not written.
+        #[error("the corpus table the survey made, which is not written")]
+        Unread(#[source] manifest::Error),
+        /// The seeds a former table made could not be listed or removed: the
+        /// set is not written.
+        #[error("the seeds in {} could not be replaced", path.display())]
+        Replace {
+            /// The directory, or the file that could not be removed.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file could not be written.
+        #[error("{} could not be written", path.display())]
+        Write {
+            /// Its path.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Where this user's cache is, nothing says, and no store is named.
+        #[error(
+            "neither XDG_CACHE_HOME nor HOME says where this user's cache is, and no store is named"
+        )]
+        Homeless,
+        /// Files could not be had: every one, each said with why.
+        #[error("{} of the corpus's files could not be had: {}", .0.len(), .0.join("; "))]
+        Unfilled(Vec<String>),
+    }
 }
 
 /// Each of `failed` said as [`Error::Unfilled`] names it: every error of

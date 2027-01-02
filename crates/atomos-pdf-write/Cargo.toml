@@ -29,6 +29,7 @@ atomos-budget = { workspace = true }
 atomos-colour = { workspace = true }
 # The second string of a revision's `/ID`, a digest of what it holds.
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # A string written in hexadecimal (section 7.3.4.3).
 atomos-hexadecimal = { workspace = true }
 # The objects a writing has reached, keyed by the numbers a document
@@ -41,7 +42,6 @@ atomos-syscall-process = { workspace = true }
 # The text of a PDF/A file's XMP metadata escaped by the one XML escaping,
 # and each of its characters one XML can hold.
 atomos-xml = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

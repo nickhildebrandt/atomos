@@ -140,11 +140,13 @@ fn is_white_space(character: char) -> bool {
     )
 }
 
-/// Text that is empty or white space alone, which no field of the model
-/// holds.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("an empty text, which no field of the release document holds (Q-461)")]
-pub struct Empty;
+atomos_error::error! {
+    /// Text that is empty or white space alone, which no field of the model
+    /// holds.
+    #[error("an empty text, which no field of the release document holds (Q-461)")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Empty;
+}
 
 impl Text {
     /// `text`, where it holds a character that is not white space.

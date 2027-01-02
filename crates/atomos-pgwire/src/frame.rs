@@ -34,20 +34,22 @@ impl Frame<'_> {
     }
 }
 
-/// Why a stream was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The length was below four, the bytes of the length itself.
-    #[error("a message's length is {0}, and it counts at least its own four bytes")]
-    Short(u32),
-    /// The body was longer than the reader's bound.
-    #[error("a message's body is {length} bytes long, and at most {limit} are taken")]
-    Long {
-        /// The body's length as the header says it.
-        length: usize,
-        /// The reader's bound.
-        limit: usize,
-    },
+atomos_error::error! {
+    /// Why a stream was refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The length was below four, the bytes of the length itself.
+        #[error("a message's length is {0}, and it counts at least its own four bytes")]
+        Short(u32),
+        /// The body was longer than the reader's bound.
+        #[error("a message's body is {length} bytes long, and at most {limit} are taken")]
+        Long {
+            /// The body's length as the header says it.
+            length: usize,
+            /// The reader's bound.
+            limit: usize,
+        },
+    }
 }
 
 /// What the first message of a stream's bytes is so far.

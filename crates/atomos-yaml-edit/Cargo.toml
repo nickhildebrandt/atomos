@@ -43,7 +43,6 @@ atomos-syscall-process = { workspace = true }
 # a file out from and reads every edit back with, so that the editor and
 # `validate` read a file alike (decisions 0101 and 0126).
 atomos-yaml = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # What the configuration's reader makes of a `${` the editor escaped: the

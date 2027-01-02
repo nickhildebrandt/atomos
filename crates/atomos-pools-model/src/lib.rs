@@ -220,16 +220,18 @@ fn carried(word: &str) -> Option<bool> {
     }
 }
 
-/// The arguments a unit gives, not as the program takes them.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "asked {0:?}; the ARC's most is written by `arc`, the host ID by `hostid`, and an act is \
-     asked for, as the crate's page names each -- the pool created at the first start as `create <name> <disks> \
-     <survives> <internal|external>`, the name at most 32 characters, between 1 and 64 disks \
-     and surviving from none to one less than its disks, three at most -- or the GUID kept, \
-     as `recorded <name> <internal|external>`"
-)]
-pub struct Unasked(pub Vec<String>);
+atomos_error::error! {
+    /// The arguments a unit gives, not as the program takes them.
+    #[error(
+        "asked {0:?}; the ARC's most is written by `arc`, the host ID by `hostid`, and an act is \
+         asked for, as the crate's page names each -- the pool created at the first start as `create <name> <disks> \
+         <survives> <internal|external>`, the name at most 32 characters, between 1 and 64 disks \
+         and surviving from none to one less than its disks, three at most -- or the GUID kept, \
+         as `recorded <name> <internal|external>`"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unasked(pub Vec<String>);
+}
 
 /// What a claim of the pool's asks: the GUID kept for the pool of this
 /// name, and the members its import may take, whether its members may be
@@ -762,15 +764,17 @@ pub enum Decided {
     Stopped,
 }
 
-/// The list on the ESP names no member of a number the pool has.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the list of this machine's members on its ESP names no {member} -- a pool is created on the \
-     partitions atomos gave the machine alone: write the disk again, or let the installer"
-)]
-pub struct Unlisted {
-    /// The member's name, [`member`]'s.
-    pub member: String,
+atomos_error::error! {
+    /// The list on the ESP names no member of a number the pool has.
+    #[error(
+        "the list of this machine's members on its ESP names no {member} -- a pool is created on the \
+         partitions atomos gave the machine alone: write the disk again, or let the installer"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unlisted {
+        /// The member's name, [`member`]'s.
+        pub member: String,
+    }
 }
 
 /// What `listed` -- the list on the ESP -- gives the members of `pool`.
@@ -865,83 +869,87 @@ pub fn decided(
     }
 }
 
-/// Why the program says nothing on its standard output, and fails.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// The arguments ask about no pool.
-    #[error(transparent)]
-    Unasked(#[from] Unasked),
-    /// The pool is not to be created as it is, and why.
-    #[error("{0}")]
-    Refused(String),
-    /// Its disks could not be read, or a label not cleared.
-    #[error("the disks of the pool {pool} could not be read")]
-    Unread {
-        /// The pool.
-        pool: String,
-        /// What could not be read.
-        #[source]
-        source: Unread,
-    },
-    /// The GUIDs kept could not be read, or the pool's not kept.
-    #[error("the GUIDs of the pools this machine created are not read or kept")]
-    Unrecorded(#[from] record::Unrecorded),
-    /// The machine has no host ID.
-    #[error(
-        "this machine has no host ID in {}, which tells its own pool from another's: none is \
-         created or taken without it",
-        path.display()
-    )]
-    NoHostId {
-        /// Where it is read.
-        path: PathBuf,
-    },
-    /// The list of its members is not on the ESP.
-    #[error(
-        "{} is not there: the machine was not given the list of the partitions it may create \
-         its pools on, and creates none -- write the image to its disks again",
-        path.display()
-    )]
-    NoList {
-        /// Where it is read.
-        path: PathBuf,
-    },
-    /// The list could not be read.
-    #[error("{}", path.display())]
-    ListUnread {
-        /// Where it is read.
-        path: PathBuf,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// The list holds a line that is no member's.
-    #[error("{} lists no members a pool is created on", path.display())]
-    ListMalformed {
-        /// Where it is read.
-        path: PathBuf,
-        /// The line.
-        source: members::Malformed,
-    },
-    /// The list names no member of a number the pool has.
-    #[error(transparent)]
-    Unlisted(#[from] Unlisted),
-    /// The import was asked for a pool the machine never created.
-    #[error(
-        "the pool {pool} is not among the pools this machine created, in {path}: none of that \
-         name is imported"
-    )]
-    Unknown {
-        /// The pool.
-        pool: String,
-        /// The record.
-        path: String,
-    },
-    /// The ARC's most was not written: it keeps OpenZFS's own.
-    #[error("the ARC's most is OpenZFS's own")]
-    Arc(#[from] arc::Unlimited),
-    /// No host ID was written.
-    #[error("no host ID is written, so OpenZFS imports no pool another host ID had last")]
-    Hostid(#[from] hostid::Unhosted),
+atomos_error::error! {
+    /// Why the program says nothing on its standard output, and fails.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// The arguments ask about no pool.
+        #[error(transparent)]
+        Unasked(#[from] Unasked),
+        /// The pool is not to be created as it is, and why.
+        #[error("{0}")]
+        Refused(String),
+        /// Its disks could not be read, or a label not cleared.
+        #[error("the disks of the pool {pool} could not be read")]
+        Unread {
+            /// The pool.
+            pool: String,
+            /// What could not be read.
+            #[source]
+            source: Unread,
+        },
+        /// The GUIDs kept could not be read, or the pool's not kept.
+        #[error("the GUIDs of the pools this machine created are not read or kept")]
+        Unrecorded(#[from] record::Unrecorded),
+        /// The machine has no host ID.
+        #[error(
+            "this machine has no host ID in {}, which tells its own pool from another's: none is \
+             created or taken without it",
+            path.display()
+        )]
+        NoHostId {
+            /// Where it is read.
+            path: PathBuf,
+        },
+        /// The list of its members is not on the ESP.
+        #[error(
+            "{} is not there: the machine was not given the list of the partitions it may create \
+             its pools on, and creates none -- write the image to its disks again",
+            path.display()
+        )]
+        NoList {
+            /// Where it is read.
+            path: PathBuf,
+        },
+        /// The list could not be read.
+        #[error("{}", path.display())]
+        ListUnread {
+            /// Where it is read.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The list holds a line that is no member's.
+        #[error("{} lists no members a pool is created on", path.display())]
+        ListMalformed {
+            /// Where it is read.
+            path: PathBuf,
+            /// The line.
+            #[source]
+            source: members::Malformed,
+        },
+        /// The list names no member of a number the pool has.
+        #[error(transparent)]
+        Unlisted(#[from] Unlisted),
+        /// The import was asked for a pool the machine never created.
+        #[error(
+            "the pool {pool} is not among the pools this machine created, in {path}: none of that \
+             name is imported"
+        )]
+        Unknown {
+            /// The pool.
+            pool: String,
+            /// The record.
+            path: String,
+        },
+        /// The ARC's most was not written: it keeps OpenZFS's own.
+        #[error("the ARC's most is OpenZFS's own")]
+        Arc(#[from] arc::Unlimited),
+        /// No host ID was written.
+        #[error("no host ID is written, so OpenZFS imports no pool another host ID had last")]
+        Hostid(#[from] hostid::Unhosted),
+    }
 }
 
 /// What the program says, asked `arguments` -- the claim's question

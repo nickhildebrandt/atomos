@@ -127,42 +127,44 @@ pub fn configure(set: &Set, layout: &Layout, facts: &[Facts]) -> Option<Configur
     Configuration::of(outputs, primary)
 }
 
-/// Why a configuration asked for was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A monitor the set does not have.
-    #[error("monitor {0} is not connected")]
-    Unknown(usize),
-    /// A monitor asked for twice.
-    #[error("monitor {0} is asked for twice")]
-    Twice(usize),
-    /// A mode the monitor does not offer, or one of nought.
-    #[error("monitor {monitor} does not offer {mode}")]
-    Mode {
-        /// The monitor.
-        monitor: usize,
-        /// The mode.
-        mode: Mode,
-    },
-    /// A scale the mode does not allow.
-    #[error("monitor {monitor} cannot be shown at {scale} in {mode}")]
-    Scale {
-        /// The monitor.
-        monitor: usize,
-        /// The scale.
-        scale: Scale,
-        /// The mode.
-        mode: Mode,
-    },
-    /// An area not of the size the mode and scale make.
-    #[error("monitor {0}'s area is not the size its mode and scale make")]
-    Size(usize),
-    /// A primary that is not shown.
-    #[error("the primary monitor {0} is not shown")]
-    Primary(usize),
-    /// The areas are no arrangement: none, a gap, an overlap.
-    #[error(transparent)]
-    Unarranged(#[from] Unarranged),
+atomos_error::error! {
+    /// Why a configuration asked for was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A monitor the set does not have.
+        #[error("monitor {0} is not connected")]
+        Unknown(usize),
+        /// A monitor asked for twice.
+        #[error("monitor {0} is asked for twice")]
+        Twice(usize),
+        /// A mode the monitor does not offer, or one of nought.
+        #[error("monitor {monitor} does not offer {mode}")]
+        Mode {
+            /// The monitor.
+            monitor: usize,
+            /// The mode.
+            mode: Mode,
+        },
+        /// A scale the mode does not allow.
+        #[error("monitor {monitor} cannot be shown at {scale} in {mode}")]
+        Scale {
+            /// The monitor.
+            monitor: usize,
+            /// The scale.
+            scale: Scale,
+            /// The mode.
+            mode: Mode,
+        },
+        /// An area not of the size the mode and scale make.
+        #[error("monitor {0}'s area is not the size its mode and scale make")]
+        Size(usize),
+        /// A primary that is not shown.
+        #[error("the primary monitor {0} is not shown")]
+        Primary(usize),
+        /// The areas are no arrangement: none, a gap, an overlap.
+        #[error(transparent)]
+        Unarranged(#[from] Unarranged),
+    }
 }
 
 /// `outputs` and the primary, the monitor at `primary` in the set -- not a

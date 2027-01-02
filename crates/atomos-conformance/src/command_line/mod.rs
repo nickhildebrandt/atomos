@@ -793,36 +793,38 @@ pub fn departures(program: &Program, standard: &Standard) -> Vec<Departure> {
 /// decision and why, a debt's `until:` and `row:` before the why.
 const GAPS_COLUMNS: [&str; 4] = ["id", "departure", "decision", "why"];
 
-/// Why a gaps list could not be read as one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlisted {
-    /// Its header declares no columns, or others than a gaps list's.
-    #[error("the list does not declare a gaps list's columns")]
-    Undeclared(#[source] atomos_tsv::Undeclared),
-    /// A line that is no row of it.
-    #[error("line {line} is no row of the list")]
-    Misread {
-        /// The line, from one.
-        line: usize,
-        /// Why.
-        #[source]
-        why: atomos_tsv::list::Misread,
-    },
-    /// A row that is no debt.
-    #[error(
-        "line {0} is a debt: write its last day and the roadmap row that mends it before its why"
-    )]
-    Undated(usize),
-    /// An identifier not of the list's form, or another row's.
-    #[error("line {line}: a row's identifier is `{prefix}<nnn>`, its own, not `{id}`")]
-    Identifier {
-        /// The line, from one.
-        line: usize,
-        /// What every identifier of the list begins with.
-        prefix: String,
-        /// The identifier.
-        id: String,
-    },
+atomos_error::error! {
+    /// Why a gaps list could not be read as one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unlisted {
+        /// Its header declares no columns, or others than a gaps list's.
+        #[error("the list does not declare a gaps list's columns")]
+        Undeclared(#[source] atomos_tsv::Undeclared),
+        /// A line that is no row of it.
+        #[error("line {line} is no row of the list")]
+        Misread {
+            /// The line, from one.
+            line: usize,
+            /// Why.
+            #[source]
+            why: atomos_tsv::list::Misread,
+        },
+        /// A row that is no debt.
+        #[error(
+            "line {0} is a debt: write its last day and the roadmap row that mends it before its why"
+        )]
+        Undated(usize),
+        /// An identifier not of the list's form, or another row's.
+        #[error("line {line}: a row's identifier is `{prefix}<nnn>`, its own, not `{id}`")]
+        Identifier {
+            /// The line, from one.
+            line: usize,
+            /// What every identifier of the list begins with.
+            prefix: String,
+            /// The identifier.
+            id: String,
+        },
+    }
 }
 
 /// The departures a gaps list's rows name, each as its row's second
@@ -887,12 +889,14 @@ pub fn table(book: &str, header: &str) -> Option<Vec<Vec<String>>> {
     )
 }
 
-/// Why the book could not be read as its rules.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An identifier the book gives twice: one names one rule.
-    #[error("{0} is the book's twice: an identifier names one rule")]
-    Twice(String),
+atomos_error::error! {
+    /// Why the book could not be read as its rules.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An identifier the book gives twice: one names one rule.
+        #[error("{0} is the book's twice: an identifier names one rule")]
+        Twice(String),
+    }
 }
 
 /// The rules of the book: every row of a table whose first cell is a

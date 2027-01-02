@@ -64,34 +64,36 @@ pub fn packed_name(name: &str) -> String {
     format!("{name}.zst")
 }
 
-/// A handed file a machine could not read as the text it was handed.
-#[derive(Debug, thiserror::Error)]
-pub enum Unhanded {
-    /// It unpacks to more than [`MOST`].
-    #[error("{name} was handed unpacking to more than {MOST} bytes")]
-    Overlong {
-        /// The name it was handed under.
-        name: String,
-    },
-    /// It is cut short, no Zstandard frame, or one that asks for a window
-    /// past [`WINDOW`].
-    #[error("{name} was handed as no whole Zstandard frame")]
-    Unpackable {
-        /// The name it was handed under.
-        name: String,
-        /// What the decoder said.
-        #[source]
-        why: atomos_archive_decoder::Error,
-    },
-    /// It unpacks to bytes that are no UTF-8.
-    #[error("{name} was handed unpacking to no text")]
-    NoText {
-        /// The name it was handed under.
-        name: String,
-        /// Where the text ends.
-        #[source]
-        why: std::string::FromUtf8Error,
-    },
+atomos_error::error! {
+    /// A handed file a machine could not read as the text it was handed.
+    #[derive(Debug)]
+    pub enum Unhanded {
+        /// It unpacks to more than [`MOST`].
+        #[error("{name} was handed unpacking to more than {MOST} bytes")]
+        Overlong {
+            /// The name it was handed under.
+            name: String,
+        },
+        /// It is cut short, no Zstandard frame, or one that asks for a window
+        /// past [`WINDOW`].
+        #[error("{name} was handed as no whole Zstandard frame")]
+        Unpackable {
+            /// The name it was handed under.
+            name: String,
+            /// What the decoder said.
+            #[source]
+            why: atomos_archive_decoder::Error,
+        },
+        /// It unpacks to bytes that are no UTF-8.
+        #[error("{name} was handed unpacking to no text")]
+        NoText {
+            /// The name it was handed under.
+            name: String,
+            /// Where the text ends.
+            #[source]
+            why: std::string::FromUtf8Error,
+        },
+    }
 }
 
 /// The text the file `name` was handed as, from the `bytes` the machine

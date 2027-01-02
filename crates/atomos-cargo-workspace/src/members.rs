@@ -41,28 +41,30 @@ use atomos_fnmatch::Flags;
 
 use crate::manifest::Manifest;
 
-/// Why the members cannot be found as Cargo finds them.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A directory a pattern reads that cannot be read.
-    #[error(transparent)]
-    Unread(#[from] Unread),
-    /// An entry of `members` that is no pattern Cargo reads.
-    #[error("the member {member:?} is no pattern Cargo reads: {why}")]
-    Pattern {
-        /// The entry, as written.
-        member: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// A member without a manifest, which Cargo refuses to load.
-    #[error("{} is a member, by {member:?}, and holds no Cargo.toml", path.display())]
-    Unmanifested {
-        /// The entry of `members` that names it, as written.
-        member: String,
-        /// The member's directory, from the root.
-        path: PathBuf,
-    },
+atomos_error::error! {
+    /// Why the members cannot be found as Cargo finds them.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A directory a pattern reads that cannot be read.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+        /// An entry of `members` that is no pattern Cargo reads.
+        #[error("the member {member:?} is no pattern Cargo reads: {why}")]
+        Pattern {
+            /// The entry, as written.
+            member: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// A member without a manifest, which Cargo refuses to load.
+        #[error("{} is a member, by {member:?}, and holds no Cargo.toml", path.display())]
+        Unmanifested {
+            /// The entry of `members` that names it, as written.
+            member: String,
+            /// The member's directory, from the root.
+            path: PathBuf,
+        },
+    }
 }
 
 /// The members of the workspace at `root` whose manifest is `manifest`,

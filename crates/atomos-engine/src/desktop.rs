@@ -65,29 +65,31 @@ impl std::fmt::Debug for Desktop {
     }
 }
 
-/// Why the desktop could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The directory could not be read as a release lays it out.
-    #[error(transparent)]
-    Tree(#[from] crate::tree::Unread),
-    /// A file the desktop needs, missing: the directory is not this
-    /// atomos's desktop, or not whole.
-    #[error("{} has no {file}: it is no atomos Desktop this atomos built", directory.display())]
-    Missing {
-        /// The directory.
-        directory: PathBuf,
-        /// The file, by its path under the image's root.
-        file: String,
-    },
-    /// A file in a place no part of the desktop goes.
-    #[error("{} has {file}, which is no part of the atomos Desktop: it lays its programs, their entries, icons, catalogues, settings schemas and activation files, and nothing else", directory.display())]
-    Elsewhere {
-        /// The directory.
-        directory: PathBuf,
-        /// The file, by its path under the image's root.
-        file: String,
-    },
+atomos_error::error! {
+    /// Why the desktop could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The directory could not be read as a release lays it out.
+        #[error(transparent)]
+        Tree(#[from] crate::tree::Unread),
+        /// A file the desktop needs, missing: the directory is not this
+        /// atomos's desktop, or not whole.
+        #[error("{} has no {file}: it is no atomos Desktop this atomos built", directory.display())]
+        Missing {
+            /// The directory.
+            directory: PathBuf,
+            /// The file, by its path under the image's root.
+            file: String,
+        },
+        /// A file in a place no part of the desktop goes.
+        #[error("{} has {file}, which is no part of the atomos Desktop: it lays its programs, their entries, icons, catalogues, settings schemas and activation files, and nothing else", directory.display())]
+        Elsewhere {
+            /// The directory.
+            directory: PathBuf,
+            /// The file, by its path under the image's root.
+            file: String,
+        },
+    }
 }
 
 /// What a file of the desktop is.

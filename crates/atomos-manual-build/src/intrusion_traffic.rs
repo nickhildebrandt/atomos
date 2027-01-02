@@ -28,47 +28,49 @@ use crate::intrusion_rules::FIXTURES;
 /// version 11363, as its refresh bounds it.
 const MOST_UNPACKED: u64 = 256 << 20;
 
-/// Why the corpus was not written.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The pinned archive was not read.
-    #[error("the pinned ET Open archive {path}: {why}")]
-    Unread {
-        /// The archive.
-        path: PathBuf,
-        /// Why.
-        why: String,
-    },
-    /// A flow of the corpus was not made.
-    #[error("the corpus was not made")]
-    Unmade(#[source] evasion::Unwritten),
-    /// The seed given is no whole number a seed can be.
-    #[error("--seed {given}: a seed is a whole number from 0 to 18446744073709551615")]
-    Seed {
-        /// The seed, as it was given.
-        given: String,
-    },
-    /// The directory holds something already.
-    #[error(
-        "{path} is not empty: the corpus is written into an empty directory only, so that no \
-         capture of an earlier one is left among its own"
-    )]
-    Occupied {
-        /// The directory.
-        path: PathBuf,
-    },
-    /// A row of the manifest or of the list was not written.
-    #[error("a row of the corpus's lists")]
-    Row(#[from] atomos_tsv::Unwritable),
-    /// A file of the corpus was not written.
-    #[error("writing {path}")]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Why it failed.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the corpus was not written.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// The pinned archive was not read.
+        #[error("the pinned ET Open archive {path}: {why}", path = path.display())]
+        Unread {
+            /// The archive.
+            path: PathBuf,
+            /// Why.
+            why: String,
+        },
+        /// A flow of the corpus was not made.
+        #[error("the corpus was not made")]
+        Unmade(#[source] evasion::Unwritten),
+        /// The seed given is no whole number a seed can be.
+        #[error("--seed {given}: a seed is a whole number from 0 to 18446744073709551615")]
+        Seed {
+            /// The seed, as it was given.
+            given: String,
+        },
+        /// The directory holds something already.
+        #[error(
+            "{path} is not empty: the corpus is written into an empty directory only, so that no \
+             capture of an earlier one is left among its own", path = path.display()
+        )]
+        Occupied {
+            /// The directory.
+            path: PathBuf,
+        },
+        /// A row of the manifest or of the list was not written.
+        #[error("a row of the corpus's lists")]
+        Row(#[from] atomos_tsv::Unwritable),
+        /// A file of the corpus was not written.
+        #[error("writing {path}", path = path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Why it failed.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The pinned set's enabled rules, in the archive's order of its files,

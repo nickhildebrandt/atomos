@@ -542,27 +542,29 @@ pub const KEY_BITS: u32 = 2048;
 /// which TPM2 also writes as nought.
 pub const EXPONENT: u32 = 65_537;
 
-/// Why a PCR policy key is not one every TPM loads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unloadable {
-    /// A key of another kind than RSA.
-    #[error("it is not an RSA key; a TPM loads RSA-{KEY_BITS}")]
-    NotRsa,
-    /// An RSA key of another size.
-    #[error("it is RSA-{bits}; a TPM loads RSA-{KEY_BITS}")]
-    Size {
-        /// Its size, in bits.
-        bits: u32,
-    },
-    /// An RSA key of another exponent.
-    #[error(
-        "its exponent is {}; every TPM loads the exponent {EXPONENT}, and not every TPM another",
-        exponent_said(.exponent)
-    )]
-    Exponent {
-        /// Its exponent, big-endian.
-        exponent: Vec<u8>,
-    },
+atomos_error::error! {
+    /// Why a PCR policy key is not one every TPM loads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unloadable {
+        /// A key of another kind than RSA.
+        #[error("it is not an RSA key; a TPM loads RSA-{KEY_BITS}")]
+        NotRsa,
+        /// An RSA key of another size.
+        #[error("it is RSA-{bits}; a TPM loads RSA-{KEY_BITS}")]
+        Size {
+            /// Its size, in bits.
+            bits: u32,
+        },
+        /// An RSA key of another exponent.
+        #[error(
+            "its exponent is {}; every TPM loads the exponent {EXPONENT}, and not every TPM another",
+            exponent_said(exponent)
+        )]
+        Exponent {
+            /// Its exponent, big-endian.
+            exponent: Vec<u8>,
+        },
+    }
 }
 
 /// `exponent`, big-endian, as a number where it fits 64 bits, else by its
@@ -1314,119 +1316,121 @@ fn field(record: &mut Vec<u8>, bytes: &[u8], largest: usize) -> Result<(), Unrea
     Ok(())
 }
 
-/// Why a record is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// It is longer than any record.
-    #[error("a record of {0} bytes, more than the {LARGEST} any is")]
-    Large(usize),
-    /// Its version is another.
-    #[error("a record of the protocol's version {0}, not {VERSION}")]
-    Version(u8),
-    /// It ends before its fields do.
-    #[error("a record that ends before its fields do")]
-    Short,
-    /// Bytes follow its last field.
-    #[error("{0} bytes after a record's last field")]
-    Trailing(usize),
-    /// More than one descriptor beside a request, which hands at most
-    /// one: a kernel module's or a UKI's.
-    #[error(
-        "{0} descriptors beside a request, which carries at most one: a kernel module's or a UKI's"
-    )]
-    Handed(usize),
-    /// A kernel module longer than any the signer reads.
-    #[error("a kernel module of {0} bytes, more than the {LARGEST_MODULE} any is")]
-    Module(u64),
-    /// A UKI longer than any the signer reads.
-    #[error("a UKI of {0} bytes, more than the {LARGEST_IMAGE} any is")]
-    Image(u64),
-    /// It names no operation.
-    #[error("no operation is named by the purpose {purpose} and the operation {operation}")]
-    Operation {
-        /// The purpose's byte.
-        purpose: u8,
-        /// The operation's byte.
-        operation: u8,
-    },
-    /// A field is longer than it may be.
-    #[error("a field of {length} bytes, more than the {largest} it may be")]
-    Long {
-        /// Its length.
-        length: usize,
-        /// The most it may be.
-        largest: usize,
-    },
-    /// An answer is neither done nor refused.
-    #[error("an answer marked {0}, neither done (0) nor refused (1)")]
-    Done(u8),
-    /// A curve is none of the two.
-    #[error("a curve marked {0}, neither P-256 (0) nor P-384 (1)")]
-    Curve(u8),
-    /// A refusal's reason is not UTF-8.
-    #[error("a refusal whose reason is not UTF-8")]
-    Reason,
-    /// A name, a comment or a public half that is not UTF-8.
-    #[error("a field of text that is not UTF-8")]
-    Text,
-    /// A pair marked neither kept nor made.
-    #[error("a pair marked {0}, neither kept (0) nor made (1)")]
-    Made(u8),
-    /// A checkpoint names extension lines atomos does not write.
-    #[error(
-        "a checkpoint whose extensions are marked {0:#04x}, where bit 0 marks `anchored`, bit 1 \
-         `pruned`, and no other is set"
-    )]
-    Extensions(u8),
-    /// A checkpoint pruned above its size, which no reader of the log takes.
-    #[error("a checkpoint pruned below index {pruned}, above its size {size}")]
-    Pruned {
-        /// The pruned minimum.
-        pruned: u64,
-        /// The tree's size.
-        size: u64,
-    },
-    /// A transcript hash's algorithm is none of the two.
-    #[error("a hash marked {0}, neither SHA-256 (0) nor SHA-384 (1)")]
-    Hash(u8),
-    /// A transcript hash's length is not its algorithm's: no suite's hash.
-    #[error(
-        "a transcript hash of {length} bytes under {algorithm}, whose hash is {expected}: the \
-         suite's hash, RFC 8446 section 4.4.1"
-    )]
-    Transcript {
-        /// Its algorithm's name.
-        algorithm: &'static str,
-        /// Its length.
-        length: usize,
-        /// The algorithm's.
-        expected: usize,
-    },
-    /// The server an exception names is no host name.
-    #[error("a server that is no host name an exception can name")]
-    Server,
-    /// A quote's selection names no PCR, or one beyond the highest.
-    #[error(
-        "a selection of PCRs that names none, or one beyond PCR {}",
-        Pcrs::HIGHEST
-    )]
-    Pcrs,
-    /// A PCR policy names no bank, one twice, or more signatures than banks
-    /// are, or none.
-    #[error(
-        "a PCR policy that names no bank or one twice, or an answer of no signature or more than \
-         one a bank"
-    )]
-    Banks,
-    /// A `ready` phase's policy whose pools mark is neither no nor yes.
-    #[error(
-        "a `ready` phase's PCR policy marked {0} for the pools' word, neither without it (0) nor \
-         with it (1)"
-    )]
-    Pools(u8),
-    /// A PCR policy names a bank atomos knows not.
-    #[error("a PCR bank of the algorithm {0:#06x}, neither SHA-256 (0x000b) nor SHA-384 (0x000c)")]
-    Bank(u16),
+atomos_error::error! {
+    /// Why a record is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// It is longer than any record.
+        #[error("a record of {0} bytes, more than the {LARGEST} any is")]
+        Large(usize),
+        /// Its version is another.
+        #[error("a record of the protocol's version {0}, not {VERSION}")]
+        Version(u8),
+        /// It ends before its fields do.
+        #[error("a record that ends before its fields do")]
+        Short,
+        /// Bytes follow its last field.
+        #[error("{0} bytes after a record's last field")]
+        Trailing(usize),
+        /// More than one descriptor beside a request, which hands at most
+        /// one: a kernel module's or a UKI's.
+        #[error(
+            "{0} descriptors beside a request, which carries at most one: a kernel module's or a UKI's"
+        )]
+        Handed(usize),
+        /// A kernel module longer than any the signer reads.
+        #[error("a kernel module of {0} bytes, more than the {LARGEST_MODULE} any is")]
+        Module(u64),
+        /// A UKI longer than any the signer reads.
+        #[error("a UKI of {0} bytes, more than the {LARGEST_IMAGE} any is")]
+        Image(u64),
+        /// It names no operation.
+        #[error("no operation is named by the purpose {purpose} and the operation {operation}")]
+        Operation {
+            /// The purpose's byte.
+            purpose: u8,
+            /// The operation's byte.
+            operation: u8,
+        },
+        /// A field is longer than it may be.
+        #[error("a field of {length} bytes, more than the {largest} it may be")]
+        Long {
+            /// Its length.
+            length: usize,
+            /// The most it may be.
+            largest: usize,
+        },
+        /// An answer is neither done nor refused.
+        #[error("an answer marked {0}, neither done (0) nor refused (1)")]
+        Done(u8),
+        /// A curve is none of the two.
+        #[error("a curve marked {0}, neither P-256 (0) nor P-384 (1)")]
+        Curve(u8),
+        /// A refusal's reason is not UTF-8.
+        #[error("a refusal whose reason is not UTF-8")]
+        Reason,
+        /// A name, a comment or a public half that is not UTF-8.
+        #[error("a field of text that is not UTF-8")]
+        Text,
+        /// A pair marked neither kept nor made.
+        #[error("a pair marked {0}, neither kept (0) nor made (1)")]
+        Made(u8),
+        /// A checkpoint names extension lines atomos does not write.
+        #[error(
+            "a checkpoint whose extensions are marked {0:#04x}, where bit 0 marks `anchored`, bit 1 \
+             `pruned`, and no other is set"
+        )]
+        Extensions(u8),
+        /// A checkpoint pruned above its size, which no reader of the log takes.
+        #[error("a checkpoint pruned below index {pruned}, above its size {size}")]
+        Pruned {
+            /// The pruned minimum.
+            pruned: u64,
+            /// The tree's size.
+            size: u64,
+        },
+        /// A transcript hash's algorithm is none of the two.
+        #[error("a hash marked {0}, neither SHA-256 (0) nor SHA-384 (1)")]
+        Hash(u8),
+        /// A transcript hash's length is not its algorithm's: no suite's hash.
+        #[error(
+            "a transcript hash of {length} bytes under {algorithm}, whose hash is {expected}: the \
+             suite's hash, RFC 8446 section 4.4.1"
+        )]
+        Transcript {
+            /// Its algorithm's name.
+            algorithm: &'static str,
+            /// Its length.
+            length: usize,
+            /// The algorithm's.
+            expected: usize,
+        },
+        /// The server an exception names is no host name.
+        #[error("a server that is no host name an exception can name")]
+        Server,
+        /// A quote's selection names no PCR, or one beyond the highest.
+        #[error(
+            "a selection of PCRs that names none, or one beyond PCR {}",
+            Pcrs::HIGHEST
+        )]
+        Pcrs,
+        /// A PCR policy names no bank, one twice, or more signatures than banks
+        /// are, or none.
+        #[error(
+            "a PCR policy that names no bank or one twice, or an answer of no signature or more than \
+             one a bank"
+        )]
+        Banks,
+        /// A `ready` phase's policy whose pools mark is neither no nor yes.
+        #[error(
+            "a `ready` phase's PCR policy marked {0} for the pools' word, neither without it (0) nor \
+             with it (1)"
+        )]
+        Pools(u8),
+        /// A PCR policy names a bank atomos knows not.
+        #[error("a PCR bank of the algorithm {0:#06x}, neither SHA-256 (0x000b) nor SHA-384 (0x000c)")]
+        Bank(u16),
+    }
 }
 
 /// A record read from the front, each field where the one before ended.

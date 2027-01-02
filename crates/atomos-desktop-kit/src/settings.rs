@@ -13,39 +13,41 @@
 use adw::prelude::*;
 use atomos_namespace::ReverseDomainName;
 
-/// Why an app's settings could not be opened.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// GLib knows no schema directory at all.
-    #[error("no settings schema is installed at all")]
-    NoSource,
-    /// The schema is not installed.
-    #[error("the settings schema {schema} is not installed")]
-    Missing {
-        /// The schema's identifier.
-        schema: String,
-    },
-    /// The schema is not found by a start that has not the environment of
-    /// the person's session, which names the desktop's schemas
-    /// ([`SCHEMA_DIRECTORY`]): one from a login by ssh, as an
-    /// administrator's.
-    #[error(
-        "{schema}: an app of the desktop is started from the person's session, whose \
-         environment names its settings ({SCHEMA_DIRECTORY}); this start has not that \
-         environment"
-    )]
-    OutsideTheSession {
-        /// The schema's identifier.
-        schema: String,
-    },
-    /// The schema has no path of its own, and GLib aborts where such a
-    /// schema is opened without one: an app's settings are never
-    /// relocatable.
-    #[error("the settings schema {schema} is relocatable, and an app's has a path")]
-    Relocatable {
-        /// The schema's identifier.
-        schema: String,
-    },
+atomos_error::error! {
+    /// Why an app's settings could not be opened.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// GLib knows no schema directory at all.
+        #[error("no settings schema is installed at all")]
+        NoSource,
+        /// The schema is not installed.
+        #[error("the settings schema {schema} is not installed")]
+        Missing {
+            /// The schema's identifier.
+            schema: String,
+        },
+        /// The schema is not found by a start that has not the environment of
+        /// the person's session, which names the desktop's schemas
+        /// ([`SCHEMA_DIRECTORY`]): one from a login by ssh, as an
+        /// administrator's.
+        #[error(
+            "{schema}: an app of the desktop is started from the person's session, whose \
+             environment names its settings ({SCHEMA_DIRECTORY}); this start has not that \
+             environment"
+        )]
+        OutsideTheSession {
+            /// The schema's identifier.
+            schema: String,
+        },
+        /// The schema has no path of its own, and GLib aborts where such a
+        /// schema is opened without one: an app's settings are never
+        /// relocatable.
+        #[error("the settings schema {schema} is relocatable, and an app's has a path")]
+        Relocatable {
+            /// The schema's identifier.
+            schema: String,
+        },
+    }
 }
 
 /// The settings of the schema `identifier`, from the schemas installed in

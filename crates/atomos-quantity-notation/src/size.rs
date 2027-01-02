@@ -20,60 +20,62 @@
 
 use crate::symbols;
 
-/// Why a text is no written size. The number is said as it was written,
-/// whatever its length.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No whole number begins it.
-    #[error("no whole number of its unit begins it")]
-    NoNumber,
-    /// A number written with a nought before it: `007GiB`.
-    #[error("a whole number is written without a nought before it: {plain}")]
-    LeadingNought {
-        /// The size as it is written.
-        plain: String,
-    },
-    /// A number with no unit after it.
-    #[error("no unit follows the number: a size names its unit, {count}B for bytes")]
-    NoUnit {
-        /// The number as written.
-        count: String,
-    },
-    /// A number with a bare letter after it, which names no unit, `4G`, or
-    /// with `KB` after it in any case but `kB`'s own, which names two:
-    /// 1000 bytes to IEC 80000-13, which writes it `kB`, and 1024 to
-    /// JEDEC's memory.
-    #[error(
-        "{unit} could be either of two units: {count}{binary} and {count}{decimal} are \
-         sizes, the one in powers of 1024 and the other in powers of 1000"
-    )]
-    BareLetter {
-        /// The number as written.
-        count: String,
-        /// What follows the number, as written: the letter, or `KB`.
-        unit: String,
-        /// The binary unit it could mean: `GiB` for `G`, `KiB` for `KB`.
-        binary: &'static str,
-        /// The decimal unit it could mean: `GB` for `G`, `kB` for `KB`.
-        decimal: &'static str,
-    },
-    /// A unit's symbol written in another case: `gb`, `Gib`.
-    #[error("a unit's symbol is written in its own case: {count}{meant}")]
-    Miscased {
-        /// The number as written.
-        count: String,
-        /// The symbol the text names in another case.
-        meant: &'static str,
-    },
-    /// What follows the number is no unit of a size.
-    #[error(
-        "what follows the number is no unit of a size: B, kB, MB, GB, TB, PB or EB in powers \
-         of 1000, KiB, MiB, GiB, TiB, PiB or EiB in powers of 1024"
-    )]
-    NoSuchUnit,
-    /// More bytes than 64 bits count.
-    #[error("more bytes than a count of 64 bits holds")]
-    Huge,
+atomos_error::error! {
+    /// Why a text is no written size. The number is said as it was written,
+    /// whatever its length.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No whole number begins it.
+        #[error("no whole number of its unit begins it")]
+        NoNumber,
+        /// A number written with a nought before it: `007GiB`.
+        #[error("a whole number is written without a nought before it: {plain}")]
+        LeadingNought {
+            /// The size as it is written.
+            plain: String,
+        },
+        /// A number with no unit after it.
+        #[error("no unit follows the number: a size names its unit, {count}B for bytes")]
+        NoUnit {
+            /// The number as written.
+            count: String,
+        },
+        /// A number with a bare letter after it, which names no unit, `4G`, or
+        /// with `KB` after it in any case but `kB`'s own, which names two:
+        /// 1000 bytes to IEC 80000-13, which writes it `kB`, and 1024 to
+        /// JEDEC's memory.
+        #[error(
+            "{unit} could be either of two units: {count}{binary} and {count}{decimal} are \
+             sizes, the one in powers of 1024 and the other in powers of 1000"
+        )]
+        BareLetter {
+            /// The number as written.
+            count: String,
+            /// What follows the number, as written: the letter, or `KB`.
+            unit: String,
+            /// The binary unit it could mean: `GiB` for `G`, `KiB` for `KB`.
+            binary: &'static str,
+            /// The decimal unit it could mean: `GB` for `G`, `kB` for `KB`.
+            decimal: &'static str,
+        },
+        /// A unit's symbol written in another case: `gb`, `Gib`.
+        #[error("a unit's symbol is written in its own case: {count}{meant}")]
+        Miscased {
+            /// The number as written.
+            count: String,
+            /// The symbol the text names in another case.
+            meant: &'static str,
+        },
+        /// What follows the number is no unit of a size.
+        #[error(
+            "what follows the number is no unit of a size: B, kB, MB, GB, TB, PB or EB in powers \
+             of 1000, KiB, MiB, GiB, TiB, PiB or EiB in powers of 1024"
+        )]
+        NoSuchUnit,
+        /// More bytes than 64 bits count.
+        #[error("more bytes than a count of 64 bits holds")]
+        Huge,
+    }
 }
 
 /// The size `text` writes, in bytes: `4GiB` is 4 times 2^30, `4GB` 4 times

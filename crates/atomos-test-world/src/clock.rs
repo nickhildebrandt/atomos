@@ -19,15 +19,19 @@ use std::str::FromStr;
 /// The word a question begins with.
 pub const ASKED: &str = "now";
 
-/// A line that is no answer.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the world's clock answered {0:?}, which is no answer")]
-pub struct Error(pub String);
+atomos_error::error! {
+    /// A line that is no answer.
+    #[error("the world's clock answered {0:?}, which is no answer")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error(pub String);
+}
 
-/// Why an answer has no time, as it says.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the world's clock: {0}")]
-pub struct Unanswered(pub String);
+atomos_error::error! {
+    /// Why an answer has no time, as it says.
+    #[error("the world's clock: {0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unanswered(pub String);
+}
 
 /// An answer, read.
 #[derive(Debug, Clone, PartialEq, Eq)]

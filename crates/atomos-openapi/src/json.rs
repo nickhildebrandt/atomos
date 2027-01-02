@@ -244,16 +244,18 @@ impl<'de> Deserialize<'de> for Json {
     }
 }
 
-/// Why a text is no JSON this module reads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}, column {column}: {why}")]
-pub struct Malformed {
-    /// The line it stops at, from one.
-    pub line: usize,
-    /// The column it stops at, from one.
-    pub column: usize,
-    /// What is wrong there, as the reader says it.
-    pub why: String,
+atomos_error::error! {
+    /// Why a text is no JSON this module reads.
+    #[error("line {line}, column {column}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The line it stops at, from one.
+        pub line: usize,
+        /// The column it stops at, from one.
+        pub column: usize,
+        /// What is wrong there, as the reader says it.
+        pub why: String,
+    }
 }
 
 /// `input` read as one JSON value, its objects each naming a member once.
@@ -300,15 +302,17 @@ impl Pointer {
     }
 }
 
-/// A text that is no JSON Pointer: neither empty nor beginning with `/`, or
-/// with a `~` that is not `~0` or `~1` (RFC 6901 §3).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "\"{text}\" is no JSON Pointer: one is empty, or each token after a '/', '~' written '~0' and '/' written '~1'"
-)]
-pub struct Unpointed {
-    /// The text.
-    pub text: String,
+atomos_error::error! {
+    /// A text that is no JSON Pointer: neither empty nor beginning with `/`, or
+    /// with a `~` that is not `~0` or `~1` (RFC 6901 §3).
+    #[error(
+        "\"{text}\" is no JSON Pointer: one is empty, or each token after a '/', '~' written '~0' and '/' written '~1'"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unpointed {
+        /// The text.
+        pub text: String,
+    }
 }
 
 impl FromStr for Pointer {

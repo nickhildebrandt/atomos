@@ -79,11 +79,18 @@ use crate::raw::ffi;
 /// library (PAM wipes its copy).
 pub type Answer = atomos_secret::Bytes;
 
-/// What PAM answered a call with, `pam_strerror(3)`'s codes: its
-/// constants are Linux-PAM's names without the leading `PAM_`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("PAM answered {}", self.name())]
-pub struct Status(i32);
+atomos_error::error! {
+    /// What PAM answered a call with, `pam_strerror(3)`'s codes: its
+    /// constants are Linux-PAM's names without the leading `PAM_`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct Status(i32);
+}
+
+impl std::fmt::Display for Status {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "PAM answered {}", self.name())
+    }
+}
 
 impl Status {
     /// `PAM_PERM_DENIED`: refused.

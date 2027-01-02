@@ -41,38 +41,40 @@ pub const HOST: &str = "atomos-console-host.service";
 /// whose claim [`console`] grants.
 pub const CONSOLE_ID: &str = atomos_namespace::reverse_domain!("Console");
 
-/// Why a unit is not the one asked for.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// It is another unit.
-    #[error("the unit {found:?} is not {expected}")]
-    Other {
-        /// The unit found.
-        found: String,
-        /// What was asked for.
-        expected: &'static str,
-    },
-    /// It is transient, or read from a file the image did not install, as
-    /// the one judgement of that says ([`Unit::installed`]).
-    #[error("the unit is not the one the image installed")]
-    NotInstalled(#[from] NotInstalled),
-    /// It is installed as the system manager's unit, not the person's own.
-    #[error("the unit {unit} is installed as the {manager} manager's, not the person's own")]
-    Manager {
-        /// The unit.
-        unit: String,
-        /// The manager its file's directory says.
-        manager: Manager,
-    },
-    /// It is named as an app's and is no app's own unit there: a scope, an
-    /// instance or a launcher's unit bearing an app's name
-    /// (`atomos_peer::unit::Placement::claim`).
-    #[error("the unit is no app's own")]
-    Unclaimed(#[from] atomos_peer::unit::Error),
-    /// The Console's claim to its unit, which the manager's description
-    /// does not bear out ([`Unit::granted`]).
-    #[error(transparent)]
-    NotGranted(#[from] NotGranted),
+atomos_error::error! {
+    /// Why a unit is not the one asked for.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// It is another unit.
+        #[error("the unit {found:?} is not {expected}")]
+        Other {
+            /// The unit found.
+            found: String,
+            /// What was asked for.
+            expected: &'static str,
+        },
+        /// It is transient, or read from a file the image did not install, as
+        /// the one judgement of that says ([`Unit::installed`]).
+        #[error("the unit is not the one the image installed")]
+        NotInstalled(#[from] NotInstalled),
+        /// It is installed as the system manager's unit, not the person's own.
+        #[error("the unit {unit} is installed as the {manager} manager's, not the person's own")]
+        Manager {
+            /// The unit.
+            unit: String,
+            /// The manager its file's directory says.
+            manager: Manager,
+        },
+        /// It is named as an app's and is no app's own unit there: a scope, an
+        /// instance or a launcher's unit bearing an app's name
+        /// (`atomos_peer::unit::Placement::claim`).
+        #[error("the unit is no app's own")]
+        Unclaimed(#[from] atomos_peer::unit::Error),
+        /// The Console's claim to its unit, which the manager's description
+        /// does not bear out ([`Unit::granted`]).
+        #[error(transparent)]
+        NotGranted(#[from] NotGranted),
+    }
 }
 
 /// The Console in its own unit as the image installed it, where

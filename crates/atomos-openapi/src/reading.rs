@@ -74,16 +74,18 @@ impl fmt::Display for Refusal {
     }
 }
 
-/// Why a text is no document of the profile.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is no JSON, or an object of it names a member twice.
-    #[error("the document is no I-JSON text")]
-    Malformed(#[from] Malformed),
-    /// It is JSON, and these of its members are not of the profile: each
-    /// one found, in the order of the document.
-    #[error("{} of the document's members or values are not of the atomos profile of OpenAPI 3.2, the first {}", .0.len(), .0.first().map_or_else(String::new, ToString::to_string))]
-    Refused(Vec<Refusal>),
+atomos_error::error! {
+    /// Why a text is no document of the profile.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is no JSON, or an object of it names a member twice.
+        #[error("the document is no I-JSON text")]
+        Malformed(#[from] Malformed),
+        /// It is JSON, and these of its members are not of the profile: each
+        /// one found, in the order of the document.
+        #[error("{} of the document's members or values are not of the atomos profile of OpenAPI 3.2, the first {}", .0.len(), .0.first().map_or_else(String::new, ToString::to_string))]
+        Refused(Vec<Refusal>),
+    }
 }
 
 /// `input` read as an `OpenAPI` 3.2 document of the atomos profile, in JSON.

@@ -84,88 +84,90 @@ fn count_of(path: &Path) -> Option<Count> {
     boot_count::read(name).ok()?.count()
 }
 
-/// What the ESP could not do.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The filesystem refused something.
-    #[error("{what} {}", path.display())]
-    Io {
-        /// What was being done.
-        what: &'static str,
-        /// To what.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Not the room the UKI takes.
-    #[error(
-        "the ESP has {free} bytes free, and the UKI takes {bytes} and a mebibyte beside it: \
-         nothing is written"
-    )]
-    Room {
-        /// What is free.
-        free: u64,
-        /// What the UKI takes.
-        bytes: u64,
-    },
-    /// The bytes handed over are not the ones the manifest names.
-    #[error(transparent)]
-    Unheld(#[from] Unheld),
-    /// The source did not hand the UKI over whole: the way to it failed.
-    #[error("the UKI was not handed over whole")]
-    Asked(#[source] std::io::Error),
-    /// A version's UKI and its staged copy both on the ESP.
-    #[error(
-        "the UKI of {version} is on the ESP under its name and under its staged one, {} -- a \
-         rename cut short -- and the two may share their clusters: neither is taken away, as that \
-         would give back clusters the other still names; where its slot is written over, its UKI \
-         is renamed aside so that it starts nothing, and the machine's next start makes the two \
-         one before the ESP is mounted",
-        staged.display()
-    )]
-    Doubled {
-        /// The version.
-        version: String,
-        /// The staged file.
-        staged: PathBuf,
-    },
-    /// A version's system entry under two names -- one counting boots and
-    /// one not, or two counts -- a rename cut short.
-    #[error(
-        "the system entry of {version} is on the ESP as {} and as {} -- a rename cut short -- \
-         and the two may share their clusters: neither is renamed or taken away, and the \
-         machine's next start makes the two one before the ESP is mounted",
-        one.display(),
-        other.display()
-    )]
-    Twice {
-        /// The version.
-        version: String,
-        /// One of its names.
-        one: PathBuf,
-        /// The other.
-        other: PathBuf,
-    },
-    /// A staged file or a version's alias on the ESP ([`Esp::aliased`]).
-    #[error(
-        "{} is a staged file or a version's under the alias a power cut leaves, and whose \
-         clusters it shares, or which version it is, is not known through the kernel's driver: \
-         nothing is taken away or written until a start repairs the ESP before it is mounted -- \
-         the last one could not, as its journal says",
-        path.display()
-    )]
-    Aliased {
-        /// It.
-        path: PathBuf,
-    },
-    /// The file the boot loader counts this boot's try in is no version's
-    /// entry under a count ([`Esp::trial`]).
-    #[error(transparent)]
-    Trial(#[from] trial::Error),
-    /// A version that is no moment, which names no entry.
-    #[error(transparent)]
-    Unversioned(#[from] entries::Unversioned),
+atomos_error::error! {
+    /// What the ESP could not do.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The filesystem refused something.
+        #[error("{what} {}", path.display())]
+        Io {
+            /// What was being done.
+            what: &'static str,
+            /// To what.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Not the room the UKI takes.
+        #[error(
+            "the ESP has {free} bytes free, and the UKI takes {bytes} and a mebibyte beside it: \
+             nothing is written"
+        )]
+        Room {
+            /// What is free.
+            free: u64,
+            /// What the UKI takes.
+            bytes: u64,
+        },
+        /// The bytes handed over are not the ones the manifest names.
+        #[error(transparent)]
+        Unheld(#[from] Unheld),
+        /// The source did not hand the UKI over whole: the way to it failed.
+        #[error("the UKI was not handed over whole")]
+        Asked(#[source] std::io::Error),
+        /// A version's UKI and its staged copy both on the ESP.
+        #[error(
+            "the UKI of {version} is on the ESP under its name and under its staged one, {} -- a \
+             rename cut short -- and the two may share their clusters: neither is taken away, as that \
+             would give back clusters the other still names; where its slot is written over, its UKI \
+             is renamed aside so that it starts nothing, and the machine's next start makes the two \
+             one before the ESP is mounted",
+            staged.display()
+        )]
+        Doubled {
+            /// The version.
+            version: String,
+            /// The staged file.
+            staged: PathBuf,
+        },
+        /// A version's system entry under two names -- one counting boots and
+        /// one not, or two counts -- a rename cut short.
+        #[error(
+            "the system entry of {version} is on the ESP as {} and as {} -- a rename cut short -- \
+             and the two may share their clusters: neither is renamed or taken away, and the \
+             machine's next start makes the two one before the ESP is mounted",
+            one.display(),
+            other.display()
+        )]
+        Twice {
+            /// The version.
+            version: String,
+            /// One of its names.
+            one: PathBuf,
+            /// The other.
+            other: PathBuf,
+        },
+        /// A staged file or a version's alias on the ESP ([`Esp::aliased`]).
+        #[error(
+            "{} is a staged file or a version's under the alias a power cut leaves, and whose \
+             clusters it shares, or which version it is, is not known through the kernel's driver: \
+             nothing is taken away or written until a start repairs the ESP before it is mounted -- \
+             the last one could not, as its journal says",
+            path.display()
+        )]
+        Aliased {
+            /// It.
+            path: PathBuf,
+        },
+        /// The file the boot loader counts this boot's try in is no version's
+        /// entry under a count ([`Esp::trial`]).
+        #[error(transparent)]
+        Trial(#[from] trial::Error),
+        /// A version that is no moment, which names no entry.
+        #[error(transparent)]
+        Unversioned(#[from] entries::Unversioned),
+    }
 }
 
 /// What tells systemd-boot to start an entry by its name rather than the
@@ -178,35 +180,37 @@ pub struct Pin {
     pub entry: String,
 }
 
-/// Bytes that are not those a manifest holds them to.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unheld {
-    /// More than it says.
-    #[error(
-        "the {part} came as {came} bytes or more, and the manifest says {bytes}: nothing is \
-         written"
-    )]
-    Size {
-        /// Which part.
-        part: &'static str,
-        /// How many came, at least.
-        came: u64,
-        /// How many the manifest says.
-        bytes: u64,
-    },
-    /// Another hash.
-    #[error(
-        "the {part}'s SHA-256 is {came}, and the manifest says {said}: it changed after it was \
-         signed, and nothing is written"
-    )]
-    Hash {
-        /// Which part.
-        part: &'static str,
-        /// The hash of what came.
-        came: String,
-        /// The hash the manifest says.
-        said: String,
-    },
+atomos_error::error! {
+    /// Bytes that are not those a manifest holds them to.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unheld {
+        /// More than it says.
+        #[error(
+            "the {part} came as {came} bytes or more, and the manifest says {bytes}: nothing is \
+             written"
+        )]
+        Size {
+            /// Which part.
+            part: &'static str,
+            /// How many came, at least.
+            came: u64,
+            /// How many the manifest says.
+            bytes: u64,
+        },
+        /// Another hash.
+        #[error(
+            "the {part}'s SHA-256 is {came}, and the manifest says {said}: it changed after it was \
+             signed, and nothing is written"
+        )]
+        Hash {
+            /// Which part.
+            part: &'static str,
+            /// The hash of what came.
+            came: String,
+            /// The hash the manifest says.
+            said: String,
+        },
+    }
 }
 
 /// How far into a piece of [`prefix::PIECE`] byte `at` of a part is.

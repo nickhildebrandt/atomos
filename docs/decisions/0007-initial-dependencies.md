@@ -7,8 +7,13 @@ decompresses through Debian's zlib since
 held to Python's `tarfile`, GNU tar and the `tar` crate's writer for the
 long names, PAX records and extended attributes it names, and fuzzed. `tar`
 stays to write the tests' layers. `serde-saphyr` superseded by atomos's own
-YAML reader, [0126](0126-atomos-yaml.md) (2026-12-20) · **Paragraphs:** §3, §4
-· **Superseded in part by:** [0126](0126-atomos-yaml.md) · **Amended by:**
+YAML reader, [0126](0126-atomos-yaml.md) (2026-12-20); `thiserror` and
+`anyhow` superseded by atomos-error's `error!` and `Error`,
+[0455](0455-atomos-error-makes-every-error-type-and-the-command-line-s-error.md)
+(2026-12-31) · **Paragraphs:** §3, §4
+· **Superseded in part by:** [0126](0126-atomos-yaml.md),
+[0455](0455-atomos-error-makes-every-error-type-and-the-command-line-s-error.md)
+(`thiserror` and `anyhow`) · **Amended by:**
 [0135](0135-tar-and-zip-are-atomos-s-own.md)
 
 Every direct dependency needs a paragraph saying what it does, why this one, and

@@ -42,7 +42,6 @@ atomos-suites = { workspace = true }
 # A file taken into the store kept by the one replacement of a file's
 # content, synced before it is named (§5d rule 52).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Files hosted on the loopback, what the store is laid from in its tests;

@@ -63,82 +63,84 @@ pub const RELEASE: &str = crate::release::held::ROOT;
 /// workspace answers in well under a second.
 const WITHIN: Duration = Duration::from_secs(120);
 
-/// Why the resolution could not be read or written down.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Cargo could not be run.
-    #[error("cargo could not be asked")]
-    Asked(#[from] supervision::Error),
-    /// Cargo refused.
-    #[error("{asked} failed: {said}")]
-    Refused {
-        /// What was asked.
-        asked: String,
-        /// What cargo said.
-        said: String,
-    },
-    /// The workspace's members could not be asked of cargo, by the one
-    /// reader of `cargo metadata` ([`crate::deps::metadata`]).
-    #[error("the workspace's members could not be read")]
-    Metadata(#[from] metadata::Error),
-    /// What cargo resolved holds a field the file's form cannot write
-    /// (`written`).
-    #[error("what cargo resolves cannot be written as {PATH}'s rows")]
-    Unwritable(#[source] atomos_tsv::Unwritable),
-    /// A line of `cargo tree`'s answer that is no package and its features.
-    #[error("line {line} of {asked}'s answer, {text:?}, is no package and its features")]
-    Tree {
-        /// What was asked.
-        asked: String,
-        /// Which line, counting from one.
-        line: usize,
-        /// What it says.
-        text: String,
-    },
-    /// A member's manifest outside the workspace's directory.
-    #[error("{} is no file of the workspace at {}", manifest.display(), root.display())]
-    Outside {
-        /// The manifest.
-        manifest: PathBuf,
-        /// The workspace's directory.
-        root: PathBuf,
-    },
-    /// The release set could not be read from the workspace.
-    #[error("the release set could not be read")]
-    Set(#[from] set::Unread),
-    /// A file is not there, where a check looks for it.
-    #[error("{path} is not there; `cargo xtask build features` writes it")]
-    Absent {
-        /// The file, from the workspace's directory.
-        path: &'static str,
-    },
-    /// A file is not what the driver derives.
-    #[error(
-        "{path} is not what the driver derives from this workspace's lock, manifests and table \
-         of programs, byte for byte; `cargo xtask build features` writes it anew (decision \
-         0159){lines}"
-    )]
-    Differs {
-        /// The file, from the workspace's directory.
-        path: &'static str,
-        /// The first lines only the file holds, each after `- `, then those
-        /// only cargo's resolution does, each after `+ `, a line each.
-        lines: String,
-    },
-    /// A file the inputs are read from that cannot be read.
-    #[error(transparent)]
-    Inputs(#[from] atomos_cargo::Unread),
-    /// A file that could not be read or written.
-    #[error("{} could not be {done}", path.display())]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// `read` or `written`.
-        done: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the resolution could not be read or written down.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Cargo could not be run.
+        #[error("cargo could not be asked")]
+        Asked(#[from] supervision::Error),
+        /// Cargo refused.
+        #[error("{asked} failed: {said}")]
+        Refused {
+            /// What was asked.
+            asked: String,
+            /// What cargo said.
+            said: String,
+        },
+        /// The workspace's members could not be asked of cargo, by the one
+        /// reader of `cargo metadata` ([`crate::deps::metadata`]).
+        #[error("the workspace's members could not be read")]
+        Metadata(#[from] metadata::Error),
+        /// What cargo resolved holds a field the file's form cannot write
+        /// (`written`).
+        #[error("what cargo resolves cannot be written as {PATH}'s rows")]
+        Unwritable(#[source] atomos_tsv::Unwritable),
+        /// A line of `cargo tree`'s answer that is no package and its features.
+        #[error("line {line} of {asked}'s answer, {text:?}, is no package and its features")]
+        Tree {
+            /// What was asked.
+            asked: String,
+            /// Which line, counting from one.
+            line: usize,
+            /// What it says.
+            text: String,
+        },
+        /// A member's manifest outside the workspace's directory.
+        #[error("{} is no file of the workspace at {}", manifest.display(), root.display())]
+        Outside {
+            /// The manifest.
+            manifest: PathBuf,
+            /// The workspace's directory.
+            root: PathBuf,
+        },
+        /// The release set could not be read from the workspace.
+        #[error("the release set could not be read")]
+        Set(#[from] set::Unread),
+        /// A file is not there, where a check looks for it.
+        #[error("{path} is not there; `cargo xtask build features` writes it")]
+        Absent {
+            /// The file, from the workspace's directory.
+            path: &'static str,
+        },
+        /// A file is not what the driver derives.
+        #[error(
+            "{path} is not what the driver derives from this workspace's lock, manifests and table \
+             of programs, byte for byte; `cargo xtask build features` writes it anew (decision \
+             0159){lines}"
+        )]
+        Differs {
+            /// The file, from the workspace's directory.
+            path: &'static str,
+            /// The first lines only the file holds, each after `- `, then those
+            /// only cargo's resolution does, each after `+ `, a line each.
+            lines: String,
+        },
+        /// A file the inputs are read from that cannot be read.
+        #[error(transparent)]
+        Inputs(#[from] atomos_cargo::Unread),
+        /// A file that could not be read or written.
+        #[error("{} could not be {done}", path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// `read` or `written`.
+            done: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// `cargo tree --prefix none --format '{p}\t{f}'`'s answer, read by the

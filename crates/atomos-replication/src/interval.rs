@@ -55,18 +55,20 @@ impl Scope {
     }
 }
 
-/// A recovery point no interval can meet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a recovery point of {} cannot be met: a copy is at best {} behind",
-    spoken(*recovery_point),
-    spoken(*achievable)
-)]
-pub struct NotMet {
-    /// The recovery point asked.
-    pub recovery_point: Duration,
-    /// The least a copy can be behind: [`FLOOR`] and the transfer.
-    pub achievable: Duration,
+atomos_error::error! {
+    /// A recovery point no interval can meet.
+    #[error(
+        "a recovery point of {} cannot be met: a copy is at best {} behind",
+        spoken(*recovery_point),
+        spoken(*achievable)
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NotMet {
+        /// The recovery point asked.
+        pub recovery_point: Duration,
+        /// The least a copy can be behind: [`FLOOR`] and the transfer.
+        pub achievable: Duration,
+    }
 }
 
 /// The interval a copy in `scope` is made at, for a service that states

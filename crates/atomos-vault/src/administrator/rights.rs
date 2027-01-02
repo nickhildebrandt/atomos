@@ -168,26 +168,33 @@ pub struct Grant {
     pub scope: Scope,
 }
 
-/// What is wrong with a list of grants -- a right granted twice, `full`
-/// anywhere but everywhere or beside another, a right on nowhere -- and the
-/// place in the list, from nought, of the grant it is about.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A right granted again.
-    #[error("{1} is granted twice: each right once, with every machine it is held on")]
-    Twice(usize, Right),
-    /// `full` granted on less than the whole project.
-    #[error(
-        "full is granted on chosen machines, and is the whole project's or nothing: grant the \
-         other rights where they are wanted instead"
-    )]
-    Narrowed(usize),
-    /// A right granted on no machine or site at all.
-    #[error("{1} is granted on an empty list, which is no machine")]
-    Nowhere(usize, Right),
-    /// Another right beside `full`, which holds it already.
-    #[error("{1} is granted beside full, which holds it already on every machine")]
-    Beside(usize, Right),
+atomos_error::error! {
+    /// What is wrong with a list of grants -- a right granted twice, `full`
+    /// anywhere but everywhere or beside another, a right on nowhere -- and the
+    /// place in the list, from nought, of the grant it is about.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A right granted again.
+        Twice(usize, Right),
+        /// `full` granted on less than the whole project.
+        Narrowed(usize),
+        /// A right granted on no machine or site at all.
+        Nowhere(usize, Right),
+        /// Another right beside `full`, which holds it already.
+        Beside(usize, Right),
+    }
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Twice(_, right) => write!(formatter, "{right} is granted twice: each right once, with every machine it is held on"),
+            Self::Narrowed(..) => formatter.write_str("full is granted on chosen machines, and is the whole project's or nothing: grant the \
+         other rights where they are wanted instead"),
+            Self::Nowhere(_, right) => write!(formatter, "{right} is granted on an empty list, which is no machine"),
+            Self::Beside(_, right) => write!(formatter, "{right} is granted beside full, which holds it already on every machine"),
+        }
+    }
 }
 
 impl Refused {

@@ -75,39 +75,44 @@ pub fn since_boot() -> Duration {
     )
 }
 
-/// Why the time saved could not be read or saved.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be looked at.
-    #[error("{path} could not be read")]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// The path names no file: a directory, a link, a device.
-    #[error("{path} is no file")]
-    NoFile {
-        /// The path.
-        path: PathBuf,
-    },
-    /// The file could not be made or its time set.
-    #[error("{path} could not be written")]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// The time lies outside the image's dates, and is not saved.
-    #[error("the time {at} is not saved")]
-    Unbounded {
-        /// The time.
-        at: Moment,
-        /// Which of the dates it lies beyond.
-        source: Refusal,
-    },
+atomos_error::error! {
+    /// Why the time saved could not be read or saved.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be looked at.
+        #[error("{path} could not be read", path = path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The path names no file: a directory, a link, a device.
+        #[error("{path} is no file", path = path.display())]
+        NoFile {
+            /// The path.
+            path: PathBuf,
+        },
+        /// The file could not be made or its time set.
+        #[error("{path} could not be written", path = path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The time lies outside the image's dates, and is not saved.
+        #[error("the time {at} is not saved")]
+        Unbounded {
+            /// The time.
+            at: Moment,
+            /// Which of the dates it lies beyond.
+            #[source]
+            source: Refusal,
+        },
+    }
 }
 
 /// The time saved at `path`: none where there is no file.
@@ -227,19 +232,21 @@ pub fn write(path: &Path, at: SystemTime, bounds: Bounds) -> Result<Option<Depar
     Ok(departed)
 }
 
-/// The file the time is saved in, there already with another mode than the
-/// one the service makes it with: a departure from the plan, said and never
-/// set right (CONTRIBUTING §3, "A state is set once"; D-20261223-0423-2).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{path} has the mode {mode:o}, not the 644 the time service makes it with: another hand \
-     changed it, and it is never set back; the time is saved in it all the same"
-)]
-pub struct Departed {
-    /// The file.
-    pub path: PathBuf,
-    /// Its mode.
-    pub mode: u32,
+atomos_error::error! {
+    /// The file the time is saved in, there already with another mode than the
+    /// one the service makes it with: a departure from the plan, said and never
+    /// set right (CONTRIBUTING §3, "A state is set once"; D-20261223-0423-2).
+    #[error(
+        "{path} has the mode {mode:o}, not the 644 the time service makes it with: another hand \
+         changed it, and it is never set back; the time is saved in it all the same", path = path.display()
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Departed {
+        /// The file.
+        pub path: PathBuf,
+        /// Its mode.
+        pub mode: u32,
+    }
 }
 
 /// `at` as a moment of the clock, before 1970 as after it.

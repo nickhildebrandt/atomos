@@ -60,11 +60,13 @@ impl Default for Room {
     }
 }
 
-/// A runner that gave up, as [`Room::drops`] lets it: said, never taken as
-/// no match.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the search's automaton gave up")]
-pub struct GaveUp;
+atomos_error::error! {
+    /// A runner that gave up, as [`Room::drops`] lets it: said, never taken as
+    /// no match.
+    #[error("the search's automaton gave up")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct GaveUp;
+}
 
 /// A query's two lazy DFAs.
 #[derive(Debug, Clone)]

@@ -377,14 +377,16 @@ impl fmt::Display for Reason {
     }
 }
 
-/// Why a text is no reason.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{text}\" is no reason: {why}")]
-pub struct NoReason {
-    /// The text.
-    pub text: String,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a text is no reason.
+    #[error("\"{text}\" is no reason: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoReason {
+        /// The text.
+        pub text: String,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 impl atomos_graph::Canonical for Reason {

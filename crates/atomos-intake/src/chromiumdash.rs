@@ -105,75 +105,77 @@ impl Published {
     }
 }
 
-/// Why a listing does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// It is larger than [`MAX_LISTING`].
-    #[error("it is {0} bytes, more than a listing of releases is read from")]
-    Large(usize),
-    /// It is no JSON array of releases: why, and where.
-    #[error("it is no listing of releases: {why}, at line {line}, column {column}")]
-    Form {
-        /// The kind of fault, in the one wording of JSON's faults.
-        why: &'static str,
-        /// The line, from one.
-        line: usize,
-        /// The column, from one.
-        column: usize,
-    },
-    /// It lists no release.
-    #[error("it lists no release of {channel} for {platform}")]
-    Empty {
-        /// The channel asked for.
-        channel: &'static str,
-        /// The platform asked for.
-        platform: &'static str,
-    },
-    /// An entry of another channel or platform than the one asked for.
-    #[error("release {entry} is of {channel} for {platform}, not the one asked for")]
-    Another {
-        /// The entry, from one.
-        entry: usize,
-        /// Its channel.
-        channel: String,
-        /// Its platform.
-        platform: String,
-    },
-    /// An entry whose version is none the intake orders.
-    #[error("release {entry} has no version the intake orders")]
-    Version {
-        /// The entry, from one.
-        entry: usize,
-        /// Why.
-        #[source]
-        why: Unversioned,
-    },
-    /// An entry whose milestone is not its version's first number.
-    #[error("release {entry}, {version}, is said to be of milestone {milestone}")]
-    Milestone {
-        /// The entry, from one.
-        entry: usize,
-        /// Its version.
-        version: String,
-        /// The milestone it is said to be of.
-        milestone: u64,
-    },
-    /// An entry whose moment is none a civil date holds.
-    #[error("release {entry} came out at no moment a day holds: {milliseconds} ms")]
-    Moment {
-        /// The entry, from one.
-        entry: usize,
-        /// Its moment, as written.
-        milliseconds: i64,
-    },
-    /// A version listed twice.
-    #[error("release {entry}, {version}, is listed before")]
-    Repeated {
-        /// The entry, from one.
-        entry: usize,
-        /// Its version.
-        version: String,
-    },
+atomos_error::error! {
+    /// Why a listing does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// It is larger than [`MAX_LISTING`].
+        #[error("it is {0} bytes, more than a listing of releases is read from")]
+        Large(usize),
+        /// It is no JSON array of releases: why, and where.
+        #[error("it is no listing of releases: {why}, at line {line}, column {column}")]
+        Form {
+            /// The kind of fault, in the one wording of JSON's faults.
+            why: &'static str,
+            /// The line, from one.
+            line: usize,
+            /// The column, from one.
+            column: usize,
+        },
+        /// It lists no release.
+        #[error("it lists no release of {channel} for {platform}")]
+        Empty {
+            /// The channel asked for.
+            channel: &'static str,
+            /// The platform asked for.
+            platform: &'static str,
+        },
+        /// An entry of another channel or platform than the one asked for.
+        #[error("release {entry} is of {channel} for {platform}, not the one asked for")]
+        Another {
+            /// The entry, from one.
+            entry: usize,
+            /// Its channel.
+            channel: String,
+            /// Its platform.
+            platform: String,
+        },
+        /// An entry whose version is none the intake orders.
+        #[error("release {entry} has no version the intake orders")]
+        Version {
+            /// The entry, from one.
+            entry: usize,
+            /// Why.
+            #[source]
+            why: Unversioned,
+        },
+        /// An entry whose milestone is not its version's first number.
+        #[error("release {entry}, {version}, is said to be of milestone {milestone}")]
+        Milestone {
+            /// The entry, from one.
+            entry: usize,
+            /// Its version.
+            version: String,
+            /// The milestone it is said to be of.
+            milestone: u64,
+        },
+        /// An entry whose moment is none a civil date holds.
+        #[error("release {entry} came out at no moment a day holds: {milliseconds} ms")]
+        Moment {
+            /// The entry, from one.
+            entry: usize,
+            /// Its moment, as written.
+            milliseconds: i64,
+        },
+        /// A version listed twice.
+        #[error("release {entry}, {version}, is listed before")]
+        Repeated {
+            /// The entry, from one.
+            entry: usize,
+            /// Its version.
+            version: String,
+        },
+    }
 }
 
 /// An entry as Google writes it: what is read of it.

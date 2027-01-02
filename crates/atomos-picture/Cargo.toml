@@ -26,6 +26,7 @@ version = "2.2.6"
 # The helper started with its map of descriptors, waited for and ended
 # (decision 0139).
 atomos-confinement = { workspace = true }
+atomos-error = { workspace = true }
 # What the helper dropped of a picture's file, said once a picture to
 # the journal through its one catalogue (decision 0256).
 atomos-journal = { workspace = true }
@@ -38,7 +39,6 @@ atomos-programs = { workspace = true }
 # A frame's memory made, sent beside the request and sealed, its size
 # checked, the helper's messages received, and the wait on both.
 atomos-syscall = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The tests' error numbers and signals: a request the helper leaves

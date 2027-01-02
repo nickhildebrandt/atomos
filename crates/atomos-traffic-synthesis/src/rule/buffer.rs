@@ -55,18 +55,20 @@ impl Breach {
     }
 }
 
-/// Why no buffer was made.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Unmade {
-    /// A match or a transform the generator does not make, by its keyword.
-    #[error("{0} is not made by the generator")]
-    Keyword(&'static str),
-    /// A number of the rule that a variable stores.
-    #[error("a match's place is a variable's")]
-    Variable,
-    /// Conditions that no buffer meets together, or not unambiguously.
-    #[error("{0}")]
-    Conflict(&'static str),
+atomos_error::error! {
+    /// Why no buffer was made.
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    pub enum Unmade {
+        /// A match or a transform the generator does not make, by its keyword.
+        #[error("{0} is not made by the generator")]
+        Keyword(&'static str),
+        /// A number of the rule that a variable stores.
+        #[error("a match's place is a variable's")]
+        Variable,
+        /// Conditions that no buffer meets together, or not unambiguously.
+        #[error("{0}")]
+        Conflict(&'static str),
+    }
 }
 
 /// A buffer's kind: the byte it begins with where its form asks one, and

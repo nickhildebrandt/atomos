@@ -39,40 +39,42 @@ use crate::core::{REGISTRY_GLOBAL, REGISTRY_GLOBAL_REMOVE};
 use crate::state::{ClientData, GlobalHandler};
 use crate::{ClientId, GlobalId, InvalidId, ObjectId};
 
-/// Why a client may not bind a global, judged in the order libwayland
-/// 1.23.1's `registry_bind` (`src/wayland-server.c:991-1029`) judges it, and
-/// said after the bind it refuses (`wl_registry#2.bind: ...`). The words
-/// hold nothing the client sent but numbers, so that they stay within what
-/// the wire carries whatever it sent; it knows what it asked for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Unbindable {
-    /// No global of the name, or one the client may not bind.
-    #[error("there is no global {name}")]
-    Unknown {
-        /// The global's name the client named.
-        name: u32,
-    },
-    /// The global is of another interface than the client named.
-    #[error("global {name} is a {has}")]
-    Interface {
-        /// The global's name.
-        name: u32,
-        /// The global's interface.
-        has: &'static str,
-    },
-    /// The client asked for version 0, which no object has.
-    #[error("no object is of version 0")]
-    NoVersion,
-    /// The client asked for a version above the global's.
-    #[error("global {name} is of version {has}, below {wanted}")]
-    Version {
-        /// The global's name.
-        name: u32,
-        /// The global's version.
-        has: u32,
-        /// The version the client asked for.
-        wanted: u32,
-    },
+atomos_error::error! {
+    /// Why a client may not bind a global, judged in the order libwayland
+    /// 1.23.1's `registry_bind` (`src/wayland-server.c:991-1029`) judges it, and
+    /// said after the bind it refuses (`wl_registry#2.bind: ...`). The words
+    /// hold nothing the client sent but numbers, so that they stay within what
+    /// the wire carries whatever it sent; it knows what it asked for.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum Unbindable {
+        /// No global of the name, or one the client may not bind.
+        #[error("there is no global {name}")]
+        Unknown {
+            /// The global's name the client named.
+            name: u32,
+        },
+        /// The global is of another interface than the client named.
+        #[error("global {name} is a {has}")]
+        Interface {
+            /// The global's name.
+            name: u32,
+            /// The global's interface.
+            has: &'static str,
+        },
+        /// The client asked for version 0, which no object has.
+        #[error("no object is of version 0")]
+        NoVersion,
+        /// The client asked for a version above the global's.
+        #[error("global {name} is of version {has}, below {wanted}")]
+        Version {
+            /// The global's name.
+            name: u32,
+            /// The global's version.
+            has: u32,
+            /// The version the client asked for.
+            wanted: u32,
+        },
+    }
 }
 
 /// A global.

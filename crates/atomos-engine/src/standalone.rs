@@ -97,25 +97,27 @@ pub struct Made<T> {
     pub warnings: Vec<Warning>,
 }
 
-/// Why a recipe could not be built here.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The archive's state could not be had.
-    #[error(transparent)]
-    Archive(Box<crate::build::Error>),
-    /// The indexes could not be read.
-    #[error(transparent)]
-    Indexes(crate::index::Error),
-    /// The recipe refused.
-    #[error(transparent)]
-    Recipe(atomos_modulekit::module::Error),
-    /// The recipe laid no environment, so nothing could be held to the lock
-    /// list.
-    #[error("the recipe laid no environment to hold to the lock list for {0}")]
-    Unlaid(String),
-    /// The environment is not what its lock list pins.
-    #[error(transparent)]
-    Unlocked(crate::lock::Unlocked),
+atomos_error::error! {
+    /// Why a recipe could not be built here.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The archive's state could not be had.
+        #[error(transparent)]
+        Archive(Box<crate::build::Error>),
+        /// The indexes could not be read.
+        #[error(transparent)]
+        Indexes(crate::index::Error),
+        /// The recipe refused.
+        #[error(transparent)]
+        Recipe(atomos_modulekit::module::Error),
+        /// The recipe laid no environment, so nothing could be held to the lock
+        /// list.
+        #[error("the recipe laid no environment to hold to the lock list for {0}")]
+        Unlaid(String),
+        /// The environment is not what its lock list pins.
+        #[error(transparent)]
+        Unlocked(crate::lock::Unlocked),
+    }
 }
 
 /// The facility as given here: over the catalogue the lock list's state

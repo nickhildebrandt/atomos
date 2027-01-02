@@ -73,59 +73,61 @@ pub const FILE: &str = "key";
 /// it.
 pub const FIRST: &str = "key.first";
 
-/// Why no key was had. The key's file is named by its role, never by its
-/// path, which is below the person's home and which the journal does not
-/// hold (CONTRIBUTING §12d).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The key's file could not be read or made.
-    #[error("the store's key could not be {doing}")]
-    File {
-        /// `read` or `made`.
-        doing: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The key a first start laid before its store ([`FIRST`]) could not
-    /// be read or taken away; named by its role, as [`Error::File`] is.
-    #[error("the store's first key, laid before its store, could not be {doing}")]
-    First {
-        /// `read` or `taken away`.
-        doing: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is not a key: another length than a key's.
-    #[error("the store's key is {length} bytes long, not a key's {KEY}")]
-    Length {
-        /// Its length.
-        length: usize,
-    },
-    /// The file is readable or writable by others than the person: the
-    /// key is no longer theirs alone, and is not used.
-    #[error("the store's key has the mode {mode:o}: others than the person may reach it")]
-    Exposed {
-        /// Its permissions.
-        mode: u32,
-    },
-    /// No randomness for the key's file's name.
-    #[error(transparent)]
-    Unrandom(#[from] random::Unavailable),
-    /// No key could be made.
-    #[error(transparent)]
-    Unmade(#[from] random::Unmade),
-    /// The store is there and no key opens it: its key is lost.
-    #[error(
-        "the secrets' store is there, and the key it was sealed under is not: it stays shut, and \
-         no key is made beside it"
-    )]
-    Unkeyed,
-    /// The store could not be had. Boxed: a store's change refused for a
-    /// key not proven holds this error ([`store::Error::Unproven`]).
-    #[error(transparent)]
-    Store(Box<store::Error>),
+atomos_error::error! {
+    /// Why no key was had. The key's file is named by its role, never by its
+    /// path, which is below the person's home and which the journal does not
+    /// hold (CONTRIBUTING §12d).
+    #[derive(Debug)]
+    pub enum Error {
+        /// The key's file could not be read or made.
+        #[error("the store's key could not be {doing}")]
+        File {
+            /// `read` or `made`.
+            doing: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The key a first start laid before its store ([`FIRST`]) could not
+        /// be read or taken away; named by its role, as [`Error::File`] is.
+        #[error("the store's first key, laid before its store, could not be {doing}")]
+        First {
+            /// `read` or `taken away`.
+            doing: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file is not a key: another length than a key's.
+        #[error("the store's key is {length} bytes long, not a key's {KEY}")]
+        Length {
+            /// Its length.
+            length: usize,
+        },
+        /// The file is readable or writable by others than the person: the
+        /// key is no longer theirs alone, and is not used.
+        #[error("the store's key has the mode {mode:o}: others than the person may reach it")]
+        Exposed {
+            /// Its permissions.
+            mode: u32,
+        },
+        /// No randomness for the key's file's name.
+        #[error(transparent)]
+        Unrandom(#[from] random::Unavailable),
+        /// No key could be made.
+        #[error(transparent)]
+        Unmade(#[from] random::Unmade),
+        /// The store is there and no key opens it: its key is lost.
+        #[error(
+            "the secrets' store is there, and the key it was sealed under is not: it stays shut, and \
+             no key is made beside it"
+        )]
+        Unkeyed,
+        /// The store could not be had. Boxed: a store's change refused for a
+        /// key not proven holds this error ([`store::Error::Unproven`]).
+        #[error(transparent)]
+        Store(Box<store::Error>),
+    }
 }
 
 impl From<store::Error> for Error {

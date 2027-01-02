@@ -19,14 +19,11 @@ testing-only = ["laying"]
 kind = "own"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # Its own tests lay their devices as the readers' tests do.
 atomos-device-place = { features = ["laying"], workspace = true }
-# A reason a property test fails said with every cause under it (§5d rule
-# 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

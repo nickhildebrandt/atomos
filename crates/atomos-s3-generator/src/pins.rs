@@ -153,79 +153,81 @@ pub struct Sources {
     pub refused: Vec<Refusal>,
 }
 
-/// Why pins are refused, or a file is not the one pinned.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The pins are not atomos's YAML, or not the pins' shape.
-    #[error("the pins are not read")]
-    Malformed(#[source] atomos_yaml::Error),
-    /// A value is not one its field takes.
-    #[error("{field} {value:?} is no {takes}")]
-    Value {
-        /// The field.
-        field: &'static str,
-        /// The value.
-        value: String,
-        /// What the field takes.
-        takes: &'static str,
-    },
-    /// A value that names one thing is given twice.
-    #[error("{field} {value:?} is pinned twice")]
-    Twice {
-        /// The field.
-        field: &'static str,
-        /// The value.
-        value: String,
-    },
-    /// A file is not read.
-    #[error("{path} is not read")]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A file is not the file pinned.
-    #[error("{path} has the SHA-256 {found}, and the pins name {pinned}")]
-    Changed {
-        /// The file.
-        path: PathBuf,
-        /// The SHA-256 pinned.
-        pinned: String,
-        /// The SHA-256 found.
-        found: String,
-    },
-    /// The model is no Smithy model.
-    #[error("{path} is not read as a model")]
-    Model {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        cause: model::Malformed,
-    },
-    /// An amendment names a code no table lists.
-    #[error("the pins amend the error code {code}, which no table lists")]
-    Unlisted {
-        /// The code.
-        code: String,
-    },
-    /// An amendment replaces a description documentation in ASCII writes.
-    #[error("the pins amend the error code {code}, whose description is written as it is")]
-    Needless {
-        /// The code.
-        code: String,
-    },
-    /// A table of error codes is none.
-    #[error("{path} is not read as a table of error codes")]
-    Codes {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        cause: codes::Malformed,
-    },
+atomos_error::error! {
+    /// Why pins are refused, or a file is not the one pinned.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The pins are not atomos's YAML, or not the pins' shape.
+        #[error("the pins are not read")]
+        Malformed(#[source] atomos_yaml::Error),
+        /// A value is not one its field takes.
+        #[error("{field} {value:?} is no {takes}")]
+        Value {
+            /// The field.
+            field: &'static str,
+            /// The value.
+            value: String,
+            /// What the field takes.
+            takes: &'static str,
+        },
+        /// A value that names one thing is given twice.
+        #[error("{field} {value:?} is pinned twice")]
+        Twice {
+            /// The field.
+            field: &'static str,
+            /// The value.
+            value: String,
+        },
+        /// A file is not read.
+        #[error("{path} is not read", path = path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A file is not the file pinned.
+        #[error("{path} has the SHA-256 {found}, and the pins name {pinned}", path = path.display())]
+        Changed {
+            /// The file.
+            path: PathBuf,
+            /// The SHA-256 pinned.
+            pinned: String,
+            /// The SHA-256 found.
+            found: String,
+        },
+        /// The model is no Smithy model.
+        #[error("{path} is not read as a model", path = path.display())]
+        Model {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            cause: model::Malformed,
+        },
+        /// An amendment names a code no table lists.
+        #[error("the pins amend the error code {code}, which no table lists")]
+        Unlisted {
+            /// The code.
+            code: String,
+        },
+        /// An amendment replaces a description documentation in ASCII writes.
+        #[error("the pins amend the error code {code}, whose description is written as it is")]
+        Needless {
+            /// The code.
+            code: String,
+        },
+        /// A table of error codes is none.
+        #[error("{path} is not read as a table of error codes", path = path.display())]
+        Codes {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            cause: codes::Malformed,
+        },
+    }
 }
 
 /// The pins in `text`.

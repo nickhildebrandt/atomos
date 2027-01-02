@@ -31,7 +31,6 @@ atomos-namespace = { workspace = true }
 # The protocol io.systemd.Metrics is spoken in (decision 0136): its
 # messages, the client that waits by its deadline, the service interface.
 atomos-varlink = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A listener's queue of connections shortened, so that one connection

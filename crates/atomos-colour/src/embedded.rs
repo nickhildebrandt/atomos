@@ -34,20 +34,22 @@ impl fmt::Debug for Embedded {
     }
 }
 
-/// Why a container's profile was not gathered.
-#[derive(Debug, thiserror::Error)]
-pub enum Ungathered {
-    /// It is longer than [`MOST_PROFILE_BYTES`]: nothing past them was
-    /// decoded or copied.
-    #[error(
-        "the picture's ICC profile is longer than the {MOST_PROFILE_BYTES} bytes a profile may \
-         be"
-    )]
-    Past,
-    /// Its stream failed as it was read: its coding is damaged, or its
-    /// input failed.
-    #[error("the picture's ICC profile could not be read from its container")]
-    Unread(#[source] io::Error),
+atomos_error::error! {
+    /// Why a container's profile was not gathered.
+    #[derive(Debug)]
+    pub enum Ungathered {
+        /// It is longer than [`MOST_PROFILE_BYTES`]: nothing past them was
+        /// decoded or copied.
+        #[error(
+            "the picture's ICC profile is longer than the {MOST_PROFILE_BYTES} bytes a profile may \
+             be"
+        )]
+        Past,
+        /// Its stream failed as it was read: its coding is damaged, or its
+        /// input failed.
+        #[error("the picture's ICC profile could not be read from its container")]
+        Unread(#[source] io::Error),
+    }
 }
 
 impl Embedded {

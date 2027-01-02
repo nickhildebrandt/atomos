@@ -288,47 +288,49 @@ const LARGEST_MESSAGE: usize = 16 << 20;
 /// by the archive's clock is one made now. Thirty minutes, as Sequoia allows.
 pub(crate) const SKEW: u32 = 30 * 60;
 
-/// Why a message or a key file was not taken.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is not what it says it is, and where.
-    #[error("not a well-formed OpenPGP file: {0}")]
-    Malformed(Malformed),
+atomos_error::error! {
+    /// Why a message or a key file was not taken.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is not what it says it is, and where.
+        #[error("not a well-formed OpenPGP file: {0}")]
+        Malformed(Malformed),
 
-    /// A version or an algorithm this does not read -- inside a key file, a
-    /// key that is left out rather than a reason to refuse the file.
-    #[error("{0}, which this does not read")]
-    Unsupported(String),
+        /// A version or an algorithm this does not read -- inside a key file, a
+        /// key that is left out rather than a reason to refuse the file.
+        #[error("{0}, which this does not read")]
+        Unsupported(String),
 
-    /// A signature that names a key the image trusts, and was not made by it.
-    #[error("a signature that names the trusted key {0} and was not made by it")]
-    Forged(String),
+        /// A signature that names a key the image trusts, and was not made by it.
+        #[error("a signature that names the trusted key {0} and was not made by it")]
+        Forged(String),
 
-    /// No signature on it was made by a key the image trusts to sign now.
-    #[error("no signature on it holds: {0}")]
-    Unsigned(String),
+        /// No signature on it was made by a key the image trusts to sign now.
+        #[error("no signature on it holds: {0}")]
+        Unsigned(String),
 
-    /// OpenSSL would not compute the digest a signature is over: nothing
-    /// was judged.
-    #[error("the digest a signature is over was not computed: {0}")]
-    Uncomputed(String),
+        /// OpenSSL would not compute the digest a signature is over: nothing
+        /// was judged.
+        #[error("the digest a signature is over was not computed: {0}")]
+        Uncomputed(String),
 
-    /// A key file that is to hold the pinned certificates alone, and holds
-    /// another, fewer, or one of a kind this does not read
-    /// ([`Keyring::pinned`]).
-    #[error(
-        "the key file is to hold {} alone, and holds {}",
-        held(pins, 0),
-        held(found, *unread)
-    )]
-    Unpinned {
-        /// The pins of the certificates it is to hold.
-        pins: Vec<String>,
-        /// The pin of each certificate it holds that this reads.
-        found: Vec<String>,
-        /// How many it holds of a kind this does not read.
-        unread: usize,
-    },
+        /// A key file that is to hold the pinned certificates alone, and holds
+        /// another, fewer, or one of a kind this does not read
+        /// ([`Keyring::pinned`]).
+        #[error(
+            "the key file is to hold {} alone, and holds {}",
+            held(pins, 0),
+            held(found, *unread)
+        )]
+        Unpinned {
+            /// The pins of the certificates it is to hold.
+            pins: Vec<String>,
+            /// The pin of each certificate it holds that this reads.
+            found: Vec<String>,
+            /// How many it holds of a kind this does not read.
+            unread: usize,
+        },
+    }
 }
 
 /// A count of the certificates of a kind this does not read.
@@ -391,55 +393,57 @@ impl Error {
     }
 }
 
-/// Where a file departs from the form RFC 9580 gives it. The layer tells
-/// the strictnesses this verifier declares beyond `sqv` and `gpgv` -- a
-/// form they read and this refuses -- from the rest, and the `oracle` tests
-/// accept a refusal `sqv` does not share only for a declared one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The text around the packets (RFC 9580, 6 and 7): the clear-signed
-    /// frame and where its parts start and end, dash-escaping, text that is
-    /// not UTF-8, the armour, its base64 alphabet and padding. A declared
-    /// strictness: armour that only nearly says where a part starts or
-    /// ends, or base64 not in its one form, is refused here and read by
-    /// both tools.
-    #[error("{0}")]
-    Armour(String),
+atomos_error::error! {
+    /// Where a file departs from the form RFC 9580 gives it. The layer tells
+    /// the strictnesses this verifier declares beyond `sqv` and `gpgv` -- a
+    /// form they read and this refuses -- from the rest, and the `oracle` tests
+    /// accept a refusal `sqv` does not share only for a declared one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The text around the packets (RFC 9580, 6 and 7): the clear-signed
+        /// frame and where its parts start and end, dash-escaping, text that is
+        /// not UTF-8, the armour, its base64 alphabet and padding. A declared
+        /// strictness: armour that only nearly says where a part starts or
+        /// ends, or base64 not in its one form, is refused here and read by
+        /// both tools.
+        #[error("{0}")]
+        Armour(String),
 
-    /// A header on a clear-signed message other than a `Hash:` header that
-    /// lists the registry's names (RFC 9580, 6.2.2.3 and 7.1). Refused as
-    /// the RFC has a reader decline it; declared, as a tool may read such a
-    /// message all the same.
-    #[error("{0}")]
-    Header(String),
+        /// A header on a clear-signed message other than a `Hash:` header that
+        /// lists the registry's names (RFC 9580, 6.2.2.3 and 7.1). Refused as
+        /// the RFC has a reader decline it; declared, as a tool may read such a
+        /// message all the same.
+        #[error("{0}")]
+        Header(String),
 
-    /// The packets the armour holds: their lengths, a key, a signature and
-    /// its fields (RFC 9580, 4 and 5), inside a packet framed whole. Held
-    /// to `gpgv`'s verdict: a signature beside a good one that this cannot
-    /// read refuses the file here and for `gpgv`, where `sqv` lets the good
-    /// one carry it -- the `oracle` tests accept nothing more lenient.
-    #[error("{0}")]
-    Packet(String),
+        /// The packets the armour holds: their lengths, a key, a signature and
+        /// its fields (RFC 9580, 4 and 5), inside a packet framed whole. Held
+        /// to `gpgv`'s verdict: a signature beside a good one that this cannot
+        /// read refuses the file here and for `gpgv`, where `sqv` lets the good
+        /// one carry it -- the `oracle` tests accept nothing more lenient.
+        #[error("{0}")]
+        Packet(String),
 
-    /// Where a packet ends (RFC 9580, 4.2): a first octet that is no
-    /// packet's, the old format's indeterminate length, a packet in parts, a
-    /// length past the file. A declared strictness: `sqv` reads the
-    /// signatures before a packet it cannot frame and lets a good one among
-    /// them carry the file, and this refuses the file.
-    #[error("{0}")]
-    Framing(String),
+        /// Where a packet ends (RFC 9580, 4.2): a first octet that is no
+        /// packet's, the old format's indeterminate length, a packet in parts, a
+        /// length past the file. A declared strictness: `sqv` reads the
+        /// signatures before a packet it cannot frame and lets a good one among
+        /// them carry the file, and this refuses the file.
+        #[error("{0}")]
+        Framing(String),
 
-    /// A signature of a type other than the one for what it is on: a
-    /// binary document's on a clear-signed text, a text document's on a
-    /// file (RFC 9580, 5.2.1). A declared strictness: `sqv` checks either
-    /// over either, and this refuses the one that is not over what it is.
-    #[error("{0}")]
-    SignatureType(String),
+        /// A signature of a type other than the one for what it is on: a
+        /// binary document's on a clear-signed text, a text document's on a
+        /// file (RFC 9580, 5.2.1). A declared strictness: `sqv` checks either
+        /// over either, and this refuses the one that is not over what it is.
+        #[error("{0}")]
+        SignatureType(String),
 
-    /// Past a bound this reads to: a file's size, the number of signatures
-    /// on it, a clock OpenPGP cannot say.
-    #[error("{0}")]
-    Bound(String),
+        /// Past a bound this reads to: a file's size, the number of signatures
+        /// on it, a clock OpenPGP cannot say.
+        #[error("{0}")]
+        Bound(String),
+    }
 }
 
 #[cfg(test)]

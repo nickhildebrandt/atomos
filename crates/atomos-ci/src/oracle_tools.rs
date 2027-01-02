@@ -131,32 +131,33 @@ pub struct Undeclared {
     pub why: String,
 }
 
-/// Why the machine's packages, or the groups held to them, could not be
-/// read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A list of the repository could not be read.
-    #[error("{path} could not be read")]
-    List {
-        /// The list: the oracle groups, or the pinned packages.
-        path: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// dpkg's status could not be read.
-    #[error("{} could not be read", status::PATH)]
-    Unread,
-    /// dpkg's status is not one dpkg writes.
-    #[error("dpkg's status does not read")]
-    Status(#[source] status::Error),
-    /// The oracle groups' list declares no columns, or others than its
-    /// reader reads: no group of it could be traced.
-    #[error(
-        "{} does not read, so no oracle group's needs are traced",
-        groups::ORACLES
-    )]
-    Groups(#[source] atomos_tsv::Undeclared),
+atomos_error::error! {
+    /// Why the machine's packages, or the groups held to them, could not be
+    /// read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A list of the repository could not be read.
+        #[error("{path} could not be read")]
+        List {
+            /// The list: the oracle groups, or the pinned packages.
+            path: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// dpkg's status could not be read.
+        #[error("{} could not be read", status::PATH)]
+        Unread,
+        /// dpkg's status is not one dpkg writes.
+        #[error("dpkg's status does not read")]
+        Status(#[source] status::Error),
+        /// The oracle groups' list declares no columns, or others than its
+        /// reader reads: no group of it could be traced.
+        #[error(
+            "{} does not read, so no oracle group's needs are traced", groups::ORACLES
+        )]
+        Groups(#[source] atomos_tsv::Undeclared),
+    }
 }
 
 /// What of an oracle group's needs is traced to a package: a program, a

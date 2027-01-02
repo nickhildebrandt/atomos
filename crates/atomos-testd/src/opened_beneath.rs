@@ -20,13 +20,15 @@ use std::os::fd::OwnedFd;
 use atomos_syscall::fs::{CWD, Mode, OFlags, ResolveFlags, open_beneath, openat, openat2};
 use atomos_syscall_process::Errno;
 
-/// What kept both answers from being asked.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error("opened-beneath <directory> <name>")]
-    Usage,
-    #[error("the directory {0} could not be opened")]
-    Unopened(String, #[source] Errno),
+atomos_error::error! {
+    /// What kept both answers from being asked.
+    #[derive(Debug)]
+    enum Error {
+        #[error("opened-beneath <directory> <name>")]
+        Usage,
+        #[error("the directory {0} could not be opened")]
+        Unopened(String, #[source] Errno),
+    }
 }
 
 /// `opened-beneath <directory> <name>`, run: both answers, on standard

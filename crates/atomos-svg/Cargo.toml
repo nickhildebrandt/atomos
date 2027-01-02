@@ -19,15 +19,13 @@ kind = "own"
 # element drawn, the bytes of every list reserved before it grows, and the
 # request's generation, by which a stale reading stops (decision 0254).
 atomos-budget = { workspace = true }
+atomos-error = { workspace = true }
 # The one plane geometry (decision 0423 point 5): what path data converts
 # into, its endpoint arcs by the geometry's own centre parameterisation
 # and cubic approximation.
 atomos-geometry = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (section 5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (CONTRIBUTING.md section 5d rule 51), and its floats
 # drawn within their bounds (rule 34).

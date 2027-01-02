@@ -264,40 +264,42 @@ struct Seen {
     before: Option<BTreeSet<String>>,
 }
 
-/// Why the rollout refuses what its driver said.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A push said where the step is none.
-    #[error("the rollout's step is no push: nothing but its next wave is pushed, and only once")]
-    NoPush,
-    /// A machine the plan does not name.
-    #[error("{0} is no machine of the plan")]
-    Unnamed(String),
-    /// A resumption that does not acknowledge every deviation the rollout
-    /// is halted at, and those alone.
-    #[error(
-        "the rollout is halted at {halted}, and goes on only once each of them is acknowledged, \
-         by its machine and what deviated"
-    )]
-    Unacknowledged {
-        /// The deviations, said.
-        halted: String,
-    },
-    /// A report its record could not hold.
-    #[error(
-        "{0:?} cannot be kept in the rollout's record: a version is a build's moment, a claim a \
-         name without space or comma"
-    )]
-    Unwritable(String),
-    /// A record of another plan.
-    #[error("the record is of another plan than the one it is taken up with")]
-    Foreign,
-    /// A record whose entry, numbered from one, does not apply where it
-    /// stands, or changes nothing.
-    #[error(
-        "entry {0} of the record does not apply to the course before it: it is no record of it"
-    )]
-    Replayed(usize),
+atomos_error::error! {
+    /// Why the rollout refuses what its driver said.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A push said where the step is none.
+        #[error("the rollout's step is no push: nothing but its next wave is pushed, and only once")]
+        NoPush,
+        /// A machine the plan does not name.
+        #[error("{0} is no machine of the plan")]
+        Unnamed(String),
+        /// A resumption that does not acknowledge every deviation the rollout
+        /// is halted at, and those alone.
+        #[error(
+            "the rollout is halted at {halted}, and goes on only once each of them is acknowledged, \
+             by its machine and what deviated"
+        )]
+        Unacknowledged {
+            /// The deviations, said.
+            halted: String,
+        },
+        /// A report its record could not hold.
+        #[error(
+            "{0:?} cannot be kept in the rollout's record: a version is a build's moment, a claim a \
+             name without space or comma"
+        )]
+        Unwritable(String),
+        /// A record of another plan.
+        #[error("the record is of another plan than the one it is taken up with")]
+        Foreign,
+        /// A record whose entry, numbered from one, does not apply where it
+        /// stands, or changes nothing.
+        #[error(
+            "entry {0} of the record does not apply to the course before it: it is no record of it"
+        )]
+        Replayed(usize),
+    }
 }
 
 /// What a rollout is at a moment, to be told apart from what it was.

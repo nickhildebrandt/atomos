@@ -193,18 +193,20 @@ pub const VARIABLES: [(&str, &str); 4] = [
 /// The name a failed run's record is kept under, beside the run's records.
 pub const KEPT: &str = "fuzzing";
 
-/// Why the targets named could not be chosen.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A name of no target.
-    #[error("{NAMED} names {0}, which is no fuzz target: no {TARGETS}/{0}.rs")]
-    Unknown(String),
-    /// A target named twice, which two runs would fuzz into one directory.
-    #[error("{NAMED} names {0} twice")]
-    Twice(String),
-    /// Nothing between two commas, or nothing at all.
-    #[error("{NAMED} names no target between two commas, or none at all")]
-    Empty,
+atomos_error::error! {
+    /// Why the targets named could not be chosen.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A name of no target.
+        #[error("{NAMED} names {0}, which is no fuzz target: no {TARGETS}/{0}.rs")]
+        Unknown(String),
+        /// A target named twice, which two runs would fuzz into one directory.
+        #[error("{NAMED} names {0} twice")]
+        Twice(String),
+        /// Nothing between two commas, or nothing at all.
+        #[error("{NAMED} names no target between two commas, or none at all")]
+        Empty,
+    }
 }
 
 /// The directory the instrumented targets are built into, from the
@@ -659,19 +661,21 @@ pub fn campaign(asked: Option<&str>) -> Result<u64, Error> {
     }
 }
 
-/// Why the fuzz stage refuses what it is asked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The campaign asked ([`SECONDS`]) is no whole number of seconds
-    /// above none.
-    #[error(
-        "{SECONDS} is \"{asked}\", which is no whole number of seconds above none: name how long \
-         each target is fuzzed, or leave it unset for {CAMPAIGN}"
-    )]
-    NoWholeSeconds {
-        /// What was asked.
-        asked: String,
-    },
+atomos_error::error! {
+    /// Why the fuzz stage refuses what it is asked.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The campaign asked ([`SECONDS`]) is no whole number of seconds
+        /// above none.
+        #[error(
+            "{SECONDS} is \"{asked}\", which is no whole number of seconds above none: name how long \
+             each target is fuzzed, or leave it unset for {CAMPAIGN}"
+        )]
+        NoWholeSeconds {
+            /// What was asked.
+            asked: String,
+        },
+    }
 }
 
 /// A line of what the helper said.

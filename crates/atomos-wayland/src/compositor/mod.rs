@@ -120,10 +120,12 @@ pub enum Role {
     Caption,
 }
 
-/// A surface already had another role than the one it was given.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the surface already has the role {0:?}")]
-pub struct RoleTaken(pub Role);
+atomos_error::error! {
+    /// A surface already had another role than the one it was given.
+    #[error("the surface already has the role {0:?}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct RoleTaken(pub Role);
+}
 
 /// What a commit does with the surface's buffer.
 #[derive(Debug, Clone, PartialEq, Eq)]

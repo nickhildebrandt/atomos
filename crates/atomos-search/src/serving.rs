@@ -72,31 +72,33 @@ const DO_NOT_QUEUE: u32 = 4;
 /// `RequestName`'s answer for the name taken.
 const PRIMARY_OWNER: u32 = 1;
 
-/// Why the provider could not be served, or stopped.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus failed.
-    #[error("the session bus failed")]
-    Bus(#[from] connection::Error),
-    /// An answer could not be made.
-    #[error("an answer could not be made")]
-    Unmade(#[from] Unmade),
-    /// A message could not be made: the call was none an answer can be
-    /// made to.
-    #[error("a message could not be made")]
-    Message(#[from] message::Error),
-    /// Another connection holds the name.
-    #[error("{NAME} is held by another connection (RequestName answered {answer})")]
-    Taken {
-        /// What `RequestName` answered.
-        answer: u32,
-    },
-    /// The kernel refused to wait or to wake.
-    #[error("the kernel refused to wait for the bus or the searcher")]
-    Kernel(#[source] Errno),
-    /// The searcher ended before it was asked to.
-    #[error("the thread that searches ended")]
-    Searcher,
+atomos_error::error! {
+    /// Why the provider could not be served, or stopped.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus failed.
+        #[error("the session bus failed")]
+        Bus(#[from] connection::Error),
+        /// An answer could not be made.
+        #[error("an answer could not be made")]
+        Unmade(#[from] Unmade),
+        /// A message could not be made: the call was none an answer can be
+        /// made to.
+        #[error("a message could not be made")]
+        Message(#[from] message::Error),
+        /// Another connection holds the name.
+        #[error("{NAME} is held by another connection (RequestName answered {answer})")]
+        Taken {
+            /// What `RequestName` answered.
+            answer: u32,
+        },
+        /// The kernel refused to wait or to wake.
+        #[error("the kernel refused to wait for the bus or the searcher")]
+        Kernel(#[source] Errno),
+        /// The searcher ended before it was asked to.
+        #[error("the thread that searches ended")]
+        Searcher,
+    }
 }
 
 /// The name [`NAME`] taken on `connection`.

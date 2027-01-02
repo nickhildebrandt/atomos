@@ -140,93 +140,96 @@ pub const API_PORT: u16 = 6443;
 /// ([`atomos_http_agent::policy::CLUSTER`]).
 pub const ANSWER_WITHIN: Duration = atomos_http_agent::policy::CLUSTER.deadline();
 
-/// What could not be done.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The credential is not the cluster's authorities.
-    #[error("the cluster's entry of the vault")]
-    Unreadable(#[from] atomos_pki::authority::Error),
-    /// A file is not what the vault holds.
-    #[error(
-        "{path} is not the vault's {word}: an authority k3s signed with is the cluster's, and is \
-         never written over. The member's data is of another cluster, or the vault's entry was \
-         made anew. A cluster's authorities are kept for its life: put back the vault's entry the \
-         cluster was made with"
-    )]
-    Differs {
-        /// Where.
-        path: String,
-        /// Which file of the authorities.
-        word: &'static str,
-    },
-    /// A file could not be read or written.
-    #[error("{doing} {path}")]
-    File {
-        /// What was being done.
-        doing: &'static str,
-        /// Where.
-        path: String,
-        /// Why not.
-        source: std::io::Error,
-    },
-    /// No member answers, and this one does not found the cluster.
-    #[error(
-        "etcd holds no data here, no other member's API server answers, and the cluster is \
-         founded by its founder alone: started again until one answers"
-    )]
-    NobodyAnswers,
-    /// etcd's data were made here and are gone, and no member answers.
-    #[error(
-        "etcd's data of this member were made before -- its pool's record holds them -- and \
-         are gone, and no other member's API server answers: the cluster is not founded anew \
-         on empty data, which would lose every object and every secret it keeps. k3s is held, \
-         and started again until a member answers; everything else on this machine runs. \
-         The ways back: start a member that has its data, which this one then joins, or \
-         restore the cluster's etcd from its backups: atomos site restore <SITE>, its site's \
-         name"
-    )]
-    Lost,
-    /// The record says nothing of etcd's data, and no member answers.
-    #[error(
-        "etcd holds no data here, no other member's API server answers, and the record of \
-         this member's pool says nothing of whether they were ever made ({why}): no cluster \
-         is founded on a word nobody gave. k3s is held, and started again until a member \
-         answers or the record is read"
-    )]
-    Unrecorded {
-        /// Why the record said nothing.
-        why: String,
-    },
-    /// The record of etcd's data could not be written once k3s was up.
-    #[error(
-        "k3s's etcd is up, and the record of this member's pool was not told it ({why}): until \
-         it is, a loss of etcd's data could not be told from a cluster never founded. k3s's \
-         start fails, and the next records it"
-    )]
-    NotRecorded {
-        /// Why not.
-        why: String,
-    },
-    /// The token is not where the authorities' unit lays it.
-    #[error(
-        "the cluster's token, {path}, is not there: the authorities' unit lays it down before \
-         k3s starts, and k3s is started again until it has"
-    )]
-    NoToken {
-        /// Where it is looked for.
-        path: String,
-    },
-    /// The machine's size could not be read for the kubelet.
-    #[error("the machine, for what the kubelet keeps of it")]
-    Machine(#[from] crate::kubelet::Error),
-    /// The servers' authority cannot be trusted by the client that asks.
-    #[error("the servers' authority, {path}: {why}")]
-    Untrusted {
-        /// Where it was read.
-        path: String,
-        /// Why it cannot be trusted.
-        why: String,
-    },
+atomos_error::error! {
+    /// What could not be done.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The credential is not the cluster's authorities.
+        #[error("the cluster's entry of the vault")]
+        Unreadable(#[from] atomos_pki::authority::Error),
+        /// A file is not what the vault holds.
+        #[error(
+            "{path} is not the vault's {word}: an authority k3s signed with is the cluster's, and is \
+             never written over. The member's data is of another cluster, or the vault's entry was \
+             made anew. A cluster's authorities are kept for its life: put back the vault's entry the \
+             cluster was made with"
+        )]
+        Differs {
+            /// Where.
+            path: String,
+            /// Which file of the authorities.
+            word: &'static str,
+        },
+        /// A file could not be read or written.
+        #[error("{doing} {path}")]
+        File {
+            /// What was being done.
+            doing: &'static str,
+            /// Where.
+            path: String,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// No member answers, and this one does not found the cluster.
+        #[error(
+            "etcd holds no data here, no other member's API server answers, and the cluster is \
+             founded by its founder alone: started again until one answers"
+        )]
+        NobodyAnswers,
+        /// etcd's data were made here and are gone, and no member answers.
+        #[error(
+            "etcd's data of this member were made before -- its pool's record holds them -- and \
+             are gone, and no other member's API server answers: the cluster is not founded anew \
+             on empty data, which would lose every object and every secret it keeps. k3s is held, \
+             and started again until a member answers; everything else on this machine runs. \
+             The ways back: start a member that has its data, which this one then joins, or \
+             restore the cluster's etcd from its backups: atomos site restore <SITE>, its site's \
+             name"
+        )]
+        Lost,
+        /// The record says nothing of etcd's data, and no member answers.
+        #[error(
+            "etcd holds no data here, no other member's API server answers, and the record of \
+             this member's pool says nothing of whether they were ever made ({why}): no cluster \
+             is founded on a word nobody gave. k3s is held, and started again until a member \
+             answers or the record is read"
+        )]
+        Unrecorded {
+            /// Why the record said nothing.
+            why: String,
+        },
+        /// The record of etcd's data could not be written once k3s was up.
+        #[error(
+            "k3s's etcd is up, and the record of this member's pool was not told it ({why}): until \
+             it is, a loss of etcd's data could not be told from a cluster never founded. k3s's \
+             start fails, and the next records it"
+        )]
+        NotRecorded {
+            /// Why not.
+            why: String,
+        },
+        /// The token is not where the authorities' unit lays it.
+        #[error(
+            "the cluster's token, {path}, is not there: the authorities' unit lays it down before \
+             k3s starts, and k3s is started again until it has"
+        )]
+        NoToken {
+            /// Where it is looked for.
+            path: String,
+        },
+        /// The machine's size could not be read for the kubelet.
+        #[error("the machine, for what the kubelet keeps of it")]
+        Machine(#[from] crate::kubelet::Error),
+        /// The servers' authority cannot be trusted by the client that asks.
+        #[error("the servers' authority, {path}: {why}")]
+        Untrusted {
+            /// Where it was read.
+            path: String,
+            /// Why it cannot be trusted.
+            why: String,
+        },
+    }
 }
 
 /// How many files [`lay_down`] wrote, and how many it found as the vault

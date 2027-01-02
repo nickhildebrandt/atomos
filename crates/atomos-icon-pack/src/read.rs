@@ -80,79 +80,81 @@ impl Field {
     }
 }
 
-/// Why a pack was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The bytes do not begin with the pack's magic.
-    #[error("is no icon pack: it does not begin with `atomos-icon-pack`")]
-    Magic,
-    /// The bytes end inside a field.
-    #[error("is cut short at byte {at}")]
-    Cut {
-        /// Where the field begins.
-        at: usize,
-    },
-    /// A number takes more than five bytes, more than 32 bits, or a longer
-    /// form than its value needs.
-    #[error("has a number at byte {at} that is not one in its shortest form")]
-    Number {
-        /// Where the number begins.
-        at: usize,
-    },
-    /// A count or a size past its bound.
-    #[error("has {} at byte {at} past its bound", .quantity.word())]
-    Bound {
-        /// Where it is.
-        at: usize,
-        /// What it counts or measures.
-        quantity: Quantity,
-    },
-    /// A name that is no icon's name: empty, or with a byte other than an
-    /// ASCII letter, a digit, `.`, `_`, `-` or `+`.
-    #[error("has a name at byte {at} that is no icon's name")]
-    Name {
-        /// Where the name begins.
-        at: usize,
-    },
-    /// A name not after the name before it in the order of their bytes:
-    /// out of order, or twice.
-    #[error("has a name at byte {at} out of order or twice")]
-    Order {
-        /// Where the name begins.
-        at: usize,
-    },
-    /// A code that names nothing of its field.
-    #[error("has an unknown {} at byte {at}", .field.word())]
-    Code {
-        /// Where the code is.
-        at: usize,
-        /// Of what.
-        field: Field,
-    },
-    /// A layer without a segment, or whose first segment is not a move.
-    #[error("has a layer at byte {at} that does not begin with a move")]
-    Outline {
-        /// Where the layer begins.
-        at: usize,
-    },
-    /// The pictures of an icon not each larger than the one before it.
-    #[error("has a picture at byte {at} no larger than the one before it")]
-    Sizes {
-        /// Where the picture begins.
-        at: usize,
-    },
-    /// A picture's pixels that do not inflate to exactly its size.
-    #[error("has a picture at byte {at} whose pixels do not inflate to its size")]
-    Pixels {
-        /// Where the picture's deflated pixels begin.
-        at: usize,
-    },
-    /// Bytes after the last icon.
-    #[error("has bytes after its last icon, at byte {at}")]
-    Trailing {
-        /// Where they begin.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a pack was refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The bytes do not begin with the pack's magic.
+        #[error("is no icon pack: it does not begin with `atomos-icon-pack`")]
+        Magic,
+        /// The bytes end inside a field.
+        #[error("is cut short at byte {at}")]
+        Cut {
+            /// Where the field begins.
+            at: usize,
+        },
+        /// A number takes more than five bytes, more than 32 bits, or a longer
+        /// form than its value needs.
+        #[error("has a number at byte {at} that is not one in its shortest form")]
+        Number {
+            /// Where the number begins.
+            at: usize,
+        },
+        /// A count or a size past its bound.
+        #[error("has {} at byte {at} past its bound", quantity.word())]
+        Bound {
+            /// Where it is.
+            at: usize,
+            /// What it counts or measures.
+            quantity: Quantity,
+        },
+        /// A name that is no icon's name: empty, or with a byte other than an
+        /// ASCII letter, a digit, `.`, `_`, `-` or `+`.
+        #[error("has a name at byte {at} that is no icon's name")]
+        Name {
+            /// Where the name begins.
+            at: usize,
+        },
+        /// A name not after the name before it in the order of their bytes:
+        /// out of order, or twice.
+        #[error("has a name at byte {at} out of order or twice")]
+        Order {
+            /// Where the name begins.
+            at: usize,
+        },
+        /// A code that names nothing of its field.
+        #[error("has an unknown {} at byte {at}", field.word())]
+        Code {
+            /// Where the code is.
+            at: usize,
+            /// Of what.
+            field: Field,
+        },
+        /// A layer without a segment, or whose first segment is not a move.
+        #[error("has a layer at byte {at} that does not begin with a move")]
+        Outline {
+            /// Where the layer begins.
+            at: usize,
+        },
+        /// The pictures of an icon not each larger than the one before it.
+        #[error("has a picture at byte {at} no larger than the one before it")]
+        Sizes {
+            /// Where the picture begins.
+            at: usize,
+        },
+        /// A picture's pixels that do not inflate to exactly its size.
+        #[error("has a picture at byte {at} whose pixels do not inflate to its size")]
+        Pixels {
+            /// Where the picture's deflated pixels begin.
+            at: usize,
+        },
+        /// Bytes after the last icon.
+        #[error("has bytes after its last icon, at byte {at}")]
+        Trailing {
+            /// Where they begin.
+            at: usize,
+        },
+    }
 }
 
 /// An icon pack as read: its icons in the order of their names, each read

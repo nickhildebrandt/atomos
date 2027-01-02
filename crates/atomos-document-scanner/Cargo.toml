@@ -75,7 +75,6 @@ atomos-syscall-process = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The headless display, the harness, the reference pictures and the

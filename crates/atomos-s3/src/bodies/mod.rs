@@ -58,84 +58,86 @@ impl Spaces for Space {
     }
 }
 
-/// Why a body cannot be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// XML refused by its reader, no well-formed XML or none read within
-    /// the body's bounds; the reader says where and why.
-    #[error("in the body")]
-    Xml(#[source] atomos_xml::Error),
-    /// A root element other than the body's.
-    #[error("the body's root element is not <{expected}>")]
-    Root {
-        /// The body's root element.
-        expected: &'static str,
-    },
-    /// An element the body's shape does not have, or one in a foreign
-    /// namespace.
-    #[error("<{inside}> holds <{element}>, which it does not have")]
-    Unknown {
-        /// The element it is in.
-        inside: &'static str,
-        /// Its name, abridged.
-        element: String,
-    },
-    /// An element S3 has and atomos does not serve.
-    #[error("<{element}> is not served: {why}")]
-    Unserved {
-        /// The element.
-        element: &'static str,
-        /// What atomos does not serve.
-        why: &'static str,
-    },
-    /// An element the body needs and does not hold.
-    #[error("<{inside}> holds no <{element}>")]
-    Missing {
-        /// The element it is missing in.
-        inside: &'static str,
-        /// The element.
-        element: &'static str,
-    },
-    /// An element given twice that may be given once.
-    #[error("<{inside}> holds <{element}> more than once")]
-    Repeated {
-        /// The element it is in.
-        inside: &'static str,
-        /// The element.
-        element: &'static str,
-    },
-    /// An element that holds elements, and text besides.
-    #[error("<{element}> holds text where it holds elements")]
-    Text {
-        /// The element.
-        element: &'static str,
-    },
-    /// More of an element than S3 allows.
-    #[error("the body holds more than {most} <{element}>")]
-    Many {
-        /// The element.
-        element: &'static str,
-        /// The most S3 allows.
-        most: usize,
-    },
-    /// A value that is not one the element takes.
-    #[error("<{element}> holds a value it does not take")]
-    Value {
-        /// The element.
-        element: &'static str,
-    },
-    /// An object's key that is no key.
-    #[error("an object's key is refused")]
-    Key(#[source] crate::address::Error),
-    /// An entity tag that is no tag.
-    #[error("an entity tag is refused")]
-    EntityTag(#[source] crate::etag::Error),
-    /// Two tags of one key.
-    #[error("two tags have the key `{key}`")]
-    DuplicateTag {
-        /// The key, abridged.
-        key: String,
-    },
+atomos_error::error! {
+    /// Why a body cannot be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// XML refused by its reader, no well-formed XML or none read within
+        /// the body's bounds; the reader says where and why.
+        #[error("in the body")]
+        Xml(#[source] atomos_xml::Error),
+        /// A root element other than the body's.
+        #[error("the body's root element is not <{expected}>")]
+        Root {
+            /// The body's root element.
+            expected: &'static str,
+        },
+        /// An element the body's shape does not have, or one in a foreign
+        /// namespace.
+        #[error("<{inside}> holds <{element}>, which it does not have")]
+        Unknown {
+            /// The element it is in.
+            inside: &'static str,
+            /// Its name, abridged.
+            element: String,
+        },
+        /// An element S3 has and atomos does not serve.
+        #[error("<{element}> is not served: {why}")]
+        Unserved {
+            /// The element.
+            element: &'static str,
+            /// What atomos does not serve.
+            why: &'static str,
+        },
+        /// An element the body needs and does not hold.
+        #[error("<{inside}> holds no <{element}>")]
+        Missing {
+            /// The element it is missing in.
+            inside: &'static str,
+            /// The element.
+            element: &'static str,
+        },
+        /// An element given twice that may be given once.
+        #[error("<{inside}> holds <{element}> more than once")]
+        Repeated {
+            /// The element it is in.
+            inside: &'static str,
+            /// The element.
+            element: &'static str,
+        },
+        /// An element that holds elements, and text besides.
+        #[error("<{element}> holds text where it holds elements")]
+        Text {
+            /// The element.
+            element: &'static str,
+        },
+        /// More of an element than S3 allows.
+        #[error("the body holds more than {most} <{element}>")]
+        Many {
+            /// The element.
+            element: &'static str,
+            /// The most S3 allows.
+            most: usize,
+        },
+        /// A value that is not one the element takes.
+        #[error("<{element}> holds a value it does not take")]
+        Value {
+            /// The element.
+            element: &'static str,
+        },
+        /// An object's key that is no key.
+        #[error("an object's key is refused")]
+        Key(#[source] crate::address::Error),
+        /// An entity tag that is no tag.
+        #[error("an entity tag is refused")]
+        EntityTag(#[source] crate::etag::Error),
+        /// Two tags of one key.
+        #[error("two tags have the key `{key}`")]
+        DuplicateTag {
+            /// The key, abridged.
+            key: String,
+        },
+    }
 }
 
 /// The bounds of a body of `bytes` and `elements` at most: elements nest

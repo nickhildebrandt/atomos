@@ -13,31 +13,33 @@
 
 use crate::{name, version};
 
-/// Why a `Source` field is not a source package's name and version.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A name that is not a package's.
-    #[error("{written:?}: not a source package's name as Debian Policy 5.6.1 allows one")]
-    Name {
-        /// The field, as written.
-        written: String,
-    },
-    /// A version that is not one in parentheses, or something after it.
-    #[error("{written:?}: not a version in parentheses after the name")]
-    Parentheses {
-        /// The field, as written.
-        written: String,
-    },
-    /// A version in parentheses that does not read.
-    #[error("{written:?}: its version does not read")]
-    Version {
-        /// The field, as written.
-        written: String,
-        /// Why it does not, boxed so that the error stays a few words wide
-        /// wherever it is carried.
-        #[source]
-        why: Box<version::Error>,
-    },
+atomos_error::error! {
+    /// Why a `Source` field is not a source package's name and version.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A name that is not a package's.
+        #[error("{written:?}: not a source package's name as Debian Policy 5.6.1 allows one")]
+        Name {
+            /// The field, as written.
+            written: String,
+        },
+        /// A version that is not one in parentheses, or something after it.
+        #[error("{written:?}: not a version in parentheses after the name")]
+        Parentheses {
+            /// The field, as written.
+            written: String,
+        },
+        /// A version in parentheses that does not read.
+        #[error("{written:?}: its version does not read")]
+        Version {
+            /// The field, as written.
+            written: String,
+            /// Why it does not, boxed so that the error stays a few words wide
+            /// wherever it is carried.
+            #[source]
+            why: Box<version::Error>,
+        },
+    }
 }
 
 /// The source package a `Source` field names.

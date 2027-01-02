@@ -82,23 +82,25 @@ pub struct Packet<'a> {
     pub data: &'a [u8],
 }
 
-/// A control packet that cannot be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than its header.
-    #[error("a PPP control packet of {length} bytes is shorter than its header of 4")]
-    Short {
-        /// How long it was.
-        length: usize,
-    },
-    /// A length shorter than the header, or past what arrived.
-    #[error("a PPP control packet says it is {said} bytes long, and {length} arrived")]
-    Length {
-        /// The length it says.
-        said: usize,
-        /// What arrived.
-        length: usize,
-    },
+atomos_error::error! {
+    /// A control packet that cannot be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than its header.
+        #[error("a PPP control packet of {length} bytes is shorter than its header of 4")]
+        Short {
+            /// How long it was.
+            length: usize,
+        },
+        /// A length shorter than the header, or past what arrived.
+        #[error("a PPP control packet says it is {said} bytes long, and {length} arrived")]
+        Length {
+            /// The length it says.
+            said: usize,
+            /// What arrived.
+            length: usize,
+        },
+    }
 }
 
 /// The control packet `information` is: a PPP packet's after its protocol

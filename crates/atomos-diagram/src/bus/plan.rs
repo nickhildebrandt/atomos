@@ -88,70 +88,72 @@ pub struct Machine {
     pub link: Option<Link>,
 }
 
-/// What a plan is refused for: a name that is no name, given twice, or
-/// naming what the plan does not have, or a machine that cannot stand
-/// where it says.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Inconsistent {
-    /// A name a figure cannot make an element's id of.
-    #[error(
-        "{name:?} cannot name a site, a network or a machine of a figure: lower-case letters, \
-         digits and single hyphens, beginning with a letter and ending with a letter or a digit, \
-         at most 48 characters"
-    )]
-    Unnamable {
-        /// The name refused.
-        name: String,
-    },
-    /// Two sites, two networks or two machines of one name.
-    #[error("the plan names two {kind}s {name:?}: each has a name of its own")]
-    Twice {
-        /// What is named twice: `site`, `network` or `machine`.
-        kind: &'static str,
-        /// The name.
-        name: String,
-    },
-    /// A network or a machine at a site the plan does not have.
-    #[error("{name:?} is at the site {site:?}, which the plan does not have")]
-    NoSite {
-        /// The network or the machine.
-        name: String,
-        /// The site it names.
-        site: String,
-    },
-    /// A machine on a network the plan does not have.
-    #[error("the machine {machine:?} is on the network {network:?}, which the plan does not have")]
-    NoNetwork {
-        /// The machine.
-        machine: String,
-        /// The network it names.
-        network: String,
-    },
-    /// A machine on another site's network.
-    #[error(
-        "the machine {machine:?} is on the network {network:?} of another site: a machine is on \
-         its own site's networks and on networks between sites"
-    )]
-    Foreign {
-        /// The machine.
-        machine: String,
-        /// The network.
-        network: String,
-    },
-    /// A machine that names one network twice.
-    #[error("the machine {machine:?} names the network {network:?} twice")]
-    Repeated {
-        /// The machine.
-        machine: String,
-        /// The network.
-        network: String,
-    },
-    /// A machine on no network, which no line joins to the plan.
-    #[error("the machine {machine:?} is on no network")]
-    Unattached {
-        /// The machine.
-        machine: String,
-    },
+atomos_error::error! {
+    /// What a plan is refused for: a name that is no name, given twice, or
+    /// naming what the plan does not have, or a machine that cannot stand
+    /// where it says.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Inconsistent {
+        /// A name a figure cannot make an element's id of.
+        #[error(
+            "{name:?} cannot name a site, a network or a machine of a figure: lower-case letters, \
+             digits and single hyphens, beginning with a letter and ending with a letter or a digit, \
+             at most 48 characters"
+        )]
+        Unnamable {
+            /// The name refused.
+            name: String,
+        },
+        /// Two sites, two networks or two machines of one name.
+        #[error("the plan names two {kind}s {name:?}: each has a name of its own")]
+        Twice {
+            /// What is named twice: `site`, `network` or `machine`.
+            kind: &'static str,
+            /// The name.
+            name: String,
+        },
+        /// A network or a machine at a site the plan does not have.
+        #[error("{name:?} is at the site {site:?}, which the plan does not have")]
+        NoSite {
+            /// The network or the machine.
+            name: String,
+            /// The site it names.
+            site: String,
+        },
+        /// A machine on a network the plan does not have.
+        #[error("the machine {machine:?} is on the network {network:?}, which the plan does not have")]
+        NoNetwork {
+            /// The machine.
+            machine: String,
+            /// The network it names.
+            network: String,
+        },
+        /// A machine on another site's network.
+        #[error(
+            "the machine {machine:?} is on the network {network:?} of another site: a machine is on \
+             its own site's networks and on networks between sites"
+        )]
+        Foreign {
+            /// The machine.
+            machine: String,
+            /// The network.
+            network: String,
+        },
+        /// A machine that names one network twice.
+        #[error("the machine {machine:?} names the network {network:?} twice")]
+        Repeated {
+            /// The machine.
+            machine: String,
+            /// The network.
+            network: String,
+        },
+        /// A machine on no network, which no line joins to the plan.
+        #[error("the machine {machine:?} is on no network")]
+        Unattached {
+            /// The machine.
+            machine: String,
+        },
+    }
 }
 
 /// A plan that holds together: every name an element's id, each once of its

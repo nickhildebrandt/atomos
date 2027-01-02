@@ -66,42 +66,44 @@ pub struct Chunk<'a> {
     pub framed: &'a [u8],
 }
 
-/// Why a PNG's framing was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No signature.
-    #[error("is no PNG: it does not begin with PNG's signature")]
-    Signature,
-    /// A chunk cut short -- or, where `at` is the length of the bytes, the
-    /// bytes ended before `IEND`.
-    #[error("is cut short in the chunk at byte {at}")]
-    Cut {
-        /// Where the chunk begins.
-        at: usize,
-    },
-    /// A length past what a chunk may hold.
-    #[error("has a chunk at byte {at} that says it is longer than a chunk may be")]
-    Length {
-        /// Where the chunk begins.
-        at: usize,
-    },
-    /// A type that is not four ASCII letters.
-    #[error("has a chunk at byte {at} whose type is not four letters")]
-    Kind {
-        /// Where the chunk begins.
-        at: usize,
-    },
-    /// A CRC-32 that does not sum.
-    #[error(
-        "has a chunk `{}` at byte {at} that is not the CRC-32 it carries",
-        .kind.escape_ascii()
-    )]
-    Sum {
-        /// The chunk's type.
-        kind: [u8; 4],
-        /// Where the chunk begins.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a PNG's framing was refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// No signature.
+        #[error("is no PNG: it does not begin with PNG's signature")]
+        Signature,
+        /// A chunk cut short -- or, where `at` is the length of the bytes, the
+        /// bytes ended before `IEND`.
+        #[error("is cut short in the chunk at byte {at}")]
+        Cut {
+            /// Where the chunk begins.
+            at: usize,
+        },
+        /// A length past what a chunk may hold.
+        #[error("has a chunk at byte {at} that says it is longer than a chunk may be")]
+        Length {
+            /// Where the chunk begins.
+            at: usize,
+        },
+        /// A type that is not four ASCII letters.
+        #[error("has a chunk at byte {at} whose type is not four letters")]
+        Kind {
+            /// Where the chunk begins.
+            at: usize,
+        },
+        /// A CRC-32 that does not sum.
+        #[error(
+            "has a chunk `{}` at byte {at} that is not the CRC-32 it carries",
+            kind.escape_ascii()
+        )]
+        Sum {
+            /// The chunk's type.
+            kind: [u8; 4],
+            /// Where the chunk begins.
+            at: usize,
+        },
+    }
 }
 
 /// The chunks of a PNG, read one at a time ([`read`]): each a

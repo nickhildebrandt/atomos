@@ -60,18 +60,20 @@ const HEADER: usize = 28;
 /// A signature's owner, before its data.
 const OWNER: usize = 16;
 
-/// Why a variable's data is no run of signature lists.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A list at this offset is shorter than its header, longer than what
-    /// is left, or not whole signatures of its signature's size after its
-    /// own header -- or a list of digests whose signatures are not a
-    /// SHA-256 digest each.
-    #[error("the signature list at byte {at} does not hold whole signatures within the variable")]
-    List {
-        /// Where it starts.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a variable's data is no run of signature lists.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A list at this offset is shorter than its header, longer than what
+        /// is left, or not whole signatures of its signature's size after its
+        /// own header -- or a list of digests whose signatures are not a
+        /// SHA-256 digest each.
+        #[error("the signature list at byte {at} does not hold whole signatures within the variable")]
+        List {
+            /// Where it starts.
+            at: usize,
+        },
+    }
 }
 
 /// The signatures of `data`, a signature database's variable without its

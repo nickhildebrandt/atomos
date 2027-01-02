@@ -145,37 +145,41 @@ pub struct GlobalId {
     pub(crate) serial: u32,
 }
 
-/// An id that names nothing: an object destroyed, of a client gone, or of
-/// another interface; a client or a global gone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the id names no object, client or global the display holds")]
-pub struct InvalidId;
+atomos_error::error! {
+    /// An id that names nothing: an object destroyed, of a client gone, or of
+    /// another interface; a client or a global gone.
+    #[error("the id names no object, client or global the display holds")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct InvalidId;
+}
 
-/// Why an event was not sent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unsent {
-    /// The object is none the display holds, or the event or its
-    /// arguments are not its interface's ([`InvalidId`]).
-    #[error("the object is gone, or the event or its arguments are not of its interface")]
-    Invalid,
-    /// The event is newer than its object, whose client cannot parse it: a
-    /// fault of the handler's, which a test build stops at
-    /// ([`crate::Handle::send_event`]).
-    #[error(
-        "{interface}#{id}.{event}: the event is of version {since}, the object of version {version}"
-    )]
-    Newer {
-        /// The object's interface.
-        interface: &'static str,
-        /// The object's id.
-        id: u32,
-        /// The event.
-        event: &'static str,
-        /// The event's version.
-        since: u32,
-        /// The object's.
-        version: u32,
-    },
+atomos_error::error! {
+    /// Why an event was not sent.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unsent {
+        /// The object is none the display holds, or the event or its
+        /// arguments are not its interface's ([`InvalidId`]).
+        #[error("the object is gone, or the event or its arguments are not of its interface")]
+        Invalid,
+        /// The event is newer than its object, whose client cannot parse it: a
+        /// fault of the handler's, which a test build stops at
+        /// ([`crate::Handle::send_event`]).
+        #[error(
+            "{interface}#{id}.{event}: the event is of version {since}, the object of version {version}"
+        )]
+        Newer {
+            /// The object's interface.
+            interface: &'static str,
+            /// The object's id.
+            id: u32,
+            /// The event.
+            event: &'static str,
+            /// The event's version.
+            since: u32,
+            /// The object's.
+            version: u32,
+        },
+    }
 }
 
 impl From<InvalidId> for Unsent {

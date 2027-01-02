@@ -206,16 +206,18 @@ impl std::fmt::Display for Unreadable {
     }
 }
 
-/// Why an index's bytes are no endorsement key's certificate.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum NoCertificate {
-    /// They do not begin with a DER SEQUENCE they hold whole, which the
-    /// index's padding is cut from.
-    #[error(transparent)]
-    Cut(#[from] atomos_attestation::Malformed),
-    /// The DER is no X.509 certificate of a key OpenSSL reads.
-    #[error("no X.509 certificate of a key OpenSSL reads: {0}")]
-    Unread(String),
+atomos_error::error! {
+    /// Why an index's bytes are no endorsement key's certificate.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum NoCertificate {
+        /// They do not begin with a DER SEQUENCE they hold whole, which the
+        /// index's padding is cut from.
+        #[error(transparent)]
+        Cut(#[from] atomos_attestation::Malformed),
+        /// The DER is no X.509 certificate of a key OpenSSL reads.
+        #[error("no X.509 certificate of a key OpenSSL reads: {0}")]
+        Unread(String),
+    }
 }
 
 /// The endorsement key, and how the TPM reaches it.

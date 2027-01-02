@@ -90,18 +90,20 @@ impl Packet {
     }
 }
 
-/// Why bytes are no ARP packet for IPv4 over Ethernet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than a packet for IPv4 over Ethernet.
-    #[error("{0} bytes are shorter than ARP's 28 for IPv4 over Ethernet")]
-    Short(usize),
-    /// Of other hardware or another protocol.
-    #[error("not ARP for IPv4 (0x0800) over Ethernet (1) with addresses of six and four bytes")]
-    Kind,
-    /// Neither a request nor a reply.
-    #[error("operation {0}, neither a request (1) nor a reply (2)")]
-    Operation(u16),
+atomos_error::error! {
+    /// Why bytes are no ARP packet for IPv4 over Ethernet.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than a packet for IPv4 over Ethernet.
+        #[error("{0} bytes are shorter than ARP's 28 for IPv4 over Ethernet")]
+        Short(usize),
+        /// Of other hardware or another protocol.
+        #[error("not ARP for IPv4 (0x0800) over Ethernet (1) with addresses of six and four bytes")]
+        Kind,
+        /// Neither a request nor a reply.
+        #[error("operation {0}, neither a request (1) nor a reply (2)")]
+        Operation(u16),
+    }
 }
 
 /// The ARP packet `input` holds; bytes after it -- a frame's padding -- are

@@ -129,126 +129,130 @@ pub struct Stated {
     pub at: Location,
 }
 
-/// Why a file is refused, and where.
-#[derive(Debug, thiserror::Error)]
-#[error("at {at}")]
-pub struct Malformed {
-    /// Where.
-    pub at: Location,
-    /// Why.
-    #[source]
-    pub why: Why,
-}
-
-/// What a file is refused for.
-#[derive(Debug, thiserror::Error)]
-pub enum Why {
-    /// It is no well-formed XML, or XML the reader does not read: said as
-    /// the reader says it, the place said once beside the file.
-    #[error(transparent)]
-    Xml(atomos_xml::Refused),
-    /// Its root element is not `<busconfig>`.
-    #[error("its root element is <{0}>, not <busconfig>")]
-    Root(String),
-    /// An element the format does not have where it stands.
-    #[error("the element <{element}> is not allowed inside <{inside}>")]
-    Element {
-        /// The element.
-        element: String,
-        /// Where it stands.
-        inside: &'static str,
-    },
-    /// An attribute the format does not have on its element.
-    #[error("the attribute {attribute} is not one of <{element}>'s")]
-    Attribute {
-        /// The attribute.
-        attribute: String,
-        /// Its element.
-        element: &'static str,
-    },
-    /// Text where the format has none.
-    #[error("<{0}> holds no text")]
-    Text(&'static str),
-    /// A `<policy>` of no context or of more than one.
-    #[error("a <policy> has exactly one of the attributes context, user, group and at_console")]
-    Holder,
-    /// A context other than `default` or `mandatory`.
-    #[error("the context {0:?} is none: a <policy>'s context is \"default\" or \"mandatory\"")]
-    Context(String),
-    /// A user's or a group's name that is empty.
-    #[error("a <policy>'s {0} names nobody")]
-    Nobody(&'static str),
-    /// A rule of no attribute.
-    #[error("an <{0}> has at least one attribute")]
-    Empty(&'static str),
-    /// A rule whose attributes are of more than one kind, or two of one
-    /// that exclude each other.
-    #[error("an <{element}> cannot give both {first} and {second}")]
-    Combined {
-        /// The rule's element.
-        element: &'static str,
-        /// The first attribute.
-        first: &'static str,
-        /// The second.
-        second: &'static str,
-    },
-    /// A rule of a member with neither an interface nor a path, which
-    /// `dbus-daemon` refuses: not every message has an interface.
-    #[error(
-        "an <{element}> gives {attribute} without an interface or a path: not every message \
-         has an interface"
-    )]
-    Memberless {
-        /// The rule's element.
-        element: &'static str,
-        /// The member's attribute.
-        attribute: &'static str,
-    },
-    /// A name its grammar refuses.
-    #[error("the {attribute} {value:?} is no name a message can carry")]
-    Name {
-        /// The attribute.
-        attribute: &'static str,
-        /// Its value.
-        value: String,
+atomos_error::error! {
+    /// Why a file is refused, and where.
+    #[error("at {at}")]
+    #[derive(Debug)]
+    pub struct Malformed {
+        /// Where.
+        pub at: Location,
         /// Why.
         #[source]
-        source: atomos_dbus::names::Error,
-    },
-    /// A connection's unique name, which no file can know.
-    #[error("the {attribute} {value:?} is a connection's unique name, which no file can know")]
-    Unique {
-        /// The attribute.
-        attribute: &'static str,
-        /// Its value.
-        value: String,
-    },
-    /// A kind of message that is none.
-    #[error(
-        "the {attribute} {value:?} is no kind of message: method_call, method_return, signal, \
-         error or *"
-    )]
-    Kind {
-        /// The attribute.
-        attribute: &'static str,
-        /// Its value.
-        value: String,
-    },
-    /// A word other than `yes` or `no`.
-    #[error("the {attribute} {value:?} is neither \"yes\" nor \"no\"")]
-    Answer {
-        /// The attribute.
-        attribute: &'static str,
-        /// Its value.
-        value: String,
-    },
-    /// An `<include>`, an `<includedir>` or a `<limit>` without what it
-    /// names.
-    #[error("the element <{0}> names nothing")]
-    Unnamed(&'static str),
-    /// A form the compiler does not take.
-    #[error("{0}")]
-    Refused(Refusal),
+        pub why: Why,
+    }
+}
+
+atomos_error::error! {
+    /// What a file is refused for.
+    #[derive(Debug)]
+    pub enum Why {
+        /// It is no well-formed XML, or XML the reader does not read: said as
+        /// the reader says it, the place said once beside the file.
+        #[error(transparent)]
+        Xml(atomos_xml::Refused),
+        /// Its root element is not `<busconfig>`.
+        #[error("its root element is <{0}>, not <busconfig>")]
+        Root(String),
+        /// An element the format does not have where it stands.
+        #[error("the element <{element}> is not allowed inside <{inside}>")]
+        Element {
+            /// The element.
+            element: String,
+            /// Where it stands.
+            inside: &'static str,
+        },
+        /// An attribute the format does not have on its element.
+        #[error("the attribute {attribute} is not one of <{element}>'s")]
+        Attribute {
+            /// The attribute.
+            attribute: String,
+            /// Its element.
+            element: &'static str,
+        },
+        /// Text where the format has none.
+        #[error("<{0}> holds no text")]
+        Text(&'static str),
+        /// A `<policy>` of no context or of more than one.
+        #[error("a <policy> has exactly one of the attributes context, user, group and at_console")]
+        Holder,
+        /// A context other than `default` or `mandatory`.
+        #[error("the context {0:?} is none: a <policy>'s context is \"default\" or \"mandatory\"")]
+        Context(String),
+        /// A user's or a group's name that is empty.
+        #[error("a <policy>'s {0} names nobody")]
+        Nobody(&'static str),
+        /// A rule of no attribute.
+        #[error("an <{0}> has at least one attribute")]
+        Empty(&'static str),
+        /// A rule whose attributes are of more than one kind, or two of one
+        /// that exclude each other.
+        #[error("an <{element}> cannot give both {first} and {second}")]
+        Combined {
+            /// The rule's element.
+            element: &'static str,
+            /// The first attribute.
+            first: &'static str,
+            /// The second.
+            second: &'static str,
+        },
+        /// A rule of a member with neither an interface nor a path, which
+        /// `dbus-daemon` refuses: not every message has an interface.
+        #[error(
+            "an <{element}> gives {attribute} without an interface or a path: not every message \
+             has an interface"
+        )]
+        Memberless {
+            /// The rule's element.
+            element: &'static str,
+            /// The member's attribute.
+            attribute: &'static str,
+        },
+        /// A name its grammar refuses.
+        #[error("the {attribute} {value:?} is no name a message can carry")]
+        Name {
+            /// The attribute.
+            attribute: &'static str,
+            /// Its value.
+            value: String,
+            /// Why.
+            #[source]
+            source: atomos_dbus::names::Error,
+        },
+        /// A connection's unique name, which no file can know.
+        #[error("the {attribute} {value:?} is a connection's unique name, which no file can know")]
+        Unique {
+            /// The attribute.
+            attribute: &'static str,
+            /// Its value.
+            value: String,
+        },
+        /// A kind of message that is none.
+        #[error(
+            "the {attribute} {value:?} is no kind of message: method_call, method_return, signal, \
+             error or *"
+        )]
+        Kind {
+            /// The attribute.
+            attribute: &'static str,
+            /// Its value.
+            value: String,
+        },
+        /// A word other than `yes` or `no`.
+        #[error("the {attribute} {value:?} is neither \"yes\" nor \"no\"")]
+        Answer {
+            /// The attribute.
+            attribute: &'static str,
+            /// Its value.
+            value: String,
+        },
+        /// An `<include>`, an `<includedir>` or a `<limit>` without what it
+        /// names.
+        #[error("the element <{0}> names nothing")]
+        Unnamed(&'static str),
+        /// A form the compiler does not take.
+        #[error("{0}")]
+        Refused(Refusal),
+    }
 }
 
 /// A form of `dbus-daemon`'s the compiler refuses, each with its reason

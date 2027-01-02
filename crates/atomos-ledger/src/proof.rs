@@ -15,37 +15,39 @@
 
 use crate::hash::{self, Hash};
 
-/// Why a proof does not hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The leaf is not in a tree of that size.
-    #[error("leaf {index} lies outside a tree of {size}")]
-    Outside {
-        /// The leaf's index.
-        index: u64,
-        /// The tree's size.
-        size: u64,
-    },
-    /// The earlier tree is the empty tree, which every tree extends.
-    #[error("a consistency proof from the empty tree proves nothing")]
-    Empty,
-    /// The earlier tree is larger than the later.
-    #[error("a tree of {first} cannot be a prefix of a tree of {second}")]
-    Shrunk {
-        /// The earlier tree's size.
-        first: u64,
-        /// The later tree's size.
-        second: u64,
-    },
-    /// The proof has more or fewer hashes than the sizes take.
-    #[error("the proof has {length} hashes, which the sizes do not take")]
-    Length {
-        /// How many hashes it has.
-        length: usize,
-    },
-    /// The proof's hashes lead to another root.
-    #[error("the proof leads to another root")]
-    Root,
+atomos_error::error! {
+    /// Why a proof does not hold.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The leaf is not in a tree of that size.
+        #[error("leaf {index} lies outside a tree of {size}")]
+        Outside {
+            /// The leaf's index.
+            index: u64,
+            /// The tree's size.
+            size: u64,
+        },
+        /// The earlier tree is the empty tree, which every tree extends.
+        #[error("a consistency proof from the empty tree proves nothing")]
+        Empty,
+        /// The earlier tree is larger than the later.
+        #[error("a tree of {first} cannot be a prefix of a tree of {second}")]
+        Shrunk {
+            /// The earlier tree's size.
+            first: u64,
+            /// The later tree's size.
+            second: u64,
+        },
+        /// The proof has more or fewer hashes than the sizes take.
+        #[error("the proof has {length} hashes, which the sizes do not take")]
+        Length {
+            /// How many hashes it has.
+            length: usize,
+        },
+        /// The proof's hashes lead to another root.
+        #[error("the proof leads to another root")]
+        Root,
+    }
 }
 
 /// The hashes of a tree's perfect subtrees: the subtree of `2^level`
@@ -188,15 +190,24 @@ fn subproof<S: Subtrees>(
     Ok(())
 }
 
-/// Why a proof could not be made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Made<E: std::error::Error + 'static> {
-    /// The sizes take no proof.
-    #[error("no proof of those sizes")]
-    Proof(#[source] Error),
-    /// A hash could not be read.
-    #[error("a hash of the tree could not be read")]
-    Source(#[source] E),
+atomos_error::error! {
+    /// Why a proof could not be made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Made<E: std::error::Error + 'static> {
+        /// The sizes take no proof.
+        Proof(#[source] Error),
+        /// A hash could not be read.
+        Source(#[source] E),
+    }
+}
+
+impl<E: std::error::Error + 'static> std::fmt::Display for Made<E> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Proof(..) => formatter.write_str("no proof of those sizes"),
+            Self::Source(..) => formatter.write_str("a hash of the tree could not be read"),
+        }
+    }
 }
 
 /// Holds that `leaf` -- a leaf's hash -- is leaf `index` of the tree of

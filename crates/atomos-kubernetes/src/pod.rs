@@ -14,27 +14,29 @@ pub fn path(namespace: &Namespace, name: &Name) -> String {
     format!("/api/v1/namespaces/{namespace}/pods/{name}")
 }
 
-/// Why an object is no pod this client takes.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is an object of another kind.
-    #[error("the object {name} is a {kind}, no Pod")]
-    OtherKind {
-        /// Its name.
-        name: Name,
-        /// Its kind.
-        kind: String,
-    },
-    /// A member is missing or of another type than the API writes.
-    #[error("the pod {name}'s {member} is missing or no {expected}")]
-    Malformed {
-        /// Its name.
-        name: Name,
-        /// The member.
-        member: &'static str,
-        /// What it would be.
-        expected: &'static str,
-    },
+atomos_error::error! {
+    /// Why an object is no pod this client takes.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is an object of another kind.
+        #[error("the object {name} is a {kind}, no Pod")]
+        OtherKind {
+            /// Its name.
+            name: Name,
+            /// Its kind.
+            kind: String,
+        },
+        /// A member is missing or of another type than the API writes.
+        #[error("the pod {name}'s {member} is missing or no {expected}")]
+        Malformed {
+            /// Its name.
+            name: Name,
+            /// The member.
+            member: &'static str,
+            /// What it would be.
+            expected: &'static str,
+        },
+    }
 }
 
 /// A pod's `uid`, in the form the API gives every object's: RFC 9562's, in

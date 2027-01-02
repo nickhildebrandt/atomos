@@ -830,16 +830,18 @@ pub fn judged_whole(kept: &[Kept], unread: usize) -> bool {
     unread == damaged
 }
 
-/// Why a file of the journal could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// It could not be opened.
-    #[error("it could not be opened")]
-    Opened(#[source] std::io::Error),
-    /// It, or a part of it the retention reads, is not as journald's format
-    /// says.
-    #[error("it is not as journald's format says")]
-    Format(#[source] atomos_journal::reader::Error),
+atomos_error::error! {
+    /// Why a file of the journal could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// It could not be opened.
+        #[error("it could not be opened")]
+        Opened(#[source] std::io::Error),
+        /// It, or a part of it the retention reads, is not as journald's format
+        /// says.
+        #[error("it is not as journald's format says")]
+        Format(#[source] atomos_journal::reader::Error),
+    }
 }
 
 /// The file at `path`, named `name`, the records of `steerer` it holds

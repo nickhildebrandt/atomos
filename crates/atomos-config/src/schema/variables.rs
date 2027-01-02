@@ -332,13 +332,15 @@ impl Shaped for Parse {
     };
 }
 
-/// Structured output that does not read: what the parser said, where in the
-/// output it was, and nothing else.
-#[derive(Debug, thiserror::Error)]
-#[error("{}", unstructured(why))]
-pub struct Unstructured {
-    /// What the reader said: boxed, as an error is passed on.
-    pub why: Box<atomos_yaml::Error>,
+atomos_error::error! {
+    /// Structured output that does not read: what the parser said, where in the
+    /// output it was, and nothing else.
+    #[error("{}", unstructured(why))]
+    #[derive(Debug)]
+    pub struct Unstructured {
+        /// What the reader said: boxed, as an error is passed on.
+        pub why: Box<atomos_yaml::Error>,
+    }
 }
 
 /// What the reader said, after the line and the column where it says them.

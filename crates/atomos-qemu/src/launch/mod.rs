@@ -176,17 +176,21 @@ pub trait Waiting {
     fn within(&self) -> Duration;
 }
 
-/// How a wait's patience was spent, in the measure the caller gave it --
-/// [`Overdue`] by the clock, or the caller's own account of a program's
-/// processor time.
-#[derive(Debug, thiserror::Error)]
-#[error(transparent)]
-pub struct Spent(pub Box<dyn std::error::Error + Send + Sync>);
+atomos_error::error! {
+    /// How a wait's patience was spent, in the measure the caller gave it --
+    /// [`Overdue`] by the clock, or the caller's own account of a program's
+    /// processor time.
+    #[error(transparent)]
+    #[derive(Debug)]
+    pub struct Spent(pub Box<dyn std::error::Error + Send + Sync>);
+}
 
-/// A [`Wall`] spent: the time it gave, gone by the clock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{:.1} s passed by the clock", .0.as_secs_f64())]
-pub struct Overdue(pub Duration);
+atomos_error::error! {
+    /// A [`Wall`] spent: the time it gave, gone by the clock.
+    #[error("{:.1} s passed by the clock", .0.as_secs_f64())]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Overdue(pub Duration);
+}
 
 /// A patience by the clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,134 +254,136 @@ impl Clock for Held {
     }
 }
 
-/// Why a machine could not be launched, watched, or a line to it used.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its description cannot be told to QEMU.
-    #[error("the machine cannot be told to QEMU")]
-    Described(#[from] machine::Error),
-    /// The directory it is started in cannot be opened.
-    #[error("{}, the directory QEMU is started in, cannot be opened", .directory.display())]
-    Directory {
-        /// The directory.
-        directory: PathBuf,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A socket this process reaches has no address below the directory.
-    #[error("a socket of the machine's has no address")]
-    Unaddressed(#[from] Unaddressed),
-    /// A file a machine starts with -- QEMU's log, a serial line's, its
-    /// firmware's table, its TPM's state or log -- cannot be made.
-    #[error("{} cannot be made", .file.display())]
-    Unmade {
-        /// The file.
-        file: PathBuf,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program of the machine's could not be started.
-    #[error("{program} cannot be started")]
-    Unstarted {
-        /// The program, by its absolute path.
-        program: &'static str,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What manufactures a TPM failed.
-    #[error("{SWTPM_SETUP} did not manufacture {}: it ended ({status}){said}", .state.display())]
-    Unmanufactured {
-        /// The TPM's state.
-        state: PathBuf,
-        /// How it ended.
-        status: ExitStatus,
-        /// What it said last, in the TPM's log.
-        said: String,
-    },
-    /// What manufactures a TPM did not end within its patience, and was
-    /// stopped; what it said is in the TPM's log.
-    #[error(
-        "{SWTPM_SETUP} did not manufacture {} within its patience, and was stopped (its log: {})",
-        .state.display(),
-        .log.display()
-    )]
-    Unended {
-        /// The TPM's state.
-        state: PathBuf,
-        /// The TPM's log.
-        log: PathBuf,
-        /// How the patience was spent: none where the runner ended it for
-        /// a stop or a cap, which a launch never gives it.
-        #[source]
-        spent: Option<Spent>,
-    },
-    /// This process noted a signal while a program of the machine's ran
-    /// to its end, and the one runner ended it (`supervision::Waited`).
-    #[error("{program} was ended, as the launch was asked to end by signal {signal}")]
-    Interrupted {
-        /// The program, by its absolute path.
-        program: &'static str,
-        /// The signal's number.
-        signal: i32,
-    },
-    /// A program's end could not be waited for, or asked.
-    #[error("the end of a program could not be waited for")]
-    Unwaited(#[source] std::io::Error),
-    /// Its serial line's log, or one of the descriptors a watch of it was
-    /// told to listen to, cannot be read as it is written.
-    #[error("{} cannot be read as QEMU writes it", .log.display())]
-    Unread {
-        /// The log.
-        log: PathBuf,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
-    /// QEMU has ended: a line of the machine's is listened on no more.
-    #[error("QEMU has ended, and nothing listens on {}", .socket.display())]
-    Ended {
-        /// The line's socket.
-        socket: PathBuf,
-        /// How its connection was refused.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of the machine's could not be connected to for another
-    /// reason than its refusal: its socket not there, or not this user's.
-    #[error("{} cannot be connected to", .socket.display())]
-    Unopened {
-        /// The line's socket.
-        socket: PathBuf,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The machine was described with no serial line QEMU listens on for
-    /// what is typed at it.
-    #[error("the machine has no serial line to type at")]
-    Untyped,
-    /// The machine was described with no line to its daemon
-    /// ([`TESTD_PORT`]).
-    #[error("the machine has no line to its daemon")]
-    Undaemoned,
-    /// A watch that waits on no machine's lines -- one begun before the
-    /// machines it is for have started, or one whose every machine said its
-    /// word while its caller looks on -- could not wait on what it was told
-    /// to listen to.
-    #[error("a watch waiting on no machine's lines cannot wait on what it was told to listen to")]
-    Unwatched(#[source] std::io::Error),
-    /// A line to the machine could not be written to.
-    #[error("{} cannot be written to", .socket.display())]
-    Unwritten {
-        /// The line's socket.
-        socket: PathBuf,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a machine could not be launched, watched, or a line to it used.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its description cannot be told to QEMU.
+        #[error("the machine cannot be told to QEMU")]
+        Described(#[from] machine::Error),
+        /// The directory it is started in cannot be opened.
+        #[error("{}, the directory QEMU is started in, cannot be opened", directory.display())]
+        Directory {
+            /// The directory.
+            directory: PathBuf,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A socket this process reaches has no address below the directory.
+        #[error("a socket of the machine's has no address")]
+        Unaddressed(#[from] Unaddressed),
+        /// A file a machine starts with -- QEMU's log, a serial line's, its
+        /// firmware's table, its TPM's state or log -- cannot be made.
+        #[error("{} cannot be made", file.display())]
+        Unmade {
+            /// The file.
+            file: PathBuf,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program of the machine's could not be started.
+        #[error("{program} cannot be started")]
+        Unstarted {
+            /// The program, by its absolute path.
+            program: &'static str,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What manufactures a TPM failed.
+        #[error("{SWTPM_SETUP} did not manufacture {}: it ended ({status}){said}", state.display())]
+        Unmanufactured {
+            /// The TPM's state.
+            state: PathBuf,
+            /// How it ended.
+            status: ExitStatus,
+            /// What it said last, in the TPM's log.
+            said: String,
+        },
+        /// What manufactures a TPM did not end within its patience, and was
+        /// stopped; what it said is in the TPM's log.
+        #[error(
+            "{SWTPM_SETUP} did not manufacture {} within its patience, and was stopped (its log: {})",
+            state.display(),
+            log.display()
+        )]
+        Unended {
+            /// The TPM's state.
+            state: PathBuf,
+            /// The TPM's log.
+            log: PathBuf,
+            /// How the patience was spent: none where the runner ended it for
+            /// a stop or a cap, which a launch never gives it.
+            #[source]
+            spent: Option<Spent>,
+        },
+        /// This process noted a signal while a program of the machine's ran
+        /// to its end, and the one runner ended it (`supervision::Waited`).
+        #[error("{program} was ended, as the launch was asked to end by signal {signal}")]
+        Interrupted {
+            /// The program, by its absolute path.
+            program: &'static str,
+            /// The signal's number.
+            signal: i32,
+        },
+        /// A program's end could not be waited for, or asked.
+        #[error("the end of a program could not be waited for")]
+        Unwaited(#[source] std::io::Error),
+        /// Its serial line's log, or one of the descriptors a watch of it was
+        /// told to listen to, cannot be read as it is written.
+        #[error("{} cannot be read as QEMU writes it", log.display())]
+        Unread {
+            /// The log.
+            log: PathBuf,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// QEMU has ended: a line of the machine's is listened on no more.
+        #[error("QEMU has ended, and nothing listens on {}", socket.display())]
+        Ended {
+            /// The line's socket.
+            socket: PathBuf,
+            /// How its connection was refused.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of the machine's could not be connected to for another
+        /// reason than its refusal: its socket not there, or not this user's.
+        #[error("{} cannot be connected to", socket.display())]
+        Unopened {
+            /// The line's socket.
+            socket: PathBuf,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The machine was described with no serial line QEMU listens on for
+        /// what is typed at it.
+        #[error("the machine has no serial line to type at")]
+        Untyped,
+        /// The machine was described with no line to its daemon
+        /// ([`TESTD_PORT`]).
+        #[error("the machine has no line to its daemon")]
+        Undaemoned,
+        /// A watch that waits on no machine's lines -- one begun before the
+        /// machines it is for have started, or one whose every machine said its
+        /// word while its caller looks on -- could not wait on what it was told
+        /// to listen to.
+        #[error("a watch waiting on no machine's lines cannot wait on what it was told to listen to")]
+        Unwatched(#[source] std::io::Error),
+        /// A line to the machine could not be written to.
+        #[error("{} cannot be written to", socket.display())]
+        Unwritten {
+            /// The line's socket.
+            socket: PathBuf,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// How a watch of machines ended without what its caller looked for

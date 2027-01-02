@@ -58,67 +58,69 @@ pub struct Settings {
     pub networks: Vec<Kept>,
 }
 
-/// Why a settings file is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line that holds a control character, which no setting has.
-    #[error("line {line}: a control character, which no setting has")]
-    Control {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A key the observer is never told.
-    #[error("line {line}: {key:?} is no setting of the observer's")]
-    Unknown {
-        /// Its number, from one.
-        line: usize,
-        /// The key.
-        key: String,
-    },
-    /// A network with no provider's address after its name.
-    #[error("line {line}: a network without its provider's address")]
-    Unprovided {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A network whose name is no interface's: empty, longer than
-    /// [`INTERFACE_NAME`], `.` or `..`, or holding a `/` or a `:`.
-    #[error("line {line}: {network:?} is no interface's name")]
-    Unnamed {
-        /// Its number, from one.
-        line: usize,
-        /// What was said.
-        network: String,
-    },
-    /// A provider's address that is no IP address.
-    #[error("line {line}: {address:?} is no IP address")]
-    Unaddressed {
-        /// Its number, from one.
-        line: usize,
-        /// What was said.
-        address: String,
-    },
-    /// A word after `answers` that is no hardware address, or `answers`
-    /// with none after it.
-    #[error("line {line}: {address:?} is no hardware address")]
-    Unanswered {
-        /// Its number, from one.
-        line: usize,
-        /// What was said.
-        address: String,
-    },
-    /// A network said twice, or a provider's address twice on one line.
-    #[error("line {line}: {what} is said twice")]
-    Twice {
-        /// Its number, from one.
-        line: usize,
-        /// The network, or the address.
-        what: String,
-    },
-    /// No network at all: the build writes the file only where there is
-    /// one.
-    #[error("no network is named")]
-    Empty,
+atomos_error::error! {
+    /// Why a settings file is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line that holds a control character, which no setting has.
+        #[error("line {line}: a control character, which no setting has")]
+        Control {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A key the observer is never told.
+        #[error("line {line}: {key:?} is no setting of the observer's")]
+        Unknown {
+            /// Its number, from one.
+            line: usize,
+            /// The key.
+            key: String,
+        },
+        /// A network with no provider's address after its name.
+        #[error("line {line}: a network without its provider's address")]
+        Unprovided {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A network whose name is no interface's: empty, longer than
+        /// [`INTERFACE_NAME`], `.` or `..`, or holding a `/` or a `:`.
+        #[error("line {line}: {network:?} is no interface's name")]
+        Unnamed {
+            /// Its number, from one.
+            line: usize,
+            /// What was said.
+            network: String,
+        },
+        /// A provider's address that is no IP address.
+        #[error("line {line}: {address:?} is no IP address")]
+        Unaddressed {
+            /// Its number, from one.
+            line: usize,
+            /// What was said.
+            address: String,
+        },
+        /// A word after `answers` that is no hardware address, or `answers`
+        /// with none after it.
+        #[error("line {line}: {address:?} is no hardware address")]
+        Unanswered {
+            /// Its number, from one.
+            line: usize,
+            /// What was said.
+            address: String,
+        },
+        /// A network said twice, or a provider's address twice on one line.
+        #[error("line {line}: {what} is said twice")]
+        Twice {
+            /// Its number, from one.
+            line: usize,
+            /// The network, or the address.
+            what: String,
+        },
+        /// No network at all: the build writes the file only where there is
+        /// one.
+        #[error("no network is named")]
+        Empty,
+    }
 }
 
 /// Whether `name` is one an interface can have (netdevice(7),

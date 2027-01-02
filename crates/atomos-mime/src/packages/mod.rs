@@ -74,114 +74,118 @@ const TREE_MAGIC_HEADER: &[u8] = b"MIME-TreeMagic\0\n";
 /// A glob's weight and a rule's priority where a definition gives none.
 const DEFAULT_WEIGHT: u8 = 50;
 
-/// Why the packages could not be compiled.
-#[derive(Debug, thiserror::Error)]
-pub enum Undefined {
-    /// A package's definition, at its place.
-    #[error("the MIME package {package}, at {at}")]
-    Package {
-        /// The package's file name.
-        package: String,
-        /// Where in it.
-        at: Location,
-        /// What is wrong.
-        #[source]
-        why: Flaw,
-    },
-    /// The cache would be larger than its offsets reach.
-    #[error("the MIME cache would be larger than the 4 GiB its offsets reach")]
-    Large,
+atomos_error::error! {
+    /// Why the packages could not be compiled.
+    #[derive(Debug)]
+    pub enum Undefined {
+        /// A package's definition, at its place.
+        #[error("the MIME package {package}, at {at}")]
+        Package {
+            /// The package's file name.
+            package: String,
+            /// Where in it.
+            at: Location,
+            /// What is wrong.
+            #[source]
+            why: Flaw,
+        },
+        /// The cache would be larger than its offsets reach.
+        #[error("the MIME cache would be larger than the 4 GiB its offsets reach")]
+        Large,
+    }
 }
 
-/// What is wrong with a definition.
-#[derive(Debug, thiserror::Error)]
-pub enum Flaw {
-    /// What atomos's XML reader refuses, at the place the package's
-    /// refusal names: boxed, as the reader's refusals are large.
-    #[error(transparent)]
-    Unread(Box<atomos_xml::Refused>),
-    /// Its root is no `mime-info` of shared-mime-info's namespace.
-    #[error("its root is `{0}`, where shared-mime-info's `mime-info` is read")]
-    Rooted(String),
-    /// An element where another is read.
-    #[error("it holds `{found}` where {wanted} is read")]
-    Unexpected {
-        /// The element found.
-        found: String,
-        /// What is read there.
-        wanted: &'static str,
-    },
-    /// An attribute that is missing, or empty.
-    #[error("its `{element}` has no `{attribute}`")]
-    Missing {
-        /// The element.
-        element: String,
-        /// The attribute.
-        attribute: &'static str,
-    },
-    /// A type's name that is not a media, a `/` and a subtype.
-    #[error("`{0}` is no type's name, a media, a `/` and a subtype")]
-    Named(String),
-    /// A type of a media none of update-mime-database's.
-    #[error("`{0}` is of a media update-mime-database knows none of")]
-    Media(String),
-    /// A weight or a priority that is no number from 0 to 100.
-    #[error("its {what} `{value}` is no number from 0 to 100")]
-    Weighed {
-        /// Which it is.
-        what: &'static str,
-        /// What it is.
-        value: String,
-    },
-    /// A glob of `*` alone, which matches every name.
-    #[error("its glob `*` matches every name")]
-    Everything,
-    /// A glob of `*` and a suffix of more characters than a cache's
-    /// reader follows its tree down.
-    #[error("its glob `{0}` has a suffix longer than the 256 characters a cache's tree holds")]
-    Long(String),
-    /// A `root-XML` whose namespace and local name are both empty, or
-    /// either holds a space or a line feed.
-    #[error("its root-XML `{namespace}` `{local}` names no root element")]
-    RootElement {
-        /// Its namespace.
-        namespace: String,
-        /// Its local name.
-        local: String,
-    },
-    /// A `magic` with no `match`.
-    #[error("its magic matches nothing")]
-    Incomplete,
-    /// A match's offset that is not `<start>` or `<start>:<end>`.
-    #[error("its match's offset `{0}` is no offset or range of offsets")]
-    Offset(String),
-    /// A match's type of none of the eight kinds.
-    #[error(
-        "its match's type `{0}` is none of string, byte, big16, big32, little16, little32, host16 and host32"
-    )]
-    Kind(String),
-    /// A match's value or mask that is no number of its width.
-    #[error("its match's {what} `{value}` is no number its type holds")]
-    Number {
-        /// Value or mask.
-        what: &'static str,
-        /// What it is.
-        value: String,
-    },
-    /// A string's mask that is no hexadecimal number starting `0x` and no
-    /// longer than its value.
-    #[error("its match's mask `{0}` is no hexadecimal mask of its value's length")]
-    Mask(String),
-    /// A `treematch` whose type is none of a file, a directory and a link,
-    /// or whose path or type breaks the line the `treemagic` file holds it
-    /// on.
-    #[error("its treematch's {what} `{value}` is none the treemagic file holds")]
-    Volume {
-        /// Its path, its type, or the type it names.
-        what: &'static str,
-        /// What it is.
-        value: String,
-    },
+atomos_error::error! {
+    /// What is wrong with a definition.
+    #[derive(Debug)]
+    pub enum Flaw {
+        /// What atomos's XML reader refuses, at the place the package's
+        /// refusal names: boxed, as the reader's refusals are large.
+        #[error(transparent)]
+        Unread(Box<atomos_xml::Refused>),
+        /// Its root is no `mime-info` of shared-mime-info's namespace.
+        #[error("its root is `{0}`, where shared-mime-info's `mime-info` is read")]
+        Rooted(String),
+        /// An element where another is read.
+        #[error("it holds `{found}` where {wanted} is read")]
+        Unexpected {
+            /// The element found.
+            found: String,
+            /// What is read there.
+            wanted: &'static str,
+        },
+        /// An attribute that is missing, or empty.
+        #[error("its `{element}` has no `{attribute}`")]
+        Missing {
+            /// The element.
+            element: String,
+            /// The attribute.
+            attribute: &'static str,
+        },
+        /// A type's name that is not a media, a `/` and a subtype.
+        #[error("`{0}` is no type's name, a media, a `/` and a subtype")]
+        Named(String),
+        /// A type of a media none of update-mime-database's.
+        #[error("`{0}` is of a media update-mime-database knows none of")]
+        Media(String),
+        /// A weight or a priority that is no number from 0 to 100.
+        #[error("its {what} `{value}` is no number from 0 to 100")]
+        Weighed {
+            /// Which it is.
+            what: &'static str,
+            /// What it is.
+            value: String,
+        },
+        /// A glob of `*` alone, which matches every name.
+        #[error("its glob `*` matches every name")]
+        Everything,
+        /// A glob of `*` and a suffix of more characters than a cache's
+        /// reader follows its tree down.
+        #[error("its glob `{0}` has a suffix longer than the 256 characters a cache's tree holds")]
+        Long(String),
+        /// A `root-XML` whose namespace and local name are both empty, or
+        /// either holds a space or a line feed.
+        #[error("its root-XML `{namespace}` `{local}` names no root element")]
+        RootElement {
+            /// Its namespace.
+            namespace: String,
+            /// Its local name.
+            local: String,
+        },
+        /// A `magic` with no `match`.
+        #[error("its magic matches nothing")]
+        Incomplete,
+        /// A match's offset that is not `<start>` or `<start>:<end>`.
+        #[error("its match's offset `{0}` is no offset or range of offsets")]
+        Offset(String),
+        /// A match's type of none of the eight kinds.
+        #[error(
+            "its match's type `{0}` is none of string, byte, big16, big32, little16, little32, host16 and host32"
+        )]
+        Kind(String),
+        /// A match's value or mask that is no number of its width.
+        #[error("its match's {what} `{value}` is no number its type holds")]
+        Number {
+            /// Value or mask.
+            what: &'static str,
+            /// What it is.
+            value: String,
+        },
+        /// A string's mask that is no hexadecimal number starting `0x` and no
+        /// longer than its value.
+        #[error("its match's mask `{0}` is no hexadecimal mask of its value's length")]
+        Mask(String),
+        /// A `treematch` whose type is none of a file, a directory and a link,
+        /// or whose path or type breaks the line the `treemagic` file holds it
+        /// on.
+        #[error("its treematch's {what} `{value}` is none the treemagic file holds")]
+        Volume {
+            /// Its path, its type, or the type it names.
+            what: &'static str,
+            /// What it is.
+            value: String,
+        },
+    }
 }
 
 /// A rule of tree magic: the type of a volume -- a disc, a card -- whose

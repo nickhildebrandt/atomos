@@ -1381,7 +1381,7 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
     let unread = super::Boot {
         kept: super::super::Kept {
             since: Err(std::sync::Arc::new(
-                anyhow::anyhow!("gone").context("reading /proc/stat"),
+                atomos_error::Error::message("gone").context("reading /proc/stat"),
             )),
             images: super::super::kept::MadeOnce::default(),
         },
@@ -1570,7 +1570,7 @@ impl Saying {
 impl super::Starts for Saying {
     type Running = crate::testing::tests::scripted::Scripted;
 
-    fn started(&self, run: &Path) -> Result<Self::Running, anyhow::Error> {
+    fn started(&self, run: &Path) -> Result<Self::Running, atomos_error::Error> {
         self.started.borrow_mut().push(run.to_owned());
         Ok(crate::testing::tests::scripted::Scripted::having_said(
             self.said,

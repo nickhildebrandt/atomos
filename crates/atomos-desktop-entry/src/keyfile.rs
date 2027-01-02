@@ -223,172 +223,180 @@ pub struct Locale {
     modifier: Option<String>,
 }
 
-/// Why a text is no key file, at the line, counted from one, where GLib
-/// refuses it (or this reader does, where it is stricter).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Longer than its dialect reads ([`Dialect::longest`]).
-    #[error("the file is {length} bytes long, and a key file is read up to {longest}")]
-    TooLong {
-        /// Its length in bytes.
-        length: usize,
-        /// The longest its dialect reads.
-        longest: usize,
-    },
-    /// A NUL character, which no text file holds.
-    #[error("line {line}: a NUL character")]
-    Nul {
-        /// The line.
-        line: usize,
-    },
-    /// A carriage return that ends no line.
-    #[error("line {line}: a carriage return that ends no line")]
-    CarriageReturn {
-        /// The line.
-        line: usize,
-    },
-    /// A key before the first group.
-    #[error("line {line}: a key before any group")]
-    Ungrouped {
-        /// The line.
-        line: usize,
-    },
-    /// A group's name that is empty or holds a bracket or a control
-    /// character.
-    #[error("line {line}: a group's name that is empty or holds a bracket or a control character")]
-    GroupName {
-        /// The line.
-        line: usize,
-    },
-    /// A key that is empty, holds `=`, `[` or `]`, begins or ends with a
-    /// space, or whose locale holds anything but letters, digits, `-`,
-    /// `_`, `.` and `@`.
-    #[error(
-        "line {line}: a key that is empty, holds `=`, `[` or `]` or begins or ends with a space, \
-         or a locale of other than letters, digits, `-`, `_`, `.` and `@`"
-    )]
-    KeyName {
-        /// The line.
-        line: usize,
-    },
-    /// An `Encoding` other than `UTF-8` in the first group.
-    #[error("line {line}: the encoding {encoding:?}, and a key file is UTF-8")]
-    Encoding {
-        /// The line.
-        line: usize,
-        /// The encoding named.
-        encoding: String,
-    },
-    /// A line that is no group's header, no key's line, no comment and not
-    /// blank.
-    #[error("line {line}: neither a group, a key nor a comment")]
-    Unreadable {
-        /// The line.
-        line: usize,
-    },
-    /// In [`Dialect::DBus`], a line `dbus-daemon` 1.16 refuses, or reads to
-    /// other values than GLib.
-    #[error("line {line}: dbus-daemon 1.16 does not read it as GLib does")]
-    DBus {
-        /// The line.
-        line: usize,
-        /// How the daemon reads it.
-        #[source]
-        departure: Departure,
-    },
+atomos_error::error! {
+    /// Why a text is no key file, at the line, counted from one, where GLib
+    /// refuses it (or this reader does, where it is stricter).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Longer than its dialect reads ([`Dialect::longest`]).
+        #[error("the file is {length} bytes long, and a key file is read up to {longest}")]
+        TooLong {
+            /// Its length in bytes.
+            length: usize,
+            /// The longest its dialect reads.
+            longest: usize,
+        },
+        /// A NUL character, which no text file holds.
+        #[error("line {line}: a NUL character")]
+        Nul {
+            /// The line.
+            line: usize,
+        },
+        /// A carriage return that ends no line.
+        #[error("line {line}: a carriage return that ends no line")]
+        CarriageReturn {
+            /// The line.
+            line: usize,
+        },
+        /// A key before the first group.
+        #[error("line {line}: a key before any group")]
+        Ungrouped {
+            /// The line.
+            line: usize,
+        },
+        /// A group's name that is empty or holds a bracket or a control
+        /// character.
+        #[error("line {line}: a group's name that is empty or holds a bracket or a control character")]
+        GroupName {
+            /// The line.
+            line: usize,
+        },
+        /// A key that is empty, holds `=`, `[` or `]`, begins or ends with a
+        /// space, or whose locale holds anything but letters, digits, `-`,
+        /// `_`, `.` and `@`.
+        #[error(
+            "line {line}: a key that is empty, holds `=`, `[` or `]` or begins or ends with a space, \
+             or a locale of other than letters, digits, `-`, `_`, `.` and `@`"
+        )]
+        KeyName {
+            /// The line.
+            line: usize,
+        },
+        /// An `Encoding` other than `UTF-8` in the first group.
+        #[error("line {line}: the encoding {encoding:?}, and a key file is UTF-8")]
+        Encoding {
+            /// The line.
+            line: usize,
+            /// The encoding named.
+            encoding: String,
+        },
+        /// A line that is no group's header, no key's line, no comment and not
+        /// blank.
+        #[error("line {line}: neither a group, a key nor a comment")]
+        Unreadable {
+            /// The line.
+            line: usize,
+        },
+        /// In [`Dialect::DBus`], a line `dbus-daemon` 1.16 refuses, or reads to
+        /// other values than GLib.
+        #[error("line {line}: dbus-daemon 1.16 does not read it as GLib does")]
+        DBus {
+            /// The line.
+            line: usize,
+            /// How the daemon reads it.
+            #[source]
+            departure: Departure,
+        },
+    }
 }
 
-/// How `dbus-daemon` 1.16 reads a line GLib reads ([`Dialect::DBus`]),
-/// each with the lines of its `bus/desktop-file.c` that read it so.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Departure {
-    /// A line of other than blanks that begins with a blank: the daemon
-    /// passes none over, and reads the line as a key, which has no name
-    /// (:665-686, :489-499).
-    #[error("it begins with a blank, and dbus-daemon passes no blank over before a line")]
-    Indented,
-    /// A group's header with anything after its `]` (:424-429).
-    #[error("something follows its group's `]`, which dbus-daemon refuses")]
-    HeaderTail,
-    /// A group's name of other than printable ASCII (:385-411).
-    #[error("its group's name is not printable ASCII alone, which dbus-daemon refuses")]
-    GroupName,
-    /// A key of other than ASCII letters, digits and `-` (:77-96,
-    /// :489-493, :518-522).
-    #[error("its key holds other than ASCII letters, digits and `-`, which dbus-daemon refuses")]
-    KeyName,
-    /// A blank but a space beside a key's `=`: the daemon refuses one
-    /// before it (:514-522), and keeps one after it as the value's first
-    /// character, where GLib passes it over (:533-537).
-    #[error(
-        "a blank but a space stands beside its `=`, which dbus-daemon refuses before it and keeps \
-         after it as the value's own"
-    )]
-    Spacing,
-    /// A value the daemon cannot unescape, which it refuses the file for
-    /// (:539-543, :188-272).
-    #[error("its value does not unescape, which dbus-daemon refuses the file for")]
-    Escape(#[source] Malformed),
-    /// A group named a second time: the daemon looks up the first group of
-    /// the name (:274-308, :698-717), GLib gathers both.
-    #[error("it names the group [{0}] a second time: dbus-daemon reads the first, GLib both")]
-    GroupTwice(String),
-    /// A key given twice in a group: the daemon takes the first
-    /// (:719-736), GLib the last.
-    #[error("[{group}] gives {key} twice: dbus-daemon reads the first, GLib the last")]
-    KeyTwice {
-        /// The group.
-        group: String,
-        /// The key.
-        key: String,
-    },
+atomos_error::error! {
+    /// How `dbus-daemon` 1.16 reads a line GLib reads ([`Dialect::DBus`]),
+    /// each with the lines of its `bus/desktop-file.c` that read it so.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Departure {
+        /// A line of other than blanks that begins with a blank: the daemon
+        /// passes none over, and reads the line as a key, which has no name
+        /// (:665-686, :489-499).
+        #[error("it begins with a blank, and dbus-daemon passes no blank over before a line")]
+        Indented,
+        /// A group's header with anything after its `]` (:424-429).
+        #[error("something follows its group's `]`, which dbus-daemon refuses")]
+        HeaderTail,
+        /// A group's name of other than printable ASCII (:385-411).
+        #[error("its group's name is not printable ASCII alone, which dbus-daemon refuses")]
+        GroupName,
+        /// A key of other than ASCII letters, digits and `-` (:77-96,
+        /// :489-493, :518-522).
+        #[error("its key holds other than ASCII letters, digits and `-`, which dbus-daemon refuses")]
+        KeyName,
+        /// A blank but a space beside a key's `=`: the daemon refuses one
+        /// before it (:514-522), and keeps one after it as the value's first
+        /// character, where GLib passes it over (:533-537).
+        #[error(
+            "a blank but a space stands beside its `=`, which dbus-daemon refuses before it and keeps \
+             after it as the value's own"
+        )]
+        Spacing,
+        /// A value the daemon cannot unescape, which it refuses the file for
+        /// (:539-543, :188-272).
+        #[error("its value does not unescape, which dbus-daemon refuses the file for")]
+        Escape(#[source] Malformed),
+        /// A group named a second time: the daemon looks up the first group of
+        /// the name (:274-308, :698-717), GLib gathers both.
+        #[error("it names the group [{0}] a second time: dbus-daemon reads the first, GLib both")]
+        GroupTwice(String),
+        /// A key given twice in a group: the daemon takes the first
+        /// (:719-736), GLib the last.
+        #[error("[{group}] gives {key} twice: dbus-daemon reads the first, GLib the last")]
+        KeyTwice {
+            /// The group.
+            group: String,
+            /// The key.
+            key: String,
+        },
+    }
 }
 
-/// Why a value does not read as the type it is read as.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A backslash before a character no escape begins with.
-    #[error("the escape \\{0} is none of a key file's")]
-    Escape(char),
-    /// A backslash that ends the value.
-    #[error("a backslash ends the value")]
-    Trailing,
-    /// No boolean: `true`, `false`, `1` or `0`.
-    #[error("{0:?} is no boolean")]
-    Boolean(String),
-    /// No locale: a language, then `_COUNTRY`, `.ENCODING` and
-    /// `@MODIFIER`, each optional, none empty.
-    #[error("{0:?} is no locale")]
-    Locale(String),
+atomos_error::error! {
+    /// Why a value does not read as the type it is read as.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A backslash before a character no escape begins with.
+        #[error("the escape \\{0} is none of a key file's")]
+        Escape(char),
+        /// A backslash that ends the value.
+        #[error("a backslash ends the value")]
+        Trailing,
+        /// No boolean: `true`, `false`, `1` or `0`.
+        #[error("{0:?} is no boolean")]
+        Boolean(String),
+        /// No locale: a language, then `_COUNTRY`, `.ENCODING` and
+        /// `@MODIFIER`, each optional, none empty.
+        #[error("{0:?} is no locale")]
+        Locale(String),
+    }
 }
 
-/// Why a line or a value cannot be written so that it reads back.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A control character but a tab, a line feed and a carriage return,
-    /// which no escape writes, in a value's text.
-    #[error("the control character {0:?} has no escape in a key file")]
-    Control(char),
-    /// A comment with a line break, a carriage return or a NUL character.
-    #[error("a comment is one line without a carriage return or a NUL character")]
-    Comment,
-    /// A group's name that is empty or holds a bracket or a control
-    /// character.
-    #[error("the group's name {0:?} is empty or holds a bracket or a control character")]
-    GroupName(String),
-    /// A key or a locale [`Error::KeyName`] would refuse, or that begins
-    /// with `#` or a blank and so would be read as something else.
-    #[error("the key {0:?} or its locale is none a key file reads back")]
-    KeyName(String),
-    /// A key's line before any group.
-    #[error("a key's line before any group")]
-    Ungrouped,
-    /// An `Encoding` other than `UTF-8` in the first group.
-    #[error("an encoding other than UTF-8 in the first group")]
-    Encoding,
-    /// A place past the file's last line.
-    #[error("there is no line {0} to put a line before")]
-    Index(usize),
+atomos_error::error! {
+    /// Why a line or a value cannot be written so that it reads back.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A control character but a tab, a line feed and a carriage return,
+        /// which no escape writes, in a value's text.
+        #[error("the control character {0:?} has no escape in a key file")]
+        Control(char),
+        /// A comment with a line break, a carriage return or a NUL character.
+        #[error("a comment is one line without a carriage return or a NUL character")]
+        Comment,
+        /// A group's name that is empty or holds a bracket or a control
+        /// character.
+        #[error("the group's name {0:?} is empty or holds a bracket or a control character")]
+        GroupName(String),
+        /// A key or a locale [`Error::KeyName`] would refuse, or that begins
+        /// with `#` or a blank and so would be read as something else.
+        #[error("the key {0:?} or its locale is none a key file reads back")]
+        KeyName(String),
+        /// A key's line before any group.
+        #[error("a key's line before any group")]
+        Ungrouped,
+        /// An `Encoding` other than `UTF-8` in the first group.
+        #[error("an encoding other than UTF-8 in the first group")]
+        Encoding,
+        /// A place past the file's last line.
+        #[error("there is no line {0} to put a line before")]
+        Index(usize),
+    }
 }
 
 impl Error {

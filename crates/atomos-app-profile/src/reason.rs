@@ -31,28 +31,30 @@ use serde::de::{Deserializer, Error as _};
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Reason(String);
 
-/// Why a text is no [`Reason`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreasoned {
-    /// Nothing is said.
-    #[error("a right's reason says nothing: say in one line why the app is granted it")]
-    Empty,
-    /// White space before or after what is said: a space, or any other
-    /// character of Unicode's `White_Space` that `str::trim` takes off, a
-    /// tab and a line break excepted -- refused before as a [`Character`]
-    /// a line of text does not hold.
-    ///
-    /// [`Character`]: Unreasoned::Character
-    #[error("a right's reason begins or ends with a space: write it without")]
-    Padded,
-    /// A character a line of text does not hold, by its code point: a
-    /// control character, a line break among them, a line or paragraph
-    /// separator, or one atomos's YAML holds only escaped.
-    #[error(
-        "a right's reason holds U+{0:04X}, which a line of text does not: a reason is one line, \
-         with no line break, no control character and no noncharacter"
-    )]
-    Character(u32),
+atomos_error::error! {
+    /// Why a text is no [`Reason`].
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreasoned {
+        /// Nothing is said.
+        #[error("a right's reason says nothing: say in one line why the app is granted it")]
+        Empty,
+        /// White space before or after what is said: a space, or any other
+        /// character of Unicode's `White_Space` that `str::trim` takes off, a
+        /// tab and a line break excepted -- refused before as a [`Character`]
+        /// a line of text does not hold.
+        ///
+        /// [`Character`]: Unreasoned::Character
+        #[error("a right's reason begins or ends with a space: write it without")]
+        Padded,
+        /// A character a line of text does not hold, by its code point: a
+        /// control character, a line break among them, a line or paragraph
+        /// separator, or one atomos's YAML holds only escaped.
+        #[error(
+            "a right's reason holds U+{0:04X}, which a line of text does not: a reason is one line, \
+             with no line break, no control character and no noncharacter"
+        )]
+        Character(u32),
+    }
 }
 
 impl FromStr for Reason {

@@ -32,37 +32,39 @@ use crate::{request, session};
 /// request, is held to too.
 pub const TOKEN_LENGTH: usize = 255;
 
-/// Why a token, a caller's name or a path makes no handle's path.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The token is empty.
-    #[error("the token is empty")]
-    Empty,
-    /// The token is longer than [`TOKEN_LENGTH`].
-    #[error("the token is {length} bytes long, longer than {TOKEN_LENGTH}")]
-    Long {
-        /// Its length.
-        length: usize,
-    },
-    /// The token holds a character no element of an object path may.
-    #[error("the token holds {0:?}, which is no letter, digit or underscore")]
-    Character(char),
-    /// The caller's unique name makes no element of an object path.
-    #[error("the caller's name {0} makes no element of an object path")]
-    Unnamed(String),
-    /// The path lies below no caller's element of its kind's root.
-    #[error("{path} is no path of a caller's handle below {root}")]
-    Outside {
-        /// The path.
-        path: String,
-        /// The root it was read below.
-        root: &'static str,
-    },
-    /// The path made is none: the root, the name's element and the token
-    /// are elements of a path before, so this names a fault of this
-    /// crate's own.
-    #[error("the handle's path is none")]
-    Path(#[source] names::Error),
+atomos_error::error! {
+    /// Why a token, a caller's name or a path makes no handle's path.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The token is empty.
+        #[error("the token is empty")]
+        Empty,
+        /// The token is longer than [`TOKEN_LENGTH`].
+        #[error("the token is {length} bytes long, longer than {TOKEN_LENGTH}")]
+        Long {
+            /// Its length.
+            length: usize,
+        },
+        /// The token holds a character no element of an object path may.
+        #[error("the token holds {0:?}, which is no letter, digit or underscore")]
+        Character(char),
+        /// The caller's unique name makes no element of an object path.
+        #[error("the caller's name {0} makes no element of an object path")]
+        Unnamed(String),
+        /// The path lies below no caller's element of its kind's root.
+        #[error("{path} is no path of a caller's handle below {root}")]
+        Outside {
+            /// The path.
+            path: String,
+            /// The root it was read below.
+            root: &'static str,
+        },
+        /// The path made is none: the root, the name's element and the token
+        /// are elements of a path before, so this names a fault of this
+        /// crate's own.
+        #[error("the handle's path is none")]
+        Path(#[source] names::Error),
+    }
 }
 
 /// What a handle is: a request's or a session's, each below a root of its

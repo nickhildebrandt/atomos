@@ -29,8 +29,8 @@ use std::collections::BTreeMap;
 use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_cryptography::password::Cost;
+use atomos_error::{Context as _, Error};
 use atomos_gettext::Message;
 use atomos_output::{Output, Summary};
 use atomos_secret::{Buffer, SecretBox};
@@ -40,6 +40,8 @@ use atomos_vault::{Vault, project};
 use atomos_yaml_edit::Replacement;
 
 use crate::command_line::arguments::Rehearsal;
+
+pub(crate) use clear::{generations, list, names, names_and_compartments};
 
 /// The refusal of `--yes` where standard input is the terminal: the
 /// answers it would read from it.
@@ -240,7 +242,7 @@ impl Asking {
 /// `--yes` with standard input a terminal.
 fn answerable(yes: bool, terminal: bool, answers: &[&str]) -> Result<(), Error> {
     if yes && terminal {
-        anyhow::bail!("{}", unasked(answers));
+        return Err(Error::message(unasked(answers)));
     }
     Ok(())
 }
@@ -377,11 +379,13 @@ pub(crate) fn administrator_seed(
     let file = seed_file()?;
     let mut text = String::new();
     match std::fs::File::open(&file) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => anyhow::bail!(
-            "there is no seed file at {}: `atomos admin init <your name>` makes it beside your \
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(Error::message(format!(
+                "there is no seed file at {}: `atomos admin init <your name>` makes it beside your \
              administrator key",
-            file.display()
-        ),
+                file.display()
+            )));
+        }
         opened => opened
             .and_then(|opened| {
                 opened
@@ -475,11 +479,13 @@ fn key_if_at(file: &Path, asking: &Asking) -> Result<Option<PrivateKey>, Error> 
 /// The administrator's key at `file`, opened with its passphrase.
 fn key_at(file: &Path, asking: &Asking) -> Result<PrivateKey, Error> {
     let written = match std::fs::read_to_string(file) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => anyhow::bail!(
-            "there is no administrator key at {}: `atomos admin init <your name>` makes one, \
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(Error::message(format!(
+                "there is no administrator key at {}: `atomos admin init <your name>` makes one, \
              and an administrator of the project admits it with `atomos admin add`",
-            file.display()
-        ),
+                file.display()
+            )));
+        }
         read => read.with_context(|| format!("reading {}", file.display()))?,
     };
     let passphrase = Asking::kept(&asking.key, KEY_PASSPHRASE)?;
@@ -602,13 +608,14 @@ impl Guard {
         project: &crate::reading::Resolution,
         key: &PrivateKey,
     ) -> Result<project::Vault, Error> {
-        anyhow::ensure!(
-            beside(project.file()) == self.path,
-            "{} is not the project whose vault {} this command holds, and a vault is held to \
+        if beside(project.file()) != self.path {
+            return Err(Error::message(format!(
+                "{} is not the project whose vault {} this command holds, and a vault is held to \
              its own project's file alone: nothing was written",
-            project.display(),
-            self.path.display()
-        );
+                project.display(),
+                self.path.display()
+            )));
+        }
         held_as_read(project, self.opened_unanchored(key)?)
     }
 
@@ -649,7 +656,9 @@ impl Guard {
     ///
     /// A vault there when the lock was taken, or one that cannot be sealed.
     pub(crate) fn prepared_anew(&self, vault: &project::Vault) -> Result<Prepared<'_>, Error> {
-        anyhow::ensure!(self.read.is_none(), already_a_vault(&self.path));
+        if self.read.is_some() {
+            return Err(Error::message(already_a_vault(&self.path)));
+        }
         self.preparing(vault, None, true)
     }
 
@@ -946,14 +955,15 @@ fn held_as_read(
     project: &crate::reading::Resolution,
     mut vault: project::Vault,
 ) -> Result<project::Vault, Error> {
-    anyhow::ensure!(
-        crate::reading::hand_written(project.file())? == project.source(),
-        "{} was changed after this command read it -- by another command of the project's, \
+    if crate::reading::hand_written(project.file())? != project.source() {
+        return Err(Error::message(format!(
+            "{} was changed after this command read it -- by another command of the project's, \
          as an administrator was admitted or appointed -- and its vault is held to the file \
          as it is now, which this command did not read. Nothing was written: run the command \
          again",
-        project.display()
-    );
+            project.display()
+        )));
+    }
     held_to(
         project.file(),
         &mut vault,
@@ -1001,16 +1011,17 @@ pub(crate) fn held_to(
             )
         })?;
     let differences = kept.differences(said);
-    anyhow::ensure!(
-        differences.is_empty(),
-        "{} says other administrators than its vault, {}, keeps -- {}. Only a holder of the \
+    if !differences.is_empty() {
+        return Err(Error::message(format!(
+            "{} says other administrators than its vault, {}, keeps -- {}. Only a holder of the \
          vault's key changes who they are, and writes it there: the file was changed without \
          one -- a recovery block or a list put back, an entry written by hand. Put back what \
          the repository's signed history has",
-        project.display(),
-        path.display(),
-        differences.join("; ")
-    );
+            project.display(),
+            path.display(),
+            differences.join("; ")
+        )));
+    }
     if kept != *said {
         vault.anchored(said)?;
     }
@@ -1250,20 +1261,22 @@ fn kept_for_a_test(
 ) -> Result<(String, SecretBox<str>, Vault), Error> {
     let file = vault.with_file_name(atomos_config::project::FILE);
     let named = beside(&file);
-    anyhow::ensure!(
-        named == vault,
-        "{} is a project's vault, which a test opens by the name its project keeps it under, \
+    if named != vault {
+        return Err(Error::message(format!(
+            "{} is a project's vault, which a test opens by the name its project keeps it under, \
          {}, beside the project's file",
-        vault.display(),
-        named.display()
-    );
-    anyhow::ensure!(
-        file.is_file(),
-        "{} is a project's vault, which a test opens beside its project's file, {}, and there \
+            vault.display(),
+            named.display()
+        )));
+    }
+    if !file.is_file() {
+        return Err(Error::message(format!(
+            "{} is a project's vault, which a test opens beside its project's file, {}, and there \
          is none there: name the vault beside the file of the project the image's machine is of",
-        vault.display(),
-        file.display()
-    );
+            vault.display(),
+            file.display()
+        )));
+    }
     let project_keys = crate::material::beside(&file);
     let keys = keys.with_context(|| {
         format!(
@@ -1275,13 +1288,13 @@ fn kept_for_a_test(
     })?;
     let name = machine_of_keys(keys, &project_keys)?;
     if let Some(image) = image.filter(|image| *image != name) {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "--keys names {}, the keys directory of {name}, and the image is {image}, as it says \
              itself (its IMAGE_ID): {image}'s vault is not {name}'s. Name its own keys \
              directory, {}",
             keys.display(),
             project_keys.join(image).display()
-        );
+        )));
     }
     let project = crate::reading::resolution(&file)?;
     let Some(entry) = project
@@ -1290,7 +1303,7 @@ fn kept_for_a_test(
         .iter()
         .find(|entry| entry.name.value == name)
     else {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "--keys names {}, the keys directory of {name}, and {} has no machine called so: \
              its machines are {}",
             keys.display(),
@@ -1302,7 +1315,7 @@ fn kept_for_a_test(
                 .map(|entry| entry.name.value.to_string())
                 .collect::<Vec<_>>()
                 .join(", ")
-        );
+        )));
     };
     let compartment = Compartment::machine(&name)?;
     let held = project::read(written)
@@ -1311,14 +1324,15 @@ fn kept_for_a_test(
         .any(|kept| *kept == compartment);
     // Gone where a build here kept it, as a build is refused.
     kept_where_witnessed(project.file(), (&compartment, &name), held)?;
-    anyhow::ensure!(
-        held,
-        "{} keeps no {compartment}/{MACHINE_PASSPHRASE}: no build of {name} kept its vault there. \
+    if !held {
+        return Err(Error::message(format!(
+            "{} keeps no {compartment}/{MACHINE_PASSPHRASE}: no build of {name} kept its vault there. \
          `atomos test {}` builds {name} from its configuration and tests it, with `--settings \
          <file>` where a settings file binds it",
-        vault.display(),
-        vault.with_file_name(entry.file()).display()
-    );
+            vault.display(),
+            vault.with_file_name(entry.file()).display()
+        )));
+    }
     output.note(&opened_for_a_test(&name, &compartment));
     let (passphrase, opened, written) = kept_opened(
         &project,
@@ -1389,12 +1403,12 @@ fn machine_of_keys(keys: &Path, project_keys: &Path) -> Result<String, Error> {
         machine.file_name().and_then(std::ffi::OsStr::to_str),
     ) {
         (Some(parent), Some(name)) if parent == within => Ok(name.to_owned()),
-        _ => anyhow::bail!(
+        _ => Err(Error::message(format!(
             "--keys names {}, which is no machine's keys directory of the project whose vault \
              --vault names: its machines' are in {}",
             keys.display(),
             project_keys.display()
-        ),
+        ))),
     }
 }
 
@@ -1621,12 +1635,12 @@ fn kept_off_the_machine<'a>(
         .into_iter()
         .find(|entry| atomos_vault::NEVER_ON_A_MACHINE.contains(&entry.as_str()))
     {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{name}'s vault would hold {entry}, which never goes onto a machine: the project's \
              backup key opens every key the machines deposited (Q-397), the SSH host authority \
              certifies a host every machine takes (decision 0268) -- refer to a secret of the \
              machine's own instead"
-        );
+        )));
     }
     Ok(())
 }
@@ -1765,25 +1779,25 @@ fn kept_in(
                 .with_context(|| format!("opening the machine's vault {compartment} keeps"))?;
             Ok((own, vault, kept))
         }
-        (None, None) => anyhow::bail!(
+        (None, None) => Err(Error::message(format!(
             "{}'s compartment {compartment} keeps the entries {:?} and neither the machine's \
              passphrase nor its vault, which atomos writes together: the vault was changed by \
              something else. Put back the vault the repository's history has",
             vault_path.display(),
             body.names().collect::<Vec<_>>()
-        ),
+        ))),
         (one, _) => {
             let (kept, lacked) = if one.is_some() {
                 (MACHINE_PASSPHRASE, MACHINE_VAULT)
             } else {
                 (MACHINE_VAULT, MACHINE_PASSPHRASE)
             };
-            anyhow::bail!(
+            Err(Error::message(format!(
                 "{}'s compartment {compartment} keeps the machine's {kept} and not its \
                  {lacked}, and atomos writes the two together: the vault was changed by \
                  something else. Put back the vault the repository's history has",
                 vault_path.display()
-            )
+            )))
         }
     }
 }
@@ -1813,12 +1827,13 @@ pub(crate) fn machine_own(
         .with_context(|| format!("reading {}", vault_path.display()))?
         .compartments()
         .any(|kept| *kept == compartment);
-    anyhow::ensure!(
-        held,
-        "{} keeps no vault of {name}'s, in {compartment}, though the version it runs carries \
+    if !held {
+        return Err(Error::message(format!(
+            "{} keeps no vault of {name}'s, in {compartment}, though the version it runs carries \
          one: the project's vault is not the one its build kept it in",
-        vault_path.display()
-    );
+            vault_path.display()
+        )));
+    }
     let (own, _, written) = kept_opened(
         project,
         (&compartment, name),
@@ -1912,9 +1927,9 @@ fn kept_as_witnessed(
             return Err(error).with_context(|| format!("reading {}", witnessed.display()));
         }
     };
-    anyhow::ensure!(
-        said == witnessed_as(compartment, identity),
-        "{} keeps in {compartment} the vault whose identity is {identity}, and {} says a build \
+    if said != witnessed_as(compartment, identity) {
+        return Err(Error::message(format!(
+            "{} keeps in {compartment} the vault whose identity is {identity}, and {} says a build \
          here kept another: {:?}. The project's vault was merged or put back to keep another \
          computer's vault of {machine}, or {machine} was set up anew elsewhere; a {machine} \
          installed from the vault this computer kept opens neither its pools nor its backups \
@@ -1922,11 +1937,12 @@ fn kept_as_witnessed(
          the repository's history has it -- or, where {machine} was set up anew from the vault \
          the project's vault keeps now, take this computer's witness away, {}, and the next \
          build keeps a witness of that one",
-        beside(project).display(),
-        witnessed.display(),
-        said.trim_end(),
-        witnessed.display()
-    );
+            beside(project).display(),
+            witnessed.display(),
+            said.trim_end(),
+            witnessed.display()
+        )));
+    }
     Ok(())
 }
 
@@ -1948,7 +1964,7 @@ fn kept_where_witnessed(
 ) -> Result<(), Error> {
     let witnessed = witness(project, machine);
     if !held && is_witnessed(&witnessed)? {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} keeps no compartment {compartment}, and {} says a build here kept the machine's \
              vault in it: the vault was put back to one before, or changed by something else. A \
              vault made anew would be one the machine opens neither its pools nor its backups \
@@ -1958,7 +1974,7 @@ fn kept_where_witnessed(
             beside(project).display(),
             witnessed.display(),
             project.display()
-        );
+        )));
     }
     Ok(())
 }
@@ -1991,7 +2007,7 @@ fn brought_up_to_date(
             if let Some(why) = reason.floor.and_then(|floor| {
                 floor.refused(wanted, &reason.place.to_string(), secret.expose_secret())
             }) {
-                anyhow::bail!(why);
+                return Err(Error::from(why));
             }
         }
         let same = vault
@@ -2022,17 +2038,20 @@ pub(crate) fn create(
     output: &Output,
 ) -> Result<(), Error> {
     let path = &beside(config);
-    anyhow::ensure!(!path.exists(), already_a_vault(path));
+    if path.exists() {
+        return Err(Error::message(already_a_vault(path)));
+    }
     // Read once for the command (§14b): whom the vault is encrypted to, and
     // who its administrators are, from one reading.
     let read = crate::admin::read(config)?;
     let display = config.display().to_string();
-    anyhow::ensure!(
-        !atomos_config::schema::administrators::owners(&display, &read.administrators).is_empty(),
-        "{} lists no administrator, and the vault is encrypted to its administrators: `atomos \
+    if atomos_config::schema::administrators::owners(&display, &read.administrators).is_empty() {
+        return Err(Error::message(format!(
+            "{} lists no administrator, and the vault is encrypted to its administrators: `atomos \
          admin init <your name>` makes the first, and the vault with it",
-        config.display()
-    );
+            config.display()
+        )));
+    }
     let administrators = crate::admin::recipients(config, &read)?;
     crate::admin::vouching::vouched(
         &format!("{} will be encrypted to", path.display()),
@@ -2137,19 +2156,21 @@ pub(crate) fn set(
     ours(entry)?;
     unmade(path, entry)?;
     // Typed: only where a person is at the terminal to type it.
-    anyhow::ensure!(
-        !matches!(given, Given::Typed) || (std::io::stdin().is_terminal() && !asking.yes()),
-        "nobody is there to type the secret for {entry:?}: name where it comes from -- \
+    if !(!matches!(given, Given::Typed) || (std::io::stdin().is_terminal() && !asking.yes())) {
+        return Err(Error::message(format!(
+            "nobody is there to type the secret for {entry:?}: name where it comes from -- \
          --file <FILE>, --file - for standard input, or --generate"
-    );
+        )));
+    }
     // Read from standard input: never from a terminal, which shows what is
     // typed on it and keeps it in its scrollback.
-    anyhow::ensure!(
-        !matches!(given, Given::Input) || !std::io::stdin().is_terminal(),
-        "--file - reads the secret for {entry:?} from standard input, which is a terminal here \
+    if !(!matches!(given, Given::Input) || !std::io::stdin().is_terminal()) {
+        return Err(Error::message(format!(
+            "--file - reads the secret for {entry:?} from standard input, which is a terminal here \
          and would show it as it is typed: leave out --file to type it unseen, or name a file \
          -- --file <FILE>"
-    );
+        )));
+    }
     let read = match given {
         Given::File(file) => Some(
             std::fs::File::open(file)
@@ -2159,12 +2180,13 @@ pub(crate) fn set(
                 })?,
         ),
         Given::Generated(length) => {
-            anyhow::ensure!(
-                atomos_vault::SECRET_LENGTHS.contains(&length),
-                "a secret of {length} characters: --length is between {} and {}",
-                atomos_vault::SECRET_LENGTHS.start(),
-                atomos_vault::SECRET_LENGTHS.end()
-            );
+            if !atomos_vault::SECRET_LENGTHS.contains(&length) {
+                return Err(Error::message(format!(
+                    "a secret of {length} characters: --length is between {} and {}",
+                    atomos_vault::SECRET_LENGTHS.start(),
+                    atomos_vault::SECRET_LENGTHS.end()
+                )));
+            }
             None
         }
         Given::Typed | Given::Input => None,
@@ -2191,10 +2213,10 @@ pub(crate) fn set(
     // Nothing given, or standard input that ended: an empty entry would be
     // delivered to a machine as its secret, and fail there instead of here.
     if secret.expose_secret().is_empty() {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "nothing was given for {entry:?} -- an empty line, an empty file, or standard input \
              that ended -- and an empty secret is not one. Nothing in the vault was changed"
-        );
+        )));
     }
 
     let route = output.route(format!("Store {entry} in {}", path.display()));
@@ -2251,12 +2273,12 @@ fn ours(entry: &str) -> Result<(), Error> {
     if atomos_dns::name::is_name(entry, atomos_brake::kept::NAME) {
         return Ok(());
     }
-    anyhow::bail!(
+    Err(Error::message(format!(
         "{entry:?} is not a name an entry can have: {}. An underscore is in the names atomos \
          keeps itself -- the CA's issuing intermediates and the WireGuard keys, which the \
          build makes and `atomos key rotate` makes anew",
         units::name_expected(atomos_brake::kept::NAME)
-    )
+    )))
 }
 
 /// An entry of the vault at `path` that atomos did not make for a
@@ -2278,13 +2300,14 @@ fn unmade(path: &Path, entry: &str) -> Result<(), Error> {
         && sealed
             .generations(entry)
             .is_some_and(|generations| generations.active().since.is_some());
-    anyhow::ensure!(
-        !for_a_workload,
-        "atomos made {entry:?}, and nobody sets, renames or removes it by hand: a value nobody \
+    if for_a_workload {
+        return Err(Error::message(format!(
+            "atomos made {entry:?}, and nobody sets, renames or removes it by hand: a value nobody \
          chose is one nobody typed, and its generations only rise -- removed, it would be made \
          again at generation 1. `atomos key rotate workload-secret --of {entry}` makes its next \
          generation, and a workload that is to read another entry names it in its `generated`"
-    );
+        )));
+    }
     Ok(())
 }
 
@@ -2330,7 +2353,7 @@ pub(crate) fn rename(
         let secret = vault.get(from).context("taking it out")?;
         vault.put(to, &secret).context("putting it in")?;
         vault.remove(from);
-        Ok::<_, anyhow::Error>(())
+        Ok::<_, atomos_error::Error>(())
     })?;
     route.run(writing, || guard.write(&vault))?;
 
@@ -2391,16 +2414,16 @@ fn renamable(
     holds: impl Fn(&str) -> bool,
 ) -> Result<(), Error> {
     if !holds(from) {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "the vault holds no entry called {from:?}; `atomos vault list {}` says what it holds",
             config.display()
-        );
+        )));
     }
     if holds(to) {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "the vault holds an entry called {to:?} already: renaming {from:?} to it would take \
              that secret with no way back. Remove it first, if that is what is meant"
-        );
+        )));
     }
     Ok(())
 }
@@ -2439,7 +2462,7 @@ pub(crate) fn verify(config: &Path, asking: &Asking, output: &Output) -> Result<
                 .get(name)
                 .with_context(|| format!("the entry {name:?} does not open"))?;
         }
-        Ok::<_, anyhow::Error>(())
+        Ok::<_, atomos_error::Error>(())
     })?;
     route.run(opening_compartments, || {
         for compartment in &compartments {
@@ -2455,7 +2478,7 @@ pub(crate) fn verify(config: &Path, asking: &Asking, output: &Output) -> Result<
                 }
             }
         }
-        Ok::<_, anyhow::Error>(())
+        Ok::<_, atomos_error::Error>(())
     })?;
 
     let mut summary = Summary::new("Vault checked");
@@ -2489,10 +2512,10 @@ pub(crate) fn show(
 ) -> Result<(), Error> {
     existing(config)?;
     if !reveal {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "show prints {entry:?} on this terminal, where its scrollback, a shell's history of \
              it and a screen recording keep it: say --reveal to mean that"
-        );
+        )));
     }
     // An entry of a compartment by its compartment's name before it, a
     // machine's own passphrase as `machines/<machine>/passphrase` (Q-489):
@@ -2561,11 +2584,12 @@ fn secret_of(
 /// normalisation would open the key in one and not the other.
 pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
     let typed = passphrase.expose_secret();
-    anyhow::ensure!(
-        !typed.is_empty(),
-        "an empty passphrase -- an empty line, or standard input that ended -- encrypts the key \
-         under nothing; no key was made"
-    );
+    if typed.is_empty() {
+        return Err(Error::message(
+            "an empty passphrase -- an empty line, or standard input that ended -- encrypts the key \
+         under nothing; no key was made",
+        ));
+    }
     let list = atomos_password_policy::blocklist::Blocklist::extensive_standard()
         .context("reading the list of compromised passwords this release ships")?;
     let normal = atomos_password_policy::policy::Policy::of(
@@ -2578,18 +2602,19 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
         &list,
     )
     .map_err(|refusal| {
-        anyhow::anyhow!(
+        Error::message(format!(
             "that passphrase is too weak for an administrator's key, which whoever comes by \
                  its file can try passphrases against: {}; no key was made",
             atomos_error::said(&refusal)
-        )
+        ))
     })?;
-    anyhow::ensure!(
-        atomos_cryptography::secret::equal_held(&normal, passphrase),
-        "that passphrase holds characters of another form than their normal one -- full-width \
+    if !atomos_cryptography::secret::equal_held(&normal, passphrase) {
+        return Err(Error::message(
+            "that passphrase holds characters of another form than their normal one -- full-width \
          letters, a ligature, an accent typed apart -- and OpenSSH, which reads the key too, \
-         takes the bytes as typed: type it in plain characters; no key was made"
-    );
+         takes the bytes as typed: type it in plain characters; no key was made",
+        ));
+    }
     Ok(())
 }
 
@@ -2622,11 +2647,11 @@ pub(crate) fn delete(
     }
     unmade(path, entry)?;
     if let Some(name) = named {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "--yes={name} confirms the deletion of a machine's vault by the machine's name, and \
              {entry} is an entry of the vault, which no name confirms: --yes alone says nobody is \
              there"
-        );
+        )));
     }
     crate::register::untouched(entry)?;
     asked_for_opening(config, asking)?;
@@ -2638,11 +2663,8 @@ pub(crate) fn delete(
     route.plan();
     let (mut guard, mut vault) = route.run(opening, || guarded(config, asking))?;
     route.run(removing, || {
-        anyhow::ensure!(
-            vault.remove(entry),
-            "the vault holds no entry called {entry:?}; `atomos vault list {}` says what it holds",
-            config.display()
-        );
+        if !vault.remove(entry) { return Err(Error::message(format!("the vault holds no entry called {entry:?}; `atomos vault list {}` says what it holds",
+            config.display()))); }
         Ok(())
     })?;
     route.run(writing, || guard.write(&vault))?;
@@ -2678,24 +2700,27 @@ fn compartment_deleted(
     let path = &beside(config);
     let machine = match compartment.kept() {
         Keeps::Machine(machine) => machine,
-        Keeps::Signing(key) => anyhow::bail!(
-            "{compartment} keeps the project's {}; no build makes it where it is missing: it is \
+        Keeps::Signing(key) => {
+            return Err(Error::message(format!(
+                "{compartment} keeps the project's {}; no build makes it where it is missing: it is \
              made anew by `atomos key rotate {}`, never taken out -- nothing was changed",
-            signing_said(key),
-            crate::key::word(signing_rotated(key))
-        ),
+                signing_said(key),
+                crate::key::word(signing_rotated(key))
+            )));
+        }
     };
     let witnessed = witness(config, machine);
     // By the vault's names, in the clear: nobody is asked to confirm the
     // deletion of what is not there.
     let sealed =
         project::read(&read_vault(path)?).with_context(|| format!("reading {}", path.display()))?;
-    anyhow::ensure!(
-        sealed.compartments().any(|kept| kept == compartment) || is_witnessed(&witnessed)?,
-        "the vault holds no compartment called {:?}; `atomos vault list {}` says what it holds",
-        compartment.name(),
-        config.display()
-    );
+    if !(sealed.compartments().any(|kept| kept == compartment) || is_witnessed(&witnessed)?) {
+        return Err(Error::message(format!(
+            "the vault holds no compartment called {:?}; `atomos vault list {}` says what it holds",
+            compartment.name(),
+            config.display()
+        )));
+    }
     confirmed_by_name((compartment, machine), named, asking, output)?;
     asked_for_opening(config, asking)?;
 
@@ -2775,14 +2800,18 @@ fn confirmed_by_name(
     if asking.yes() {
         return match named {
             Some(given) if given == machine => Ok(()),
-            Some(given) => anyhow::bail!(
-                "--yes={given} names another machine than {machine}, whose own vault \
+            Some(given) => {
+                return Err(Error::message(format!(
+                    "--yes={given} names another machine than {machine}, whose own vault \
                  {compartment} keeps: nothing was changed"
-            ),
-            None => anyhow::bail!(
-                "deleting {compartment}, the machine {machine}'s own vault, is confirmed by the \
+                )));
+            }
+            None => {
+                return Err(Error::message(format!(
+                    "deleting {compartment}, the machine {machine}'s own vault, is confirmed by the \
                  machine's name, under --yes as well: --yes={machine} -- nothing was changed"
-            ),
+                )));
+            }
         };
     }
     let question = format!(
@@ -2800,101 +2829,6 @@ fn confirmed_by_name(
     )
 }
 
-/// Every name in a vault, without opening it.
-///
-/// No passphrase: the names are stored in the clear on purpose, so that this
-/// and the check step can both answer "is that entry there" without anybody
-/// typing anything.
-///
-/// # Errors
-///
-/// If the file cannot be read or is not a vault.
-pub(crate) fn list(config: &Path, output: &Output) -> Result<(), Error> {
-    let path = &existing(config)?;
-    let route = output.route(format!("List {}", path.display()));
-    let reading = route.add("Read the entry and compartment names, which are in the clear");
-    route.plan();
-    let (names, compartments) = route.run(reading, || {
-        let written = read_vault(path)?;
-        let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
-        Ok::<_, Error>((
-            sealed.names().map(str::to_owned).collect::<Vec<_>>(),
-            sealed
-                .compartments()
-                .map(Compartment::name)
-                .collect::<Vec<_>>(),
-        ))
-    })?;
-
-    let mut summary = Summary::new(format!("Vault {}", path.display()));
-    summary.row(["Entries", &names.len().to_string()]);
-    if !names.is_empty() {
-        summary.section("Names");
-        for name in names {
-            summary.line(name);
-        }
-    }
-    // What atomos keeps of its own (Q-489): each compartment by its name,
-    // which is in the clear, and nothing of what it holds.
-    if !compartments.is_empty() {
-        summary.section("Compartments");
-        for compartment in compartments {
-            summary.line(compartment);
-        }
-    }
-    output.summary(&summary);
-    Ok(())
-}
-
-/// Every name in a vault, for a caller that wants them rather than a report.
-///
-/// # Errors
-///
-/// If the file cannot be read or is not a vault.
-pub(crate) fn names(path: &Path) -> Result<Vec<String>, Error> {
-    let written = read_vault(path)?;
-    let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
-    Ok(sealed.names().map(str::to_owned).collect())
-}
-
-/// The generations of each entry of the project's vault at `path`,
-/// read in the clear as its names are (decision 0060 as amended
-/// 2026-12-30): none where there is no vault.
-///
-/// # Errors
-///
-/// If the file is there and cannot be read or is not a project's vault.
-pub(crate) fn generations(
-    path: &Path,
-) -> Result<atomos_config::workload::projection::Generations, Error> {
-    if !path.exists() {
-        return Ok(atomos_config::workload::projection::Generations::new());
-    }
-    let written = read_vault(path)?;
-    let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
-    Ok(sealed
-        .names()
-        .filter_map(|name| sealed.generations(name).map(|kept| (name.to_owned(), kept)))
-        .collect())
-}
-
-/// Every name in the vault at `path` and every compartment it keeps,
-/// without opening it: both are in the clear.
-///
-/// # Errors
-///
-/// As [`names`].
-pub(crate) fn names_and_compartments(
-    path: &Path,
-) -> Result<(Vec<String>, Vec<Compartment>), Error> {
-    let written = read_vault(path)?;
-    let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
-    Ok((
-        sealed.names().map(str::to_owned).collect(),
-        sealed.compartments().cloned().collect(),
-    ))
-}
-
 /// The text of the vault at `path`.
 fn read_vault(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).context(format!("cannot read the vault at {}", path.display()))
@@ -2907,11 +2841,11 @@ fn read_vault(path: &Path) -> Result<String, Error> {
 pub(crate) fn existing(config: &Path) -> Result<PathBuf, Error> {
     let path = beside(config);
     if !path.exists() {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "there is no vault at {}; {}, encrypted to the project's administrators",
             path.display(),
             made_for(config, &crate::admin::read(config)?)
-        );
+        )));
     }
     Ok(path)
 }
@@ -2983,6 +2917,7 @@ fn locked(
     )
 }
 
+pub(crate) mod clear;
 pub(crate) mod written;
 
 #[cfg(test)]

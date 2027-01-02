@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_test_world::answer::{PLAIN, Speaker};
 
 use super::super::qemu::Asked;

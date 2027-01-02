@@ -106,57 +106,59 @@ pub const ANSWERED_WITHIN: Duration = Duration::from_secs(120);
 /// How long a connection to Unbound over the loopback may take to be made.
 pub const CONNECTED_WITHIN: Duration = Duration::from_secs(5);
 
-/// Why the service does not start, or ends -- or, of its certificate and
-/// key ([`Unserved::Credential`], [`Unserved::Tls`]), why it serves no
-/// connection while it runs ([`Front::ungiven`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Unserved {
-    /// systemd handed it no socket.
-    #[error("it is started by its sockets alone, and systemd handed it none")]
-    Unhanded,
-    /// The sockets systemd handed could not be taken.
-    #[error("the sockets systemd handed could not be taken")]
-    Untaken(#[source] Inheritance),
-    /// A socket that is no stream socket of IP.
-    #[error("a socket systemd handed is no stream socket of IPv4 or IPv6")]
-    Kind,
-    /// What the kernel said of a socket handed.
-    #[error("a socket systemd handed")]
-    Socket(#[source] Errno),
-    /// Its certificate or key, systemd's credentials, could not be read.
-    #[error("its certificate and key are systemd's credentials")]
-    Credential(#[from] credential::Error),
-    /// The keyring gave it no certificate or no key at this start: systemd
-    /// handed the words it hands for a credential whose source gave nothing
-    /// ([`credential::NOT_GIVEN`]).
-    #[error("the keyring gave it no certificate and key at this start")]
-    Ungiven,
-    /// No TLS server could be made of them.
-    #[error("no server of DNS over TLS could be made of its certificate and key")]
-    Tls(#[source] tls::Error),
-    /// A socket could not be made not to wait, as its loop accepts.
-    #[error("the socket {socket} could not be made not to wait")]
-    Blocking {
-        /// The socket's address.
-        socket: String,
-        /// What the system said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// The loop that accepts on the sockets failed: it could not be made,
-    /// a socket could not be watched, or a wait failed.
-    #[error("the loop that accepts on its sockets failed")]
-    Loop(#[source] atomos_event_loop::Error),
-    /// A socket stopped accepting: it is none, or none that listens.
-    #[error("the socket {0} accepts no more")]
-    Ended(String),
-    /// Unbound's account could not be read from the account database.
-    #[error("Unbound's account {0} could not be read from the account database")]
-    Accountless(String, #[source] std::io::Error),
-    /// Unbound's account is none of the database's, or root's, which the
-    /// kernel says of every connection nobody accepted yet.
-    #[error("Unbound's account {0} is none of the account database's, or root's")]
-    Unowned(String),
+atomos_error::error! {
+    /// Why the service does not start, or ends -- or, of its certificate and
+    /// key ([`Unserved::Credential`], [`Unserved::Tls`]), why it serves no
+    /// connection while it runs ([`Front::ungiven`]).
+    #[derive(Debug)]
+    pub enum Unserved {
+        /// systemd handed it no socket.
+        #[error("it is started by its sockets alone, and systemd handed it none")]
+        Unhanded,
+        /// The sockets systemd handed could not be taken.
+        #[error("the sockets systemd handed could not be taken")]
+        Untaken(#[source] Inheritance),
+        /// A socket that is no stream socket of IP.
+        #[error("a socket systemd handed is no stream socket of IPv4 or IPv6")]
+        Kind,
+        /// What the kernel said of a socket handed.
+        #[error("a socket systemd handed")]
+        Socket(#[source] Errno),
+        /// Its certificate or key, systemd's credentials, could not be read.
+        #[error("its certificate and key are systemd's credentials")]
+        Credential(#[from] credential::Error),
+        /// The keyring gave it no certificate or no key at this start: systemd
+        /// handed the words it hands for a credential whose source gave nothing
+        /// ([`credential::NOT_GIVEN`]).
+        #[error("the keyring gave it no certificate and key at this start")]
+        Ungiven,
+        /// No TLS server could be made of them.
+        #[error("no server of DNS over TLS could be made of its certificate and key")]
+        Tls(#[source] tls::Error),
+        /// A socket could not be made not to wait, as its loop accepts.
+        #[error("the socket {socket} could not be made not to wait")]
+        Blocking {
+            /// The socket's address.
+            socket: String,
+            /// What the system said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// The loop that accepts on the sockets failed: it could not be made,
+        /// a socket could not be watched, or a wait failed.
+        #[error("the loop that accepts on its sockets failed")]
+        Loop(#[source] atomos_event_loop::Error),
+        /// A socket stopped accepting: it is none, or none that listens.
+        #[error("the socket {0} accepts no more")]
+        Ended(String),
+        /// Unbound's account could not be read from the account database.
+        #[error("Unbound's account {0} could not be read from the account database")]
+        Accountless(String, #[source] std::io::Error),
+        /// Unbound's account is none of the database's, or root's, which the
+        /// kernel says of every connection nobody accepted yet.
+        #[error("Unbound's account {0} is none of the account database's, or root's")]
+        Unowned(String),
+    }
 }
 
 /// The uid of `account`, Unbound's, in `passwd`, the account database's
@@ -183,27 +185,29 @@ pub fn owned_by(account: &str) -> Result<u32, Unserved> {
     owner(&passwd, account).ok_or_else(|| Unserved::Unowned(account.to_owned()))
 }
 
-/// Why a connection ended before its client closed it.
-#[derive(Debug, thiserror::Error)]
-pub enum Unconnected {
-    /// The socket said nothing of the connection's own address.
-    #[error("the connection's addresses could not be read")]
-    Unaddressed(#[source] std::io::Error),
-    /// The handshake did not come to a connection.
-    #[error(transparent)]
-    Handshake(tls::Error),
-    /// Unbound could not be reached over the loopback.
-    #[error("Unbound could not be reached at {at}")]
-    Unreached {
-        /// Where it was asked.
-        at: SocketAddr,
-        /// What the system said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// The connection's queries could not be carried.
-    #[error(transparent)]
-    Relayed(#[from] Unrelayed),
+atomos_error::error! {
+    /// Why a connection ended before its client closed it.
+    #[derive(Debug)]
+    pub enum Unconnected {
+        /// The socket said nothing of the connection's own address.
+        #[error("the connection's addresses could not be read")]
+        Unaddressed(#[source] std::io::Error),
+        /// The handshake did not come to a connection.
+        #[error(transparent)]
+        Handshake(tls::Error),
+        /// Unbound could not be reached over the loopback.
+        #[error("Unbound could not be reached at {at}")]
+        Unreached {
+            /// Where it was asked.
+            at: SocketAddr,
+            /// What the system said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// The connection's queries could not be carried.
+        #[error(transparent)]
+        Relayed(#[from] Unrelayed),
+    }
 }
 
 impl Unconnected {
@@ -773,18 +777,33 @@ impl fmt::Display for Peer {
     }
 }
 
-/// Why a connection found no slot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Crowded {
-    /// Its client is on none of the networks served.
-    #[error("its client is on none of the networks served")]
-    Unserved(IpAddr),
-    /// [`PER_PEER`] of its peer run already.
-    #[error("{PER_PEER} of its client run already")]
-    Peer(Peer),
-    /// Its network's share runs already, and none of it waits for a query.
-    #[error("the {} of {} run already, each carrying a query", .0.of, .0.network)]
-    Share(Share),
+atomos_error::error! {
+    /// Why a connection found no slot.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Crowded {
+        /// Its client is on none of the networks served.
+        Unserved(IpAddr),
+        /// [`PER_PEER`] of its peer run already.
+        Peer(Peer),
+        /// Its network's share runs already, and none of it waits for a query.
+        Share(Share),
+    }
+}
+
+impl fmt::Display for Crowded {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unserved(..) => {
+                formatter.write_str("its client is on none of the networks served")
+            }
+            Self::Peer(..) => write!(formatter, "{PER_PEER} of its client run already"),
+            Self::Share(share) => write!(
+                formatter,
+                "the {} of {} run already, each carrying a query",
+                share.of, share.network
+            ),
+        }
+    }
 }
 
 /// One of the connections at once, given back as it ends.

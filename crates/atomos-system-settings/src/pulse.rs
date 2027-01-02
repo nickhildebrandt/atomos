@@ -41,31 +41,33 @@ use std::time::{Duration, Instant};
 use atomos_pulseaudio::{self as pulse, DESCRIPTOR, Direction, Packet, Request};
 use gio::prelude::*;
 
-/// Why the server could not be spoken to.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket could not be reached, read or written.
-    #[error("the sound server's socket failed")]
-    Socket(#[source] glib::Error),
-    /// The server ended the connection.
-    #[error("the sound server ended the connection")]
-    Ended,
-    /// What came breaks the protocol.
-    #[error("the sound server's packet breaks the protocol")]
-    Protocol(#[from] pulse::Error),
-    /// The server answered a command with an error.
-    #[error("the sound server answered error {0}")]
-    Failed(u32),
-    /// A reply to another command than the one waited for.
-    #[error("the sound server answered tag {0}, not the command waited for")]
-    Unexpected(u32),
-    /// The server did not answer within the deadline.
-    #[error("the sound server did not answer within {0:?}")]
-    Silent(std::time::Duration),
-    /// More requests waited than [`QUEUE`]: a server that does not read
-    /// what it is sent.
-    #[error("more than {0} requests waited for the sound server to read them")]
-    Flooded(usize),
+atomos_error::error! {
+    /// Why the server could not be spoken to.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket could not be reached, read or written.
+        #[error("the sound server's socket failed")]
+        Socket(#[source] glib::Error),
+        /// The server ended the connection.
+        #[error("the sound server ended the connection")]
+        Ended,
+        /// What came breaks the protocol.
+        #[error("the sound server's packet breaks the protocol")]
+        Protocol(#[from] pulse::Error),
+        /// The server answered a command with an error.
+        #[error("the sound server answered error {0}")]
+        Failed(u32),
+        /// A reply to another command than the one waited for.
+        #[error("the sound server answered tag {0}, not the command waited for")]
+        Unexpected(u32),
+        /// The server did not answer within the deadline.
+        #[error("the sound server did not answer within {0:?}")]
+        Silent(std::time::Duration),
+        /// More requests waited than [`QUEUE`]: a server that does not read
+        /// what it is sent.
+        #[error("more than {0} requests waited for the sound server to read them")]
+        Flooded(usize),
+    }
 }
 
 impl Error {

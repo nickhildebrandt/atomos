@@ -88,47 +88,51 @@ impl Recorded {
     }
 }
 
-/// A record whose first line names no commit, `base <commit>`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("its first line is not `base <commit>`, the commit whose run it is")]
-pub struct Formless;
+atomos_error::error! {
+    /// A record whose first line names no commit, `base <commit>`.
+    #[error("its first line is not `base <commit>`, the commit whose run it is")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Formless;
+}
 
-/// Why the record a run was handed is not taken: every finding fails the
-/// run.
-#[derive(Debug, thiserror::Error)]
-pub(super) enum Untaken {
-    /// The run reads every file, against no base of its own commit.
-    #[error("the run reads every file, against no base of its own commit")]
-    Whole,
-    /// The file could not be read.
-    #[error("{} could not be read", .path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is out of its form.
-    #[error("{} is out of its form", .path.display())]
-    Formless {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: Formless,
-    },
-    /// The file is another commit's record: a newer tree's, another
-    /// line's.
-    #[error("{} is the record of {recorded}, not of the run's base {base}", .path.display())]
-    Another {
-        /// The file.
-        path: PathBuf,
-        /// The commit it is the record of.
-        recorded: String,
-        /// The run's base.
-        base: String,
-    },
+atomos_error::error! {
+    /// Why the record a run was handed is not taken: every finding fails the
+    /// run.
+    #[derive(Debug)]
+    pub(super) enum Untaken {
+        /// The run reads every file, against no base of its own commit.
+        #[error("the run reads every file, against no base of its own commit")]
+        Whole,
+        /// The file could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file is out of its form.
+        #[error("{} is out of its form", path.display())]
+        Formless {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: Formless,
+        },
+        /// The file is another commit's record: a newer tree's, another
+        /// line's.
+        #[error("{} is the record of {recorded}, not of the run's base {base}", path.display())]
+        Another {
+            /// The file.
+            path: PathBuf,
+            /// The commit it is the record of.
+            recorded: String,
+            /// The run's base.
+            base: String,
+        },
+    }
 }
 
 /// The findings of the rules `rules` over the tree, `found`, and of the

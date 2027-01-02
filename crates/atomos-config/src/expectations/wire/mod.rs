@@ -260,94 +260,96 @@ pub struct Binding {
     pub tagged: bool,
 }
 
-/// Why a file the image carries does not read back: the line, counted from
-/// one, and what is wrong with it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A networks line that is no row of [`NETWORKS`]: a column missing,
-    /// empty or one too many.
-    #[error(transparent)]
-    Network(#[from] atomos_tsv::Refused),
-    /// A networks line whose eighth field says neither way.
-    #[error("line {line}: {said:?} is neither tagged, untagged nor -")]
-    Tagging {
-        /// The line.
-        line: usize,
-        /// What the field says.
-        said: String,
-    },
-    /// A field that is no number of the kind it is.
-    #[error("line {line}: {field:?} is no {what}")]
-    Unnumbered {
-        /// The line.
-        line: usize,
-        /// The field.
-        field: String,
-        /// What it would be: a port, a status, a partition's size or a
-        /// count of nanoseconds.
-        what: &'static str,
-    },
-    /// A domain's keeper of no protocol there is.
-    #[error("line {line}: {protocol:?} is no protocol a domain is kept by")]
-    Protocol {
-        /// The line.
-        line: usize,
-        /// What it says.
-        protocol: String,
-    },
-    /// A DNS threat feed there is none of.
-    #[error("line {line}: {word:?} is no DNS threat feed")]
-    Feed {
-        /// The line.
-        line: usize,
-        /// What it says.
-        word: String,
-    },
-    /// A `telemetry` line whose second field is neither `metrics` nor `-`.
-    #[error("line {line}: a receiver shipped {word:?}, neither `metrics` nor `-`")]
-    Metered {
-        /// The line.
-        line: usize,
-        /// What it says.
-        word: String,
-    },
-    /// A place that is no origin as the claims say one (docs/boot/testd.md,
-    /// "origin"): what a refusal of the line would name.
-    #[error("line {line}: {said:?} is no place a configuration names, {why}")]
-    Unplaced {
-        /// The line.
-        line: usize,
-        /// What it says.
-        said: String,
-        /// Why `Origin`'s reader refuses it.
-        why: super::Unsaid,
-    },
-    /// A vault that opens in no way a test can hand it.
-    #[error("line {line}: a vault that opens by {way:?}, which no test hands it")]
-    Vault {
-        /// The line.
-        line: usize,
-        /// How it says it opens.
-        way: String,
-    },
-    /// A world line of no kind there is, or with another number of fields
-    /// than its kind has.
-    #[error(transparent)]
-    World(#[from] atomos_test_world::Error),
-    /// A mount found by neither a label nor a UUID.
-    #[error("line {line}: a mount found by neither `label` nor `uuid`")]
-    FoundBy {
-        /// The line.
-        line: usize,
-    },
-    /// A second line of a kind a world has once at most.
-    #[error("line {line}: a second `{kind}` line, and a world has one at most")]
-    Again {
-        /// The line.
-        line: usize,
-        /// The kind's word.
-        kind: &'static str,
-    },
+atomos_error::error! {
+    /// Why a file the image carries does not read back: the line, counted from
+    /// one, and what is wrong with it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A networks line that is no row of [`NETWORKS`]: a column missing,
+        /// empty or one too many.
+        #[error(transparent)]
+        Network(#[from] atomos_tsv::Refused),
+        /// A networks line whose eighth field says neither way.
+        #[error("line {line}: {said:?} is neither tagged, untagged nor -")]
+        Tagging {
+            /// The line.
+            line: usize,
+            /// What the field says.
+            said: String,
+        },
+        /// A field that is no number of the kind it is.
+        #[error("line {line}: {field:?} is no {what}")]
+        Unnumbered {
+            /// The line.
+            line: usize,
+            /// The field.
+            field: String,
+            /// What it would be: a port, a status, a partition's size or a
+            /// count of nanoseconds.
+            what: &'static str,
+        },
+        /// A domain's keeper of no protocol there is.
+        #[error("line {line}: {protocol:?} is no protocol a domain is kept by")]
+        Protocol {
+            /// The line.
+            line: usize,
+            /// What it says.
+            protocol: String,
+        },
+        /// A DNS threat feed there is none of.
+        #[error("line {line}: {word:?} is no DNS threat feed")]
+        Feed {
+            /// The line.
+            line: usize,
+            /// What it says.
+            word: String,
+        },
+        /// A `telemetry` line whose second field is neither `metrics` nor `-`.
+        #[error("line {line}: a receiver shipped {word:?}, neither `metrics` nor `-`")]
+        Metered {
+            /// The line.
+            line: usize,
+            /// What it says.
+            word: String,
+        },
+        /// A place that is no origin as the claims say one (docs/boot/testd.md,
+        /// "origin"): what a refusal of the line would name.
+        #[error("line {line}: {said:?} is no place a configuration names, {why}")]
+        Unplaced {
+            /// The line.
+            line: usize,
+            /// What it says.
+            said: String,
+            /// Why `Origin`'s reader refuses it.
+            why: super::Unsaid,
+        },
+        /// A vault that opens in no way a test can hand it.
+        #[error("line {line}: a vault that opens by {way:?}, which no test hands it")]
+        Vault {
+            /// The line.
+            line: usize,
+            /// How it says it opens.
+            way: String,
+        },
+        /// A world line of no kind there is, or with another number of fields
+        /// than its kind has.
+        #[error(transparent)]
+        World(#[from] atomos_test_world::Error),
+        /// A mount found by neither a label nor a UUID.
+        #[error("line {line}: a mount found by neither `label` nor `uuid`")]
+        FoundBy {
+            /// The line.
+            line: usize,
+        },
+        /// A second line of a kind a world has once at most.
+        #[error("line {line}: a second `{kind}` line, and a world has one at most")]
+        Again {
+            /// The line.
+            line: usize,
+            /// The kind's word.
+            kind: &'static str,
+        },
+    }
 }
 
 /// The networks file, as [`networks`] writes it, read back for each

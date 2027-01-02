@@ -110,21 +110,23 @@ impl RouterAdvertisement<'_> {
     }
 }
 
-/// What is not a router advertisement.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// An `ICMPv6` message of another type.
-    #[error("an ICMPv6 message of type {0}, not a router advertisement's 134")]
-    Type(u8),
-    /// A body shorter than the fixed part.
-    #[error("a router advertisement's body of {0} bytes is shorter than its fixed part of 8")]
-    Short(usize),
-    /// An option of length nought, at its place among the options.
-    #[error("the option at byte {0} of the options has a length of nought")]
-    Empty(usize),
-    /// An option running past the message, at its place.
-    #[error("the option at byte {0} of the options runs past the message")]
-    Overrun(usize),
+atomos_error::error! {
+    /// What is not a router advertisement.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// An `ICMPv6` message of another type.
+        #[error("an ICMPv6 message of type {0}, not a router advertisement's 134")]
+        Type(u8),
+        /// A body shorter than the fixed part.
+        #[error("a router advertisement's body of {0} bytes is shorter than its fixed part of 8")]
+        Short(usize),
+        /// An option of length nought, at its place among the options.
+        #[error("the option at byte {0} of the options has a length of nought")]
+        Empty(usize),
+        /// An option running past the message, at its place.
+        #[error("the option at byte {0} of the options runs past the message")]
+        Overrun(usize),
+    }
 }
 
 /// The router advertisement `message` is, an `ICMPv6` message read

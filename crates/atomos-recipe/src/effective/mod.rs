@@ -176,17 +176,19 @@ impl fmt::Display for Effective {
     }
 }
 
-/// Why a record is not one: its line, counting from one, and what is
-/// wrong there.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{format}, line {line}: {what}")]
-pub struct Unread {
-    /// The record's format.
-    pub format: Format,
-    /// The line.
-    pub line: usize,
-    /// What is wrong there.
-    pub what: String,
+atomos_error::error! {
+    /// Why a record is not one: its line, counting from one, and what is
+    /// wrong there.
+    #[error("{format}, line {line}: {what}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The record's format.
+        pub format: Format,
+        /// The line.
+        pub line: usize,
+        /// What is wrong there.
+        pub what: String,
+    }
 }
 
 impl Format {
@@ -1381,24 +1383,26 @@ pub struct Requested {
     pub value: Option<String>,
 }
 
-/// Why a record holds no form of a switch.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unheld {
-    /// A value given to OpenSSL's `Configure`, whose record names features
-    /// only.
-    #[error(
-        "configdata.pm --options records features, not a value: where the value points is \
-         shown by what the build installs there"
-    )]
-    Valued,
-    /// A switch of a build whose record its recipe says is unread
-    /// ([`crate::system::Autotools::unread`]).
-    #[error("the build's record is unread, as its recipe says why")]
-    Unread,
-    /// A configure's `disable: everything`, of a recipe not yet read with
-    /// its component list ([`crate::read_with`]), whose set it is held to.
-    #[error("the build's whole set of components, which its recipe's component list says")]
-    Unlisted,
+atomos_error::error! {
+    /// Why a record holds no form of a switch.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unheld {
+        /// A value given to OpenSSL's `Configure`, whose record names features
+        /// only.
+        #[error(
+            "configdata.pm --options records features, not a value: where the value points is \
+             shown by what the build installs there"
+        )]
+        Valued,
+        /// A switch of a build whose record its recipe says is unread
+        /// ([`crate::system::Autotools::unread`]).
+        #[error("the build's record is unread, as its recipe says why")]
+        Unread,
+        /// A configure's `disable: everything`, of a recipe not yet read with
+        /// its component list ([`crate::read_with`]), whose set it is held to.
+        #[error("the build's whole set of components, which its recipe's component list says")]
+        Unlisted,
+    }
 }
 
 /// A kind of build whose record names a switch by the switch's own name --
@@ -1685,21 +1689,22 @@ pub fn differences(
         .collect()
 }
 
-/// Why a build's effective switches are refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The record is not one of its format.
-    #[error("the build's record of its switches cannot be read")]
-    Unread(#[from] Unread),
-    /// A build whose record nothing reads ([`Build::read`]).
-    #[error("the build has no record that is read: a {0} build")]
-    Unrecorded(&'static str),
-    /// The build took switches otherwise than asked.
-    #[error(
-        "requested and effective switches differ -- {}",
-        .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
-    )]
-    Differs(Vec<Difference>),
+atomos_error::error! {
+    /// Why a build's effective switches are refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// The record is not one of its format.
+        #[error("the build's record of its switches cannot be read")]
+        Unread(#[from] Unread),
+        /// A build whose record nothing reads ([`Build::read`]).
+        #[error("the build has no record that is read: a {0} build")]
+        Unrecorded(&'static str),
+        /// The build took switches otherwise than asked.
+        #[error(
+            "requested and effective switches differ -- {}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
+        )]
+        Differs(Vec<Difference>),
+    }
 }
 
 /// The record `text` of a build of `build`, read and held to every entry

@@ -57,38 +57,40 @@ const LICENCES: [(&str, &str); 2] = [
     ("rules/BSD-License.txt", "BSD-License.txt"),
 ];
 
-/// Why the set was not refreshed.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// It was not fetched.
-    #[error("fetching {url}")]
-    Unfetched {
-        /// From where.
-        url: String,
-        /// Why.
-        #[source]
-        source: Unfetched,
-    },
-    /// What was fetched is not what Emerging Threats publishes.
-    #[error("{url}: {why}")]
-    Refused {
-        /// From where.
-        url: String,
-        /// Why.
-        why: String,
-    },
-    /// A row of the pin that its form does not write.
-    #[error("the pin's row")]
-    Row(#[from] atomos_tsv::Unwritable),
-    /// A file of the pinned set was not written.
-    #[error("writing {path}")]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Why it failed.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the set was not refreshed.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// It was not fetched.
+        #[error("fetching {url}")]
+        Unfetched {
+            /// From where.
+            url: String,
+            /// Why.
+            #[source]
+            source: Unfetched,
+        },
+        /// What was fetched is not what Emerging Threats publishes.
+        #[error("{url}: {why}")]
+        Refused {
+            /// From where.
+            url: String,
+            /// Why.
+            why: String,
+        },
+        /// A row of the pin that its form does not write.
+        #[error("the pin's row")]
+        Row(#[from] atomos_tsv::Unwritable),
+        /// A file of the pinned set was not written.
+        #[error("writing {path}", path = path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Why it failed.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The set as it was pinned.

@@ -227,14 +227,16 @@ impl State {
     }
 }
 
-/// A change of state the machine does not have: from which, to which.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a job {from} cannot become {to}")]
-pub struct Unmoved {
-    /// The state it was in.
-    pub from: &'static str,
-    /// The state asked.
-    pub to: &'static str,
+atomos_error::error! {
+    /// A change of state the machine does not have: from which, to which.
+    #[error("a job {from} cannot become {to}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unmoved {
+        /// The state it was in.
+        pub from: &'static str,
+        /// The state asked.
+        pub to: &'static str,
+    }
 }
 
 /// A job of the service.

@@ -74,30 +74,32 @@ pub struct Room {
     pub size: u64,
 }
 
-/// Why a source was not read, as its reader says it.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The kernel did not say the machine's name.
-    #[error("the machine's name could not be asked")]
-    Name(#[source] Errno),
-    /// The name it said is no text.
-    #[error("the machine's name is not text")]
-    NameNotText,
-    /// The time service's record could not be read.
-    #[error("{} could not be read", .0.display())]
-    Record(PathBuf, #[source] std::io::Error),
-    /// It is longer than any record.
-    #[error("{} is longer than {RECORD} bytes, which no record is", .0.display())]
-    Long(PathBuf),
-    /// It is no record.
-    #[error("{} is no record", .0.display())]
-    Malformed(PathBuf, #[source] atomos_time_record::Malformed),
-    /// The kernel did not say a file system's room.
-    #[error("the room at {} could not be asked", .0.display())]
-    Room(PathBuf, #[source] Errno),
-    /// A power supply could not be read.
-    #[error(transparent)]
-    Supply(#[from] atomos_power::supply::Unread),
+atomos_error::error! {
+    /// Why a source was not read, as its reader says it.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The kernel did not say the machine's name.
+        #[error("the machine's name could not be asked")]
+        Name(#[source] Errno),
+        /// The name it said is no text.
+        #[error("the machine's name is not text")]
+        NameNotText,
+        /// The time service's record could not be read.
+        #[error("{} could not be read", .0.display())]
+        Record(PathBuf, #[source] std::io::Error),
+        /// It is longer than any record.
+        #[error("{} is longer than {RECORD} bytes, which no record is", .0.display())]
+        Long(PathBuf),
+        /// It is no record.
+        #[error("{} is no record", .0.display())]
+        Malformed(PathBuf, #[source] atomos_time_record::Malformed),
+        /// The kernel did not say a file system's room.
+        #[error("the room at {} could not be asked", .0.display())]
+        Room(PathBuf, #[source] Errno),
+        /// A power supply could not be read.
+        #[error(transparent)]
+        Supply(#[from] atomos_power::supply::Unread),
+    }
 }
 
 /// One evaluation's readings, each its value or why it was not read.

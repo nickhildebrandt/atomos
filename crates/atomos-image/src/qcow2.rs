@@ -140,53 +140,55 @@ pub struct Packed {
     pub clusters: u64,
 }
 
-/// Why a disk could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A disk that could not be described.
-    #[error(transparent)]
-    Disk(#[from] crate::sparse::Error),
+atomos_error::error! {
+    /// Why a disk could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A disk that could not be described.
+        #[error(transparent)]
+        Disk(#[from] crate::sparse::Error),
 
-    /// A disk larger than a qcow2 file can describe to the programs that
-    /// read one.
-    #[error(
-        "a disk of {sectors} sectors is larger than {} bytes, the most a qcow2 disk can be \
-         and still be opened: QEMU refuses one whose table of tables is past 32 MiB",
-        LARGEST
-    )]
-    TooLarge {
-        /// How many sectors were asked for.
-        sectors: u64,
-    },
+        /// A disk larger than a qcow2 file can describe to the programs that
+        /// read one.
+        #[error(
+            "a disk of {sectors} sectors is larger than {} bytes, the most a qcow2 disk can be \
+             and still be opened: QEMU refuses one whose table of tables is past 32 MiB",
+            LARGEST
+        )]
+        TooLarge {
+            /// How many sectors were asked for.
+            sectors: u64,
+        },
 
-    /// An overlay whose covered stretch is not whole clusters of the disk.
-    #[error(
-        "an overlay covering bytes {start} to {end} of a disk of {bytes}: what it holds itself \
-         is whole clusters of {CLUSTER} bytes within the disk, as a cluster is read from the \
-         overlay or from the file beneath it and never from both"
-    )]
-    Uncovered {
-        /// Where the stretch starts.
-        start: u64,
-        /// Where it ends.
-        end: u64,
-        /// How large the disk is.
-        bytes: u64,
-    },
+        /// An overlay whose covered stretch is not whole clusters of the disk.
+        #[error(
+            "an overlay covering bytes {start} to {end} of a disk of {bytes}: what it holds itself \
+             is whole clusters of {CLUSTER} bytes within the disk, as a cluster is read from the \
+             overlay or from the file beneath it and never from both"
+        )]
+        Uncovered {
+            /// Where the stretch starts.
+            start: u64,
+            /// Where it ends.
+            end: u64,
+            /// How large the disk is.
+            bytes: u64,
+        },
 
-    /// A backing file QEMU would not find by the name written.
-    #[error(
-        "{path} cannot be the file beneath an overlay: QEMU reads it by an absolute path of at \
-         most {BACKING_NAME_LONGEST} bytes"
-    )]
-    BackingNamed {
-        /// The path given.
-        path: PathBuf,
-    },
+        /// A backing file QEMU would not find by the name written.
+        #[error(
+            "{path} cannot be the file beneath an overlay: QEMU reads it by an absolute path of at \
+             most {BACKING_NAME_LONGEST} bytes", path = path.display()
+        )]
+        BackingNamed {
+            /// The path given.
+            path: PathBuf,
+        },
 
-    /// The output could not be written.
-    #[error("writing the disk image")]
-    Io(#[from] std::io::Error),
+        /// The output could not be written.
+        #[error("writing the disk image")]
+        Io(#[from] std::io::Error),
+    }
 }
 
 /// Write the disk.

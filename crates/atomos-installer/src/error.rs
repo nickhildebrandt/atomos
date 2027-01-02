@@ -12,27 +12,29 @@
 //! the system's error its `source()`, never both (§6: "an error says its
 //! cause once"), and nothing a caller would branch on hides in the text.
 
-/// Why an installation, or a disk's writing, stopped.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What was refused or failed, as a person reads it, and what the
-    /// system, or a reader of atomos's own, said beneath it.
-    #[error("{why}")]
-    Said {
-        /// The sentence.
-        why: String,
-        /// What was said beneath it.
-        #[source]
-        source: Option<Box<dyn std::error::Error + Send + Sync + 'static>>,
-    },
-    /// A device that is not read and written past the page cache, as the
-    /// one way of opening one says ([`atomos_init::direct`]).
-    #[error(transparent)]
-    Direct(#[from] atomos_init::direct::Error),
-    /// What a front end's own step refused or failed at
-    /// ([`crate::installation::FrontEnd`]), as it says it.
-    #[error(transparent)]
-    FrontEnd(Box<dyn std::error::Error + Send + Sync + 'static>),
+atomos_error::error! {
+    /// Why an installation, or a disk's writing, stopped.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What was refused or failed, as a person reads it, and what the
+        /// system, or a reader of atomos's own, said beneath it.
+        #[error("{why}")]
+        Said {
+            /// The sentence.
+            why: String,
+            /// What was said beneath it.
+            #[source]
+            source: Option<Box<dyn std::error::Error + Send + Sync + 'static>>,
+        },
+        /// A device that is not read and written past the page cache, as the
+        /// one way of opening one says ([`atomos_init::direct`]).
+        #[error(transparent)]
+        Direct(#[from] atomos_init::direct::Error),
+        /// What a front end's own step refused or failed at
+        /// ([`crate::installation::FrontEnd`]), as it says it.
+        #[error(transparent)]
+        FrontEnd(Box<dyn std::error::Error + Send + Sync + 'static>),
+    }
 }
 
 impl Error {

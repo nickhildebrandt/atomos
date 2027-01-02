@@ -165,77 +165,79 @@ const EXEMPTIONS: &str = "ci/adopted-advisories.tsv";
 /// Where the members are, a directory each.
 const MEMBERS: &str = "crates";
 
-/// Why what is judged could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of a table is not in its form: a line that says nothing
-    /// checkable clears nothing.
-    #[error("{file}: {line:?} {why}")]
-    Malformed {
-        /// The table.
-        file: String,
-        /// The line.
-        line: String,
-        /// What is wrong with it.
-        why: String,
-    },
-    /// A table's header does not declare the columns its rows are read by.
-    #[error("{file} does not declare the columns its rows are read by")]
-    Columns {
-        /// The table.
-        file: String,
-        /// What it declares instead.
-        #[source]
-        source: atomos_tsv::Undeclared,
-    },
-    /// cargo audit wrote no report.
-    #[error("{} is empty: cargo audit wrote no report (its error is above)", path.display())]
-    NoReport {
-        /// Where the report was to be.
-        path: PathBuf,
-    },
-    /// The report is not cargo audit's.
-    #[error("{} is no cargo audit JSON report", path.display())]
-    Report {
-        /// The report.
-        path: PathBuf,
-        /// Why, by kind and place, never by what it held (CONTRIBUTING §6).
-        #[source]
-        source: crate::json::Unparsed,
-    },
-    /// Git could not say whether a row's commit holds.
-    #[error("Git could not be asked of a row's commit")]
-    Git(#[from] crate::repository::Error),
-    /// The working directory could not be read.
-    #[error("the working directory could not be read")]
-    Here(#[source] std::io::Error),
-    /// The working directory is in no repository.
-    #[error("the working directory is in no repository")]
-    Unrooted(#[source] crate::repository::Error),
-    /// A member's manifest declares no origin that can be read.
-    #[error("the register of adopted code could not be derived")]
-    Undeclared(#[from] atomos_conformance::origin::Error),
-    /// What names an upstream is no upstream's name.
-    #[error("{0:?} is no upstream's name: lower-case letters, digits, - and _")]
-    Unnamed(String),
-    /// A file of upstream files kept is out of its form.
-    #[error("{file} is out of its form")]
-    Unkept {
-        /// The file.
-        file: String,
-        /// Its first line out of its form.
-        #[source]
-        error: atomos_conformance::origin::sums::Error,
-    },
+atomos_error::error! {
+    /// Why what is judged could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of a table is not in its form: a line that says nothing
+        /// checkable clears nothing.
+        #[error("{file}: {line:?} {why}")]
+        Malformed {
+            /// The table.
+            file: String,
+            /// The line.
+            line: String,
+            /// What is wrong with it.
+            why: String,
+        },
+        /// A table's header does not declare the columns its rows are read by.
+        #[error("{file} does not declare the columns its rows are read by")]
+        Columns {
+            /// The table.
+            file: String,
+            /// What it declares instead.
+            #[source]
+            source: atomos_tsv::Undeclared,
+        },
+        /// cargo audit wrote no report.
+        #[error("{} is empty: cargo audit wrote no report (its error is above)", path.display())]
+        NoReport {
+            /// Where the report was to be.
+            path: PathBuf,
+        },
+        /// The report is not cargo audit's.
+        #[error("{} is no cargo audit JSON report", path.display())]
+        Report {
+            /// The report.
+            path: PathBuf,
+            /// Why, by kind and place, never by what it held (CONTRIBUTING §6).
+            #[source]
+            source: crate::json::Unparsed,
+        },
+        /// Git could not say whether a row's commit holds.
+        #[error("Git could not be asked of a row's commit")]
+        Git(#[from] crate::repository::Error),
+        /// The working directory could not be read.
+        #[error("the working directory could not be read")]
+        Here(#[source] std::io::Error),
+        /// The working directory is in no repository.
+        #[error("the working directory is in no repository")]
+        Unrooted(#[source] crate::repository::Error),
+        /// A member's manifest declares no origin that can be read.
+        #[error("the register of adopted code could not be derived")]
+        Undeclared(#[from] atomos_conformance::origin::Error),
+        /// What names an upstream is no upstream's name.
+        #[error("{0:?} is no upstream's name: lower-case letters, digits, - and _")]
+        Unnamed(String),
+        /// A file of upstream files kept is out of its form.
+        #[error("{file} is out of its form")]
+        Unkept {
+            /// The file.
+            file: String,
+            /// Its first line out of its form.
+            #[source]
+            error: atomos_conformance::origin::sums::Error,
+        },
+    }
 }
 
 /// A line of what was found.

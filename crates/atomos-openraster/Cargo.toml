@@ -26,6 +26,7 @@ atomos-budget = { workspace = true }
 # The SHA-256 of a layer's rendered pixels, which tells a layer another
 # program repainted from one atomos wrote (decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # The digest written as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The namespace its names are built from (decision 0319).
@@ -40,11 +41,8 @@ atomos-svg = { workspace = true }
 # namespaces resolved by their URI, no document type and no entity of its
 # own.
 atomos-xml = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # A float a property test draws from a range, by the testkit's one way
 # (§5d rule 34); and whether the run compares with its golden files or
 # blesses them: the one reading of `ATOMOS_BLESS` (§5d rule 32).

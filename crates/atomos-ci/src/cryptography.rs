@@ -161,24 +161,26 @@ fn project(workspace: &str) -> &str {
     }
 }
 
-/// Why what Cargo resolved is no graph the audit reads.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An edge is declared under a kind Cargo does not know.
-    #[error("an edge of a kind Cargo does not declare, {0:?}")]
-    Kind(String),
-    /// An edge is declared under no kind, which Cargo never says: a row it
-    /// needs could not be asked for.
-    #[error("an edge to {0} declared under no kind")]
-    Kindless(String),
-    /// A member's manifest is not in the repository.
-    #[error("its member {name} lies outside the repository, at {}", manifest.display())]
-    Outside {
-        /// The member.
-        name: String,
-        /// Its manifest.
-        manifest: PathBuf,
-    },
+atomos_error::error! {
+    /// Why what Cargo resolved is no graph the audit reads.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An edge is declared under a kind Cargo does not know.
+        #[error("an edge of a kind Cargo does not declare, {0:?}")]
+        Kind(String),
+        /// An edge is declared under no kind, which Cargo never says: a row it
+        /// needs could not be asked for.
+        #[error("an edge to {0} declared under no kind")]
+        Kindless(String),
+        /// A member's manifest is not in the repository.
+        #[error("its member {name} lies outside the repository, at {}", manifest.display())]
+        Outside {
+            /// The member.
+            name: String,
+            /// Its manifest.
+            manifest: PathBuf,
+        },
+    }
 }
 
 /// The graph of `metadata`, what Cargo resolved, each package's directory

@@ -40,11 +40,11 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_brake::clock::Reading;
 use atomos_brake::decision::{Act, Consent, Decided, Judgement, Stage, judged};
 use atomos_brake::ledger::Ledger;
 use atomos_brake::limits::Limits;
+use atomos_error::{Context as _, Error};
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_update::braked::Publish;

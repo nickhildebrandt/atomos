@@ -15,6 +15,7 @@ domain = "desktop/session/forecasts"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A forecast as JSON, written and read; a number written as the shortest
 # text that reads back to it, so that a forecast kept reads back as itself.
 atomos-json = { workspace = true }
@@ -24,11 +25,8 @@ atomos-namespace = { workspace = true }
 # The protocol: the interface's description, a call and a reply (decision
 # 0136).
 atomos-varlink = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said whole, in the readers' tests.
-atomos-error = { workspace = true }
 # Finite numbers drawn for the property tests.
 atomos-testkit = { workspace = true }
 # Property tests over a forecast written and read (§7: every parser

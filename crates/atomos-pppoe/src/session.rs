@@ -80,24 +80,26 @@ pub struct Packet<'a> {
     pub ppp: &'a [u8],
 }
 
-/// A session packet that cannot be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The header could not be read.
-    #[error(transparent)]
-    Header(#[from] header::Error),
-    /// A code other than nought, which every session packet has.
-    #[error("a PPPoE session packet of code {found:#04x}, not 0x00")]
-    Code {
-        /// The byte found.
-        found: u8,
-    },
-    /// A session's identifier RFC 2516 gives no session: nought or 0xffff.
-    #[error("a PPPoE session packet of session {found:#06x}, which names no session")]
-    Session {
-        /// The value found.
-        found: u16,
-    },
+atomos_error::error! {
+    /// A session packet that cannot be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The header could not be read.
+        #[error(transparent)]
+        Header(#[from] header::Error),
+        /// A code other than nought, which every session packet has.
+        #[error("a PPPoE session packet of code {found:#04x}, not 0x00")]
+        Code {
+            /// The byte found.
+            found: u8,
+        },
+        /// A session's identifier RFC 2516 gives no session: nought or 0xffff.
+        #[error("a PPPoE session packet of session {found:#06x}, which names no session")]
+        Session {
+            /// The value found.
+            found: u16,
+        },
+    }
 }
 
 /// The session packet `payload` is: an Ethernet frame's of

@@ -76,208 +76,212 @@ const BOUNDS: Bounds = Bounds {
     definitions: 0,
 };
 
-/// Why a protocol's XML was refused: the file, where in it, the path of
-/// the element it was found at, and what was wrong there. Said as a
-/// compiler says a fault: `protocols/p.xml:3:5: in /protocol[@name='p']`,
-/// then what.
-#[derive(Debug, thiserror::Error)]
-#[error("{file}:{}:{}: in {within}", at.line(), at.column())]
-pub struct Refused {
-    /// The XML's file, as the caller named it.
-    pub file: String,
-    /// Where in it: the start of the element, or the place the XML stopped
-    /// being well-formed.
-    pub at: Location,
-    /// The element's path from the root, each element by its name where it
-    /// has one: `/protocol[@name='p']/interface[@name='i']`.
-    pub within: String,
-    /// What was wrong there: boxed, as a refusal of the XML itself
-    /// carries atomos-xml's, which is large.
-    #[source]
-    pub why: Box<Invalid>,
+atomos_error::error! {
+    /// Why a protocol's XML was refused: the file, where in it, the path of
+    /// the element it was found at, and what was wrong there. Said as a
+    /// compiler says a fault: `protocols/p.xml:3:5: in /protocol[@name='p']`,
+    /// then what.
+    #[error("{file}:{}:{}: in {within}", at.line(), at.column())]
+    #[derive(Debug)]
+    pub struct Refused {
+        /// The XML's file, as the caller named it.
+        pub file: String,
+        /// Where in it: the start of the element, or the place the XML stopped
+        /// being well-formed.
+        pub at: Location,
+        /// The element's path from the root, each element by its name where it
+        /// has one: `/protocol[@name='p']/interface[@name='i']`.
+        pub within: String,
+        /// What was wrong there: boxed, as a refusal of the XML itself
+        /// carries atomos-xml's, which is large.
+        #[source]
+        pub why: Box<Invalid>,
+    }
 }
 
-/// What was wrong with a protocol's XML.
-#[derive(Debug, thiserror::Error)]
-pub enum Invalid {
-    /// What atomos's XML reader refuses: no well-formed XML, or XML past
-    /// [`MOST_BYTES`] or another of its bounds, or what it does not read.
-    #[error(transparent)]
-    Malformed(atomos_xml::Refused),
-    /// A character the generated Rust could not carry in its documentation:
-    /// a control character other than a tab or a line feed -- rustc refuses
-    /// a lone carriage return in a comment -- or one that turns the
-    /// direction of text, which rustc refuses in any comment.
-    #[error("the character U+{code:04X} inside <{within}>, which generated Rust cannot carry")]
-    Character {
-        /// The character's code point.
-        code: u32,
-        /// The element it was found in or on.
-        within: &'static str,
-    },
-    /// The document's element is not `<protocol>`.
-    #[error("the document is no <protocol>")]
-    NoProtocol,
-    /// An element where the DTD has none of that name.
-    #[error("a <{element}> inside <{within}>, which the DTD does not allow")]
-    Element {
-        /// The element found.
-        element: String,
-        /// The element it was found in.
-        within: &'static str,
-    },
-    /// Text inside an element whose content is elements alone.
-    #[error("text inside <{within}>, which holds elements alone")]
-    Text {
-        /// The element it was found in.
-        within: &'static str,
-    },
-    /// An element given twice where the DTD allows it once.
-    #[error("a second <{element}> inside <{within}>")]
-    Twice {
-        /// The element given twice.
-        element: &'static str,
-        /// The element it was found in.
-        within: &'static str,
-    },
-    /// An element after one the DTD puts after it: a `<description>`
-    /// after a request, a `<copyright>` after an interface.
-    #[error("a <{element}> after <{after}> inside <{within}>, where the DTD puts it before")]
-    Order {
-        /// The element out of its place.
-        element: &'static str,
-        /// The element it was found after.
-        after: String,
-        /// The element both are in.
-        within: &'static str,
-    },
-    /// A second element of one name where names are the generated code's.
-    #[error("a second <{element}> named {name}")]
-    Named {
-        /// The element.
-        element: &'static str,
-        /// The name given twice.
-        name: String,
-    },
-    /// A name that becomes in the generated code what another name of its
-    /// scope became -- `ab` and `AB` both `AB_INTERFACE`, `set_size` and
-    /// `setSize` both `SetSize` -- or what the code imports, which would
-    /// be two items of one name.
-    #[error("<{element}> {name} is {written} in the generated code, as {other} is")]
-    Clash {
-        /// The element.
-        element: &'static str,
-        /// Its name.
-        name: String,
-        /// What both become.
-        written: String,
-        /// The other whose it is.
-        other: String,
-    },
-    /// An element the DTD asks for is not there: a protocol of no
-    /// interface, an interface of no request, event or enumeration.
-    #[error("<{within}> has no {element}")]
-    Lacking {
-        /// What is asked for.
-        element: &'static str,
-        /// The element it is missing from.
-        within: &'static str,
-    },
-    /// An enumeration of no value: libwayland's "enumeration was empty".
-    #[error("the enumeration {name} has no <entry>")]
-    Empty {
-        /// The enumeration.
-        name: String,
-    },
-    /// An attribute the DTD does not give the element.
-    #[error("an attribute {attribute} on <{element}>, which the DTD does not give it")]
-    Attribute {
-        /// The attribute found.
-        attribute: String,
-        /// The element it is on.
-        element: &'static str,
-    },
-    /// An attribute the DTD requires is not there.
-    #[error("<{element}> has no {attribute}")]
-    Missing {
-        /// The attribute required.
-        attribute: &'static str,
-        /// The element it is missing from.
-        element: &'static str,
-    },
-    /// An attribute's value is not one of what it takes.
-    #[error("{attribute}=\"{value}\" on <{element}> is not {takes}")]
-    Value {
-        /// The attribute.
-        attribute: &'static str,
-        /// The element it is on.
-        element: &'static str,
-        /// The value given.
-        value: String,
-        /// What the attribute takes.
-        takes: &'static str,
-    },
-    /// A message named `destroy` that is no destructor: every C binding
-    /// would take it for one, and the object would stay.
-    #[error("the {element} destroy is no destructor (type=\"destructor\")")]
-    Destroy {
-        /// `request` or `event`.
-        element: &'static str,
-    },
-    /// `frozen` on an interface whose version is not 1: no version after a
-    /// frozen one is made, so it is the first.
-    #[error("the interface is frozen at version {version}, and a frozen interface is at version 1")]
-    Frozen {
-        /// The interface's version.
-        version: u32,
-    },
-    /// A `since` lower than the one of the message, or the value, before
-    /// it: what an interface gains comes after what it had.
-    #[error("<{element}> since {since} comes after one since {before}")]
-    Since {
-        /// The element.
-        element: &'static str,
-        /// Its `since`.
-        since: u32,
-        /// The `since` before it.
-        before: u32,
-    },
-    /// A message that makes two objects: its code would make one, of the
-    /// one interface either names.
-    #[error("the {element} makes a second object, {argument}; a message makes one at most")]
-    Makes {
-        /// `request` or `event`.
-        element: &'static str,
-        /// The second `new_id` argument.
-        argument: String,
-    },
-    /// A second value of one number in an enumeration: a value read could
-    /// be either, and a flag the other.
-    #[error("the value {value} of {name} is {earlier}'s already")]
-    Valued {
-        /// The entry.
-        name: String,
-        /// Its value.
-        value: u32,
-        /// The entry before it of the same value.
-        earlier: String,
-    },
-    /// A message past the 65,536 an interface numbers of its kind: an
-    /// opcode is 16 bits on the wire and in the generated code.
-    #[error("a <{element}> past the 65,536 an interface numbers: an opcode is 16 bits")]
-    Opcodes {
-        /// The element: `request` or `event`.
-        element: &'static str,
-    },
-    /// An `int` argument that takes a set of flags: a bit pattern is
-    /// unsigned.
-    #[error("the int argument {argument} takes the set of flags {enumeration}, which a uint takes")]
-    Signed {
-        /// The argument.
-        argument: String,
-        /// The enumeration.
-        enumeration: String,
-    },
+atomos_error::error! {
+    /// What was wrong with a protocol's XML.
+    #[derive(Debug)]
+    pub enum Invalid {
+        /// What atomos's XML reader refuses: no well-formed XML, or XML past
+        /// [`MOST_BYTES`] or another of its bounds, or what it does not read.
+        #[error(transparent)]
+        Malformed(atomos_xml::Refused),
+        /// A character the generated Rust could not carry in its documentation:
+        /// a control character other than a tab or a line feed -- rustc refuses
+        /// a lone carriage return in a comment -- or one that turns the
+        /// direction of text, which rustc refuses in any comment.
+        #[error("the character U+{code:04X} inside <{within}>, which generated Rust cannot carry")]
+        Character {
+            /// The character's code point.
+            code: u32,
+            /// The element it was found in or on.
+            within: &'static str,
+        },
+        /// The document's element is not `<protocol>`.
+        #[error("the document is no <protocol>")]
+        NoProtocol,
+        /// An element where the DTD has none of that name.
+        #[error("a <{element}> inside <{within}>, which the DTD does not allow")]
+        Element {
+            /// The element found.
+            element: String,
+            /// The element it was found in.
+            within: &'static str,
+        },
+        /// Text inside an element whose content is elements alone.
+        #[error("text inside <{within}>, which holds elements alone")]
+        Text {
+            /// The element it was found in.
+            within: &'static str,
+        },
+        /// An element given twice where the DTD allows it once.
+        #[error("a second <{element}> inside <{within}>")]
+        Twice {
+            /// The element given twice.
+            element: &'static str,
+            /// The element it was found in.
+            within: &'static str,
+        },
+        /// An element after one the DTD puts after it: a `<description>`
+        /// after a request, a `<copyright>` after an interface.
+        #[error("a <{element}> after <{after}> inside <{within}>, where the DTD puts it before")]
+        Order {
+            /// The element out of its place.
+            element: &'static str,
+            /// The element it was found after.
+            after: String,
+            /// The element both are in.
+            within: &'static str,
+        },
+        /// A second element of one name where names are the generated code's.
+        #[error("a second <{element}> named {name}")]
+        Named {
+            /// The element.
+            element: &'static str,
+            /// The name given twice.
+            name: String,
+        },
+        /// A name that becomes in the generated code what another name of its
+        /// scope became -- `ab` and `AB` both `AB_INTERFACE`, `set_size` and
+        /// `setSize` both `SetSize` -- or what the code imports, which would
+        /// be two items of one name.
+        #[error("<{element}> {name} is {written} in the generated code, as {other} is")]
+        Clash {
+            /// The element.
+            element: &'static str,
+            /// Its name.
+            name: String,
+            /// What both become.
+            written: String,
+            /// The other whose it is.
+            other: String,
+        },
+        /// An element the DTD asks for is not there: a protocol of no
+        /// interface, an interface of no request, event or enumeration.
+        #[error("<{within}> has no {element}")]
+        Lacking {
+            /// What is asked for.
+            element: &'static str,
+            /// The element it is missing from.
+            within: &'static str,
+        },
+        /// An enumeration of no value: libwayland's "enumeration was empty".
+        #[error("the enumeration {name} has no <entry>")]
+        Empty {
+            /// The enumeration.
+            name: String,
+        },
+        /// An attribute the DTD does not give the element.
+        #[error("an attribute {attribute} on <{element}>, which the DTD does not give it")]
+        Attribute {
+            /// The attribute found.
+            attribute: String,
+            /// The element it is on.
+            element: &'static str,
+        },
+        /// An attribute the DTD requires is not there.
+        #[error("<{element}> has no {attribute}")]
+        Missing {
+            /// The attribute required.
+            attribute: &'static str,
+            /// The element it is missing from.
+            element: &'static str,
+        },
+        /// An attribute's value is not one of what it takes.
+        #[error("{attribute}=\"{value}\" on <{element}> is not {takes}")]
+        Value {
+            /// The attribute.
+            attribute: &'static str,
+            /// The element it is on.
+            element: &'static str,
+            /// The value given.
+            value: String,
+            /// What the attribute takes.
+            takes: &'static str,
+        },
+        /// A message named `destroy` that is no destructor: every C binding
+        /// would take it for one, and the object would stay.
+        #[error("the {element} destroy is no destructor (type=\"destructor\")")]
+        Destroy {
+            /// `request` or `event`.
+            element: &'static str,
+        },
+        /// `frozen` on an interface whose version is not 1: no version after a
+        /// frozen one is made, so it is the first.
+        #[error("the interface is frozen at version {version}, and a frozen interface is at version 1")]
+        Frozen {
+            /// The interface's version.
+            version: u32,
+        },
+        /// A `since` lower than the one of the message, or the value, before
+        /// it: what an interface gains comes after what it had.
+        #[error("<{element}> since {since} comes after one since {before}")]
+        Since {
+            /// The element.
+            element: &'static str,
+            /// Its `since`.
+            since: u32,
+            /// The `since` before it.
+            before: u32,
+        },
+        /// A message that makes two objects: its code would make one, of the
+        /// one interface either names.
+        #[error("the {element} makes a second object, {argument}; a message makes one at most")]
+        Makes {
+            /// `request` or `event`.
+            element: &'static str,
+            /// The second `new_id` argument.
+            argument: String,
+        },
+        /// A second value of one number in an enumeration: a value read could
+        /// be either, and a flag the other.
+        #[error("the value {value} of {name} is {earlier}'s already")]
+        Valued {
+            /// The entry.
+            name: String,
+            /// Its value.
+            value: u32,
+            /// The entry before it of the same value.
+            earlier: String,
+        },
+        /// A message past the 65,536 an interface numbers of its kind: an
+        /// opcode is 16 bits on the wire and in the generated code.
+        #[error("a <{element}> past the 65,536 an interface numbers: an opcode is 16 bits")]
+        Opcodes {
+            /// The element: `request` or `event`.
+            element: &'static str,
+        },
+        /// An `int` argument that takes a set of flags: a bit pattern is
+        /// unsigned.
+        #[error("the int argument {argument} takes the set of flags {enumeration}, which a uint takes")]
+        Signed {
+            /// The argument.
+            argument: String,
+            /// The enumeration.
+            enumeration: String,
+        },
+    }
 }
 
 /// The namespaces a protocol's XML is read in: none. A name in any other

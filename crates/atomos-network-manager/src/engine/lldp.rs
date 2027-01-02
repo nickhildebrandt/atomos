@@ -110,83 +110,85 @@ const BIDIRECTIONAL: [char; 12] = [
     '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
 ];
 
-/// Why a frame was refused. Every place is a byte of the frame, its
-/// header's first counted 0.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A frame shorter than its header, or longer than [`LONGEST`].
-    #[error("an LLDP frame is 14 to {LONGEST} bytes, and this one is {0}")]
-    Length(usize),
-    /// A destination that is none of LLDP's group addresses.
-    #[error("an LLDP frame goes to one of LLDP's group addresses, and this one to {}", colons(.0))]
-    Destination([u8; 6]),
-    /// A source that is a group address.
-    #[error("a frame comes from one station, and this one from the group address {}", colons(.0))]
-    Source([u8; 6]),
-    /// A frame that carries a VLAN tag, of this ethertype.
-    #[error("the frame carries a VLAN tag (ethertype {0:#06x})")]
-    Tagged(u16),
-    /// A frame of another ethertype.
-    #[error("an LLDP frame is of ethertype 0x88cc, and this one of {0:#06x}")]
-    Ethertype(u16),
-    /// A TLV's header of one byte, the frame's last.
-    #[error("the TLV's header at byte {at} is cut off by the frame's end")]
-    Header {
-        /// Where it starts.
-        at: usize,
-    },
-    /// A TLV whose length runs past the frame's end.
-    #[error("the {tlv} at byte {at} is {length} octets long, past the frame's end")]
-    Truncated {
-        /// Its type.
-        tlv: Tlv,
-        /// Where it starts.
-        at: usize,
-        /// The length it claims.
-        length: usize,
-    },
-    /// A frame that ends before a mandatory TLV.
-    #[error("the frame ends at byte {at}, before its {tlv}")]
-    Missing {
-        /// The TLV missing.
-        tlv: Tlv,
-        /// Where it should start.
-        at: usize,
-    },
-    /// A TLV where a mandatory TLV must stand.
-    #[error("the {found} at byte {at} stands where the {expected} must")]
-    Order {
-        /// The TLV that must stand there.
-        expected: Tlv,
-        /// The TLV that does.
-        found: Tlv,
-        /// Where it starts.
-        at: usize,
-    },
-    /// A TLV that breaks its grammar.
-    #[error("the {tlv} at byte {at} breaks its grammar: {why}")]
-    Malformed {
-        /// Its type.
-        tlv: Tlv,
-        /// Where it starts.
-        at: usize,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// A TLV of a type that comes once, a second time.
-    #[error("the {tlv} at byte {at} comes a second time")]
-    Twice {
-        /// Its type.
-        tlv: Tlv,
-        /// Where the second starts.
-        at: usize,
-    },
-    /// A byte after the End Of LLDPDU TLV that is no padding.
-    #[error("byte {at} follows the End Of LLDPDU TLV and is no padding")]
-    Trailing {
-        /// Where it is.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a frame was refused. Every place is a byte of the frame, its
+    /// header's first counted 0.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A frame shorter than its header, or longer than [`LONGEST`].
+        #[error("an LLDP frame is 14 to {LONGEST} bytes, and this one is {0}")]
+        Length(usize),
+        /// A destination that is none of LLDP's group addresses.
+        #[error("an LLDP frame goes to one of LLDP's group addresses, and this one to {}", colons(.0))]
+        Destination([u8; 6]),
+        /// A source that is a group address.
+        #[error("a frame comes from one station, and this one from the group address {}", colons(.0))]
+        Source([u8; 6]),
+        /// A frame that carries a VLAN tag, of this ethertype.
+        #[error("the frame carries a VLAN tag (ethertype {0:#06x})")]
+        Tagged(u16),
+        /// A frame of another ethertype.
+        #[error("an LLDP frame is of ethertype 0x88cc, and this one of {0:#06x}")]
+        Ethertype(u16),
+        /// A TLV's header of one byte, the frame's last.
+        #[error("the TLV's header at byte {at} is cut off by the frame's end")]
+        Header {
+            /// Where it starts.
+            at: usize,
+        },
+        /// A TLV whose length runs past the frame's end.
+        #[error("the {tlv} at byte {at} is {length} octets long, past the frame's end")]
+        Truncated {
+            /// Its type.
+            tlv: Tlv,
+            /// Where it starts.
+            at: usize,
+            /// The length it claims.
+            length: usize,
+        },
+        /// A frame that ends before a mandatory TLV.
+        #[error("the frame ends at byte {at}, before its {tlv}")]
+        Missing {
+            /// The TLV missing.
+            tlv: Tlv,
+            /// Where it should start.
+            at: usize,
+        },
+        /// A TLV where a mandatory TLV must stand.
+        #[error("the {found} at byte {at} stands where the {expected} must")]
+        Order {
+            /// The TLV that must stand there.
+            expected: Tlv,
+            /// The TLV that does.
+            found: Tlv,
+            /// Where it starts.
+            at: usize,
+        },
+        /// A TLV that breaks its grammar.
+        #[error("the {tlv} at byte {at} breaks its grammar: {why}")]
+        Malformed {
+            /// Its type.
+            tlv: Tlv,
+            /// Where it starts.
+            at: usize,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// A TLV of a type that comes once, a second time.
+        #[error("the {tlv} at byte {at} comes a second time")]
+        Twice {
+            /// Its type.
+            tlv: Tlv,
+            /// Where the second starts.
+            at: usize,
+        },
+        /// A byte after the End Of LLDPDU TLV that is no padding.
+        #[error("byte {at} follows the End Of LLDPDU TLV and is no padding")]
+        Trailing {
+            /// Where it is.
+            at: usize,
+        },
+    }
 }
 
 /// A TLV's type (clause 8.4, table 8-1).

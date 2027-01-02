@@ -7,21 +7,23 @@
 
 use std::fmt;
 
-/// What makes a line no entry of passwd(5).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The line breaks: an entry is one line.
-    #[error("an entry of passwd(5) is one line, and this one holds a line break")]
-    LineBreak,
-    /// Not seven fields.
-    #[error("an entry of passwd(5) has seven fields separated by colons, and this one has {0}")]
-    Fields(usize),
-    /// The user id is no decimal number of 32 bits.
-    #[error("the user id {0:?} is no decimal number of 32 bits")]
-    Uid(String),
-    /// The group id is no decimal number of 32 bits.
-    #[error("the group id {0:?} is no decimal number of 32 bits")]
-    Gid(String),
+atomos_error::error! {
+    /// What makes a line no entry of passwd(5).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The line breaks: an entry is one line.
+        #[error("an entry of passwd(5) is one line, and this one holds a line break")]
+        LineBreak,
+        /// Not seven fields.
+        #[error("an entry of passwd(5) has seven fields separated by colons, and this one has {0}")]
+        Fields(usize),
+        /// The user id is no decimal number of 32 bits.
+        #[error("the user id {0:?} is no decimal number of 32 bits")]
+        Uid(String),
+        /// The group id is no decimal number of 32 bits.
+        #[error("the group id {0:?} is no decimal number of 32 bits")]
+        Gid(String),
+    }
 }
 
 /// An entry of passwd(5), its fields borrowed from the line. Its `Debug`

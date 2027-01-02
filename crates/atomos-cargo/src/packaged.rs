@@ -63,25 +63,27 @@ pub struct Packaged {
     pub dirty: bool,
 }
 
-/// Why a `.cargo_vcs_info.json` does not read as `cargo package` writes it.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// No JSON, or JSON that names a member twice or holds a number cargo
-    /// never writes.
-    #[error("it is no JSON cargo package writes")]
-    Json(#[source] atomos_json::canonical::Error),
-    /// A value of another form than the field's.
-    #[error("{0} is not of the form cargo package writes it in")]
-    Form(&'static str),
-    /// A field cargo package never writes.
-    #[error("{0} is no field cargo package writes")]
-    Field(String),
-    /// No commit.
-    #[error("it names no commit (git.sha1)")]
-    Uncommitted,
-    /// A commit that is not one git names.
-    #[error("{0} is no commit as git names one: forty lower-case hexadecimal digits")]
-    Commit(String),
+atomos_error::error! {
+    /// Why a `.cargo_vcs_info.json` does not read as `cargo package` writes it.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// No JSON, or JSON that names a member twice or holds a number cargo
+        /// never writes.
+        #[error("it is no JSON cargo package writes")]
+        Json(#[source] atomos_json::canonical::Error),
+        /// A value of another form than the field's.
+        #[error("{0} is not of the form cargo package writes it in")]
+        Form(&'static str),
+        /// A field cargo package never writes.
+        #[error("{0} is no field cargo package writes")]
+        Field(String),
+        /// No commit.
+        #[error("it names no commit (git.sha1)")]
+        Uncommitted,
+        /// A commit that is not one git names.
+        #[error("{0} is no commit as git names one: forty lower-case hexadecimal digits")]
+        Commit(String),
+    }
 }
 
 /// `bytes`, a crate's `.cargo_vcs_info.json`, read.

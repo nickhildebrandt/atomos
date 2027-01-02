@@ -42,21 +42,23 @@ pub const MOST_LIST: u64 = 16_384;
 /// The one version of a token, `ZFS_SEND_RESUME_TOKEN_VERSION`.
 pub const VERSION: u32 = 1;
 
-/// Why a token was refused before libzfs read it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Longer than [`MOST_TOKEN`].
-    #[error("a resume token of {0} characters, more than {MOST_TOKEN}")]
-    Long(usize),
-    /// Not four parts joined by dashes, each of its digits.
-    #[error("a resume token is <version>-<checksum>-<length>-<payload>, in hexadecimal")]
-    Shape,
-    /// Of another version than [`VERSION`].
-    #[error("a resume token of version {0}, not {VERSION}")]
-    Version(u32),
-    /// Saying its list is longer than [`MOST_LIST`].
-    #[error("a resume token whose list is {0} bytes, more than {MOST_LIST}")]
-    List(u64),
+atomos_error::error! {
+    /// Why a token was refused before libzfs read it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Longer than [`MOST_TOKEN`].
+        #[error("a resume token of {0} characters, more than {MOST_TOKEN}")]
+        Long(usize),
+        /// Not four parts joined by dashes, each of its digits.
+        #[error("a resume token is <version>-<checksum>-<length>-<payload>, in hexadecimal")]
+        Shape,
+        /// Of another version than [`VERSION`].
+        #[error("a resume token of version {0}, not {VERSION}")]
+        Version(u32),
+        /// Saying its list is longer than [`MOST_LIST`].
+        #[error("a resume token whose list is {0} bytes, more than {MOST_LIST}")]
+        List(u64),
+    }
 }
 
 /// A token's header.
@@ -246,49 +248,53 @@ pub struct Remainder {
 /// The word a whole send's start is written as.
 const WHOLE: &str = "-";
 
-/// Why words are no remainder: a field out of its form. A word is said as
-/// the crate says every name it refuses, quoted and escaped as Rust's
-/// `Debug` writes it, so that a line feed or an escape sequence in it
-/// writes nothing of its own; an endpoint that answers a client says the
-/// word in its own words.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unasked {
-    /// Not five words one space apart.
-    #[error("a remainder is <snapshot> <guid> <guid|-> <object> <offset>, one space apart")]
-    Shape,
-    /// A snapshot's name ZFS does not take, or one with a space.
-    #[error("{0:?} is no snapshot's name of one word")]
-    Snapshot(String),
-    /// A GUID that is none: no whole number from 1, or written with a
-    /// leading zero.
-    #[error("{0:?} is no GUID")]
-    Guid(String),
-    /// A start that is neither a GUID nor `-`.
-    #[error("{0:?} is neither a GUID nor -")]
-    Start(String),
-    /// An object's number that is none.
-    #[error("{0:?} is no object's number")]
-    Object(String),
-    /// An offset that is none.
-    #[error("{0:?} is no offset")]
-    Offset(String),
+atomos_error::error! {
+    /// Why words are no remainder: a field out of its form. A word is said as
+    /// the crate says every name it refuses, quoted and escaped as Rust's
+    /// `Debug` writes it, so that a line feed or an escape sequence in it
+    /// writes nothing of its own; an endpoint that answers a client says the
+    /// word in its own words.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unasked {
+        /// Not five words one space apart.
+        #[error("a remainder is <snapshot> <guid> <guid|-> <object> <offset>, one space apart")]
+        Shape,
+        /// A snapshot's name ZFS does not take, or one with a space.
+        #[error("{0:?} is no snapshot's name of one word")]
+        Snapshot(String),
+        /// A GUID that is none: no whole number from 1, or written with a
+        /// leading zero.
+        #[error("{0:?} is no GUID")]
+        Guid(String),
+        /// A start that is neither a GUID nor `-`.
+        #[error("{0:?} is neither a GUID nor -")]
+        Start(String),
+        /// An object's number that is none.
+        #[error("{0:?} is no object's number")]
+        Object(String),
+        /// An offset that is none.
+        #[error("{0:?} is no offset")]
+        Offset(String),
+    }
 }
 
-/// Why the machine's own resume token asks no remainder: a send atomos
-/// does not resume, or fields out of their form. The copy's alone: no
-/// request carries a token (D-20261231-0818-4).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unaskable {
-    /// A token of a send that was not raw: what it resumes would be
-    /// plaintext.
-    #[error("the token is of a send that was not raw")]
-    Plaintext,
-    /// A token naming a redaction, which atomos never sends.
-    #[error("the token is of a redacted send")]
-    Redacted,
-    /// A token whose fields are no remainder's.
-    #[error("the token's fields are no remainder")]
-    Fields(#[from] Unasked),
+atomos_error::error! {
+    /// Why the machine's own resume token asks no remainder: a send atomos
+    /// does not resume, or fields out of their form. The copy's alone: no
+    /// request carries a token (D-20261231-0818-4).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unaskable {
+        /// A token of a send that was not raw: what it resumes would be
+        /// plaintext.
+        #[error("the token is of a send that was not raw")]
+        Plaintext,
+        /// A token naming a redaction, which atomos never sends.
+        #[error("the token is of a redacted send")]
+        Redacted,
+        /// A token whose fields are no remainder's.
+        #[error("the token's fields are no remainder")]
+        Fields(#[from] Unasked),
+    }
 }
 
 /// `word` as a number in decimal, its first digit no `0` unless it is
@@ -436,26 +442,28 @@ impl fmt::Display for Remainder {
     }
 }
 
-/// Why a sender refused a remainder for its scope.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum OutOfScope {
-    /// Naming no snapshot of the dataset served.
-    #[error("the remainder names {named}, no snapshot of {scope}")]
-    Elsewhere {
-        /// What it names.
-        named: String,
-        /// The dataset served.
-        scope: String,
-    },
-    /// Naming the snapshot by another GUID than it has: another one of
-    /// that name, or none.
-    #[error("the remainder names {snapshot} by the GUID {said}, which it does not have")]
-    Guid {
-        /// The snapshot.
-        snapshot: String,
-        /// The GUID the remainder says.
-        said: u64,
-    },
+atomos_error::error! {
+    /// Why a sender refused a remainder for its scope.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum OutOfScope {
+        /// Naming no snapshot of the dataset served.
+        #[error("the remainder names {named}, no snapshot of {scope}")]
+        Elsewhere {
+            /// What it names.
+            named: String,
+            /// The dataset served.
+            scope: String,
+        },
+        /// Naming the snapshot by another GUID than it has: another one of
+        /// that name, or none.
+        #[error("the remainder names {snapshot} by the GUID {said}, which it does not have")]
+        Guid {
+            /// The snapshot.
+            snapshot: String,
+            /// The GUID the remainder says.
+            said: u64,
+        },
+    }
 }
 
 /// The snapshot `remainder` resumes the send of, where it is one of

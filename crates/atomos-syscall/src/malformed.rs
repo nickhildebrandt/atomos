@@ -18,17 +18,19 @@ use std::io;
 
 use atomos_syscall_process::Errno;
 
-/// A read of the kernel's records that did not give them: the kernel
-/// refused the read, or the bytes it wrote are no records as it writes
-/// them.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// The kernel refused the read: the error number it answered.
-    #[error("the kernel refused the read")]
-    Kernel(#[from] Errno),
-    /// The kernel wrote bytes that are no records as it writes them.
-    #[error("the bytes read are no records as the kernel writes them")]
-    Malformed(#[from] Malformed),
+atomos_error::error! {
+    /// A read of the kernel's records that did not give them: the kernel
+    /// refused the read, or the bytes it wrote are no records as it writes
+    /// them.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// The kernel refused the read: the error number it answered.
+        #[error("the kernel refused the read")]
+        Kernel(#[from] Errno),
+        /// The kernel wrote bytes that are no records as it writes them.
+        #[error("the bytes read are no records as the kernel writes them")]
+        Malformed(#[from] Malformed),
+    }
 }
 
 impl From<Unreadable> for io::Error {
@@ -43,74 +45,76 @@ impl From<Unreadable> for io::Error {
     }
 }
 
-/// Bytes that are no records as the kernel writes them.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The bytes end inside a record's fixed header, before the length it
-    /// says could be read whole.
-    #[error("a record at byte {at} is cut off in its header of {header} bytes: {left} are left")]
-    Header {
-        /// Where the record starts.
-        at: usize,
-        /// The length of the header the reader reads.
-        header: usize,
-        /// The bytes left from where it starts.
-        left: usize,
-    },
-    /// A record is cut off before its end: it says more bytes than are
-    /// left from where it starts.
-    #[error("a record at byte {at} is cut off: it says {said} bytes and {left} are left")]
-    Cut {
-        /// Where the record starts.
-        at: usize,
-        /// The length it says.
-        said: usize,
-        /// The bytes left from where it starts.
-        left: usize,
-    },
-    /// A record's header is not the version this reader reads.
-    #[error("a record at byte {at} is of version {version}, and version {expected} is read")]
-    Version {
-        /// Where the record starts.
-        at: usize,
-        /// The version it says.
-        version: u8,
-        /// The version read.
-        expected: u8,
-    },
-    /// A record's length is shorter than its own header or than what it
-    /// holds says, or runs past the record that holds it; or what it holds
-    /// is not whole within it, as a name without its NUL.
-    #[error(
-        "a record at byte {at} is {length} bytes long, which its header, its content or what holds it does not allow"
-    )]
-    Record {
-        /// Where the record starts.
-        at: usize,
-        /// The length it says.
-        length: usize,
-    },
-    /// An event carries an open descriptor where the reader reads events
-    /// that carry none: fanotify's events of a group that reports file
-    /// identifiers, whose descriptor field is `FAN_NOFD`.
-    #[error(
-        "an event at byte {at} carries the descriptor {descriptor}, where its group's carry none"
-    )]
-    Descriptor {
-        /// Where the event starts.
-        at: usize,
-        /// The descriptor it says.
-        descriptor: i32,
-    },
-    /// More bytes than the longest record of their kind holds: a socket's
-    /// address longer than `struct sockaddr_storage`.
-    #[error("{length} bytes are more than the longest record of their kind, {longest} bytes")]
-    TooLong {
-        /// The bytes given.
-        length: usize,
-        /// The most a record of the kind holds.
-        longest: usize,
-    },
+atomos_error::error! {
+    /// Bytes that are no records as the kernel writes them.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The bytes end inside a record's fixed header, before the length it
+        /// says could be read whole.
+        #[error("a record at byte {at} is cut off in its header of {header} bytes: {left} are left")]
+        Header {
+            /// Where the record starts.
+            at: usize,
+            /// The length of the header the reader reads.
+            header: usize,
+            /// The bytes left from where it starts.
+            left: usize,
+        },
+        /// A record is cut off before its end: it says more bytes than are
+        /// left from where it starts.
+        #[error("a record at byte {at} is cut off: it says {said} bytes and {left} are left")]
+        Cut {
+            /// Where the record starts.
+            at: usize,
+            /// The length it says.
+            said: usize,
+            /// The bytes left from where it starts.
+            left: usize,
+        },
+        /// A record's header is not the version this reader reads.
+        #[error("a record at byte {at} is of version {version}, and version {expected} is read")]
+        Version {
+            /// Where the record starts.
+            at: usize,
+            /// The version it says.
+            version: u8,
+            /// The version read.
+            expected: u8,
+        },
+        /// A record's length is shorter than its own header or than what it
+        /// holds says, or runs past the record that holds it; or what it holds
+        /// is not whole within it, as a name without its NUL.
+        #[error(
+            "a record at byte {at} is {length} bytes long, which its header, its content or what holds it does not allow"
+        )]
+        Record {
+            /// Where the record starts.
+            at: usize,
+            /// The length it says.
+            length: usize,
+        },
+        /// An event carries an open descriptor where the reader reads events
+        /// that carry none: fanotify's events of a group that reports file
+        /// identifiers, whose descriptor field is `FAN_NOFD`.
+        #[error(
+            "an event at byte {at} carries the descriptor {descriptor}, where its group's carry none"
+        )]
+        Descriptor {
+            /// Where the event starts.
+            at: usize,
+            /// The descriptor it says.
+            descriptor: i32,
+        },
+        /// More bytes than the longest record of their kind holds: a socket's
+        /// address longer than `struct sockaddr_storage`.
+        #[error("{length} bytes are more than the longest record of their kind, {longest} bytes")]
+        TooLong {
+            /// The bytes given.
+            length: usize,
+            /// The most a record of the kind holds.
+            longest: usize,
+        },
+    }
 }
 
 #[cfg(test)]

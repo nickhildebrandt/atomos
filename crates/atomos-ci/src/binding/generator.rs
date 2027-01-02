@@ -103,133 +103,135 @@ impl Tools {
     }
 }
 
-/// Why a binding could not be generated.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An input of the crate's could not be read, or the file not written.
-    #[error("{path} could not be {done}")]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// What could not be done to it: `read` or `written`.
-        done: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program could not be run.
-    #[error(transparent)]
-    Run(#[from] supervision::Error),
-    /// A callback's type rustfmt leaves without its `SAFETY:` comment,
-    /// however the comment is put.
-    #[error("rustfmt leaves callbacks' types in {path} without their SAFETY comment: {unsaid:?}")]
-    Unsaid {
-        /// The binding's file.
-        path: PathBuf,
-        /// The aliases, or the lines, of the callbacks.
-        unsaid: Vec<String>,
-    },
-    /// A program ended otherwise than well.
-    #[error("{program} ended with status {status}: {said}")]
-    Failed {
-        /// The program and its arguments.
-        program: String,
-        /// The status it ended with.
-        status: i32,
-        /// What it said on its standard error.
-        said: String,
-    },
-    /// A program's `--version` named no version.
-    #[error("{program} --version named no version: {said:?}")]
-    Unversioned {
-        /// The program.
-        program: String,
-        /// The first line it said.
-        said: String,
-    },
-    /// Another bindgen than [`BINDGEN`].
-    #[error("bindgen {BINDGEN} is needed, found: {found}")]
-    Version {
-        /// What `bindgen --version` said.
-        found: String,
-    },
-    /// bindgen's output holds what no change places.
-    #[error(transparent)]
-    Unannotated(#[from] Unannotated),
-    /// A line of the list marked otherwise than `safe <id>`, `newtype` or
-    /// `fallback`.
-    #[error(
-        "bindings.list's line {line} is marked otherwise than `safe <precondition id>`, `newtype` \
-         or `fallback`: {text:?}"
-    )]
-    Marked {
-        /// The line's number, from one.
-        line: usize,
-        /// Its text.
-        text: String,
-    },
-    /// The list is not sorted by bytes -- C's locale -- with each symbol
-    /// once.
-    #[error("bindings.list is not sorted by bytes with each symbol once: {symbol} is out of place")]
-    Unsorted {
-        /// The first symbol not after the one before it.
-        symbol: String,
-    },
-    /// The crate's `handles.list` breaks a rule of its form.
-    #[error(transparent)]
-    Handles(#[from] handles::Error),
-    /// The crate's `probe.list` breaks a rule of its form, or names what
-    /// the headers do not define.
-    #[error(transparent)]
-    Probe(#[from] probe::Error),
-    /// What a file declares is not its list.
-    #[error(
-        "{file} declares other symbols than {list} names: listed and not declared \
-         {missing:?}, declared and not listed {extra:?}"
-    )]
-    Unlisted {
-        /// The file, under its crate: `src/raw/ffi.rs`, or a subject's.
-        file: String,
-        /// Its list, under its crate: `bindings.list`, or a subject's.
-        list: String,
-        /// Listed, not declared.
-        missing: Vec<String>,
-        /// Declared, not listed.
-        extra: Vec<String>,
-    },
-    /// Two of the crate's lists name one symbol, which one file alone
-    /// declares.
-    #[error("{symbol} is named by {first} and by {second}: each symbol is one list's")]
-    Twice {
-        /// The symbol.
-        symbol: String,
-        /// The list that names it first, under its crate.
-        first: String,
-        /// The other.
-        second: String,
-    },
-    /// The crate's `generate/safety.txt` is not what its binding's source
-    /// asks.
-    #[error("generate/safety.txt {why}")]
-    Safety {
-        /// What it lacks or holds.
-        why: &'static str,
-    },
-    /// A component's headers handed with no pin, which the binding names
-    /// beside its release.
-    #[error("the sysroot's {component} is handed with no pin, which its binding names")]
-    Unpinned {
-        /// The component.
-        component: &'static str,
-    },
-    /// No manifest says the licence the crate is offered under: neither
-    /// its own nor, where it takes the workspace's, a workspace's above it.
-    #[error("{manifest} says no licence the crate is offered under")]
-    Unlicensed {
-        /// The manifest that says none, or the crate's own where no
-        /// workspace is above it.
-        manifest: PathBuf,
-    },
+atomos_error::error! {
+    /// Why a binding could not be generated.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An input of the crate's could not be read, or the file not written.
+        #[error("{path} could not be {done}", path = path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// What could not be done to it: `read` or `written`.
+            done: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program could not be run.
+        #[error(transparent)]
+        Run(#[from] supervision::Error),
+        /// A callback's type rustfmt leaves without its `SAFETY:` comment,
+        /// however the comment is put.
+        #[error("rustfmt leaves callbacks' types in {path} without their SAFETY comment: {unsaid:?}", path = path.display())]
+        Unsaid {
+            /// The binding's file.
+            path: PathBuf,
+            /// The aliases, or the lines, of the callbacks.
+            unsaid: Vec<String>,
+        },
+        /// A program ended otherwise than well.
+        #[error("{program} ended with status {status}: {said}")]
+        Failed {
+            /// The program and its arguments.
+            program: String,
+            /// The status it ended with.
+            status: i32,
+            /// What it said on its standard error.
+            said: String,
+        },
+        /// A program's `--version` named no version.
+        #[error("{program} --version named no version: {said:?}")]
+        Unversioned {
+            /// The program.
+            program: String,
+            /// The first line it said.
+            said: String,
+        },
+        /// Another bindgen than [`BINDGEN`].
+        #[error("bindgen {BINDGEN} is needed, found: {found}")]
+        Version {
+            /// What `bindgen --version` said.
+            found: String,
+        },
+        /// bindgen's output holds what no change places.
+        #[error(transparent)]
+        Unannotated(#[from] Unannotated),
+        /// A line of the list marked otherwise than `safe <id>`, `newtype` or
+        /// `fallback`.
+        #[error(
+            "bindings.list's line {line} is marked otherwise than `safe <precondition id>`, `newtype` \
+             or `fallback`: {text:?}"
+        )]
+        Marked {
+            /// The line's number, from one.
+            line: usize,
+            /// Its text.
+            text: String,
+        },
+        /// The list is not sorted by bytes -- C's locale -- with each symbol
+        /// once.
+        #[error("bindings.list is not sorted by bytes with each symbol once: {symbol} is out of place")]
+        Unsorted {
+            /// The first symbol not after the one before it.
+            symbol: String,
+        },
+        /// The crate's `handles.list` breaks a rule of its form.
+        #[error(transparent)]
+        Handles(#[from] handles::Error),
+        /// The crate's `probe.list` breaks a rule of its form, or names what
+        /// the headers do not define.
+        #[error(transparent)]
+        Probe(#[from] probe::Error),
+        /// What a file declares is not its list.
+        #[error(
+            "{file} declares other symbols than {list} names: listed and not declared \
+             {missing:?}, declared and not listed {extra:?}"
+        )]
+        Unlisted {
+            /// The file, under its crate: `src/raw/ffi.rs`, or a subject's.
+            file: String,
+            /// Its list, under its crate: `bindings.list`, or a subject's.
+            list: String,
+            /// Listed, not declared.
+            missing: Vec<String>,
+            /// Declared, not listed.
+            extra: Vec<String>,
+        },
+        /// Two of the crate's lists name one symbol, which one file alone
+        /// declares.
+        #[error("{symbol} is named by {first} and by {second}: each symbol is one list's")]
+        Twice {
+            /// The symbol.
+            symbol: String,
+            /// The list that names it first, under its crate.
+            first: String,
+            /// The other.
+            second: String,
+        },
+        /// The crate's `generate/safety.txt` is not what its binding's source
+        /// asks.
+        #[error("generate/safety.txt {why}")]
+        Safety {
+            /// What it lacks or holds.
+            why: &'static str,
+        },
+        /// A component's headers handed with no pin, which the binding names
+        /// beside its release.
+        #[error("the sysroot's {component} is handed with no pin, which its binding names")]
+        Unpinned {
+            /// The component.
+            component: &'static str,
+        },
+        /// No manifest says the licence the crate is offered under: neither
+        /// its own nor, where it takes the workspace's, a workspace's above it.
+        #[error("{manifest} says no licence the crate is offered under", manifest = manifest.display())]
+        Unlicensed {
+            /// The manifest that says none, or the crate's own where no
+            /// workspace is above it.
+            manifest: PathBuf,
+        },
+    }
 }
 
 /// What a line of a binding's `bindings.list` marks beyond its symbol

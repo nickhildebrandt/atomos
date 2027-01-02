@@ -37,6 +37,7 @@ version = "1.26.0"
 [dependencies]
 # The XML held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 atomos-hexadecimal = { workspace = true }
 # The words that name a secret in an argument's name, whose value a
 # message's Debug withholds (§5d rule 48): the one list of them.
@@ -61,11 +62,8 @@ quote = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # The generated tokens read as a file, for prettyplease.
 syn = { features = ["full", "parsing"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said with every cause under it, as every test says one.
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

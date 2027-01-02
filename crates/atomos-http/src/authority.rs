@@ -45,40 +45,42 @@ impl Scheme {
     }
 }
 
-/// Why a request names no authority a server may take.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Hostless {
-    /// No `Host` field: every request of HTTP/1.1 carries one (RFC 9112
-    /// section 3.2).
-    #[error(
-        "the request has no Host field, which every request of HTTP/1.1 carries (RFC 9112 section 3.2)"
-    )]
-    Missing,
-    /// More than one `Host` field.
-    #[error("the request has more than one Host field (RFC 9112 section 3.2)")]
-    Repeated,
-    /// An authority with user information, `user@host`: deprecated by RFC
-    /// 9110 section 4.2.4 and how a reader is shown one host while another
-    /// is asked.
-    #[error("the authority holds user information, which RFC 9110 section 4.2.4 refuses")]
-    Userinfo,
-    /// An authority with an empty host, which RFC 9110 section 4.2.1 has a
-    /// recipient refuse.
-    #[error("the authority names no host, which RFC 9110 section 4.2.1 refuses")]
-    Empty,
-    /// An authority that is no `host [ ":" port ]` as atomos-uri's one
-    /// reader reads it ([`atomos_uri::Authority`]): a byte a host's name
-    /// does not hold, an IPv4 address not written as four decimal numbers,
-    /// an IP literal that is no IPv6 address, a port that is no number up
-    /// to 65535.
-    #[error("the authority is no host and port (RFC 3986 section 3.2)")]
-    Malformed(#[source] atomos_uri::Error),
-    /// A request target that is none of the four forms, or one its method
-    /// does not take: the authority form for `CONNECT` alone, the asterisk
-    /// for `OPTIONS` alone, a scheme other than `http` and `https`, a
-    /// fragment.
-    #[error("the request target is not of a form its method takes (RFC 9112 section 3.2)")]
-    Form,
+atomos_error::error! {
+    /// Why a request names no authority a server may take.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Hostless {
+        /// No `Host` field: every request of HTTP/1.1 carries one (RFC 9112
+        /// section 3.2).
+        #[error(
+            "the request has no Host field, which every request of HTTP/1.1 carries (RFC 9112 section 3.2)"
+        )]
+        Missing,
+        /// More than one `Host` field.
+        #[error("the request has more than one Host field (RFC 9112 section 3.2)")]
+        Repeated,
+        /// An authority with user information, `user@host`: deprecated by RFC
+        /// 9110 section 4.2.4 and how a reader is shown one host while another
+        /// is asked.
+        #[error("the authority holds user information, which RFC 9110 section 4.2.4 refuses")]
+        Userinfo,
+        /// An authority with an empty host, which RFC 9110 section 4.2.1 has a
+        /// recipient refuse.
+        #[error("the authority names no host, which RFC 9110 section 4.2.1 refuses")]
+        Empty,
+        /// An authority that is no `host [ ":" port ]` as atomos-uri's one
+        /// reader reads it ([`atomos_uri::Authority`]): a byte a host's name
+        /// does not hold, an IPv4 address not written as four decimal numbers,
+        /// an IP literal that is no IPv6 address, a port that is no number up
+        /// to 65535.
+        #[error("the authority is no host and port (RFC 3986 section 3.2)")]
+        Malformed(#[source] atomos_uri::Error),
+        /// A request target that is none of the four forms, or one its method
+        /// does not take: the authority form for `CONNECT` alone, the asterisk
+        /// for `OPTIONS` alone, a scheme other than `http` and `https`, a
+        /// fragment.
+        #[error("the request target is not of a form its method takes (RFC 9112 section 3.2)")]
+        Form,
+    }
 }
 
 /// An authority as a server and a proxy judge it: atomos-uri's one

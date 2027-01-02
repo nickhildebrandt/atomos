@@ -193,67 +193,69 @@ const UNKEPT: Message = Message::counted(
     "%s compressed blocks could not be kept",
 );
 
-/// Why the cache did not keep something. Never fatal: a build that could not
-/// write a result down still has it.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The store refused the entry; said with every cause under it.
-    #[error("{}", atomos_error::said(why))]
-    Unkept {
-        /// What the store said.
-        why: atomos_cache::Error,
-    },
-    /// A step's result depends on the state of the archive, which the build
-    /// could not learn: kept under its key alone it would be served on
-    /// another state.
-    #[error("it depends on the state of the archive, which this build could not learn (Q-079)")]
-    Unstated,
-    /// A note of the run's steps, tables or blocks that could not be
-    /// written (D-20261229-1656, D-20261230-1927-17): what it notes is the
-    /// build's all the same.
-    #[error(
-        "the run's note of it in {path} could not be written, so the run counts one short \
-         (D-20261229-1656, D-20261230-1927-17): {}",
-        atomos_error::said(why)
-    )]
-    Unnoted {
-        /// The run's folder.
-        path: String,
-        /// What writing it said.
-        why: std::io::Error,
-    },
-    /// Compressed blocks the store did not take.
-    #[error(
-        "{}, so the next build compresses them again",
-        UNKEPT.english_counted(*.count as u64)
-    )]
-    BlocksUnkept {
-        /// How many.
-        count: usize,
-    },
-    /// Notes of the run's comparison of compressed blocks that could not
-    /// be written (D-20261230-1927-17): the image is the build's all the
-    /// same.
-    #[error(
-        "{count} note(s) of the run's comparison of compressed blocks could not be written, so \
-         the run counts them short (D-20261230-1927-17); the first: {}",
-        atomos_error::said(first)
-    )]
-    BlocksUnnoted {
-        /// How many.
-        count: usize,
-        /// What the first that could not be written said.
-        first: Box<Error>,
-    },
-    /// An index of an answer to remember that is no row of the remembered
-    /// answer's table of indexes.
-    #[error("the index {path} is no row of a remembered answer: {why}")]
-    Unwritable {
-        /// The index's path under its release file's directory.
-        path: String,
-        /// Why it is none.
-        why: atomos_tsv::Unwritable,
-    },
+atomos_error::error! {
+    /// Why the cache did not keep something. Never fatal: a build that could not
+    /// write a result down still has it.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The store refused the entry; said with every cause under it.
+        #[error("{}", atomos_error::said(why))]
+        Unkept {
+            /// What the store said.
+            why: atomos_cache::Error,
+        },
+        /// A step's result depends on the state of the archive, which the build
+        /// could not learn: kept under its key alone it would be served on
+        /// another state.
+        #[error("it depends on the state of the archive, which this build could not learn (Q-079)")]
+        Unstated,
+        /// A note of the run's steps, tables or blocks that could not be
+        /// written (D-20261229-1656, D-20261230-1927-17): what it notes is the
+        /// build's all the same.
+        #[error(
+            "the run's note of it in {path} could not be written, so the run counts one short \
+             (D-20261229-1656, D-20261230-1927-17): {}",
+            atomos_error::said(why)
+        )]
+        Unnoted {
+            /// The run's folder.
+            path: String,
+            /// What writing it said.
+            why: std::io::Error,
+        },
+        /// Compressed blocks the store did not take.
+        #[error(
+            "{}, so the next build compresses them again",
+            UNKEPT.english_counted(*count as u64)
+        )]
+        BlocksUnkept {
+            /// How many.
+            count: usize,
+        },
+        /// Notes of the run's comparison of compressed blocks that could not
+        /// be written (D-20261230-1927-17): the image is the build's all the
+        /// same.
+        #[error(
+            "{count} note(s) of the run's comparison of compressed blocks could not be written, so \
+             the run counts them short (D-20261230-1927-17); the first: {}",
+            atomos_error::said(first)
+        )]
+        BlocksUnnoted {
+            /// How many.
+            count: usize,
+            /// What the first that could not be written said.
+            first: Box<Error>,
+        },
+        /// An index of an answer to remember that is no row of the remembered
+        /// answer's table of indexes.
+        #[error("the index {path} is no row of a remembered answer: {why}")]
+        Unwritable {
+            /// The index's path under its release file's directory.
+            path: String,
+            /// Why it is none.
+            why: atomos_tsv::Unwritable,
+        },
+    }
 }
 
 /// What a file the cache keeps is held to, and the name it is kept under:

@@ -46,87 +46,91 @@ pub const PCRS: usize = 24;
 /// nought (PFP table 42).
 pub const STARTUP_LOCALITY: [u8; 16] = *b"StartupLocality\0";
 
-/// Why a log yields no values of its SHA-256 bank.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The log declares no SHA-256 bank, or one of digests of another size
-    /// than 32 bytes.
-    #[error("the log declares no SHA-256 bank of 32-byte digests, so it yields no value of one")]
-    NoBank,
-    /// An event that extends a PCR carries no digest of the SHA-256 bank.
-    #[error("event {event} extends PCR {pcr} and carries no SHA-256 digest of what it measured")]
-    Unmeasured {
-        /// The event's index among the log's events.
-        event: usize,
-        /// The PCR.
-        pcr: u32,
-    },
-    /// An event extends a PCR the PFP allots no firmware.
-    #[error(
-        "event {event} extends PCR {pcr}, which the PFP allots no firmware (0 to 16 and 23, its \
-         table 1)"
-    )]
-    Unallotted {
-        /// The event's index among the log's events.
-        event: usize,
-        /// The PCR.
-        pcr: u32,
-    },
-    /// A Startup Locality event comes after something extended PCR 0, after
-    /// another, or says a locality the PFP does not define.
-    #[error(
-        "event {event} is a Startup Locality event after PCR 0 was extended or its locality said, \
-         or of a locality other than 0, 3 or 4 (PFP section 10.4.5.3)"
-    )]
-    Locality {
-        /// The event's index among the log's events.
-        event: usize,
-    },
+atomos_error::error! {
+    /// Why a log yields no values of its SHA-256 bank.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The log declares no SHA-256 bank, or one of digests of another size
+        /// than 32 bytes.
+        #[error("the log declares no SHA-256 bank of 32-byte digests, so it yields no value of one")]
+        NoBank,
+        /// An event that extends a PCR carries no digest of the SHA-256 bank.
+        #[error("event {event} extends PCR {pcr} and carries no SHA-256 digest of what it measured")]
+        Unmeasured {
+            /// The event's index among the log's events.
+            event: usize,
+            /// The PCR.
+            pcr: u32,
+        },
+        /// An event extends a PCR the PFP allots no firmware.
+        #[error(
+            "event {event} extends PCR {pcr}, which the PFP allots no firmware (0 to 16 and 23, its \
+             table 1)"
+        )]
+        Unallotted {
+            /// The event's index among the log's events.
+            event: usize,
+            /// The PCR.
+            pcr: u32,
+        },
+        /// A Startup Locality event comes after something extended PCR 0, after
+        /// another, or says a locality the PFP does not define.
+        #[error(
+            "event {event} is a Startup Locality event after PCR 0 was extended or its locality said, \
+             or of a locality other than 0, 3 or 4 (PFP section 10.4.5.3)"
+        )]
+        Locality {
+            /// The event's index among the log's events.
+            event: usize,
+        },
+    }
 }
 
-/// Where a log and the values a TPM read part.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Disagreement {
-    /// The log yields no values to hold to the TPM's.
-    #[error(transparent)]
-    Unreplayable(#[from] Error),
-    /// An event's digest in a SHA-2 bank is not the digest of what the PFP
-    /// says it is of: its own data, or, for the separator's error form, the
-    /// value 1.
-    #[error(
-        "event {event} ({kind}) records a {} digest that is not of what the PFP says it \
-         measured: the log says another thing than was measured",
-        word(*.bank)
-    )]
-    Digest {
-        /// The event's index among the log's events.
-        event: usize,
-        /// Its type's label.
-        kind: &'static str,
-        /// The bank.
-        bank: Sha2,
-    },
-    /// A PCR the TPM read holds another value than the log yields.
-    #[error(
-        "PCR {pcr} reads {read} and the log yields {replayed}, after {}",
-        last.map_or("no event of it".to_owned(), |event| format!("its last event, {event}"))
-    )]
-    Value {
-        /// The PCR.
-        pcr: u32,
-        /// What the TPM read, as hexadecimal.
-        read: String,
-        /// What the log yields, as hexadecimal.
-        replayed: String,
-        /// The index of the last event that extends it, where one does.
-        last: Option<usize>,
-    },
-    /// A value was read of a PCR no firmware log speaks for.
-    #[error("PCR {pcr} is not one the PFP allots the firmware, and the log says nothing of it")]
-    Unallotted {
-        /// The PCR.
-        pcr: u32,
-    },
+atomos_error::error! {
+    /// Where a log and the values a TPM read part.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Disagreement {
+        /// The log yields no values to hold to the TPM's.
+        #[error(transparent)]
+        Unreplayable(#[from] Error),
+        /// An event's digest in a SHA-2 bank is not the digest of what the PFP
+        /// says it is of: its own data, or, for the separator's error form, the
+        /// value 1.
+        #[error(
+            "event {event} ({kind}) records a {} digest that is not of what the PFP says it \
+             measured: the log says another thing than was measured",
+            word(*bank)
+        )]
+        Digest {
+            /// The event's index among the log's events.
+            event: usize,
+            /// Its type's label.
+            kind: &'static str,
+            /// The bank.
+            bank: Sha2,
+        },
+        /// A PCR the TPM read holds another value than the log yields.
+        #[error(
+            "PCR {pcr} reads {read} and the log yields {replayed}, after {}",
+            last.map_or("no event of it".to_owned(), |event| format!("its last event, {event}"))
+        )]
+        Value {
+            /// The PCR.
+            pcr: u32,
+            /// What the TPM read, as hexadecimal.
+            read: String,
+            /// What the log yields, as hexadecimal.
+            replayed: String,
+            /// The index of the last event that extends it, where one does.
+            last: Option<usize>,
+        },
+        /// A value was read of a PCR no firmware log speaks for.
+        #[error("PCR {pcr} is not one the PFP allots the firmware, and the log says nothing of it")]
+        Unallotted {
+            /// The PCR.
+            pcr: u32,
+        },
+    }
 }
 
 /// What an event extends: a PCR, by its index in [`Pcrs`], with a digest of

@@ -25,6 +25,7 @@ atomos-cryptography = { workspace = true }
 # The one grammar of every name the operator gives, which every name an
 # act carries follows (decision 0271).
 atomos-dns = { workspace = true }
+atomos-error = { workspace = true }
 # An id written as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The register's log: its entries, its tiles, its checkpoint (decision
@@ -38,11 +39,8 @@ atomos-statement = { workspace = true }
 # catalogue of rights, as every signature of an administrator is read
 # (decisions 0060 and 0096).
 atomos-vault = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# What a test says of an error, whole (§5d rule 39).
-atomos-error = { workspace = true }
 # A log's signer from a fixed seed.
 atomos-secret = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

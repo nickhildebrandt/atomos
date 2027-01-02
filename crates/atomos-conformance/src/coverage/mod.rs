@@ -122,16 +122,18 @@ impl Marking {
     }
 }
 
-/// Why a file's test code could not be marked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// The file is no Rust the compiler reads: where and why, as the
-    /// syntax's reader says it.
-    #[error("{why}")]
-    Rust {
-        /// The reader's words.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a file's test code could not be marked.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// The file is no Rust the compiler reads: where and why, as the
+        /// syntax's reader says it.
+        #[error("{why}")]
+        Rust {
+            /// The reader's words.
+            why: String,
+        },
+    }
 }
 
 /// The lines a test's attributes mark, gathered from a file's syntax.

@@ -45,22 +45,24 @@ use atomos_geometry::{Arc, BezPath, PathEl, Point, SvgArc, Vec2};
 
 use crate::path_data::{Coordinates, Pair, Parameters, PathData, pushed};
 
-/// Why path data read was not made a path.
-#[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
-pub enum Unconvertible {
-    /// The tolerance asked for is no finite length above nought.
-    #[error("path data: a tolerance of {0} is no finite length above nought")]
-    Tolerance(f64),
-    /// A command's point lies past what a double holds.
-    #[error("path data: the command at byte {offset} draws past what a double holds")]
-    Unrepresentable {
-        /// The byte the command begins at.
-        offset: usize,
-    },
-    /// The budget refused an element's work or bytes, or the request the
-    /// conversion was for is stale.
-    #[error("path data is converted only within its budget")]
-    Stopped(#[from] Stop),
+atomos_error::error! {
+    /// Why path data read was not made a path.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub enum Unconvertible {
+        /// The tolerance asked for is no finite length above nought.
+        #[error("path data: a tolerance of {0} is no finite length above nought")]
+        Tolerance(f64),
+        /// A command's point lies past what a double holds.
+        #[error("path data: the command at byte {offset} draws past what a double holds")]
+        Unrepresentable {
+            /// The byte the command begins at.
+            offset: usize,
+        },
+        /// The budget refused an element's work or bytes, or the request the
+        /// conversion was for is stale.
+        #[error("path data is converted only within its budget")]
+        Stopped(#[from] Stop),
+    }
 }
 
 impl PathData {

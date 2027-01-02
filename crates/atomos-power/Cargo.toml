@@ -81,7 +81,6 @@ atomos-varlink = { features = ["serving"], workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068), and what its service interface says it is.
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Supplies laid in a test's sysfs where the kernel lays them, each below

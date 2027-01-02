@@ -293,88 +293,90 @@ impl Setting {
 /// assembler.
 pub const GO_FLAGS: [&str; 3] = ["-buildmode=", "-gcflags=", "-asmflags="];
 
-/// Why a change of the profile is not one, or does not fit.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unfit {
-    /// A setting that chooses the processor or its features.
-    #[error(
-        "{0:?} chooses a processor or its features, which the base line's baseline alone does: \
-         no recipe names one"
-    )]
-    Processor(String),
-    /// No setting at all.
-    #[error("{0:?} is no setting: a flag or a key=value of printable ASCII, without a space")]
-    Setting(String),
-    /// No measurement's number.
-    #[error("{0} is no measurement's number: one of 1 to 9999, as docs/measurements numbers them")]
-    Measurement(u32),
-    /// A departure that neither removes nor adds.
-    #[error(
-        "a departure justified by measurement {0} departs from nothing: write what it removes, \
-         what it adds, or both"
-    )]
-    Empty(Measurement),
-    /// A removal of what the profile does not set.
-    #[error("{0} is not a setting of the profile this recipe builds with, so nothing removes it")]
-    NotRemovable(Setting),
-    /// A setting removed twice.
-    #[error("{0} is removed twice")]
-    RemovedTwice(Setting),
-    /// An addition of another language's, or of what is set already.
-    #[error(
-        "{0} is not a setting this recipe can add: one of its language, and not one it already \
-         has"
-    )]
-    NotAddable(Setting),
-    /// A release flag that is not a compiler's flag.
-    #[error(
-        "{0} is no flag of the compile: a project's release flags are what its configuration \
-         passes the compiler where the environment names none"
-    )]
-    ReleaseFlag(Setting),
-    /// Release flags that name none.
-    #[error("the release flags name none: a project's release configuration sets at least one")]
-    NoReleaseFlags,
-    /// Release flags without an optimisation level.
-    #[error(
-        "the release flags name no optimisation level: a project's release configuration sets \
-         one, and the line's CFLAGS name none, so without it the build is unoptimised"
-    )]
-    NoReleaseLevel,
-    /// The setting that turns optimisation off.
-    #[error(
-        "{0} turns optimisation off: the build is slower and _FORTIFY_SOURCE does nothing \
-         without optimisation (glibc's features.h), so no recipe names it"
-    )]
-    Unoptimised(String),
-    /// A tuning row that says nothing.
-    #[error("kept is blank: it says why the project's release configuration stands")]
-    Unreasoned,
-    /// A constraint on the project's own release flags, or on a level.
-    #[error(
-        "{0} is its project's own release flag or the build's optimisation level, which no \
-         constraint removes: a constraint takes away only a setting of the common part the \
-         release cannot take, and the release's flags and the level change only by a departure \
-         with its measurement"
-    )]
-    ReleaseConstrained(Setting),
-    /// A departure that removes an optimisation level and puts none in its
-    /// place.
-    #[error(
-        "{0} is the build's optimisation level, which a departure removes only to put another \
-         in its place: without one the build is unoptimised, and _FORTIFY_SOURCE does nothing \
-         there"
-    )]
-    LevelRemoved(Setting),
-    /// A change of a C or C++ build that takes the profile's `-g` away
-    /// or puts another debugging level in its place, or a release flag of
-    /// debugging information beside it.
-    #[error(
-        "{0} takes away, replaces or changes the profile's -g: the recipe runner reads a C or C++ \
-         build's variadic functions from the debugging information -g writes, whole \
-         (REQ-BUILD-795), so no recipe changes it"
-    )]
-    DebugLowered(Setting),
+atomos_error::error! {
+    /// Why a change of the profile is not one, or does not fit.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unfit {
+        /// A setting that chooses the processor or its features.
+        #[error(
+            "{0:?} chooses a processor or its features, which the base line's baseline alone does: \
+             no recipe names one"
+        )]
+        Processor(String),
+        /// No setting at all.
+        #[error("{0:?} is no setting: a flag or a key=value of printable ASCII, without a space")]
+        Setting(String),
+        /// No measurement's number.
+        #[error("{0} is no measurement's number: one of 1 to 9999, as docs/measurements numbers them")]
+        Measurement(u32),
+        /// A departure that neither removes nor adds.
+        #[error(
+            "a departure justified by measurement {0} departs from nothing: write what it removes, \
+             what it adds, or both"
+        )]
+        Empty(Measurement),
+        /// A removal of what the profile does not set.
+        #[error("{0} is not a setting of the profile this recipe builds with, so nothing removes it")]
+        NotRemovable(Setting),
+        /// A setting removed twice.
+        #[error("{0} is removed twice")]
+        RemovedTwice(Setting),
+        /// An addition of another language's, or of what is set already.
+        #[error(
+            "{0} is not a setting this recipe can add: one of its language, and not one it already \
+             has"
+        )]
+        NotAddable(Setting),
+        /// A release flag that is not a compiler's flag.
+        #[error(
+            "{0} is no flag of the compile: a project's release flags are what its configuration \
+             passes the compiler where the environment names none"
+        )]
+        ReleaseFlag(Setting),
+        /// Release flags that name none.
+        #[error("the release flags name none: a project's release configuration sets at least one")]
+        NoReleaseFlags,
+        /// Release flags without an optimisation level.
+        #[error(
+            "the release flags name no optimisation level: a project's release configuration sets \
+             one, and the line's CFLAGS name none, so without it the build is unoptimised"
+        )]
+        NoReleaseLevel,
+        /// The setting that turns optimisation off.
+        #[error(
+            "{0} turns optimisation off: the build is slower and _FORTIFY_SOURCE does nothing \
+             without optimisation (glibc's features.h), so no recipe names it"
+        )]
+        Unoptimised(String),
+        /// A tuning row that says nothing.
+        #[error("kept is blank: it says why the project's release configuration stands")]
+        Unreasoned,
+        /// A constraint on the project's own release flags, or on a level.
+        #[error(
+            "{0} is its project's own release flag or the build's optimisation level, which no \
+             constraint removes: a constraint takes away only a setting of the common part the \
+             release cannot take, and the release's flags and the level change only by a departure \
+             with its measurement"
+        )]
+        ReleaseConstrained(Setting),
+        /// A departure that removes an optimisation level and puts none in its
+        /// place.
+        #[error(
+            "{0} is the build's optimisation level, which a departure removes only to put another \
+             in its place: without one the build is unoptimised, and _FORTIFY_SOURCE does nothing \
+             there"
+        )]
+        LevelRemoved(Setting),
+        /// A change of a C or C++ build that takes the profile's `-g` away
+        /// or puts another debugging level in its place, or a release flag of
+        /// debugging information beside it.
+        #[error(
+            "{0} takes away, replaces or changes the profile's -g: the recipe runner reads a C or C++ \
+             build's variadic functions from the debugging information -g writes, whole \
+             (REQ-BUILD-795), so no recipe changes it"
+        )]
+        DebugLowered(Setting),
+    }
 }
 
 impl TryFrom<String> for Setting {

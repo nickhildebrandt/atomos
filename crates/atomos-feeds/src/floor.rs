@@ -57,45 +57,47 @@ pub const SETS: &str = "/usr/share/atomos-feeds/countries.nft";
 /// The file of the image that credits the lists' publishers.
 pub const CREDITS: &str = "/usr/share/atomos-feeds/ATTRIBUTION";
 
-/// Why a month downloaded is no floor.
-#[derive(Debug, thiserror::Error)]
-pub enum Unusable {
-    /// The address it was pinned at names no month.
-    #[error("{url:?} names no month, `dbip-country-lite-YYYY-MM.csv.gz`")]
-    NoMonth {
-        /// The address.
-        url: String,
-    },
-    /// It does not unpack.
-    #[error(transparent)]
-    Unpacked(#[from] Unpacking),
-    /// It is no table of countries the loader would load.
-    #[error("its table")]
-    Untabled(#[from] Untabled),
-    /// It locates nothing.
-    #[error("it locates no range of IPv4")]
-    Empty,
-    /// It locates no range in a country a service is narrowed to: the
-    /// service would be reached from nowhere there.
-    #[error("it locates no range in {country}, which {set} is narrowed to")]
-    Lost {
-        /// The set.
-        set: String,
-        /// The country.
-        country: Country,
-    },
-    /// A set of countries would hold more prefixes than the loader loads a
-    /// set with.
-    #[error(
-        "it locates {prefixes} prefixes in {set}, more than the {most} a set is loaded with",
-        most = crate::loading::MOST
-    )]
-    Wide {
-        /// The set.
-        set: String,
-        /// The prefixes it would hold.
-        prefixes: usize,
-    },
+atomos_error::error! {
+    /// Why a month downloaded is no floor.
+    #[derive(Debug)]
+    pub enum Unusable {
+        /// The address it was pinned at names no month.
+        #[error("{url:?} names no month, `dbip-country-lite-YYYY-MM.csv.gz`")]
+        NoMonth {
+            /// The address.
+            url: String,
+        },
+        /// It does not unpack.
+        #[error(transparent)]
+        Unpacked(#[from] Unpacking),
+        /// It is no table of countries the loader would load.
+        #[error("its table")]
+        Untabled(#[from] Untabled),
+        /// It locates nothing.
+        #[error("it locates no range of IPv4")]
+        Empty,
+        /// It locates no range in a country a service is narrowed to: the
+        /// service would be reached from nowhere there.
+        #[error("it locates no range in {country}, which {set} is narrowed to")]
+        Lost {
+            /// The set.
+            set: String,
+            /// The country.
+            country: Country,
+        },
+        /// A set of countries would hold more prefixes than the loader loads a
+        /// set with.
+        #[error(
+            "it locates {prefixes} prefixes in {set}, more than the {most} a set is loaded with",
+            most = crate::loading::MOST
+        )]
+        Wide {
+            /// The set.
+            set: String,
+            /// The prefixes it would hold.
+            prefixes: usize,
+        },
+    }
 }
 
 /// The floor as the build reads it: what is known of it, and its table.

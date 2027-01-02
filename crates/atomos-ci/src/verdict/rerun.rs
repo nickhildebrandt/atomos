@@ -115,46 +115,49 @@ pub fn line(run: &str, test: &str, program: Option<&str>) -> String {
     )
 }
 
-/// Why a test's start is not found in a run's logs, each condition a
-/// variant.
-#[derive(Debug, thiserror::Error)]
-pub enum Unfound {
-    /// The run's directory does not read.
-    #[error("{} cannot be read", path.display())]
-    Record {
-        /// The run's directory.
-        path: PathBuf,
-        /// Why.
-        source: std::io::Error,
-    },
-    /// No test of the name in the record, or in the program chosen.
-    #[error("the run's logs name no test {test}{}", chosen(program.as_deref()))]
-    NoTest {
-        /// The test's name.
-        test: String,
-        /// The program chosen.
-        program: Option<String>,
-    },
-    /// The test in more than one program, none chosen.
-    #[error(
-        "the run's logs name {test} in {} programs: choose one with --program ({})",
-        programs.len(),
-        programs.join(", ")
-    )]
-    Programs {
-        /// The test's name.
-        test: String,
-        /// The programs.
-        programs: Vec<String>,
-    },
-    /// No start kept of the program.
-    #[error("the run kept no start of {file}, which ran {test}")]
-    NoStart {
-        /// The program's file.
-        file: String,
-        /// The test's name.
-        test: String,
-    },
+atomos_error::error! {
+    /// Why a test's start is not found in a run's logs, each condition a
+    /// variant.
+    #[derive(Debug)]
+    pub enum Unfound {
+        /// The run's directory does not read.
+        #[error("{} cannot be read", path.display())]
+        Record {
+            /// The run's directory.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// No test of the name in the record, or in the program chosen.
+        #[error("the run's logs name no test {test}{}", chosen(program.as_deref()))]
+        NoTest {
+            /// The test's name.
+            test: String,
+            /// The program chosen.
+            program: Option<String>,
+        },
+        /// The test in more than one program, none chosen.
+        #[error(
+            "the run's logs name {test} in {} programs: choose one with --program ({})",
+            programs.len(),
+            programs.join(", ")
+        )]
+        Programs {
+            /// The test's name.
+            test: String,
+            /// The programs.
+            programs: Vec<String>,
+        },
+        /// No start kept of the program.
+        #[error("the run kept no start of {file}, which ran {test}")]
+        NoStart {
+            /// The program's file.
+            file: String,
+            /// The test's name.
+            test: String,
+        },
+    }
 }
 
 /// The start of the program that ran `test` in the run at `run`, in the
@@ -294,50 +297,52 @@ pub fn summary(test: &str, outcomes: &[bool]) -> String {
     )
 }
 
-/// Why a test cannot be run again under the row asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Unconditioned {
-    /// The starved row, whose windows only the stage's job lays.
-    #[error(
-        "row {row} starves its program in windows of a control group the stage's job is delegated, \
-         which a rerun is not: run the stage's rounds again with the failure's seed and row \
-         (ATOMOS_FLAKES_SEED, ATOMOS_FLAKES_ROWS={row}, ATOMOS_FLAKES_PROGRAMS)"
-    )]
-    Starved {
-        /// The row.
-        row: usize,
-    },
-    /// The buses' row without the seed its delays were drawn from.
-    #[error(
-        "row {row} draws its buses' delays from a seed: name the one the failure said, --seed <seed>"
-    )]
-    Unseeded {
-        /// The row.
-        row: usize,
-    },
-    /// The row's temporary directory could not be had.
-    #[error("the row's temporary directory could not be had")]
-    Temporary(#[source] crate::flakes::Error),
-    /// The driver's own program could not be found.
-    #[error("the driver's own program, which sets a row's conditions, could not be found")]
-    Own(#[source] std::io::Error),
-    /// The machine-bound list could not be read.
-    #[error(
-        "the machine-bound list, which holds tests to the machine's network, could not be read"
-    )]
-    Listed(#[source] crate::flakes::Error),
-    /// A test the machine-bound list holds to the machine's network, asked
-    /// under a row that gives its program a network of its own.
-    #[error(
-        "{test} is held to the machine's network by {list}, which row {row} gives its program one of its own in place of: the row's rounds left it out",
-        list = crate::flakes::bound::LIST
-    )]
-    Bound {
-        /// The row.
-        row: usize,
-        /// The test.
-        test: String,
-    },
+atomos_error::error! {
+    /// Why a test cannot be run again under the row asked.
+    #[derive(Debug)]
+    pub enum Unconditioned {
+        /// The starved row, whose windows only the stage's job lays.
+        #[error(
+            "row {row} starves its program in windows of a control group the stage's job is delegated, \
+             which a rerun is not: run the stage's rounds again with the failure's seed and row \
+             (ATOMOS_FLAKES_SEED, ATOMOS_FLAKES_ROWS={row}, ATOMOS_FLAKES_PROGRAMS)"
+        )]
+        Starved {
+            /// The row.
+            row: usize,
+        },
+        /// The buses' row without the seed its delays were drawn from.
+        #[error(
+            "row {row} draws its buses' delays from a seed: name the one the failure said, --seed <seed>"
+        )]
+        Unseeded {
+            /// The row.
+            row: usize,
+        },
+        /// The row's temporary directory could not be had.
+        #[error("the row's temporary directory could not be had")]
+        Temporary(#[source] crate::flakes::Error),
+        /// The driver's own program could not be found.
+        #[error("the driver's own program, which sets a row's conditions, could not be found")]
+        Own(#[source] std::io::Error),
+        /// The machine-bound list could not be read.
+        #[error(
+            "the machine-bound list, which holds tests to the machine's network, could not be read"
+        )]
+        Listed(#[source] crate::flakes::Error),
+        /// A test the machine-bound list holds to the machine's network, asked
+        /// under a row that gives its program a network of its own.
+        #[error(
+            "{test} is held to the machine's network by {list}, which row {row} gives its program one of its own in place of: the row's rounds left it out",
+            list = crate::flakes::bound::LIST
+        )]
+        Bound {
+            /// The row.
+            row: usize,
+            /// The test.
+            test: String,
+        },
+    }
 }
 
 /// The conditions row `row` sets on a program, as the stage's round set

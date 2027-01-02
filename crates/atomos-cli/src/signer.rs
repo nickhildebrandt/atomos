@@ -33,11 +33,11 @@
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
 use atomos_build_signer::secure_boot::DbKey;
 use atomos_build_signer::ssh::Keeper;
 use atomos_build_signer::{Held, Keys};
 use atomos_engine::signing::Signing;
+use atomos_error::{Context as _, Error};
 
 use crate::command_line::arguments::SignerArguments;
 use crate::reading::Place;

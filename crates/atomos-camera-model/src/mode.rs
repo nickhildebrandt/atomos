@@ -78,14 +78,16 @@ impl Encoding {
     }
 }
 
-/// A media type that is no encoding a mode is chosen from.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{written} is no encoding a camera's mode is chosen from: only video/x-raw and image/jpeg are"
-)]
-pub struct Error {
-    /// The media type as it was written.
-    pub written: String,
+atomos_error::error! {
+    /// A media type that is no encoding a mode is chosen from.
+    #[error(
+        "{written} is no encoding a camera's mode is chosen from: only video/x-raw and image/jpeg are"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The media type as it was written.
+        pub written: String,
+    }
 }
 
 impl FromStr for Encoding {

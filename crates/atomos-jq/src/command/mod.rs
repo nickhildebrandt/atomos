@@ -673,15 +673,17 @@ impl OutputStyle {
 /// The longest field of `JQ_COLORS` jq takes, in bytes.
 const LONGEST_COLOUR: usize = 12;
 
-/// Why `JQ_COLORS` is refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum RefusedColours {
-    /// A field that is no Select Graphic Rendition's parameters, or longer
-    /// than jq takes.
-    #[error(
-        "its field '{0}' is no colour of digits and semicolons, {LONGEST_COLOUR} bytes at most"
-    )]
-    NoColour(String),
+atomos_error::error! {
+    /// Why `JQ_COLORS` is refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum RefusedColours {
+        /// A field that is no Select Graphic Rendition's parameters, or longer
+        /// than jq takes.
+        #[error(
+            "its field '{0}' is no colour of digits and semicolons, {LONGEST_COLOUR} bytes at most"
+        )]
+        NoColour(String),
+    }
 }
 
 /// jq's colours with those `JQ_COLORS` gives in its order -- `null`,

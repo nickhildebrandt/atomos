@@ -174,14 +174,16 @@ pub struct AppleHeader {
     pub resolution: u32,
 }
 
-/// Why a stream is no raster this reads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no raster at byte {at}: {reason}")]
-pub struct Unread {
-    /// The offset of the byte it was refused at.
-    pub at: usize,
-    /// What the byte broke.
-    pub reason: &'static str,
+atomos_error::error! {
+    /// Why a stream is no raster this reads.
+    #[error("no raster at byte {at}: {reason}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The offset of the byte it was refused at.
+        pub at: usize,
+        /// What the byte broke.
+        pub reason: &'static str,
+    }
 }
 
 /// PWG Raster's types (Table 12): colour space, bits a colour, colours.

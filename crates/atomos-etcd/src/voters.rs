@@ -93,87 +93,89 @@ impl std::fmt::Display for Change {
     }
 }
 
-/// Why a change was not proposed: a member that has not applied what the
-/// proposer knows committed, or did not say what it applied.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Held {
-    /// A member applied less than the committed index.
-    #[error(
-        "{change} is held: the member {member:x} has applied {applied} of the {committed} entries \
-         committed, and a change waits until every member applied the one before (etcd-io/raft#558)"
-    )]
-    Lagging {
-        /// The change held.
-        change: String,
-        /// The member, by its ID.
-        member: u64,
-        /// What it applied.
-        applied: u64,
-        /// What the proposer read committed.
-        committed: u64,
-    },
-    /// A member did not answer what it applied.
-    #[error(
-        "{change} is held: the member {member:x} did not say what it applied ({why}), and a change \
-         waits until every member applied the one before (etcd-io/raft#558)"
-    )]
-    Unanswered {
-        /// The change held.
-        change: String,
-        /// The member, by its ID.
-        member: u64,
-        /// Why it did not.
-        why: String,
-    },
-    /// The member asked named no index committed: nothing to hold the
-    /// others to.
-    #[error(
-        "{change} is held: the member asked named no index committed, and a change waits until \
-         every member applied the one before (etcd-io/raft#558)"
-    )]
-    Unindexed {
-        /// The change held.
-        change: String,
-    },
-    /// The group has no leader the member list names, whose committed
-    /// index the others are held to.
-    #[error(
-        "{change} is held: the group names no leader among its members, whose committed index \
-         every member must have applied (etcd-io/raft#558)"
-    )]
-    Leaderless {
-        /// The change held.
-        change: String,
-    },
-    /// Another proposer's change was claimed over the members as they
-    /// are, and has not reached them yet.
-    #[error(
-        "{change} is held: another change was claimed over the members as they are and is not made \
-         yet -- one change at a time (etcd-io/raft#558)"
-    )]
-    Claimed {
-        /// The change held.
-        change: String,
-    },
-    /// The members changed between their listing and the claim's being
-    /// taken: what rule 4 read of them is another list's.
-    #[error(
-        "{change} is held: the members changed while it was claimed -- one change at a time \
-         (etcd-io/raft#558)"
-    )]
-    Moved {
-        /// The change held.
-        change: String,
-    },
-    /// Another proposer swapped the claim first.
-    #[error(
-        "{change} is held: another proposer claimed the next change first -- one change at a time \
-         (etcd-io/raft#558)"
-    )]
-    Raced {
-        /// The change held.
-        change: String,
-    },
+atomos_error::error! {
+    /// Why a change was not proposed: a member that has not applied what the
+    /// proposer knows committed, or did not say what it applied.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Held {
+        /// A member applied less than the committed index.
+        #[error(
+            "{change} is held: the member {member:x} has applied {applied} of the {committed} entries \
+             committed, and a change waits until every member applied the one before (etcd-io/raft#558)"
+        )]
+        Lagging {
+            /// The change held.
+            change: String,
+            /// The member, by its ID.
+            member: u64,
+            /// What it applied.
+            applied: u64,
+            /// What the proposer read committed.
+            committed: u64,
+        },
+        /// A member did not answer what it applied.
+        #[error(
+            "{change} is held: the member {member:x} did not say what it applied ({why}), and a change \
+             waits until every member applied the one before (etcd-io/raft#558)"
+        )]
+        Unanswered {
+            /// The change held.
+            change: String,
+            /// The member, by its ID.
+            member: u64,
+            /// Why it did not.
+            why: String,
+        },
+        /// The member asked named no index committed: nothing to hold the
+        /// others to.
+        #[error(
+            "{change} is held: the member asked named no index committed, and a change waits until \
+             every member applied the one before (etcd-io/raft#558)"
+        )]
+        Unindexed {
+            /// The change held.
+            change: String,
+        },
+        /// The group has no leader the member list names, whose committed
+        /// index the others are held to.
+        #[error(
+            "{change} is held: the group names no leader among its members, whose committed index \
+             every member must have applied (etcd-io/raft#558)"
+        )]
+        Leaderless {
+            /// The change held.
+            change: String,
+        },
+        /// Another proposer's change was claimed over the members as they
+        /// are, and has not reached them yet.
+        #[error(
+            "{change} is held: another change was claimed over the members as they are and is not made \
+             yet -- one change at a time (etcd-io/raft#558)"
+        )]
+        Claimed {
+            /// The change held.
+            change: String,
+        },
+        /// The members changed between their listing and the claim's being
+        /// taken: what rule 4 read of them is another list's.
+        #[error(
+            "{change} is held: the members changed while it was claimed -- one change at a time \
+             (etcd-io/raft#558)"
+        )]
+        Moved {
+            /// The change held.
+            change: String,
+        },
+        /// Another proposer swapped the claim first.
+        #[error(
+            "{change} is held: another proposer claimed the next change first -- one change at a time \
+             (etcd-io/raft#558)"
+        )]
+        Raced {
+            /// The change held.
+            change: String,
+        },
+    }
 }
 
 /// Whether `change` may be proposed now, by rule 4: every member of
@@ -280,15 +282,17 @@ pub trait Voters {
     fn changed(&self, change: &Change) -> Result<Vec<Listed>, Error>;
 }
 
-/// Why a change was not made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unchanged {
-    /// Rule 4 holds it.
-    #[error(transparent)]
-    Held(#[from] Held),
-    /// etcd did not list its members, say its status, or take the change.
-    #[error(transparent)]
-    Etcd(#[from] Error),
+atomos_error::error! {
+    /// Why a change was not made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unchanged {
+        /// Rule 4 holds it.
+        #[error(transparent)]
+        Held(#[from] Held),
+        /// etcd did not list its members, say its status, or take the change.
+        #[error(transparent)]
+        Etcd(#[from] Error),
+    }
 }
 
 /// `change` proposed through `voters`, the one place a voter-set change of
@@ -462,12 +466,14 @@ fn claim(voters: &impl Voters, members: &[Listed], change: &Change) -> Result<Ve
     }
 }
 
-/// Why a member's status says nothing of what it applied.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum Unanswered {
-    /// Another member answered at its address, by its ID.
-    #[error("the member {0:x} answered at its address")]
-    Elsewhere(u64),
+atomos_error::error! {
+    /// Why a member's status says nothing of what it applied.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Unanswered {
+        /// Another member answered at its address, by its ID.
+        #[error("the member {0:x} answered at its address")]
+        Elsewhere(u64),
+    }
 }
 
 /// What `status` says `member` applied, where it is that member's own --

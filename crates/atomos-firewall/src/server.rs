@@ -105,24 +105,26 @@ struct Caller {
     _place: Place,
 }
 
-/// Why a connection could not be held or went on no further.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// Its descriptor could not be duplicated for its source.
-    #[error("a connection could not be waited for")]
-    Watched(#[source] std::io::Error),
-    /// The loop refused its source.
-    #[error("a connection could not be waited for")]
-    Loop(#[from] atomos_event_loop::Error),
-    /// The connection failed.
-    #[error("the connection failed")]
-    Connection(#[from] atomos_varlink::connection::Error),
-    /// The peer sent a reply where calls are answered.
-    #[error("it sent a reply where calls are answered")]
-    Reply,
-    /// The kernel could not say who connected.
-    #[error(transparent)]
-    Caller(#[from] atomos_peer::Refusal),
+atomos_error::error! {
+    /// Why a connection could not be held or went on no further.
+    #[derive(Debug)]
+    enum Error {
+        /// Its descriptor could not be duplicated for its source.
+        #[error("a connection could not be waited for")]
+        Watched(#[source] std::io::Error),
+        /// The loop refused its source.
+        #[error("a connection could not be waited for")]
+        Loop(#[from] atomos_event_loop::Error),
+        /// The connection failed.
+        #[error("the connection failed")]
+        Connection(#[from] atomos_varlink::connection::Error),
+        /// The peer sent a reply where calls are answered.
+        #[error("it sent a reply where calls are answered")]
+        Reply,
+        /// The kernel could not say who connected.
+        #[error(transparent)]
+        Caller(#[from] atomos_peer::Refusal),
+    }
 }
 
 /// What a call came to: its reply, and what the journal is to hear of it.

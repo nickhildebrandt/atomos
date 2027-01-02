@@ -164,48 +164,52 @@ pub const AWAITING: usize = 64;
 /// accepting.
 const SOCKET: &str = "the bus's socket";
 
-/// Why the loop ended, or could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket it was handed to accept on does not listen: nothing
-    /// would ever be accepted from it.
-    #[error("the bus's socket does not listen")]
-    NotListening,
-    /// Whether the socket it was handed listens could not be read.
-    #[error("whether the bus's socket listens could not be read")]
-    Listener(#[source] Errno),
-    /// The listening socket was shut for reading by another holder of it,
-    /// and accepts no connection any more: said once by its accepting, and
-    /// the bus ends, for its unit to be started again.
-    #[error("the bus's socket was shut for reading, and accepts no connection any more")]
-    Shut,
-    /// The loop failed: its wait, or the kernel's watch of the
-    /// supervisor's descriptor or of the listening socket.
-    #[error("the bus's loop failed")]
-    Loop(#[source] atomos_event_loop::Error),
+atomos_error::error! {
+    /// Why the loop ended, or could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket it was handed to accept on does not listen: nothing
+        /// would ever be accepted from it.
+        #[error("the bus's socket does not listen")]
+        NotListening,
+        /// Whether the socket it was handed listens could not be read.
+        #[error("whether the bus's socket listens could not be read")]
+        Listener(#[source] Errno),
+        /// The listening socket was shut for reading by another holder of it,
+        /// and accepts no connection any more: said once by its accepting, and
+        /// the bus ends, for its unit to be started again.
+        #[error("the bus's socket was shut for reading, and accepts no connection any more")]
+        Shut,
+        /// The loop failed: its wait, or the kernel's watch of the
+        /// supervisor's descriptor or of the listening socket.
+        #[error("the bus's loop failed")]
+        Loop(#[source] atomos_event_loop::Error),
+    }
 }
 
-/// How a connection the broker did not end came to be closed: it hung up,
-/// or the bus let it go, and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Departure {
-    /// It hung up: its end of file read, its socket reset by its close
-    /// (`ECONNRESET`), or shut down both ways.
-    #[error("it hung up")]
-    HungUp,
-    /// It shut its reading while the bus had something to write it: the
-    /// write refused (`EPIPE`), the socket showing no hang-up.
-    #[error("it shut its reading while the bus had something to write it")]
-    ReadingShut,
-    /// A write to it failed otherwise.
-    #[error("a write to it failed")]
-    WriteFailed(#[source] Errno),
-    /// A read of it failed otherwise.
-    #[error("a read of it failed")]
-    ReadFailed(#[source] Errno),
-    /// Descriptors it sent were cut on the way (`MSG_CTRUNC`).
-    #[error("descriptors it sent were cut on the way")]
-    DescriptorsCut,
+atomos_error::error! {
+    /// How a connection the broker did not end came to be closed: it hung up,
+    /// or the bus let it go, and why.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Departure {
+        /// It hung up: its end of file read, its socket reset by its close
+        /// (`ECONNRESET`), or shut down both ways.
+        #[error("it hung up")]
+        HungUp,
+        /// It shut its reading while the bus had something to write it: the
+        /// write refused (`EPIPE`), the socket showing no hang-up.
+        #[error("it shut its reading while the bus had something to write it")]
+        ReadingShut,
+        /// A write to it failed otherwise.
+        #[error("a write to it failed")]
+        WriteFailed(#[source] Errno),
+        /// A read of it failed otherwise.
+        #[error("a read of it failed")]
+        ReadFailed(#[source] Errno),
+        /// Descriptors it sent were cut on the way (`MSG_CTRUNC`).
+        #[error("descriptors it sent were cut on the way")]
+        DescriptorsCut,
+    }
 }
 
 impl Departure {

@@ -198,20 +198,22 @@ impl fmt::Display for Unseen {
     }
 }
 
-/// A text whose width a browser would not draw as measured: it holds a
-/// character the face maps no glyph to, a control character, a
-/// default-ignorable code point, or a space a browser collapses.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the text {text:?} cannot be measured in {face:?}: it holds {character:?} (U+{code:04X}), {why}", code = u32::from(*character))]
-pub struct Unmeasurable {
-    /// The text.
-    pub text: String,
-    /// The face it was to be set in.
-    pub face: Face,
-    /// The first character that would not be drawn as measured.
-    pub character: char,
-    /// Why it would not.
-    pub why: Unseen,
+atomos_error::error! {
+    /// A text whose width a browser would not draw as measured: it holds a
+    /// character the face maps no glyph to, a control character, a
+    /// default-ignorable code point, or a space a browser collapses.
+    #[error("the text {text:?} cannot be measured in {face:?}: it holds {character:?} (U+{code:04X}), {why}", code = u32::from(*character))]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unmeasurable {
+        /// The text.
+        pub text: String,
+        /// The face it was to be set in.
+        pub face: Face,
+        /// The first character that would not be drawn as measured.
+        pub character: char,
+        /// Why it would not.
+        pub why: Unseen,
+    }
 }
 
 /// One line of text, measured in its style's face.

@@ -84,19 +84,21 @@ pub fn handed() -> Option<OwnedFd> {
         .one_listening()
 }
 
-/// Why a connection is no instance's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unattributed {
-    /// The kernel reported no vsock address for the peer.
-    #[error("the peer has no vsock address")]
-    Family,
-    /// The peer's context ID is the hypervisor's, this machine's own or
-    /// the host's.
-    #[error("the peer's context ID {cid} is no instance's")]
-    Context {
-        /// The context ID the kernel reported.
-        cid: u32,
-    },
+atomos_error::error! {
+    /// Why a connection is no instance's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unattributed {
+        /// The kernel reported no vsock address for the peer.
+        #[error("the peer has no vsock address")]
+        Family,
+        /// The peer's context ID is the hypervisor's, this machine's own or
+        /// the host's.
+        #[error("the peer's context ID {cid} is no instance's")]
+        Context {
+            /// The context ID the kernel reported.
+            cid: u32,
+        },
+    }
 }
 
 /// The instance at the other end of a connection, from the address the

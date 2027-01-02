@@ -149,48 +149,50 @@ pub fn written(names: &Names) -> String {
     out
 }
 
-/// Why a file of names does not read, and at which line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No `network` line before the first other one.
-    #[error("line {line}: its first line is no `network <id> <address> <length> <domain>`")]
-    NoNetwork {
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// The file holds no `network` line at all.
-    #[error("it names no network")]
-    Empty,
-    /// A second `network` line.
-    #[error("line {line}: a second network")]
-    SecondNetwork {
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// A line of no form the file holds.
-    #[error("line {line}: no line a file of names holds")]
-    Unknown {
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// A word that is not what its place says.
-    #[error("line {line}: {word:?} is no {what}")]
-    Word {
-        /// The line, counted from one.
-        line: usize,
-        /// The word, as written.
-        word: String,
-        /// What it was to be.
-        what: &'static str,
-    },
-    /// An `alias` line that follows no `reserved` line of its name.
-    #[error("line {line}: aliases of {name}, which the line before reserves for nobody")]
-    Unreserved {
-        /// The line, counted from one.
-        line: usize,
-        /// The name.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a file of names does not read, and at which line.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No `network` line before the first other one.
+        #[error("line {line}: its first line is no `network <id> <address> <length> <domain>`")]
+        NoNetwork {
+            /// The line, counted from one.
+            line: usize,
+        },
+        /// The file holds no `network` line at all.
+        #[error("it names no network")]
+        Empty,
+        /// A second `network` line.
+        #[error("line {line}: a second network")]
+        SecondNetwork {
+            /// The line, counted from one.
+            line: usize,
+        },
+        /// A line of no form the file holds.
+        #[error("line {line}: no line a file of names holds")]
+        Unknown {
+            /// The line, counted from one.
+            line: usize,
+        },
+        /// A word that is not what its place says.
+        #[error("line {line}: {word:?} is no {what}")]
+        Word {
+            /// The line, counted from one.
+            line: usize,
+            /// The word, as written.
+            word: String,
+            /// What it was to be.
+            what: &'static str,
+        },
+        /// An `alias` line that follows no `reserved` line of its name.
+        #[error("line {line}: aliases of {name}, which the line before reserves for nobody")]
+        Unreserved {
+            /// The line, counted from one.
+            line: usize,
+            /// The name.
+            name: String,
+        },
+    }
 }
 
 /// `text`, a file of names, read.

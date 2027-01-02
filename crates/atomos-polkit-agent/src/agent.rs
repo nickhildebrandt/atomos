@@ -88,18 +88,20 @@ impl std::fmt::Debug for Settings {
     }
 }
 
-/// Why the agent could not register or unregister.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The interface could not be served.
-    #[error("the agent's interface could not be served on the system bus")]
-    Unserved(#[source] std::io::Error),
-    /// The registration's arguments could not be made.
-    #[error("the agent's registration could not be written")]
-    Unwritten(#[source] std::io::Error),
-    /// polkitd refused or did not answer.
-    #[error("polkitd did not take the agent's registration")]
-    Refused(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the agent could not register or unregister.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The interface could not be served.
+        #[error("the agent's interface could not be served on the system bus")]
+        Unserved(#[source] std::io::Error),
+        /// The registration's arguments could not be made.
+        #[error("the agent's registration could not be written")]
+        Unwritten(#[source] std::io::Error),
+        /// polkitd refused or did not answer.
+        #[error("polkitd did not take the agent's registration")]
+        Refused(#[source] std::io::Error),
+    }
 }
 
 /// The agent.

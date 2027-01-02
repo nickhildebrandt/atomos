@@ -126,24 +126,26 @@ const UNKNOWN_PROPERTY: ReverseDomainName = atomos_dbus::specified::UNKNOWN_PROP
 /// `org.freedesktop.DBus.Error.PropertyReadOnly`.
 const PROPERTY_READ_ONLY: ReverseDomainName = atomos_dbus::specified::PROPERTY_READ_ONLY;
 
-/// Why the store stopped answering.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The connection failed.
-    #[error("the session's bus failed")]
-    Connection(#[from] connection::Error),
-    /// An answer made no message.
-    #[error("an answer made no message")]
-    Message(#[from] message::Error),
-    /// Values made no array.
-    #[error("an answer's values made no array")]
-    Value(#[from] value::Error),
-    /// The wait failed.
-    #[error("the store could not wait for its bus and its views")]
-    Unwaited(#[source] Errno),
-    /// No socket was made for the workers to wake the store by.
-    #[error("the store could not make the socket its workers wake it by")]
-    Waking(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the store stopped answering.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The connection failed.
+        #[error("the session's bus failed")]
+        Connection(#[from] connection::Error),
+        /// An answer made no message.
+        #[error("an answer made no message")]
+        Message(#[from] message::Error),
+        /// Values made no array.
+        #[error("an answer's values made no array")]
+        Value(#[from] value::Error),
+        /// The wait failed.
+        #[error("the store could not wait for its bus and its views")]
+        Unwaited(#[source] Errno),
+        /// No socket was made for the workers to wake the store by.
+        #[error("the store could not make the socket its workers wake it by")]
+        Waking(#[source] std::io::Error),
+    }
 }
 
 /// Where the store finds the person and the processes.

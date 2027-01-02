@@ -297,22 +297,24 @@ pub fn reached_first_release(version: &str) -> Option<bool> {
         .map(|read| read.number(0) >= FIRST_RELEASE)
 }
 
-/// Why whether a workspace is of 1.0 or later is not known, each
-/// condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unversioned {
-    /// The manifest is not there.
-    #[error("{MANIFEST} is not there to say the workspace's version")]
-    NoManifest,
-    /// The manifest does not read.
-    #[error("{MANIFEST} does not read")]
-    Unread(#[source] atomos_cargo_workspace::Error),
-    /// The manifest names no version of the workspace.
-    #[error("{MANIFEST} names no version of [workspace.package]")]
-    NoVersion,
-    /// The version it names is no version.
-    #[error("{MANIFEST}'s version `{0}` is no version")]
-    NotAVersion(String),
+atomos_error::error! {
+    /// Why whether a workspace is of 1.0 or later is not known, each
+    /// condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unversioned {
+        /// The manifest is not there.
+        #[error("{MANIFEST} is not there to say the workspace's version")]
+        NoManifest,
+        /// The manifest does not read.
+        #[error("{MANIFEST} does not read")]
+        Unread(#[source] atomos_cargo_workspace::Error),
+        /// The manifest names no version of the workspace.
+        #[error("{MANIFEST} names no version of [workspace.package]")]
+        NoVersion,
+        /// The version it names is no version.
+        #[error("{MANIFEST}'s version `{0}` is no version")]
+        NotAVersion(String),
+    }
 }
 
 /// Whether the workspace of `tree` is of 1.0 or later, by its manifest's
@@ -1001,116 +1003,118 @@ fn read_each(text: &str) -> (Listed, Vec<(usize, String)>) {
     (listed, wrong)
 }
 
-/// What makes a field of the quarantine's row, or its ledger, not read,
-/// each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum Unread {
-    /// A keyed column the row lacks.
-    #[error("has no `{key}:` column: write `{key}: {form}` in its place, a tab before it")]
-    NoColumn {
-        /// The column's key.
-        key: String,
-        /// How its value is written.
-        form: &'static str,
-    },
-    /// A count that is no whole number.
-    #[error("`{key}: {said}` is no whole number: write `{key}: <n>`, digits")]
-    NoNumber {
-        /// The column's key.
-        key: String,
-        /// What it says.
-        said: String,
-    },
-    /// A day that is none of the calendar.
-    #[error("`{key}: {said}` is no day of the calendar: write `{key}: <YYYY-MM-DD>`")]
-    NoDay {
-        /// The column's key.
-        key: String,
-        /// What it says.
-        said: String,
-    },
-    /// A kind the list does not know.
-    #[error("`kind: {0}` is no kind of the list's: write `kind: flaky` or `kind: landed`")]
-    NoKind(String),
-    /// A count of failures on a landed row.
-    #[error(
-        "`{0}:` proves a flaky test, and a landed red is proven by the run it failed in: take it \
-         out, and write `captured: {SEEN}`"
-    )]
-    NotOfLanded(&'static str),
-    /// A sorting on a flaky row.
-    #[error(
-        "`{0}:` sorts a landed red, and a flaky row is never one of security \
-         (C-QUARANTINE-2): take it out"
-    )]
-    NotOfFlaky(&'static str),
-    /// A landed row's sorting that is not a sort and its why.
-    #[error(
-        "`class: {0}` is not a sort and why: write `class: security, <why>` or `class: other, \
-         <why>`, one line of reason after the comma"
-    )]
-    NoSort(String),
-    /// A landed row's requirement that is not one id.
-    #[error(
-        "`verifies: {0}` is not one requirement: write `verifies: <id>`, the one requirement the \
-         test verifies as the base's specification names it, `REQ-NET-1`"
-    )]
-    NoRequirement(String),
-    /// A landed row's capture that is not a commit and a run.
-    #[error("`captured: {0}` is not a commit and a run: write `captured: {SEEN}`")]
-    NotSeen(String),
-    /// Captures that are not a commit and two distinct references.
-    #[error(
-        "`captured: {0}` is not a commit and two captures: write `captured: <the commit both ran \
-         on, 40 hexadecimal digits> <a run where it failed> <a run where it passed>`, the runs \
-         distinct, one space between -- the commit a tree without the change a run judges \
-         (decision 0358)"
-    )]
-    NotTwoCaptures(String),
-    /// A test that is not named by the lists' one identity, nor a job of
-    /// the driver's.
-    #[error(
-        "names the test `{0}`: write it as the lists' one identity names a test, \
-         `<crate>/<lib|bin|test>/<target>/<full name>` -- the target as cargo names it, \
-         `atomos-files/test/window/browser::tests::a_window_opens` -- or, for a landed red that \
-         is no test's, the driver's job, `<stage>/<job>` or `<stage>/<job>/<crate>` \
-         (`coverage/measured/atomos-tpm`) -- never a pattern"
-    )]
-    NoTest(String),
-    /// A flaky row that names a job.
-    #[error(
-        "names the job `{0}` on a flaky row: a run honours a flaky row by the test it repeats, \
-         and a job is no test -- a red of a job is a landed row, `kind: landed`"
-    )]
-    JobNotFlaky(String),
-    /// A job of the whole workspace without the place it measures.
-    #[error(
-        "names the job `{0}` of the whole workspace and no place it measures: write `measures: \
-         <the file or directory it measures, a path from the repository's root>`, which the \
-         landing holds the row by past its last day (decision 0424 point 5)"
-    )]
-    NoMeasures(String),
-    /// A place measured named on a row whose red is of one crate.
-    #[error(
-        "names `{0}`, judged by its crate, and a place it measures: `measures:` is a job's of the \
-         whole workspace alone -- take it out"
-    )]
-    MeasuresOfOne(String),
-    /// A place measured that is no path from the repository's root.
-    #[error(
-        "`measures: {0}` is no path from the repository's root: write a file or a directory, \
-         relative, without a space, `.` or `..`, an empty part or a closing `/`"
-    )]
-    NoPlace(String),
-    /// A column of the row's debt missing or not of its form.
-    #[error("{0} -- {DEBT}")]
-    Debt(Unstated),
-    /// A ledger not declared as one.
-    #[error(
-        "{LEDGER} does not read as the ledger: declare `# kind: data` and `# \
-         columns:<TAB>test<TAB>signature<TAB>entered<TAB>why`"
-    )]
-    NoLedger,
+atomos_error::error! {
+    /// What makes a field of the quarantine's row, or its ledger, not read,
+    /// each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Unread {
+        /// A keyed column the row lacks.
+        #[error("has no `{key}:` column: write `{key}: {form}` in its place, a tab before it")]
+        NoColumn {
+            /// The column's key.
+            key: String,
+            /// How its value is written.
+            form: &'static str,
+        },
+        /// A count that is no whole number.
+        #[error("`{key}: {said}` is no whole number: write `{key}: <n>`, digits")]
+        NoNumber {
+            /// The column's key.
+            key: String,
+            /// What it says.
+            said: String,
+        },
+        /// A day that is none of the calendar.
+        #[error("`{key}: {said}` is no day of the calendar: write `{key}: <YYYY-MM-DD>`")]
+        NoDay {
+            /// The column's key.
+            key: String,
+            /// What it says.
+            said: String,
+        },
+        /// A kind the list does not know.
+        #[error("`kind: {0}` is no kind of the list's: write `kind: flaky` or `kind: landed`")]
+        NoKind(String),
+        /// A count of failures on a landed row.
+        #[error(
+            "`{0}:` proves a flaky test, and a landed red is proven by the run it failed in: take it \
+             out, and write `captured: {SEEN}`"
+        )]
+        NotOfLanded(&'static str),
+        /// A sorting on a flaky row.
+        #[error(
+            "`{0}:` sorts a landed red, and a flaky row is never one of security \
+             (C-QUARANTINE-2): take it out"
+        )]
+        NotOfFlaky(&'static str),
+        /// A landed row's sorting that is not a sort and its why.
+        #[error(
+            "`class: {0}` is not a sort and why: write `class: security, <why>` or `class: other, \
+             <why>`, one line of reason after the comma"
+        )]
+        NoSort(String),
+        /// A landed row's requirement that is not one id.
+        #[error(
+            "`verifies: {0}` is not one requirement: write `verifies: <id>`, the one requirement the \
+             test verifies as the base's specification names it, `REQ-NET-1`"
+        )]
+        NoRequirement(String),
+        /// A landed row's capture that is not a commit and a run.
+        #[error("`captured: {0}` is not a commit and a run: write `captured: {SEEN}`")]
+        NotSeen(String),
+        /// Captures that are not a commit and two distinct references.
+        #[error(
+            "`captured: {0}` is not a commit and two captures: write `captured: <the commit both ran \
+             on, 40 hexadecimal digits> <a run where it failed> <a run where it passed>`, the runs \
+             distinct, one space between -- the commit a tree without the change a run judges \
+             (decision 0358)"
+        )]
+        NotTwoCaptures(String),
+        /// A test that is not named by the lists' one identity, nor a job of
+        /// the driver's.
+        #[error(
+            "names the test `{0}`: write it as the lists' one identity names a test, \
+             `<crate>/<lib|bin|test>/<target>/<full name>` -- the target as cargo names it, \
+             `atomos-files/test/window/browser::tests::a_window_opens` -- or, for a landed red that \
+             is no test's, the driver's job, `<stage>/<job>` or `<stage>/<job>/<crate>` \
+             (`coverage/measured/atomos-tpm`) -- never a pattern"
+        )]
+        NoTest(String),
+        /// A flaky row that names a job.
+        #[error(
+            "names the job `{0}` on a flaky row: a run honours a flaky row by the test it repeats, \
+             and a job is no test -- a red of a job is a landed row, `kind: landed`"
+        )]
+        JobNotFlaky(String),
+        /// A job of the whole workspace without the place it measures.
+        #[error(
+            "names the job `{0}` of the whole workspace and no place it measures: write `measures: \
+             <the file or directory it measures, a path from the repository's root>`, which the \
+             landing holds the row by past its last day (decision 0424 point 5)"
+        )]
+        NoMeasures(String),
+        /// A place measured named on a row whose red is of one crate.
+        #[error(
+            "names `{0}`, judged by its crate, and a place it measures: `measures:` is a job's of the \
+             whole workspace alone -- take it out"
+        )]
+        MeasuresOfOne(String),
+        /// A place measured that is no path from the repository's root.
+        #[error(
+            "`measures: {0}` is no path from the repository's root: write a file or a directory, \
+             relative, without a space, `.` or `..`, an empty part or a closing `/`"
+        )]
+        NoPlace(String),
+        /// A column of the row's debt missing or not of its form.
+        #[error("{0} -- {DEBT}")]
+        Debt(Unstated),
+        /// A ledger not declared as one.
+        #[error(
+            "{LEDGER} does not read as the ledger: declare `# kind: data` and `# \
+             columns:<TAB>test<TAB>signature<TAB>entered<TAB>why`"
+        )]
+        NoLedger,
+    }
 }
 
 /// The keyed value `key` of `row`, or why there is none.
@@ -2190,15 +2194,17 @@ pub fn admit(tree: &Tree, entry: Entry) -> Result<Admitted, Refused> {
     }
 }
 
-/// Why a row of the quarantine is not admitted.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// Its test is, or may be, one of security: C-QUARANTINE-2's words.
-    #[error("{why}")]
-    Security {
-        /// The rule's words.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a row of the quarantine is not admitted.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// Its test is, or may be, one of security: C-QUARANTINE-2's words.
+        #[error("{why}")]
+        Security {
+            /// The rule's words.
+            why: String,
+        },
+    }
 }
 
 /// Every place of the change's last tree that breaks [`SECURITY`], on any

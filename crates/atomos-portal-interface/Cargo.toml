@@ -20,12 +20,12 @@ kind = "own"
 # drives, as every program of the own user interface library does (decision
 # 0393: no thread waits on the bus).
 atomos-dbus = { features = ["event-loop"], workspace = true }
+atomos-error = { workspace = true }
 # The loop a request's deadline is timed on.
 atomos-event-loop = { workspace = true }
 # The portal's names, the specification's, named as the standard's
 # (decision 0319).
 atomos-namespace = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Every wait of a test bounded by its category, and a property test's

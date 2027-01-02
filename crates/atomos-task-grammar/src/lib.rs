@@ -104,23 +104,25 @@ pub fn refused(error: &atomos_arguments::Error, output: &Output) -> ExitCode {
     ExitCode::from(error.status)
 }
 
-/// Why a command could not read what its tree declares for it: a fault of
-/// the program, never of its command line, which the reader checked by the
-/// same reading.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misread {
-    /// An argument the reader took that the command's own reading refuses:
-    /// the tree and the command read it as different types.
-    #[error("{of} is declared as one type and read as another ({why}): a fault of cargo xtask")]
-    Unreadable {
-        /// The flag or operand.
-        of: String,
-        /// What the reading said.
-        why: String,
-    },
-    /// A flag the tree requires, absent.
-    #[error("{0} is required by the tree, and absent: a fault of cargo xtask")]
-    Absent(String),
+atomos_error::error! {
+    /// Why a command could not read what its tree declares for it: a fault of
+    /// the program, never of its command line, which the reader checked by the
+    /// same reading.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misread {
+        /// An argument the reader took that the command's own reading refuses:
+        /// the tree and the command read it as different types.
+        #[error("{of} is declared as one type and read as another ({why}): a fault of cargo xtask")]
+        Unreadable {
+            /// The flag or operand.
+            of: String,
+            /// What the reading said.
+            why: String,
+        },
+        /// A flag the tree requires, absent.
+        #[error("{0} is required by the tree, and absent: a fault of cargo xtask")]
+        Absent(String),
+    }
 }
 
 impl Misread {

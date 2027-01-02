@@ -279,8 +279,10 @@ caught at the commit. What a construction holds instead of a scan (decision
 the tests by the clippy stage, whose pass over the product's code alone
 -- every library and program compiled without its tests, the two test
 kits excepted -- denies its two lints, and nothing lifting them (the
-`lint` stage holds the attributes), and `anyhow` outside the command line
-by cargo-deny's `wrappers` in the `deps` stage. The oracle
+`lint` stage holds the attributes), and `anyhow` and `thiserror` in any
+member by cargo-deny's bans in the `deps` stage, every error type being
+declared in `atomos_error::error!` (C-ERROR-4) and the command line's
+error named by the command line alone (C-ERROR-10). The oracle
 groups the mechanism stage runs are `ci/oracles.tsv`, which the `lint`
 stage holds every ignored oracle test to, and the groups that lay out the
 pinned environment to the tests that ask it, both ways, as it holds

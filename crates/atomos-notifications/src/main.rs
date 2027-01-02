@@ -88,31 +88,33 @@ const IDLE: Duration = Duration::from_secs(3600);
 const DO_NOT_QUEUE: u32 = 4;
 const PRIMARY: u32 = 1;
 
-/// Why the daemon ended.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// No session bus is named, or its variable holds what is no text.
-    #[error(transparent)]
-    Unnamed(#[from] address::Unnamed),
-    /// The person's state directory is not known.
-    #[error("there is no place to keep the notifications")]
-    NoState(#[source] atomos_directories::Error),
-    /// The person's configuration directory is not known.
-    #[error("there is no place of the person's settings")]
-    NoConfiguration(#[source] atomos_directories::Error),
-    /// The bus failed.
-    #[error(transparent)]
-    Bus(#[from] connection::Error),
-    /// One of its names has another owner.
-    #[error("{0} has another owner on the session bus")]
-    Taken(&'static str),
-    /// The stop signals could not be read from a descriptor, or the loop
-    /// that waits on them and on the bus could not be made or turned.
-    #[error("the loop that waits on the bus and the stop signals failed")]
-    Loop(#[from] atomos_event_loop::Error),
-    /// The bus's descriptor could not be duplicated for the loop.
-    #[error("the session bus's descriptor could not be handed to the loop")]
-    Descriptor(#[from] io::Error),
+atomos_error::error! {
+    /// Why the daemon ended.
+    #[derive(Debug)]
+    enum Error {
+        /// No session bus is named, or its variable holds what is no text.
+        #[error(transparent)]
+        Unnamed(#[from] address::Unnamed),
+        /// The person's state directory is not known.
+        #[error("there is no place to keep the notifications")]
+        NoState(#[source] atomos_directories::Error),
+        /// The person's configuration directory is not known.
+        #[error("there is no place of the person's settings")]
+        NoConfiguration(#[source] atomos_directories::Error),
+        /// The bus failed.
+        #[error(transparent)]
+        Bus(#[from] connection::Error),
+        /// One of its names has another owner.
+        #[error("{0} has another owner on the session bus")]
+        Taken(&'static str),
+        /// The stop signals could not be read from a descriptor, or the loop
+        /// that waits on them and on the bus could not be made or turned.
+        #[error("the loop that waits on the bus and the stop signals failed")]
+        Loop(#[from] atomos_event_loop::Error),
+        /// The bus's descriptor could not be duplicated for the loop.
+        #[error("the session bus's descriptor could not be handed to the loop")]
+        Descriptor(#[from] io::Error),
+    }
 }
 
 fn main() -> ExitCode {

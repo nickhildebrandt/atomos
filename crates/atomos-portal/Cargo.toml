@@ -84,7 +84,6 @@ atomos-version = { workspace = true }
 # The local time a trashed file's record says it was deleted at, as the
 # Trash specification asks.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The loop the one portal client is driven on, which the tests of the

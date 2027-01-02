@@ -19,12 +19,14 @@ pub struct Builtin {
     places: BTreeMap<Name, String>,
 }
 
-/// Why a text is no `modules.builtin`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of modules.builtin is no module's place below the module directory")]
-pub struct Error {
-    /// The line, from 1.
-    pub line: usize,
+atomos_error::error! {
+    /// Why a text is no `modules.builtin`.
+    #[error("line {line} of modules.builtin is no module's place below the module directory")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, from 1.
+        pub line: usize,
+    }
 }
 
 /// Read a `modules.builtin`. An empty line says nothing.

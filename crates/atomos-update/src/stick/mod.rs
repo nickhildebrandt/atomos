@@ -50,57 +50,59 @@ pub struct Stick<'a> {
     pub tpm: atomos_cryptography::tpm::Device,
 }
 
-/// Why the stick's version was not written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The installed machine was not read.
-    #[error("reading the installed machine")]
-    Installed(#[from] crate::installed::Error),
-    /// A directory a mount goes onto could not be made.
-    #[error("making {}", path.display())]
-    Made {
-        /// Which.
-        path: std::path::PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The image in the slot marked good was not made a verified device.
-    #[error(transparent)]
-    Mapped(#[from] atomos_init::verity::device::Unmade),
-    /// A mount the kernel refused.
-    #[error("mounting {} at {}", mounted.display(), target.display())]
-    Mounted {
-        /// What was mounted.
-        mounted: std::path::PathBuf,
-        /// Where.
-        target: std::path::PathBuf,
-        /// What the kernel said.
-        #[source]
-        source: atomos_syscall_process::Errno,
-    },
-    /// The writer did not write it.
-    #[error(transparent)]
-    Written(#[from] written::Error),
-    /// What was opened of the installed machine did not let go.
-    #[error("what was opened of the installed machine did not let go: {left}")]
-    Unclosed {
-        /// What is left, each said.
-        left: String,
-    },
-    /// The version was written, and what was opened of the installed
-    /// machine to write it did not let go.
-    #[error(
-        "{version} is written into the free slot and starts at the next start, and what was \
-         opened of the installed machine did not let go: {left} -- start the machine again \
-         before writing anything else to it"
-    )]
-    Closed {
-        /// The version written.
-        version: String,
-        /// What is left, each said.
-        left: String,
-    },
+atomos_error::error! {
+    /// Why the stick's version was not written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The installed machine was not read.
+        #[error("reading the installed machine")]
+        Installed(#[from] crate::installed::Error),
+        /// A directory a mount goes onto could not be made.
+        #[error("making {}", path.display())]
+        Made {
+            /// Which.
+            path: std::path::PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The image in the slot marked good was not made a verified device.
+        #[error(transparent)]
+        Mapped(#[from] atomos_init::verity::device::Unmade),
+        /// A mount the kernel refused.
+        #[error("mounting {} at {}", mounted.display(), target.display())]
+        Mounted {
+            /// What was mounted.
+            mounted: std::path::PathBuf,
+            /// Where.
+            target: std::path::PathBuf,
+            /// What the kernel said.
+            #[source]
+            source: atomos_syscall_process::Errno,
+        },
+        /// The writer did not write it.
+        #[error(transparent)]
+        Written(#[from] written::Error),
+        /// What was opened of the installed machine did not let go.
+        #[error("what was opened of the installed machine did not let go: {left}")]
+        Unclosed {
+            /// What is left, each said.
+            left: String,
+        },
+        /// The version was written, and what was opened of the installed
+        /// machine to write it did not let go.
+        #[error(
+            "{version} is written into the free slot and starts at the next start, and what was \
+             opened of the installed machine did not let go: {left} -- start the machine again \
+             before writing anything else to it"
+        )]
+        Closed {
+            /// The version written.
+            version: String,
+            /// What is left, each said.
+            left: String,
+        },
+    }
 }
 
 /// Why the brake's clocks are not sensed under atomos Setup.

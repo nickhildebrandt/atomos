@@ -187,29 +187,31 @@ const ERASED: u8 = 0xff;
 const FORMATTED: u8 = 0x5a;
 const HEALTHY: u8 = 0xfe;
 
-/// Why bytes are no variable store, or a store has no room.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bytes are not a store as edk2 writes one.
-    #[error("not an OVMF variable store: at byte {at}, {what}")]
-    Malformed {
-        /// Where, from the start of the volume.
-        at: usize,
-        /// What is wrong there.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// Why bytes are no variable store, or a store has no room.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bytes are not a store as edk2 writes one.
+        #[error("not an OVMF variable store: at byte {at}, {what}")]
+        Malformed {
+            /// Where, from the start of the volume.
+            at: usize,
+            /// What is wrong there.
+            what: &'static str,
+        },
 
-    /// The store has no room for what is to be written into it.
-    #[error(
-        "the variable store holds {room} bytes of variables, and what is to be written into it \
-         takes {needed}"
-    )]
-    Full {
-        /// How many bytes its variables would take.
-        needed: usize,
-        /// How many it holds.
-        room: usize,
-    },
+        /// The store has no room for what is to be written into it.
+        #[error(
+            "the variable store holds {room} bytes of variables, and what is to be written into it \
+             takes {needed}"
+        )]
+        Full {
+            /// How many bytes its variables would take.
+            needed: usize,
+            /// How many it holds.
+            room: usize,
+        },
+    }
 }
 
 /// Where a variable is in the life edk2 gives it: each step clears bits of

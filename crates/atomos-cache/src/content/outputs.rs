@@ -302,14 +302,16 @@ pub struct Plan {
     actions: Vec<Action>,
 }
 
-/// An action that reads one that does not come before it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the action at {action} reads the action at {input}, which does not come before it")]
-pub struct Unordered {
-    /// Where the action is in the plan.
-    pub action: usize,
-    /// Where the action it reads is.
-    pub input: usize,
+atomos_error::error! {
+    /// An action that reads one that does not come before it.
+    #[error("the action at {action} reads the action at {input}, which does not come before it")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unordered {
+        /// Where the action is in the plan.
+        pub action: usize,
+        /// Where the action it reads is.
+        pub input: usize,
+    }
 }
 
 impl Plan {

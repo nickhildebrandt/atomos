@@ -56,45 +56,47 @@ use crate::machine::{Kernel, Writeback, kernel_memory, placed, reserved_pages};
 /// A mebibyte, in bytes.
 const MEBIBYTE: u64 = 1 << 20;
 
-/// What could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file of the kernel's could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// What.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of the kernel's does not say what it always says.
-    #[error("{} does not say {what}", path.display())]
-    Unsaid {
-        /// The file.
-        path: PathBuf,
-        /// What it does not say.
-        what: &'static str,
-    },
-    /// The kernel's account of the memory is not as the kernel writes it.
-    #[error("{} is not the kernel's account of the memory", path.display())]
-    Malformed {
-        /// The file.
-        path: PathBuf,
-        /// What its one reader refused.
-        #[source]
-        source: atomos_syscall_process::meminfo::Error,
-    },
-    /// The bounds above the run, or what a bounded group holds, could not
-    /// be read: no group of the unified hierarchy named, a group outside
-    /// the run's control-group namespace, or a group's file gone or saying
-    /// no count.
-    #[error(transparent)]
-    Group(#[from] control_group::Error),
-    /// The size of a page, which `/proc/zoneinfo` counts in, could not be
-    /// asked of the C library.
-    #[error("the size of a page of memory could not be asked")]
-    PageSize(#[source] atomos_syscall_process::Errno),
+atomos_error::error! {
+    /// What could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file of the kernel's could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// What.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file of the kernel's does not say what it always says.
+        #[error("{} does not say {what}", path.display())]
+        Unsaid {
+            /// The file.
+            path: PathBuf,
+            /// What it does not say.
+            what: &'static str,
+        },
+        /// The kernel's account of the memory is not as the kernel writes it.
+        #[error("{} is not the kernel's account of the memory", path.display())]
+        Malformed {
+            /// The file.
+            path: PathBuf,
+            /// What its one reader refused.
+            #[source]
+            source: atomos_syscall_process::meminfo::Error,
+        },
+        /// The bounds above the run, or what a bounded group holds, could not
+        /// be read: no group of the unified hierarchy named, a group outside
+        /// the run's control-group namespace, or a group's file gone or saying
+        /// no count.
+        #[error(transparent)]
+        Group(#[from] control_group::Error),
+        /// The size of a page, which `/proc/zoneinfo` counts in, could not be
+        /// asked of the C library.
+        #[error("the size of a page of memory could not be asked")]
+        PageSize(#[source] atomos_syscall_process::Errno),
+    }
 }
 
 /// Where the kernel says what a run's machines have room for.

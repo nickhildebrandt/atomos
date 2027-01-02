@@ -160,37 +160,41 @@ pub fn typable(layout: Option<&str>) -> Vec<char> {
 /// specification's `XDG_DATA_DIRS` by default.
 pub const ENTRIES: [&str; 2] = ["/usr/local/share/applications", "/usr/share/applications"];
 
-/// Why an app was not opened.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The app of this ID was not opened, as said.
-    #[error("{name} was not opened: {why}")]
-    Unopened {
-        /// The app's ID.
-        name: String,
-        /// Why not.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why an app was not opened.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The app of this ID was not opened, as said.
+        #[error("{name} was not opened: {why}")]
+        Unopened {
+            /// The app's ID.
+            name: String,
+            /// Why not.
+            why: String,
+        },
+    }
 }
 
-/// Why no window was read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unseen {
-    /// The journal was not read.
-    #[error(transparent)]
-    Journal(#[from] journal_reader::Error),
-    /// No window came -- of the process `pid`, where one is asked -- within
-    /// `within`; what of the journal could not be read meanwhile, a line
-    /// each.
-    #[error("{}", no_window(*.pid, *.within, .unread))]
-    NoWindow {
-        /// The process whose window was waited for, where one was.
-        pid: Option<u32>,
-        /// How long it was waited for.
-        within: Duration,
-        /// What of the journal could not be read.
-        unread: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why no window was read.
+    #[derive(Debug)]
+    pub enum Unseen {
+        /// The journal was not read.
+        #[error(transparent)]
+        Journal(#[from] journal_reader::Error),
+        /// No window came -- of the process `pid`, where one is asked -- within
+        /// `within`; what of the journal could not be read meanwhile, a line
+        /// each.
+        #[error("{}", no_window(*pid, *within, unread))]
+        NoWindow {
+            /// The process whose window was waited for, where one was.
+            pid: Option<u32>,
+            /// How long it was waited for.
+            within: Duration,
+            /// What of the journal could not be read.
+            unread: Vec<String>,
+        },
+    }
 }
 
 /// The sentence of [`Unseen::NoWindow`].

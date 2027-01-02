@@ -75,15 +75,17 @@ pub struct Snapshot {
     guid: u64,
 }
 
-/// Why a listed snapshot is none of a volume's chain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// Its place was nought: a chain counts its snapshots from one.
-    #[error("a snapshot's place in its volume's chain counts from one, not nought")]
-    Sequence,
-    /// Its GUID was nought, which ZFS never gives a snapshot.
-    #[error("a snapshot's GUID is never nought")]
-    Guid,
+atomos_error::error! {
+    /// Why a listed snapshot is none of a volume's chain.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// Its place was nought: a chain counts its snapshots from one.
+        #[error("a snapshot's place in its volume's chain counts from one, not nought")]
+        Sequence,
+        /// Its GUID was nought, which ZFS never gives a snapshot.
+        #[error("a snapshot's GUID is never nought")]
+        Guid,
+    }
 }
 
 impl Snapshot {
@@ -240,51 +242,53 @@ pub enum Pull {
     },
 }
 
-/// Why a copy pulls nothing from a source.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The source is not the home the volume's record names.
-    #[error("{machine} is not the volume's home: its record names {home}")]
-    NotTheHome {
-        /// The machine asked.
-        machine: String,
-        /// The home the record names.
-        home: String,
-    },
-    /// The source lists a generation the record or the copy is past: a
-    /// former home answering.
-    #[error(
-        "the source lists generation {listed}, below {required}, which the volume's record or this copy is at"
-    )]
-    Stale {
-        /// What the source listed.
-        listed: Generation,
-        /// What it would have to be at least.
-        required: Generation,
-    },
-    /// The source lists a generation above its record's: one no record
-    /// gave.
-    #[error(
-        "the source lists generation {listed}, above {home}, the volume's record's: a generation \
-         no record gave, which this copy would keep as the highest received and refuse every \
-         later home by -- nothing is pulled"
-    )]
-    Ahead {
-        /// What the source listed.
-        listed: Generation,
-        /// The generation the volume's record names its home at.
-        home: Generation,
-    },
-    /// The source's list contradicts itself: a snapshot of a later
-    /// generation than its own, or one GUID twice.
-    #[error("the source's list contradicts itself: {why}")]
-    Inconsistent {
-        /// What contradicts.
-        why: &'static str,
-    },
-    /// The source lists what is no snapshot of a volume.
-    #[error("the source lists what is no snapshot: {0}")]
-    Unreadable(Unreadable),
+atomos_error::error! {
+    /// Why a copy pulls nothing from a source.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The source is not the home the volume's record names.
+        #[error("{machine} is not the volume's home: its record names {home}")]
+        NotTheHome {
+            /// The machine asked.
+            machine: String,
+            /// The home the record names.
+            home: String,
+        },
+        /// The source lists a generation the record or the copy is past: a
+        /// former home answering.
+        #[error(
+            "the source lists generation {listed}, below {required}, which the volume's record or this copy is at"
+        )]
+        Stale {
+            /// What the source listed.
+            listed: Generation,
+            /// What it would have to be at least.
+            required: Generation,
+        },
+        /// The source lists a generation above its record's: one no record
+        /// gave.
+        #[error(
+            "the source lists generation {listed}, above {home}, the volume's record's: a generation \
+             no record gave, which this copy would keep as the highest received and refuse every \
+             later home by -- nothing is pulled"
+        )]
+        Ahead {
+            /// What the source listed.
+            listed: Generation,
+            /// The generation the volume's record names its home at.
+            home: Generation,
+        },
+        /// The source's list contradicts itself: a snapshot of a later
+        /// generation than its own, or one GUID twice.
+        #[error("the source's list contradicts itself: {why}")]
+        Inconsistent {
+            /// What contradicts.
+            why: &'static str,
+        },
+        /// The source lists what is no snapshot of a volume.
+        #[error("the source lists what is no snapshot: {0}")]
+        Unreadable(Unreadable),
+    }
 }
 
 /// Plans a copy's pull from `source`, the copy holding `own` -- in

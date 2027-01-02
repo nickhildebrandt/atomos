@@ -46,36 +46,38 @@ pub const SIGNERS: &str = "/usr/lib/atomos/secure-boot-db.pem";
 /// a few kilobytes.
 const LARGEST: u64 = 1 << 20;
 
-/// Why the certificates the running image names were not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The file could not be read.
-    #[error(
-        "reading {path}, the certificates of the keys this system's project signs its images \
-         with, which every image of atomos carries"
-    )]
-    Read {
-        /// Where.
-        path: std::path::PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is past a mebibyte: no list of certificates is.
-    #[error("{path} is larger than {LARGEST} bytes, which no list of certificates is")]
-    TooLarge {
-        /// Where.
-        path: std::path::PathBuf,
-    },
-    /// The file holds no certificate believed.
-    #[error("{path} names no certificate a signature is believed by")]
-    Unbelieved {
-        /// Where.
-        path: std::path::PathBuf,
-        /// Why.
-        #[source]
-        source: signed_data::Error,
-    },
+atomos_error::error! {
+    /// Why the certificates the running image names were not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The file could not be read.
+        #[error(
+            "reading {path}, the certificates of the keys this system's project signs its images \
+             with, which every image of atomos carries", path = path.display()
+        )]
+        Read {
+            /// Where.
+            path: std::path::PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file is past a mebibyte: no list of certificates is.
+        #[error("{path} is larger than {LARGEST} bytes, which no list of certificates is", path = path.display())]
+        TooLarge {
+            /// Where.
+            path: std::path::PathBuf,
+        },
+        /// The file holds no certificate believed.
+        #[error("{path} names no certificate a signature is believed by", path = path.display())]
+        Unbelieved {
+            /// Where.
+            path: std::path::PathBuf,
+            /// Why.
+            #[source]
+            source: signed_data::Error,
+        },
+    }
 }
 
 /// The certificates the image whose root is at `root` names ([`SIGNERS`]),
@@ -100,47 +102,49 @@ pub fn signers(root: &Path) -> Result<Vouching, Unread> {
     Vouching::read_pem(&text).map_err(|source| Unread::Unbelieved { path, source })
 }
 
-/// What an image is refused for (item 4): another project's, not signed,
-/// damaged, without a version, or older than the one that runs. Said as a
-/// person reads it -- in atomos Setup, on its console and in the journal,
-/// and back to the administrator who pushed it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// Signed by none of the keys the running image names.
-    #[error(
-        "the image is signed by another project's key, not by this project's ({believed}): a \
-         machine of this project starts nothing another project signed, and it is not written"
-    )]
-    Foreign {
-        /// The certificates believed, by their SHA-256.
-        believed: String,
-    },
-    /// Not signed at all.
-    #[error(
-        "the image is not signed: a machine of this project starts no image its project did not \
-         sign, and it is not written"
-    )]
-    Unsigned,
-    /// Not the image its project's key signed, or no image.
-    #[error("the image is damaged -- {0} -- and it is not written")]
-    Damaged(String),
-    /// Signed, and saying no version in its signed `.osrel`.
-    #[error(
-        "the image says no version in its signed os-release, as every build of atomos writes \
-         one: an image is the version it says, and one that says none is not written"
-    )]
-    Unversioned,
-    /// Older than the version that runs.
-    #[error(
-        "the image is version {version}, older than {own}, the version this system runs: \
-         nothing older than what runs is written"
-    )]
-    Older {
-        /// The image's version.
-        version: String,
-        /// The version that runs.
-        own: String,
-    },
+atomos_error::error! {
+    /// What an image is refused for (item 4): another project's, not signed,
+    /// damaged, without a version, or older than the one that runs. Said as a
+    /// person reads it -- in atomos Setup, on its console and in the journal,
+    /// and back to the administrator who pushed it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// Signed by none of the keys the running image names.
+        #[error(
+            "the image is signed by another project's key, not by this project's ({believed}): a \
+             machine of this project starts nothing another project signed, and it is not written"
+        )]
+        Foreign {
+            /// The certificates believed, by their SHA-256.
+            believed: String,
+        },
+        /// Not signed at all.
+        #[error(
+            "the image is not signed: a machine of this project starts no image its project did not \
+             sign, and it is not written"
+        )]
+        Unsigned,
+        /// Not the image its project's key signed, or no image.
+        #[error("the image is damaged -- {0} -- and it is not written")]
+        Damaged(String),
+        /// Signed, and saying no version in its signed `.osrel`.
+        #[error(
+            "the image says no version in its signed os-release, as every build of atomos writes \
+             one: an image is the version it says, and one that says none is not written"
+        )]
+        Unversioned,
+        /// Older than the version that runs.
+        #[error(
+            "the image is version {version}, older than {own}, the version this system runs: \
+             nothing older than what runs is written"
+        )]
+        Older {
+            /// The image's version.
+            version: String,
+            /// The version that runs.
+            own: String,
+        },
+    }
 }
 
 /// An image admitted: the version its signed `.osrel` says, and the

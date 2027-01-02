@@ -36,7 +36,7 @@
 //! that what reads an export -- the test kit, the programs' tests, and the
 //! CI's driver, which links nothing of the product ([decision
 //! 0200](../../../docs/decisions/0200-the-ci-in-rust.md)) -- reaches it
-//! alike, and a program that reads one itself will: a leaf of `thiserror`
+//! alike, and a program that reads one itself will: a leaf of `atomos-error`
 //! alone (the coordinator's ruling of
 //! 2026-12-30 21:10 on coretech-r91 E91-1; roadmap M7.114).
 //!

@@ -133,62 +133,64 @@ pub struct Admission {
     pub principal: String,
 }
 
-/// Why a receiver took no certificate.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The client showed none.
-    #[error("the client showed no certificate")]
-    Shown,
-    /// It is no certificate OpenSSL reads, or its principal is a URI
-    /// holding a NUL or a byte past 0x7F, which no `IA5String` holds.
-    #[error("the client's certificate does not read: {why}")]
-    Unread {
-        /// What OpenSSL said.
-        why: String,
-    },
-    /// It names no principal, or more than one.
-    #[error("the client's certificate names no one principal")]
-    Unnamed,
-    /// It is for a principal that is not the receiver's.
-    #[error("the client's certificate is for {named:?}, which is not this machine's")]
-    Elsewhere {
-        /// The principal it names.
-        named: String,
-    },
-    /// It is not valid yet.
-    #[error(
-        "the client's certificate is not valid until {from}: this machine's clock is behind, \
-         or the administrator's is ahead"
-    )]
-    Early {
-        /// When it becomes valid, as the certificate says it.
-        from: String,
-    },
-    /// It is no longer valid.
-    #[error(
-        "the client's certificate was valid until {until}: this machine's clock is ahead, or \
-         the administrator's is behind"
-    )]
-    Late {
-        /// When it stopped being valid, as the certificate says it.
-        until: String,
-    },
-    /// It is valid for longer than [`LONGEST`].
-    #[error("the client's certificate is valid for longer than an hour")]
-    Lasting,
-    /// No administrator the machine admits issued it.
-    #[error("the client's certificate is issued by no administrator this machine admits")]
-    Unadmitted,
-    /// The administrator who issued it has a key past its days.
-    #[error("the client's certificate is issued by {administrator}, whose key has expired")]
-    Lapsed {
-        /// The administrator.
-        administrator: String,
-    },
-    /// It was shown with another certificate above it, which no admission
-    /// has.
-    #[error("the client showed a chain of certificates, where an admission is one")]
-    Chained,
+atomos_error::error! {
+    /// Why a receiver took no certificate.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The client showed none.
+        #[error("the client showed no certificate")]
+        Shown,
+        /// It is no certificate OpenSSL reads, or its principal is a URI
+        /// holding a NUL or a byte past 0x7F, which no `IA5String` holds.
+        #[error("the client's certificate does not read: {why}")]
+        Unread {
+            /// What OpenSSL said.
+            why: String,
+        },
+        /// It names no principal, or more than one.
+        #[error("the client's certificate names no one principal")]
+        Unnamed,
+        /// It is for a principal that is not the receiver's.
+        #[error("the client's certificate is for {named:?}, which is not this machine's")]
+        Elsewhere {
+            /// The principal it names.
+            named: String,
+        },
+        /// It is not valid yet.
+        #[error(
+            "the client's certificate is not valid until {from}: this machine's clock is behind, \
+             or the administrator's is ahead"
+        )]
+        Early {
+            /// When it becomes valid, as the certificate says it.
+            from: String,
+        },
+        /// It is no longer valid.
+        #[error(
+            "the client's certificate was valid until {until}: this machine's clock is ahead, or \
+             the administrator's is behind"
+        )]
+        Late {
+            /// When it stopped being valid, as the certificate says it.
+            until: String,
+        },
+        /// It is valid for longer than [`LONGEST`].
+        #[error("the client's certificate is valid for longer than an hour")]
+        Lasting,
+        /// No administrator the machine admits issued it.
+        #[error("the client's certificate is issued by no administrator this machine admits")]
+        Unadmitted,
+        /// The administrator who issued it has a key past its days.
+        #[error("the client's certificate is issued by {administrator}, whose key has expired")]
+        Lapsed {
+            /// The administrator.
+            administrator: String,
+        },
+        /// It was shown with another certificate above it, which no admission
+        /// has.
+        #[error("the client showed a chain of certificates, where an admission is one")]
+        Chained,
+    }
 }
 
 /// `certificate`, DER-encoded, judged as a receiver for `principals` judges

@@ -24,24 +24,26 @@
 
 use std::cmp::Ordering;
 
-/// Why a text is not a version.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Nothing at all.
-    #[error("an empty version")]
-    Empty,
-    /// An epoch that is not a number, or past the largest dpkg reads.
-    #[error("{0:?}: its epoch is not a number dpkg reads")]
-    Epoch(String),
-    /// An upstream version of nothing.
-    #[error("{0:?}: its upstream version is empty")]
-    Upstream(String),
-    /// A character Policy does not allow where it is.
-    #[error("{0:?}: a character Debian Policy 5.6.12 does not allow in a version")]
-    Character(String),
-    /// A hyphen with no revision after it.
-    #[error("{0:?}: a hyphen with no revision after it")]
-    Revision(String),
+atomos_error::error! {
+    /// Why a text is not a version.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Nothing at all.
+        #[error("an empty version")]
+        Empty,
+        /// An epoch that is not a number, or past the largest dpkg reads.
+        #[error("{0:?}: its epoch is not a number dpkg reads")]
+        Epoch(String),
+        /// An upstream version of nothing.
+        #[error("{0:?}: its upstream version is empty")]
+        Upstream(String),
+        /// A character Policy does not allow where it is.
+        #[error("{0:?}: a character Debian Policy 5.6.12 does not allow in a version")]
+        Character(String),
+        /// A hyphen with no revision after it.
+        #[error("{0:?}: a hyphen with no revision after it")]
+        Revision(String),
+    }
 }
 
 /// A version, in its three parts.

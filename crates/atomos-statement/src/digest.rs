@@ -55,12 +55,14 @@ impl fmt::Debug for Digest {
     }
 }
 
-/// Text that names no digest.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{text:?} names no digest: `sha512:` and 128 lower-case hexadecimal digits")]
-pub struct Unnamed {
-    /// The text.
-    pub text: String,
+atomos_error::error! {
+    /// Text that names no digest.
+    #[error("{text:?} names no digest: `sha512:` and 128 lower-case hexadecimal digits")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed {
+        /// The text.
+        pub text: String,
+    }
 }
 
 impl FromStr for Digest {

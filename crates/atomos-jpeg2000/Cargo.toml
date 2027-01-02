@@ -27,12 +27,9 @@ version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 # Every plane's bytes reserved and every code-block's work spent before they
 # are (decision 0254).
 atomos-budget = { workspace = true }
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# A failed decode said whole in a test's message, its causes with it (§5d
-# rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

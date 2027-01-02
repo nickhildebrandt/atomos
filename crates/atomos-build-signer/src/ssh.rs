@@ -74,56 +74,58 @@ impl Pair {
     }
 }
 
-/// Why a pair was not answered.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Something kept where the pair would be is not a private key.
-    ///
-    /// Never replaced and never worked around: it is the operator's file, it
-    /// is where the key for this name would be, and a signer that quietly
-    /// made a second one would leave them with a machine their key does not
-    /// open.
-    #[error(
-        "{name:?} is where this build would keep a key and is not one: {why}. \
-         Move it aside and build again to have a new pair made, or put the right \
-         key back -- nothing here will overwrite it"
-    )]
-    NotAKey {
-        /// The name, which is also the file.
-        name: String,
-        /// What the parser said.
-        why: String,
-    },
-    /// The machine could not do something a pair cannot be made without.
-    #[error("{what} failed: {errno}")]
-    Unusable {
-        /// What was being done.
-        what: &'static str,
-        /// What the system or the library said.
-        errno: String,
-    },
-    /// A name no pair of an account's is kept as: `ssh-` and an account's
-    /// name, one name of a directory's and no path.
-    #[error(
-        "{0:?} is not the name of an account's SSH key pair: `ssh-` and the account's name, of \
-         letters, digits, `_`, `-` and `.`, not beginning with `.` or `-`"
-    )]
-    Name(String),
-    /// Its keeper could not read or keep it, saying why.
-    #[error("{why}")]
-    Keeping {
-        /// What the keeper said.
-        why: String,
-    },
-    /// A key of a kind the register makes of another algorithm than an
-    /// OpenSSH Ed25519 key.
-    #[error("{kind} is not made as {asked}: the register makes its keys of another algorithm")]
-    Unkinded {
-        /// The kind.
-        kind: KeyKind,
-        /// What was asked for.
-        asked: &'static str,
-    },
+atomos_error::error! {
+    /// Why a pair was not answered.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Something kept where the pair would be is not a private key.
+        ///
+        /// Never replaced and never worked around: it is the operator's file, it
+        /// is where the key for this name would be, and a signer that quietly
+        /// made a second one would leave them with a machine their key does not
+        /// open.
+        #[error(
+            "{name:?} is where this build would keep a key and is not one: {why}. \
+             Move it aside and build again to have a new pair made, or put the right \
+             key back -- nothing here will overwrite it"
+        )]
+        NotAKey {
+            /// The name, which is also the file.
+            name: String,
+            /// What the parser said.
+            why: String,
+        },
+        /// The machine could not do something a pair cannot be made without.
+        #[error("{what} failed: {errno}")]
+        Unusable {
+            /// What was being done.
+            what: &'static str,
+            /// What the system or the library said.
+            errno: String,
+        },
+        /// A name no pair of an account's is kept as: `ssh-` and an account's
+        /// name, one name of a directory's and no path.
+        #[error(
+            "{0:?} is not the name of an account's SSH key pair: `ssh-` and the account's name, of \
+             letters, digits, `_`, `-` and `.`, not beginning with `.` or `-`"
+        )]
+        Name(String),
+        /// Its keeper could not read or keep it, saying why.
+        #[error("{why}")]
+        Keeping {
+            /// What the keeper said.
+            why: String,
+        },
+        /// A key of a kind the register makes of another algorithm than an
+        /// OpenSSH Ed25519 key.
+        #[error("{kind} is not made as {asked}: the register makes its keys of another algorithm")]
+        Unkinded {
+            /// The kind.
+            kind: KeyKind,
+            /// What was asked for.
+            asked: &'static str,
+        },
+    }
 }
 
 /// Where the signer keeps the private halves of the pairs it makes: what it
@@ -284,32 +286,34 @@ mod openssh {
     use atomos_cryptography::ssh::wire::{self, Bounded, ED25519_TEXT, Reader, TooLong, Writer};
     use atomos_secret::{Buffer, SecretString};
 
-    /// Why a private key file does not read.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-    pub(super) enum Error {
-        /// It is not framed as OpenSSH frames a private key file.
-        #[error("not an OpenSSH private key file")]
-        NotAKeyFile,
-        /// Its body does not decode.
-        #[error("its body is not base64")]
-        NotBase64,
-        /// Its body does not start as OpenSSH's format does.
-        #[error("not OpenSSH's key format")]
-        NotOpenSsh,
-        /// It holds no key, or more than one.
-        #[error("it holds other than one key")]
-        NotOneKey,
-        /// A field is not as SSH's wire encoding writes one.
-        #[error(transparent)]
-        Malformed(#[from] wire::Error),
-        /// It holds a key of another type than Ed25519, a security key's
-        /// among them: a machine uses a kept key, and has no key to touch.
-        #[error(
-            "it holds no Ed25519 key of its own -- a key kept here is used by a machine, \
-             with no security key to touch -- and a key signs in to a machine of atomos's \
-             by Ed25519 alone (the owner's decision of 2026-12-24, D-20261224-0120-6)"
-        )]
-        NotEd25519,
+    atomos_error::error! {
+        /// Why a private key file does not read.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub(super) enum Error {
+            /// It is not framed as OpenSSH frames a private key file.
+            #[error("not an OpenSSH private key file")]
+            NotAKeyFile,
+            /// Its body does not decode.
+            #[error("its body is not base64")]
+            NotBase64,
+            /// Its body does not start as OpenSSH's format does.
+            #[error("not OpenSSH's key format")]
+            NotOpenSsh,
+            /// It holds no key, or more than one.
+            #[error("it holds other than one key")]
+            NotOneKey,
+            /// A field is not as SSH's wire encoding writes one.
+            #[error(transparent)]
+            Malformed(#[from] wire::Error),
+            /// It holds a key of another type than Ed25519, a security key's
+            /// among them: a machine uses a kept key, and has no key to touch.
+            #[error(
+                "it holds no Ed25519 key of its own -- a key kept here is used by a machine, \
+                 with no security key to touch -- and a key signs in to a machine of atomos's \
+                 by Ed25519 alone (the owner's decision of 2026-12-24, D-20261224-0120-6)"
+            )]
+            NotEd25519,
+        }
     }
 
     const MAGIC: &[u8] = b"openssh-key-v1\0";

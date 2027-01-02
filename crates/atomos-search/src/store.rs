@@ -42,44 +42,46 @@ const MAGIC: &[u8] = b"atomos-search names\n";
 /// The bytes of a record before its name.
 const HEAD: usize = 6;
 
-/// Why bytes are no index.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The bytes do not start as a file of the index does.
-    #[error("the file does not start as the names index does")]
-    Magic,
-    /// A record is cut short.
-    #[error("record {record} is cut short")]
-    Cut {
-        /// The record's number, from 1.
-        record: usize,
-    },
-    /// A record names a directory that is not before it, is no directory
-    /// whose contents are held, or holds the name already.
-    #[error(
-        "record {record} is in no directory held before it, or one that holds its name already"
-    )]
-    Parent {
-        /// The record's number, from 1.
-        record: usize,
-    },
-    /// A record's kind is none the index has.
-    #[error("record {record} is of kind {kind}, which no name is")]
-    Kind {
-        /// The record's number, from 1.
-        record: usize,
-        /// The kind it says.
-        kind: u8,
-    },
-    /// A record's name is none a directory holds.
-    #[error("record {record} has a name no directory holds")]
-    Name {
-        /// The record's number, from 1.
-        record: usize,
-    },
-    /// More records than an index holds.
-    #[error("the file holds more names than an index holds")]
-    Full,
+atomos_error::error! {
+    /// Why bytes are no index.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The bytes do not start as a file of the index does.
+        #[error("the file does not start as the names index does")]
+        Magic,
+        /// A record is cut short.
+        #[error("record {record} is cut short")]
+        Cut {
+            /// The record's number, from 1.
+            record: usize,
+        },
+        /// A record names a directory that is not before it, is no directory
+        /// whose contents are held, or holds the name already.
+        #[error(
+            "record {record} is in no directory held before it, or one that holds its name already"
+        )]
+        Parent {
+            /// The record's number, from 1.
+            record: usize,
+        },
+        /// A record's kind is none the index has.
+        #[error("record {record} is of kind {kind}, which no name is")]
+        Kind {
+            /// The record's number, from 1.
+            record: usize,
+            /// The kind it says.
+            kind: u8,
+        },
+        /// A record's name is none a directory holds.
+        #[error("record {record} has a name no directory holds")]
+        Name {
+            /// The record's number, from 1.
+            record: usize,
+        },
+        /// More records than an index holds.
+        #[error("the file holds more names than an index holds")]
+        Full,
+    }
 }
 
 /// The index's names, as the file holds them.

@@ -19,15 +19,17 @@ use std::path::{Path, PathBuf};
 /// Where sysfs shows the input devices.
 pub const CLASS: &str = "/sys/class/input";
 
-/// Why a device's node was not known.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// sysfs names no event node for the device.
-    #[error("{} names no event node", device.display())]
-    NoNode {
-        /// The device's directory in sysfs.
-        device: PathBuf,
-    },
+atomos_error::error! {
+    /// Why a device's node was not known.
+    #[derive(Debug)]
+    pub enum Error {
+        /// sysfs names no event node for the device.
+        #[error("{} names no event node", device.display())]
+        NoNode {
+            /// The device's directory in sysfs.
+            device: PathBuf,
+        },
+    }
 }
 
 /// The event node of the device `system_name` (`input7`, the name

@@ -39,37 +39,39 @@ pub fn view(status: &Status) -> Result<atomos_json::Value, atomos_json::Error> {
     atomos_json::to_value(Answer::of(status))
 }
 
-/// Why a view could not be read back.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// It is not a view's shape: a member missing, unknown or of another
-    /// type.
-    #[error("it is not a status's shape")]
-    Shape(#[source] atomos_json::Error),
-    /// A word names nothing of its kind: a tier, a verdict, a cause, a
-    /// fact's kind, a way the machine answered.
-    #[error("{word:?} names no {what}")]
-    Word {
-        /// What the word is to name.
-        what: &'static str,
-        /// The word.
-        word: String,
-    },
-    /// A moment is not one as a view writes it.
-    #[error("{0:?} is no moment as a view writes one, RFC 3339 in UTC")]
-    Moment(String),
-    /// An identifier names no item.
-    #[error("{0}")]
-    Item(Unnamed),
-    /// An entry the catalogue does not hold.
-    #[error("{0:?} is no entry of the catalogue")]
-    Entry(String),
-    /// What it says of an item contradicts itself, its row or its tier.
-    #[error("what it says of {:?} cannot be: {}", .0.item, .0.why)]
-    Contradicted(Contradiction),
-    /// Its summary is not what its items come to.
-    #[error("its summary is not what its items come to")]
-    Summary,
+atomos_error::error! {
+    /// Why a view could not be read back.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// It is not a view's shape: a member missing, unknown or of another
+        /// type.
+        #[error("it is not a status's shape")]
+        Shape(#[source] atomos_json::Error),
+        /// A word names nothing of its kind: a tier, a verdict, a cause, a
+        /// fact's kind, a way the machine answered.
+        #[error("{word:?} names no {what}")]
+        Word {
+            /// What the word is to name.
+            what: &'static str,
+            /// The word.
+            word: String,
+        },
+        /// A moment is not one as a view writes it.
+        #[error("{0:?} is no moment as a view writes one, RFC 3339 in UTC")]
+        Moment(String),
+        /// An identifier names no item.
+        #[error("{0}")]
+        Item(Unnamed),
+        /// An entry the catalogue does not hold.
+        #[error("{0:?} is no entry of the catalogue")]
+        Entry(String),
+        /// What it says of an item contradicts itself, its row or its tier.
+        #[error("what it says of {:?} cannot be: {}", .0.item, .0.why)]
+        Contradicted(Contradiction),
+        /// Its summary is not what its items come to.
+        #[error("its summary is not what its items come to")]
+        Summary,
+    }
 }
 
 /// What a view says of one item that cannot be.

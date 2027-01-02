@@ -123,35 +123,37 @@ impl Synthesis {
     }
 }
 
-/// Why the generator makes no flow for a rule.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Unsatisfied {
-    /// A protocol of the header no flow is made of.
-    #[error("protocol {0} is not made by the generator")]
-    Protocol(&'static str),
-    /// A buffer no flow is made to carry.
-    #[error("buffer {0} is not made by the generator")]
-    Buffer(&'static str),
-    /// A keyword or a value of one no flow is made for.
-    #[error("{0} is not made by the generator")]
-    Keyword(&'static str),
-    /// A buffer whose matches no bytes were made for.
-    #[error("the {buffer} buffer is not made: {why}")]
-    Unmade {
-        /// The buffer.
-        buffer: &'static str,
-        /// Why.
-        why: Unmade,
-    },
-    /// Addresses of the header between which no flow is made.
-    #[error("the header's {0} addresses hold no address of one family with the other's")]
-    Addresses(&'static str),
-    /// A buffer made that the documentation's meaning does not hold in.
-    #[error("the {0} buffer made does not hold as the documentation reads it")]
-    Unsettled(&'static str),
-    /// Bytes the protocol's writer refuses to carry in that buffer.
-    #[error("the {0} buffer made is not one the protocol carries")]
-    Uncarried(&'static str),
+atomos_error::error! {
+    /// Why the generator makes no flow for a rule.
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    pub enum Unsatisfied {
+        /// A protocol of the header no flow is made of.
+        #[error("protocol {0} is not made by the generator")]
+        Protocol(&'static str),
+        /// A buffer no flow is made to carry.
+        #[error("buffer {0} is not made by the generator")]
+        Buffer(&'static str),
+        /// A keyword or a value of one no flow is made for.
+        #[error("{0} is not made by the generator")]
+        Keyword(&'static str),
+        /// A buffer whose matches no bytes were made for.
+        #[error("the {buffer} buffer is not made: {why}")]
+        Unmade {
+            /// The buffer.
+            buffer: &'static str,
+            /// Why.
+            why: Unmade,
+        },
+        /// Addresses of the header between which no flow is made.
+        #[error("the header's {0} addresses hold no address of one family with the other's")]
+        Addresses(&'static str),
+        /// A buffer made that the documentation's meaning does not hold in.
+        #[error("the {0} buffer made does not hold as the documentation reads it")]
+        Unsettled(&'static str),
+        /// Bytes the protocol's writer refuses to carry in that buffer.
+        #[error("the {0} buffer made is not one the protocol carries")]
+        Uncarried(&'static str),
+    }
 }
 
 impl Unsatisfied {

@@ -84,15 +84,24 @@ pub struct Corpus {
     pub refused: Vec<Refused>,
 }
 
-/// Why a corpus was not made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade<E: std::error::Error + 'static> {
-    /// An evasion's flow was not written.
-    #[error("the evasions were not written")]
-    Evasions(#[source] evasion::Unwritten),
-    /// A capture was not kept: what keeping it failed with.
-    #[error("a capture of the corpus was not kept")]
-    Kept(#[source] E),
+atomos_error::error! {
+    /// Why a corpus was not made.
+    #[derive(Debug)]
+    pub enum Unmade<E: std::error::Error + 'static> {
+        /// An evasion's flow was not written.
+        Evasions(#[source] evasion::Unwritten),
+        /// A capture was not kept: what keeping it failed with.
+        Kept(#[source] E),
+    }
+}
+
+impl<E: std::error::Error + 'static> std::fmt::Display for Unmade<E> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Evasions(..) => formatter.write_str("the evasions were not written"),
+            Self::Kept(..) => formatter.write_str("a capture of the corpus was not kept"),
+        }
+    }
 }
 
 /// The corpus of `rules` and of the evasions, drawn from `seed`: each

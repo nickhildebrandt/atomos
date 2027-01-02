@@ -261,25 +261,29 @@ const SAID_UNREADABLE: u8 = 3;
 /// follows ([`Unopened::Twice`]).
 static OPENED: AtomicBool = AtomicBool::new(false);
 
-/// Why no source was made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unopened {
-    /// The process made one before: every client and server of a process
-    /// judges by the one source, so that one standing is followed.
-    #[error("the machine's revocation source is made once a program, and was made before")]
-    Twice,
-    /// The thread that renews the parts could not be started.
-    #[error("the thread that renews the revocation list could not be started")]
-    Thread(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why no source was made.
+    #[derive(Debug)]
+    pub enum Unopened {
+        /// The process made one before: every client and server of a process
+        /// judges by the one source, so that one standing is followed.
+        #[error("the machine's revocation source is made once a program, and was made before")]
+        Twice,
+        /// The thread that renews the parts could not be started.
+        #[error("the thread that renews the revocation list could not be started")]
+        Thread(#[source] std::io::Error),
+    }
 }
 
-/// The reader of the parts ended -- its wait failed, or the kernel gave it
-/// nothing to wait on --, so that no change of them will be told.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the revocation list's reader ended: {why}")]
-pub struct Ended {
-    /// Why.
-    pub why: String,
+atomos_error::error! {
+    /// The reader of the parts ended -- its wait failed, or the kernel gave it
+    /// nothing to wait on --, so that no change of them will be told.
+    #[error("the revocation list's reader ended: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Ended {
+        /// Why.
+        pub why: String,
+    }
 }
 
 /// What the renewals have published so far: how many, and whether the

@@ -89,64 +89,68 @@ pub const ORIGIN: &str = atomos_tpm::checkpoint::ORIGIN;
 /// The log as its writer holds it.
 type Written = Log<Directory, Composite>;
 
-/// Why the ledger could not be read or kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file system refused something.
-    #[error("{what} {}", path.display())]
-    Io {
-        /// What was being done.
-        what: &'static str,
-        /// To what.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// No room on the ESP for what a pass appends: nothing is taken away
-    /// to make room -- evidence is never the room's -- and the brake goes
-    /// on refusing by its rules, as an act it cannot record does not pass.
-    #[error(
-        "the ESP has no room left for the velocity brake's ledger in {}: nothing of it is taken \
-         away for room, and no act passes until room is made on the ESP",
-        path.display()
-    )]
-    Room {
-        /// The log.
-        path: PathBuf,
-    },
-    /// The log's store or signer failed.
-    #[error("the velocity brake's ledger in {} was not kept", path.display())]
-    Log {
-        /// The log.
-        path: PathBuf,
-        /// What the engine said.
-        #[source]
-        source: log::Error,
-    },
+atomos_error::error! {
+    /// Why the ledger could not be read or kept.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file system refused something.
+        #[error("{what} {}", path.display())]
+        Io {
+            /// What was being done.
+            what: &'static str,
+            /// To what.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// No room on the ESP for what a pass appends: nothing is taken away
+        /// to make room -- evidence is never the room's -- and the brake goes
+        /// on refusing by its rules, as an act it cannot record does not pass.
+        #[error(
+            "the ESP has no room left for the velocity brake's ledger in {}: nothing of it is taken \
+             away for room, and no act passes until room is made on the ESP",
+            path.display()
+        )]
+        Room {
+            /// The log.
+            path: PathBuf,
+        },
+        /// The log's store or signer failed.
+        #[error("the velocity brake's ledger in {} was not kept", path.display())]
+        Log {
+            /// The log.
+            path: PathBuf,
+            /// What the engine said.
+            #[source]
+            source: log::Error,
+        },
+    }
 }
 
-/// Why a log did not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// Its key's seed makes no key, or the verifier key is none.
-    #[error("the key of the velocity brake's ledger does not read")]
-    Key(#[source] key::Error),
-    /// Its seed is not the length a seed is.
-    #[error(
-        "the seed of the velocity brake's ledger is not {} bytes",
-        atomos_secret::KEY
-    )]
-    Seed,
-    /// A log there, and no key that signs it.
-    #[error("the velocity brake's ledger is there, and the key that signed it is not")]
-    Keyless,
-    /// Its head, tree or entries are not the key's log.
-    #[error("the velocity brake's ledger is not the log its key signed")]
-    Log(#[source] log::Error),
-    /// A leaf is no entry.
-    #[error("the velocity brake's ledger holds a leaf that is no entry")]
-    Leaf(#[source] atomos_brake::ledger::Error),
+atomos_error::error! {
+    /// Why a log did not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// Its key's seed makes no key, or the verifier key is none.
+        #[error("the key of the velocity brake's ledger does not read")]
+        Key(#[source] key::Error),
+        /// Its seed is not the length a seed is.
+        #[error(
+            "the seed of the velocity brake's ledger is not {} bytes",
+            atomos_secret::KEY
+        )]
+        Seed,
+        /// A log there, and no key that signs it.
+        #[error("the velocity brake's ledger is there, and the key that signed it is not")]
+        Keyless,
+        /// Its head, tree or entries are not the key's log.
+        #[error("the velocity brake's ledger is not the log its key signed")]
+        Log(#[source] log::Error),
+        /// A leaf is no entry.
+        #[error("the velocity brake's ledger holds a leaf that is no entry")]
+        Leaf(#[source] atomos_brake::ledger::Error),
+    }
 }
 
 /// The brake's ledger, held by its writer under the ESP's lock: read, then

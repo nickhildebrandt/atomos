@@ -69,115 +69,117 @@ pub fn largest() -> Limits {
     }
 }
 
-/// Why a release is not unpacked.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The file is no compressed stream this reader knows.
-    #[error(
-        "{file} is compressed by nothing a release of the line is published in: gzip, xz, \
-         bzip2 or Zstandard"
-    )]
-    Compression {
-        /// The release's file.
-        file: String,
-    },
-    /// The tar inside cannot be read.
-    #[error("{file} is no tar that reads")]
-    Tar {
-        /// The release's file.
-        file: String,
-        /// What the reader says.
-        #[source]
-        cause: tar::Error,
-    },
-    /// A member's data cannot be read.
-    #[error("{file}: {member} cannot be read")]
-    Data {
-        /// The release's file.
-        file: String,
-        /// The member.
-        member: String,
-        /// What the reader says.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A member outside the archive's one top directory, or a path with an
-    /// empty, `.` or `..` part.
-    #[error("{file}: {member} lies outside the release's one top directory")]
-    Outside {
-        /// The release's file.
-        file: String,
-        /// The member.
-        member: String,
-        /// Why its name is none below the top directory.
-        #[source]
-        refusal: Refusal,
-    },
-    /// A member's name or a link's target that is not UTF-8.
-    #[error("{file}: {member} is named, or links, by bytes that are not UTF-8")]
-    NotText {
-        /// The release's file.
-        file: String,
-        /// The member.
-        member: String,
-    },
-    /// A member below a symbolic link the archive made.
-    #[error("{file}: {member} lies below the symbolic link {link} the release itself made")]
-    BelowLink {
-        /// The release's file.
-        file: String,
-        /// The member.
-        member: String,
-        /// The link.
-        link: String,
-    },
-    /// A hard link to nothing laid before it.
-    #[error(
-        "{file}: the hard link {member} names {target}, which the release did not lay before it"
-    )]
-    Unlinked {
-        /// The release's file.
-        file: String,
-        /// The member.
-        member: String,
-        /// What it names.
-        target: String,
-    },
-    /// A member no release holds: a device, a pipe, an unknown kind.
-    #[error("{file}: {member} is a {kind}, which no release holds")]
-    Kind {
-        /// The release's file.
-        file: String,
-        /// The member.
-        member: String,
-        /// Its kind, in words.
-        kind: &'static str,
-    },
-    /// A member named twice.
-    #[error("{file}: {member} is named twice")]
-    Twice {
-        /// The release's file.
-        file: String,
-        /// The member.
-        member: String,
-    },
-    /// A release whose members unpack to more than the bound.
-    #[error("{file} unpacks to more than the {limit} bytes a release may unpack to")]
-    Larger {
-        /// The release's file.
-        file: String,
-        /// The bound it passed.
-        limit: u64,
-    },
-    /// A path that cannot be laid.
-    #[error("{} could not be laid", path.display())]
-    Io {
-        /// The path.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a release is not unpacked.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The file is no compressed stream this reader knows.
+        #[error(
+            "{file} is compressed by nothing a release of the line is published in: gzip, xz, \
+             bzip2 or Zstandard"
+        )]
+        Compression {
+            /// The release's file.
+            file: String,
+        },
+        /// The tar inside cannot be read.
+        #[error("{file} is no tar that reads")]
+        Tar {
+            /// The release's file.
+            file: String,
+            /// What the reader says.
+            #[source]
+            cause: tar::Error,
+        },
+        /// A member's data cannot be read.
+        #[error("{file}: {member} cannot be read")]
+        Data {
+            /// The release's file.
+            file: String,
+            /// The member.
+            member: String,
+            /// What the reader says.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A member outside the archive's one top directory, or a path with an
+        /// empty, `.` or `..` part.
+        #[error("{file}: {member} lies outside the release's one top directory")]
+        Outside {
+            /// The release's file.
+            file: String,
+            /// The member.
+            member: String,
+            /// Why its name is none below the top directory.
+            #[source]
+            refusal: Refusal,
+        },
+        /// A member's name or a link's target that is not UTF-8.
+        #[error("{file}: {member} is named, or links, by bytes that are not UTF-8")]
+        NotText {
+            /// The release's file.
+            file: String,
+            /// The member.
+            member: String,
+        },
+        /// A member below a symbolic link the archive made.
+        #[error("{file}: {member} lies below the symbolic link {link} the release itself made")]
+        BelowLink {
+            /// The release's file.
+            file: String,
+            /// The member.
+            member: String,
+            /// The link.
+            link: String,
+        },
+        /// A hard link to nothing laid before it.
+        #[error(
+            "{file}: the hard link {member} names {target}, which the release did not lay before it"
+        )]
+        Unlinked {
+            /// The release's file.
+            file: String,
+            /// The member.
+            member: String,
+            /// What it names.
+            target: String,
+        },
+        /// A member no release holds: a device, a pipe, an unknown kind.
+        #[error("{file}: {member} is a {kind}, which no release holds")]
+        Kind {
+            /// The release's file.
+            file: String,
+            /// The member.
+            member: String,
+            /// Its kind, in words.
+            kind: &'static str,
+        },
+        /// A member named twice.
+        #[error("{file}: {member} is named twice")]
+        Twice {
+            /// The release's file.
+            file: String,
+            /// The member.
+            member: String,
+        },
+        /// A release whose members unpack to more than the bound.
+        #[error("{file} unpacks to more than the {limit} bytes a release may unpack to")]
+        Larger {
+            /// The release's file.
+            file: String,
+            /// The bound it passed.
+            limit: u64,
+        },
+        /// A path that cannot be laid.
+        #[error("{} could not be laid", path.display())]
+        Io {
+            /// The path.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+    }
 }
 
 /// The decompressed stream of `bytes`, told by its magic -- the one table

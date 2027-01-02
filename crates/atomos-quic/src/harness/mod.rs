@@ -84,21 +84,23 @@ impl Role {
     }
 }
 
-/// Why a linked pair could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unlinked {
-    /// OpenSSL refused the link's profile or a derivation of its keys.
-    #[error("the link's keys could not be made")]
-    Keyed(#[source] atomos_cryptography::Refused),
-    /// An end's transport could not be made.
-    #[error("an end's transport could not be made")]
-    Transported(#[source] link::Error),
-    /// The starting end's connection could not be started.
-    #[error("the starting end's connection could not be started")]
-    Unstarted(#[source] Unstarted),
-    /// The handshake did not complete at both ends.
-    #[error("the handshake did not complete at both ends")]
-    Unconnected,
+atomos_error::error! {
+    /// Why a linked pair could not be made.
+    #[derive(Debug)]
+    pub enum Unlinked {
+        /// OpenSSL refused the link's profile or a derivation of its keys.
+        #[error("the link's keys could not be made")]
+        Keyed(#[source] atomos_cryptography::Refused),
+        /// An end's transport could not be made.
+        #[error("an end's transport could not be made")]
+        Transported(#[source] link::Error),
+        /// The starting end's connection could not be started.
+        #[error("the starting end's connection could not be started")]
+        Unstarted(#[source] Unstarted),
+        /// The handshake did not complete at both ends.
+        #[error("the handshake did not complete at both ends")]
+        Unconnected,
+    }
 }
 
 /// What an end holds of what its peer sent, against the most its

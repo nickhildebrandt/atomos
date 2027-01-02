@@ -21,7 +21,7 @@ kind = "own"
 [dependencies]
 # Its command line as a program of the started system, `atomos-init
 # COMMAND`, read by its tree in the one reader's model
-# (D-20261223-0659-4); PID 1's kernel words are not. A leaf on `thiserror`,
+# (D-20261223-0659-4); PID 1's kernel words are not. A leaf on `atomos-error`,
 # which this links already.
 atomos-arguments = { workspace = true }
 # The connection to systemd's manager's private socket, in emergency and
@@ -29,7 +29,7 @@ atomos-arguments = { workspace = true }
 atomos-dbus = { workspace = true }
 # Whether a USB device is fixed in the machine, the one fact of it
 # (decision 0310) that the power service's and the census's judgement of a
-# device's place shares: a leaf on `thiserror`, which this links already.
+# device's place shares: a leaf on `atomos-error`, which this links already.
 atomos-device-place = { workspace = true }
 atomos-error = { workspace = true }
 # The ESP read and written in place -- the names a power cut left on one
@@ -95,9 +95,6 @@ atomos-uefi-variables = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
-# built, and nothing in the program.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # What writes the command line this reads the verified root from (decision

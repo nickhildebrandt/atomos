@@ -467,74 +467,76 @@ impl Counted {
     }
 }
 
-/// Why the guard of repeatable steps fails.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unrepeatable {
-    /// Results -- of steps, index tables or compressed blocks -- that
-    /// differ between two tests.
-    #[error(
-        "{count} result(s) of steps, index tables or compressed blocks differ from the one \
-         another test of the run kept under the same key, each written down above but for a \
-         pack's blocks past its first forty, which its tally counts: a step that is not \
-         repeatable, or a table or block made otherwise for one test (D-20261229-1656, \
-         D-20261230-1927-17)"
-    )]
-    Differ {
-        /// How many.
-        count: usize,
-    },
-    /// The run's notes disagree: as many later runs of a step as `repeated`,
-    /// `alike` of them noted alike to the first and none differing.
-    #[error(
-        "the run noted {repeated} later run(s) of a step and {alike} compared alike, none \
-         differing: a note of the comparison could not be written, so it judges nothing \
-         (D-20261229-1656)"
-    )]
-    Unaccounted {
-        /// Later runs of a step the run noted.
-        repeated: usize,
-        /// Of them, noted alike.
-        alike: usize,
-    },
-    /// Notes of the run's tally of a kind of record that do not read.
-    #[error(
-        "{count} note(s) of the run's tally of {what} do not read as what it compared, so it \
-         judges nothing of them (D-20261230-1927-17)"
-    )]
-    Untallied {
-        /// The kind of record, in the plural.
-        what: &'static str,
-        /// How many.
-        count: usize,
-    },
-    /// Records of a kind a test made that could not be held to the run's
-    /// first at all.
-    #[error(
-        "{count} {what} a test made could not be held to the first the run kept under the same \
-         name -- its store did not take them -- so it judges nothing of them \
-         (D-20261230-1927-17)"
-    )]
-    Uncompared {
-        /// The kind of record, in the plural.
-        what: &'static str,
-        /// How many.
-        count: usize,
-    },
-    /// No step ran in more than one test.
-    #[error(
-        "no step of the run ran in more than one test, so no result was held to another: the \
-         run compared nothing, and judges nothing (D-20261229-1656)"
-    )]
-    Nothing,
-    /// No record of a kind was made by more than one test.
-    #[error(
-        "no {what} of the run was made by more than one test, so none was held to another: \
-         the run compared none, and judges none (D-20261230-1927-17)"
-    )]
-    NothingOf {
-        /// The kind of record.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// Why the guard of repeatable steps fails.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unrepeatable {
+        /// Results -- of steps, index tables or compressed blocks -- that
+        /// differ between two tests.
+        #[error(
+            "{count} result(s) of steps, index tables or compressed blocks differ from the one \
+             another test of the run kept under the same key, each written down above but for a \
+             pack's blocks past its first forty, which its tally counts: a step that is not \
+             repeatable, or a table or block made otherwise for one test (D-20261229-1656, \
+             D-20261230-1927-17)"
+        )]
+        Differ {
+            /// How many.
+            count: usize,
+        },
+        /// The run's notes disagree: as many later runs of a step as `repeated`,
+        /// `alike` of them noted alike to the first and none differing.
+        #[error(
+            "the run noted {repeated} later run(s) of a step and {alike} compared alike, none \
+             differing: a note of the comparison could not be written, so it judges nothing \
+             (D-20261229-1656)"
+        )]
+        Unaccounted {
+            /// Later runs of a step the run noted.
+            repeated: usize,
+            /// Of them, noted alike.
+            alike: usize,
+        },
+        /// Notes of the run's tally of a kind of record that do not read.
+        #[error(
+            "{count} note(s) of the run's tally of {what} do not read as what it compared, so it \
+             judges nothing of them (D-20261230-1927-17)"
+        )]
+        Untallied {
+            /// The kind of record, in the plural.
+            what: &'static str,
+            /// How many.
+            count: usize,
+        },
+        /// Records of a kind a test made that could not be held to the run's
+        /// first at all.
+        #[error(
+            "{count} {what} a test made could not be held to the first the run kept under the same \
+             name -- its store did not take them -- so it judges nothing of them \
+             (D-20261230-1927-17)"
+        )]
+        Uncompared {
+            /// The kind of record, in the plural.
+            what: &'static str,
+            /// How many.
+            count: usize,
+        },
+        /// No step ran in more than one test.
+        #[error(
+            "no step of the run ran in more than one test, so no result was held to another: the \
+             run compared nothing, and judges nothing (D-20261229-1656)"
+        )]
+        Nothing,
+        /// No record of a kind was made by more than one test.
+        #[error(
+            "no {what} of the run was made by more than one test, so none was held to another: \
+             the run compared none, and judges none (D-20261230-1927-17)"
+        )]
+        NothingOf {
+            /// The kind of record.
+            what: &'static str,
+        },
+    }
 }
 
 /// The build a note of a table or block, `name`, is of: what follows its
@@ -633,56 +635,58 @@ pub fn kept(path: &Path, run: &Guard<'_>) -> Result<(), crate::history::Error> {
     )
 }
 
-/// Why the guard is not found to have compared within [`WITHIN`]: the
-/// share is unguarded.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unguarded {
-    /// The machine's history could not be found.
-    #[error("the machine's history, where the guard keeps its runs, could not be found: {0}")]
-    Unplaced(String),
-    /// The record holds no run of the guard.
-    #[error(
-        "{} holds no run of the guard of repeatable image steps: the share is unguarded \
-         (D-20261229-1656)",
-        path.display()
-    )]
-    Unrecorded {
-        /// The record.
-        path: std::path::PathBuf,
-    },
-    /// The record cannot be read.
-    #[error("{} cannot be read: {why}", path.display())]
-    Unread {
-        /// The record.
-        path: std::path::PathBuf,
-        /// Why, said whole.
-        why: String,
-    },
-    /// The guard's last run ended more than [`WITHIN`] ago.
-    #[error(
-        "the guard of repeatable image steps last ran {} h ago, at {ended} s since the epoch: \
-         more than 48 hours, so the share went unguarded (D-20261229-1656)",
-        age.as_secs() / 3600
-    )]
-    Stale {
-        /// When it ended, in seconds since the epoch.
-        ended: u64,
-        /// How long ago.
-        age: std::time::Duration,
-    },
-    /// The guard's last run did not compare every later run of a step,
-    /// and every table and block made again, alike.
-    #[error(
-        "the guard of repeatable image steps did not find every repeated step, index table and \
-         compressed block alike in its last run, at {ended} s since the epoch on the tree \
-         {tree}: its own report says why (D-20261229-1656, D-20261230-1927-17)"
-    )]
-    Uncompared {
-        /// When it ended, in seconds since the epoch.
-        ended: u64,
-        /// The tree it ran on, by its name.
-        tree: String,
-    },
+atomos_error::error! {
+    /// Why the guard is not found to have compared within [`WITHIN`]: the
+    /// share is unguarded.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unguarded {
+        /// The machine's history could not be found.
+        #[error("the machine's history, where the guard keeps its runs, could not be found: {0}")]
+        Unplaced(String),
+        /// The record holds no run of the guard.
+        #[error(
+            "{} holds no run of the guard of repeatable image steps: the share is unguarded \
+             (D-20261229-1656)",
+            path.display()
+        )]
+        Unrecorded {
+            /// The record.
+            path: std::path::PathBuf,
+        },
+        /// The record cannot be read.
+        #[error("{} cannot be read: {why}", path.display())]
+        Unread {
+            /// The record.
+            path: std::path::PathBuf,
+            /// Why, said whole.
+            why: String,
+        },
+        /// The guard's last run ended more than [`WITHIN`] ago.
+        #[error(
+            "the guard of repeatable image steps last ran {} h ago, at {ended} s since the epoch: \
+             more than 48 hours, so the share went unguarded (D-20261229-1656)",
+            age.as_secs() / 3600
+        )]
+        Stale {
+            /// When it ended, in seconds since the epoch.
+            ended: u64,
+            /// How long ago.
+            age: std::time::Duration,
+        },
+        /// The guard's last run did not compare every later run of a step,
+        /// and every table and block made again, alike.
+        #[error(
+            "the guard of repeatable image steps did not find every repeated step, index table and \
+             compressed block alike in its last run, at {ended} s since the epoch on the tree \
+             {tree}: its own report says why (D-20261229-1656, D-20261230-1927-17)"
+        )]
+        Uncompared {
+            /// When it ended, in seconds since the epoch.
+            ended: u64,
+            /// The tree it ran on, by its name.
+            tree: String,
+        },
+    }
 }
 
 /// The guard's last run, found to have compared within [`WITHIN`].

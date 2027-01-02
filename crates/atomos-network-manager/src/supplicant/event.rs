@@ -23,24 +23,26 @@ use atomos_namespace::ReverseDomainName;
 use crate::supplicant::properties::{self, Bss, Interface};
 use crate::supplicant::{BSS, INTERFACE, PATH, ROOT};
 
-/// Why a signal was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A signal atomos reads whose body is not its shape.
-    #[error("the signal {member} does not carry what its API says")]
-    Shape {
-        /// The signal.
-        member: &'static str,
-    },
-    /// Properties that could not be read.
-    #[error("the signal {member} carries properties that cannot be read")]
-    Properties {
-        /// The signal.
-        member: &'static str,
-        /// Why.
-        #[source]
-        source: properties::Error,
-    },
+atomos_error::error! {
+    /// Why a signal was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A signal atomos reads whose body is not its shape.
+        #[error("the signal {member} does not carry what its API says")]
+        Shape {
+            /// The signal.
+            member: &'static str,
+        },
+        /// Properties that could not be read.
+        #[error("the signal {member} carries properties that cannot be read")]
+        Properties {
+            /// The signal.
+            member: &'static str,
+            /// Why.
+            #[source]
+            source: properties::Error,
+        },
+    }
 }
 
 /// What `wpa_supplicant` told.

@@ -559,21 +559,23 @@ pub struct Header {
     pub dropped: Option<Dropped>,
 }
 
-/// What of a picture's file the helper dropped, showing the picture
-/// without it, and why: the owner's "detect and warn", said so that the
-/// program writes it to the journal (03-colouradopt3 (e)). A profile
-/// dropped is a picture shown in sRGB, as every viewer shows one without a
-/// profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Dropped {
-    /// The picture's ICC profile is longer than a profile may be: nothing
-    /// past the bound was decoded or copied (`atomos_colour::Embedded`).
-    #[error("its ICC profile is longer than a profile may be")]
-    ProfileBound,
-    /// The picture's ICC profile's tag table asks more of its reading than
-    /// a profile may (`atomos_colour::table`).
-    #[error("its ICC profile's tag table asks more of its reading than a profile may")]
-    ProfileTable,
+atomos_error::error! {
+    /// What of a picture's file the helper dropped, showing the picture
+    /// without it, and why: the owner's "detect and warn", said so that the
+    /// program writes it to the journal (03-colouradopt3 (e)). A profile
+    /// dropped is a picture shown in sRGB, as every viewer shows one without a
+    /// profile.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Dropped {
+        /// The picture's ICC profile is longer than a profile may be: nothing
+        /// past the bound was decoded or copied (`atomos_colour::Embedded`).
+        #[error("its ICC profile is longer than a profile may be")]
+        ProfileBound,
+        /// The picture's ICC profile's tag table asks more of its reading than
+        /// a profile may (`atomos_colour::table`).
+        #[error("its ICC profile's tag table asks more of its reading than a profile may")]
+        ProfileTable,
+    }
 }
 
 impl Dropped {
@@ -622,40 +624,54 @@ pub struct Sides {
     pub height: u32,
 }
 
-/// Why the helper made no frame, as it says it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Refusal {
-    /// The picture's file could not be read.
-    #[error("the picture's file could not be read")]
-    Unreadable,
-    /// The file is longer than [`MAXIMUM_IMAGE_BYTES`].
-    #[error("the picture's file is longer than the helper reads")]
-    TooLarge,
-    /// The file is no JPEG and no PNG, by its first bytes.
-    #[error("the file is no JPEG and no PNG")]
-    Unsupported,
-    /// The picture declares a side longer than [`LONGEST_SIDE`]: refused
-    /// by its header, before a pixel is allocated.
-    #[error("the picture declares a side longer than the helper decodes")]
-    SideTooLong(Sides),
-    /// The picture declares more pixels than [`MOST_PIXELS`], its decode
-    /// needs more memory than the helper's bound of them gives it
-    /// (decision 0247's amendment of 2026-12-23), or more than the
-    /// request's own bound ([`Request::holding_at_most`]): its sides where
-    /// its header was read, none where the decode stopped before.
-    #[error("the picture needs more memory to decode than the helper gives it")]
-    TooManyPixels(Option<Sides>),
-    /// The decoder refused the picture.
-    #[error("the decoder refused the picture")]
-    Corrupt,
-    /// The picture's colours could not be converted into the space asked
-    /// for.
-    #[error("the picture's colours could not be converted")]
-    Colour,
-    /// The frame's pixels could not be written into the memory its request
-    /// brought.
-    #[error("the frame could not be written into its memory")]
-    Memory,
+atomos_error::error! {
+    /// Why the helper made no frame, as it says it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Refusal {
+        /// The picture's file could not be read.
+        Unreadable,
+        /// The file is longer than [`MAXIMUM_IMAGE_BYTES`].
+        TooLarge,
+        /// The file is no JPEG and no PNG, by its first bytes.
+        Unsupported,
+        /// The picture declares a side longer than [`LONGEST_SIDE`]: refused
+        /// by its header, before a pixel is allocated.
+        SideTooLong(Sides),
+        /// The picture declares more pixels than [`MOST_PIXELS`], its decode
+        /// needs more memory than the helper's bound of them gives it
+        /// (decision 0247's amendment of 2026-12-23), or more than the
+        /// request's own bound ([`Request::holding_at_most`]): its sides where
+        /// its header was read, none where the decode stopped before.
+        TooManyPixels(Option<Sides>),
+        /// The decoder refused the picture.
+        Corrupt,
+        /// The picture's colours could not be converted into the space asked
+        /// for.
+        Colour,
+        /// The frame's pixels could not be written into the memory its request
+        /// brought.
+        Memory,
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unreadable => formatter.write_str("the picture's file could not be read"),
+            Self::TooLarge => {
+                formatter.write_str("the picture's file is longer than the helper reads")
+            }
+            Self::Unsupported => formatter.write_str("the file is no JPEG and no PNG"),
+            Self::SideTooLong(..) => {
+                formatter.write_str("the picture declares a side longer than the helper decodes")
+            }
+            Self::TooManyPixels(..) => formatter
+                .write_str("the picture needs more memory to decode than the helper gives it"),
+            Self::Corrupt => formatter.write_str("the decoder refused the picture"),
+            Self::Colour => formatter.write_str("the picture's colours could not be converted"),
+            Self::Memory => formatter.write_str("the frame could not be written into its memory"),
+        }
+    }
 }
 
 impl Refusal {
@@ -783,105 +799,107 @@ impl Message {
     }
 }
 
-/// A request or a message that does not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// It does not begin with [`MAGIC`].
-    #[error("it does not begin with the decode helper's magic")]
-    Magic,
-    /// Its length is not its kind's.
-    #[error("it is {length} bytes long, and its kind is {expected}")]
-    Length {
-        /// Its kind's length, or the most its kind holds.
-        expected: usize,
-        /// Its length.
-        length: usize,
-    },
-    /// Its tag names no message.
-    #[error("its tag {tag} names no message")]
-    Tag {
-        /// The tag.
-        tag: u8,
-    },
-    /// A request's kind is neither a box nor the whole picture.
-    #[error("the request's kind {kind} is neither a box nor the whole picture")]
-    Kind {
-        /// The kind.
-        kind: u8,
-    },
-    /// A request's colour names no space.
-    #[error("the request's colour {code} names no space")]
-    Colour {
-        /// The code.
-        code: u8,
-    },
-    /// A box outside 1 to `LONGEST_SIDE` a side, or one beside the whole
-    /// picture.
-    #[error("a box of {width} by {height} pixels is outside the bounds of its request")]
-    Box {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-    },
-    /// A frame's format, memory format, space or what it dropped names
-    /// none.
-    #[error("the frame's {field} {code} names none")]
-    Code {
-        /// Which: format, memory format, space or dropped part.
-        field: &'static str,
-        /// The code.
-        code: u8,
-    },
-    /// A flag that is neither nought nor one.
-    #[error("the frame's flag {flag} is neither nought nor one")]
-    Flag {
-        /// The flag.
-        flag: u8,
-    },
-    /// A picture stored with a side outside 1 to `LONGEST_SIDE`, or with
-    /// more pixels than `MOST_PIXELS`.
-    #[error("a picture stored at {width} by {height} pixels is outside the bounds")]
-    Stored {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-    },
-    /// A frame with a side of nought or larger than the picture's.
-    #[error("a frame of {width} by {height} pixels does not fit its picture")]
-    Frame {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-    },
-    /// A stride other than a row's bytes.
-    #[error("a stride of {stride} bytes is not a row of {width} pixels")]
-    Stride {
-        /// The stride.
-        stride: u32,
-        /// The width.
-        width: u32,
-    },
-    /// A refusal's code names none.
-    #[error("the refusal's code {code} names none")]
-    Refusal {
-        /// The code.
-        code: u8,
-    },
-    /// A refusal's sides are not the ones its code carries: nought for a
-    /// refusal at no bound, a side longer than the helper decodes for a
-    /// side too long, sides within it or none for too many pixels.
-    #[error("a refusal of code {code} does not carry sides of {width} by {height} pixels")]
-    Sides {
-        /// The refusal's code.
-        code: u8,
-        /// The width it carries.
-        width: u32,
-        /// The height it carries.
-        height: u32,
-    },
+atomos_error::error! {
+    /// A request or a message that does not read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// It does not begin with [`MAGIC`].
+        #[error("it does not begin with the decode helper's magic")]
+        Magic,
+        /// Its length is not its kind's.
+        #[error("it is {length} bytes long, and its kind is {expected}")]
+        Length {
+            /// Its kind's length, or the most its kind holds.
+            expected: usize,
+            /// Its length.
+            length: usize,
+        },
+        /// Its tag names no message.
+        #[error("its tag {tag} names no message")]
+        Tag {
+            /// The tag.
+            tag: u8,
+        },
+        /// A request's kind is neither a box nor the whole picture.
+        #[error("the request's kind {kind} is neither a box nor the whole picture")]
+        Kind {
+            /// The kind.
+            kind: u8,
+        },
+        /// A request's colour names no space.
+        #[error("the request's colour {code} names no space")]
+        Colour {
+            /// The code.
+            code: u8,
+        },
+        /// A box outside 1 to `LONGEST_SIDE` a side, or one beside the whole
+        /// picture.
+        #[error("a box of {width} by {height} pixels is outside the bounds of its request")]
+        Box {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+        },
+        /// A frame's format, memory format, space or what it dropped names
+        /// none.
+        #[error("the frame's {field} {code} names none")]
+        Code {
+            /// Which: format, memory format, space or dropped part.
+            field: &'static str,
+            /// The code.
+            code: u8,
+        },
+        /// A flag that is neither nought nor one.
+        #[error("the frame's flag {flag} is neither nought nor one")]
+        Flag {
+            /// The flag.
+            flag: u8,
+        },
+        /// A picture stored with a side outside 1 to `LONGEST_SIDE`, or with
+        /// more pixels than `MOST_PIXELS`.
+        #[error("a picture stored at {width} by {height} pixels is outside the bounds")]
+        Stored {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+        },
+        /// A frame with a side of nought or larger than the picture's.
+        #[error("a frame of {width} by {height} pixels does not fit its picture")]
+        Frame {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+        },
+        /// A stride other than a row's bytes.
+        #[error("a stride of {stride} bytes is not a row of {width} pixels")]
+        Stride {
+            /// The stride.
+            stride: u32,
+            /// The width.
+            width: u32,
+        },
+        /// A refusal's code names none.
+        #[error("the refusal's code {code} names none")]
+        Refusal {
+            /// The code.
+            code: u8,
+        },
+        /// A refusal's sides are not the ones its code carries: nought for a
+        /// refusal at no bound, a side longer than the helper decodes for a
+        /// side too long, sides within it or none for too many pixels.
+        #[error("a refusal of code {code} does not carry sides of {width} by {height} pixels")]
+        Sides {
+            /// The refusal's code.
+            code: u8,
+            /// The width it carries.
+            width: u32,
+            /// The height it carries.
+            height: u32,
+        },
+    }
 }
 
 /// Whether `length` is a side a picture or a box may have.

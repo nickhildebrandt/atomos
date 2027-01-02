@@ -65,89 +65,91 @@ pub const FIXED: usize = 16;
 /// The protocol's version, the one there is.
 const VERSION: u8 = 1;
 
-/// Why a message could not be read or made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer bytes than a message's header, or than it says it has.
-    #[error("the message ends before its header or its body does")]
-    Truncated,
-    /// The first byte names no byte order.
-    #[error("the first byte {byte:#04x} names no byte order")]
-    Endianness {
-        /// The byte.
-        byte: u8,
-    },
-    /// A version other than 1.
-    #[error("the message is of the protocol's version {version}, not 1")]
-    Version {
-        /// The version.
-        version: u8,
-    },
-    /// A kind the spec does not name.
-    #[error("the message is of kind {code}, which the spec does not name")]
-    UnknownKind {
-        /// The kind's code.
-        code: u8,
-    },
-    /// More bytes than the header says.
-    #[error("the header says {declared} bytes, and {actual} were handed over")]
-    Length {
-        /// What the header says.
-        declared: usize,
-        /// What was handed over.
-        actual: usize,
-    },
-    /// Longer than a message may be.
-    #[error("a message of {length} bytes is longer than the 128 MiB one may have")]
-    TooLong {
-        /// How long it is.
-        length: usize,
-    },
-    /// A serial of 0.
-    #[error("the message's serial is 0")]
-    NoSerial,
-    /// A header field that is not what its code says.
-    #[error("the header field {field} is {why}")]
-    Field {
-        /// The field's name in the spec, or its code.
-        field: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// A field the message's kind needs, missing.
-    #[error("a {kind} needs the header field {field}")]
-    Missing {
-        /// The message's kind.
-        kind: Kind,
-        /// The field's name in the spec.
-        field: &'static str,
-    },
-    /// The interface or the path the spec keeps for a connection's own use.
-    #[error("the interface and the path of org.freedesktop.DBus.Local are no message's")]
-    Local,
-    /// A reply asked of what is no method call, or of one never sent.
-    #[error("only a method call that was sent is replied to")]
-    NotACall,
-    /// A number of descriptors other than the header declares.
-    #[error("the header declares {declared} descriptors, and {attached} came")]
-    Descriptors {
-        /// What the header declares.
-        declared: u32,
-        /// What came.
-        attached: usize,
-    },
-    /// A name or a path that breaks its grammar.
-    #[error("a name of the message breaks its grammar")]
-    Name(#[source] names::Error),
-    /// A signature that breaks its grammar.
-    #[error("the message's signature breaks the grammar")]
-    Signature(#[source] signature::Error),
-    /// The header's fields that break the wire's rules.
-    #[error("the header's fields break the wire's rules")]
-    Header(#[source] marshalling::Error),
-    /// The body that breaks the wire's rules.
-    #[error("the body breaks the wire's rules")]
-    Body(#[source] marshalling::Error),
+atomos_error::error! {
+    /// Why a message could not be read or made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer bytes than a message's header, or than it says it has.
+        #[error("the message ends before its header or its body does")]
+        Truncated,
+        /// The first byte names no byte order.
+        #[error("the first byte {byte:#04x} names no byte order")]
+        Endianness {
+            /// The byte.
+            byte: u8,
+        },
+        /// A version other than 1.
+        #[error("the message is of the protocol's version {version}, not 1")]
+        Version {
+            /// The version.
+            version: u8,
+        },
+        /// A kind the spec does not name.
+        #[error("the message is of kind {code}, which the spec does not name")]
+        UnknownKind {
+            /// The kind's code.
+            code: u8,
+        },
+        /// More bytes than the header says.
+        #[error("the header says {declared} bytes, and {actual} were handed over")]
+        Length {
+            /// What the header says.
+            declared: usize,
+            /// What was handed over.
+            actual: usize,
+        },
+        /// Longer than a message may be.
+        #[error("a message of {length} bytes is longer than the 128 MiB one may have")]
+        TooLong {
+            /// How long it is.
+            length: usize,
+        },
+        /// A serial of 0.
+        #[error("the message's serial is 0")]
+        NoSerial,
+        /// A header field that is not what its code says.
+        #[error("the header field {field} is {why}")]
+        Field {
+            /// The field's name in the spec, or its code.
+            field: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// A field the message's kind needs, missing.
+        #[error("a {kind} needs the header field {field}")]
+        Missing {
+            /// The message's kind.
+            kind: Kind,
+            /// The field's name in the spec.
+            field: &'static str,
+        },
+        /// The interface or the path the spec keeps for a connection's own use.
+        #[error("the interface and the path of org.freedesktop.DBus.Local are no message's")]
+        Local,
+        /// A reply asked of what is no method call, or of one never sent.
+        #[error("only a method call that was sent is replied to")]
+        NotACall,
+        /// A number of descriptors other than the header declares.
+        #[error("the header declares {declared} descriptors, and {attached} came")]
+        Descriptors {
+            /// What the header declares.
+            declared: u32,
+            /// What came.
+            attached: usize,
+        },
+        /// A name or a path that breaks its grammar.
+        #[error("a name of the message breaks its grammar")]
+        Name(#[source] names::Error),
+        /// A signature that breaks its grammar.
+        #[error("the message's signature breaks the grammar")]
+        Signature(#[source] signature::Error),
+        /// The header's fields that break the wire's rules.
+        #[error("the header's fields break the wire's rules")]
+        Header(#[source] marshalling::Error),
+        /// The body that breaks the wire's rules.
+        #[error("the body breaks the wire's rules")]
+        Body(#[source] marshalling::Error),
+    }
 }
 
 /// A message's kind.

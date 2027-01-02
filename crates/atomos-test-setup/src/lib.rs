@@ -80,94 +80,96 @@ use atomos_tpm::nv::Held;
 use atomos_tpm::policy::{Moment, PolicyKey};
 use atomos_vault::{UNLOCK_KEY, UnlockKey};
 
-/// Why nothing was sealed, or sealed nowhere.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The words are not a way and that way's files and at least one
-    /// place: `tpm`, the image key's file, the vault's, the recovery key's,
-    /// the policy key's; or `passphrase` and the same but the policy key's.
-    #[error(
-        "it is run as `atomos-test-setup tpm <image key> <vault> <recovery key> <policy key> \
-         <place>...`, `atomos-test-setup passphrase <image key> <vault> <recovery key> \
-         <place>...`, `atomos-test-setup {NV} <count>`, \
-         `atomos-test-setup {NV} {LOWER}|{RESTORE}|{FOREIGN}|{OWN} <kept>` or \
-         `atomos-test-setup {NV} {READ} <handle>`, not with {0} words"
-    )]
-    Words(usize),
-    /// The count of `nv` is none.
-    #[error("{0:?} is no count of a day: `atomos-test-setup {NV} <count>`")]
-    Count(String),
-    /// The handle of `nv read` is none: no NV index's handle in
-    /// hexadecimal.
-    #[error("{0:?} is no NV index's handle: `atomos-test-setup {NV} {READ} 0x01xxxxxx`")]
-    Handle(String),
-    /// The TPM holds no index at the handle `nv read` was named.
-    #[error("the TPM holds no index at {0:#010x}")]
-    NoIndex(u32),
-    /// A file it was named could not be read.
-    #[error("{} could not be read: {why}", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the kernel said.
-        why: String,
-    },
-    /// What `lower` keeps could not be written.
-    #[error("{} could not be written: {why}", path.display())]
-    Unkept {
-        /// The file.
-        path: PathBuf,
-        /// What the kernel said.
-        why: String,
-    },
-    /// The image's unlock key is not one.
-    #[error("the image's unlock key is {0} bytes, where one is {UNLOCK_KEY}")]
-    ImageKey(usize),
-    /// The vault the image carries is not text.
-    #[error("the vault the image carries is not text")]
-    Vault,
-    /// The recovery key the image carries does not read as one.
-    #[error("the recovery key at {} is not one key as OpenSSH writes it", .0.display())]
-    Recovery(PathBuf),
-    /// The device's key was not made, kept or sealed.
-    #[error(transparent)]
-    Device(#[from] atomos_tpm::device::Failure),
-    /// The TPM, the policy key or the seal refused.
-    #[error(transparent)]
-    Tpm(#[from] atomos_tpm::Error),
-    /// The TPM answered no value for PCR 7.
-    #[error("the TPM answered no value for PCR 7")]
-    Pcr7,
-    /// The record of the last version marked good is not one the machine's
-    /// branch writes: not defined, or under another policy.
-    #[error("{index} is {0}: it is neither lowered nor written back", index = NvIndex::Proven)]
-    Record(&'static str),
-    /// What `lower` kept is no count of eight bytes.
-    #[error("{} holds {bytes} bytes, where a count kept is 8", path.display())]
-    Kept {
-        /// The file.
-        path: PathBuf,
-        /// How many bytes it holds.
-        bytes: usize,
-    },
-    /// The index `foreign` set is not there as it was set: taken away,
-    /// written or defined anew by what found it.
-    #[error(
-        "the index another program's stood for at the handle of {0} is not there as it was set: \
-         taken away, written or defined anew"
-    )]
-    Touched(NvIndex),
-    /// What `foreign` kept names no index of atomos's taken the place of.
-    #[error(
-        "{} says {said:?}, which names no index of atomos's and what it held",
-        path.display()
-    )]
-    Unnamed {
-        /// The file.
-        path: PathBuf,
-        /// What it says.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why nothing was sealed, or sealed nowhere.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The words are not a way and that way's files and at least one
+        /// place: `tpm`, the image key's file, the vault's, the recovery key's,
+        /// the policy key's; or `passphrase` and the same but the policy key's.
+        #[error(
+            "it is run as `atomos-test-setup tpm <image key> <vault> <recovery key> <policy key> \
+             <place>...`, `atomos-test-setup passphrase <image key> <vault> <recovery key> \
+             <place>...`, `atomos-test-setup {NV} <count>`, \
+             `atomos-test-setup {NV} {LOWER}|{RESTORE}|{FOREIGN}|{OWN} <kept>` or \
+             `atomos-test-setup {NV} {READ} <handle>`, not with {0} words"
+        )]
+        Words(usize),
+        /// The count of `nv` is none.
+        #[error("{0:?} is no count of a day: `atomos-test-setup {NV} <count>`")]
+        Count(String),
+        /// The handle of `nv read` is none: no NV index's handle in
+        /// hexadecimal.
+        #[error("{0:?} is no NV index's handle: `atomos-test-setup {NV} {READ} 0x01xxxxxx`")]
+        Handle(String),
+        /// The TPM holds no index at the handle `nv read` was named.
+        #[error("the TPM holds no index at {0:#010x}")]
+        NoIndex(u32),
+        /// A file it was named could not be read.
+        #[error("{} could not be read: {why}", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the kernel said.
+            why: String,
+        },
+        /// What `lower` keeps could not be written.
+        #[error("{} could not be written: {why}", path.display())]
+        Unkept {
+            /// The file.
+            path: PathBuf,
+            /// What the kernel said.
+            why: String,
+        },
+        /// The image's unlock key is not one.
+        #[error("the image's unlock key is {0} bytes, where one is {UNLOCK_KEY}")]
+        ImageKey(usize),
+        /// The vault the image carries is not text.
+        #[error("the vault the image carries is not text")]
+        Vault,
+        /// The recovery key the image carries does not read as one.
+        #[error("the recovery key at {} is not one key as OpenSSH writes it", .0.display())]
+        Recovery(PathBuf),
+        /// The device's key was not made, kept or sealed.
+        #[error(transparent)]
+        Device(#[from] atomos_tpm::device::Failure),
+        /// The TPM, the policy key or the seal refused.
+        #[error(transparent)]
+        Tpm(#[from] atomos_tpm::Error),
+        /// The TPM answered no value for PCR 7.
+        #[error("the TPM answered no value for PCR 7")]
+        Pcr7,
+        /// The record of the last version marked good is not one the machine's
+        /// branch writes: not defined, or under another policy.
+        #[error("{index} is {0}: it is neither lowered nor written back", .0, index = NvIndex::Proven)]
+        Record(&'static str),
+        /// What `lower` kept is no count of eight bytes.
+        #[error("{} holds {bytes} bytes, where a count kept is 8", path.display())]
+        Kept {
+            /// The file.
+            path: PathBuf,
+            /// How many bytes it holds.
+            bytes: usize,
+        },
+        /// The index `foreign` set is not there as it was set: taken away,
+        /// written or defined anew by what found it.
+        #[error(
+            "the index another program's stood for at the handle of {0} is not there as it was set: \
+             taken away, written or defined anew"
+        )]
+        Touched(NvIndex),
+        /// What `foreign` kept names no index of atomos's taken the place of.
+        #[error(
+            "{} says {said:?}, which names no index of atomos's and what it held",
+            path.display()
+        )]
+        Unnamed {
+            /// The file.
+            path: PathBuf,
+            /// What it says.
+            said: String,
+        },
+    }
 }
 
 /// The words that end in the files and places, by the way they name.

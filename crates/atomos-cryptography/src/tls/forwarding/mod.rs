@@ -212,18 +212,20 @@ pub enum Usage {
     },
 }
 
-/// Why a holder gave no signature.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// It could not be reached, or its connection failed or closed.
-    #[error("could not be reached")]
-    Unreached(#[source] std::io::Error),
-    /// It refused, saying why.
-    #[error("refused: {0}")]
-    Refused(String),
-    /// What it answered is no answer of its protocol.
-    #[error("answered with no answer of its protocol: {0}")]
-    Unread(String),
+atomos_error::error! {
+    /// Why a holder gave no signature.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// It could not be reached, or its connection failed or closed.
+        #[error("could not be reached")]
+        Unreached(#[source] std::io::Error),
+        /// It refused, saying why.
+        #[error("refused: {0}")]
+        Refused(String),
+        /// What it answered is no answer of its protocol.
+        #[error("answered with no answer of its protocol: {0}")]
+        Unread(String),
+    }
 }
 
 /// A holder of a key: where a [`ForwardingKey`]'s signatures are asked.
@@ -289,16 +291,18 @@ impl fmt::Debug for ForwardingKey {
     }
 }
 
-/// Why a [`ForwardingKey`] was not made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// The public key is no ECDSA key of P-256 or P-384, or OpenSSL would
-    /// not make the key object.
-    #[error("the forwarding key could not be made")]
-    Key(#[source] crate::Refused),
-    /// The thread that keeps the holders' deadlines could not be started.
-    #[error("the thread of the holders' deadlines could not be started")]
-    Deadlines(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a [`ForwardingKey`] was not made.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// The public key is no ECDSA key of P-256 or P-384, or OpenSSL would
+        /// not make the key object.
+        #[error("the forwarding key could not be made")]
+        Key(#[source] crate::Refused),
+        /// The thread that keeps the holders' deadlines could not be started.
+        #[error("the thread of the holders' deadlines could not be started")]
+        Deadlines(#[source] std::io::Error),
+    }
 }
 
 impl ForwardingKey {
@@ -461,28 +465,30 @@ pub fn certificate_verify_content(role: Role, transcript: &TranscriptHash) -> Ve
     signed
 }
 
-/// Why OpenSSL's input is no content of the form a key signs.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unformed {
-    /// It does not begin with RFC 8446 section 4.4.3's 64 spaces, its
-    /// role's context string and a nought.
-    #[error(
-        "OpenSSL's input is no TLS 1.3 CertificateVerify of a {role}: it does not begin with 64 \
-         spaces, its context string and a nought"
-    )]
-    Prefix {
-        /// The role it should be of: `server` or `client`.
-        role: &'static str,
-    },
-    /// Its transcript hash is of no suite's length.
-    #[error(
-        "OpenSSL's input carries a transcript hash of {0} bytes, no suite's: SHA-256's is 32, \
-         SHA-384's 48"
-    )]
-    Transcript(usize),
-    /// A handshake message's framing is not a client's of TLS 1.2.
-    #[error("the handshake messages are no TLS 1.2 client's handshake: {0}")]
-    Framing(&'static str),
+atomos_error::error! {
+    /// Why OpenSSL's input is no content of the form a key signs.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unformed {
+        /// It does not begin with RFC 8446 section 4.4.3's 64 spaces, its
+        /// role's context string and a nought.
+        #[error(
+            "OpenSSL's input is no TLS 1.3 CertificateVerify of a {role}: it does not begin with 64 \
+             spaces, its context string and a nought"
+        )]
+        Prefix {
+            /// The role it should be of: `server` or `client`.
+            role: &'static str,
+        },
+        /// Its transcript hash is of no suite's length.
+        #[error(
+            "OpenSSL's input carries a transcript hash of {0} bytes, no suite's: SHA-256's is 32, \
+             SHA-384's 48"
+        )]
+        Transcript(usize),
+        /// A handshake message's framing is not a client's of TLS 1.2.
+        #[error("the handshake messages are no TLS 1.2 client's handshake: {0}")]
+        Framing(&'static str),
+    }
 }
 
 /// The transcript hash of `content`, where it is the `CertificateVerify`
@@ -660,44 +666,48 @@ fn lengthed(bytes: &[u8]) -> Result<(&[u8], &[u8]), Unformed> {
     Ok(after.split_at(length))
 }
 
-/// Why a forwarded signature was not made, said whole to OpenSSL's error
-/// queue, which the handshake's error then says: the holder named, then
-/// why.
-#[derive(Debug, thiserror::Error)]
-#[error("{holder}")]
-struct Unforwarded {
-    /// The holder's name.
-    holder: String,
-    /// Why.
-    #[source]
-    why: Why,
+atomos_error::error! {
+    /// Why a forwarded signature was not made, said whole to OpenSSL's error
+    /// queue, which the handshake's error then says: the holder named, then
+    /// why.
+    #[error("{holder}")]
+    #[derive(Debug)]
+    struct Unforwarded {
+        /// The holder's name.
+        holder: String,
+        /// Why.
+        #[source]
+        why: Why,
+    }
 }
 
-/// Why a forwarded signature was not made, of its holder's.
-#[derive(Debug, thiserror::Error)]
-enum Why {
-    /// What OpenSSL asked to have signed is no content of the key's use.
-    #[error(transparent)]
-    Unformed(#[from] Unformed),
-    /// As many of the key's signatures as it asks of its holder at once are
-    /// in flight already.
-    #[error("{0} signatures of this key are in flight, the most it asks of its holder at once")]
-    InFlight(usize),
-    /// The holder gave no signature.
-    #[error(transparent)]
-    Unanswered(Unanswered),
-    /// The holder did not answer by the deadline.
-    #[error("did not answer within {} s", HOLDER_DEADLINE.as_secs())]
-    Silent,
-    /// The deadline's alarm could not be set.
-    #[error("the deadline of its answer could not be set")]
-    Unalarmed(#[source] std::io::Error),
-    /// The session's job could not be paused for the holder.
-    #[error("the wait for its answer failed")]
-    Unwaited(#[source] atomos_openssl::error::ErrorStack),
-    /// The session gave its wait up before the holder answered.
-    #[error("the session gave its wait up before it answered")]
-    Abandoned,
+atomos_error::error! {
+    /// Why a forwarded signature was not made, of its holder's.
+    #[derive(Debug)]
+    enum Why {
+        /// What OpenSSL asked to have signed is no content of the key's use.
+        #[error(transparent)]
+        Unformed(#[from] Unformed),
+        /// As many of the key's signatures as it asks of its holder at once are
+        /// in flight already.
+        #[error("{0} signatures of this key are in flight, the most it asks of its holder at once")]
+        InFlight(usize),
+        /// The holder gave no signature.
+        #[error(transparent)]
+        Unanswered(Unanswered),
+        /// The holder did not answer by the deadline.
+        #[error("did not answer within {} s", HOLDER_DEADLINE.as_secs())]
+        Silent,
+        /// The deadline's alarm could not be set.
+        #[error("the deadline of its answer could not be set")]
+        Unalarmed(#[source] std::io::Error),
+        /// The session's job could not be paused for the holder.
+        #[error("the wait for its answer failed")]
+        Unwaited(#[source] atomos_openssl::error::ErrorStack),
+        /// The session gave its wait up before the holder answered.
+        #[error("the session gave its wait up before it answered")]
+        Abandoned,
+    }
 }
 
 /// The Rust side of a [`ForwardingKey`] that OpenSSL's provider calls:

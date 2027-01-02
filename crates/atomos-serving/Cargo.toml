@@ -41,7 +41,6 @@ atomos-syscall = { workspace = true }
 # The stop signals, and the error numbers accept(2) fails with (decision
 # 0200).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The cases the `harness = false` target lists and runs, with libtest's

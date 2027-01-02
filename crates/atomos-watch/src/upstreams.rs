@@ -94,14 +94,16 @@ pub struct File {
 /// Files by their paths from the upstream's root.
 pub type Files = BTreeMap<String, File>;
 
-/// Why a source could not be read: what was asked, and why, in words.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what} could not be read: {why}")]
-pub struct Unread {
-    /// What was asked.
-    pub what: String,
-    /// Why.
-    pub why: String,
+atomos_error::error! {
+    /// Why a source could not be read: what was asked, and why, in words.
+    #[error("{what} could not be read: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// What was asked.
+        pub what: String,
+        /// Why.
+        pub why: String,
+    }
 }
 
 impl Unread {

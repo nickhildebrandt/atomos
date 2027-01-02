@@ -59,53 +59,55 @@ pub const REFUSED: &str = atomos_namespace::reverse_domain!("InstanceIssuer", "R
 /// bytes, is some 22 KiB in base64 and JSON.
 pub const LONGEST: usize = 32 * 1024;
 
-/// Why the issuer's reply gives the instance no answer.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unanswered {
-    /// The call failed with an error other than [`REFUSED`].
-    #[error("the issuer failed the call with {error}")]
-    Failed {
-        /// The error, by its full name.
-        error: String,
-    },
-    /// The reply's parameters are not the method's: one missing, of
-    /// another type or not base64 as the interface writes it, or one the
-    /// method does not answer.
-    #[error("the reply's {parameter} is not the method's")]
-    Parameter {
-        /// The parameter.
-        parameter: String,
-    },
-    /// A structure of bytes empty or past its bound.
-    #[error("the reply's {parameter} is {length} bytes, outside 1 to {longest}")]
-    Bounds {
-        /// The parameter.
-        parameter: &'static str,
-        /// Its bytes.
-        length: usize,
-        /// Its bound.
-        longest: usize,
-    },
-    /// A nonce of other than [`NONCE`] bytes.
-    #[error("the reply's {parameter} is {length} bytes, not {NONCE}")]
-    Nonce {
-        /// The parameter.
-        parameter: &'static str,
-        /// Its bytes.
-        length: usize,
-    },
-    /// A chain of no certificates, or more than [`LONGEST_CHAIN`].
-    #[error("the reply carries {count} certificates, outside 1 to {LONGEST_CHAIN}")]
-    Count {
-        /// How many.
-        count: usize,
-    },
-    /// A reason the interface's `Reason` does not have.
-    #[error("no refusal is of reason {reason}")]
-    Reason {
-        /// The word the reply says.
-        reason: String,
-    },
+atomos_error::error! {
+    /// Why the issuer's reply gives the instance no answer.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unanswered {
+        /// The call failed with an error other than [`REFUSED`].
+        #[error("the issuer failed the call with {error}")]
+        Failed {
+            /// The error, by its full name.
+            error: String,
+        },
+        /// The reply's parameters are not the method's: one missing, of
+        /// another type or not base64 as the interface writes it, or one the
+        /// method does not answer.
+        #[error("the reply's {parameter} is not the method's")]
+        Parameter {
+            /// The parameter.
+            parameter: String,
+        },
+        /// A structure of bytes empty or past its bound.
+        #[error("the reply's {parameter} is {length} bytes, outside 1 to {longest}")]
+        Bounds {
+            /// The parameter.
+            parameter: &'static str,
+            /// Its bytes.
+            length: usize,
+            /// Its bound.
+            longest: usize,
+        },
+        /// A nonce of other than [`NONCE`] bytes.
+        #[error("the reply's {parameter} is {length} bytes, not {NONCE}")]
+        Nonce {
+            /// The parameter.
+            parameter: &'static str,
+            /// Its bytes.
+            length: usize,
+        },
+        /// A chain of no certificates, or more than [`LONGEST_CHAIN`].
+        #[error("the reply carries {count} certificates, outside 1 to {LONGEST_CHAIN}")]
+        Count {
+            /// How many.
+            count: usize,
+        },
+        /// A reason the interface's `Reason` does not have.
+        #[error("no refusal is of reason {reason}")]
+        Reason {
+            /// The word the reply says.
+            reason: String,
+        },
+    }
 }
 
 /// `bytes` as the interface writes them.

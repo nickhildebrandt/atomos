@@ -19,23 +19,25 @@ use crate::name::{self, DomainName};
 /// and a bound on what one option makes the machine keep.
 pub const MOST: usize = 32;
 
-/// Why bytes are no list of search domains.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No name at all.
-    #[error("no name")]
-    Empty,
-    /// A name that breaks DNS's rules: one that runs past the option's end,
-    /// a pointer that does not point before what it stands in for, a label
-    /// of a kind DNS reserves, a name longer than 255 bytes.
-    #[error("a name that is no DNS name")]
-    Malformed(#[source] atomos_dns::Error),
-    /// A name that is no domain's name a machine takes.
-    #[error("a name that is none a machine takes")]
-    Name(#[source] name::Error),
-    /// More names than a list may hold.
-    #[error("more than {MOST} names")]
-    Many,
+atomos_error::error! {
+    /// Why bytes are no list of search domains.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// No name at all.
+        #[error("no name")]
+        Empty,
+        /// A name that breaks DNS's rules: one that runs past the option's end,
+        /// a pointer that does not point before what it stands in for, a label
+        /// of a kind DNS reserves, a name longer than 255 bytes.
+        #[error("a name that is no DNS name")]
+        Malformed(#[source] atomos_dns::Error),
+        /// A name that is no domain's name a machine takes.
+        #[error("a name that is none a machine takes")]
+        Name(#[source] name::Error),
+        /// More names than a list may hold.
+        #[error("more than {MOST} names")]
+        Many,
+    }
 }
 
 /// The search domains `input` lists, in order.

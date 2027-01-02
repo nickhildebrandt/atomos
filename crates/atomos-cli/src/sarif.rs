@@ -41,11 +41,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use anyhow::{Context as _, Error};
 use atomos_catalogue::{Category, Entry, Kind, Severity};
 use atomos_config::error::Location;
 use atomos_config::project::FromTheProject;
 use atomos_config::warnings::{Said, Stopped, Warning};
+use atomos_error::{Context as _, Error};
 use atomos_security_documents::sarif::{
     self, ArtifactLocation, AutomationDetails, ColumnKind, Finding, Invocation, Level, Log,
     LogicalLocation, Message, Notification, PhysicalLocation, PropertyBag, Region,
@@ -1293,7 +1293,7 @@ mod tests {
                     brings: vec![ModuleId::new("store")],
                 }]);
             let words = unmet.0[0].to_string();
-            let error = anyhow::Error::from(unmet).context("judging the project's needs");
+            let error = atomos_error::Error::from(unmet).context("judging the project's needs");
             let findings = Findings::default();
             findings.said(
                 &files(),
@@ -1312,7 +1312,9 @@ mod tests {
                 [(Some(words.as_str()), Some(Level::Error))]
             );
             assert_eq!(log.runs[0].results.as_ref().map(Vec::len), Some(1));
-            assert!(!Findings::default().refused(&anyhow::anyhow!("the disk is full")));
+            assert!(
+                !Findings::default().refused(&atomos_error::Error::message("the disk is full"))
+            );
         }
 
         /// Verifies: REQ-CLI-131. Technique: partition. Oracle: specification.
@@ -1331,10 +1333,10 @@ mod tests {
                 help: None,
                 withheld: false,
             };
-            assert!(findings.refused(&anyhow::Error::from(parse).context("reading gw")));
+            assert!(findings.refused(&atomos_error::Error::from(parse).context("reading gw")));
             let stopped = stop(held("lan", (12, 7), Severity::High), false);
-            assert!(findings.refused(&anyhow::Error::from(stopped)));
-            assert!(!findings.refused(&anyhow::anyhow!("the disk is full")));
+            assert!(findings.refused(&atomos_error::Error::from(stopped)));
+            assert!(!findings.refused(&atomos_error::Error::message("the disk is full")));
             let results = results(&findings);
             assert_eq!(results.len(), 2, "{results:?}");
             let refused = of_rule(&results, "schema-mismatch");
@@ -1366,7 +1368,7 @@ mod tests {
                 held("lan", (12, 7), Severity::High),
                 false,
             )));
-            assert!(findings.refused(&anyhow::Error::from(build).context("building gw")));
+            assert!(findings.refused(&atomos_error::Error::from(build).context("building gw")));
             let results = results(&findings);
             assert_eq!(results.len(), 1, "{results:?}");
             assert_eq!(results[0].level, Some(Level::Error));
@@ -1382,7 +1384,7 @@ mod tests {
                 ..Findings::default()
             };
             let held = held("lan", (30, 5), Severity::High);
-            assert!(findings.refused(&anyhow::Error::from(stop(held, true))));
+            assert!(findings.refused(&atomos_error::Error::from(stop(held, true))));
             assert_eq!(
                 shown(&results(&findings)[0]),
                 ("project.atomos.yaml".to_owned(), 30, Some(5))
@@ -1411,7 +1413,7 @@ mod tests {
                     missing: vec![missing(20), missing(0)],
                 },
             ));
-            assert!(findings.refused(&anyhow::Error::from(unwritten)));
+            assert!(findings.refused(&atomos_error::Error::from(unwritten)));
             let mut shown: Vec<(String, u64, Option<u64>)> =
                 results(&findings).iter().map(shown).collect();
             shown.sort();
@@ -1464,7 +1466,7 @@ mod tests {
                 atomos_config::error::Error::Contradiction(Box::new(contradiction)),
                 parse,
             ]);
-            assert!(findings.refused(&anyhow::Error::from(refusals)));
+            assert!(findings.refused(&atomos_error::Error::from(refusals)));
             let results = results(&findings);
             assert_eq!(results.len(), 2, "{results:?}");
             let contradicted = of_rule(&results, "contradiction");
@@ -1502,7 +1504,8 @@ mod tests {
         fn nothing_is_kept_where_no_report_is_asked_for() {
             // What decides it: decision 0281, R9 -- the report is written where `--report
             // sarif=` asks; the commands keep their findings where it does, nowhere else.
-            let refused = anyhow::Error::from(stop(held("lan", (12, 7), Severity::High), false));
+            let refused =
+                atomos_error::Error::from(stop(held("lan", (12, 7), Severity::High), false));
             let finding = said(held("wan", (20, 7), Severity::High), None);
             let information = super::Warning::new(&super::NOT_KEPT, "not kept");
             super::super::located(None, &[]);
@@ -1657,7 +1660,7 @@ mod tests {
                     );
                     findings.judged();
                     findings.judged();
-                    Err::<(), _>(anyhow::anyhow!("the disk is full"))
+                    Err::<(), _>(atomos_error::Error::message("the disk is full"))
                 });
             let why = atomos_error::said(failed.expect_err("failed").as_ref());
             assert_eq!(why, "the disk is full");
@@ -1674,7 +1677,7 @@ mod tests {
             let unmet =
                 super::super::reported((super::building(), Some(&file), &output), |findings| {
                     findings.expect("kept").said_all();
-                    Err::<(), _>(anyhow::anyhow!("no machine serves the zone"))
+                    Err::<(), _>(atomos_error::Error::message("no machine serves the zone"))
                 });
             assert!(unmet.is_err());
             assert_eq!(
@@ -1708,7 +1711,7 @@ mod tests {
                         &[said(held("lan", (12, 7), Severity::High), None)],
                     );
                     findings.judged();
-                    Err::<(), _>(anyhow::anyhow!("the disk is full"))
+                    Err::<(), _>(atomos_error::Error::message("the disk is full"))
                 });
             let why = atomos_error::said(failed.expect_err("failed").as_ref());
             assert_eq!(why, "the disk is full");
@@ -1723,7 +1726,7 @@ mod tests {
             );
             std::fs::write(&file, b"earlier").expect("an earlier report");
             let unread = super::super::reported((super::building(), Some(&file), &output), |_| {
-                Err::<(), _>(anyhow::anyhow!("the project does not read"))
+                Err::<(), _>(atomos_error::Error::message("the project does not read"))
             });
             assert!(unread.is_err());
             assert_eq!(std::fs::read(&file).expect("kept"), b"earlier");
@@ -1745,7 +1748,7 @@ mod tests {
             let failed =
                 super::super::reported((super::building(), Some(&nowhere), &output), |findings| {
                     findings.expect("kept").said_all();
-                    Err::<(), _>(anyhow::anyhow!("the disk is full"))
+                    Err::<(), _>(atomos_error::Error::message("the disk is full"))
                 });
             let why = atomos_error::said(failed.expect_err("failed").as_ref());
             assert_eq!(why, "the disk is full");

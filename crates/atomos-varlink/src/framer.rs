@@ -42,28 +42,32 @@ use atomos_secret::Buffer;
 /// popped at most.
 pub const AHEAD: usize = 4;
 
-/// Why a stream is no Varlink stream a framer takes: each ends the
-/// connection it came on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A message longer than the framer's limit.
-    #[error("a message is longer than the {0} bytes the connection takes")]
-    TooLong(usize),
-    /// More bytes came ahead of their messages' being popped than [`AHEAD`]
-    /// messages of the longest.
-    #[error("more than {0} bytes were sent ahead of their answers")]
-    Ahead(usize),
+atomos_error::error! {
+    /// Why a stream is no Varlink stream a framer takes: each ends the
+    /// connection it came on.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A message longer than the framer's limit.
+        #[error("a message is longer than the {0} bytes the connection takes")]
+        TooLong(usize),
+        /// More bytes came ahead of their messages' being popped than [`AHEAD`]
+        /// messages of the longest.
+        #[error("more than {0} bytes were sent ahead of their answers")]
+        Ahead(usize),
+    }
 }
 
-/// Why the secret side received no message: each ends the connection.
-#[derive(Debug, thiserror::Error)]
-pub enum Unreceived {
-    /// A message longer than the framer's limit.
-    #[error(transparent)]
-    Framing(#[from] Error),
-    /// The reader failed: the socket, or a silence past its deadline.
-    #[error("the stream could not be read")]
-    Read(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the secret side received no message: each ends the connection.
+    #[derive(Debug)]
+    pub enum Unreceived {
+        /// A message longer than the framer's limit.
+        #[error(transparent)]
+        Framing(#[from] Error),
+        /// The reader failed: the socket, or a silence past its deadline.
+        #[error("the stream could not be read")]
+        Read(#[source] std::io::Error),
+    }
 }
 
 /// The cut both sides share: where the bytes held end in whole messages,

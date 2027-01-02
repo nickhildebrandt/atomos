@@ -78,56 +78,58 @@ impl Offer {
     }
 }
 
-/// Why a server's offer was not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unheard {
-    /// The connection ended before the offer was whole.
-    #[error("the connection ended before {0}")]
-    Ended(&'static str),
+atomos_error::error! {
+    /// Why a server's offer was not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unheard {
+        /// The connection ended before the offer was whole.
+        #[error("the connection ended before {0}")]
+        Ended(&'static str),
 
-    /// Reading failed before the offer was whole: the connection broke, or
-    /// the server kept it waiting past the reader's time.
-    #[error("reading {0} failed: {1}")]
-    Failed(&'static str, String),
+        /// Reading failed before the offer was whole: the connection broke, or
+        /// the server kept it waiting past the reader's time.
+        #[error("reading {0} failed: {1}")]
+        Failed(&'static str, String),
 
-    /// Writing the client's identification failed: the connection broke
-    /// before the server heard it.
-    #[error("telling it the client's identification failed: {0}")]
-    Unsaid(String),
+        /// Writing the client's identification failed: the connection broke
+        /// before the server heard it.
+        #[error("telling it the client's identification failed: {0}")]
+        Unsaid(String),
 
-    /// A line before its first packet is longer than [`LONGEST_LINE`].
-    #[error("it said a line longer than {LONGEST_LINE} bytes before its first packet")]
-    LongLine,
+        /// A line before its first packet is longer than [`LONGEST_LINE`].
+        #[error("it said a line longer than {LONGEST_LINE} bytes before its first packet")]
+        LongLine,
 
-    /// More than [`LINES_BEFORE`] lines came before its identification.
-    #[error("it said more than {LINES_BEFORE} lines and no identification of SSH")]
-    NoIdentification,
+        /// More than [`LINES_BEFORE`] lines came before its identification.
+        #[error("it said more than {LINES_BEFORE} lines and no identification of SSH")]
+        NoIdentification,
 
-    /// Its identification names a protocol other than SSH 2.
-    #[error("it identifies itself as no SSH 2 server: {0}")]
-    Protocol(String),
+        /// Its identification names a protocol other than SSH 2.
+        #[error("it identifies itself as no SSH 2 server: {0}")]
+        Protocol(String),
 
-    /// Its first packet's length is not one RFC 4253 section 6 frames: with
-    /// its length field, 16 to 35,000 bytes, a multiple of eight.
-    #[error(
-        "its first packet says it is {0} bytes long, which RFC 4253 does not frame: with its \
-         length field 16 to 35000 bytes, a multiple of 8"
-    )]
-    PacketLength(u32),
+        /// Its first packet's length is not one RFC 4253 section 6 frames: with
+        /// its length field, 16 to 35,000 bytes, a multiple of eight.
+        #[error(
+            "its first packet says it is {0} bytes long, which RFC 4253 does not frame: with its \
+             length field 16 to 35000 bytes, a multiple of 8"
+        )]
+        PacketLength(u32),
 
-    /// Its first packet's padding is shorter than four bytes, or longer
-    /// than the packet leaves room for.
-    #[error("its first packet's padding of {0} bytes is not one RFC 4253 allows")]
-    Padding(u8),
+        /// Its first packet's padding is shorter than four bytes, or longer
+        /// than the packet leaves room for.
+        #[error("its first packet's padding of {0} bytes is not one RFC 4253 allows")]
+        Padding(u8),
 
-    /// Its first message is not `SSH_MSG_KEXINIT`.
-    #[error("its first message is number {0}, not SSH_MSG_KEXINIT (20)")]
-    NotKexinit(u8),
+        /// Its first message is not `SSH_MSG_KEXINIT`.
+        #[error("its first message is number {0}, not SSH_MSG_KEXINIT (20)")]
+        NotKexinit(u8),
 
-    /// Its `SSH_MSG_KEXINIT` does not read as RFC 4253 section 7.1 writes
-    /// it.
-    #[error("its SSH_MSG_KEXINIT does not read: {0}")]
-    Kexinit(&'static str),
+        /// Its `SSH_MSG_KEXINIT` does not read as RFC 4253 section 7.1 writes
+        /// it.
+        #[error("its SSH_MSG_KEXINIT does not read: {0}")]
+        Kexinit(&'static str),
+    }
 }
 
 /// What the server on `server` offers a client that identifies itself as

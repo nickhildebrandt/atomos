@@ -52,79 +52,101 @@ use atomos_syscall_process::Errno;
 use crate::channel::{self, Channel, Fault, Frame, Messages, Received};
 use crate::launch::{self, Ending, Helper, Program};
 
-/// Why a helper did not answer, each said with the helper's name its
-/// client gave it; `B` is the helper's own kind of breach.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure<B: std::error::Error + 'static> {
-    /// It could not be started.
-    #[error("{helper} could not be started")]
-    Start {
-        /// The helper, as its client names it.
-        helper: &'static str,
-        /// Why.
-        #[source]
-        source: launch::Error,
-    },
-    /// Its channel could not be made, written or read.
-    #[error("{helper}'s channel failed")]
-    Channel {
-        /// The helper, as its client names it.
-        helper: &'static str,
-        /// What the kernel answered, or the record the channel refused to
-        /// send: an empty one, which no parent sends ([`Channel::send`]).
-        #[source]
-        source: channel::Error,
-    },
-    /// It had not answered within its deadline, and was ended.
-    #[error("{helper} had not answered within {within:?}, and was ended")]
-    Deadline {
-        /// The helper, as its client names it.
-        helper: &'static str,
-        /// The time it was given.
-        within: Duration,
-    },
-    /// It ended before its answer was whole: how -- by its filter
-    /// (`SIGSYS`), said as such ([`Ending`]).
-    #[error("{helper} ended before it answered: {ending}")]
-    Ended {
-        /// The helper, as its client names it.
-        helper: &'static str,
-        /// How it ended.
-        ending: Ending,
-    },
-    /// Its caller cancelled the request, and it was ended.
-    #[error("{helper} was ended, its request cancelled")]
-    Cancelled {
-        /// The helper, as its client names it.
-        helper: &'static str,
-    },
-    /// It could not be waited for or ended.
-    #[error("{helper} could not be waited for or ended")]
-    Ending {
-        /// The helper, as its client names it.
-        helper: &'static str,
-        /// Why.
-        #[source]
-        source: launch::Error,
-    },
-    /// Its message broke the channel, and it was ended.
-    #[error("{helper} broke its channel, and was ended")]
-    Frame {
-        /// The helper, as its client names it.
-        helper: &'static str,
-        /// How.
-        #[source]
-        breach: channel::Breach,
-    },
-    /// Its answer broke its protocol, and it was ended.
-    #[error("{helper} broke its protocol, and was ended")]
-    Breach {
-        /// The helper, as its client names it.
-        helper: &'static str,
-        /// How.
-        #[source]
-        breach: B,
-    },
+atomos_error::error! {
+    /// Why a helper did not answer, each said with the helper's name its
+    /// client gave it; `B` is the helper's own kind of breach.
+    #[derive(Debug)]
+    pub enum Failure<B: std::error::Error + 'static> {
+        /// It could not be started.
+        Start {
+            /// The helper, as its client names it.
+            helper: &'static str,
+            /// Why.
+            #[source]
+            source: launch::Error,
+        },
+        /// Its channel could not be made, written or read.
+        Channel {
+            /// The helper, as its client names it.
+            helper: &'static str,
+            /// What the kernel answered, or the record the channel refused to
+            /// send: an empty one, which no parent sends ([`Channel::send`]).
+            #[source]
+            source: channel::Error,
+        },
+        /// It had not answered within its deadline, and was ended.
+        Deadline {
+            /// The helper, as its client names it.
+            helper: &'static str,
+            /// The time it was given.
+            within: Duration,
+        },
+        /// It ended before its answer was whole: how -- by its filter
+        /// (`SIGSYS`), said as such ([`Ending`]).
+        Ended {
+            /// The helper, as its client names it.
+            helper: &'static str,
+            /// How it ended.
+            ending: Ending,
+        },
+        /// Its caller cancelled the request, and it was ended.
+        Cancelled {
+            /// The helper, as its client names it.
+            helper: &'static str,
+        },
+        /// It could not be waited for or ended.
+        Ending {
+            /// The helper, as its client names it.
+            helper: &'static str,
+            /// Why.
+            #[source]
+            source: launch::Error,
+        },
+        /// Its message broke the channel, and it was ended.
+        Frame {
+            /// The helper, as its client names it.
+            helper: &'static str,
+            /// How.
+            #[source]
+            breach: channel::Breach,
+        },
+        /// Its answer broke its protocol, and it was ended.
+        Breach {
+            /// The helper, as its client names it.
+            helper: &'static str,
+            /// How.
+            #[source]
+            breach: B,
+        },
+    }
+}
+
+impl<B: std::error::Error + 'static> std::fmt::Display for Failure<B> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Start { helper, .. } => write!(formatter, "{helper} could not be started"),
+            Self::Channel { helper, .. } => write!(formatter, "{helper}'s channel failed"),
+            Self::Deadline { helper, within } => write!(
+                formatter,
+                "{helper} had not answered within {within:?}, and was ended"
+            ),
+            Self::Ended { helper, ending } => {
+                write!(formatter, "{helper} ended before it answered: {ending}")
+            }
+            Self::Cancelled { helper } => {
+                write!(formatter, "{helper} was ended, its request cancelled")
+            }
+            Self::Ending { helper, .. } => {
+                write!(formatter, "{helper} could not be waited for or ended")
+            }
+            Self::Frame { helper, .. } => {
+                write!(formatter, "{helper} broke its channel, and was ended")
+            }
+            Self::Breach { helper, .. } => {
+                write!(formatter, "{helper} broke its protocol, and was ended")
+            }
+        }
+    }
 }
 
 /// A helper as its client starts it: its program, by an absolute path --

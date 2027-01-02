@@ -62,222 +62,226 @@ pub const LIST: &str = "handles.list";
 /// The module written from it, under its crate.
 pub const HANDLES: &str = "src/raw/handles.rs";
 
-/// Why a line of the list is refused, and which.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("handles.list, line {line}: {refusal}")]
-pub struct Error {
-    /// The line, counted from one.
-    pub line: usize,
-    /// What it breaks.
-    pub refusal: Refusal,
+atomos_error::error! {
+    /// Why a line of the list is refused, and which.
+    #[error("handles.list, line {line}: {refusal}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, counted from one.
+        pub line: usize,
+        /// What it breaks.
+        pub refusal: Refusal,
+    }
 }
 
-/// The rule a line of the list breaks.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// Not six columns.
-    #[error(
-        "it has {found} columns, where a handle's line has six: <C type> <kind> <release fn> \
-         <reference> <threads> <precondition>"
-    )]
-    Columns {
-        /// How many it has.
-        found: usize,
-    },
-    /// A kind of none of the three.
-    #[error(
-        "it names the kind {kind:?}: a handle is an `object`, a `child:<parent C type>` or a \
-         `value:<init fn>`, and no fourth (decision 0422 section 4.1)"
-    )]
-    Kind {
-        /// The kind it names.
-        kind: String,
-    },
-    /// Threads of none of the three.
-    #[error("it names the threads {threads:?}: a handle's are `-`, `Send` or `Send+Sync`")]
-    Threads {
-        /// The threads it names.
-        threads: String,
-    },
-    /// A thread verdict without the precondition that cites it.
-    #[error(
-        "it makes its handle {threads} with no precondition id that cites the library's word \
-         for it (decision 0422 section 4.3)"
-    )]
-    Uncited {
-        /// The threads it names.
-        threads: &'static str,
-    },
-    /// A precondition id for no thread verdict.
-    #[error(
-        "it cites {precondition} for no thread verdict: a handle that is neither `Send` nor \
-         `Sync` names `-`"
-    )]
-    Cited {
-        /// The id it names.
-        precondition: String,
-    },
-    /// A precondition that is no id.
-    #[error("it names {precondition:?} as its precondition, which is no id of the form PREFIX-n")]
-    Unnamed {
-        /// What it names.
-        precondition: String,
-    },
-    /// A reference function's success value that is no integer.
-    #[error("it names {value:?} as the success value of {function}, which is no integer")]
-    Flag {
-        /// The function.
-        function: String,
-        /// The value it names.
-        value: String,
-    },
-    /// Out of order, or a type named twice.
-    #[error(
-        "{c_type} is out of place: the lines are sorted by bytes by their C type, each type once"
-    )]
-    Unsorted {
-        /// The line's type.
-        c_type: String,
-    },
-    /// A type or function the generated declarations do not declare.
-    #[error("it names the {what} {name}, which src/raw/ffi.rs does not declare")]
-    Undeclared {
-        /// A `type` or a `function`.
-        what: &'static str,
-        /// Its name.
-        name: String,
-    },
-    /// A function taking another number of arguments than its role.
-    #[error(
-        "{function} takes {takes} arguments, where the {role} function of {kind} takes {wants}"
-    )]
-    Arity {
-        /// The function.
-        function: String,
-        /// How many it takes.
-        takes: usize,
-        /// Its role: `release`, `init` or `reference`.
-        role: &'static str,
-        /// The kind of handle.
-        kind: &'static str,
-        /// How many the role takes.
-        wants: usize,
-    },
-    /// A child or a value with a reference function.
-    #[error(
-        "it gives a {kind} the reference function {function}: only an object counts references \
-         -- a child is released through its parent, which holds the count, and a value's \
-         storage is its one owner's"
-    )]
-    Counted {
-        /// The kind.
-        kind: &'static str,
-        /// The function.
-        function: String,
-    },
-    /// A `Send` handle with a reference function: a clone sent away while
-    /// the owner stays makes two threads use one object.
-    #[error(
-        "it makes its handle Send and clones it through {function}: a clone sent to another \
-         thread while its owner stays is one object used from two threads at once, which only \
-         a Send+Sync handle allows, so a reference function stands only on a Send+Sync line or \
-         one that stays on its thread, `-` (decision 0422 section 4.3)"
-    )]
-    Cloned {
-        /// The function.
-        function: String,
-    },
-    /// A handle that goes to another thread, cloned through a count not
-    /// cited as atomic.
-    #[error(
-        "it makes its handle {threads} and clones it through {function}, not marked `atomic:`: \
-         clones on two threads count at once, so a handle that goes to another thread is \
-         cloned only through a count the library makes atomic (decision 0422 section 4.3)"
-    )]
-    Unatomic {
-        /// The line's threads.
-        threads: &'static str,
-        /// The function.
-        function: String,
-    },
-    /// A value's init function that answers something.
-    #[error(
-        "its init function {function} answers {answer}: an init that may fail would leave the \
-         release function storage never initialised, so a value's init answers nothing"
-    )]
-    Initialised {
-        /// The function.
-        function: String,
-        /// What it answers.
-        answer: String,
-    },
-    /// A value of an opaque type.
-    #[error(
-        "it is a value of {c_type}, which the declarations hold opaque: its storage would be \
-         of no size, and C would write past it"
-    )]
-    Opaque {
-        /// The type.
-        c_type: String,
-    },
-    /// A reference function that answers an integer the line names no
-    /// success value of.
-    #[error(
-        "{function} answers {answer}, its success flag, and the line names no value it \
-         answers on success: <fn>=<value>"
-    )]
-    Unflagged {
-        /// The function.
-        function: String,
-        /// What it answers.
-        answer: String,
-    },
-    /// A success value for a reference function that answers no integer.
-    #[error("{function} answers {answer}, yet the line names a success value for it")]
-    Flagged {
-        /// The function.
-        function: String,
-        /// What it answers.
-        answer: String,
-    },
-    /// A reference function that answers a pointer to another type.
-    #[error(
-        "{function} answers {answer}, where a reference function answers the object it was \
-         given, its success flag or nothing"
-    )]
-    Answer {
-        /// The function.
-        function: String,
-        /// What it answers.
-        answer: String,
-    },
-    /// A child whose parent is no line, or is itself.
-    #[error("it is a child of {parent}, which {why}")]
-    Parent {
-        /// The parent it names.
-        parent: String,
-        /// Why that is no parent.
-        why: &'static str,
-    },
-    /// A child that goes to more threads than its parent.
-    #[error(
-        "it is {threads} while its parent {parent} is {theirs}: a child carries its parent's \
-         owner, or a borrow of it, wherever it goes"
-    )]
-    Wider {
-        /// The child's threads.
-        threads: &'static str,
-        /// The parent.
-        parent: String,
-        /// The parent's threads.
-        theirs: &'static str,
-    },
-    /// Two lines' Rust names alike.
-    #[error("its Rust name {name} is another line's owner or borrowed form too")]
-    Collision {
-        /// The name.
-        name: String,
-    },
+atomos_error::error! {
+    /// The rule a line of the list breaks.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// Not six columns.
+        #[error(
+            "it has {found} columns, where a handle's line has six: <C type> <kind> <release fn> \
+             <reference> <threads> <precondition>"
+        )]
+        Columns {
+            /// How many it has.
+            found: usize,
+        },
+        /// A kind of none of the three.
+        #[error(
+            "it names the kind {kind:?}: a handle is an `object`, a `child:<parent C type>` or a \
+             `value:<init fn>`, and no fourth (decision 0422 section 4.1)"
+        )]
+        Kind {
+            /// The kind it names.
+            kind: String,
+        },
+        /// Threads of none of the three.
+        #[error("it names the threads {threads:?}: a handle's are `-`, `Send` or `Send+Sync`")]
+        Threads {
+            /// The threads it names.
+            threads: String,
+        },
+        /// A thread verdict without the precondition that cites it.
+        #[error(
+            "it makes its handle {threads} with no precondition id that cites the library's word \
+             for it (decision 0422 section 4.3)"
+        )]
+        Uncited {
+            /// The threads it names.
+            threads: &'static str,
+        },
+        /// A precondition id for no thread verdict.
+        #[error(
+            "it cites {precondition} for no thread verdict: a handle that is neither `Send` nor \
+             `Sync` names `-`"
+        )]
+        Cited {
+            /// The id it names.
+            precondition: String,
+        },
+        /// A precondition that is no id.
+        #[error("it names {precondition:?} as its precondition, which is no id of the form PREFIX-n")]
+        Unnamed {
+            /// What it names.
+            precondition: String,
+        },
+        /// A reference function's success value that is no integer.
+        #[error("it names {value:?} as the success value of {function}, which is no integer")]
+        Flag {
+            /// The function.
+            function: String,
+            /// The value it names.
+            value: String,
+        },
+        /// Out of order, or a type named twice.
+        #[error(
+            "{c_type} is out of place: the lines are sorted by bytes by their C type, each type once"
+        )]
+        Unsorted {
+            /// The line's type.
+            c_type: String,
+        },
+        /// A type or function the generated declarations do not declare.
+        #[error("it names the {what} {name}, which src/raw/ffi.rs does not declare")]
+        Undeclared {
+            /// A `type` or a `function`.
+            what: &'static str,
+            /// Its name.
+            name: String,
+        },
+        /// A function taking another number of arguments than its role.
+        #[error(
+            "{function} takes {takes} arguments, where the {role} function of {kind} takes {wants}"
+        )]
+        Arity {
+            /// The function.
+            function: String,
+            /// How many it takes.
+            takes: usize,
+            /// Its role: `release`, `init` or `reference`.
+            role: &'static str,
+            /// The kind of handle.
+            kind: &'static str,
+            /// How many the role takes.
+            wants: usize,
+        },
+        /// A child or a value with a reference function.
+        #[error(
+            "it gives a {kind} the reference function {function}: only an object counts references \
+             -- a child is released through its parent, which holds the count, and a value's \
+             storage is its one owner's"
+        )]
+        Counted {
+            /// The kind.
+            kind: &'static str,
+            /// The function.
+            function: String,
+        },
+        /// A `Send` handle with a reference function: a clone sent away while
+        /// the owner stays makes two threads use one object.
+        #[error(
+            "it makes its handle Send and clones it through {function}: a clone sent to another \
+             thread while its owner stays is one object used from two threads at once, which only \
+             a Send+Sync handle allows, so a reference function stands only on a Send+Sync line or \
+             one that stays on its thread, `-` (decision 0422 section 4.3)"
+        )]
+        Cloned {
+            /// The function.
+            function: String,
+        },
+        /// A handle that goes to another thread, cloned through a count not
+        /// cited as atomic.
+        #[error(
+            "it makes its handle {threads} and clones it through {function}, not marked `atomic:`: \
+             clones on two threads count at once, so a handle that goes to another thread is \
+             cloned only through a count the library makes atomic (decision 0422 section 4.3)"
+        )]
+        Unatomic {
+            /// The line's threads.
+            threads: &'static str,
+            /// The function.
+            function: String,
+        },
+        /// A value's init function that answers something.
+        #[error(
+            "its init function {function} answers {answer}: an init that may fail would leave the \
+             release function storage never initialised, so a value's init answers nothing"
+        )]
+        Initialised {
+            /// The function.
+            function: String,
+            /// What it answers.
+            answer: String,
+        },
+        /// A value of an opaque type.
+        #[error(
+            "it is a value of {c_type}, which the declarations hold opaque: its storage would be \
+             of no size, and C would write past it"
+        )]
+        Opaque {
+            /// The type.
+            c_type: String,
+        },
+        /// A reference function that answers an integer the line names no
+        /// success value of.
+        #[error(
+            "{function} answers {answer}, its success flag, and the line names no value it \
+             answers on success: <fn>=<value>"
+        )]
+        Unflagged {
+            /// The function.
+            function: String,
+            /// What it answers.
+            answer: String,
+        },
+        /// A success value for a reference function that answers no integer.
+        #[error("{function} answers {answer}, yet the line names a success value for it")]
+        Flagged {
+            /// The function.
+            function: String,
+            /// What it answers.
+            answer: String,
+        },
+        /// A reference function that answers a pointer to another type.
+        #[error(
+            "{function} answers {answer}, where a reference function answers the object it was \
+             given, its success flag or nothing"
+        )]
+        Answer {
+            /// The function.
+            function: String,
+            /// What it answers.
+            answer: String,
+        },
+        /// A child whose parent is no line, or is itself.
+        #[error("it is a child of {parent}, which {why}")]
+        Parent {
+            /// The parent it names.
+            parent: String,
+            /// Why that is no parent.
+            why: &'static str,
+        },
+        /// A child that goes to more threads than its parent.
+        #[error(
+            "it is {threads} while its parent {parent} is {theirs}: a child carries its parent's \
+             owner, or a borrow of it, wherever it goes"
+        )]
+        Wider {
+            /// The child's threads.
+            threads: &'static str,
+            /// The parent.
+            parent: String,
+            /// The parent's threads.
+            theirs: &'static str,
+        },
+        /// Two lines' Rust names alike.
+        #[error("its Rust name {name} is another line's owner or borrowed form too")]
+        Collision {
+            /// The name.
+            name: String,
+        },
+    }
 }
 
 /// What kind of C object a line names.

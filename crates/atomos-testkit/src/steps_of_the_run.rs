@@ -48,13 +48,15 @@ pub fn of_this_run() -> Result<Option<Steps>, Both> {
     named(std::env::var_os(SHARED), std::env::var_os(COMPARED))
 }
 
-/// A run named to share and to compare at once.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the run names a directory its tests share their steps in ({SHARED}) and one they compare \
-     them in ({COMPARED}): a run does one (D-20261229-1656)"
-)]
-pub struct Both;
+atomos_error::error! {
+    /// A run named to share and to compare at once.
+    #[error(
+        "the run names a directory its tests share their steps in ({SHARED}) and one they compare \
+         them in ({COMPARED}): a run does one (D-20261229-1656)"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Both;
+}
 
 /// [`of_this_run`] as the variables say it, `shared` and `compared`: an
 /// empty one names nothing.

@@ -7,9 +7,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::expectations::traffic;
 use atomos_config::warnings::{self, Warning};
+use atomos_error::{Context as _, Error};
 use atomos_output::Output;
 
 use super::booting::asked_by_both;
@@ -59,10 +59,10 @@ fn can_be_tested(
         .and_then(|rest| rest.split('\t').next())
         .filter(|_| neighbours.is_empty())
     {
-        bail!(
+        return Err(Error::message(format!(
             "{display} is an end of the link {link:?}, whose other end only its project's \
              test boots beside it: test the machine as a machine of its project"
-        );
+        )));
     }
     let beside: Vec<&str> = neighbours
         .iter()
@@ -83,7 +83,7 @@ fn can_be_tested(
 /// world, keeps the machine's time already (decision 0132).
 fn one_time(display: &str, neighbours: &[&str], clock: qemu::Clock) -> Result<(), Error> {
     if clock == qemu::Clock::Virtual && !neighbours.is_empty() {
-        bail!(
+        return Err(Error::message(format!(
             "ATOMOS_TEST_CLOCK=virtual would race {display} on a clock of its own and {} beside \
              it on clocks of theirs: machines that talk to each other share one time, which \
              machines racing on clocks of their own never keep -- a neighbour's waits for an \
@@ -92,7 +92,7 @@ fn one_time(display: &str, neighbours: &[&str], clock: qemu::Clock) -> Result<()
              (ATOMOS_TEST_CLOCK=real, or none), or on the virtual clock a machine with no \
              neighbour",
             neighbours.join(", ")
-        );
+        )));
     }
     Ok(())
 }
@@ -254,12 +254,12 @@ fn asked_and_recorded(
         crate::reading::warn(output, &doubting(run));
     }
     if failed > 0 {
-        bail!(
+        return Err(Error::message(format!(
             "{failed} of {} claims about {display} do not hold; what both machines said is \
              kept in {}",
             claims.len(),
             run.display()
-        );
+        )));
     }
     recorder.add(disturbing::after_each(
         &disturbed,
@@ -493,7 +493,7 @@ fn chosen(
     display: &str,
 ) -> Result<(Chosen, BTreeMap<String, String>), Error> {
     let unbroken = leaving::unbroken_claims(asked.unbroken, &carried.claims)
-        .map_err(|why| anyhow!("{display}: {why}"))?;
+        .map_err(|why| Error::message(format!("{display}: {why}")))?;
     Ok((left_out(asked.left_out, carried, display)?, unbroken))
 }
 
@@ -506,7 +506,7 @@ fn left_out(
     display: &str,
 ) -> Result<(BTreeMap<String, String>, String), Error> {
     let mut left = leaving::left_claims(left_out, &carried.claims)
-        .map_err(|why| anyhow!("{display}: {why}"))?;
+        .map_err(|why| Error::message(format!("{display}: {why}")))?;
     super::steps::whole(&mut left, &carried.claims, display)?;
     let ids = lines_of(left.keys());
     Ok((left, ids))
@@ -567,11 +567,11 @@ fn came_back(
     output.summary(&disturbing::summary(display, disturbed));
     let lost = disturbed.iter().filter(|done| !done.recovered()).count();
     if lost > 0 {
-        bail!(
+        return Err(Error::message(format!(
             "{display} did not hold through, or come back whole from, {lost} of what was done \
              to it; what both machines said is kept in {}",
             run.display()
-        );
+        )));
     }
     Ok(())
 }

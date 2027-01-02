@@ -84,39 +84,41 @@ fn target_of<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Target
         .transpose()
 }
 
-/// Why a recording could not be made or read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file could not be read or written.
-    #[error("{} could not be {what}", path.display())]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Read or written.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of a recording is no program: why, said as JSON's reader
-    /// classes it and where, never by the text it read.
-    #[error("line {line} of {} is no recorded program: {why}, at its column {column}", path.display())]
-    Line {
-        /// The recording.
-        path: PathBuf,
-        /// The line's number, from 1.
-        line: usize,
-        /// What kind of fault, as `atomos_json::Error::fault` says it.
-        why: &'static str,
-        /// Where in the line.
-        column: usize,
-    },
-    /// What cargo handed is no text: a recording holds text alone.
-    #[error("{what} is no UTF-8 text, and a recording holds text")]
-    Unicode {
-        /// What it is.
-        what: String,
-    },
+atomos_error::error! {
+    /// Why a recording could not be made or read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file could not be read or written.
+        #[error("{} could not be {what}", path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Read or written.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of a recording is no program: why, said as JSON's reader
+        /// classes it and where, never by the text it read.
+        #[error("line {line} of {} is no recorded program: {why}, at its column {column}", path.display())]
+        Line {
+            /// The recording.
+            path: PathBuf,
+            /// The line's number, from 1.
+            line: usize,
+            /// What kind of fault, as `atomos_json::Error::fault` says it.
+            why: &'static str,
+            /// Where in the line.
+            column: usize,
+        },
+        /// What cargo handed is no text: a recording holds text alone.
+        #[error("{what} is no UTF-8 text, and a recording holds text")]
+        Unicode {
+            /// What it is.
+            what: String,
+        },
+    }
 }
 
 /// Which file `path` is now: its device and inode, `-` where there is none.

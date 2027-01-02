@@ -351,12 +351,14 @@ impl Unit {
     }
 }
 
-/// A word that is no stage's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown stage: {word}")]
-pub struct Unstaged {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word that is no stage's.
+    #[error("unknown stage: {word}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unstaged {
+        /// The word.
+        pub word: String,
+    }
 }
 
 impl FromStr for Stage {

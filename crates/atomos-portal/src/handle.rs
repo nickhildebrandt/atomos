@@ -73,30 +73,32 @@ use crate::session::Sessions;
 /// capture or a location runs: a toolkit holds a handful.
 pub const LIVE: usize = 64;
 
-/// Why a handle was not made, or is not the caller's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The token, the caller's name or the path they make breaks the
-    /// protocol's grammar (`atomos_portal_interface::handle`).
-    #[error("the token or the caller's name breaks the protocol's grammar")]
-    Handle(#[from] handle::Error),
-    /// The option is no string.
-    #[error("the option {key} is of the type {found}, not a string")]
-    Kind {
-        /// The option's key.
-        key: String,
-        /// Its value's type.
-        found: String,
-    },
-    /// The path the caller's token makes is that of a live handle.
-    #[error("{0} is live already")]
-    Live(String),
-    /// The caller holds [`LIVE`] handles of the kind already.
-    #[error("{0} holds {LIVE} already")]
-    Limit(String),
-    /// The caller holds no handle at the path.
-    #[error("the caller holds nothing at {0}")]
-    Unheld(String),
+atomos_error::error! {
+    /// Why a handle was not made, or is not the caller's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The token, the caller's name or the path they make breaks the
+        /// protocol's grammar (`atomos_portal_interface::handle`).
+        #[error("the token or the caller's name breaks the protocol's grammar")]
+        Handle(#[from] handle::Error),
+        /// The option is no string.
+        #[error("the option {key} is of the type {found}, not a string")]
+        Kind {
+            /// The option's key.
+            key: String,
+            /// Its value's type.
+            found: String,
+        },
+        /// The path the caller's token makes is that of a live handle.
+        #[error("{0} is live already")]
+        Live(String),
+        /// The caller holds [`LIVE`] handles of the kind already.
+        #[error("{0} holds {LIVE} already")]
+        Limit(String),
+        /// The caller holds no handle at the path.
+        #[error("the caller holds nothing at {0}")]
+        Unheld(String),
+    }
 }
 
 impl Error {

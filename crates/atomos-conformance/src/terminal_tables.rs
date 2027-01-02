@@ -93,56 +93,58 @@ pub const TABLES: [Table; 3] = [
     },
 ];
 
-/// Why a source does not read, or the sources make no table.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A table was handed another number of sources than it is made of.
-    #[error("the table is made of another number of sources")]
-    Sources,
-    /// The Python file holds no list of that name.
-    #[error("no list `{list} = [` begins a line")]
-    Unlisted {
-        /// The list's name.
-        list: &'static str,
-    },
-    /// Something the subset of Python does not hold.
-    #[error("line {line}: {what}")]
-    Unread {
-        /// The line, from one.
-        line: usize,
-        /// What was found there, and what was looked for.
-        what: String,
-    },
-    /// A call that is no entry of the list, or an entry's argument that is
-    /// missing, unknown or of the wrong kind.
-    #[error("line {line}: {what}")]
-    Entry {
-        /// The line, from one.
-        line: usize,
-        /// What is wrong with it.
-        what: String,
-    },
-    /// A row of a table of tab-separated values that does not read.
-    #[error("row {row}: {what}")]
-    Row {
-        /// The row, from one.
-        row: usize,
-        /// What is wrong with it.
-        what: String,
-    },
-    /// One function named by two sequences that say different things of it,
-    /// as VTE's generator refuses it.
-    #[error("{name} is said two ways: its flags, direction or comment differ")]
-    Inconsistent {
-        /// The function's name.
-        name: String,
-    },
-    /// Two functions or modes whose names make one name in Rust.
-    #[error("{name} and another make one name in Rust")]
-    Doubled {
-        /// The name in Rust.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a source does not read, or the sources make no table.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A table was handed another number of sources than it is made of.
+        #[error("the table is made of another number of sources")]
+        Sources,
+        /// The Python file holds no list of that name.
+        #[error("no list `{list} = [` begins a line")]
+        Unlisted {
+            /// The list's name.
+            list: &'static str,
+        },
+        /// Something the subset of Python does not hold.
+        #[error("line {line}: {what}")]
+        Unread {
+            /// The line, from one.
+            line: usize,
+            /// What was found there, and what was looked for.
+            what: String,
+        },
+        /// A call that is no entry of the list, or an entry's argument that is
+        /// missing, unknown or of the wrong kind.
+        #[error("line {line}: {what}")]
+        Entry {
+            /// The line, from one.
+            line: usize,
+            /// What is wrong with it.
+            what: String,
+        },
+        /// A row of a table of tab-separated values that does not read.
+        #[error("row {row}: {what}")]
+        Row {
+            /// The row, from one.
+            row: usize,
+            /// What is wrong with it.
+            what: String,
+        },
+        /// One function named by two sequences that say different things of it,
+        /// as VTE's generator refuses it.
+        #[error("{name} is said two ways: its flags, direction or comment differ")]
+        Inconsistent {
+            /// The function's name.
+            name: String,
+        },
+        /// Two functions or modes whose names make one name in Rust.
+        #[error("{name} and another make one name in Rust")]
+        Doubled {
+            /// The name in Rust.
+            name: String,
+        },
+    }
 }
 
 /// A value of the Python subset.

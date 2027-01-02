@@ -292,34 +292,38 @@ impl fmt::Display for Expected {
     }
 }
 
-/// Where path data breaks the grammar, and what was expected there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("path data: {expected} is expected at byte {offset}")]
-pub struct Malformed {
-    /// The byte the grammar broke at: the beginning of a number that
-    /// could not be read, or the byte that is not what was expected.
-    pub offset: usize,
-    /// What was expected there.
-    pub expected: Expected,
+atomos_error::error! {
+    /// Where path data breaks the grammar, and what was expected there.
+    #[error("path data: {expected} is expected at byte {offset}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The byte the grammar broke at: the beginning of a number that
+        /// could not be read, or the byte that is not what was expected.
+        pub offset: usize,
+        /// What was expected there.
+        pub expected: Expected,
+    }
 }
 
-/// Why path data was not read whole.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The data breaks the grammar. SVG 2 draws a path up to the command
-    /// that holds the first error (section 9.5.4): `before` holds the
-    /// commands read before that one, for a caller that draws them.
-    #[error("{malformed}")]
-    Malformed {
-        /// Where and how the data breaks the grammar.
-        malformed: Malformed,
-        /// The commands read before the one that holds the error.
-        before: PathData,
-    },
-    /// The budget refused a command's work or its bytes, or the request
-    /// the reading was for is stale.
-    #[error("path data is read only within its budget")]
-    Stopped(#[from] Stop),
+atomos_error::error! {
+    /// Why path data was not read whole.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The data breaks the grammar. SVG 2 draws a path up to the command
+        /// that holds the first error (section 9.5.4): `before` holds the
+        /// commands read before that one, for a caller that draws them.
+        #[error("{malformed}")]
+        Malformed {
+            /// Where and how the data breaks the grammar.
+            malformed: Malformed,
+            /// The commands read before the one that holds the error.
+            before: PathData,
+        },
+        /// The budget refused a command's work or its bytes, or the request
+        /// the reading was for is stale.
+        #[error("path data is read only within its budget")]
+        Stopped(#[from] Stop),
+    }
 }
 
 /// The path data `text` says, read under `budget`: a work unit spent on

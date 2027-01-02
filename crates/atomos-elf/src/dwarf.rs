@@ -77,47 +77,49 @@ pub(super) struct Described {
     pub(super) producer: String,
 }
 
-/// Why an object's debugging information could not be read whole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A unit, an entry or a table runs past its section, or a section it
-    /// needs is not there.
-    #[error("its debugging information stops in the middle")]
-    Cut,
-    /// A unit of the 64-bit format.
-    #[error("its debugging information is of DWARF's 64-bit format")]
-    Wide,
-    /// A unit of a version before 2 or after 5.
-    #[error("its debugging information is of DWARF's version {0}, not 2 to 5")]
-    Version(u16),
-    /// A unit for another size of address than 8 bytes.
-    #[error("its debugging information gives addresses of {0} bytes, not 8")]
-    AddressSize(u8),
-    /// A split unit, whose entries are in another file.
-    #[error("its debugging information is split into another file")]
-    Split,
-    /// A unit of a type this does not know.
-    #[error("its debugging information holds a unit of type {0}")]
-    UnitType(u8),
-    /// An entry of a form its unit's table does not hold.
-    #[error("its debugging information names an abbreviation its table does not hold")]
-    Abbreviation,
-    /// An attribute of a form this does not know.
-    #[error("its debugging information holds an attribute of the unknown form {0:#x}")]
-    Form(u64),
-    /// A function's declaration or origin named by a reference this does
-    /// not follow, or to no function.
-    #[error("its debugging information names a function's declaration it cannot find")]
-    Reference,
-    /// A chain of declarations and origins that comes back on itself.
-    #[error("its debugging information names a function's declaration in a circle")]
-    Circle,
-    /// A variadic function LLVM compiled whose code is given by ranges
-    /// (`DW_AT_ranges`) and no entry (`DW_AT_low_pc`).
-    #[error(
-        "its debugging information gives a variadic function LLVM compiled by ranges of code alone"
-    )]
-    Ranged,
+atomos_error::error! {
+    /// Why an object's debugging information could not be read whole.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unread {
+        /// A unit, an entry or a table runs past its section, or a section it
+        /// needs is not there.
+        #[error("its debugging information stops in the middle")]
+        Cut,
+        /// A unit of the 64-bit format.
+        #[error("its debugging information is of DWARF's 64-bit format")]
+        Wide,
+        /// A unit of a version before 2 or after 5.
+        #[error("its debugging information is of DWARF's version {0}, not 2 to 5")]
+        Version(u16),
+        /// A unit for another size of address than 8 bytes.
+        #[error("its debugging information gives addresses of {0} bytes, not 8")]
+        AddressSize(u8),
+        /// A split unit, whose entries are in another file.
+        #[error("its debugging information is split into another file")]
+        Split,
+        /// A unit of a type this does not know.
+        #[error("its debugging information holds a unit of type {0}")]
+        UnitType(u8),
+        /// An entry of a form its unit's table does not hold.
+        #[error("its debugging information names an abbreviation its table does not hold")]
+        Abbreviation,
+        /// An attribute of a form this does not know.
+        #[error("its debugging information holds an attribute of the unknown form {0:#x}")]
+        Form(u64),
+        /// A function's declaration or origin named by a reference this does
+        /// not follow, or to no function.
+        #[error("its debugging information names a function's declaration it cannot find")]
+        Reference,
+        /// A chain of declarations and origins that comes back on itself.
+        #[error("its debugging information names a function's declaration in a circle")]
+        Circle,
+        /// A variadic function LLVM compiled whose code is given by ranges
+        /// (`DW_AT_ranges`) and no entry (`DW_AT_low_pc`).
+        #[error(
+            "its debugging information gives a variadic function LLVM compiled by ranges of code alone"
+        )]
+        Ranged,
+    }
 }
 
 /// The tag of a compile unit, of a partial unit, of a function and of the

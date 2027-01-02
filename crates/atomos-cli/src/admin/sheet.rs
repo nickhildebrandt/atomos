@@ -24,7 +24,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_pdf_syntax::object::DateTime;
 use atomos_pdf_write::image::Information;
 use atomos_pdf_write::reopen::OWN;

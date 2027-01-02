@@ -41,10 +41,12 @@ pub struct Stroke {
     pub shifted: bool,
 }
 
-/// A character the keyboard has no key for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no key of the session driver's keyboard: only letters and spaces are typed")]
-pub struct Untypable(pub char);
+atomos_error::error! {
+    /// A character the keyboard has no key for.
+    #[error("{0:?} is no key of the session driver's keyboard: only letters and spaces are typed")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Untypable(pub char);
+}
 
 /// The strokes `text` is typed by: a letter's key, Shift held for a
 /// capital, and the space bar.

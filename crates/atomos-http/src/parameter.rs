@@ -27,37 +27,39 @@ use atomos_lookup::Members;
 
 use crate::{Fields, grammar};
 
-/// Why a field's value holds no parameters or challenges that read, named
-/// by the byte it fails at, the first byte 0.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// No token where a name, a scheme or a value belongs.
-    #[error("byte {at} begins no token")]
-    Token {
-        /// The byte.
-        at: usize,
-    },
-    /// A quoted string that does not end, or holds a character it may not.
-    #[error("the quoted string at byte {at} does not end, or holds a character it may not")]
-    Quoted {
-        /// Its opening quote.
-        at: usize,
-    },
-    /// Something other than a comma, a `;` or the end after an element.
-    #[error("byte {at} stands where a separator or the end belongs")]
-    Separator {
-        /// The byte.
-        at: usize,
-    },
-    /// A parameter's name given twice.
-    #[error("the parameter {name} is given twice")]
-    Twice {
-        /// The name, as it was given the second time.
-        name: String,
-    },
-    /// A list of challenges with none in it.
-    #[error("the field holds no challenge")]
-    Empty,
+atomos_error::error! {
+    /// Why a field's value holds no parameters or challenges that read, named
+    /// by the byte it fails at, the first byte 0.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// No token where a name, a scheme or a value belongs.
+        #[error("byte {at} begins no token")]
+        Token {
+            /// The byte.
+            at: usize,
+        },
+        /// A quoted string that does not end, or holds a character it may not.
+        #[error("the quoted string at byte {at} does not end, or holds a character it may not")]
+        Quoted {
+            /// Its opening quote.
+            at: usize,
+        },
+        /// Something other than a comma, a `;` or the end after an element.
+        #[error("byte {at} stands where a separator or the end belongs")]
+        Separator {
+            /// The byte.
+            at: usize,
+        },
+        /// A parameter's name given twice.
+        #[error("the parameter {name} is given twice")]
+        Twice {
+            /// The name, as it was given the second time.
+            name: String,
+        },
+        /// A list of challenges with none in it.
+        #[error("the field holds no challenge")]
+        Empty,
+    }
 }
 
 /// A parameter (RFC 9110 sections 5.6.6 and 11.2): its name as it was

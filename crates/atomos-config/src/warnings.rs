@@ -1615,12 +1615,14 @@ impl fmt::Display for Stopped {
     }
 }
 
-/// The findings that stop a command, every one at once (decision 0154):
-/// each held finding no acknowledgement answers, and each refused one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub struct Unacknowledged {
-    /// Each, in the order they were raised.
-    pub findings: Vec<Stopped>,
+atomos_error::error! {
+    /// The findings that stop a command, every one at once (decision 0154):
+    /// each held finding no acknowledgement answers, and each refused one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unacknowledged {
+        /// Each, in the order they were raised.
+        pub findings: Vec<Stopped>,
+    }
 }
 
 impl fmt::Display for Unacknowledged {

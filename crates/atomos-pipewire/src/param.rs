@@ -38,21 +38,23 @@ const PROP_CHANNEL_VOLUMES: u32 = 0x1_0008;
 /// `SPA_PROP_channelMap`.
 const PROP_CHANNEL_MAP: u32 = 0x1_000b;
 
-/// Why a value is not the parameter it was read as.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A value that is no object of the parameter's type.
-    #[error("the value is no object of SPA's type {expected:#x}")]
-    Kind {
-        /// The type the parameter's object is.
-        expected: u32,
-    },
-    /// A key the parameter cannot be without, missing.
-    #[error("the key {0} of the parameter is missing")]
-    Missing(u32),
-    /// A key of another type than SPA gives it.
-    #[error("the key {0} of the parameter is not of its type")]
-    Type(u32),
+atomos_error::error! {
+    /// Why a value is not the parameter it was read as.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A value that is no object of the parameter's type.
+        #[error("the value is no object of SPA's type {expected:#x}")]
+        Kind {
+            /// The type the parameter's object is.
+            expected: u32,
+        },
+        /// A key the parameter cannot be without, missing.
+        #[error("the key {0} of the parameter is missing")]
+        Missing(u32),
+        /// A key of another type than SPA gives it.
+        #[error("the key {0} of the parameter is not of its type")]
+        Type(u32),
+    }
 }
 
 /// A parameter's identifier (`enum spa_param_type`), of those a policy

@@ -269,78 +269,80 @@ pub const STALL_FLOOR: Duration = Duration::from_secs(5);
 /// a camera of few frames a second.
 pub const STALL_PERIODS: u32 = 25;
 
-/// Why the pipeline could not do what it was asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An element could not be made or linked: a plugin is missing.
-    #[error("the camera's pipeline could not be built")]
-    Built(#[source] glib::BoolError),
-    /// The camera's source cannot say what its stream is
-    /// ([`crate::devices::declared`]).
-    #[error(transparent)]
-    Undeclared(#[from] crate::devices::Undeclared),
-    /// The pipeline refused a state.
-    #[error("the camera's pipeline could not change its state")]
-    State(#[source] gstreamer::StateChangeError),
-    /// The viewfinder has shown no frame yet.
-    #[error("the camera has sent no picture yet")]
-    NoFrame,
-    /// The camera offers no mode the model takes: no fixed size, or only
-    /// encodings the pipeline cannot decode.
-    #[error("the camera offers no mode the Camera can show")]
-    NoMode,
-    /// The camera sends JPEG, and none of the decoders the window was
-    /// given is installed.
-    #[error("the camera sends JPEG, and no decoder of it is installed")]
-    NoDecoder,
-    /// The decoder of the camera's JPEG could not be made, linked to the
-    /// camera or started: the decoder's own failure, which another decoder
-    /// may not have.
-    #[error("the camera's decoder could not be made, linked or started")]
-    Decoding(#[source] Box<dyn std::error::Error + Send + Sync>),
-    /// The viewfinder's paintable lacks the orientation it is drawn in, or
-    /// the turn asked of it.
-    #[error("the viewfinder cannot be drawn turned by {0}")]
-    Unturned(&'static str),
-    /// A video is recorded already.
-    #[error("a video is recorded already")]
-    Recording,
-    /// The machine has no encoder of the catalogue's table, with the parser,
-    /// the muxer and the post-processor it needs: no video can be recorded.
-    #[error("no encoder of video is installed")]
-    NoEncoder,
-    /// An element lacks a part every element of its kind has: a pipeline
-    /// its bus, a queue or a file sink its sink pad, a tee a source pad.
-    #[error("the {0} lacks a part every one has")]
-    Malformed(&'static str),
-    /// The microphone could not be readied: its source reaches the sound
-    /// server as it is (`pulsesrc` connects in its first state), and none
-    /// answered.
-    #[error("the microphone could not reach the sound server")]
-    Microphone(#[source] gstreamer::StateChangeError),
-    /// The recording's file could not be opened: the branch is readied
-    /// before it joins the pipeline, whose last state change would
-    /// otherwise be the branch's failure, and keep any later branch from
-    /// starting.
-    #[error("the recording's file could not be opened")]
-    Unopened(#[source] gstreamer::StateChangeError),
-    /// The recording's branch could not start: an element refused to play.
-    #[error("the recording's branch could not start")]
-    Started(#[source] glib::BoolError),
-    /// The recording's branch could not be linked to the camera's tee.
-    #[error("the recording's branch could not be linked to the camera")]
-    Linked(#[source] gstreamer::PadLinkError),
-    /// An element has no property of a setting it was given, or takes not
-    /// the value given.
-    #[error("{element} takes no {property} of {value}")]
-    Unset {
-        /// The element.
-        element: &'static str,
-        /// The property.
-        property: &'static str,
-        /// The value, as text.
-        value: String,
-    },
+atomos_error::error! {
+    /// Why the pipeline could not do what it was asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An element could not be made or linked: a plugin is missing.
+        #[error("the camera's pipeline could not be built")]
+        Built(#[source] glib::BoolError),
+        /// The camera's source cannot say what its stream is
+        /// ([`crate::devices::declared`]).
+        #[error(transparent)]
+        Undeclared(#[from] crate::devices::Undeclared),
+        /// The pipeline refused a state.
+        #[error("the camera's pipeline could not change its state")]
+        State(#[source] gstreamer::StateChangeError),
+        /// The viewfinder has shown no frame yet.
+        #[error("the camera has sent no picture yet")]
+        NoFrame,
+        /// The camera offers no mode the model takes: no fixed size, or only
+        /// encodings the pipeline cannot decode.
+        #[error("the camera offers no mode the Camera can show")]
+        NoMode,
+        /// The camera sends JPEG, and none of the decoders the window was
+        /// given is installed.
+        #[error("the camera sends JPEG, and no decoder of it is installed")]
+        NoDecoder,
+        /// The decoder of the camera's JPEG could not be made, linked to the
+        /// camera or started: the decoder's own failure, which another decoder
+        /// may not have.
+        #[error("the camera's decoder could not be made, linked or started")]
+        Decoding(#[source] Box<dyn std::error::Error + Send + Sync>),
+        /// The viewfinder's paintable lacks the orientation it is drawn in, or
+        /// the turn asked of it.
+        #[error("the viewfinder cannot be drawn turned by {0}")]
+        Unturned(&'static str),
+        /// A video is recorded already.
+        #[error("a video is recorded already")]
+        Recording,
+        /// The machine has no encoder of the catalogue's table, with the parser,
+        /// the muxer and the post-processor it needs: no video can be recorded.
+        #[error("no encoder of video is installed")]
+        NoEncoder,
+        /// An element lacks a part every element of its kind has: a pipeline
+        /// its bus, a queue or a file sink its sink pad, a tee a source pad.
+        #[error("the {0} lacks a part every one has")]
+        Malformed(&'static str),
+        /// The microphone could not be readied: its source reaches the sound
+        /// server as it is (`pulsesrc` connects in its first state), and none
+        /// answered.
+        #[error("the microphone could not reach the sound server")]
+        Microphone(#[source] gstreamer::StateChangeError),
+        /// The recording's file could not be opened: the branch is readied
+        /// before it joins the pipeline, whose last state change would
+        /// otherwise be the branch's failure, and keep any later branch from
+        /// starting.
+        #[error("the recording's file could not be opened")]
+        Unopened(#[source] gstreamer::StateChangeError),
+        /// The recording's branch could not start: an element refused to play.
+        #[error("the recording's branch could not start")]
+        Started(#[source] glib::BoolError),
+        /// The recording's branch could not be linked to the camera's tee.
+        #[error("the recording's branch could not be linked to the camera")]
+        Linked(#[source] gstreamer::PadLinkError),
+        /// An element has no property of a setting it was given, or takes not
+        /// the value given.
+        #[error("{element} takes no {property} of {value}")]
+        Unset {
+            /// The element.
+            element: &'static str,
+            /// The property.
+            property: &'static str,
+            /// The value, as text.
+            value: String,
+        },
+    }
 }
 
 impl From<glib::BoolError> for Error {

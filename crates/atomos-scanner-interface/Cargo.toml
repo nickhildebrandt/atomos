@@ -29,6 +29,7 @@ version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
 # The records the replies are read into, and the advice a failed call
 # says.
 atomos-document-scanner-model = { workspace = true }
+atomos-error = { workspace = true }
 # The interface's parameters and replies.
 atomos-json = { workspace = true }
 # The scan service's interface and socket, named from atomos's namespace
@@ -40,14 +41,11 @@ atomos-syscall-process = { workspace = true }
 # de.ts13.atomos.Scanner is Varlink (decision 0224): the one client, each wait
 # bounded, each page's descriptor taken beside its reply.
 atomos-varlink = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The names of the instance a browse finds: its service, itself and its
 # host (decision 0271).
 atomos-dns = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The eSCL scanner the service scans from.
 atomos-escl-simulator = { workspace = true }
 # The desktop's one message type, the advice's messages compared as it.

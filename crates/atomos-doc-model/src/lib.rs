@@ -94,17 +94,19 @@ pub use scalar::{
 /// The identifier of the JSON Schema dialect the schema is written in.
 pub const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
-/// Why bytes are no model.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// They are no canonical JSON of integers and strings.
-    #[error("the model is no canonical JSON")]
-    Json(#[source] canonical::Error),
-    /// They are canonical JSON, but no model of [`SCHEMA`]: of no
-    /// document ([`canonical::Error::Data`]), or of one written otherwise
-    /// than the model writes it ([`canonical::Error::OtherForm`]).
-    #[error("the model is no document of {SCHEMA}")]
-    Malformed(#[source] canonical::Error),
+atomos_error::error! {
+    /// Why bytes are no model.
+    #[derive(Debug)]
+    pub enum Error {
+        /// They are no canonical JSON of integers and strings.
+        #[error("the model is no canonical JSON")]
+        Json(#[source] canonical::Error),
+        /// They are canonical JSON, but no model of [`SCHEMA`]: of no
+        /// document ([`canonical::Error::Data`]), or of one written otherwise
+        /// than the model writes it ([`canonical::Error::OtherForm`]).
+        #[error("the model is no document of {SCHEMA}")]
+        Malformed(#[source] canonical::Error),
+    }
 }
 
 /// The model whose canonical JSON `input` is: `model.json`, read.

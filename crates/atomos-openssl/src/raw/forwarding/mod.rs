@@ -239,17 +239,19 @@ pub trait Forward: Send + Sync {
     fn sign(&self, digest: Digest, content: &[u8]) -> Result<Vec<u8>, Unsigned>;
 }
 
-/// Why a [`Forward`] gave no signature, which OpenSSL's error queue then
-/// says for the call that asked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unsigned {
-    /// Its reason, said whole by the forward: the holder's refusal, or a
-    /// holder not reached in time.
-    #[error("{why}")]
-    Said {
-        /// The reason.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a [`Forward`] gave no signature, which OpenSSL's error queue then
+    /// says for the call that asked.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unsigned {
+        /// Its reason, said whole by the forward: the holder's refusal, or a
+        /// holder not reached in time.
+        #[error("{why}")]
+        Said {
+            /// The reason.
+            why: String,
+        },
+    }
 }
 
 /// The tag of a forwarded key: it holds its public part, imported at its

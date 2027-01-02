@@ -148,144 +148,150 @@ pub struct Held {
     pub omitted: Vec<String>,
 }
 
-/// Why a release is not held to its tag's tree.
-#[derive(Debug, thiserror::Error)]
-pub enum Unheld {
-    /// The tag's export does not read.
-    #[error("{url}: the tag's tree does not read")]
-    Tree {
+atomos_error::error! {
+    /// Why a release is not held to its tag's tree.
+    #[derive(Debug)]
+    pub enum Unheld {
+        /// The tag's export does not read.
+        #[error("{url}: the tag's tree does not read")]
+        Tree {
+            /// Where it was fetched.
+            url: String,
+            /// Why.
+            #[source]
+            cause: content::Error,
+        },
+        /// The release's file does not read.
+        #[error("the release's file does not read")]
+        Release(#[source] content::Error),
+        /// The export fetched is not the tree pinned.
+        #[error(transparent)]
+        NotPinned(Box<Departure>),
+        /// The tree holds nothing at the directory the release is made of.
+        #[error("the tag's tree has no directory {0}, which the recipe says the release is made of")]
+        Directory(String),
+        /// A crate that is not what `cargo package` makes of the tree.
+        #[error(transparent)]
+        Unpackaged(Unpackaged),
+        /// Files the release adds or changes that the recipe does not account
+        /// for, or not as they are, and paths it accounts for that the release
+        /// does not add or change.
+        #[error("{}", unaccounted_said(*packaging, unaccounted, untrusted, kept, stale))]
+        Unaccounted {
+            /// What made the file: a crate's entry accounts for less than a
+            /// release's recipe may.
+            packaging: Packaging,
+            /// Each file not accounted for, and how it differs.
+            unaccounted: Vec<(String, Difference)>,
+            /// Each file the recipe trusts that holds other bytes than those it
+            /// pins.
+            untrusted: Vec<String>,
+            /// Each file the recipe removes that the tag's tree holds: one the
+            /// release changes, which the build would lose.
+            kept: Vec<String>,
+            /// Each path accounted for that is the tag's, or no file of the
+            /// release.
+            stale: Vec<String>,
+        },
+    }
+}
+
+atomos_error::error! {
+    /// Why a crate is not what `cargo package` makes of the tree pinned
+    /// ([`Unheld::Unpackaged`]).
+    #[derive(Debug)]
+    pub enum Unpackaged {
+        /// An entry whose tree is not as a crate's may be, by the one rule the
+        /// reading of an entry holds too ([`Pinned::as_a_crate_s`]).
+        #[error(transparent)]
+        Entry(atomos_recipe::tag_tree::CrateUnstated),
+        /// No `.cargo_vcs_info.json`.
+        #[error(
+            "the crate holds no file {VCS_INFO}: cargo package names the commit it packaged there, \
+             and a crate is held to that commit's tree: take a version packaged from a commit, by a \
+             cargo that names it"
+        )]
+        Unnamed,
+        /// A file of cargo's that is a link or an executable.
+        #[error(
+            "the crate's {0} is a link or an executable, and cargo package writes it as a file: take \
+             another version"
+        )]
+        NotFile(&'static str),
+        /// A `.cargo_vcs_info.json` that does not read.
+        #[error(
+            "the crate's {VCS_INFO} does not read as cargo package writes it: take another version"
+        )]
+        Unread(#[source] atomos_cargo::packaged::Unread),
+        /// Another commit than the one pinned.
+        #[error(
+            "the crate's {VCS_INFO} names the commit {found}, and the recipe pins the commit \
+             {pinned}: pin the tree of the commit the crate names once its tag is read to name that \
+             commit, or take a version packaged from the commit pinned"
+        )]
+        Commit {
+            /// The commit it names.
+            found: String,
+            /// The commit pinned.
+            pinned: String,
+        },
+        /// Another directory than the one pinned.
+        #[error(
+            "the crate's {VCS_INFO} places it at \"{found}\" in its repository, and the recipe's tree \
+             at \"{pinned}\": pin the directory the crate names, once the tree's package there is \
+             read to be the crate's"
+        )]
+        Directory {
+            /// The directory it names: empty at the repository's top.
+            found: String,
+            /// The directory pinned: empty for the whole tree.
+            pinned: String,
+        },
+        /// Packaged from a working tree with changes no commit holds.
+        #[error(
+            "the crate's {VCS_INFO} says it was packaged from a working tree with changes no commit \
+             holds (dirty), so no tree holds it: take a version packaged from a commit"
+        )]
+        Dirty,
+        /// No `Cargo.toml.orig`.
+        #[error(
+            "the crate holds no {ORIGINAL_MANIFEST}: cargo package keeps there the manifest it was \
+             given, and has since before it wrote {VCS_INFO}: take a version cargo package made"
+        )]
+        Unoriginal,
+        /// A `Cargo.toml.orig` other than the tree's `Cargo.toml`.
+        #[error(
+            "the crate's {ORIGINAL_MANIFEST} is not the tree's {MANIFEST}: cargo package keeps the \
+             manifest it was given there, byte for byte, so the crate was packaged from another: take \
+             a version packaged from the tree pinned"
+        )]
+        Manifest,
+    }
+}
+
+atomos_error::error! {
+    /// A tag's export fetched that is not the tree pinned ([`Unheld::NotPinned`]).
+    #[error(
+        "{url} holds the export's tree {tree} with the content SHA-256 {sha256}, and the recipe pins \
+         the export's tree {pinned_tree} with {pinned}{}",
+        departing(departs)
+    )]
+    #[derive(Debug)]
+    pub struct Departure {
         /// Where it was fetched.
-        url: String,
-        /// Why.
-        #[source]
-        cause: content::Error,
-    },
-    /// The release's file does not read.
-    #[error("the release's file does not read")]
-    Release(#[source] content::Error),
-    /// The export fetched is not the tree pinned.
-    #[error(transparent)]
-    NotPinned(Box<Departure>),
-    /// The tree holds nothing at the directory the release is made of.
-    #[error("the tag's tree has no directory {0}, which the recipe says the release is made of")]
-    Directory(String),
-    /// A crate that is not what `cargo package` makes of the tree.
-    #[error(transparent)]
-    Unpackaged(Unpackaged),
-    /// Files the release adds or changes that the recipe does not account
-    /// for, or not as they are, and paths it accounts for that the release
-    /// does not add or change.
-    #[error("{}", unaccounted_said(*packaging, unaccounted, untrusted, kept, stale))]
-    Unaccounted {
-        /// What made the file: a crate's entry accounts for less than a
-        /// release's recipe may.
-        packaging: Packaging,
-        /// Each file not accounted for, and how it differs.
-        unaccounted: Vec<(String, Difference)>,
-        /// Each file the recipe trusts that holds other bytes than those it
-        /// pins.
-        untrusted: Vec<String>,
-        /// Each file the recipe removes that the tag's tree holds: one the
-        /// release changes, which the build would lose.
-        kept: Vec<String>,
-        /// Each path accounted for that is the tag's, or no file of the
-        /// release.
-        stale: Vec<String>,
-    },
-}
-
-/// Why a crate is not what `cargo package` makes of the tree pinned
-/// ([`Unheld::Unpackaged`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Unpackaged {
-    /// An entry whose tree is not as a crate's may be, by the one rule the
-    /// reading of an entry holds too ([`Pinned::as_a_crate_s`]).
-    #[error(transparent)]
-    Entry(atomos_recipe::tag_tree::CrateUnstated),
-    /// No `.cargo_vcs_info.json`.
-    #[error(
-        "the crate holds no file {VCS_INFO}: cargo package names the commit it packaged there, \
-         and a crate is held to that commit's tree: take a version packaged from a commit, by a \
-         cargo that names it"
-    )]
-    Unnamed,
-    /// A file of cargo's that is a link or an executable.
-    #[error(
-        "the crate's {0} is a link or an executable, and cargo package writes it as a file: take \
-         another version"
-    )]
-    NotFile(&'static str),
-    /// A `.cargo_vcs_info.json` that does not read.
-    #[error(
-        "the crate's {VCS_INFO} does not read as cargo package writes it: take another version"
-    )]
-    Unread(#[source] atomos_cargo::packaged::Unread),
-    /// Another commit than the one pinned.
-    #[error(
-        "the crate's {VCS_INFO} names the commit {found}, and the recipe pins the commit \
-         {pinned}: pin the tree of the commit the crate names once its tag is read to name that \
-         commit, or take a version packaged from the commit pinned"
-    )]
-    Commit {
-        /// The commit it names.
-        found: String,
-        /// The commit pinned.
-        pinned: String,
-    },
-    /// Another directory than the one pinned.
-    #[error(
-        "the crate's {VCS_INFO} places it at \"{found}\" in its repository, and the recipe's tree \
-         at \"{pinned}\": pin the directory the crate names, once the tree's package there is \
-         read to be the crate's"
-    )]
-    Directory {
-        /// The directory it names: empty at the repository's top.
-        found: String,
-        /// The directory pinned: empty for the whole tree.
-        pinned: String,
-    },
-    /// Packaged from a working tree with changes no commit holds.
-    #[error(
-        "the crate's {VCS_INFO} says it was packaged from a working tree with changes no commit \
-         holds (dirty), so no tree holds it: take a version packaged from a commit"
-    )]
-    Dirty,
-    /// No `Cargo.toml.orig`.
-    #[error(
-        "the crate holds no {ORIGINAL_MANIFEST}: cargo package keeps there the manifest it was \
-         given, and has since before it wrote {VCS_INFO}: take a version cargo package made"
-    )]
-    Unoriginal,
-    /// A `Cargo.toml.orig` other than the tree's `Cargo.toml`.
-    #[error(
-        "the crate's {ORIGINAL_MANIFEST} is not the tree's {MANIFEST}: cargo package keeps the \
-         manifest it was given there, byte for byte, so the crate was packaged from another: take \
-         a version packaged from the tree pinned"
-    )]
-    Manifest,
-}
-
-/// A tag's export fetched that is not the tree pinned ([`Unheld::NotPinned`]).
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "{url} holds the export's tree {tree} with the content SHA-256 {sha256}, and the recipe pins \
-     the export's tree {pinned_tree} with {pinned}{}",
-    departing(departs)
-)]
-pub struct Departure {
-    /// Where it was fetched.
-    pub url: String,
-    /// git's tree of the export found.
-    pub tree: String,
-    /// The content's SHA-256 found.
-    pub sha256: String,
-    /// git's tree of the export pinned.
-    pub pinned_tree: String,
-    /// The content's SHA-256 pinned.
-    pub pinned: String,
-    /// The files in which it departs from what the release and the
-    /// recipe's accounting say of the pinned tree, as far as they say it.
-    pub departs: Vec<String>,
+        pub url: String,
+        /// git's tree of the export found.
+        pub tree: String,
+        /// The content's SHA-256 found.
+        pub sha256: String,
+        /// git's tree of the export pinned.
+        pub pinned_tree: String,
+        /// The content's SHA-256 pinned.
+        pub pinned: String,
+        /// The files in which it departs from what the release and the
+        /// recipe's accounting say of the pinned tree, as far as they say it.
+        pub departs: Vec<String>,
+    }
 }
 
 /// What a [`Departure`] adds: the files that depart, if any are known.

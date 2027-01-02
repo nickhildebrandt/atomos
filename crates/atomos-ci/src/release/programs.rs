@@ -190,22 +190,24 @@ pub struct Places {
     pub rustup_home: String,
 }
 
-/// What makes [`PLACES`] unreadable, as the engine's build script refuses
-/// it too.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misplaced {
-    /// A line that is not a place and its path.
-    #[error("\"{0}\" is no place and its absolute path of lower-case letters")]
-    Unplaced(String),
-    /// A place this does not read.
-    #[error("{0} is no place this reads")]
-    Unknown(String),
-    /// A place said twice.
-    #[error("\"{0}\" says a place a second time")]
-    Twice(String),
-    /// A place not said.
-    #[error("the checkout, cargo-home and rustup-home are each to be named")]
-    Unnamed,
+atomos_error::error! {
+    /// What makes [`PLACES`] unreadable, as the engine's build script refuses
+    /// it too.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misplaced {
+        /// A line that is not a place and its path.
+        #[error("\"{0}\" is no place and its absolute path of lower-case letters")]
+        Unplaced(String),
+        /// A place this does not read.
+        #[error("{0} is no place this reads")]
+        Unknown(String),
+        /// A place said twice.
+        #[error("\"{0}\" says a place a second time")]
+        Twice(String),
+        /// A place not said.
+        #[error("the checkout, cargo-home and rustup-home are each to be named")]
+        Unnamed,
+    }
 }
 
 /// [`PLACES`]'s text read: each line but the blank and those of a `#` a
@@ -293,131 +295,133 @@ impl Remaps {
     }
 }
 
-/// What keeps a build from being made or checked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The revision could not be stated, said as the task says it.
-    #[error(transparent)]
-    Unstated(Box<crate::task::Error>),
-    /// A file could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The neutral paths could not be read.
-    #[error("{PLACES} does not name the neutral paths as it is to")]
-    Misplaced(#[from] Misplaced),
-    /// A program could not be run.
-    #[error(transparent)]
-    Program(#[from] supervision::Error),
-    /// A program ran and failed; what it said is said above.
-    #[error("{program} failed with status {status}")]
-    Failed {
-        /// The program and its arguments.
-        program: String,
-        /// Its status.
-        status: i32,
-    },
-    /// The compiler is stated already, as another than the one that
-    /// builds.
-    #[error("{TOOLCHAIN} is set to \"{set}\", and the compiler says \"{said}\": unset it")]
-    Toolchain {
-        /// What the variable says.
-        set: String,
-        /// What the compiler says.
-        said: String,
-    },
-    /// A tool answered out of its form.
-    #[error("{program} answered without {what}")]
-    Unanswered {
-        /// The program and its arguments.
-        program: String,
-        /// What its answer lacks.
-        what: &'static str,
-    },
-    /// A message of cargo's could not be read.
-    #[error("cargo's message is no JSON of its own ({why}): {line}")]
-    Message {
-        /// The line.
-        line: String,
-        /// Why, as the JSON reader says it.
-        why: String,
-    },
-    /// Cargo's messages could not be kept.
-    #[error("cargo's messages could not be kept in {}", path.display())]
-    Unkept {
-        /// Where.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Cargo compiled something anew where nothing was to be.
-    #[error(
-        "cargo compiled {} anew: the programs are not the ones built and tested before",
-        names.join(" ")
-    )]
-    Anew {
-        /// What it compiled, by target.
-        names: Vec<String>,
-    },
-    /// The Desktop's tree holds its settings schemas in no directory where
-    /// it carries some, in one where it carries none, or in more than one.
-    #[error(
-        "the atomos Desktop's tree in {} holds its settings schemas in {} directories, and is \
-         to in one where its programs declare any, and in none otherwise",
-        into.display(),
-        found.len()
-    )]
-    Unschemed {
-        /// The tree.
-        into: PathBuf,
-        /// The directories that hold a schema.
-        found: Vec<PathBuf>,
-    },
-    /// The release set could not be read from where its programs are
-    /// declared.
-    #[error("the release set could not be read")]
-    Set(#[from] set::Unread),
-    /// The set holds the Desktop's programs and not the tool that gathers
-    /// its tree and builds its Manual.
-    #[error(
-        "the release set holds the atomos Desktop's programs and not {RELEASE_TOOL}, the release \
-         tool that gathers its tree and builds its Manual"
-    )]
-    NoReleaseTool,
-    /// The Manual's build ended without its first page.
-    #[error(
-        "the atomos Manual's build ended without its {INDEX} in {}",
-        into.display()
-    )]
-    Unindexed {
-        /// Where it was built.
-        into: PathBuf,
-    },
-    /// The Desktop's tree or the Manual could not be laid.
-    #[error("{} could not be laid", path.display())]
-    Unlaid {
-        /// Where.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What an earlier run laid, or a hidden file a build of the Manual
-    /// leaves, could not be removed.
-    #[error("{} could not be removed", path.display())]
-    Unremoved {
-        /// What.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// What keeps a build from being made or checked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The revision could not be stated, said as the task says it.
+        #[error(transparent)]
+        Unstated(Box<crate::task::Error>),
+        /// A file could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The neutral paths could not be read.
+        #[error("{PLACES} does not name the neutral paths as it is to")]
+        Misplaced(#[from] Misplaced),
+        /// A program could not be run.
+        #[error(transparent)]
+        Program(#[from] supervision::Error),
+        /// A program ran and failed; what it said is said above.
+        #[error("{program} failed with status {status}")]
+        Failed {
+            /// The program and its arguments.
+            program: String,
+            /// Its status.
+            status: i32,
+        },
+        /// The compiler is stated already, as another than the one that
+        /// builds.
+        #[error("{TOOLCHAIN} is set to \"{set}\", and the compiler says \"{said}\": unset it")]
+        Toolchain {
+            /// What the variable says.
+            set: String,
+            /// What the compiler says.
+            said: String,
+        },
+        /// A tool answered out of its form.
+        #[error("{program} answered without {what}")]
+        Unanswered {
+            /// The program and its arguments.
+            program: String,
+            /// What its answer lacks.
+            what: &'static str,
+        },
+        /// A message of cargo's could not be read.
+        #[error("cargo's message is no JSON of its own ({why}): {line}")]
+        Message {
+            /// The line.
+            line: String,
+            /// Why, as the JSON reader says it.
+            why: String,
+        },
+        /// Cargo's messages could not be kept.
+        #[error("cargo's messages could not be kept in {}", path.display())]
+        Unkept {
+            /// Where.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Cargo compiled something anew where nothing was to be.
+        #[error(
+            "cargo compiled {} anew: the programs are not the ones built and tested before",
+            names.join(" ")
+        )]
+        Anew {
+            /// What it compiled, by target.
+            names: Vec<String>,
+        },
+        /// The Desktop's tree holds its settings schemas in no directory where
+        /// it carries some, in one where it carries none, or in more than one.
+        #[error(
+            "the atomos Desktop's tree in {} holds its settings schemas in {} directories, and is \
+             to in one where its programs declare any, and in none otherwise",
+            into.display(),
+            found.len()
+        )]
+        Unschemed {
+            /// The tree.
+            into: PathBuf,
+            /// The directories that hold a schema.
+            found: Vec<PathBuf>,
+        },
+        /// The release set could not be read from where its programs are
+        /// declared.
+        #[error("the release set could not be read")]
+        Set(#[from] set::Unread),
+        /// The set holds the Desktop's programs and not the tool that gathers
+        /// its tree and builds its Manual.
+        #[error(
+            "the release set holds the atomos Desktop's programs and not {RELEASE_TOOL}, the release \
+             tool that gathers its tree and builds its Manual"
+        )]
+        NoReleaseTool,
+        /// The Manual's build ended without its first page.
+        #[error(
+            "the atomos Manual's build ended without its {INDEX} in {}",
+            into.display()
+        )]
+        Unindexed {
+            /// Where it was built.
+            into: PathBuf,
+        },
+        /// The Desktop's tree or the Manual could not be laid.
+        #[error("{} could not be laid", path.display())]
+        Unlaid {
+            /// Where.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What an earlier run laid, or a hidden file a build of the Manual
+        /// leaves, could not be removed.
+        #[error("{} could not be removed", path.display())]
+        Unremoved {
+            /// What.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The machine's paths of the checkout at `root` and the neutral ones

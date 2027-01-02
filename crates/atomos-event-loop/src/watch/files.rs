@@ -478,18 +478,20 @@ impl FileWatch {
     }
 }
 
-/// What a watch of files could not read as it processed its events: a
-/// read the kernel refused or bytes that are no events, which no state of
-/// the file system makes it do. The watch's own error ([`EventSource::Error`]), the cause of the
-/// loop's [`Error::Source`].
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The read of the thread's inotify instance.
-    #[error("the file watch's inotify instance could not be read")]
-    Events(#[source] Unreadable),
-    /// The read of the wakeup the watch sends itself.
-    #[error("the file watch's own wakeup could not be read")]
-    Wakeup(#[source] io::Error),
+atomos_error::error! {
+    /// What a watch of files could not read as it processed its events: a
+    /// read the kernel refused or bytes that are no events, which no state of
+    /// the file system makes it do. The watch's own error ([`EventSource::Error`]), the cause of the
+    /// loop's [`Error::Source`].
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The read of the thread's inotify instance.
+        #[error("the file watch's inotify instance could not be read")]
+        Events(#[source] Unreadable),
+        /// The read of the wakeup the watch sends itself.
+        #[error("the file watch's own wakeup could not be read")]
+        Wakeup(#[source] io::Error),
+    }
 }
 
 impl EventSource for FileWatch {

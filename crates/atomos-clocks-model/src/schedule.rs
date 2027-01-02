@@ -87,31 +87,33 @@ pub enum Event {
     Ended(String),
 }
 
-/// A command the schedule refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No alarm or timer has the identifier.
-    #[error("no alarm or timer is {id:?}")]
-    Unknown {
-        /// The identifier asked for, its first characters.
-        id: String,
-    },
-    /// The alarm is not ringing: only a ringing alarm is stopped or
-    /// snoozed, so a late answer -- a button pressed as its ringing
-    /// ended -- moves no ring time.
-    #[error("the alarm {id:?} is not ringing")]
-    NotRinging {
-        /// The alarm's identifier.
-        id: String,
-    },
-    /// The schedule holds as many as it may.
-    #[error("{kind} are kept at most {limit}")]
-    Full {
-        /// What is full: `alarms` or `timers`.
-        kind: &'static str,
-        /// How many it keeps.
-        limit: usize,
-    },
+atomos_error::error! {
+    /// A command the schedule refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No alarm or timer has the identifier.
+        #[error("no alarm or timer is {id:?}")]
+        Unknown {
+            /// The identifier asked for, its first characters.
+            id: String,
+        },
+        /// The alarm is not ringing: only a ringing alarm is stopped or
+        /// snoozed, so a late answer -- a button pressed as its ringing
+        /// ended -- moves no ring time.
+        #[error("the alarm {id:?} is not ringing")]
+        NotRinging {
+            /// The alarm's identifier.
+            id: String,
+        },
+        /// The schedule holds as many as it may.
+        #[error("{kind} are kept at most {limit}")]
+        Full {
+            /// What is full: `alarms` or `timers`.
+            kind: &'static str,
+            /// How many it keeps.
+            limit: usize,
+        },
+    }
 }
 
 /// Every alarm and timer of a person.

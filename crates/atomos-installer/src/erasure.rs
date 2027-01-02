@@ -303,26 +303,28 @@ impl std::fmt::Debug for Asking<'_> {
     }
 }
 
-/// Disks that hold anything, whose erasure was not confirmed by its word
-/// typed out -- the name of the machine found on them, or a disk's serial
-/// -- answered otherwise, unanswered, or with nobody to ask: nothing
-/// written (realuse-r4-1) -- the catalogue's `erasure-unconfirmed`.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "nothing has been written: installing {machine} anew erases everything on {disks}, which \
-     only {word} typed out confirms, and {} (`{}`)",
-    unconfirmed_by(*.answer),
-    atomos_hardware::ERASURE_UNCONFIRMED
-)]
-pub struct Unconfirmed {
-    /// The machine installed.
-    pub machine: String,
-    /// The disks the question erases, by where they were found.
-    pub disks: String,
-    /// The word that confirms it.
-    pub word: String,
-    /// How it was answered.
-    pub answer: Answer,
+atomos_error::error! {
+    /// Disks that hold anything, whose erasure was not confirmed by its word
+    /// typed out -- the name of the machine found on them, or a disk's serial
+    /// -- answered otherwise, unanswered, or with nobody to ask: nothing
+    /// written (realuse-r4-1) -- the catalogue's `erasure-unconfirmed`.
+    #[error(
+        "nothing has been written: installing {machine} anew erases everything on {disks}, which \
+         only {word} typed out confirms, and {} (`{}`)",
+        unconfirmed_by(*answer),
+        atomos_hardware::ERASURE_UNCONFIRMED
+    )]
+    #[derive(Debug)]
+    pub struct Unconfirmed {
+        /// The machine installed.
+        pub machine: String,
+        /// The disks the question erases, by where they were found.
+        pub disks: String,
+        /// The word that confirms it.
+        pub word: String,
+        /// How it was answered.
+        pub answer: Answer,
+    }
 }
 
 /// Why `answer` confirmed nothing, as [`Unconfirmed`] says it.

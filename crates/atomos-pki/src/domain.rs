@@ -34,38 +34,40 @@ const LABEL: usize = 63;
 /// 2.3.4: 255 bytes on the wire).
 const NAME: usize = 253;
 
-/// Why a text is no domain's or no host's name.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unnamed {
-    /// The text is empty, or a dot alone.
-    #[error("a name of no label")]
-    Empty,
-    /// A label is empty, longer than 63 bytes, holds a byte that is no
-    /// letter, digit or hyphen, or begins or ends with a hyphen.
-    #[error(
-        "{label:?} is no label of a host's name: one to 63 letters, digits and hyphens, \
-         neither first nor last a hyphen (RFC 1123, 2.1)"
-    )]
-    Label {
-        /// The label, as written.
-        label: String,
-    },
-    /// The last label is of digits alone: the name would read as an
-    /// address, `192.0.2.1` among them.
-    #[error(
-        "{label:?} is of digits alone, and a host's name ends in a label that is not, so that \
-         it never reads as an address (RFC 1123, 2.1)"
-    )]
-    Numeric {
-        /// The last label.
-        label: String,
-    },
-    /// The name is longer than 253 bytes written as text.
-    #[error("the name is {length} bytes long, and a name is 253 at the most (RFC 1035, 2.3.4)")]
-    Long {
-        /// Its length, without a final dot.
-        length: usize,
-    },
+atomos_error::error! {
+    /// Why a text is no domain's or no host's name.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unnamed {
+        /// The text is empty, or a dot alone.
+        #[error("a name of no label")]
+        Empty,
+        /// A label is empty, longer than 63 bytes, holds a byte that is no
+        /// letter, digit or hyphen, or begins or ends with a hyphen.
+        #[error(
+            "{label:?} is no label of a host's name: one to 63 letters, digits and hyphens, \
+             neither first nor last a hyphen (RFC 1123, 2.1)"
+        )]
+        Label {
+            /// The label, as written.
+            label: String,
+        },
+        /// The last label is of digits alone: the name would read as an
+        /// address, `192.0.2.1` among them.
+        #[error(
+            "{label:?} is of digits alone, and a host's name ends in a label that is not, so that \
+             it never reads as an address (RFC 1123, 2.1)"
+        )]
+        Numeric {
+            /// The last label.
+            label: String,
+        },
+        /// The name is longer than 253 bytes written as text.
+        #[error("the name is {length} bytes long, and a name is 253 at the most (RFC 1035, 2.3.4)")]
+        Long {
+            /// Its length, without a final dot.
+            length: usize,
+        },
+    }
 }
 
 /// A host's name, in lower case: what a certificate of the project's names
@@ -205,25 +207,27 @@ const MINIMUM: u8 = 0x80;
 /// 6761, 6.4).
 const NO_HOST: &str = "invalid";
 
-/// Why an authority's own name constraints hold it to no name of the
-/// project's domain, or are none to read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unheld {
-    /// The extension's value is not RFC 5280's `NameConstraints`
-    /// (4.2.1.10): a sequence of permitted and excluded subtrees, each a
-    /// sequence of `GeneralSubtree`s.
-    #[error("its name constraints do not read as RFC 5280's NameConstraints (4.2.1.10)")]
-    Unread,
-    /// No name of the domain lies within the authority's own permitted
-    /// subtrees of DNS names: the two hold nothing in common.
-    #[error(
-        "its own name constraints permit no name within {domain}: the two leave nothing it could \
-         be trusted for"
-    )]
-    Outside {
-        /// The domain.
-        domain: String,
-    },
+atomos_error::error! {
+    /// Why an authority's own name constraints hold it to no name of the
+    /// project's domain, or are none to read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unheld {
+        /// The extension's value is not RFC 5280's `NameConstraints`
+        /// (4.2.1.10): a sequence of permitted and excluded subtrees, each a
+        /// sequence of `GeneralSubtree`s.
+        #[error("its name constraints do not read as RFC 5280's NameConstraints (4.2.1.10)")]
+        Unread,
+        /// No name of the domain lies within the authority's own permitted
+        /// subtrees of DNS names: the two hold nothing in common.
+        #[error(
+            "its own name constraints permit no name within {domain}: the two leave nothing it could \
+             be trusted for"
+        )]
+        Outside {
+            /// The domain.
+            domain: String,
+        },
+    }
 }
 
 /// What an organisation's authority is held to under the project's domain

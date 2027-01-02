@@ -317,12 +317,14 @@ impl Scanning {
     }
 }
 
-/// A worker of the window that panicked: what its panic said.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a worker of the window panicked: {said}")]
-pub struct Panicked {
-    /// What the panic said: its message, or that it said none.
-    pub said: String,
+atomos_error::error! {
+    /// A worker of the window that panicked: what its panic said.
+    #[error("a worker of the window panicked: {said}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Panicked {
+        /// What the panic said: its message, or that it said none.
+        pub said: String,
+    }
 }
 
 /// What a worker came to, as `gio::spawn_blocking` answers it: its

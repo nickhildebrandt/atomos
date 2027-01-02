@@ -118,15 +118,17 @@ fn batteries(machine: &Machine) -> Vec<Battery> {
         .collect()
 }
 
-/// Why the interrupts were not counted.
-#[derive(Debug, thiserror::Error)]
-enum Uncounted {
-    /// `/proc/interrupts` could not be read.
-    #[error(transparent)]
-    Machine(#[from] machine::Error),
-    /// It was read and does not read as the kernel writes it.
-    #[error("/proc/interrupts does not read")]
-    Unread(#[from] interrupts::Error),
+atomos_error::error! {
+    /// Why the interrupts were not counted.
+    #[derive(Debug)]
+    enum Uncounted {
+        /// `/proc/interrupts` could not be read.
+        #[error(transparent)]
+        Machine(#[from] machine::Error),
+        /// It was read and does not read as the kernel writes it.
+        #[error("/proc/interrupts does not read")]
+        Unread(#[from] interrupts::Error),
+    }
 }
 
 /// Every interrupt counted so far, where `/proc/interrupts` reads.

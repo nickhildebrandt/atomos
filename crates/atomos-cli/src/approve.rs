@@ -36,9 +36,9 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_brake::approval::{self, Approval, Named, Refusal, Statement};
 use atomos_brake::decision::Decided;
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::replacement::{
     Attributes, Existing, Name, directory_synced, moved, replace,
@@ -198,12 +198,12 @@ pub(crate) fn approved(
         .collect();
     let there = beside(&targets, &forecasts)?;
     let because = reason(there.as_ref(), arguments.because.as_ref())?;
-    if let Some(there) = &there {
-        anyhow::ensure!(
-            there.approval.statements == statements,
+    let named_otherwise = |there: &approval::Signed| there.approval.statements != statements;
+    if there.as_ref().is_some_and(named_otherwise) {
+        return Err(Error::message(
             "the approval there names other acts than these publications make, counted again \
-             now: take it away to approve these"
-        );
+         now: take it away to approve these",
+        ));
     }
     shown(&proposed(&targets, &statements, (&because, there.as_ref())))?;
     let (key, held, corrected) = signing_key(
@@ -221,11 +221,12 @@ pub(crate) fn approved(
     }
     let signed = match there {
         Some(mut there) => {
-            anyhow::ensure!(
-                !there.signed_by(&held),
-                "the approval there is signed with this key already: four eyes are a second \
-                 administrator's"
-            );
+            if there.signed_by(&held) {
+                return Err(Error::message(
+                    "the approval there is signed with this key already: four eyes are a second \
+                 administrator's",
+                ));
+            }
             there.cosign(&key).context("co-signing the approval")?;
             there
         }
@@ -314,31 +315,33 @@ fn forecasts(
 fn reason(there: Option<&approval::Signed>, given: Option<&String>) -> Result<String, Error> {
     match (there, given) {
         (Some(there), Some(because)) => {
-            anyhow::ensure!(
-                *because == there.approval.because,
-                "the approval there says why already -- {:?} -- and a second signature signs \
+            if *because != there.approval.because {
+                return Err(Error::message(format!(
+                    "the approval there says why already -- {:?} -- and a second signature signs \
                  that reason: leave out --because",
-                there.approval.because
-            );
+                    there.approval.because
+                )));
+            }
             Ok(because.clone())
         }
         (Some(there), None) => Ok(there.approval.because.clone()),
         (None, Some(because)) => {
             // Signed as given, and read by every machine at the approval's
             // line of its own: refused here what no reader would take.
-            anyhow::ensure!(
-                approval::is_reason(because),
-                "--because {because:?} is no reason an approval can say: a sentence of at most \
+            if !approval::is_reason(because) {
+                return Err(Error::message(format!(
+                    "--because {because:?} is no reason an approval can say: a sentence of at most \
                  {} bytes, with no space around it and no control character -- no line break, \
                  no carriage return",
-                approval::LONGEST_REASON
-            );
+                    approval::LONGEST_REASON
+                )));
+            }
             Ok(because.clone())
         }
-        (None, None) => anyhow::bail!(
+        (None, None) => Err(Error::message(
             "an approval says why: name it with --because, in a sentence every administrator \
-             reads"
-        ),
+             reads",
+        )),
     }
 }
 
@@ -420,11 +423,12 @@ fn targets(
     name: &str,
     arguments: &ApproveArguments,
 ) -> Result<Vec<Target>, Error> {
-    anyhow::ensure!(
-        !(arguments.statements.is_empty() && arguments.machines.is_empty()),
-        "name what to approve: a statement a machine said it blocked, or --machine for a \
-         publication held back"
-    );
+    if arguments.statements.is_empty() && arguments.machines.is_empty() {
+        return Err(Error::message(
+            "name what to approve: a statement a machine said it blocked, or --machine for a \
+         publication held back",
+        ));
+    }
     let stores = stores((project, read), arguments)?;
     let store = |machine: &str| {
         stores
@@ -471,12 +475,13 @@ fn targets(
         seen.push(machine.clone());
         new
     });
-    anyhow::ensure!(
-        arguments.against.is_none() || found.len() == 1,
-        "--against names what one machine runs, and this approves {}: approve that machine on \
+    if !(arguments.against.is_none() || found.len() == 1) {
+        return Err(Error::message(format!(
+            "--against names what one machine runs, and this approves {}: approve that machine on \
          its own",
-        found.len()
-    );
+            found.len()
+        )));
+    }
     let signers = crate::admin::signers(&project.display().to_string(), read);
     let mut targets = Vec::with_capacity(found.len());
     for (machine, file) in found {
@@ -488,13 +493,14 @@ fn targets(
             )
         })?;
         let manifest = &kept.manifest;
-        anyhow::ensure!(
-            (manifest.project.as_str(), manifest.machine.as_str()) == (name, machine.as_str()),
-            "{} is of {} of {}, and is approved only as {machine} of {name}",
-            directory.join(file).display(),
-            manifest.machine,
-            manifest.project
-        );
+        if (manifest.project.as_str(), manifest.machine.as_str()) != (name, machine.as_str()) {
+            return Err(Error::message(format!(
+                "{} is of {} of {}, and is approved only as {machine} of {name}",
+                directory.join(file).display(),
+                manifest.machine,
+                manifest.project
+            )));
+        }
         let before = counted_against(
             (&machine, &directory, file),
             (arguments.against.as_deref(), &signers),
@@ -555,11 +561,11 @@ fn stores(
 ) -> Result<Vec<(String, PathBuf)>, Error> {
     if let Some(keys) = &arguments.keys {
         let [machine] = arguments.machines.as_slice() else {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "--keys names where one machine's versions are kept, and this names {}: approve \
                  that machine on its own",
                 arguments.machines.len()
-            );
+            )));
         };
         return Ok(vec![(
             machine.clone(),
@@ -624,11 +630,13 @@ fn beside(targets: &[Target], forecasts: &[Forecast]) -> Result<Option<approval:
             }
             (None, None) => {}
             (Some((_, first)), Some(bytes)) if *first == bytes => {}
-            _ => anyhow::bail!(
-                "the approvals beside these publications differ -- {} -- and one approval names \
+            _ => {
+                return Err(Error::message(format!(
+                    "the approvals beside these publications differ -- {} -- and one approval names \
                  them all: approve the machines apart, or take them away",
-                at.display()
-            ),
+                    at.display()
+                )));
+            }
         }
     }
     there

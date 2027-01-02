@@ -31,71 +31,75 @@ use atomos_archive_read::ar;
 use atomos_archive_read::tar::{self, Reader};
 use atomos_debian::deb::{self as layout, Compression};
 
-/// Why a package does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is not an `ar` archive that reads.
-    #[error("not a Debian package: its ar archive does not read")]
-    Archive {
-        /// How it does not.
-        #[source]
-        why: ar::Error,
-    },
-    /// Its members are not those `deb(5)` lays out, in their order.
-    #[error("its members are not a Debian package's")]
-    Layout {
-        /// How they are not.
-        #[source]
-        why: layout::Error,
-    },
-    /// Its `data.tar` is compressed in a form `deb(5)` allows that is not
-    /// unpacked here.
-    #[error(
-        "its data.tar{} is compressed in a form dpkg reads and atomos does not unpack: Debian's \
-         archive builds data.tar.xz",
-        .compression.word()
-    )]
-    Compression {
-        /// The form, atomos-debian's entry of it.
-        compression: Compression,
-    },
-    /// Its `data.tar` is not a tar that reads.
-    #[error("its contents do not read")]
-    Contents {
-        /// What reading it said.
-        #[source]
-        why: tar::Error,
-    },
-    /// A member of its `data.tar` is named by no path of an image.
-    #[error("its contents name a member by no path of an image")]
-    Named {
-        /// Why.
-        #[source]
-        why: Unnamed,
-    },
+atomos_error::error! {
+    /// Why a package does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is not an `ar` archive that reads.
+        #[error("not a Debian package: its ar archive does not read")]
+        Archive {
+            /// How it does not.
+            #[source]
+            why: ar::Error,
+        },
+        /// Its members are not those `deb(5)` lays out, in their order.
+        #[error("its members are not a Debian package's")]
+        Layout {
+            /// How they are not.
+            #[source]
+            why: layout::Error,
+        },
+        /// Its `data.tar` is compressed in a form `deb(5)` allows that is not
+        /// unpacked here.
+        #[error(
+            "its data.tar{} is compressed in a form dpkg reads and atomos does not unpack: Debian's \
+             archive builds data.tar.xz",
+            compression.word()
+        )]
+        Compression {
+            /// The form, atomos-debian's entry of it.
+            compression: Compression,
+        },
+        /// Its `data.tar` is not a tar that reads.
+        #[error("its contents do not read")]
+        Contents {
+            /// What reading it said.
+            #[source]
+            why: tar::Error,
+        },
+        /// A member of its `data.tar` is named by no path of an image.
+        #[error("its contents name a member by no path of an image")]
+        Named {
+            /// Why.
+            #[source]
+            why: Unnamed,
+        },
+    }
 }
 
-/// Why a member's name in a package's data is no path of an image.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unnamed {
-    /// The one checked name of an archive's member refuses it.
-    #[error("the member {name}")]
-    Refused {
-        /// The name as the package wrote it, its bytes past printable
-        /// ASCII escaped.
-        name: String,
-        /// Why.
-        #[source]
-        refusal: Refusal,
-    },
-    /// It is no UTF-8: an image's tree keys its paths as text, and two such
-    /// names would be one path in it.
-    #[error("the member {name} is named by bytes that are no UTF-8")]
-    NotText {
-        /// The name as the package wrote it, its bytes past printable
-        /// ASCII escaped.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a member's name in a package's data is no path of an image.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unnamed {
+        /// The one checked name of an archive's member refuses it.
+        #[error("the member {name}")]
+        Refused {
+            /// The name as the package wrote it, its bytes past printable
+            /// ASCII escaped.
+            name: String,
+            /// Why.
+            #[source]
+            refusal: Refusal,
+        },
+        /// It is no UTF-8: an image's tree keys its paths as text, and two such
+        /// names would be one path in it.
+        #[error("the member {name} is named by bytes that are no UTF-8")]
+        NotText {
+            /// The name as the package wrote it, its bytes past printable
+            /// ASCII escaped.
+            name: String,
+        },
+    }
 }
 
 /// The path the member named `raw` in a package's data has in an image's

@@ -124,15 +124,17 @@ fn places(interface: &Interface, message: &Message, site: &Site, typed: &mut Vec
     }
 }
 
-/// Why a file's text is not read as a generated side file.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The text is no Rust file.
-    #[error("the text is no Rust file")]
-    Syntax(#[source] syn::Error),
-    /// A part of the file is not as the generator writes it.
-    #[error("{0} is not as the generator writes it")]
-    Shape(&'static str),
+atomos_error::error! {
+    /// Why a file's text is not read as a generated side file.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The text is no Rust file.
+        #[error("the text is no Rust file")]
+        Syntax(#[source] syn::Error),
+        /// A part of the file is not as the generator writes it.
+        #[error("{0} is not as the generator writes it")]
+        Shape(&'static str),
+    }
 }
 
 /// The places the generated side file of `interface` types by an

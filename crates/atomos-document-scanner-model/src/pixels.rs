@@ -258,43 +258,45 @@ pub struct Pixels {
     pub samples: Vec<u8>,
 }
 
-/// What a page's bytes could not be decoded for.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Undecodable {
-    /// It is in a format the app does not decode: no helper was asked.
-    #[error("a page in {media} cannot be shown")]
-    Format {
-        /// Its media type.
-        media: String,
-    },
-    /// The decode helper refused it, and said why: past one of its bounds
-    /// -- a side, or the pixels in all --, cut short, or breaking its
-    /// format.
-    #[error("a page's {} could not be decoded: {refusal}", .format.word())]
-    Refused {
-        /// The format its media type names.
-        format: Format,
-        /// The helper's reason.
-        refusal: protocol::Refusal,
-    },
-    /// The helper decoded a picture of another format than the page's
-    /// media type names: a page that is not what it says it is.
-    #[error("a page named {} holds a picture of another format", .format.word())]
-    Mislabelled {
-        /// The format its media type names.
-        format: Format,
-    },
-    /// The helper failed: it could not be started, did not answer in
-    /// time, ended before it answered, or broke its protocol. It was
-    /// ended.
-    #[error("a page's {} could not be decoded", .format.word())]
-    Helper {
-        /// The format its media type names.
-        format: Format,
-        /// How the helper failed.
-        #[source]
-        source: Arc<client::Error>,
-    },
+atomos_error::error! {
+    /// What a page's bytes could not be decoded for.
+    #[derive(Debug, Clone)]
+    pub enum Undecodable {
+        /// It is in a format the app does not decode: no helper was asked.
+        #[error("a page in {media} cannot be shown")]
+        Format {
+            /// Its media type.
+            media: String,
+        },
+        /// The decode helper refused it, and said why: past one of its bounds
+        /// -- a side, or the pixels in all --, cut short, or breaking its
+        /// format.
+        #[error("a page's {} could not be decoded: {refusal}", format.word())]
+        Refused {
+            /// The format its media type names.
+            format: Format,
+            /// The helper's reason.
+            refusal: protocol::Refusal,
+        },
+        /// The helper decoded a picture of another format than the page's
+        /// media type names: a page that is not what it says it is.
+        #[error("a page named {} holds a picture of another format", format.word())]
+        Mislabelled {
+            /// The format its media type names.
+            format: Format,
+        },
+        /// The helper failed: it could not be started, did not answer in
+        /// time, ended before it answered, or broke its protocol. It was
+        /// ended.
+        #[error("a page's {} could not be decoded", format.word())]
+        Helper {
+            /// The format its media type names.
+            format: Format,
+            /// How the helper failed.
+            #[source]
+            source: Arc<client::Error>,
+        },
+    }
 }
 
 impl Undecodable {
