@@ -2497,8 +2497,23 @@ fn its_grants_and_state_are_claimed_on_the_running_machine() {
     let Check::CommandSucceeds { argv } = &claim(&claims, "services:executes/tunnel").check else {
         panic!("a command")
     };
-    assert!(argv[2].contains("= / && systemctl show"), "{argv:?}");
-    assert!(argv[2].ends_with("grep -qxF /usr"), "{argv:?}");
+    // Each path list of write-xor-execute as systemd shows it, beginning
+    // with the closure's words: never `/` alone (services.rs's own
+    // spelling before, which the closure's places after it broke).
+    assert!(
+        argv[2].starts_with(
+            "case \"$(systemctl show -P NoExecPaths 'tunnel.service') \" in \
+             '/ /dev /tmp /var/tmp '*)"
+        ),
+        "{argv:?}"
+    );
+    assert!(
+        argv[2].ends_with(
+            "case \"$(systemctl show -P ExecPaths 'tunnel.service') \" in '/usr '*) ;; \
+             *) false ;; esac"
+        ),
+        "{argv:?}"
+    );
     // A service granted nothing, handed nothing and keeping nothing outside
     // its state directory is claimed none of them, but its code's place.
     let plain = claims_at_home(&tunnel(""));

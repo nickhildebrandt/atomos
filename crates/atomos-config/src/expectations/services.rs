@@ -13,6 +13,7 @@
 //! are the firewall's claims, made from the same openings.
 
 use super::hardening::UNCONFINED;
+use super::unit_baseline::execute_paths_shown_by;
 use super::{
     Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, answers,
     dropped_in, installed, off_the_list, quoted,
@@ -622,7 +623,10 @@ fn granted(service: &Service) -> Vec<Expectation> {
 
 /// Its code from the image alone (D-30): the running unit runs nothing from
 /// `/` but from the image's trees, `/usr` among them (`/opt` where the
-/// image lays it, which systemd says with a `-`). Broken by a drop-in that
+/// image lays it, which systemd says with a `-`), asked as the baseline's
+/// closure of write-xor-execute is: each path list as systemd shows it,
+/// beginning with the closure's words, and the places a unit says after
+/// them beside ([`execute_paths_shown_by`]). Broken by a drop-in that
 /// lets every path run code again.
 fn executes(service: &Service) -> Expectation {
     let unit = service.unit();
@@ -631,12 +635,7 @@ fn executes(service: &Service) -> Expectation {
         vec![
             "sh".to_owned(),
             "-c".to_owned(),
-            format!(
-                "test \"$(systemctl show --property=NoExecPaths --value {unit})\" = / && \
-                 systemctl show --property=ExecPaths --value {unit} | tr ' ' '\\n' | grep \
-                 -qxF /usr",
-                unit = quoted(&unit)
-            ),
+            execute_paths_shown_by(&unit),
         ],
     );
     Expectation {

@@ -107,19 +107,39 @@ pub(crate) fn write_xor_execute_as_systemd_shows() -> impl Iterator<Item = Closu
 pub(crate) fn write_xor_execute_shown_by(unit: &str) -> String {
     let unit = quoted(unit);
     write_xor_execute_as_systemd_shows()
-        .map(|shown| match shown {
-            ClosureShown::Begins { property, words } => format!(
-                "case \"$(systemctl show -P {property} {unit}) \" in {}*) ;; *) false ;; esac",
-                quoted(&format!("{words} "))
-            ),
-            ClosureShown::Without { property, calls } => format!(
-                "f=$(systemctl show -P {property} {unit}) && [ -n \"$f\" ] && ! printf '%s\\n' $f \
-                 | grep -qxE {}",
-                quoted(&calls.replace(' ', "|"))
-            ),
-        })
+        .map(|shown| closure_shown_by(shown, &unit))
         .collect::<Vec<_>>()
         .join(" && ")
+}
+
+/// A test for `sh` that `unit`, of the system's manager, holds the path
+/// lists of [`WRITE_XOR_EXECUTE`] as `systemctl show` reports them, each
+/// beginning with the closure's words, as [`write_xor_execute_shown_by`]
+/// asks them: that it runs no code from `/` but from the image's trees.
+#[must_use]
+pub(crate) fn execute_paths_shown_by(unit: &str) -> String {
+    let unit = quoted(unit);
+    write_xor_execute_as_systemd_shows()
+        .filter(|shown| matches!(shown, ClosureShown::Begins { .. }))
+        .map(|shown| closure_shown_by(shown, &unit))
+        .collect::<Vec<_>>()
+        .join(" && ")
+}
+
+/// The test for `sh` that the unit `unit`, quoted, holds the closure
+/// `shown` as `systemctl show` reports it.
+fn closure_shown_by(shown: ClosureShown, unit: &str) -> String {
+    match shown {
+        ClosureShown::Begins { property, words } => format!(
+            "case \"$(systemctl show -P {property} {unit}) \" in {}*) ;; *) false ;; esac",
+            quoted(&format!("{words} "))
+        ),
+        ClosureShown::Without { property, calls } => format!(
+            "f=$(systemctl show -P {property} {unit}) && [ -n \"$f\" ] && ! printf '%s\\n' $f \
+             | grep -qxE {}",
+            quoted(&calls.replace(' ', "|"))
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -127,8 +147,8 @@ mod tests {
     use atomos_program_manifest::{A_BROWSER, BASELINE};
 
     use super::{
-        ClosureShown, baseline_as_systemd_shows, write_xor_execute_as_systemd_shows,
-        write_xor_execute_shown_by,
+        ClosureShown, baseline_as_systemd_shows, execute_paths_shown_by,
+        write_xor_execute_as_systemd_shows, write_xor_execute_shown_by,
     };
 
     /// Verifies: REQ-SEC-235. Technique: exhaustive. Oracle: specification.
@@ -220,6 +240,12 @@ mod tests {
              '%s\\n' $f | grep -qxE 'shmat|shmget' && case \"$(systemctl show -P NoExecPaths \
              'a.service') \" in '/ /dev /tmp /var/tmp '*) ;; *) false ;; esac && case \
              \"$(systemctl show -P ExecPaths 'a.service') \" in '/usr '*) ;; *) false ;; esac"
+        );
+        assert_eq!(
+            execute_paths_shown_by("a.service"),
+            "case \"$(systemctl show -P NoExecPaths 'a.service') \" in '/ /dev /tmp /var/tmp '*) \
+             ;; *) false ;; esac && case \"$(systemctl show -P ExecPaths 'a.service') \" in \
+             '/usr '*) ;; *) false ;; esac"
         );
     }
 }
