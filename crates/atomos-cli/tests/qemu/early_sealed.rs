@@ -1532,18 +1532,21 @@ fn a_pool_that_did_not_import_is_not_started_again_by_an_unrelated_start() {
     let kept = String::from_utf8(one.read_on_the_esp(&record)).expect("text");
     one.written_on_the_esp(&record, another_identity(&kept).as_bytes());
     let unrelated = "systemd-hostnamed.service";
-    let (said, _) = one.started_again(&firmware, handed, unrelated, Timeout::Boot.duration() * 2);
+    let (said, journal) =
+        one.started_again(&firmware, handed, unrelated, Timeout::Boot.duration() * 2);
     let import = atomos_config::schema::storage::import_unit(POOL);
     assert!(
         said.contains(&format!("Failed to start {import}")),
         "the pool imported:\n{}",
         tail(&said)
     );
+    // What followed the start again, in the machine's own journal: the
+    // console's text ends at the start's last word, before what came later.
     let asked = format!("ATOMOS-TEST starting again: {unrelated}");
-    let from = said
+    let from = journal
         .find(&asked)
         .unwrap_or_else(|| panic!("{asked}:\n{}", tail(&said)));
-    let after = &said[from..];
+    let after = &journal[from..];
     assert!(
         after.contains(&format!("{STARTED_AGAIN} {unrelated} ended 0")),
         "{}",
@@ -1557,7 +1560,8 @@ fn a_pool_that_did_not_import_is_not_started_again_by_an_unrelated_start() {
     ] {
         assert!(
             !after.contains(&format!("Starting {unit}")),
-            "{unit} started again by an unrelated start:\n{after}"
+            "{unit} started again by an unrelated start:\n{}",
+            tail(after)
         );
     }
     one.written_on_the_esp(&record, kept.as_bytes());
@@ -1706,8 +1710,11 @@ impl Installation {
 /// `BindsTo=` too --, and started the early unit once and the early key's
 /// unit once: nothing of them again after, nor the keyring but where
 /// `again` is it -- no ring of jobs kept their start alive in the later
-/// transaction -- and the machine did not halt.
-fn ended_before_and_started_nothing_again(said: &str, again: &str) {
+/// transaction -- and the machine did not halt. What came after the start
+/// again is read in `journal`, the machine's own, from its word on
+/// ([`from_the_start_again`]): `said` ends at the start's last word, and
+/// two programs' lines reach the console in no fixed order.
+fn ended_before_and_started_nothing_again(said: &str, journal: &str, again: &str) {
     let early = atomos_config::schema::vault::EARLY_UNIT;
     let keyring = atomos_config::schema::vault::KEYRING_UNIT;
     let stopped = format!("Stopped {early}");
@@ -1738,7 +1745,12 @@ fn ended_before_and_started_nothing_again(said: &str, again: &str) {
             tail(said)
         );
     }
-    let after = from_the_start_again(said);
+    let after = from_the_start_again(journal);
+    assert!(
+        !after.is_empty(),
+        "the journal's start again:\n{}",
+        tail(said)
+    );
     for unit in [
         early,
         atomos_config::schema::storage::EARLY_KEY_UNIT,
@@ -1748,7 +1760,7 @@ fn ended_before_and_started_nothing_again(said: &str, again: &str) {
             assert!(
                 !after.contains(&format!("Starting {unit}")),
                 "{unit} started again after {again}:\n{}",
-                tail(said)
+                tail(after)
             );
         }
     }
@@ -1794,13 +1806,13 @@ fn the_early_unit_ends_where_the_keyring_s_start_ends_without_a_running_keyring(
     let one = Installation::of(&at, "one", &images[0]);
     one.installed(&firmware, handed, &HELD);
     for asked in ["skipped", "fails"] {
-        let (said, _) = one.kept_from_its_keyring(&firmware, handed, (asked, unrelated));
+        let (said, journal) = one.kept_from_its_keyring(&firmware, handed, (asked, unrelated));
         assert!(
             said.contains(&format!("ATOMOS-TEST keyring asked: {asked}")),
             "{asked}:\n{}",
             tail(&said)
         );
-        ended_before_and_started_nothing_again(&said, unrelated);
+        ended_before_and_started_nothing_again(&said, &journal, unrelated);
     }
 
     let broken = Installation::of(&at, "broken", &images[1]);
@@ -1881,14 +1893,17 @@ fn a_keyring_started_by_hand_after_its_start_failed_takes_its_credential_itself_
     let one = Installation::of(&at, "one", &image);
     let made = one.installed(&firmware, &handed, &HELD_HANDED);
     let keyring = atomos_config::schema::vault::KEYRING_UNIT;
-    let (said, _) = one.kept_from_its_keyring(&firmware, &handed, ("fails", keyring));
-    ended_before_and_started_nothing_again(&said, keyring);
-    let after = from_the_start_again(&said);
+    let (said, journal) = one.kept_from_its_keyring(&firmware, &handed, ("fails", keyring));
+    ended_before_and_started_nothing_again(&said, &journal, keyring);
+    // Its journal from the start again on: the keyring's word of the key
+    // reaches the console after the start's own last word as often as not,
+    // and an opening earlier in the boot does not count.
+    let after = from_the_start_again(&journal);
     let opened = fingerprints(after, OPENED_ON_THE_DEVICE);
     assert_eq!(
         opened,
         [made],
         "the keyring started by hand did not open the vault with the device's key:\n{}",
-        tail(&said)
+        tail(after)
     );
 }
