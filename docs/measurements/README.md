@@ -21,6 +21,67 @@ when the hardware, the input, or the tool changes.
 A measurement that cannot be reproduced is an anecdote. If the input cannot be
 committed because of its size, say precisely how to regenerate it.
 
+## Reproduced from the tree
+
+A record is reproduced from this repository alone, at the commit it names, on
+a machine as the record describes it. Of the rules below, the `docs` stage
+holds the two a text shows (C-DOCS-9) -- every path of a lab a record names is
+there, and no lab outside the repository is named in the two forms the second
+rule gives -- in every record, the `.md` pages of its lab and the scripts of
+its lab (`.sh`, `.py`); what else a lab holds is an input or an output as it
+was written, and is not read. The others are the writer's and the review's.
+
+- **Its lab lies beside it.** What a record ran that the repository does not
+  hold otherwise -- its scripts, its small inputs, and the small outputs its
+  numbers are read from -- lies in a folder of the record's own name beside it
+  ([0191-the-bench-s-baseline/](0191-the-bench-s-baseline/)), and the record
+  runs it from the repository's root:
+  `bash docs/measurements/<record>/<script>.sh`. An input too large to commit
+  is named by its SHA-256 digest and the exact command that makes it again.
+- **It names no lab outside the repository.** No home folder -- `~/`, a
+  login's `~name/`, `/home/`, `/root/` -- and none of the tools the project's
+  build machines are driven by from outside the repository: `vm-qemu.sh`,
+  `vm-run.sh`, `vm-gate.sh`, `gate-record.sh`. Where such a tool ran a
+  command, the record writes the command it ran, as the next section says.
+- **What was measured is named as it is.** A path on the machine measured --
+  `/etc/os-release`, `/usr/lib/...`, `/dev/kvm`, `/proc/<pid>/status`,
+  `/tmp/.X11-unix/X0` -- is what was measured, not a lab. A file in the home
+  of a person on the machine measured is written from the XDG base directory
+  it lies in, `$XDG_CACHE_HOME/fontconfig`, or from `$HOME`.
+- **Every path of a lab it names is there.** A word that names a path beneath
+  `docs/measurements/`, or one from the folder the records lie in
+  (`0191-the-bench-s-baseline/runs.tsv`), is a file or a directory of the tree.
+  A path from the repository's other directories is the record's commit's, as
+  the record keeps what it said, and is not held against today's tree.
+- **What cannot be brought is said, in one paragraph.** Where a lab is gone, or
+  an input was a person's or a machine's that may not be public, the record
+  keeps its numbers and says so in one paragraph of its own that opens with
+  `**Not reproducible:**`, then what cannot be reproduced and why. That
+  paragraph alone may name where the lab was; a record has one such paragraph
+  at most, in its own page -- `<name>.md`, or the `method.md` of a record kept
+  as a folder alone -- and a page or a script of its lab opens none. A program
+  that ran a lab and that the repository does not hold, such as the host
+  program that booted a lab's QEMU guest, is also said in one sentence where
+  the record names that lab.
+
+### Running a record's commands
+
+- **A command run on a build machine** is run from the root of a checkout of
+  the record's commit, on a machine `ci/host-setup.sh` set up (KVM for a test
+  that boots one).
+- **A stage or a tier of the pipeline** is `cargo xtask ci <stage>...` or
+  `cargo xtask ci --tier <tier>`, as [the CI's page](../ci.md) says.
+- **A QEMU test** is run as the effect stage of the record's commit runs it:
+  `cargo xtask ci effect` runs them all; one alone is run after the steps that
+  commit's `stage_effect` in `ci/legacy.sh` takes before its tests -- the
+  release programs and what a release lays beside them, the programs a
+  machine's test runs, the recipes warmed, each as far as the commit has it --
+  by `cargo test --locked -p <crate> --features qemu --test qemu -- <test>`. A
+  test that asks the pinned environment is run as
+  [the CI's page](../ci.md#a-test-that-asks-the-pinned-environment-run-by-name)
+  says, and `ATOMOS_TEST_STEPS_SHARED` names the directory the tests of one
+  run share their image steps in, where a record's run shared them.
+
 ## Index
 
 | Document | Question |

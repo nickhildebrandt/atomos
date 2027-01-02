@@ -122,8 +122,11 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout key
 
 (`--ignore-certificate-errors` lets Chromium take it). It answers GET
 (`?dns=`, base64url) and POST alike, `application/dns-message`, with the
-answers above. The probe is kept with the lane's evidence, not in the
-repository; the tables here are what it answers.
+answers above. The probe,
+[probe-ede.py](0374-extended-dns-errors-from-unbound-to-chromium/probe-ede.py),
+and the forwarding one,
+[probe-report.py](0374-extended-dns-errors-from-unbound-to-chromium/probe-report.py),
+are the lab's as they ran; the tables here are what it answers.
 
 | Chromium | Its questions | Its page, for all three names |
 | --- | --- | --- |
@@ -202,20 +205,21 @@ the client needed; told `dns-error-reporting: yes`, it is asked for
 
 ## Command lines
 
-From the workstation, each through `vm-run.sh` on `atomos-build19`:
+On `atomos-build19`, each from the root of a checkout of the block's tree,
+with `L=docs/measurements/0374-extended-dns-errors-from-unbound-to-chromium`:
 
 ```text
 cargo xtask oracles lay
 ATOMOS_ORACLES=<the laid directory> cargo test --locked -p atomos-modules --test threats -- --ignored unbound_refuses
 ATOMOS_ORACLES=<the laid directory> cargo test --locked -p atomos-testd --bin atomos-testd -- --include-ignored unbound_validates --nocapture
-unshare --map-root-user --net --mount --pid --fork --kill-child --mount-proc python3 -I -u probe-ede.py plain-nsswitch
-ATOMOS_PROBE_WAIT=4 unshare --map-root-user --net --mount --pid --fork --kill-child --mount-proc python3 -I -u probe-ede.py plain-nsswitch doh
-ATOMOS_PROBE_WAIT=30 unshare --map-root-user --net --mount --pid --fork --kill-child --mount-proc python3 -I -u probe-ede.py plain-nsswitch doh
-ATOMOS_ORACLES=<the laid directory> unshare --map-root-user --net --mount --pid --fork --kill-child --mount-proc python3 -I -u probe-report.py
+unshare --map-root-user --net --mount --pid --fork --kill-child --mount-proc python3 -I -u $L/probe-ede.py plain-nsswitch
+ATOMOS_PROBE_WAIT=4 unshare --map-root-user --net --mount --pid --fork --kill-child --mount-proc python3 -I -u $L/probe-ede.py plain-nsswitch doh
+ATOMOS_PROBE_WAIT=30 unshare --map-root-user --net --mount --pid --fork --kill-child --mount-proc python3 -I -u $L/probe-ede.py plain-nsswitch doh
+ATOMOS_ORACLES=<the laid directory> unshare --map-root-user --net --mount --pid --fork --kill-child --mount-proc python3 -I -u $L/probe-report.py
 ```
 
 `<the laid directory>` was `target/oracles/5c215df7627841df` of the
-worktree on the VM, the hash `cargo xtask oracles lay` printed for
+checkout on the VM, the hash `cargo xtask oracles lay` printed for
 `ci/oracles/packages.lock` at develop cdf07dda3a.
 
 with Chromium started by the probe as

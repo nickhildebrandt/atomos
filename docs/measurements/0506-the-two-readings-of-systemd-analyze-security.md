@@ -32,14 +32,18 @@ Each unit was started by the system manager with its settings
 machine reads it, and `--offline` from a file of the same settings in a tree
 of its own. `SYSTEMD_ANALYZE_DEBUG=1` with `--json=short` gives each check's
 badness. The machine's own systemd cannot be asked by a test (CONTRIBUTING
-§7), so this was measured once, on a build VM, through `vm-run.sh`.
+§7), so this was measured once, on a build VM, from the root of the
+block's tree.
 
 - **Machine:** atomos-build16, a build VM of Debian 13, systemd 257
   (257.13-1~deb13u1), the version the images run. The score is a function
   of the unit's settings and systemd's code, not of the hardware, so the
   hardware was not recorded.
-- **Script:** `~/tcc/offload-logs/evidence/unitexposure/pm-probe.sh`. For
-  each row, with `<settings>` its settings:
+- **Script:**
+  [pm-probe.sh](0506-the-two-readings-of-systemd-analyze-security/pm-probe.sh),
+  the lab's as it ran, run as
+  `bash docs/measurements/0506-the-two-readings-of-systemd-analyze-security/pm-probe.sh`.
+  For each row, with `<settings>` its settings:
 
   ```sh
   printf "[Service]\nExecStart=/usr/bin/sleep 60\n<settings>\n" > "$d/etc/systemd/system/$u.service"
@@ -48,7 +52,9 @@ badness. The machine's own systemd cannot be asked by a test (CONTRIBUTING
   SYSTEMD_ANALYZE_DEBUG=1 timeout 30 systemd-analyze security --offline=true --root=$d --no-pager --json=short $u.service
   ```
 
-- **Log:** `~/tcc/offload-logs/evidence/unitexposure/pm.log`.
+- **Log:** not in the repository, for it names the account that drove the
+  run (4,114 bytes, SHA-256
+  `991d1bc2c7e89c0a36b7a3db24504bc9907ff14540f2356c8a6f17e259c002d3`).
 
 | Settings | Running | `--offline` |
 | --- | --- | --- |

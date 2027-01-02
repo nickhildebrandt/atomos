@@ -1,0 +1,64 @@
+@@ 16:52:09 fetch
+{
+ "counts": {
+  "OK registry+sha256": 78,
+  "project itself (editable/virtual)": 1
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 79,
+ "fetched": 86,
+ "laid_out_bytes": 115276923,
+ "sdist_only": [],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 115276923	/var/tmp/ecosystemrecipes-lab/wheels/flask
+@@ 16:52:09 export
+export exit=0
+45
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:52:09 uv pip install --offline --no-index --require-hashes
+ + packaging==26.2
+ + pathspec==1.1.1
+ + platformdirs==4.11.0
+ + pluggy==1.6.0
+ + pre-commit==4.6.1
+ + pre-commit-uv==4.3.0
+ + pycparser==3.0
+ + pygments==2.20.0
+ + pyproject-api==1.11.0
+ + pyright==1.1.411
+ + pytest==9.1.1
+ + python-discovery==1.5.0
+ + python-dotenv==1.2.2
+ + pyyaml==6.0.3
+ + ruff==0.16.0
+ + tomli-w==1.2.0
+ + tox==4.58.0
+ + tox-uv==1.36.0
+ + tox-uv-bare==1.36.0
+ + types-contextvars==2.4.7.3
+ + types-dataclasses==0.6.6
+ + typing-extensions==4.16.0
+ + uv==0.12.0
+ + virtualenv==21.7.1
+ + werkzeug==3.1.8
+RESULT uv-flask backends3 install exit=0
+@@ 16:52:10 project itself, --no-deps
+Resolved 1 package in 1ms
+   Building flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask
+      Built flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask
+Prepared 1 package in 135ms
+Installed 1 package in 7ms
+ + flask==3.2.0.dev0 (from file:///var/tmp/ecosystemrecipes-lab/src/uv-flask)
+RESULT uv-flask backends3 project exit=0
+@@ 16:52:11 build
+Python 3.13.5
+Flask 3.2.0.dev0
+Werkzeug 3.1.8
+
+494 tests collected in 0.34s
+RESULT uv-flask backends3 build exit=0

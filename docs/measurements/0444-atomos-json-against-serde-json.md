@@ -102,22 +102,22 @@ ignored (CONTRIBUTING.md §5d rule 33):
 cargo test --locked --release -p atomos-json --test measured -- --ignored --nocapture --test-threads=1
 ```
 
-run through `vm-run.sh` on a build VM five times. Each case first holds
-both libraries to the same result -- the same value written to the same
-text, the same typed model, the same compact and pretty text, a `Display`
-equal to the compact text -- and is then timed: three passes of each
-library to warm, then 41 samples of each, taken alternately and with the
-library that goes first changing from sample to sample, so that load and
-drift reach both alike. A sample is the own time of the thread
+run on a build VM, from a checkout of the commit, five times. Each case
+first holds both libraries to the same result -- the same value written to
+the same text, the same typed model, the same compact and pretty text, a
+`Display` equal to the compact text -- and is then timed: three passes of
+each library to warm, then 41 samples of each, taken alternately and with
+the library that goes first changing from sample to sample, so that load
+and drift reach both alike. A sample is the own time of the thread
 (`atomos_testkit::own_time`: the clock less what the thread waited for a
 processor) over as many passes as fill 20 ms; a pass reads or writes every
 document of the input once and drops what it made. A row's figure is the
 median sample, in MB/s (10^6 bytes a second) of the bytes the case reads
 or, for a writer, writes. The typed models: S3's shapes with their kind,
-members, input, output, errors and documentation, borrowed as
-`Cow<str>`, the other traits passed over; the CycloneDX schema's nodes
-with `$ref`, `type`, `title`, `description`, `properties`, `definitions`,
-`items`, `required`, `oneOf`, `anyOf` and `allOf`, every string owned.
+members, input, output, errors and documentation, borrowed as `Cow<str>`,
+the other traits passed over; the CycloneDX schema's nodes with `$ref`,
+`type`, `title`, `description`, `properties`, `definitions`, `items`,
+`required`, `oneOf`, `anyOf` and `allOf`, every string owned.
 
 **Allocations** are counted outside the repository: `atomos-json` forbids
 `unsafe` and a global allocator is an `unsafe impl GlobalAlloc`. A scratch

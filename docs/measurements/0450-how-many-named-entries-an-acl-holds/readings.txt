@@ -1,0 +1,17 @@
+6.12.122+deb13-cloud-amd64
+/dev/nvme0n1p1 ext4 rw,relatime,discard,errors=remount-ro
+block size 4096
+== /home/lane14: an access ACL alone
+refused entry 504: setfacl: /home/lane14/acl.N0GUaN: No space left on device
+named entries held: 503
+== /home/lane14: beside a default ACL of one named entry
+refused entry 504: setfacl: /home/lane14/acl.JzxlOY: No space left on device
+named entries held: 503
+/dev/md127 xfs rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,sunit=1024,swidth=4096,noquota
+block size 4096
+== /srv/work/blocks/atomos-moreslots: an access ACL alone
+refused entry 5458: setfacl: /srv/work/blocks/atomos-moreslots/acl.26q8Ys: Argument list too long
+named entries held: 5457
+== /srv/work/blocks/atomos-moreslots: beside a default ACL of one named entry
+refused entry 5458: setfacl: /srv/work/blocks/atomos-moreslots/acl.yeygQ9: Argument list too long
+named entries held: 5457

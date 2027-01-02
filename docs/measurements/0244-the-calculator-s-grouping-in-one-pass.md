@@ -49,20 +49,22 @@ cargo test --release --locked -p atomos-calculator-model --test editor \
 
 The tree before is the tree after with develop's five files of
 `src/editor/` over it and `src/editor/bound.rs` removed, built into a
-target directory of its own. The runs of this record were one command
-through `vm-run.sh <worktree> -- bash -c '...'`, in the worktree's copy on
-the VM, these lines in full:
+target directory of its own. The runs of this record were one command,
+`bash -c '...'`, run from the root of a copy of the block's tree on the
+VM, these lines in full (the tree before's directory, on the VM a
+sibling of the block's on `/srv/work`, written here under
+`${TMPDIR:-/tmp}`):
 
 ```
 set -eu
-BEFORE=/srv/work/blocks/atomos-quietfailures-0244-before
+BEFORE=${TMPDIR:-/tmp}/atomos-quietfailures-0244-before
 E=crates/atomos-calculator-model/src/editor
 TEST="--release --locked -p atomos-calculator-model --test editor"
 RUN="-- --ignored --nocapture --test-threads 1 a_long_paste_and_a_digit_typed_after_it"
-mkdir -p /srv/work/blocks/atomos-quietfailures-0244-before
-rsync -a --delete --exclude /target --exclude /.git ./ /srv/work/blocks/atomos-quietfailures-0244-before/
+mkdir -p "$BEFORE"
+rsync -a --delete --exclude /target --exclude /.git ./ "$BEFORE/"
 for file in buffer edit format insert mod; do git show "d338ac3132cc:$E/$file.rs" > "$BEFORE/$E/$file.rs"; done
-rm /srv/work/blocks/atomos-quietfailures-0244-before/crates/atomos-calculator-model/src/editor/bound.rs
+rm "$BEFORE/crates/atomos-calculator-model/src/editor/bound.rs"
 uname -r; nproc; rustc --version; grep -m1 "model name" /proc/cpuinfo
 (cd "$BEFORE" && CARGO_TARGET_DIR="$BEFORE/target" cargo test $TEST --no-run)
 cargo test $TEST --no-run
@@ -72,7 +74,7 @@ for round in 1 2 3; do
   echo "== after $round, load $(cut -d" " -f1-3 /proc/loadavg)"
   cargo test $TEST $RUN 2>&1 | grep -v "^ *Finished\|^ *Running"
 done
-rm -r /srv/work/blocks/atomos-quietfailures-0244-before
+rm -r "$BEFORE"
 ```
 
 ## Raw numbers

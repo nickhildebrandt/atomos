@@ -1,0 +1,19 @@
+# deltaupdates' measurement prototype (scratch, never landed): the pack format's (roadmap M2.23)
+# per-file runs against content-defined chunking of the image, on real update
+# pairs. Built inside an atomos checkout as lab-deltaupdates/.
+[package]
+name = "deltalab"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+atomos-image = { path = "../crates/atomos-image" }
+atomos-openssl = { path = "../crates/atomos-openssl" }
+atomos-syscall = { path = "../crates/atomos-syscall" }
+zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
+
+[profile.release]
+debug = false

@@ -384,9 +384,14 @@ answer then fails with `EPIPE`, as for a closed peer with nothing unread.
 
 ## Reproduce
 
+The scripts and programs above, laid in `/srv/work/flakes2` on a build VM
+(the path they name), with the trees `base`, `mine` and `both` exported
+beside them; from there:
+
 ```sh
+cd /srv/work/flakes2
 gcc -O2 -o clocks clocks.c; gcc -O2 -o noise noise.c; gcc -O2 -o ticker ticker.c
-skewed.sh /srv/work/flakes2/base 5 40 2
-stress.sh /srv/work/flakes2/base atomos-text-editor window 6 10 28-31 4 te-base \
+bash skewed.sh /srv/work/flakes2/base 5 40 2
+bash stress.sh /srv/work/flakes2/base atomos-text-editor window 6 10 28-31 4 te-base \
     one_document_fits_the_smallest_size_and_is_drawn_wide --exact
 ```

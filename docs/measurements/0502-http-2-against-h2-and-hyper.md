@@ -86,11 +86,11 @@ measure-http2/Cargo.toml
 measure-http2/src/main.rs
 ```
 
-and run it on a build VM (it is a measurement: never on the
-workstation):
+and run it on a build VM, from the root of the checkout (it is a
+measurement: never on the workstation):
 
 ```text
-~/tcc/atomos-coordination/vm-run.sh <worktree> -- cargo run --release --manifest-path measure-http2/Cargo.toml
+cargo run --release --manifest-path measure-http2/Cargo.toml
 ```
 
 Delete the directory after: it is no file of the tree. The lock both
@@ -130,7 +130,7 @@ debug = false
 //! from h2 0.4.21, decision 0436), h2 0.4.21 as published, and hyper
 //! 1.13.1's HTTP/2 (which runs on that same h2).
 //!
-//! Model: docs/measurements/0443 (HTTP/1.1 against ureq-proto and hyper):
+//! Model: measurement 0443 (HTTP/1.1 against ureq-proto and hyper):
 //! a counting allocator, calibrated rounds, 15 rounds interleaved, medians.
 //!
 //! A whole-exchange row is one message's whole exchange: the client's

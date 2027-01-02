@@ -1,0 +1,74 @@
+//! Lab: every image stream of the corpus whose last filter is an image
+//! filter, written out as the codec receives it (after the filters before
+//! it), with a TSV line: file, object, filter, width, height, bpc,
+//! components hint (from /ColorSpace name), encoded bytes, image-dict.
+use std::io::Write;
+use std::path::Path;
+
+use atomos_budget::{Budget, Limits as BudgetLimits};
+use atomos_pdf_syntax::context::{Context, Limits};
+use atomos_pdf_syntax::document::Document;
+use atomos_pdf_syntax::filter::{Filter, ImageFilter};
+use atomos_pdf_syntax::object::{Dict, Name, Stream};
+
+fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            walk(&path, out);
+        } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+            out.push(path);
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let corpus = Path::new(&args[1]);
+    let outdir = Path::new(&args[2]);
+    std::fs::create_dir_all(outdir).unwrap();
+    let mut files = Vec::new();
+    walk(corpus, &mut files);
+    let mut index = std::fs::File::create(outdir.join("index.tsv")).unwrap();
+    writeln!(index, "name\tfile\tobject\tfilter\twidth\theight\tbpc\tcolorspace\tencoded\tdecodeparms").unwrap();
+    for file in files {
+        let Ok(bytes) = std::fs::read(&file) else { continue };
+        let context = Context::new(
+            Budget::new(BudgetLimits { bytes: 4 << 30, work: u64::MAX }),
+            Limits { stream_bytes: 2 << 30, ..Limits::DEFAULT },
+        );
+        let Ok(document) = Document::read(bytes, context) else { continue };
+        let rel = file.strip_prefix(corpus).unwrap().display().to_string();
+        for id in document.xref().identifiers() {
+            let Some(stream) = document.xref().get::<Stream<'_>>(id) else { continue };
+            let dict: &Dict<'_> = stream.dict();
+            let filters = stream.filters();
+            let Some(Filter::Image(image)) = filters.last().copied() else { continue };
+            let decoded = stream.decode(document.context(), None);
+            if decoded.pending_image().is_none() { continue }
+            let name = format!("{:04}-{}-{}", rel.len() % 10000, id.number, simple(&rel));
+            let ext = match image { ImageFilter::Dct => "jpg", ImageFilter::Jpx => "jpx", ImageFilter::Jbig2 => "jb2e", ImageFilter::CcittFax => "fax" };
+            let path = outdir.join(format!("{name}.{ext}"));
+            std::fs::write(&path, decoded.bytes()).unwrap();
+            if image == ImageFilter::Jbig2 {
+                if let Some(parms) = dict.get::<Dict<'_>>(b"DecodeParms".as_slice()) {
+                    if let Some(globals) = parms.get::<Stream<'_>>(b"JBIG2Globals".as_slice()) {
+                        let g = globals.decode(document.context(), None);
+                        std::fs::write(outdir.join(format!("{name}.globals")), g.bytes()).unwrap();
+                    }
+                }
+            }
+            let get_u = |k: &[u8]| dict.get::<u32>(k).map(|v| v.to_string()).unwrap_or_default();
+            let cs = dict.get::<Name<'_>>(b"ColorSpace".as_slice()).map(|n| String::from_utf8_lossy(n.as_ref()).into_owned())
+                .unwrap_or_else(|| if dict.contains_key(b"ColorSpace") { "array".into() } else { String::new() });
+            let parms = dict.get::<Dict<'_>>(b"DecodeParms".as_slice()).map(|d| String::from_utf8_lossy(d.data()).replace(['\n','\r','\t'], " ")).unwrap_or_default();
+            writeln!(index, "{name}.{ext}\t{rel}\t{}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}", id.number, image, get_u(b"Width"), get_u(b"Height"), get_u(b"BitsPerComponent"), cs, decoded.bytes().len(), parms).unwrap();
+        }
+    }
+}
+
+fn simple(rel: &str) -> String {
+    rel.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>().chars().rev().take(40).collect::<String>().chars().rev().collect()
+}

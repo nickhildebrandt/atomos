@@ -42,8 +42,7 @@ rounds and break rounds and the attacks (below).
   the answers test 1,151.5 s, the desk 562.7 s, the link 365.0 s) and
   develop's look after the P line, `bac338b08a`, part 2 of 2, on
   `atomos-build23` (`atomos-qa-9-gate-20261229T044827-2946133`: the desk
-  621.9 s, the manual 597.2 s). In `offload-logs/timedebts2-measure/`
-  as `qa-slook-build22/` and `qa-devafter-build23/`.
+  621.9 s, the manual 597.2 s).
 - **Every effect log of the four tests from 2026-12-28 on** (25 logs):
   the answers test 1,122 to 1,283 s, the desk 507 to 623 s, the link 342
   to 484 s, the manual 502 to 662 s.
@@ -52,18 +51,34 @@ rounds and break rounds and the attacks (below).
   `0028ffb716` and after on it with this change staged, on the same VM
   for both -- the answers test on `atomos-build19`, the desk on `-18`,
   the link on `-11`, the manual on `-2`; the test's own time (`finished
-  in`) and its record. In `offload-logs/timedebts2-measure/` as
-  `before-<test>-<n>/` and `after-<test>-<n>/`, the first form's as
-  `form1-<test>-<n>/`, and `runs.log`.
-- **The readers,** in `offload-logs/timedebts2-measure/`: `phases.py` (a
+  in`) and its record, by
+  [runs3.sh](0522-the-four-slow-tests-time-again/runs3.sh) (below). Each
+  run's machine and time in
+  [runs.log](0522-the-four-slow-tests-time-again/runs.log), its record as
+  `before-<test>-<n>` and `after-<test>-<n>`, the first form's as
+  `form1-<test>-<n>`.
+- **The readers,** in [the record's
+  lab](0522-the-four-slow-tests-time-again/), as they ran: `phases.py` (a
   record's phases from its programs' timelines), `costs.py` (each claim's
   time over every console of a record: held, by its `took=`, and broken,
-  the seconds before its broken line), `claims2.py` (a console's claims
-  by size, and every gap of 2 s or more) and `rounds.py` (a machine's
-  rounds of claims, the attacks apart, and the claims every round asked).
+  the seconds before its broken line; what it printed over QA's records,
+  [costs-qa.out](0522-the-four-slow-tests-time-again/costs-qa.out)),
+  `claims2.py` (a console's claims by size, and every gap of 2 s or more)
+  and `rounds.py` (a machine's rounds of claims, the attacks apart, and the
+  claims every round asked).
 - **The hardware:** Azure `Standard_D64ads_v7` VMs, 64 vCPU of an AMD EPYC
   9V45, 251 GiB, QEMU 10.0.13 with KVM, `swtpm` 0.7.1 (`build-vms.md`);
   every tested machine one processor.
+
+**Not reproducible:** the runs' records -- each test's timeline, every
+program's timeline and every console of its machines -- are not in the
+repository: QA's two (`qa-slook-build22`, 2.7 MB, and
+`qa-devafter-build23`, 1.7 MB) and those of the before, after and first
+form's runs (up to 4 MB each) are too large to keep beside the record,
+and each is of its VM's load that day. The 25 effect logs of the four
+tests are the pipeline's logs of other lanes' runs, kept outside the
+repository. The record keeps their numbers; its lab holds the readers
+and the script that makes such records again.
 
 ## Results
 
@@ -325,8 +340,15 @@ clock taken at its first reading once set they take 0 to 2.2 s
 
 ## Reproducing
 
-`python3 -I costs.py <record>...`, `phases.py`, `claims2.py <console>` and
-`rounds.py <console> [--diff <round> <round>]` and `compare.py <record>...`
-over the records in `offload-logs/timedebts2-measure/`; the runs by
-`runs3.sh <worktree> <label> <test> 3` there, one test alone on a build
-VM, release builds.
+The readers and the runs' script are in [the record's
+lab](0522-the-four-slow-tests-time-again/), the readers as they ran and
+`runs3.sh` the lab's as it ran with the paths made the repository's:
+`python3 -I docs/measurements/0522-the-four-slow-tests-time-again/costs.py
+<record>...`, and so `phases.py <record>...`, `claims2.py <console>`,
+`rounds.py <console> [--diff <round> <round>]` and `compare.py
+<record>...`, over a run's records (`<record>` one test's record, a
+`<console>` one of its `consoles/`); the runs by `bash
+docs/measurements/0522-the-four-slow-tests-time-again/runs3.sh <label>
+<test> 3` from the root of a checkout on a build machine, one test alone,
+release builds, run [as a QEMU test is
+run](README.md#running-a-records-commands).

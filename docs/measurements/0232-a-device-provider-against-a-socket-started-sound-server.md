@@ -80,11 +80,10 @@ person's manager held one) would close.
 
 The cases ran as one window test of the Sound Recorder's, added for the
 run and removed after it (the window test that stayed proves case B on
-every gate):
+every gate), on `atomos-build`, from a checkout of the block's tree:
 
 ```
-~/tcc/atomos-coordination/vm-run.sh <worktree> -- \
-    cargo test -p atomos-sound-recorder --test window -- sound_server --nocapture
+cargo test -p atomos-sound-recorder --test window -- sound_server --nocapture
 ```
 
 Its body, written here for the test's helpers as they stayed (`Told`
@@ -248,10 +247,10 @@ processors, an Intel HD Audio card, a `bochs-drm` screen), booted on
 build VMs; systemd 257, PipeWire 1.4.2; the desktop image of the block
 sessionunits as staged on develop b39b29f31df6.
 
-**Command:**
+**Command**, [as a QEMU test is run](README.md#running-a-records-commands):
 
 ```
-~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- -p atomos-cli --features qemu \
+cargo test --locked -p atomos-cli --features qemu \
     --test qemu -- --exact \
     desktop_session::a_desktop_session_plays_and_records_sound_through_its_card --nocapture
 ```

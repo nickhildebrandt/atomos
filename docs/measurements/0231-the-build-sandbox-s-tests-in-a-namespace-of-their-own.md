@@ -99,7 +99,7 @@ own.
   - `inside` kept CAP_SETUID and CAP_SETGID;
   - the list was empty.
 - **Command:**
-  `ATOMOS_FLAKES_ROUNDS=1 ATOMOS_FLAKES_ROWS=6 vm-gate.sh <tree> -- flakes`.
+  `ATOMOS_FLAKES_ROUNDS=1 ATOMOS_FLAKES_ROWS=6 cargo xtask ci flakes`.
   It ran on atomos-build2: 5544 binaries, 16 at a time, the stage 8 min
   30 s.
 - **The list's five entries:** each ran in its own `b`, and none failed.

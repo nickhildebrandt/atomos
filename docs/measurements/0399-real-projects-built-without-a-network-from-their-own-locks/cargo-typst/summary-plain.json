@@ -1,0 +1,44 @@
+{
+ "counts": {
+  "OK registry+sha256": 399,
+  "version control (no checksum)": 20,
+  "workspace member (project itself)": 21
+ },
+ "examples": {
+  "OK registry+sha256": [
+   "adler2-2.0.0",
+   "aho-corasick-1.1.3",
+   "android-tzdata-0.1.1",
+   "android_system_properties-0.1.5",
+   "anstream-1.0.0",
+   "anstyle-1.0.14",
+   "anstyle-parse-1.0.0",
+   "anstyle-query-1.1.2"
+  ],
+  "version control (no checksum)": [
+   "codex-0.3.0 git+https://github.com/typst/codex?rev=2e43ab9#2e43ab90079cf9f9fa670d421c8c38233143b376",
+   "glifo-0.1.1 git+https://github.com/linebender/vello?rev=dc23e93841d20060743e490ef49c1e0d0d22cf40#dc23e93841d20060743e490ef49c1e0d0d22cf40",
+   "hayro-0.7.0 git+https://github.com/LaurenzV/hayro?rev=a728f7cb6826c1e167973b8fd71867ebb4cf39af#a728f7cb6826c1e167973b8fd71867ebb4cf39af",
+   "hayro-ccitt-0.3.0 git+https://github.com/LaurenzV/hayro?rev=a728f7cb6826c1e167973b8fd71867ebb4cf39af#a728f7cb6826c1e167973b8fd71867ebb4cf39af",
+   "hayro-cmap-0.1.0 git+https://github.com/LaurenzV/hayro?rev=a728f7cb6826c1e167973b8fd71867ebb4cf39af#a728f7cb6826c1e167973b8fd71867ebb4cf39af",
+   "hayro-interpret-0.7.0 git+https://github.com/LaurenzV/hayro?rev=a728f7cb6826c1e167973b8fd71867ebb4cf39af#a728f7cb6826c1e167973b8fd71867ebb4cf39af",
+   "hayro-jbig2-0.3.0 git+https://github.com/LaurenzV/hayro?rev=a728f7cb6826c1e167973b8fd71867ebb4cf39af#a728f7cb6826c1e167973b8fd71867ebb4cf39af",
+   "hayro-jpeg2000-0.4.0 git+https://github.com/LaurenzV/hayro?rev=a728f7cb6826c1e167973b8fd71867ebb4cf39af#a728f7cb6826c1e167973b8fd71867ebb4cf39af"
+  ],
+  "workspace member (project itself)": [
+   "test-wrapper-0.15.1",
+   "typst-0.15.1",
+   "typst-bundle-0.15.1",
+   "typst-cli-0.15.1",
+   "typst-docs-0.15.1",
+   "typst-eval-0.15.1",
+   "typst-fuzz-0.15.1",
+   "typst-html-0.15.1"
+  ]
+ },
+ "fetched_bytes_new": 54512722,
+ "fetch_failures": [],
+ "total_entries": 440,
+ "fetched": 399,
+ "laid_out_bytes": 71478258
+}

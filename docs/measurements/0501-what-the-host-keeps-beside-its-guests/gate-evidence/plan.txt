@@ -1,0 +1,11 @@
+a named run of the commit tier, its times kept under release
+part 4 of 5 of the effect stage's tests, divided by ci/effect-times.tsv
+on 48 cores and 239.11 GiB of memory, 4 GiB kept for the machine
+
+1 jobs, started in this order as they fit:
+   1  effect/legacy  48 cores, 239.11 GiB, the tests' turn, builds in target; named
+                     bash ci/legacy.sh effect
+
+the caller's variables, as the jobs take them:
+  ATOMOS_AFFECTED_BASE=3b033c2131ac69c6148cb3e0f7a89fc671433c8e  the change's base, a commit HEAD is built on, which every job that compares with it is handed as the driver resolved it, and which sets the crates the commit and feature tiers take as affected (default: where HEAD parts from develop, or on develop its last commit's parent)
+      set for a block judged for its own change, from the base its gate names; a release, from the develop commit it released last

@@ -50,10 +50,11 @@ default recursion limit of 1,000.
 
 ## The command lines
 
-Scratch scripts run through `vm-run.sh <worktree> -- bash -c 'nice -n 19
-bash <script>'` on the tree a75bfb80b5 (runs 1 to 3) and on it with the
-block's changes (runs 4 and 5). Each probe is a binary outside the
-workspace that depends on the crate by path:
+Scratch scripts run on the build VM as
+`bash -c 'nice -n 19 bash <script>'` from a checkout of the tree
+a75bfb80b5 (runs 1 to 3) and of it with the block's changes (runs 4 and
+5). Each probe is a binary outside the workspace that depends on the
+crate by path:
 
 ```rust
 // depthprobe <shape> <n> <KiB> render: the template of `shape` nested `n`

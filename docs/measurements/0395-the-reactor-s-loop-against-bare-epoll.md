@@ -116,12 +116,16 @@ more; it prints the table's row of each variant and asserts the bar.
 
 The prototype's variants of the table above (its racer, edge- and
 level-triggered and on atomos-event-loop, its load generator and a server
-of the reactor) are a scratch crate outside the repository, on the
-`openssl` crate, `httparse` and `libc`, which the workspace does not take:
-`reactor-measure/scratch-loopmeasure-src` in the coordinator's offload
-logs (`~/tcc/offload-logs` on the workstation), with each run's log
-beside it. Built beside a checkout as `scratch-loopmeasure` (its paths
-name `../crates`) with `cargo build --release`, and run as `loader --racer
-<racer> --server-cpus 0-3 --client-cpus 4-15 --rounds 3 --measure 15
---modes tls,plain --variants calloop,reactor` (run 3; run 2 named the
-prototype's variants).
+of the reactor) are a scratch crate, no package of the workspace, on the
+`openssl` crate, `httparse` and `libc`, which the workspace does not take.
+Its sources lie beside this record as text, the lab's as they ran, each
+file's name with `.txt` added:
+[scratch-loopmeasure-src/](0395-the-reactor-s-loop-against-bare-epoll/scratch-loopmeasure-src/);
+its runs' logs are not in the repository, each named by its size and
+SHA-256 digest in
+[logs.tsv](0395-the-reactor-s-loop-against-bare-epoll/logs.tsv). Built
+beside a checkout as `scratch-loopmeasure` (its paths name `../crates`),
+its files' names without `.txt`, with `cargo build --release`, and run as
+`loader --racer <racer> --server-cpus 0-3 --client-cpus 4-15 --rounds 3
+--measure 15 --modes tls,plain --variants calloop,reactor` (run 3; run 2
+named the prototype's variants).

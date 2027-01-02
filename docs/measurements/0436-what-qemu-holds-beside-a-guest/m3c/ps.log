@@ -1,0 +1,51 @@
+=== 2026-12-26T19:33:40Z
+=== 2026-12-26T19:33:52Z
+=== 2026-12-26T19:34:03Z
+=== 2026-12-26T19:34:15Z
+=== 2026-12-26T19:34:26Z
+=== 2026-12-26T19:34:37Z
+=== 2026-12-26T19:34:49Z
+=== 2026-12-26T19:35:01Z
+=== 2026-12-26T19:35:12Z
+=== 2026-12-26T19:35:23Z
+=== 2026-12-26T19:35:34Z
+=== 2026-12-26T19:35:45Z
+=== 2026-12-26T19:35:57Z
+=== 2026-12-26T19:36:08Z
+=== 2026-12-26T19:36:20Z
+=== 2026-12-26T19:36:31Z
+=== 2026-12-26T19:36:42Z
+=== 2026-12-26T19:36:54Z
+=== 2026-12-26T19:37:05Z
+=== 2026-12-26T19:37:16Z
+=== 2026-12-26T19:37:28Z
+=== 2026-12-26T19:37:39Z
+=== 2026-12-26T19:37:50Z
+=== 2026-12-26T19:38:02Z
+=== 2026-12-26T19:38:13Z
+=== 2026-12-26T19:38:25Z
+=== 2026-12-26T19:38:36Z
+=== 2026-12-26T19:38:47Z
+=== 2026-12-26T19:38:59Z
+=== 2026-12-26T19:39:10Z
+=== 2026-12-26T19:39:21Z
+=== 2026-12-26T19:39:32Z
+=== 2026-12-26T19:39:43Z
+=== 2026-12-26T19:39:55Z
+=== 2026-12-26T19:40:06Z
+=== 2026-12-26T19:40:17Z
+=== 2026-12-26T19:40:28Z
+ 674163  7940       6 /usr/bin/swtpm socket --tpm2 --terminate --tpmstate dir=tpm --ctrl type=unixio,fd=0
+ 674164 3188324     6 /usr/bin/qemu-system-x86_64 -accel kvm -cpu host -smp 2 -m 3072 -machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on -global ICH9-LPC.disable_s3=0 -drive if=pflash,format=raw,unit=0,readonly=on,file.driver=file,file.filename=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive if=pflash,format=raw,unit=1,file.driver=file,file.filename=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/vars.fd -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny -nodefaults -no-user-config -display none -chardev socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/serial.log -serial chardev:serial -chardev socket,id=monitor,path=qmp.sock,server=on,wait=off -mon chardev=monitor,mode=control -chardev socket,id=tpm,path=tpm.sock -tpmdev emulator,id=tpm0,chardev=tpm -device tpm-crb,tpmdev=tpm0 -drive if=none,id=disk0,format=qcow2,file.driver=file,file.filename=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/started-from.qcow2 -device virtio-blk-pci,drive=disk0,addr=0x02 -netdev user,ipv6=off,hostfwd=tcp:127.0.0.1:19051-:22,id=card0 -device virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:00:04:03,speed=1000,duplex=full,addr=0x10 -device virtio-serial-pci,addr=0x1e -chardev socket,id=port0,path=asked.sock,server=on,wait=off -device virtserialport,chardev=port0,name=de.ts13.atomos.testd -chardev file,id=port1,path=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/journal.export,append=on -device virtserialport,chardev=port1,name=de.ts13.atomos.journal -device virtio-vga,addr=0x01 -audiodev none,id=sound -device ich9-intel-hda,addr=0x1d -device hda-duplex,audiodev=sound
+=== 2026-12-26T19:40:39Z
+ 674163  7940      17 /usr/bin/swtpm socket --tpm2 --terminate --tpmstate dir=tpm --ctrl type=unixio,fd=0
+ 674164 3196136    17 /usr/bin/qemu-system-x86_64 -accel kvm -cpu host -smp 2 -m 3072 -machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on -global ICH9-LPC.disable_s3=0 -drive if=pflash,format=raw,unit=0,readonly=on,file.driver=file,file.filename=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive if=pflash,format=raw,unit=1,file.driver=file,file.filename=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/vars.fd -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny -nodefaults -no-user-config -display none -chardev socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/serial.log -serial chardev:serial -chardev socket,id=monitor,path=qmp.sock,server=on,wait=off -mon chardev=monitor,mode=control -chardev socket,id=tpm,path=tpm.sock -tpmdev emulator,id=tpm0,chardev=tpm -device tpm-crb,tpmdev=tpm0 -drive if=none,id=disk0,format=qcow2,file.driver=file,file.filename=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/started-from.qcow2 -device virtio-blk-pci,drive=disk0,addr=0x02 -netdev user,ipv6=off,hostfwd=tcp:127.0.0.1:19051-:22,id=card0 -device virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:00:04:03,speed=1000,duplex=full,addr=0x10 -device virtio-serial-pci,addr=0x1e -chardev socket,id=port0,path=asked.sock,server=on,wait=off -device virtserialport,chardev=port0,name=de.ts13.atomos.testd -chardev file,id=port1,path=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/journal.export,append=on -device virtserialport,chardev=port1,name=de.ts13.atomos.journal -device virtio-vga,addr=0x01 -audiodev none,id=sound -device ich9-intel-hda,addr=0x1d -device hda-duplex,audiodev=sound
+=== 2026-12-26T19:40:50Z
+ 674163  7940      29 /usr/bin/swtpm socket --tpm2 --terminate --tpmstate dir=tpm --ctrl type=unixio,fd=0
+ 674164 3200204    29 /usr/bin/qemu-system-x86_64 -accel kvm -cpu host -smp 2 -m 3072 -machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on -global ICH9-LPC.disable_s3=0 -drive if=pflash,format=raw,unit=0,readonly=on,file.driver=file,file.filename=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive if=pflash,format=raw,unit=1,file.driver=file,file.filename=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/vars.fd -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny -nodefaults -no-user-config -display none -chardev socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/serial.log -serial chardev:serial -chardev socket,id=monitor,path=qmp.sock,server=on,wait=off -mon chardev=monitor,mode=control -chardev socket,id=tpm,path=tpm.sock -tpmdev emulator,id=tpm0,chardev=tpm -device tpm-crb,tpmdev=tpm0 -drive if=none,id=disk0,format=qcow2,file.driver=file,file.filename=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/started-from.qcow2 -device virtio-blk-pci,drive=disk0,addr=0x02 -netdev user,ipv6=off,hostfwd=tcp:127.0.0.1:19051-:22,id=card0 -device virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:00:04:03,speed=1000,duplex=full,addr=0x10 -device virtio-serial-pci,addr=0x1e -chardev socket,id=port0,path=asked.sock,server=on,wait=off -device virtserialport,chardev=port0,name=de.ts13.atomos.testd -chardev file,id=port1,path=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/journal.export,append=on -device virtserialport,chardev=port1,name=de.ts13.atomos.journal -device virtio-vga,addr=0x01 -audiodev none,id=sound -device ich9-intel-hda,addr=0x1d -device hda-duplex,audiodev=sound
+=== 2026-12-26T19:41:02Z
+ 674163  7940      40 /usr/bin/swtpm socket --tpm2 --terminate --tpmstate dir=tpm --ctrl type=unixio,fd=0
+ 674164 3200292    40 /usr/bin/qemu-system-x86_64 -accel kvm -cpu host -smp 2 -m 3072 -machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on -global ICH9-LPC.disable_s3=0 -drive if=pflash,format=raw,unit=0,readonly=on,file.driver=file,file.filename=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive if=pflash,format=raw,unit=1,file.driver=file,file.filename=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/vars.fd -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny -nodefaults -no-user-config -display none -chardev socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/serial.log -serial chardev:serial -chardev socket,id=monitor,path=qmp.sock,server=on,wait=off -mon chardev=monitor,mode=control -chardev socket,id=tpm,path=tpm.sock -tpmdev emulator,id=tpm0,chardev=tpm -device tpm-crb,tpmdev=tpm0 -drive if=none,id=disk0,format=qcow2,file.driver=file,file.filename=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/started-from.qcow2 -device virtio-blk-pci,drive=disk0,addr=0x02 -netdev user,ipv6=off,hostfwd=tcp:127.0.0.1:19051-:22,id=card0 -device virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:00:04:03,speed=1000,duplex=full,addr=0x10 -device virtio-serial-pci,addr=0x1e -chardev socket,id=port0,path=asked.sock,server=on,wait=off -device virtserialport,chardev=port0,name=de.ts13.atomos.testd -chardev file,id=port1,path=/var/tmp/atomos-qemu-ac5fc1-5c28b344ef68/journal.export,append=on -device virtserialport,chardev=port1,name=de.ts13.atomos.journal -device virtio-vga,addr=0x01 -audiodev none,id=sound -device ich9-intel-hda,addr=0x1d -device hda-duplex,audiodev=sound
+=== 2026-12-26T19:41:13Z
+=== 2026-12-26T19:41:24Z
+=== 2026-12-26T19:41:35Z

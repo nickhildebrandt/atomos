@@ -55,7 +55,7 @@ From the developer's machine, in a window the laptop's coordinator agreed
 (2026-12-23, 20:05Z):
 
 ```
-cargo xtask hardware capture --machine root@192.168.1.171 \
+cargo xtask hardware capture --machine root@<laptop> \
   --program target/release/atomos-hardware-harness kdf
 ```
 

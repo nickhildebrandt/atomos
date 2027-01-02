@@ -44,8 +44,7 @@ microseconds, with what the reading held. It was run three times, alone on
 the VM's lane unit:
 
 ```console
-VM_HOST=atomos-build14 ~/tcc/atomos-coordination/vm-run.sh <worktree> -- \
-  cargo test --release --locked -p atomos-hardware --test throttling_cost \
+cargo test --release --locked -p atomos-hardware --test throttling_cost \
   -- --ignored --nocapture
 ```
 

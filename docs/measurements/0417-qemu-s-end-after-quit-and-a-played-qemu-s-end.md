@@ -50,12 +50,13 @@ orderly end (roadmap M0.461)?
   -nodefaults -display none -S`, its monitor a listening socket made by
   the probe and handed to it (`-chardev socket,id=m,fd=N,server=on,wait=off
   -mon chardev=m,mode=control`), as atomos hands its machines theirs.
-- **The probe:** the Python program below, run by `vm-run.sh` (a
-  measurement's tool, kept here and in no tree): greeted, negotiated, then
-  `{"execute":"quit"}` and its newline in one write and in two, then read
-  to the end, recording whether an answer came, how the connection ended
-  (`recv` returning nothing, or `ConnectionResetError`), whether
-  `SHUTDOWN` was said, and QEMU's exit status.
+- **The probe:** the Python program below, run on the build VM from a
+  checkout of the tree (a measurement's tool, kept here and in no tree):
+  greeted, negotiated, then `{"execute":"quit"}` and its newline in one
+  write and in two, then read to the end, recording whether an answer
+  came, how the connection ended (`recv` returning nothing, or
+  `ConnectionResetError`), whether `SHUTDOWN` was said, and QEMU's exit
+  status.
 - **Load:** 96 or 128 busy loops (`bash -c 'while :; do :; done'` under
   `timeout`) beside the runs; the load averages are each run's own, read
   by `uptime`.
@@ -91,7 +92,7 @@ socket and exits 0.
 | mended, final | `a_command_is_answered_..._never_said_to_an_ended_qemu` alone, 128 busy loops warmed 90 s beside another run, load 317-328 (build3) | 300 | 0 |
 | mended, final | `qemu_s_end_answers_a_quit_and_no_other_command` alone, load 302-328 (build3) | 300 | 0 |
 | mended, final | the whole binary but the ten seconds' wait, load 302-410 (build3) | 300 | 0 |
-| mended | atomos-testkit's `every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot`, real QEMU, `quit` asserted (`vm-qemu.sh`) | 24 machines | 0 |
+| mended | atomos-testkit's `every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot`, real QEMU, `quit` asserted ([as a QEMU test is run](README.md#running-a-records-commands)) | 24 machines | 0 |
 
 ### The breakers
 
@@ -129,10 +130,13 @@ written by `writeln!` in two writes, the played QEMU ended by its close.
 
 ## Commands
 
+On the build VMs named above, each from the root of a checkout of the
+tree, the probe below laid in it:
+
 ```
-vm-run.sh <tree> -- bash -c 'python3 -I qmpquit-probe.py 300; t=$(mktemp); PROBE_STRACE=$t python3 -I qmpquit-probe.py 1; tail -40 $t'
-vm-run.sh <tree> -- bash -c 'bin=<atomos-qemu lib test binary>; for i in $(seq 128); do timeout 1500 bash -c "while :; do :; done" & done; sleep 90; for i in $(seq 300); do "$bin" <test> --exact; done'
-vm-qemu.sh <tree> -- -p atomos-testkit --features network,qemu --test qemu -- every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot
+bash -c 'python3 -I qmpquit-probe.py 300; t=$(mktemp); PROBE_STRACE=$t python3 -I qmpquit-probe.py 1; tail -40 $t'
+bash -c 'bin=<atomos-qemu lib test binary>; for i in $(seq 128); do timeout 1500 bash -c "while :; do :; done" & done; sleep 90; for i in $(seq 300); do "$bin" <test> --exact; done'
+cargo test --locked -p atomos-testkit --features network,qemu --test qemu -- every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot
 ```
 
 The probe, `qmpquit-probe.py`:

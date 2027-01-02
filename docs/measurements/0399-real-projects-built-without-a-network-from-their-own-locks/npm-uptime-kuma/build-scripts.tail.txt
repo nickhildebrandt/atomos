@@ -1,0 +1,60 @@
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/zu-DNlbCDUD.js.gz              1.50kb / gzip: 0.71kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/index.html.gz                         1.17kb / gzip: 0.59kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/icon.svg.gz                           1.14kb / gzip: 0.60kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/manifest.json.gz                      2.36kb / gzip: 0.42kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/ar-SY-DucdTOFI.js.gz           50.60kb / gzip: 18.19kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/ar-DGTE2QO3.js.gz              65.87kb / gzip: 22.71kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/be-DMYtO1EK.js.gz              89.64kb / gzip: 28.98kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/bar-DaekywTk.js.gz             109.51kb / gzip: 43.26kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/da-DK-DDf_5C4J.js.gz           51.33kb / gzip: 20.15kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/az-D3TaF49o.js.gz              129.17kb / gzip: 44.29kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/de-CH-CK0hZv_r.js.gz           92.05kb / gzip: 33.97kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/el-GR-DXDs8le0.js.gz           74.02kb / gzip: 24.51kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/eu-LiPp3W-f.js.gz              41.14kb / gzip: 16.42kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/de-DE-6bI9UZ-j.js.gz           120.80kb / gzip: 43.50kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/en_GB-trc7viVn.js.gz           122.38kb / gzip: 42.09kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/es-ES-C-qIOBO6.js.gz           114.93kb / gzip: 41.29kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/fi-CwayrGk_.js.gz              84.84kb / gzip: 32.10kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/fa-CmZR0lgT.js.gz              118.97kb / gzip: 38.73kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/bn-Ed5vUZdK.js.gz              137.64kb / gzip: 35.49kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/he-IL-Ov-SYAkH.js.gz           54.16kb / gzip: 19.99kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/hu-Ck_hbkgV.js.gz              82.57kb / gzip: 31.74kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/id-ID-DSOUqIC-.js.gz           102.09kb / gzip: 37.36kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/gl-DNj6r77V.js.gz              128.13kb / gzip: 44.29kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/ja-C5z5xFlE.js.gz              104.53kb / gzip: 36.82kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/ko-KR-BgWZfHxy.js.gz           66.30kb / gzip: 25.23kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/nb-NO-1E0wtBhc.js.gz           109.74kb / gzip: 40.88kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/ro-CQlRa4vd.js.gz              75.27kb / gzip: 28.34kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/nl-NL-BJVIlffk.js.gz           118.52kb / gzip: 43.50kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/lt-BtrdRNLc.js.gz              133.37kb / gzip: 47.90kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/pl-CUMgeU-l.js.gz              115.66kb / gzip: 43.06kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/sr-CbksexRi.js.gz              94.35kb / gzip: 29.67kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/vi-VN-DXSPYMvP.js.gz           44.39kb / gzip: 17.03kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/tr-TR-C0ixKY54.js.gz           116.09kb / gzip: 42.08kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/vls-DmeWS82q.js.gz             105.74kb / gzip: 38.79kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/zh-TW-DYckBNYF.js.gz           80.96kb / gzip: 33.51kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/th-TH-CBlToEnm.js.gz           125.02kb / gzip: 33.32kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/ca-Cw0-v49L.js.gz              140.04kb / gzip: 49.06kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/PingChart-DfD_Q-9B.js.gz       185.92kb / gzip: 64.27kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/cs-CZ-By1wM0wP.js.gz           141.99kb / gzip: 51.75kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/zh-HK-o4C7iJFt.js.gz           68.22kb / gzip: 28.77kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/ga-C5PeDc4M.js.gz              147.80kb / gzip: 51.67kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/fr-FR-M8yi2Ti8.js.gz           153.54kb / gzip: 52.75kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/hr-HR-BPi-GNOg.js.gz           132.93kb / gzip: 48.03kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/it-IT-7Y468kgl.js.gz           142.16kb / gzip: 49.99kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/pt-BR-DxLCUFCQ.js.gz           144.12kb / gzip: 50.65kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/index-Ci2qhxus.css.gz          378.51kb / gzip: 53.23kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/sk-BpzCaTQo.js.gz              144.57kb / gzip: 51.97kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/sv-SE-Dc0nq3Im.js.gz           136.34kb / gzip: 49.32kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/bg-BG-DVI9Gest.js.gz           189.72kb / gzip: 55.89kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/zh-CN-gsIsok6S.js.gz           133.32kb / gzip: 52.14kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/ru-RU-B0ElpKYb.js.gz           183.35kb / gzip: 55.01kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/uk-UA-CQN5Pne0.js.gz           190.92kb / gzip: 57.28kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/index-DHzbZTHR.js.gz           2319.31kb / gzip: 633.72kb
+
+
+
+✨ [vite-plugin-compression]:algorithm=brotliCompress - compressed file successfully: 
+
+
+{ v: '3.53.2' }

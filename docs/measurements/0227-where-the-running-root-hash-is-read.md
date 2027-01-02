@@ -32,15 +32,16 @@ control device is root's alone (`0600`); `/proc/cmdline` is not there under
   the images' `linux-image-amd64` installs; its `dm-mod.ko` of the same
   package, loaded by `finit_module`.
 - **Machine:** a throwaway QEMU guest (KVM, 512 MiB) on the Azure build VM
-  `atomos-build5`, started through `vm-run.sh` as the lane's own user: the
-  kernel above with an initramfs of one static program as PID 1 (C,
-  `gcc -static`, `<linux/dm-ioctl.h>`), which mounts devtmpfs, sysfs and
-  `/proc` -- and `/proc` again with `subset=pid`, the mount option systemd's
-  `ProcSubset=pid` uses -- makes a device-mapper device named `probe` with
-  the identifier `ATOMOS-VERITY-3f0c...c4b3`, loads an `error` target,
-  resumes it, and asks each source as root with every capability, as root
-  without `CAP_SYS_ADMIN` (`capset`), and as uid 65534 -- a lab, not part
-  of atomos, given whole under [Reproduction](#reproduction).
+  `atomos-build5`, started from a checkout on the build machine as the
+  lane's own user: the kernel above with an initramfs of one static
+  program as PID 1 (C, `gcc -static`, `<linux/dm-ioctl.h>`), which mounts
+  devtmpfs, sysfs and `/proc` -- and `/proc` again with `subset=pid`, the
+  mount option systemd's `ProcSubset=pid` uses -- makes a device-mapper
+  device named `probe` with the identifier `ATOMOS-VERITY-3f0c...c4b3`,
+  loads an `error` target, resumes it, and asks each source as root with
+  every capability, as root without `CAP_SYS_ADMIN` (`capset`), and as
+  uid 65534 -- a lab, not part of atomos, given whole under
+  [Reproduction](#reproduction).
 
 ## Results
 

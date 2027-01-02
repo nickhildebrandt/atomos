@@ -42,7 +42,7 @@ repository, both on atomos-build18, 2026-12-25. Root, over SSH:
   `/usr/lib/systemd/user`, the presets under
   `/usr/lib/systemd/system-preset` and `/usr/lib/systemd/user-preset`,
   PipeWire's and WirePlumber's shipped configuration and anything under
-  `/etc/pipewire` and `/etc/wireplumber`, and `ada`'s `~/.cache`;
+  `/etc/pipewire` and `/etc/wireplumber`, and `ada`'s `$XDG_CACHE_HOME`;
 - then, three rounds: `ada`'s registry removed in the first round only,
   her Sound Recorder's unit restarted by her service manager
   (`systemctl --user restart app-de.ts13.atomos.SoundRecorder.service`),
@@ -91,9 +91,9 @@ GST_REGISTRY=$d/r.bin strace -f -qq -e trace=execve -o $d/t $L2
 grep -a -o '/dev/dri\|renderD\|/dev/video\|/dev\b\|LIBVA_[A-Z_]*\|/usr/lib/x86_64-linux-gnu/dri' $d/r.bin | sort | uniq -c
 ```
 
-**The machines.** The project's build VMs, one size
-(`~/tcc/atomos-coordination/build-vms.md`: Azure Standard_D64ads_v7 Spot,
-64 vCPU, 251 GiB); read on both machines of the registry runs,
+**The machines.** The project's build VMs, one size (Azure
+Standard_D64ads_v7 Spot, 64 vCPU, 251 GiB); read on both machines of the
+registry runs,
 atomos-build10 and atomos-build19: an AMD EPYC 9V45, kernel
 6.12.122+deb13-cloud-amd64, Debian 13; `/tmp`, where `$d` lies, is
 `tmpfs` on both. The builds are on the VMs' local NVMe (`/srv/work`).
@@ -128,11 +128,11 @@ three times, each by its declaring module:
   `node.software-dsp.rules` name, and no file of the image names a rule
   (`wireplumber.conf` lays the component, `wireplumber.conf.d` holds only
   `alsa-vm.conf`).
-- `ada`'s `~/.cache/gstreamer-1.0/registry.x86_64.bin`, 1,341,603 bytes,
-  was written in the minute she logged in (16:31 by the guest's clock),
-  while her session started its apps, the Camera and the Sound Recorder
-  among them, both of which start GStreamer; which process scanned then
-  was not seen.
+- `ada`'s `$XDG_CACHE_HOME/gstreamer-1.0/registry.x86_64.bin`, 1,341,603
+  bytes, was written in the minute she logged in (16:31 by the guest's
+  clock), while her session started its apps, the Camera and the Sound
+  Recorder among them, both of which start GStreamer; which process
+  scanned then was not seen.
 - **Her registry removed, the Sound Recorder restarted:**
   `gst-plugin-scanner` ran as the child of `atomos-sound-recorder` (its
   parent's program), in the app's own unit

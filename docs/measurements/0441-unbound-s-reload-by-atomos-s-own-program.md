@@ -56,7 +56,8 @@ ATOMOS_ORACLES="$laid" cargo test --locked -p atomos-unbound-reload \
   --test resolver -- --ignored --nocapture the_reload_returns_once
 ```
 
-through `vm-run.sh` (2026-12-26 21:13--21:21 CET); the test is the method:
+on the build machine, from a checkout of the block's tree (2026-12-26
+21:13--21:21 CET); the test is the method:
 `crates/atomos-unbound-reload/tests/resolver.rs`, which asserts each
 round's order and says the counts and the times on its standard error.
 

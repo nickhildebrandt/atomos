@@ -63,8 +63,8 @@ counters:
 - **The workspace's runs:** `atomos-build3`, Standard_D64ads_v7 (AMD EPYC
   9V45, 64 vCPUs, 251 GiB), Linux 6.12, the Debian 13 cloud kernel. The
   VM is shared with other lanes' gates.
-- **What was run:** the coverage stage, `vm-gate.sh <tree> -- coverage`,
-  of `develop` at b38da90c7. Then the same tree with this change, on the
+- **What was run:** the coverage stage, `cargo xtask ci coverage`, of
+  `develop` at b38da90c7. Then the same tree with this change, on the
   same warm build directory.
 - **Toolchain:** rustc 1.100.1 with LLVM 23.1.5 (`rust-toolchain.toml`),
   cargo-llvm-cov 0.9.1, and the llvm-profdata, llvm-cov and llvm-readobj
@@ -227,8 +227,8 @@ can read as covered.
 
 ## 3. A whole workspace's run
 
-The stage's run directory after `vm-gate.sh <tree> -- coverage` on
-develop (cold) held 2425 profiles from 709 programs, 2.3 GB in all. Each
+The stage's run directory after `cargo xtask ci coverage` on develop
+(cold) held 2425 profiles from 709 programs, 2.3 GB in all. Each
 profile was evaluated alone by the program its binary ID names, and the
 results were held against the stage's summed export:
 

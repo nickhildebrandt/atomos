@@ -21,12 +21,12 @@ block 9).
 
 ## How
 
-On atomos-build14 (64 threads, load per core 0.81 when it began), through
-`vm-run.sh`: `zstd -b1 -e19 -i1 -r /usr/bin` -- Zstandard's own benchmark
-over each level from 1 to 19, at least a second a level, over the 1,349
-regular files of the VM's `/usr/bin` (421,054,556 bytes; links are passed
-over): programs as a recipe's `runtime` part holds them. One thread, as the
-store compresses one file at a time.
+On atomos-build14 (64 threads, load per core 0.81 when it began), from a
+checkout of the commit: `zstd -b1 -e19 -i1 -r /usr/bin` -- Zstandard's
+own benchmark over each level from 1 to 19, at least a second a level,
+over the 1,349 regular files of the VM's `/usr/bin` (421,054,556 bytes;
+links are passed over): programs as a recipe's `runtime` part holds them.
+One thread, as the store compresses one file at a time.
 
 | Level | Smaller by | Written (MB/s) | Read (MB/s) |
 |---:|---:|---:|---:|

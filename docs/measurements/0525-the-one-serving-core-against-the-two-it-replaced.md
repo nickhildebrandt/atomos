@@ -56,12 +56,11 @@ atomos-build7, Azure Standard_D64ads_v7 Spot: AMD EPYC 9V45, 64
 processors, 251.7 GiB of memory (`MemTotal` 263914184 kB), Debian's
 kernel 6.12.122+deb13-cloud-amd64, transparent huge pages `always`,
 `/srv/work` on XFS over a software RAID of local NVMe disks. Every run
-of this record was on it, through `~/tcc/atomos-coordination/vm-run.sh`
-with `VM_HOST=atomos-build7`, which runs a command under `nice -n 19`.
-No build VM had a low load: at 10:2x CET the slot hosts stood at 31 to
-198 on 64 processors (1-minute load), build7 at 51; it was the lowest
-steady one. Its load, read at each run's start and end, is in the
-tables; the other lanes' compilers there ran at nice 19 too.
+of this record was on it, each command run there under `nice -n 19`. No
+build VM had a low load: at 10:2x CET the slot hosts stood at 31 to 198
+on 64 processors (1-minute load), build7 at 51; it was the lowest steady
+one. Its load, read at each run's start and end, is in the tables; the
+other lanes' compilers there ran at nice 19 too.
 
 Trees, each laid out apart in a trials directory outside the
 repository:
@@ -317,13 +316,16 @@ runs, ranges in brackets:
 
 Reading: the reactor's requests a processor second differ by 0.25 %,
 each tree's median inside the other's range; the two percentages against
-the bare loop lie two points apart chiefly as the bare loop ran higher in
-the final tree's runs. The final tree's throughput holds within the
+the bare loop lie two points apart chiefly as the bare loop ran higher
+in the final tree's runs. The final tree's throughput holds within the
 base's spread. Twelve of the fourteen runs failed the harness's 3 % bar
 on this loaded machine, as above. Build3 reads about 6 % higher than
 build7, so the figures compare within this set alone. The harness still
-reports no latency. Every run's figures: `race2-table.md`, `race2-1.log`
-and `race2-2.log` in `~/tcc/atomos-oneserving-trials/logs/`.
+reports no latency. Every run's figures:
+[race2-table.md](0525-the-one-serving-core-against-the-two-it-replaced/race2-table.md),
+made by
+[race2-table.py](0525-the-one-serving-core-against-the-two-it-replaced/race2-table.py)
+from `race2-1.log` and `race2-2.log` (under Raw numbers).
 
 ### A given socket's connections past a busy thread
 
@@ -357,17 +359,48 @@ spread evenly where one can be made.
 
 ## Raw numbers
 
-Every run's log is in `~/tcc/atomos-oneserving-trials/logs/` on the
-workstation (`build.log`, `race1.log`, `race2.log`, `service1.log`,
-`service2.log`, `calls.log`, `ssbuild.log`, `breakdown1.log`, `final1.log`), with
-each start's line (`run` and `raw` rows); the scratch programs in
-`~/tcc/atomos-oneserving-trials/small-service/` (`src/service.rs`,
-`src/runner.rs`, `src/keys.rs`, one package a tree) and the steps in
-`~/tcc/atomos-oneserving-trials/measure.sh` (`build`, `race <pairs>`,
-`service <starts>`, `ssbuild`, `keys <starts>`, `calls`). vm-run's exit
-was 0 for each; the race's runs exited as the table says.
+Every run's log has each start's line (`run` and `raw` rows).
+[service1.log](0525-the-one-serving-core-against-the-two-it-replaced/service1.log),
+[service2.log](0525-the-one-serving-core-against-the-two-it-replaced/service2.log),
+[calls.log](0525-the-one-serving-core-against-the-two-it-replaced/calls.log)
+and
+[ssbuild.log](0525-the-one-serving-core-against-the-two-it-replaced/ssbuild.log)
+are in the record's lab; the others were kept in the trials directory on
+the workstation and are not in the repository (bytes, SHA-256):
+`build.log` 20087
+`d4aab7ae0516eb5f13a22610468105098f69362fbf19b54bb5edc64de2bc7518`;
+`race1.log` 71934
+`9febba1709cd96fc9b1d8f9876d9323e96151ddb634cb7483c1f85cbf22e8a09`;
+`race2.log` 53661
+`bea873f671c89c92e69530c14be25fef20b7f9a9e95e96441ce57f3db2d91417`;
+`race2-1.log` 71600
+`5d769ff2236e3f123b38c81eee1b3f722112ce02a33f613850f95abee5211f74`;
+`race2-2.log` 54480
+`5490a2827311b8adde6576332a85aa787c7b152cd9e0b47f719cd3e105e1bda0`;
+`breakdown1.log` 348377
+`e74dc6c76519df8e66263c9870dbdcfdc43e46c5c402b6fc25e67b6eb39a09bf`;
+`final1.log` 430057
+`62394f0d64efb29a9b669005d01259d4aed411483e97020b2bb2f571d1959f08`. The
+scratch programs lie in the record's lab as text, the lab's as they
+ran, each file's name with `.txt` added so that no rule of the
+workspace reads them as its code:
+[small-service/](0525-the-one-serving-core-against-the-two-it-replaced/small-service/)
+holds the sources `src/service.rs.txt`, `src/runner.rs.txt` and
+`src/keys.rs.txt`, one package a tree -- `base/`, `tree/`, `tree-raw/`
+and `final/`, each `Cargo.toml.txt` naming its tree's atomos-serving,
+atomos-event-loop and atomos-journal by `path =` -- and `keys/`, the key
+probe's. The steps are
+[measure.sh](0525-the-one-serving-core-against-the-two-it-replaced/measure.sh)
+(`build`, `race <pairs>`, `service <starts>`, `ssbuild`, `keys
+<starts>`, `calls`), the lab's as it ran, with the coordination's tool's
+name and the trials directory's path taken out of its comment. Each
+command's exit was 0; the race's runs exited as the table says.
 
-Repeating it: lay the two trees beside `small-service/` and
-`measure.sh`, then `VM_HOST=<host> vm-run.sh <that directory> -- bash
-measure.sh build`, `... race 4`, `... service 200`; on a quiet machine
-of 16 processors or more.
+Repeating it: copy `small-service/` and `measure.sh` into a directory on
+the build machine, dropping the `.txt` from each name
+(`small-service/src/service.rs`, `small-service/base/Cargo.toml`, and
+so on), and lay the two trees beside them as `base/` and `tree/` (and
+`tree-raw/` and `final/` for the breakdown and the final run), where
+each package's `path = "../../<tree>/crates/..."` finds them; then, in
+it, `bash measure.sh build`, `... race 4`, `... service 200`; on a
+quiet machine of 16 processors or more.

@@ -1,0 +1,731 @@
+//! guestroom-probe (a copy of hoststand-probe, 2026-12-28, lane63, lab only): tells a build host's standstill apart by its cause.
+//!
+//! A lab harness of the hoststand study (2026-12-28); it is never staged in atomos.
+//!
+//! - CPU canaries: one thread pinned to each processor wakes every 100 ms on an absolute
+//!   CLOCK_MONOTONIC deadline and records how late it woke and how much of that it spent
+//!   runnable on a run queue (its own `run_delay`). Late without run delay on every
+//!   processor at once = the whole VM did not run (the hypervisor); late with run delay =
+//!   the processors were busy (a slice's weight, load).
+//! - I/O canaries: every 100 ms a 64-byte `pwrite` into a file on the work disk (the very
+//!   path QEMU's serial log takes: a write that updates the file's times), and every second
+//!   a file created, written, closed and removed there. Slow = the file system or the disk.
+//! - Memory canary: every second 2 MiB of fresh anonymous memory touched page by page.
+//!   Slow = reclaim or compaction.
+//! - The main thread, never touching the work disk, writes one line a second to tmpfs:
+//!   the four clocks, the canaries' maxima, PSI, /proc/stat, /proc/vmstat, meminfo, XFS's
+//!   log and statistics, the disks' counters. While a canary is stuck past 1 s it writes an
+//!   incident: every task in D with its wchan (and kernel stack where readable), every 500 ms.
+//! - Each minute and after every incident: Azure's scheduled events (IMDS).
+//!
+//! Usage: hoststand-probe <out-dir on tmpfs> <file on the work disk> <seconds>
+//! Records go to memory only; nothing is synced.
+
+use std::collections::BTreeMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::os::unix::fs::FileExt;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+#[repr(C)]
+struct Timespec {
+    tv_sec: i64,
+    tv_nsec: i64,
+}
+
+unsafe extern "C" {
+    fn clock_gettime(clock: i32, ts: *mut Timespec) -> i32;
+    fn clock_nanosleep(clock: i32, flags: i32, req: *const Timespec, rem: *mut Timespec) -> i32;
+    fn sched_setaffinity(pid: i32, size: usize, mask: *const u64) -> i32;
+}
+
+const CLOCK_REALTIME: i32 = 0;
+const CLOCK_MONOTONIC: i32 = 1;
+const CLOCK_MONOTONIC_RAW: i32 = 4;
+const CLOCK_BOOTTIME: i32 = 7;
+const TIMER_ABSTIME: i32 = 1;
+
+fn now_ns(clock: i32) -> i64 {
+    let mut ts = Timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: lab harness; clock_gettime writes the struct it is given.
+    unsafe { clock_gettime(clock, &mut ts) };
+    ts.tv_sec * 1_000_000_000 + ts.tv_nsec
+}
+
+fn sleep_until(clock: i32, ns: i64) {
+    let ts = Timespec { tv_sec: ns / 1_000_000_000, tv_nsec: ns % 1_000_000_000 };
+    loop {
+        // SAFETY: lab harness; absolute sleep, the remainder is unused.
+        let r = unsafe { clock_nanosleep(clock, TIMER_ABSTIME, &ts, std::ptr::null_mut()) };
+        if r == 0 {
+            return;
+        }
+        if r != 4 {
+            // not EINTR
+            return;
+        }
+    }
+}
+
+fn pin(cpu: usize) -> bool {
+    let mut mask = [0u64; 16];
+    mask[cpu / 64] |= 1 << (cpu % 64);
+    // SAFETY: lab harness; the mask is 1024 bits.
+    unsafe { sched_setaffinity(0, std::mem::size_of_val(&mask), mask.as_ptr()) == 0 }
+}
+
+fn read(path: &str) -> String {
+    fs::read_to_string(path).unwrap_or_default()
+}
+
+fn own_run_delay() -> i64 {
+    read("/proc/thread-self/schedstat")
+        .split_whitespace()
+        .nth(1)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(-1)
+}
+
+const PERIOD_NS: i64 = 100_000_000;
+
+/// The per-second maxima the canaries leave for the main thread (swapped to 0 on read).
+struct Shared {
+    cpu_late_max: AtomicI64,
+    cpu_late_max_rundelay: AtomicI64,
+    cpu_late_count: AtomicI64, // wakeups later than 250 ms in this second
+    io_write_max: AtomicI64,
+    io_create_max: AtomicI64,
+    mem_touch_max: AtomicI64,
+    io_write_since: AtomicI64, // CLOCK_MONOTONIC start of a write in progress, 0 if none
+    io_create_since: AtomicI64,
+    mem_since: AtomicI64,
+    events: Mutex<Vec<String>>,
+    seq: AtomicU64,
+}
+
+fn fetch_max(a: &AtomicI64, v: i64) {
+    a.fetch_max(v, Ordering::Relaxed);
+}
+
+fn status_field(text: &str, key: &str) -> i64 {
+    text.lines()
+        .find_map(|l| l.strip_prefix(key))
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(-1)
+}
+
+/// The /proc/stat line of one CPU: (user+nice, system, irq+softirq, idle+iowait), in ticks.
+fn cpu_times(cpu: usize) -> [i64; 4] {
+    let key = format!("cpu{cpu} ");
+    let st = read("/proc/stat");
+    let v: Vec<i64> = st
+        .lines()
+        .find(|l| l.starts_with(&key))
+        .map(|l| l.split_whitespace().skip(1).map(|x| x.parse().unwrap_or(0)).collect())
+        .unwrap_or_default();
+    let g = |i: usize| v.get(i).copied().unwrap_or(0);
+    [g(0) + g(1), g(2), g(5) + g(6), g(3) + g(4)]
+}
+
+/// A user-mode spinner pinned to one CPU: a gap in its clock reads while it was neither
+/// preempted (no involuntary switch, no run delay) is time the CPU spent elsewhere: in
+/// L1's interrupts (the CPU's irq+softirq ticks grow by it) or not run at all by L0 (the
+/// gap is booked to the spinner's own user time).
+fn spinner(sh: Arc<Shared>, cpu: usize) {
+    let pinned = pin(cpu);
+    let mut last = now_ns(CLOCK_MONOTONIC);
+    let mut st = read("/proc/thread-self/status");
+    let mut nv = status_field(&st, "nonvoluntary_ctxt_switches:");
+    let mut rd = own_run_delay();
+    let mut ct = cpu_times(cpu);
+    let mut n: u64 = 0;
+    loop {
+        let now = now_ns(CLOCK_MONOTONIC);
+        let gap = now - last;
+        last = now;
+        n += 1;
+        if gap > 50_000_000 {
+            st = read("/proc/thread-self/status");
+            let nv2 = status_field(&st, "nonvoluntary_ctxt_switches:");
+            let rd2 = own_run_delay();
+            let ct2 = cpu_times(cpu);
+            if let Ok(mut ev) = sh.events.lock() {
+                ev.push(format!(
+                    "spin cpu {cpu} pinned={pinned} at_real={:.3} gap_ms={} nvcsw+={} run_delay_ms+={} cpu_ticks+ user={} sys={} irq={} idle={}",
+                    now_ns(CLOCK_REALTIME) as f64 / 1e9,
+                    gap / 1_000_000,
+                    nv2 - nv,
+                    (rd2 - rd) / 1_000_000,
+                    ct2[0] - ct[0], ct2[1] - ct[1], ct2[2] - ct[2], ct2[3] - ct[3]
+                ));
+            }
+            nv = nv2;
+            rd = rd2;
+            ct = ct2;
+            last = now_ns(CLOCK_MONOTONIC);
+        } else if n % 2_000_000 == 0 {
+            st = read("/proc/thread-self/status");
+            nv = status_field(&st, "nonvoluntary_ctxt_switches:");
+            rd = own_run_delay();
+            ct = cpu_times(cpu);
+            last = now_ns(CLOCK_MONOTONIC);
+        }
+    }
+}
+
+fn cpu_canary(sh: Arc<Shared>, cpu: usize) {
+    let pinned = pin(cpu);
+    let mut deadline = now_ns(CLOCK_MONOTONIC) / PERIOD_NS * PERIOD_NS + PERIOD_NS;
+    let mut rd = own_run_delay();
+    loop {
+        sleep_until(CLOCK_MONOTONIC, deadline);
+        let now = now_ns(CLOCK_MONOTONIC);
+        let late = now - deadline;
+        let rd2 = own_run_delay();
+        let drd = rd2 - rd;
+        rd = rd2;
+        if late > sh.cpu_late_max.load(Ordering::Relaxed) {
+            sh.cpu_late_max.store(late, Ordering::Relaxed);
+            sh.cpu_late_max_rundelay.store(drd, Ordering::Relaxed);
+        }
+        if late > 250_000_000 {
+            sh.cpu_late_count.fetch_add(1, Ordering::Relaxed);
+            let real = now_ns(CLOCK_REALTIME);
+            if let Ok(mut ev) = sh.events.lock() {
+                ev.push(format!(
+                    "cpu {cpu} pinned={pinned} woke_real={} late_ms={} run_delay_ms={}",
+                    real as f64 / 1e9,
+                    late / 1_000_000,
+                    drd / 1_000_000
+                ));
+            }
+        }
+        deadline += PERIOD_NS;
+        if deadline < now {
+            deadline = now / PERIOD_NS * PERIOD_NS + PERIOD_NS;
+        }
+    }
+}
+
+fn io_write_canary(sh: Arc<Shared>, path: String) {
+    let f = match OpenOptions::new().create(true).write(true).truncate(true).open(&path) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("io canary: {path}: {e}");
+            return;
+        }
+    };
+    let buf = [b'x'; 64];
+    let mut i: u64 = 0;
+    let mut deadline = now_ns(CLOCK_MONOTONIC) / PERIOD_NS * PERIOD_NS + PERIOD_NS;
+    loop {
+        sleep_until(CLOCK_MONOTONIC, deadline);
+        let t0 = now_ns(CLOCK_MONOTONIC);
+        sh.io_write_since.store(t0, Ordering::Relaxed);
+        let _ = f.write_at(&buf, (i % 16384) * 64);
+        let d = now_ns(CLOCK_MONOTONIC) - t0;
+        sh.io_write_since.store(0, Ordering::Relaxed);
+        fetch_max(&sh.io_write_max, d);
+        if d > 250_000_000 {
+            if let Ok(mut ev) = sh.events.lock() {
+                ev.push(format!(
+                    "io-write began_real={} took_ms={}",
+                    (now_ns(CLOCK_REALTIME) - d) as f64 / 1e9,
+                    d / 1_000_000
+                ));
+            }
+        }
+        i += 1;
+        deadline += PERIOD_NS;
+        let now = now_ns(CLOCK_MONOTONIC);
+        if deadline < now {
+            deadline = now / PERIOD_NS * PERIOD_NS + PERIOD_NS;
+        }
+    }
+}
+
+fn io_create_canary(sh: Arc<Shared>, dir: String) {
+    let mut deadline = now_ns(CLOCK_MONOTONIC) / 1_000_000_000 * 1_000_000_000 + 1_000_000_000;
+    let mut n: u64 = 0;
+    loop {
+        sleep_until(CLOCK_MONOTONIC, deadline);
+        let t0 = now_ns(CLOCK_MONOTONIC);
+        sh.io_create_since.store(t0, Ordering::Relaxed);
+        let p = format!("{dir}/create-{}", n % 4);
+        if let Ok(mut f) = File::create(&p) {
+            let _ = f.write_all(b"hoststand\n");
+        }
+        let _ = fs::remove_file(&p);
+        let d = now_ns(CLOCK_MONOTONIC) - t0;
+        sh.io_create_since.store(0, Ordering::Relaxed);
+        fetch_max(&sh.io_create_max, d);
+        if d > 250_000_000 {
+            if let Ok(mut ev) = sh.events.lock() {
+                ev.push(format!(
+                    "io-create began_real={} took_ms={}",
+                    (now_ns(CLOCK_REALTIME) - d) as f64 / 1e9,
+                    d / 1_000_000
+                ));
+            }
+        }
+        n += 1;
+        deadline += 1_000_000_000;
+        let now = now_ns(CLOCK_MONOTONIC);
+        if deadline < now {
+            deadline = now / 1_000_000_000 * 1_000_000_000 + 1_000_000_000;
+        }
+    }
+}
+
+fn mem_canary(sh: Arc<Shared>) {
+    let mut deadline =
+        now_ns(CLOCK_MONOTONIC) / 1_000_000_000 * 1_000_000_000 + 1_000_000_000 + 500_000_000;
+    loop {
+        sleep_until(CLOCK_MONOTONIC, deadline);
+        let t0 = now_ns(CLOCK_MONOTONIC);
+        sh.mem_since.store(t0, Ordering::Relaxed);
+        let mut v: Vec<u8> = Vec::with_capacity(2 << 20);
+        // SAFETY-free: touch each page by pushing; capacity is reserved, no reallocation.
+        for i in 0..(2usize << 20) / 4096 {
+            v.resize(i * 4096 + 1, 1);
+        }
+        std::hint::black_box(&v);
+        drop(v);
+        let d = now_ns(CLOCK_MONOTONIC) - t0;
+        sh.mem_since.store(0, Ordering::Relaxed);
+        fetch_max(&sh.mem_touch_max, d);
+        if d > 250_000_000 {
+            if let Ok(mut ev) = sh.events.lock() {
+                ev.push(format!(
+                    "mem-touch began_real={} took_ms={}",
+                    (now_ns(CLOCK_REALTIME) - d) as f64 / 1e9,
+                    d / 1_000_000
+                ));
+            }
+        }
+        deadline += 1_000_000_000;
+        let now = now_ns(CLOCK_MONOTONIC);
+        if deadline < now {
+            deadline = now / 1_000_000_000 * 1_000_000_000 + 1_000_000_000 + 500_000_000;
+        }
+    }
+}
+
+/// "key value" lines of a /proc file, only the keys asked for.
+fn pick(text: &str, keys: &[&str], sep: char) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let mut it = line.splitn(2, sep);
+        let k = it.next().unwrap_or("").trim();
+        if keys.contains(&k) {
+            let v = it.next().unwrap_or("").split_whitespace().next().unwrap_or("").to_owned();
+            out.push((k.to_owned(), v));
+        }
+    }
+    out
+}
+
+fn psi(kind: &str) -> String {
+    let t = read(&format!("/proc/pressure/{kind}"));
+    let mut s = Vec::new();
+    for line in t.lines() {
+        let which = line.split_whitespace().next().unwrap_or("");
+        if let Some(tot) = line.split("total=").nth(1) {
+            s.push(format!("psi_{kind}_{which}={}", tot.trim()));
+        }
+    }
+    s.join(" ")
+}
+
+fn xfs_dev() -> Option<String> {
+    let m = read("/proc/self/mountinfo");
+    for line in m.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.len() > 9 && f[4] == "/srv/work" {
+            if let Some(pos) = f.iter().position(|x| *x == "-") {
+                let src = f.get(pos + 2)?;
+                return src.rsplit('/').next().map(str::to_owned);
+            }
+        }
+    }
+    None
+}
+
+fn disks() -> Vec<String> {
+    let mut v = Vec::new();
+    if let Ok(rd) = fs::read_dir("/sys/block") {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with("md") || n.starts_with("nvme") || n.starts_with("sd") {
+                v.push(n);
+            }
+        }
+    }
+    v.sort();
+    v
+}
+
+fn sample_line(dev: &Option<String>, disks: &[String], sh: &Shared, reset: bool) -> String {
+    let take = |a: &AtomicI64| if reset { a.swap(0, Ordering::Relaxed) } else { a.load(Ordering::Relaxed) };
+    let mut s = String::with_capacity(4096);
+    let real = now_ns(CLOCK_REALTIME);
+    let mono = now_ns(CLOCK_MONOTONIC);
+    let boot = now_ns(CLOCK_BOOTTIME);
+    let raw = now_ns(CLOCK_MONOTONIC_RAW);
+    s.push_str(&format!("t={:.3} mono={mono} boot={boot} raw={raw}", real as f64 / 1e9));
+    s.push_str(&format!(
+        " cpu_late_max_ms={} cpu_late_rd_ms={} cpu_late_n={} io_write_max_us={} io_create_max_us={} mem_touch_max_us={}",
+        take(&sh.cpu_late_max) / 1_000_000,
+        take(&sh.cpu_late_max_rundelay) / 1_000_000,
+        take(&sh.cpu_late_count),
+        take(&sh.io_write_max) / 1_000,
+        take(&sh.io_create_max) / 1_000,
+        take(&sh.mem_touch_max) / 1_000,
+    ));
+    for k in ["cpu", "memory", "io"] {
+        s.push(' ');
+        s.push_str(&psi(k));
+    }
+    let st = read("/proc/stat");
+    for line in st.lines() {
+        if let Some(rest) = line.strip_prefix("cpu ") {
+            s.push_str(&format!(" cpu=[{}]", rest.split_whitespace().collect::<Vec<_>>().join(",")));
+        } else if line.starts_with("cpu") {
+            let mut it = line.split_whitespace();
+            let _ = it.next();
+            let v: Vec<&str> = it.collect();
+            if let Some(st) = v.get(7) {
+                if *st != "0" {
+                    s.push_str(&format!(" steal_{}={st}", &line[3..line.find(' ').unwrap_or(3)]));
+                }
+            }
+        } else if line.starts_with("procs_") || line.starts_with("ctxt") {
+            let mut it = line.split_whitespace();
+            s.push_str(&format!(" {}={}", it.next().unwrap_or(""), it.next().unwrap_or("")));
+        }
+    }
+    for line in read("/proc/interrupts").lines() {
+        let t = line.trim_start();
+        for k in ["CAL:", "TLB:", "RES:", "HVS:", "HYP:", "LOC:"] {
+            if let Some(rest) = t.strip_prefix(k) {
+                let sum: u64 = rest.split_whitespace().map_while(|x| x.parse::<u64>().ok()).sum();
+                s.push_str(&format!(" irq_{}={sum}", &k[..3]));
+            }
+        }
+    }
+    s.push_str(&format!(" loadavg=[{}]", read("/proc/loadavg").trim().replace(' ', ",")));
+    for (k, v) in pick(
+        &read("/proc/vmstat"),
+        &[
+            "nr_dirty",
+            "nr_writeback",
+            "nr_dirty_threshold",
+            "nr_dirty_background_threshold",
+            "allocstall_normal",
+            "allocstall_movable",
+            "compact_stall",
+            "pgscan_direct",
+            "pgsteal_direct",
+            "thp_fault_fallback",
+            "compact_migrate_scanned",
+            "compact_free_scanned",
+            "compact_isolated",
+            "thp_split_pmd",
+            "thp_migration_split",
+            "pgmigrate_success",
+            "numa_hit",
+            "numa_miss",
+            "pgsteal_kswapd",
+            "pgscan_kswapd",
+            "kcompactd_wake",
+            "drop_pagecache",
+            "pgmajfault",
+            "nr_free_pages",
+            "nr_file_pages",
+            "nr_anon_pages",
+            "nr_active_file",
+            "nr_inactive_file",
+            "nr_active_anon",
+            "nr_inactive_anon",
+            "nr_shmem",
+            "nr_slab_reclaimable",
+            "nr_slab_unreclaimable",
+            "nr_kernel_stack",
+            "nr_page_table_pages",
+            "nr_sec_page_table_pages",
+            "workingset_refault_file",
+            "workingset_refault_anon",
+            "workingset_activate_file",
+            "pgpgin",
+            "nr_anon_transparent_hugepages",
+        ],
+        ' ',
+    ) {
+        s.push_str(&format!(" {k}={v}"));
+    }
+    for (k, v) in pick(&read("/proc/meminfo"), &["MemAvailable", "Dirty", "Writeback", "MemFree", "Cached", "Buffers", "AnonPages", "Percpu", "VmallocUsed", "KReclaimable"], ':') {
+        s.push_str(&format!(" {k}={v}"));
+    }
+    {
+        let (mut q, mut n) = (0u64, 0u32);
+        if let Ok(rd) = fs::read_dir("/proc") {
+            for e in rd.flatten() {
+                let name = e.file_name();
+                let Some(pid) = name.to_str().filter(|x| x.bytes().all(|b| b.is_ascii_digit())) else { continue };
+                let comm = read(&format!("/proc/{pid}/comm"));
+                let comm = comm.trim_end();
+                if comm.starts_with("qemu-system") || comm == "swtpm" {
+                    for line in read(&format!("/proc/{pid}/status")).lines() {
+                        if let Some(v) = line.strip_prefix("VmRSS:") {
+                            q += v.trim().trim_end_matches("kB").trim().parse::<u64>().unwrap_or(0);
+                            n += 1;
+                        }
+                    }
+                }
+            }
+        }
+        s.push_str(&format!(" machines_rss_kb={q} machines_n={n}"));
+    }
+    if let Some(d) = dev {
+        for f in ["log_head_lsn", "log_tail_lsn", "reserve_grant_head_bytes", "write_grant_head_bytes"] {
+            s.push_str(&format!(" xlog_{f}={}", read(&format!("/sys/fs/xfs/{d}/log/{f}")).trim()));
+        }
+        let xs = read(&format!("/sys/fs/xfs/{d}/stats/stats"));
+        for line in xs.lines() {
+            let mut it = line.split_whitespace();
+            let k = it.next().unwrap_or("");
+            if ["log", "push_ail", "trans", "xstrat"].contains(&k) {
+                s.push_str(&format!(" xfs_{k}=[{}]", it.collect::<Vec<_>>().join(",")));
+            }
+        }
+    }
+    for d in disks {
+        let t = read(&format!("/sys/block/{d}/stat"));
+        s.push_str(&format!(" disk_{d}=[{}]", t.split_whitespace().collect::<Vec<_>>().join(",")));
+    }
+    s.push('\n');
+    s
+}
+
+/// Every task in D (uninterruptible), with its wchan and, where readable, its kernel stack.
+fn d_tasks() -> (usize, usize, String) {
+    let mut out = String::new();
+    let mut total = 0;
+    let mut nd = 0;
+    let mut by_comm: BTreeMap<String, usize> = BTreeMap::new();
+    if let Ok(rd) = fs::read_dir("/proc") {
+        for e in rd.flatten() {
+            let pid = e.file_name().to_string_lossy().to_string();
+            if !pid.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) else { continue };
+            for t in tasks.flatten() {
+                let tid = t.file_name().to_string_lossy().to_string();
+                total += 1;
+                let st = read(&format!("/proc/{pid}/task/{tid}/stat"));
+                let Some(close) = st.rfind(')') else { continue };
+                let comm = st.get(st.find('(').map_or(0, |i| i + 1)..close).unwrap_or("").to_owned();
+                let state = st.get(close + 2..close + 3).unwrap_or("");
+                if state == "D" {
+                    nd += 1;
+                    let wchan = read(&format!("/proc/{pid}/task/{tid}/wchan"));
+                    let stack = read(&format!("/proc/{pid}/task/{tid}/stack"));
+                    *by_comm.entry(format!("{comm}@{wchan}")).or_default() += 1;
+                    out.push_str(&format!("  D {pid}/{tid} {comm} wchan={wchan}\n"));
+                    for l in stack.lines().take(24) {
+                        out.push_str(&format!("      {l}\n"));
+                    }
+                }
+            }
+        }
+    }
+    let mut head = String::new();
+    for (k, v) in by_comm {
+        head.push_str(&format!("  {v} x {k}\n"));
+    }
+    (total, nd, format!("{head}{out}"))
+}
+
+fn imds() -> String {
+    let addr = "169.254.169.254:80";
+    let Ok(sa) = addr.parse() else { return "imds bad address".into() };
+    let mut s = match TcpStream::connect_timeout(&sa, Duration::from_secs(2)) {
+        Ok(s) => s,
+        Err(e) => return format!("imds connect: {e}"),
+    };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    let req = "GET /metadata/scheduledevents?api-version=2020-07-01 HTTP/1.0\r\nMetadata: true\r\nHost: 169.254.169.254\r\n\r\n";
+    if let Err(e) = s.write_all(req.as_bytes()) {
+        return format!("imds write: {e}");
+    }
+    let mut body = String::new();
+    let _ = s.read_to_string(&mut body);
+    body.split("\r\n\r\n").nth(1).unwrap_or("").trim().to_owned()
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 4 {
+        eprintln!("usage: hoststand-probe <out-dir on tmpfs> <file on the work disk> <seconds>");
+        std::process::exit(2);
+    }
+    let out = args[1].clone();
+    let io_file = args[2].clone();
+    let seconds: i64 = args[3].parse().unwrap_or(3600);
+    let _ = fs::create_dir_all(&out);
+    let io_dir = std::path::Path::new(&io_file)
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|| "/var/tmp".into());
+    let sh = Arc::new(Shared {
+        cpu_late_max: AtomicI64::new(0),
+        cpu_late_max_rundelay: AtomicI64::new(0),
+        cpu_late_count: AtomicI64::new(0),
+        io_write_max: AtomicI64::new(0),
+        io_create_max: AtomicI64::new(0),
+        mem_touch_max: AtomicI64::new(0),
+        io_write_since: AtomicI64::new(0),
+        io_create_since: AtomicI64::new(0),
+        mem_since: AtomicI64::new(0),
+        events: Mutex::new(Vec::new()),
+        seq: AtomicU64::new(0),
+    });
+    let ncpu = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    for cpu in [0usize, 32] {
+        if cpu < ncpu {
+            let s = sh.clone();
+            let _ = thread::Builder::new().name(format!("spin{cpu}")).spawn(move || spinner(s, cpu));
+        }
+    }
+    for cpu in 0..ncpu {
+        let s = sh.clone();
+        let _ = thread::Builder::new().name(format!("cpu{cpu}")).spawn(move || cpu_canary(s, cpu));
+    }
+    {
+        let s = sh.clone();
+        let p = io_file.clone();
+        let _ = thread::Builder::new().name("io-write".into()).spawn(move || io_write_canary(s, p));
+    }
+    {
+        let s = sh.clone();
+        let d = io_dir.clone();
+        let _ = thread::Builder::new().name("io-create".into()).spawn(move || io_create_canary(s, d));
+    }
+    {
+        let s = sh.clone();
+        let _ = thread::Builder::new().name("mem".into()).spawn(move || mem_canary(s));
+    }
+    let dev = xfs_dev();
+    let dl = disks();
+    let open = |n: &str| {
+        OpenOptions::new().create(true).append(true).open(format!("{out}/{n}")).ok()
+    };
+    let mut samples = open("samples.txt");
+    let mut incidents = open("incidents.txt");
+    let mut events = open("events.txt");
+    // Everything also goes home through stdout (vm-run streams it), so an eviction that
+    // wipes /dev/shm loses nothing; a writer thread of its own, never blocking the loop.
+    let (tx, rx) = std::sync::mpsc::sync_channel::<String>(8192);
+    let _ = thread::Builder::new().name("stdout".into()).spawn(move || {
+        let mut o = std::io::stdout();
+        for l in rx {
+            let _ = o.write_all(l.as_bytes());
+            let _ = o.flush();
+        }
+    });
+    let imds_now = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    {
+        let flag = imds_now.clone();
+        let itx = tx.clone();
+        let mut f = open("imds.txt");
+        let _ = thread::Builder::new().name("imds".into()).spawn(move || {
+            let mut last = 0i64;
+            loop {
+                let now = now_ns(CLOCK_MONOTONIC);
+                if flag.swap(false, Ordering::Relaxed) || now - last >= 60_000_000_000 {
+                    last = now;
+                    let body = imds();
+                    let l = format!("{:.3} {body}\n", now_ns(CLOCK_REALTIME) as f64 / 1e9);
+                    if let Some(f) = f.as_mut() {
+                        let _ = f.write_all(l.as_bytes());
+                    }
+                    let _ = itx.try_send(format!("M {l}"));
+                }
+                thread::sleep(Duration::from_millis(200));
+            }
+        });
+    }
+    if let Some(f) = samples.as_mut() {
+        let _ = writeln!(f, "# hoststand-probe ncpu={ncpu} xfs={dev:?} disks={dl:?} io_file={io_file}");
+    }
+    let start = now_ns(CLOCK_MONOTONIC);
+    let mut tick = start / PERIOD_NS * PERIOD_NS + PERIOD_NS;
+    let mut n: i64 = 0;
+    let mut last_incident = 0i64;
+    let mut in_incident = false;
+    loop {
+        sleep_until(CLOCK_MONOTONIC, tick);
+        let now = now_ns(CLOCK_MONOTONIC);
+        // Incident: a canary stuck past 1 s right now.
+        let stuck = [
+            ("io-write", sh.io_write_since.load(Ordering::Relaxed)),
+            ("io-create", sh.io_create_since.load(Ordering::Relaxed)),
+            ("mem", sh.mem_since.load(Ordering::Relaxed)),
+        ]
+        .iter()
+        .filter(|(_, since)| *since > 0 && now - since > 1_000_000_000)
+        .map(|(k, since)| format!("{k}:{}ms", (now - since) / 1_000_000))
+        .collect::<Vec<_>>();
+        if !stuck.is_empty() && now - last_incident >= 500_000_000 {
+            last_incident = now;
+            in_incident = true;
+            let seq = sh.seq.fetch_add(1, Ordering::Relaxed);
+            let (total, nd, list) = d_tasks();
+            let line = sample_line(&dev, &dl, &sh, false);
+            let text = format!(
+                "=== incident {seq} real={:.3} stuck={} tasks={total} D={nd} scan_ms={}\n{line}{list}",
+                now_ns(CLOCK_REALTIME) as f64 / 1e9,
+                stuck.join(","),
+                (now_ns(CLOCK_MONOTONIC) - now) / 1_000_000
+            );
+            if let Some(f) = incidents.as_mut() {
+                let _ = f.write_all(text.as_bytes());
+            }
+            let _ = tx.try_send(text.lines().take(400).map(|l| format!("I {l}\n")).collect());
+        } else if stuck.is_empty() && in_incident {
+            in_incident = false;
+            imds_now.store(true, Ordering::Relaxed); // ask Azure at once after an incident
+        }
+        if n % 10 == 0 {
+            let line = sample_line(&dev, &dl, &sh, true);
+            if let Some(f) = samples.as_mut() {
+                let _ = f.write_all(line.as_bytes());
+            }
+            let _ = tx.try_send(format!("S {line}"));
+            let evs: Vec<String> = sh.events.lock().map(|mut e| e.drain(..).collect()).unwrap_or_default();
+            if !evs.is_empty() {
+                if let Some(f) = events.as_mut() {
+                    for e in evs {
+                        let _ = writeln!(f, "{e}");
+                        let _ = tx.try_send(format!("E {e}\n"));
+                    }
+                }
+            }
+        }
+        n += 1;
+        tick += PERIOD_NS;
+        let now2 = now_ns(CLOCK_MONOTONIC);
+        if tick < now2 {
+            tick = now2 / PERIOD_NS * PERIOD_NS + PERIOD_NS;
+        }
+        if now2 - start > seconds * 1_000_000_000 {
+            break;
+        }
+    }
+    let _ = fs::remove_file(&io_file);
+}

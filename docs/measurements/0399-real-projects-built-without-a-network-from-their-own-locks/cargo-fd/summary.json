@@ -1,0 +1,46 @@
+{
+ "counts": {
+  "OK registry+sha256": 88,
+  "workspace member (project itself)": 1
+ },
+ "examples": {
+  "OK registry+sha256": [
+   "aho-corasick-1.1.5",
+   "anstream-1.0.0",
+   "anstyle-1.0.14",
+   "anstyle-parse-1.0.0",
+   "anstyle-query-1.1.5",
+   "anstyle-wincon-3.0.11",
+   "anyhow-1.0.105",
+   "argmax-0.4.0"
+  ],
+  "workspace member (project itself)": [
+   "fd-find-10.5.2"
+  ]
+ },
+ "fetched_bytes_new": 15869947,
+ "fetch_failures": [],
+ "total_entries": 89,
+ "fetched": 88,
+ "laid_out_bytes": 21262767
+}@@FILE cargo-helix/build-nogrammars.tail.txt
+   Compiling tree-house-bindings v0.3.2
+   Compiling tokio-stream v0.1.18
+   Compiling helix-event v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-event)
+   Compiling gix-worktree v0.54.0
+   Compiling gix-submodule v0.32.0
+   Compiling helix-term v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-term)
+   Compiling signal-hook-tokio v0.4.0
+   Compiling gix-dir v0.27.0
+   Compiling gix-diff v0.65.0
+   Compiling tree-house v0.4.0
+   Compiling helix-loader v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-loader)
+   Compiling gix-status v0.32.0
+   Compiling gix v0.85.0
+   Compiling helix-core v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-core)
+   Compiling helix-dap v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-dap)
+   Compiling helix-lsp v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-lsp)
+   Compiling helix-vcs v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-vcs)
+   Compiling helix-view v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-view)
+   Compiling helix-tui v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-tui)
+    Finished `release` profile [optimized] target(s) in 22.09s

@@ -60,11 +60,10 @@ and 27.9 at the end (one-minute averages of 64 processors).
 
 ## 3. The command lines and the numbers
 
-Through the lanes' tool, which syncs the staged tree to the VM and runs
-the command there under `nice`:
+On the build VM, from a checkout of the staged tree, under `nice`:
 
 ```
-vm-run.sh ~/tcc/atomos-screencast -- bash -c 'cargo test --locked --release -p atomos-graphics --test readback -- --ignored --nocapture how_long'
+bash -c 'cargo test --locked --release -p atomos-graphics --test readback -- --ignored --nocapture how_long'
 ```
 
 on tree `e2b2dfb80ef970f8c4a04fe4995dc68127d4a96b` (`git write-tree`) over

@@ -1,0 +1,6 @@
+Resolved 1 package in 1ms
+   Building posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting
+error: Failed to build `posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting`
+  cause: Failed to resolve requirements from `build-system.requires`
+  cause: No solution found when resolving: `hatchling`
+  cause: Because hatchling was not found in the provided package locations and you require hatchling, we can conclude that your requirements are unsatisfiable.

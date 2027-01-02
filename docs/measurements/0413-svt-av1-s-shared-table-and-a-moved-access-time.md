@@ -28,24 +28,25 @@ and built on block mediaclaimscrash's base.
 
 ## Method
 
-Every run on a build VM through `vm-run.sh`, under `nice`; the test
-program built once by `cargo test --locked -p <crate> --test <target>
---no-run` (or `--lib`) and run as copies. A run counts by its exit code
-and by its own "N passed" line. Core dumps were kept for the test program
-alone: `ulimit -c unlimited` in the run's shell (the VMs' `core_pattern`
-is `core`, their hard limit unlimited, `core_uses_pid` 1), nothing of the
-machine changed. The core was read with `gdb` 16 on the workstation, whose
-`libSvtAv1Enc.so.2.3.0`, `libgstsvtav1.so` and `libx265.so.215` have the
-SHA-256 of atomos-build19's, symbols from Debian's debuginfod (build ID
-`1ff77c8dbc1aa29e2464314ea0f905a407b74463`). Sources read: Debian's
-`svt-av1_2.3.0+dfsg.orig.tar.xz` and `svt-av1_4.3.0+dfsg.orig.tar.xz`,
-SVT-AV1's tags v3.0.0, v3.1.0, v3.1.2 and v4.0.0 (`enc_handle.c`), and
-GStreamer's `gstsvtav1enc.c` at 1.26.2, 1.26.9 and `main` (2026-12-26).
+Every run on a build VM, from a checkout of the block's tree, under
+`nice`; the test program built once by `cargo test --locked -p <crate>
+--test <target> --no-run` (or `--lib`) and run as copies. A run counts by
+its exit code and by its own "N passed" line. Core dumps were kept for the
+test program alone: `ulimit -c unlimited` in the run's shell (the VMs'
+`core_pattern` is `core`, their hard limit unlimited, `core_uses_pid` 1),
+nothing of the machine changed. The core was read with `gdb` 16 on the
+workstation, whose `libSvtAv1Enc.so.2.3.0`, `libgstsvtav1.so` and
+`libx265.so.215` have the SHA-256 of atomos-build19's, symbols from
+Debian's debuginfod (build ID `1ff77c8dbc1aa29e2464314ea0f905a407b74463`).
+Sources read: Debian's `svt-av1_2.3.0+dfsg.orig.tar.xz` and
+`svt-av1_4.3.0+dfsg.orig.tar.xz`, SVT-AV1's tags v3.0.0, v3.1.0, v3.1.2
+and v4.0.0 (`enc_handle.c`), and GStreamer's `gstsvtav1enc.c` at 1.26.2,
+1.26.9 and `main` (2026-12-26).
 
-**Commands** (each through `~/tcc/atomos-coordination/vm-run.sh
-<worktree> -- bash -c '...'`, the worktree synced to the VM's block; the
-body verbatim; the lock's removal was an edit on the workstation before
-the run, by the `sed` below, undone by copying the file back):
+**Commands** (each `bash -c '...'` from the root of a checkout of the
+block's tree on the VM; the body verbatim; the lock's removal was an edit
+on the workstation before the run, by the `sed` below, undone by copying
+the file back):
 
 ```
 # the claims program, four copies a batch, cores kept, until one falls (build19)
@@ -94,7 +95,8 @@ NVMe disks of 880 GB, `/tmp` a tmpfs mounted `strictatime`. Packages:
 ## 1. The crash: SVT-AV1's table of processor groups
 
 **Capture:** imageperformance-gate-stage2-20261226T052627-332078.log:45569
-and the round's own log (a copy: `mediaclaimscrash-round01.log`): seven
+and the round's own log (a copy:
+[mediaclaimscrash-round01.log](0413-svt-av1-s-shared-table-and-a-moved-access-time/mediaclaimscrash-round01.log)): seven
 tests passed, an SVT-AV1 encoder configured 640 x 360 (the HDR test's),
 then a second encoder printed its version lines, and the program ended.
 
@@ -104,9 +106,16 @@ in 2 of 35 runs on atomos-build19: the first run of all, and one of 20
 run four at once (load 89 to 187); 33 passed. Both ended at the same
 place in the log: after the second encoder's version lines.
 
-**The core** (run 4 of batch 5, 6.2 GB; kept with the program and its
-log on the workstation, `~/tcc/offload-logs/mediaclaimscrash-core/`,
-compressed by `zstd`, beside `gdb`'s output of every thread):
+**The core** (run 4 of batch 5, 6.2 GB; kept with the program on the
+workstation, compressed by `zstd`, beside `gdb`'s output of every thread:
+the core, 136,936,541 bytes, SHA-256
+`e08f93bf4b2c99e0d387b64f6381367fc2ba454c8d85a969f67e7b8ff9b5f2b4`, the
+program, 8,916,065 bytes, SHA-256
+`3e14f7b056a140a0ff88e60f9f029bea33979b3712cc90dee30ee6975f3ca8f2`, and
+`gdb`'s output, 19,153 bytes, SHA-256
+`d7acfe7692c3673f3430fbbdb99ab544e0ae6ce360f24f385ae28529636f1df1`, are
+not in the repository; the run's log is
+[core-run.log](0413-svt-av1-s-shared-table-and-a-moved-access-time/core-run.log)):
 
 ```
 Program terminated with signal SIGSEGV, Segmentation fault.

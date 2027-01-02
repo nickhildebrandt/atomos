@@ -1,0 +1,20 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/interface_probe.rs (target/debug/build/atomos-recipe/314edeafa41dc657/out/interface_probe-314edeafa41dc657)
+
+running 1 test
+/srv/work/slots/lane36/rkprobe/probe-stubs/glib.stub-vs-stub.clang.pie: output differs, interface equal, program equal
+/srv/work/slots/lane36/rkprobe/probe-stubs/glib.stub-vs-stub.gcc.nopie: output differs, interface equal, program differs
+
+thread 'two_builds_of_one_interface_link_one_program' (3210782) panicked at crates/atomos-recipe/tests/interface_probe.rs:88:9:
+/srv/work/slots/lane36/rkprobe/probe-stubs/glib.stub-vs-stub.gcc.nopie: one interface digest, two programs
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test two_builds_of_one_interface_link_one_program ... FAILED
+
+failures:
+
+failures:
+    two_builds_of_one_interface_link_one_program
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+error: test failed, to rerun pass `-p atomos-recipe --test interface_probe`

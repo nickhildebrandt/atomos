@@ -20,6 +20,11 @@ with `oom-kill`; `network-online.target` is not found in that manager.
 rounded up to a whole second and a peak of 7 MiB, are 10 s and 14 MiB
 ([below](#amendment-of-2027-01-01-the-reading-of-a-machines-jobs)).
 
+**Not reproducible:** the upstream watch's two runs on the router's VM, as
+clarity round 54 read them from that machine's journal: the router is a
+person's machine, which is not public, and the round's notes are not in the
+repository.
+
 ## Input
 
 - The gate machines' timers as `cargo xtask schedule install` laid them,
@@ -31,11 +36,11 @@ rounded up to a whole second and a peak of 7 MiB, are 10 s and 14 MiB
   memory peak` at its end. The journals reach back no further than each
   machine's last start (evictions), so 24 runs of each job ended there and
   systemd counted 16 and 15 of them.
-- The upstream watch on the router's VM, read by clarity round 54 (strand
-  U, ~/tcc/offload-logs/clarity-r54/strand-u-upstream.md): its first run
-  ever, 2026-12-29 19:31:55 to 19:37:05 UTC, `Consumed 43.928s CPU time,
-  345.3M memory peak`, the first clones of every upstream among it; its
-  second, 2026-12-30 00:08:47 to 00:10:42 UTC, `32.022s`, `254.8M`.
+- The upstream watch on the router's VM, read by clarity round 54 (strand U
+  of its notes): its first run ever, 2026-12-29 19:31:55 to 19:37:05 UTC,
+  `Consumed 43.928s CPU time, 345.3M memory peak`, the first clones of every
+  upstream among it; its second, 2026-12-30 00:08:47 to 00:10:42 UTC,
+  `32.022s`, `254.8M`.
 - A build of the task program from nothing, as the watch's unit builds it
   where `develop` moved and the router's fuzzing loop has not built it
   first: on atomos-build8 with six jobs, the router's six processors, in a
@@ -50,7 +55,7 @@ of atomos-build8's (measurement 0390, section 1).
 
 ## Command lines
 
-The build, by `vm-run.sh` in the block's checkout:
+The build, on atomos-build8, in the block's checkout:
 
 ```
 systemd-run --user --wait --pipe --collect -p MemoryAccounting=yes -p Nice=19 \

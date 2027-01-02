@@ -1,0 +1,266 @@
+//! tlscontext: a TLS client's construction, its first and later verified
+//! handshakes, the bytes OpenSSL keeps for it and the extensions its hello
+//! offers -- one harness, built once against develop's crates ("before")
+//! and once against the block's ("after"), run alternately on one VM.
+//! Output: TSV  case  median_ns  min_ns  max_ns  p25_ns  p75_ns  rust_allocs/op  ossl_mallocs/op
+//! Cases by argument: ctx | handshake | retained | hello. The machine's store
+//! is what `SSL_CERT_DIR`/`SSL_CERT_FILE` in the environment say.
+use std::ffi::{c_char, c_int, c_void};
+use std::hint::black_box;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
+use std::time::Instant;
+
+use atomos_cryptography::tls::Client;
+use atomos_openssl::pkey::PKey;
+use atomos_openssl::ssl::{SslAcceptor, SslConnector, SslMethod};
+use atomos_openssl::x509::X509;
+
+struct Counting;
+static RUST_ALLOCS: AtomicU64 = AtomicU64::new(0);
+unsafe impl std::alloc::GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: std::alloc::Layout) -> *mut u8 {
+        RUST_ALLOCS.fetch_add(1, Relaxed);
+        unsafe { std::alloc::System.alloc(l) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: std::alloc::Layout) {
+        unsafe { std::alloc::System.dealloc(p, l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: std::alloc::Layout, n: usize) -> *mut u8 {
+        RUST_ALLOCS.fetch_add(1, Relaxed);
+        unsafe { std::alloc::System.realloc(p, l, n) }
+    }
+}
+#[global_allocator]
+static GLOBAL: Counting = Counting;
+
+static OSSL_MALLOCS: AtomicU64 = AtomicU64::new(0);
+static OSSL_LIVE: AtomicI64 = AtomicI64::new(0);
+
+unsafe extern "C" {
+    fn malloc(n: usize) -> *mut c_void;
+    fn realloc(p: *mut c_void, n: usize) -> *mut c_void;
+    fn free(p: *mut c_void);
+    fn malloc_usable_size(p: *mut c_void) -> usize;
+}
+#[link(name = "crypto")]
+unsafe extern "C" {
+    fn CRYPTO_set_mem_functions(
+        m: Option<unsafe extern "C" fn(usize, *const c_char, c_int) -> *mut c_void>,
+        r: Option<unsafe extern "C" fn(*mut c_void, usize, *const c_char, c_int) -> *mut c_void>,
+        f: Option<unsafe extern "C" fn(*mut c_void, *const c_char, c_int)>,
+    ) -> c_int;
+}
+unsafe extern "C" fn m(n: usize, _: *const c_char, _: c_int) -> *mut c_void {
+    OSSL_MALLOCS.fetch_add(1, Relaxed);
+    let p = unsafe { malloc(n) };
+    if !p.is_null() {
+        OSSL_LIVE.fetch_add(unsafe { malloc_usable_size(p) } as i64, Relaxed);
+    }
+    p
+}
+unsafe extern "C" fn r(p: *mut c_void, n: usize, _: *const c_char, _: c_int) -> *mut c_void {
+    OSSL_MALLOCS.fetch_add(1, Relaxed);
+    if !p.is_null() {
+        OSSL_LIVE.fetch_sub(unsafe { malloc_usable_size(p) } as i64, Relaxed);
+    }
+    let q = unsafe { realloc(p, n) };
+    if !q.is_null() {
+        OSSL_LIVE.fetch_add(unsafe { malloc_usable_size(q) } as i64, Relaxed);
+    }
+    q
+}
+unsafe extern "C" fn f(p: *mut c_void, _: *const c_char, _: c_int) {
+    if !p.is_null() {
+        OSSL_LIVE.fetch_sub(unsafe { malloc_usable_size(p) } as i64, Relaxed);
+    }
+    unsafe { free(p) }
+}
+
+const SAMPLES: usize = 21;
+
+fn bench<F: FnMut()>(name: &str, iters: u64, mut op: F) {
+    for _ in 0..(iters / 5).max(1) {
+        op();
+    }
+    let mut samples = Vec::with_capacity(SAMPLES);
+    for _ in 0..SAMPLES {
+        let t = Instant::now();
+        for _ in 0..iters {
+            op();
+        }
+        samples.push(t.elapsed().as_nanos() as f64 / iters as f64);
+    }
+    samples.sort_by(|a, b| a.partial_cmp(b).expect("no NaN"));
+    let (ra, oa) = (RUST_ALLOCS.load(Relaxed), OSSL_MALLOCS.load(Relaxed));
+    let k = 20;
+    for _ in 0..k {
+        op();
+    }
+    let ra = (RUST_ALLOCS.load(Relaxed) - ra) as f64 / k as f64;
+    let oa = (OSSL_MALLOCS.load(Relaxed) - oa) as f64 / k as f64;
+    println!(
+        "{name}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{ra:.1}\t{oa:.1}",
+        samples[SAMPLES / 2],
+        samples[0],
+        samples[SAMPLES - 1],
+        samples[SAMPLES / 4],
+        samples[3 * SAMPLES / 4]
+    );
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(format!("TREE/crates/atomos-openssl/tests/fixtures/tls/{name}"))
+        .expect("a fixture")
+}
+
+/// A server of the fixture certificate (foobar.com, by the fixture root) on
+/// the loopback: each connection a handshake, 16 bytes read, 16 written, closed.
+fn server() -> u16 {
+    let mut acceptor = SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("acceptor");
+    acceptor
+        .set_certificate(&X509::from_pem(&fixture("cert.pem")).expect("cert"))
+        .expect("cert set");
+    acceptor
+        .set_private_key(&PKey::private_key_from_pem(&fixture("key.pem")).expect("key"))
+        .expect("key set");
+    let acceptor = acceptor.build();
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bound");
+    let port = listener.local_addr().expect("address").port();
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let socket = socket.expect("accepted");
+            socket.set_nodelay(true).expect("nodelay");
+            let Ok(mut tls) = acceptor.accept(socket) else { continue };
+            let mut asked = [0_u8; 16];
+            if tls.read_exact(&mut asked).is_err() {
+                continue;
+            }
+            let _ = tls.write_all(&[9_u8; 16]);
+            let _ = tls.shutdown();
+        }
+    });
+    port
+}
+
+fn talk(client: &Client, port: u16) {
+    let tcp = TcpStream::connect(("127.0.0.1", port)).expect("connected");
+    tcp.set_nodelay(true).expect("nodelay");
+    let mut tls = client.connect("foobar.com", tcp).expect("a verified handshake");
+    tls.write_all(&[1_u8; 16]).expect("written");
+    let mut answer = [0_u8; 16];
+    tls.read_exact(&mut answer).expect("read");
+    black_box(answer);
+}
+
+fn ctx(label: &str) {
+    let root = fixture("root-ca.pem");
+    bench(&format!("tls_client_ctx/connector_builder/{label}"), 10, || {
+        black_box(SslConnector::builder(SslMethod::tls_client()).expect("builder").build());
+    });
+    bench(&format!("tls_client_ctx/client_trusting_only/{label}"), 10, || {
+        black_box(Client::trusting_only(&root).expect("client"));
+    });
+    bench(&format!("tls_client_ctx/client_machine/{label}"), 10, || {
+        black_box(Client::machine().expect("client"));
+    });
+}
+
+fn handshake(label: &str) {
+    let port = server();
+    bench(&format!("first_verified_handshake/client_machine/{label}"), 5, || {
+        let client = Client::machine().expect("client");
+        talk(&client, port);
+    });
+    let client = Client::machine().expect("client");
+    bench(&format!("later_verified_handshake/client_machine/{label}"), 10, || {
+        talk(&client, port);
+    });
+}
+
+fn retained(label: &str) {
+    let root = fixture("root-ca.pem");
+    let before = OSSL_LIVE.load(Relaxed);
+    let kept = SslConnector::builder(SslMethod::tls_client()).expect("builder").build();
+    println!("retained/connector_builder/{label}\t{}", OSSL_LIVE.load(Relaxed) - before);
+    drop(kept);
+    let before = OSSL_LIVE.load(Relaxed);
+    let kept = Client::trusting_only(&root).expect("client");
+    println!("retained/client_trusting_only/{label}\t{}", OSSL_LIVE.load(Relaxed) - before);
+    drop(kept);
+    let before = OSSL_LIVE.load(Relaxed);
+    let kept = Client::machine().expect("client");
+    println!("retained/client_machine/{label}\t{}", OSSL_LIVE.load(Relaxed) - before);
+    drop(kept);
+}
+
+/// What one machine's client keeps after its first verified handshake.
+fn retained_handshake(label: &str) {
+    let port = server();
+    let before = OSSL_LIVE.load(Relaxed);
+    let kept = Client::machine().expect("client");
+    talk(&kept, port);
+    println!(
+        "retained/client_machine_after_first_handshake/{label}\t{}",
+        OSSL_LIVE.load(Relaxed) - before
+    );
+    drop(kept);
+}
+
+/// The extension types of the ClientHello in `bytes`' first record.
+fn extensions(bytes: &[u8]) -> Vec<u16> {
+    let mut i = 5 + 4 + 2 + 32;
+    i += 1 + bytes[i] as usize;
+    i += 2 + u16::from_be_bytes([bytes[i], bytes[i + 1]]) as usize;
+    i += 1 + bytes[i] as usize;
+    let end = i + 2 + u16::from_be_bytes([bytes[i], bytes[i + 1]]) as usize;
+    i += 2;
+    let mut out = vec![];
+    while i + 4 <= end {
+        out.push(u16::from_be_bytes([bytes[i], bytes[i + 1]]));
+        i += 4 + u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
+    }
+    out
+}
+
+fn hello(label: &str) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bound");
+    let port = listener.local_addr().expect("address").port();
+    let client = std::thread::spawn(move || {
+        let client = Client::machine().expect("client");
+        let tcp = TcpStream::connect(("127.0.0.1", port)).expect("connected");
+        let _ = client.connect("foobar.com", tcp).is_ok();
+    });
+    let (mut socket, _) = listener.accept().expect("accepted");
+    let mut record = vec![0_u8; 5];
+    socket.read_exact(&mut record).expect("header");
+    let length = u16::from_be_bytes([record[3], record[4]]) as usize;
+    record.resize(5 + length, 0);
+    socket.read_exact(&mut record[5..]).expect("body");
+    drop(socket);
+    let _ = client.join();
+    let offered = extensions(&record);
+    println!(
+        "client_hello/client_machine/{label}\t{}\tbytes\t{offered:?}\tcompress_certificate(27)={}",
+        record.len(),
+        offered.contains(&27)
+    );
+}
+
+fn main() {
+    let ok = unsafe { CRYPTO_set_mem_functions(Some(m), Some(r), Some(f)) };
+    eprintln!("CRYPTO_set_mem_functions -> {ok}");
+    let mut args = std::env::args().skip(1);
+    let label = args.next().expect("a label");
+    for what in args {
+        match what.as_str() {
+            "ctx" => ctx(&label),
+            "handshake" => handshake(&label),
+            "retained" => retained(&label),
+            "retained_handshake" => retained_handshake(&label),
+            "hello" => hello(&label),
+            other => panic!("no case {other}"),
+        }
+    }
+}

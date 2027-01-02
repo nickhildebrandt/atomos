@@ -1,0 +1,137 @@
+## V1 targets: XPSNR-Y of x264 medium at the anchor CRF, per clip
+| Step | CRF | crowd_run | ducks_take_off | tos_040 | tos_360 | park_joy | in_to_tree | old_town_cross | tos_240 | median |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Smallest | 33 | 28.37 | 27.45 | 31.43 | 32.86 | 27.38 | 26.24 | 28.05 | 29.40 | 28.21 |
+| Small | 28 | 31.47 | 30.59 | 34.67 | 34.99 | 31.23 | 29.47 | 29.82 | 32.42 | 31.35 |
+| Standard | 23 | 34.34 | 33.67 | 38.11 | 37.05 | 35.15 | 33.05 | 31.05 | 35.21 | 34.74 |
+| High | 20 | 37.14 | 35.96 | 40.11 | 38.51 | 37.52 | 36.59 | 34.40 | 36.77 | 36.95 |
+| Best | 17 | 39.92 | 38.87 | 41.87 | 40.20 | 39.91 | 39.19 | 38.24 | 38.30 | 39.55 |
+
+## V1 CRF at equal XPSNR-Y: median [min-max] over clips; per clip
+| Step | x264 | x265 median [range] | SVT-AV1 median [range] | x265 per clip | SVT-AV1 per clip |
+|---|---|---|---|---|---|
+| Smallest | 33 | 34.5 [34.0-35.0] | 55.0 [52.0-61.0] | 35 35 34 34 35 35 34 34 | 54 52 53 56 54 56 61 59 |
+| Small | 28 | 29.0 [28.0-30.0] | 42.5 [38.0-48.0] | 29 30 28 29 29 29 29 29 | 43 42 38 42 43 40 48 47 |
+| Standard | 23 | 24.0 [22.0-24.0] | 27.0 [22.0-34.0] | 24 24 22 23 24 24 23 24 | 30 33 24 24 34 25 22 29 |
+| High | 20 | 20.0 [19.0-21.0] | 18.5 [12.0-28.0] | 20 20 19 19 21 20 19 20 | 20 27 14 12 28 19 14 18 |
+| Best | 17 | 17.0 [15.0-17.0] | 12.0 [6.0-21.0] | 17 17 16 15 17 17 15 17 | 16 21 8 6 20 14 10 10 |
+
+## V1 match error: |XPSNR-Y at the chosen CRF - target|, dB, max over clips
+- x265: median 0.122, max 0.345 (n=40)
+- svtav1: median 0.074, max 0.514 (n=40)
+
+## V1 bit rate, kbit/s, median [min-max] over the 4 clips of each size class
+| Step | Size | x264 | x265 | SVT-AV1 |
+|---|---|---|---|---|
+| Smallest | 1080 lines (1920 wide) | 3,411 [549-6,909] | 2,801 [281-5,490] | 2,513 [219-5,190] |
+| Smallest | 720 lines (1280 wide) | 652 [342-2,649] | 489 [228-2,501] | 378 [150-2,385] |
+| Small | 1080 lines (1920 wide) | 6,686 [960-15,808] | 6,757 [535-12,744] | 6,433 [465-13,668] |
+| Small | 720 lines (1280 wide) | 1,439 [616-6,294] | 1,399 [458-7,213] | 1,208 [327-6,706] |
+| Standard | 1080 lines (1920 wide) | 13,311 [1,995-33,635] | 13,795 [1,376-30,678] | 18,154 [1,571-31,266] |
+| Standard | 720 lines (1280 wide) | 3,670 [1,239-13,519] | 3,696 [977-14,690] | 5,533 [987-14,666] |
+| High | 1080 lines (1920 wide) | 20,875 [3,361-54,513] | 23,415 [2,838-55,870] | 32,314 [4,029-58,203] |
+| High | 720 lines (1280 wide) | 7,912 [1,979-20,373] | 8,390 [1,838-21,290] | 12,737 [1,995-22,339] |
+| Best | 1080 lines (1920 wide) | 33,795 [5,672-88,534] | 35,547 [5,938-85,747] | 46,988 [10,347-81,697] |
+| Best | 720 lines (1280 wide) | 17,576 [3,215-30,009] | 18,152 [2,963-33,281] | 22,198 [4,153-33,590] |
+
+## V1 size against x264 (bit rate ratio per clip, median [min-max])
+- x265 Smallest: 0.75 [0.51-0.94]
+- x265 Small: 0.89 [0.56-1.15]
+- x265 Standard: 1.00 [0.69-1.09]
+- x265 High: 1.04 [0.84-1.15]
+- x265 Best: 1.04 [0.92-1.23]
+- svtav1 Smallest: 0.59 [0.40-0.90]
+- svtav1 Small: 0.84 [0.48-1.07]
+- svtav1 Standard: 1.17 [0.79-1.65]
+- svtav1 High: 1.19 [0.98-2.36]
+- svtav1 Best: 1.29 [0.92-2.05]
+
+## V2 bits per pixel and frame reaching the step's target: median [min-max] over clips (n/r = not reached at 2.0)
+| Step | VP9 rt | SVT-AV1 p11 | x264 veryfast zerolatency |
+|---|---|---|---|
+| Smallest | 0.031 [0.017-0.204] | 0.035 [0.015-0.138] | 0.048 [0.027-0.185] |
+| Small | 0.092 [0.036-0.466] | 0.106 [0.037-0.444] | 0.099 [0.048-0.403] |
+| Standard | 0.282 [0.085-1.117] | 0.332 [0.132-0.965] | 0.211 [0.094-0.795] |
+| High | 0.758 [0.160-1.729] | 0.745 [0.260-1.424] | 0.426 [0.145-1.231] |
+| Best | 1.463 [0.332-n/r] (3 n/r) | 1.817 [0.624-n/r] (2 n/r) | 0.861 [0.236-1.905] |
+
+## V2 actual bits per pixel (file size) at the found rate: median [min-max] over reached clips
+| Smallest | 0.047 [0.027-0.224] (n=8) | 0.031 [0.012-0.145] (n=8) | 0.054 [0.030-0.181] (n=8) |
+| Small | 0.117 [0.049-0.458] (n=8) | 0.101 [0.030-0.457] (n=8) | 0.109 [0.052-0.396] (n=8) |
+| Standard | 0.309 [0.103-0.922] (n=8) | 0.326 [0.097-1.005] (n=8) | 0.220 [0.098-0.799] (n=8) |
+| High | 0.694 [0.184-1.305] (n=8) | 0.738 [0.191-1.523] (n=8) | 0.429 [0.148-1.234] (n=8) |
+| Best | 0.562 [0.330-1.169] (n=5) | 1.783 [0.443-2.143] (n=6) | 0.863 [0.235-1.917] (n=8) |
+
+## V2 per clip bpp
+- vp9rt Smallest: 0.132 0.204 0.039 0.019 0.168 0.023 0.017 0.021
+- vp9rt Small: 0.316 0.466 0.089 0.036 0.444 0.094 0.052 0.045
+- vp9rt Standard: 0.795 1.064 0.248 0.085 1.117 0.316 0.168 0.120
+- vp9rt High: 1.569 1.729 0.444 0.160 1.729 0.721 0.795 0.225
+- vp9rt Best: n/r n/r 0.655 0.332 n/r 1.356 1.569 0.444
+- svtav1rt Smallest: 0.107 0.112 0.036 0.015 0.138 0.034 0.021 0.018
+- svtav1rt Small: 0.280 0.294 0.103 0.037 0.444 0.109 0.064 0.048
+- svtav1rt Standard: 0.667 0.735 0.332 0.132 0.965 0.332 0.214 0.153
+- svtav1rt High: 1.249 1.249 0.655 0.260 1.424 0.835 0.539 0.316
+- svtav1rt Best: n/r 1.929 n/r 0.721 1.905 1.569 1.729 0.624
+- x264rt Smallest: 0.138 0.177 0.052 0.027 0.185 0.043 0.034 0.039
+- x264rt Small: 0.273 0.384 0.099 0.048 0.403 0.099 0.061 0.070
+- x264rt Standard: 0.466 0.795 0.185 0.094 0.795 0.236 0.109 0.145
+- x264rt High: 0.757 1.231 0.273 0.145 1.117 0.566 0.287 0.214
+- x264rt Best: 1.231 1.905 0.403 0.236 1.569 0.965 0.757 0.316
+
+## V2 actual bit rate against the target (actual/target at the found rate), median [min-max]
+- vp9rt: 1.10 [0.73-1.64] (n=37)
+- svtav1rt: 1.00 [0.67-1.11] (n=38)
+- x264rt: 1.02 [0.97-1.14] (n=40)
+
+## Camera's current rates: XPSNR-Y per clip, and the highest step whose target it reaches
+- vp9rt at 0.1 bpp: crowd_run 27.44 (below Smallest; actual 0.122 bpp); ducks_take_off 25.23 (below Smallest; actual 0.123 bpp); tos_040 34.95 (Small; actual 0.120 bpp); tos_360 37.53 (Standard; actual 0.118 bpp); park_joy 25.85 (below Smallest; actual 0.144 bpp); in_to_tree 29.64 (Small; actual 0.132 bpp); old_town_cross 30.51 (Small; actual 0.120 bpp); tos_240 34.65 (Small; actual 0.127 bpp)
+  steps reached per clip (0=none..5=Best): [0, 0, 2, 3, 0, 2, 2, 2], median 2.0
+- x264rt at 0.15 bpp: crowd_run 28.79 (Smallest; actual 0.151 bpp); ducks_take_off 26.77 (below Smallest; actual 0.153 bpp); tos_040 36.99 (Small; actual 0.161 bpp); tos_360 38.70 (High; actual 0.153 bpp); park_joy 26.52 (below Smallest; actual 0.146 bpp); in_to_tree 31.20 (Small; actual 0.159 bpp); old_town_cross 32.23 (Standard; actual 0.154 bpp); tos_240 35.51 (Standard; actual 0.153 bpp)
+  steps reached per clip (0=none..5=Best): [1, 0, 2, 4, 0, 2, 3, 3], median 2.0
+
+## P JPEG path i420full: smallest Q reaching SSIMULACRA2 target; bpp at that Q
+| Step | Target | Kodak Q median [range] | Kodak bpp | reached | Camera frames Q | Camera bpp | reached |
+|---|---|---|---|---|---|---|---|
+| Smallest | 50 | 40.0 [30.0-50.0] | 0.72 [0.47-1.32] | 24/24 | 40.0 [30.0-50.0] | 0.78 [0.36-1.28] | 8/8 |
+| Small | 60 | 50.0 [40.0-61.0] | 0.85 [0.56-1.53] | 24/24 | 51.5 [40.0-60.0] | 0.89 [0.36-1.70] | 8/8 |
+| Standard | 70 | 68.0 [61.0-77.0] | 1.15 [0.66-2.10] | 24/24 | 72.0 [58.0-79.0] | 1.32 [0.45-2.49] | 8/8 |
+| High | 80 | 85.0 [81.0-90.0] | 1.89 [1.05-3.23] | 24/24 | 88.5 [78.0-93.0] | 2.41 [0.67-4.13] | 8/8 |
+| Best | 90 | 98.0 [96.0-n/r] | 4.82 [3.45-6.96] | 22/24 | n/r [96.0-n/r] | 3.20 [2.77-3.63] | 2/8 |
+- Q95 Kodak: SSIMULACRA2 88.0 [85.9-89.2], bpp 3.20 [2.35-5.21]
+- Q95 camera: SSIMULACRA2 85.5 [81.7-89.4], bpp 3.69 [1.62-5.28]
+- Q100 Kodak: SSIMULACRA2 91.7 [89.5-93.5], bpp 6.49 [5.09-9.31]
+- Q100 camera: SSIMULACRA2 88.8 [83.4-92.1], bpp 7.49 [3.63-9.67]
+
+## P JPEG path i420: smallest Q reaching SSIMULACRA2 target; bpp at that Q
+| Step | Target | Kodak Q median [range] | Kodak bpp | reached | Camera frames Q | Camera bpp | reached |
+|---|---|---|---|---|---|---|---|
+| Smallest | 50 | 78.0 [58.0-n/r] | 1.30 [0.67-5.25] | 23/24 | n/r [82.0-n/r] | 2.02 [1.10-2.37] | 4/8 |
+| Small | 60 | n/r [84.0-n/r] | 3.34 [1.22-5.66] | 7/24 | n/r [n/r-n/r] | - | 0/8 |
+| Standard | 70 | n/r [n/r-n/r] | - | 0/24 | n/r [n/r-n/r] | - | 0/8 |
+| High | 80 | n/r [n/r-n/r] | - | 0/24 | n/r [n/r-n/r] | - | 0/8 |
+| Best | 90 | n/r [n/r-n/r] | - | 0/24 | n/r [n/r-n/r] | - | 0/8 |
+- Q95 Kodak: SSIMULACRA2 56.9 [46.4-64.5], bpp 2.95 [2.17-4.90]
+- Q95 camera: SSIMULACRA2 47.4 [36.0-53.5], bpp 3.40 [1.50-4.96]
+- Q100 Kodak: SSIMULACRA2 58.0 [47.5-66.0], bpp 6.11 [4.78-8.84]
+- Q100 camera: SSIMULACRA2 48.2 [36.4-54.7], bpp 7.10 [3.45-9.22]
+
+## P JPEG path rgb: smallest Q reaching SSIMULACRA2 target; bpp at that Q
+| Step | Target | Kodak Q median [range] | Kodak bpp | reached | Camera frames Q | Camera bpp | reached |
+|---|---|---|---|---|---|---|---|
+| Smallest | 50 | 30.0 [30.0-30.0] | 1.61 [1.06-3.09] | 24/24 | 30.0 [30.0-30.0] | 1.59 [0.78-2.91] | 8/8 |
+| Small | 60 | 30.0 [30.0-40.0] | 1.78 [1.06-3.72] | 24/24 | 30.0 [30.0-40.0] | 1.83 [0.78-3.51] | 8/8 |
+| Standard | 70 | 50.0 [40.0-57.0] | 2.31 [1.25-4.74] | 24/24 | 50.0 [40.0-57.0] | 2.43 [0.91-4.17] | 8/8 |
+| High | 80 | 74.0 [64.0-79.0] | 3.55 [1.74-7.23] | 24/24 | 72.5 [58.0-79.0] | 3.88 [1.17-6.46] | 8/8 |
+| Best | 90 | 93.0 [90.0-94.0] | 7.19 [4.07-12.38] | 24/24 | 93.0 [88.0-95.0] | 9.44 [2.53-11.60] | 8/8 |
+- Q95 Kodak: SSIMULACRA2 92.4 [90.9-93.3], bpp 8.69 [6.23-14.39]
+- Q95 camera: SSIMULACRA2 92.4 [90.7-93.4], bpp 9.94 [4.31-13.59]
+- Q100 Kodak: SSIMULACRA2 96.3 [94.1-97.2], bpp 15.46 [11.40-22.90]
+- Q100 camera: SSIMULACRA2 96.2 [95.3-96.8], bpp 16.88 [8.57-21.82]
+
+## PNG (pngenc default level 6)
+- Kodak: bpp 14.63 [11.28-19.45]; SSIMULACRA2 min 100.00
+- camera: bpp 17.21 [10.70-22.08]; SSIMULACRA2 min 100.00
+
+## counts {'camera': 16, 'jpeg': 5088, 'png': 32, 'v1': 80, 'v2': 120, 'video': 998}
+frame-count mismatches: 0 []

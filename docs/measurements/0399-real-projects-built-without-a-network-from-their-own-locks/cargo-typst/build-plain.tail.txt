@@ -1,0 +1,10 @@
+error: failed to get `codex` as a dependency of package `typst-library v0.15.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-typst/crates/typst-library)`
+
+Caused by:
+  failed to load source for dependency `codex`
+
+Caused by:
+  unable to update https://github.com/typst/codex?rev=2e43ab9#2e43ab90
+
+Caused by:
+  can't checkout from 'https://github.com/typst/codex': you are in the offline mode (--offline)

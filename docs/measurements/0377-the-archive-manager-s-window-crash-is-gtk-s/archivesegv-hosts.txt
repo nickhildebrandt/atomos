@@ -1,0 +1,14 @@
+== atomos-build8
+AMD EPYC 9V45 96-Core Processor
+64
+               total        used        free      shared  buff/cache   available
+Mem:             251          29           6           0         218         222
+6.12.122+deb13-cloud-amd64
+/dev/md127      3.5T  1.6T  1.9T  46% /srv/work
+== atomos-build19
+AMD EPYC 9V45 96-Core Processor
+64
+               total        used        free      shared  buff/cache   available
+Mem:             251          42          31           8         188         209
+6.12.122+deb13-cloud-amd64
+/dev/md127      3.5T  2.8T  688G  81% /srv/work

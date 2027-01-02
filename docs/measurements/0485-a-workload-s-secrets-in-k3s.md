@@ -131,17 +131,17 @@ The Azure build VMs `atomos-build5` (run 1) and `atomos-build2` (run 2),
 
 ## Method
 
-The harness (below) runs on the build VM through `vm-run.sh`,
-unprivileged, as measurement 0400's does: it boots the VM's kernel in
-QEMU with the harness's init, which starts k3s and asks each question in
-turn (`lab/secrets_spike.py`), each answer written verbatim to
+The harness (below) runs on the build VM, from a checkout of the block's
+tree, unprivileged, as measurement 0400's does: it boots the VM's kernel
+in QEMU with the harness's init, which starts k3s and asks each question
+in turn (`lab/secrets_spike.py`), each answer written verbatim to
 `answers.jsonl` and a verdict to `verdicts.jsonl`, both printed home at
 the end. Before the policies: the namespaces (three marked a workload's,
 one not), a role for the writer in each -- one name with `create`,
-`patch` and `delete`; no name with all three; one name with `patch` alone;
-a role outside the workloads' namespaces -- and a foreign Secret in two of
-them. Run 1 asked the policy as first written; run 2 the policy as written in
-the block's tree then, every question again.
+`patch` and `delete`; no name with all three; one name with `patch`
+alone; a role outside the workloads' namespaces -- and a foreign Secret
+in two of them. Run 1 asked the policy as first written; run 2 the
+policy as written in the block's tree then, every question again.
 
 ## Raw numbers
 
@@ -327,8 +327,8 @@ What it does: outside the guest: the pinned k3s and QEMU. Run as
 `python3 -I lab/run.py <label>` from the block's directory.
 
 ```python
-"""The vaultsecrets1 measurement's harness, outside: run on a build VM by
-vm-run.sh as `python3 -I lab/run.py <label>` from the block's directory.
+"""The vaultsecrets1 measurement's harness, outside: run on a build VM as
+`python3 -I lab/run.py <label>` from the block's directory.
 
 Measurement 0400's harness without its pool: it fetches the k3s release
 atomos pins (held to the module's SHA-256) and boots the VM's own kernel in

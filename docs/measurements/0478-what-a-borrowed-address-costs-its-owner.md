@@ -85,16 +85,18 @@ instants from. For each borrowing
    it. A verdict outside that fails the claim, naming the frame; so does an
    owner let through fewer than twice while it asked.
 
-- **Hardware:** Azure build VMs as `vm-qemu.sh` chose them, each 64
-  virtual processors of an AMD EPYC 9V45; the gateway a QEMU guest under
-  KVM there. The hosts were in use by other runs: load per processor at
-  each run's start 1.66, 0.58 and 1.11.
+- **Hardware:** Azure build VMs as the runs' placement chose them, each 64
+  virtual processors of an AMD EPYC 9V45; the gateway a QEMU guest under KVM
+  there. The hosts were in use by other runs: load per processor at each
+  run's start 1.66, 0.58 and 1.11.
 - **Software:** the image built from this block's tree, based on develop's
   `2f720c3710d`; kernel and program as the image ships them.
-- **Command,** three times, each on a VM of its own choosing:
+- **Command,** three times, each on a VM of its own choosing, from a
+  checkout of the block's tree, run [as a QEMU test is
+  run](README.md#running-a-records-commands):
 
   ```
-  vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu -- \
+  cargo test --locked -p atomos-cli --features qemu --test qemu -- \
       --exact a_prober_asks_a_gateway_what_only_its_networks_can_answer --nocapture
   ```
 

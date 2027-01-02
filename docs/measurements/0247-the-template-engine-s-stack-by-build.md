@@ -34,9 +34,9 @@ kernel 6.12.122+deb13-cloud-amd64; rustc 1.100.1, cargo-afl 0.18.2 (AFL++
 ## The command lines
 
 The probe below, `crates/atomos-jinja/examples/measure.rs` while measured
-and not kept, run by the script below from the tree's root through
-`vm-run.sh <worktree> -- bash crates/atomos-jinja/examples/measure.sh`
-(2026-12-24, tree of the jinjasound block on 004893b86a). For each build
+and not kept, run by the script below from the tree's root on the build
+machine, `bash crates/atomos-jinja/examples/measure.sh` (2026-12-24,
+tree of the jinjasound block on 004893b86a). For each build
 and template it runs the template on a thread of each size in turn, 64 to
 1,024 KiB, and gives the first size that ran it to its answer; an overflow
 aborts the process, which the next size follows. The four builds: `cargo

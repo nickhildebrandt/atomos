@@ -1,0 +1,6 @@
+Resolved 1 package in 1ms
+   Building flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask
+error: Failed to build `flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask`
+  cause: Failed to resolve requirements from `build-system.requires`
+  cause: No solution found when resolving: `flit-core>=3.11, <4`
+  cause: Because only flit-core==4.2.0 is available and you require flit-core>=3.11,<4, we can conclude that your requirements are unsatisfiable.

@@ -59,8 +59,8 @@ module moves.
 
 ## Setup
 
-- For each commit, oldest first, its tree laid on atomos-build12 (vm-run),
-  and a program built against that commit's own `atomos-epoch` made the
+- For each commit, oldest first, its tree laid on atomos-build12, and a
+  program built against that commit's own `atomos-epoch` made the
   build scripts' calls (`Epochs::read`, `of`, `with_name`) for `zfs`,
   `ingress` and the engine's `RECIPES`, printing each number and the files
   it hashed; a second, against the commit's `atomos-recipe`, printed each
@@ -94,5 +94,17 @@ window, and since atomos-recipe's `data/` holds every recipe, any recipe's
 edit would move every recipe's key. OpenZFS's module keeps its module's
 epoch until it is a recipe of the base line (02-kernelsign).
 
-Raw data and tools: `~/tcc/offload-scratch/recipekeys/` (`measure-rebuilds.md`,
-`measure-rebuilds.tsv`, `raw-vm.log`, `raw-verify.log`, `tools/`).
+Raw data and tools:
+[0384-how-often-a-recipe-was-built-again-and-why/](0384-how-often-a-recipe-was-built-again-and-why/)
+([measure-rebuilds.md](0384-how-often-a-recipe-was-built-again-and-why/measure-rebuilds.md),
+`measure-rebuilds.tsv`, `analyse.py`, `summarise.py`, `tools/`), the lab's
+as it ran, with the paths made the repository's; the two programs lie
+there as `main.rs.txt`. `tools/run.sh` and `tools/verify.sh` ran from the
+root of a checkout of 46b25c9926 as
+`bash docs/measurements/0384-how-often-a-recipe-was-built-again-and-why/tools/run.sh`
+(atomos-build12) and `.../tools/verify.sh` (atomos-build18). Their logs
+are not in the repository, for they name the account that drove them:
+`raw-vm.log` (249,665 bytes, SHA-256
+`f69d0739a9fbefa1fc09ba581dbf1b61883457c0e5e8f5a73a778be5842cef5f`) and
+`raw-verify.log` (3,341 bytes, SHA-256
+`d6cd6a7d2b6af0fadc8f63bdb80046ff8fa0ee6940adcaaac5e854838547ef79`).

@@ -25,6 +25,11 @@ took 567 ms; without the language, 18 ms; a line of 100,000 stalled the
 page's opening for 2.1 s until the engine gave up with a critical. The
 mode therefore sets the document's language aside.
 
+**Not reproducible:** the measurement's driver, `measure.sh`, a file laid beside
+the block's tree and not committed, was not kept; what it did is said under
+Command, and the test it ran, `the_large_file_thresholds_are_measured`, is the
+tree's.
+
 ---
 
 ## Input and hardware
@@ -105,10 +110,10 @@ default (`files.maxMemoryForLargeFilesMB`, 4096).
 
 ## Command
 
+On `atomos-build8`, from the root of a checkout of the block's tree:
+
 ```
-VM_HOST=atomos-build8 VM_RUN_TIMEOUT=6800 \
-  ~/tcc/atomos-coordination/vm-run.sh ~/tcc/atomos-texteditorfolder -- \
-  bash -c "CASES='line:1000 line:2000 line:3000 line:5000 line:10000 line:20000 line:30000 line:100000 prose:1 prose:4 prose:10 prose:32 source:1 source:4 source:10 source:32' ROUNDS=3 bash -c \"\$1\"; CASES='prose:100 source:100 prose:300 plainline:1000000' ROUNDS=1 bash -c \"\$1\"" measure "$(cat measure.sh)"
+bash -c "CASES='line:1000 line:2000 line:3000 line:5000 line:10000 line:20000 line:30000 line:100000 prose:1 prose:4 prose:10 prose:32 source:1 source:4 source:10 source:32' ROUNDS=3 bash -c \"\$1\"; CASES='prose:100 source:100 prose:300 plainline:1000000' ROUNDS=1 bash -c \"\$1\"" measure "$(cat measure.sh)"
 ```
 
 where `measure.sh` builds the window tests once

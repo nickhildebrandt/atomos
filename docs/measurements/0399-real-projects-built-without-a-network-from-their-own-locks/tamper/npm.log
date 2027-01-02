@@ -1,0 +1,6 @@
+npm warn tar zlib: unexpected end of file
+npm warn tarball cached data for srcset@https://registry.npmjs.org/srcset/-/srcset-5.0.3.tgz (sha512-AZswtOXIsu0LeHdo6YY7d0r2pCH2Rl1D8ae1utvXUX4GxG3RggsVUAOFX1r8RI4YHFMYb4g89+UBPBv3mNUU2g==) seems to be corrupted. Refreshing cache.
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+npm error code ENOTCACHED
+npm error request to https://registry.npmjs.org/srcset/-/srcset-5.0.3.tgz failed: cache mode is 'only-if-cached' but no cached response is available.
+npm error A complete log of this run can be found in: /var/tmp/ecosystemrecipes-lab/tamper/npmcache/_logs/2026-12-25T17_00_16_442Z-debug-0.log

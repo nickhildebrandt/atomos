@@ -48,6 +48,10 @@ file at the default priority, converted it on the main thread and wrote it
 in one step, now goes the same way: 0.24 s, its longest dispatch 13 to 22
 ms.
 
+The runs' logs are not in the repository: the build machines' own lines in
+them name the measuring account's home folder. The commands and the trees
+they ran on are named below.
+
 ---
 
 ## Input and hardware
@@ -126,7 +130,7 @@ cargo test --locked --release -p atomos-text-editor --test window --no-run
 ATOMOS_MEASURE_0418=<case> <binary> --ignored --exact the_opening_of_a_large_document_is_measured --nocapture
 ```
 
-through `vm-run.sh <worktree> -- <script>`; the coverage build with the
+on the build VM from a checkout of each tree; the coverage build with the
 coverage stage's environment
 (`eval "$(cargo llvm-cov show-env --sh)"`, `-C
 llvm-args=-runtime-counter-relocation` added to
@@ -316,9 +320,8 @@ layout of the whole text this measurement met goes with GTK's.
 
 ## Raw numbers
 
-The logs are kept with the lane's progress
-(`~/tcc/offload-logs/largefilewindow/`): `idle-3builds.log`,
-`views-perf.log`, `callgrind.log`, `priorities.log`, `prio-hide.log`,
-`proof.log`, `proof2.log`, `proof3.log`; after the review
-`fix1-check.log`, `fix1-check2.log` (the two step sizes) and
-`fix1-check3.log` (the table after the review).
+The logs were kept with the lane's progress (not in the repository,
+above): `idle-3builds.log`, `views-perf.log`, `callgrind.log`,
+`priorities.log`, `prio-hide.log`, `proof.log`, `proof2.log`,
+`proof3.log`; after the review `fix1-check.log`, `fix1-check2.log` (the
+two step sizes) and `fix1-check3.log` (the table after the review).

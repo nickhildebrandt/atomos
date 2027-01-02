@@ -68,7 +68,8 @@ child is watched.
 - **The image:** the desktop acceptance's machine, built from
   `refs/lanes/foldtrain5-0556df6338` (develop cdf07dda3a and foldtrain5's
   line) without the mend: systemd 257.13-1~deb13u1, Linux
-  6.12.122+deb13-amd64, in QEMU on atomos-build3 through `vm-qemu.sh`. A
+  6.12.122+deb13-amd64, in QEMU on atomos-build3, run
+  [as a QEMU test is run](README.md#running-a-records-commands). A
   scratch copy of the test logged ada out and in eight more times after
   its first logout, and in the first round whose apps were not all active
   within 20 s had root read the person's manager's inotify watches
@@ -86,7 +87,8 @@ child is watched.
   the socket bound in it 0.25 s after that; then up to 8 s for the unit to
   trigger again. Six rounds as they are, six with a process whose working
   directory is the old directory, started before the removal and ended
-  after the 8 s. The program is kept with the evidence.
+  after the 8 s. The program is
+  [probe.py](0364-a-path-unit-misses-a-socket-in-a-directory-made-anew/probe.py).
 
 ## Results
 
@@ -122,10 +124,19 @@ the one mount of it was the new compositor's own namespace's.
 
 ## Evidence
 
-`~/tcc/offload-logs/evidence/secondlogin/`: `diag2.log` (the image's run,
-its `DIAG` lines), `diag1.log` (a green run of the same tree: the unit
-triggered 1.0 s after the second compositor served), `probe1.log` and
-`probe.py`; the run's captures in
-`~/tcc/offload-logs/evidence/atomos-secondlogin-diag-qemu-20261224T231801-3686313/`.
-QA's captures: `~/tcc/offload-logs/evidence/train5-desktop-second-login/`
-and `atomos-foldtrain3-qemu-20261224T221859-1717199/`.
+The probe,
+[probe.py](0364-a-path-unit-misses-a-socket-in-a-directory-made-anew/probe.py),
+is the lab's as it ran, with the repository's licence line added; it ran
+as a slot user on atomos-build11 as
+`python3 -I docs/measurements/0364-a-path-unit-misses-a-socket-in-a-directory-made-anew/probe.py 6`.
+The logs are not in the repository, for they name the account they ran
+under: `diag2.log` (the image's run, its `DIAG` lines; 141,095 bytes,
+SHA-256 `2c708777709bd30a3163f26ec532d3867227fe3a8bff943f3ad252cf658f233b`),
+`diag1.log` (a green run of the same tree: the unit triggered 1.0 s after
+the second compositor served; 159,928 bytes, SHA-256
+`ca644221f0e46e02fa2e806210a26cf62ea69575dd618602e4d0a23011fb8c66`) and
+the probe's log (12,716 bytes, SHA-256
+`eba52dd0aea79bf295597a1bc4cb093faa91a1c093b6b9966265eaf03351a3c2`).
+Nor are the run's captures (1.8 MiB) and QA's captures
+(`train5-desktop-second-login`, 344 KiB, and
+`atomos-foldtrain3-qemu-20261224T221859-1717199`, 2.8 MiB).

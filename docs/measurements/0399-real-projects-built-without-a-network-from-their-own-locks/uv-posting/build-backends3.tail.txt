@@ -1,0 +1,5 @@
+Usage: posting [OPTIONS] COMMAND [ARGS]...
+
+  A TUI for testing HTTP APIs.
+
+Options:

@@ -47,8 +47,8 @@ ThreadSanitizer's on the seven exceptions alone.
 
 ## Input and hardware
 
-- The tree: `develop` at `46b25c9926` (2026-12-25), in the worktree
-  `atomos-sanitizers`; Rust 1.101.0 as `rust-toolchain.toml` pins it, with
+- The tree: `develop` at `46b25c9926` (2026-12-25), in a checkout of
+  it, the block's tree; Rust 1.101.0 as `rust-toolchain.toml` pins it, with
   the targets `x86_64-unknown-linux-gnuasan` and
   `x86_64-unknown-linux-gnutsan` added by `rustup target add` into a
   rustup home of the experiment's own (`RUSTUP_HOME=target/sanexp/rustup`,
@@ -68,7 +68,7 @@ The same compilation on both, run three times by each machine's shell:
 ```sh
 rustc +1.101.0 --edition 2021 --crate-type lib --crate-name regex_syntax \
   -C opt-level=0 -g --cap-lints allow -o "$out/lib.rlib" \
-  ~/.cargo/registry/src/*/regex-syntax-0.8.12/src/lib.rs
+  $HOME/.cargo/registry/src/*/regex-syntax-0.8.12/src/lib.rs
 ```
 
 | Machine | Run 1 (user + sys) | Run 2 | Run 3 | Median |

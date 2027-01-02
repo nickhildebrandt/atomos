@@ -55,12 +55,13 @@ systemd-analyze security --offline=true --root=<tree> --threshold=25 bluetooth.s
 
 Running, the acceptance test
 `a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairing_policy`,
-on the build VM through `vm-qemu.sh`: root logs in, loads `hci_vhci`, starts
-`btvirt -l2` as a transient unit (`systemd-run`), waits for the second
-controller to be powered on the bus, and asks `systemctl show`,
-`systemd-analyze security --threshold=25 bluetooth.service`, `busctl
-get-property` of each adapter, `btmgmt --index 0 info`, and the boot's
-journal of the daemon and the kernel, all of it read back.
+on the build VM, [as a QEMU test is run](README.md#running-a-records-commands):
+root logs in, loads `hci_vhci`, starts `btvirt -l2` as a transient unit
+(`systemd-run`), waits for the second controller to be powered on the bus,
+and asks `systemctl show`, `systemd-analyze security --threshold=25
+bluetooth.service`, `busctl get-property` of each adapter, `btmgmt --index 0
+info`, and the boot's journal of the daemon and the kernel, all of it read
+back.
 
 ## Raw numbers
 

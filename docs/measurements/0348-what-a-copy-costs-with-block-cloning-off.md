@@ -50,11 +50,11 @@ twice. `copied` is the time `cp` took, `synced` the time until the pool
 had written what the copy made, `allocated` and `cloned` what the pool's
 allocation and its count of cloned bytes grew by.
 
-The command line, on the workstation:
+The command line, on atomos-build20, from a checkout of the block's tree,
+[as a QEMU test is run](README.md#running-a-records-commands):
 
 ```console
-timeout 7000 nice -n 19 ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- \
-  -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   pools::what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with_a_pool \
   --exact --ignored --nocapture
 ```

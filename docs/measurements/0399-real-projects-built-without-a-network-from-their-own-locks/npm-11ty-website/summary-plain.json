@@ -1,0 +1,405 @@
+{
+ "counts": {
+  "OK registry+sha512": 244,
+  "OK registry+sha512 (other platform, not fetched)": 61
+ },
+ "examples": {
+  "OK registry+sha512": [
+   "@11ty/chokidar-with-glob-support",
+   "@11ty/client",
+   "@11ty/dependency-tree",
+   "@11ty/eleventy-utils",
+   "@11ty/eleventy",
+   "@11ty/eleventy-dev-server",
+   "@11ty/eleventy-utils",
+   "@11ty/eleventy-fetch"
+  ],
+  "OK registry+sha512 (other platform, not fetched)": [
+   "@esbuild/aix-ppc64",
+   "@esbuild/android-arm",
+   "@esbuild/android-arm64",
+   "@esbuild/android-x64",
+   "@esbuild/darwin-arm64",
+   "@esbuild/darwin-x64",
+   "@esbuild/freebsd-arm64",
+   "@esbuild/freebsd-x64"
+  ]
+ },
+ "fetched_bytes_new": 67115777,
+ "fetch_failures": [
+  "node_modules/@11ty/eleventy/node_modules/@11ty/eleventy-utils: [Errno 2] No such file or directory: '/var/tmp/ecosystemrecipes-lab/store/sha512/ca/ca3b33ab93256731e183d8524d11b67caab9ca7c582c4efa0e96a9255558277d552bebde476ca61506f4ea8a38010f111337ba5a90cc8a891e8311f3238a0d92.part3163386' -> '/var/tmp/ecosystemrecipes-lab/store/sha512/ca/ca3b33ab93256731e183d8524d11b67caab9ca7c582c4efa0e96a9255558277d552bebde476ca61506f4ea8a38010f111337ba5a90cc8a891e8311f3238a0d92'",
+  "node_modules/@11ty/eleventy-fetch/node_modules/@11ty/eleventy-utils: [Errno 2] No such file or directory: '/var/tmp/ecosystemrecipes-lab/store/sha512/b6/b68b90680411ab5c0132f50c4a0dcdaf549575be6452cb0c30f5a6eb1fb57ce2d9f4b7305964d992316c8e49899a97bb648087ba1efa6d88b4a852ea2531bf98.part3163386' -> '/var/tmp/ecosystemrecipes-lab/store/sha512/b6/b68b90680411ab5c0132f50c4a0dcdaf549575be6452cb0c30f5a6eb1fb57ce2d9f4b7305964d992316c8e49899a97bb648087ba1efa6d88b4a852ea2531bf98'"
+ ],
+ "total_entries": 305,
+ "fetched": 242,
+ "laid_out_bytes": 67526903,
+ "has_install_script": [
+  "esbuild@0.28.2",
+  "simple-git-hooks@2.14.0"
+ ],
+ "platform_entries": [
+  "@esbuild/aix-ppc64 os=['aix'] cpu=['ppc64'] optional=True",
+  "@esbuild/android-arm os=['android'] cpu=['arm'] optional=True",
+  "@esbuild/android-arm64 os=['android'] cpu=['arm64'] optional=True",
+  "@esbuild/android-x64 os=['android'] cpu=['x64'] optional=True",
+  "@esbuild/darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "@esbuild/darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "@esbuild/freebsd-arm64 os=['freebsd'] cpu=['arm64'] optional=True",
+  "@esbuild/freebsd-x64 os=['freebsd'] cpu=['x64'] optional=True",
+  "@esbuild/linux-arm os=['linux'] cpu=['arm'] optional=True",
+  "@esbuild/linux-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@esbuild/linux-ia32 os=['linux'] cpu=['ia32'] optional=True",
+  "@esbuild/linux-loong64 os=['linux'] cpu=['loong64'] optional=True",
+  "@esbuild/linux-mips64el os=['linux'] cpu=['mips64el'] optional=True",
+  "@esbuild/linux-ppc64 os=['linux'] cpu=['ppc64'] optional=True",
+  "@esbuild/linux-riscv64 os=['linux'] cpu=['riscv64'] optional=True",
+  "@esbuild/linux-s390x os=['linux'] cpu=['s390x'] optional=True",
+  "@esbuild/linux-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@esbuild/netbsd-arm64 os=['netbsd'] cpu=['arm64'] optional=True",
+  "@esbuild/netbsd-x64 os=['netbsd'] cpu=['x64'] optional=True",
+  "@esbuild/openbsd-arm64 os=['openbsd'] cpu=['arm64'] optional=True",
+  "@esbuild/openbsd-x64 os=['openbsd'] cpu=['x64'] optional=True",
+  "@esbuild/openharmony-arm64 os=['openharmony'] cpu=['arm64'] optional=True",
+  "@esbuild/sunos-x64 os=['sunos'] cpu=['x64'] optional=True",
+  "@esbuild/win32-arm64 os=['win32'] cpu=['arm64'] optional=True",
+  "@esbuild/win32-ia32 os=['win32'] cpu=['ia32'] optional=True",
+  "@esbuild/win32-x64 os=['win32'] cpu=['x64'] optional=True",
+  "@img/sharp-darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "@img/sharp-darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "@img/sharp-freebsd-wasm32 os=['freebsd'] cpu=None optional=True",
+  "@img/sharp-libvips-darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "@img/sharp-libvips-darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "@img/sharp-libvips-linux-arm os=['linux'] cpu=['arm'] optional=True",
+  "@img/sharp-libvips-linux-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@img/sharp-libvips-linux-ppc64 os=['linux'] cpu=['ppc64'] optional=True",
+  "@img/sharp-libvips-linux-riscv64 os=['linux'] cpu=['riscv64'] optional=True",
+  "@img/sharp-libvips-linux-s390x os=['linux'] cpu=['s390x'] optional=True",
+  "@img/sharp-libvips-linux-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@img/sharp-libvips-linuxmusl-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@img/sharp-libvips-linuxmusl-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@img/sharp-linux-arm os=['linux'] cpu=['arm'] optional=True",
+  "@img/sharp-linux-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@img/sharp-linux-ppc64 os=['linux'] cpu=['ppc64'] optional=True",
+  "@img/sharp-linux-riscv64 os=['linux'] cpu=['riscv64'] optional=True",
+  "@img/sharp-linux-s390x os=['linux'] cpu=['s390x'] optional=True",
+  "@img/sharp-linux-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@img/sharp-linuxmusl-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@img/sharp-linuxmusl-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@img/sharp-webcontainers-wasm32 os=None cpu=['wasm32'] optional=True",
+  "@img/sharp-win32-arm64 os=['win32'] cpu=['arm64'] optional=True",
+  "@img/sharp-win32-ia32 os=['win32'] cpu=['ia32'] optional=True",
+  "@img/sharp-win32-x64 os=['win32'] cpu=['x64'] optional=True",
+  "@pagefind/darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "@pagefind/darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "@pagefind/freebsd-x64 os=['freebsd'] cpu=['x64'] optional=True",
+  "@pagefind/linux-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@pagefind/linux-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@pagefind/windows-arm64 os=['win32'] cpu=['arm64'] optional=True",
+  "@pagefind/windows-x64 os=['win32'] cpu=['x64'] optional=True",
+  "lightningcss-android-arm64 os=['android'] cpu=['arm64'] optional=True",
+  "lightningcss-darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "lightningcss-darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "lightningcss-freebsd-x64 os=['freebsd'] cpu=['x64'] optional=True",
+  "lightningcss-linux-arm-gnueabihf os=['linux'] cpu=['arm'] optional=True",
+  "lightningcss-linux-arm64-gnu os=['linux'] cpu=['arm64'] optional=True",
+  "lightningcss-linux-arm64-musl os=['linux'] cpu=['arm64'] optional=True",
+  "lightningcss-linux-x64-gnu os=['linux'] cpu=['x64'] optional=True",
+  "lightningcss-linux-x64-musl os=['linux'] cpu=['x64'] optional=True",
+  "lightningcss-win32-arm64-msvc os=['win32'] cpu=['arm64'] optional=True",
+  "lightningcss-win32-x64-msvc os=['win32'] cpu=['x64'] optional=True"
+ ],
+ "platform_skipped": [
+  "@esbuild/aix-ppc64",
+  "@esbuild/android-arm",
+  "@esbuild/android-arm64",
+  "@esbuild/android-x64",
+  "@esbuild/darwin-arm64",
+  "@esbuild/darwin-x64",
+  "@esbuild/freebsd-arm64",
+  "@esbuild/freebsd-x64",
+  "@esbuild/linux-arm",
+  "@esbuild/linux-arm64",
+  "@esbuild/linux-ia32",
+  "@esbuild/linux-loong64",
+  "@esbuild/linux-mips64el",
+  "@esbuild/linux-ppc64",
+  "@esbuild/linux-riscv64",
+  "@esbuild/linux-s390x",
+  "@esbuild/netbsd-arm64",
+  "@esbuild/netbsd-x64",
+  "@esbuild/openbsd-arm64",
+  "@esbuild/openbsd-x64",
+  "@esbuild/openharmony-arm64",
+  "@esbuild/sunos-x64",
+  "@esbuild/win32-arm64",
+  "@esbuild/win32-ia32",
+  "@esbuild/win32-x64",
+  "@img/sharp-darwin-arm64",
+  "@img/sharp-darwin-x64",
+  "@img/sharp-freebsd-wasm32",
+  "@img/sharp-libvips-darwin-arm64",
+  "@img/sharp-libvips-darwin-x64",
+  "@img/sharp-libvips-linux-arm",
+  "@img/sharp-libvips-linux-arm64",
+  "@img/sharp-libvips-linux-ppc64",
+  "@img/sharp-libvips-linux-riscv64",
+  "@img/sharp-libvips-linux-s390x",
+  "@img/sharp-libvips-linuxmusl-arm64",
+  "@img/sharp-linux-arm",
+  "@img/sharp-linux-arm64",
+  "@img/sharp-linux-ppc64",
+  "@img/sharp-linux-riscv64",
+  "@img/sharp-linux-s390x",
+  "@img/sharp-linuxmusl-arm64",
+  "@img/sharp-webcontainers-wasm32",
+  "@img/sharp-win32-arm64",
+  "@img/sharp-win32-ia32",
+  "@img/sharp-win32-x64",
+  "@pagefind/darwin-arm64",
+  "@pagefind/darwin-x64",
+  "@pagefind/freebsd-x64",
+  "@pagefind/linux-arm64",
+  "@pagefind/windows-arm64",
+  "@pagefind/windows-x64",
+  "lightningcss-android-arm64",
+  "lightningcss-darwin-arm64",
+  "lightningcss-darwin-x64",
+  "lightningcss-freebsd-x64",
+  "lightningcss-linux-arm-gnueabihf",
+  "lightningcss-linux-arm64-gnu",
+  "lightningcss-linux-arm64-musl",
+  "lightningcss-win32-arm64-msvc",
+  "lightningcss-win32-x64-msvc"
+ ]
+}@@FILE npm-11ty-website/summary-precache.json
+{
+ "counts": {
+  "OK registry+sha512": 244,
+  "OK registry+sha512 (other platform, not fetched)": 61
+ },
+ "examples": {
+  "OK registry+sha512": [
+   "@11ty/chokidar-with-glob-support",
+   "@11ty/client",
+   "@11ty/dependency-tree",
+   "@11ty/eleventy-utils",
+   "@11ty/eleventy",
+   "@11ty/eleventy-dev-server",
+   "@11ty/eleventy-utils",
+   "@11ty/eleventy-fetch"
+  ],
+  "OK registry+sha512 (other platform, not fetched)": [
+   "@esbuild/aix-ppc64",
+   "@esbuild/android-arm",
+   "@esbuild/android-arm64",
+   "@esbuild/android-x64",
+   "@esbuild/darwin-arm64",
+   "@esbuild/darwin-x64",
+   "@esbuild/freebsd-arm64",
+   "@esbuild/freebsd-x64"
+  ]
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 305,
+ "fetched": 244,
+ "laid_out_bytes": 67546000,
+ "has_install_script": [
+  "esbuild@0.28.2",
+  "simple-git-hooks@2.14.0"
+ ],
+ "platform_entries": [
+  "@esbuild/aix-ppc64 os=['aix'] cpu=['ppc64'] optional=True",
+  "@esbuild/android-arm os=['android'] cpu=['arm'] optional=True",
+  "@esbuild/android-arm64 os=['android'] cpu=['arm64'] optional=True",
+  "@esbuild/android-x64 os=['android'] cpu=['x64'] optional=True",
+  "@esbuild/darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "@esbuild/darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "@esbuild/freebsd-arm64 os=['freebsd'] cpu=['arm64'] optional=True",
+  "@esbuild/freebsd-x64 os=['freebsd'] cpu=['x64'] optional=True",
+  "@esbuild/linux-arm os=['linux'] cpu=['arm'] optional=True",
+  "@esbuild/linux-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@esbuild/linux-ia32 os=['linux'] cpu=['ia32'] optional=True",
+  "@esbuild/linux-loong64 os=['linux'] cpu=['loong64'] optional=True",
+  "@esbuild/linux-mips64el os=['linux'] cpu=['mips64el'] optional=True",
+  "@esbuild/linux-ppc64 os=['linux'] cpu=['ppc64'] optional=True",
+  "@esbuild/linux-riscv64 os=['linux'] cpu=['riscv64'] optional=True",
+  "@esbuild/linux-s390x os=['linux'] cpu=['s390x'] optional=True",
+  "@esbuild/linux-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@esbuild/netbsd-arm64 os=['netbsd'] cpu=['arm64'] optional=True",
+  "@esbuild/netbsd-x64 os=['netbsd'] cpu=['x64'] optional=True",
+  "@esbuild/openbsd-arm64 os=['openbsd'] cpu=['arm64'] optional=True",
+  "@esbuild/openbsd-x64 os=['openbsd'] cpu=['x64'] optional=True",
+  "@esbuild/openharmony-arm64 os=['openharmony'] cpu=['arm64'] optional=True",
+  "@esbuild/sunos-x64 os=['sunos'] cpu=['x64'] optional=True",
+  "@esbuild/win32-arm64 os=['win32'] cpu=['arm64'] optional=True",
+  "@esbuild/win32-ia32 os=['win32'] cpu=['ia32'] optional=True",
+  "@esbuild/win32-x64 os=['win32'] cpu=['x64'] optional=True",
+  "@img/sharp-darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "@img/sharp-darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "@img/sharp-freebsd-wasm32 os=['freebsd'] cpu=None optional=True",
+  "@img/sharp-libvips-darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "@img/sharp-libvips-darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "@img/sharp-libvips-linux-arm os=['linux'] cpu=['arm'] optional=True",
+  "@img/sharp-libvips-linux-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@img/sharp-libvips-linux-ppc64 os=['linux'] cpu=['ppc64'] optional=True",
+  "@img/sharp-libvips-linux-riscv64 os=['linux'] cpu=['riscv64'] optional=True",
+  "@img/sharp-libvips-linux-s390x os=['linux'] cpu=['s390x'] optional=True",
+  "@img/sharp-libvips-linux-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@img/sharp-libvips-linuxmusl-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@img/sharp-libvips-linuxmusl-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@img/sharp-linux-arm os=['linux'] cpu=['arm'] optional=True",
+  "@img/sharp-linux-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@img/sharp-linux-ppc64 os=['linux'] cpu=['ppc64'] optional=True",
+  "@img/sharp-linux-riscv64 os=['linux'] cpu=['riscv64'] optional=True",
+  "@img/sharp-linux-s390x os=['linux'] cpu=['s390x'] optional=True",
+  "@img/sharp-linux-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@img/sharp-linuxmusl-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@img/sharp-linuxmusl-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@img/sharp-webcontainers-wasm32 os=None cpu=['wasm32'] optional=True",
+  "@img/sharp-win32-arm64 os=['win32'] cpu=['arm64'] optional=True",
+  "@img/sharp-win32-ia32 os=['win32'] cpu=['ia32'] optional=True",
+  "@img/sharp-win32-x64 os=['win32'] cpu=['x64'] optional=True",
+  "@pagefind/darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "@pagefind/darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "@pagefind/freebsd-x64 os=['freebsd'] cpu=['x64'] optional=True",
+  "@pagefind/linux-arm64 os=['linux'] cpu=['arm64'] optional=True",
+  "@pagefind/linux-x64 os=['linux'] cpu=['x64'] optional=True",
+  "@pagefind/windows-arm64 os=['win32'] cpu=['arm64'] optional=True",
+  "@pagefind/windows-x64 os=['win32'] cpu=['x64'] optional=True",
+  "lightningcss-android-arm64 os=['android'] cpu=['arm64'] optional=True",
+  "lightningcss-darwin-arm64 os=['darwin'] cpu=['arm64'] optional=True",
+  "lightningcss-darwin-x64 os=['darwin'] cpu=['x64'] optional=True",
+  "lightningcss-freebsd-x64 os=['freebsd'] cpu=['x64'] optional=True",
+  "lightningcss-linux-arm-gnueabihf os=['linux'] cpu=['arm'] optional=True",
+  "lightningcss-linux-arm64-gnu os=['linux'] cpu=['arm64'] optional=True",
+  "lightningcss-linux-arm64-musl os=['linux'] cpu=['arm64'] optional=True",
+  "lightningcss-linux-x64-gnu os=['linux'] cpu=['x64'] optional=True",
+  "lightningcss-linux-x64-musl os=['linux'] cpu=['x64'] optional=True",
+  "lightningcss-win32-arm64-msvc os=['win32'] cpu=['arm64'] optional=True",
+  "lightningcss-win32-x64-msvc os=['win32'] cpu=['x64'] optional=True"
+ ],
+ "platform_skipped": [
+  "@esbuild/aix-ppc64",
+  "@esbuild/android-arm",
+  "@esbuild/android-arm64",
+  "@esbuild/android-x64",
+  "@esbuild/darwin-arm64",
+  "@esbuild/darwin-x64",
+  "@esbuild/freebsd-arm64",
+  "@esbuild/freebsd-x64",
+  "@esbuild/linux-arm",
+  "@esbuild/linux-arm64",
+  "@esbuild/linux-ia32",
+  "@esbuild/linux-loong64",
+  "@esbuild/linux-mips64el",
+  "@esbuild/linux-ppc64",
+  "@esbuild/linux-riscv64",
+  "@esbuild/linux-s390x",
+  "@esbuild/netbsd-arm64",
+  "@esbuild/netbsd-x64",
+  "@esbuild/openbsd-arm64",
+  "@esbuild/openbsd-x64",
+  "@esbuild/openharmony-arm64",
+  "@esbuild/sunos-x64",
+  "@esbuild/win32-arm64",
+  "@esbuild/win32-ia32",
+  "@esbuild/win32-x64",
+  "@img/sharp-darwin-arm64",
+  "@img/sharp-darwin-x64",
+  "@img/sharp-freebsd-wasm32",
+  "@img/sharp-libvips-darwin-arm64",
+  "@img/sharp-libvips-darwin-x64",
+  "@img/sharp-libvips-linux-arm",
+  "@img/sharp-libvips-linux-arm64",
+  "@img/sharp-libvips-linux-ppc64",
+  "@img/sharp-libvips-linux-riscv64",
+  "@img/sharp-libvips-linux-s390x",
+  "@img/sharp-libvips-linuxmusl-arm64",
+  "@img/sharp-linux-arm",
+  "@img/sharp-linux-arm64",
+  "@img/sharp-linux-ppc64",
+  "@img/sharp-linux-riscv64",
+  "@img/sharp-linux-s390x",
+  "@img/sharp-linuxmusl-arm64",
+  "@img/sharp-webcontainers-wasm32",
+  "@img/sharp-win32-arm64",
+  "@img/sharp-win32-ia32",
+  "@img/sharp-win32-x64",
+  "@pagefind/darwin-arm64",
+  "@pagefind/darwin-x64",
+  "@pagefind/freebsd-x64",
+  "@pagefind/linux-arm64",
+  "@pagefind/windows-arm64",
+  "@pagefind/windows-x64",
+  "lightningcss-android-arm64",
+  "lightningcss-darwin-arm64",
+  "lightningcss-darwin-x64",
+  "lightningcss-freebsd-x64",
+  "lightningcss-linux-arm-gnueabihf",
+  "lightningcss-linux-arm64-gnu",
+  "lightningcss-linux-arm64-musl",
+  "lightningcss-win32-arm64-msvc",
+  "lightningcss-win32-x64-msvc"
+ ]
+}@@FILE npm-eslint.org/build-plain.tail.txt
+16:40:34   ▶ /_astro/sponsorship-indeed.Dq5_dBGH_Z1SHC9q.jpeg (before: 262kB, after: 15kB) (+61ms) (86/122)
+16:40:34   ▶ /_astro/sponsorship-funding.Ocp7RW7v_ZNJ6Tp.jpeg (before: 269kB, after: 17kB) (+61ms) (87/122)
+16:40:34   ▶ /_astro/gajus.CeGW6CMt_ZEn47F.jpeg (before: 137kB, after: 63kB) (+61ms) (88/122)
+16:40:34   ▶ /_astro/sponsorship-funding2.DAV-FHeG_1t4LAq.jpeg (before: 281kB, after: 19kB) (+61ms) (89/122)
+16:40:34   ▶ /_astro/sponsorship-coderabbit.qFKjTtqJ_Zf4b8o.jpeg (before: 228kB, after: 27kB) (+61ms) (90/122)
+16:40:34   ▶ /_astro/sponsorships.0V4VuDHB_1fwfui.jpeg (before: 217kB, after: 12kB) (+61ms) (91/122)
+16:40:34   ▶ /_astro/duane-obrien.DeUrKkpY_Z25zqon.jpeg (before: 123kB, after: 83kB) (+61ms) (92/122)
+16:40:34   ▶ /_astro/sponsorship-chrome.DhhB2Sku_Z2leubr.jpeg (before: 235kB, after: 26kB) (+61ms) (93/122)
+16:40:34   ▶ /_astro/sponsorship-trunk.DL_lX7rI_2ltVtN.jpeg (before: 261kB, after: 25kB) (+61ms) (94/122)
+16:40:34   ▶ /_astro/sponsorship-contra.COLSb2WK_iSwPP.jpeg (before: 263kB, after: 26kB) (+61ms) (95/122)
+16:40:34   ▶ /_astro/addy-osmani.BXgiZ-mA_1bk2rj.jpeg (before: 454kB, after: 34kB) (+61ms) (96/122)
+16:40:34   ▶ /_astro/sponsorship-automattic.DrUVoq6Y_ZmK2aR.jpeg (before: 257kB, after: 24kB) (+96ms) (97/122)
+16:40:34   ▶ /_astro/eslint-features-img.o9b9SOL0_Z2p7nF7.webp (before: 104kB, after: 60kB) (+178ms) (98/122)
+16:40:34   ▶ /_astro/sponsorship-nx.CZz_UQz4_291LIh.jpeg (before: 257kB, after: 25kB) (+97ms) (99/122)
+16:40:34   ▶ /_astro/sponsorship-microsoft.BW_8fbHg_WW0D8.jpeg (before: 246kB, after: 25kB) (+36ms) (100/122)
+16:40:34   ▶ /_astro/sponsorship-salesforce.DdChnEd3_21fRPm.jpeg (before: 269kB, after: 28kB) (+36ms) (101/122)
+16:40:34   ▶ /_astro/sponsorship-indeed.Dq5_dBGH_Z22jCxt.jpeg (before: 262kB, after: 26kB) (+36ms) (102/122)
+16:40:34   ▶ /_astro/sponsorship-coderabbit.qFKjTtqJ_nOHue.jpeg (before: 228kB, after: 35kB) (+36ms) (103/122)
+16:40:34   ▶ /_astro/sponsorship-funding.Ocp7RW7v_1Vwprg.jpeg (before: 269kB, after: 29kB) (+36ms) (104/122)
+16:40:34   ▶ /_astro/sponsorship-chrome.DhhB2Sku_16nXMC.jpeg (before: 235kB, after: 34kB) (+36ms) (105/122)
+16:40:34   ▶ /_astro/sponsorships.0V4VuDHB_15QPc2.jpeg (before: 217kB, after: 21kB) (+36ms) (106/122)
+16:40:34   ▶ /_astro/sponsorship-funding2.DAV-FHeG_Z2udMmi.jpeg (before: 281kB, after: 31kB) (+36ms) (107/122)
+16:40:34   ▶ /_astro/sponsorship-trunk.DL_lX7rI_3eRtu.jpeg (before: 261kB, after: 33kB) (+59ms) (108/122)
+16:40:34   ▶ /_astro/sponsorship-contra.COLSb2WK_28hGQj.jpeg (before: 263kB, after: 34kB) (+59ms) (109/122)
+16:40:34   ▶ /_astro/addy-osmani.BXgiZ-mA_Z15uVAg.jpeg (before: 454kB, after: 67kB) (+59ms) (110/122)
+16:40:34   ▶ /_astro/sponsorship-automattic.DrUVoq6Y_1yKp3q.jpeg (before: 257kB, after: 32kB) (+23ms) (111/122)
+16:40:34   ▶ /_astro/sponsorship-nx.CZz_UQz4_Z2mnFC.jpeg (before: 257kB, after: 33kB) (+23ms) (112/122)
+16:40:34   ▶ /_astro/sponsorship-microsoft.BW_8fbHg_IIfIe.jpeg (before: 246kB, after: 33kB) (+23ms) (113/122)
+16:40:34   ▶ /_astro/eslint-features-img.o9b9SOL0_1utRCo.jpeg (before: 104kB, after: 33kB) (+23ms) (114/122)
+16:40:34   ▶ /_astro/sponsorship-salesforce.DdChnEd3_ZuKhAt.jpeg (before: 269kB, after: 37kB) (+23ms) (115/122)
+16:40:34   ▶ /_astro/sponsorship-indeed.Dq5_dBGH_xnqWJ.jpeg (before: 262kB, after: 34kB) (+23ms) (116/122)
+16:40:34   ▶ /_astro/sponsorships.0V4VuDHB_2jWXXO.jpeg (before: 217kB, after: 28kB) (+24ms) (117/122)
+16:40:34   ▶ /_astro/sponsorship-funding.Ocp7RW7v_nyz3f.jpeg (before: 269kB, after: 38kB) (+25ms) (118/122)
+16:40:34   ▶ /_astro/sponsorship-funding2.DAV-FHeG_Z1DWfGm.jpeg (before: 281kB, after: 41kB) (+28ms) (119/122)
+16:40:34   ▶ /_astro/addy-osmani.BXgiZ-mA_Zzypl7.jpeg (before: 454kB, after: 79kB) (+9ms) (120/122)
+16:40:34   ▶ /_astro/eslint-features-img.o9b9SOL0_1UG2E9.jpeg (before: 104kB, after: 56kB) (+20ms) (121/122)
+16:40:34   ▶ /_astro/eslint-features-img.o9b9SOL0_CDTBG.jpeg (before: 104kB, after: 82kB) (+12ms) (122/122)
+16:40:34 ✓ Completed in 713ms.
+
+16:40:34 [build] Rearranging server assets...
+16:40:34 [build] ✓ Completed in 5.66s.
+16:40:34 [@astrojs/netlify] Emitted _redirects
+16:40:34 [@astrojs/netlify] Bundling function ../../../build/entry.mjs
+16:40:35 [@astrojs/netlify] Generated SSR Function
+16:40:35 [eslint-static-images] Copied src/assets/images to /assets/images/
+16:40:35 [@astrojs/sitemap] `sitemap-index.xml` created at `dist`
+16:40:35 [eslint-netlify-redirects] Generated _redirects
+16:40:35 [build] Server built in 8.60s
+16:40:35 [build] Complete!
+npm warn Unknown env config "nodedir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> eslint.org@1.0.0 build:minify-images
+> imagemin 'dist/assets/images' --out-dir='dist/assets/images'
+
+- Minifying images
+Error: spawn /var/tmp/ecosystemrecipes-lab/src/npm-eslint.org/node_modules/gifsicle/vendor/gifsicle ENOENT
+    at ChildProcess._handle.onexit (node:internal/child_process:316:19)
+    at onErrorNT (node:internal/child_process:554:16)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21)
+ERROR: "build:minify-images" exited with 1.

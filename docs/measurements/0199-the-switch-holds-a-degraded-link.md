@@ -29,7 +29,8 @@ clear link passed every frame in 0.038 ms at the median.
   core 0.15, warm) and `atomos-build12` (its build warm from the first
   run).
 - **Toolchain:** rustc 1.100.1, the test profile (unoptimised, as the
-  command's tests run), through `vm-qemu.sh`.
+  command's tests run), [run as a QEMU test
+  is](README.md#running-a-records-commands).
 - **Method** (`crates/atomos-cli/src/testing/switch.rs`,
   `the_switch_holds_each_profile_over_a_run_of_frames`, an ignored test:
   `cargo test -p atomos-cli --bin atomos -- --ignored --nocapture
@@ -123,9 +124,9 @@ and what of it buys nothing?
 
 **Method:** both acceptance tests,
 `atomos_test_boots_a_project_s_machines_beside_each_other` and
-`a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way`, through
-`vm-qemu.sh`, with a temporary time line in the run: every line a daemon said
-and every line told to it, stamped from the run's start (removed after).
+`a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way`, each
+run as a QEMU test, with a temporary time line in the run: every line a daemon
+said and every line told to it, stamped from the run's start (removed after).
 
 **Where it went** (the time line on `atomos-build8`, 2026-12-23):
 

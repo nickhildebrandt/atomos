@@ -52,14 +52,19 @@ none said the path bar's criticals.
 
 ## 1. The captures
 
-Both failed runs (`~/tcc/offload-logs/scannerwindowrace/`, `hc/w3-r62`
-and `hcbase/w1-r39`) end the same way: `a_name_given_...` panics at
-`tests/window.rs:570`, "the file chooser closes did not happen in time",
-30 s after the test began; three tests later, `the_session_s_end_...`
-fails its first assertion, `services.held() == []`, holding the Document
-Scanner's `Unsaved` inhibition. The tests between pass, each with windows
-of its own; the second failure is the first's window, not a timing of its
-own. In `hc` the first of the test's two choosers stayed open (no
+Both failed runs
+([`hc/w3-r62/log.zst`](0461-the-document-scanner-s-window-tests-that-failed-together/hc/w3-r62/log.zst)
+and
+[`hcbase/w1-r39/log.zst`](0461-the-document-scanner-s-window-tests-that-failed-together/hcbase/w1-r39/log.zst),
+the lab's note of them
+[README.txt](0461-the-document-scanner-s-window-tests-that-failed-together/README.txt))
+end the same way: `a_name_given_...` panics at `tests/window.rs:570`,
+"the file chooser closes did not happen in time", 30 s after the test
+began; three tests later, `the_session_s_end_...` fails its first
+assertion, `services.held() == []`, holding the Document Scanner's
+`Unsaved` inhibition. The tests between pass, each with windows of its
+own; the second failure is the first's window, not a timing of its own.
+In `hc` the first of the test's two choosers stayed open (no
 recently-used entry for `letter` was written, which GTK writes as it
 accepts); in `hcbase` the first closed and the second, `memo`, stayed
 open. Either chooser of the test can stay: the race is each answer's.
@@ -389,8 +394,10 @@ icons by the same list of cancellables (`set_button_image`), and a new
 chooser walks to `/` before its first folder's walk cancels that; no
 core was kept, so which question it was is not known.
 
-The lab, verbatim, run by `vm-run.sh <worktree> -- bash -c "$body"` with
-`WORKERS=12 RUNS=1500 MINUTES=340` before it:
+The lab, verbatim but for its last comment line, whose path is made the
+repository's, run on the build machine from the root of a checkout of the
+tree by `bash -c "$body"` with `WORKERS=12 RUNS=1500 MINUTES=340` before
+it:
 
 ```bash
 # scannerload lab, two trees at once (measurement 0226's lab, extended):
@@ -399,7 +406,7 @@ The lab, verbatim, run by `vm-run.sh <worktree> -- bash -c "$body"` with
 # built again and again beside them (a gate's load); "before" is the base
 # commit (HEAD of the VM's block), "after" the block's tree with its staged
 # change. A failed run keeps its log and its pictures under target/lab/.
-# Run through vm-run.sh <worktree> -- bash -c "$(cat lab.sh)".
+# Run from the root of a checkout: bash -c "$(cat lab.sh)".
 set -u
 root=$PWD
 out=$root/target/lab3

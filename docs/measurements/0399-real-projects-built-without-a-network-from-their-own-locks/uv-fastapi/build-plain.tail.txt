@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import fastapi; print(fastapi.__version__)
+    ^^^^^^^^^^^^^^
+  File "/var/tmp/ecosystemrecipes-lab/src/uv-fastapi/fastapi/__init__.py", line 5, in <module>
+    from starlette import status as status
+ModuleNotFoundError: No module named 'starlette'

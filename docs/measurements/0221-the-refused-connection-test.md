@@ -30,13 +30,17 @@ other 20 tests, both passed 300 of 300 (section 4).**
    The loop could not ask again after its first 10 ms pause, so the test
    restored the limit before the second refusal (section 3).
 
+**Not reproducible:** the captures of section 1, kept by the coverage
+stage in the lanes' gate evidence on the machine that drove the gates, are
+not in the repository and were not found there again; the lines they show
+are quoted in section 1.
+
 ## 1. The captures
 
 Every capture of the stage-2 reds, as the coverage stage kept it
-(`coverage-failed-*.log` in the lanes' gate evidence under
-`~/tcc/offload-logs/`), shows one of two forms. Neither shows the second
-refusal the test asserted (`program.rs:261`/`262`, ", 2 time(s) in a
-row").
+(`coverage-failed-*.log` in the lanes' gate evidence), shows one of two
+forms. Neither shows the second refusal the test asserted
+(`program.rs:261`/`262`, ", 2 time(s) in a row").
 
 | Lane, run | Lines said after the serving line |
 | --- | --- |
@@ -83,8 +87,8 @@ line. The program's own descriptors are 14 stable ones, numbered 0 to 13
 with no gap, as the watch below listed them (stdio, a
 signalfd, `/dev/udmabuf`, memfds, the epoll sets, a timerfd, the socket
 and its lock). Mesa's threads open and close
-`~/.cache/mesa_shader_cache_db/partN/mesa_cache.{idx,db}` in pairs: the
-main thread at start, and a thread of Mesa's own
+`$XDG_CACHE_HOME/mesa_shader_cache_db/partN/mesa_cache.{idx,db}` in pairs:
+the main thread at start, and a thread of Mesa's own
 (`05:03:35.547822`-`.549322`, 7 ms before the serving line in that run).
 That thread runs asynchronously, so under load its pair can still be
 open when the test reads `/proc/<pid>/fd`, and closes after.
@@ -169,8 +173,8 @@ rewritten test passed 600 of 600 runs and the former one 598 of 600.
 ## Not measured
 
 - Whether a cold Mesa shader cache makes cause 1 more likely. The test
-  programs use the user's own `~/.cache/mesa_shader_cache_db`, a state
-  shared between all tests and runs. That is a test-isolation matter of
+  programs use the user's own `$XDG_CACHE_HOME/mesa_shader_cache_db`, a
+  state shared between all tests and runs. That is a test-isolation matter of
   its own, named in the report.
 - The time the first software frame takes on an unloaded machine: about
   11 ms (strace run). Under load it went past 200 ms.

@@ -77,7 +77,8 @@ a machine that keeps a session's share by its configuration.
 The mechanism is kept, so that nobody measures it again:
 
 - tree `bef84fcc902e8a02048dea9e266fc784662e057d` on `a60c5cd08c`;
-- `~/tcc/offload-logs/startpressure-e-mechanism.patch`, 3,359 lines.
+- [startpressure-e-mechanism.patch](0409-the-logins-kept-and-weighed/startpressure-e-mechanism.patch),
+  3,359 lines.
 
 ## Input
 
@@ -193,16 +194,18 @@ workload losing anything (kernel margin assumed T/32, at least 64):
 
 ## Evidence
 
-- `~/tcc/offload-logs/startpressure-m0409-2.log` and
-  `startpressure-m0409-3.log` (every `MEASURED` line, every sample and
-  readout).
-- The attack round:
-  `~/tcc/offload-logs/startpressure-mem-f1.log` to `-f4.log`, and their
-  serial logs under `~/tcc/offload-logs/evidence/atomos-startpressure-qemu-20261225T2129*`
-  and `...T213000-1465936`.
+The logs below are not in the repository; each is named, as it was kept,
+by its size and SHA-256 digest in
+[logs.tsv](0409-the-logins-kept-and-weighed/logs.tsv).
+
+- `startpressure-m0409-2.log` and `startpressure-m0409-3.log` (every
+  `MEASURED` line, every sample and readout).
+- The attack round: `startpressure-mem-f1.log` to `-f4.log`, and their
+  serial logs, of the QEMU runs
+  `atomos-startpressure-qemu-20261225T2129*` and `...T213000-1465936`.
 - The memory test on the tree of run 2 (sshd at 0):
-  `~/tcc/offload-logs/startpressure-mem-e1.log`. Root's held login was
-  killed for root's own service manager's pieces at -200.
-- `~/tcc/offload-logs/startpressure-m0409-1.log`: the first run. Its
-  workload's bomb killed the attackers alone on 5 of 5. The rest did not
-  run, because of a fault in the test's reading, mended for run 2.
+  `startpressure-mem-e1.log`. Root's held login was killed for root's own
+  service manager's pieces at -200.
+- `startpressure-m0409-1.log`: the first run. Its workload's bomb killed
+  the attackers alone on 5 of 5. The rest did not run, because of a fault
+  in the test's reading, mended for run 2.

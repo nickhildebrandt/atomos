@@ -77,9 +77,9 @@ alternate as ABBA to spread the host's drift over both.
 
 ## Command lines
 
-Through `vm-run.sh` (unit atomos-zfsconfigurejobs-run-20261230T005654-1774969,
-exit 0), from the copy of `examples/ci`, each counted run in a scope of
-its own:
+On the build VM, from a checkout of the block (unit
+atomos-zfsconfigurejobs-run-20261230T005654-1774969, exit 0), from the copy
+of `examples/ci`, each counted run in a scope of its own:
 
 ```sh
 timeout -k 30 2700 systemd-run --user --scope --quiet --unit=zcj-<run>-<pid>.scope \

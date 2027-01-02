@@ -32,11 +32,11 @@ autosave asks the file system to write anything but the draft's own files.
 
 ## 1. Input and hardware
 
-- **Host:** atomos-build8, a Standard_D64ads_v7 Azure Spot VM with KVM
-  (`build-vms.md`), the "before" and runs 1 to 3, one after the other;
-  atomos-build3, of the same size and setup, run 4. Other lanes' work ran
-  on both beside the measurement; the host's load per core, at the run's
-  start and end as `vm-qemu.sh` said it, was 0.85 and 0.58 for the
+- **Host:** atomos-build8, a Standard_D64ads_v7 Azure Spot VM with KVM,
+  the "before" and runs 1 to 3, one after the other; atomos-build3, of the
+  same size and setup, run 4. Other lanes' work ran on both beside the
+  measurement; the host's load per core, at the run's start and end as
+  the run said it, was 0.85 and 0.58 for the
   "before", 0.43 and 0.31 for run 1, 1.20 and 0.39 for run 2, 1.89 and
   1.81 for run 3, and 1.20 and 0.99 for run 4.
 - **Machine:** the pooled test machine of `atomos-cli`'s QEMU tests, the
@@ -79,11 +79,11 @@ and the pool synced, a loop starts that copies it with `cp` and deletes the
 copy, again and again, and after two seconds the forty versions are written
 again, into `/srv/atomos-drafts-measured/beside`. The loop ends once they are; it counts its copies.
 
-The command line, on the workstation:
+The command line, on the build VM from the root of the block's tree, run
+[as a QEMU test is run](README.md#running-a-records-commands):
 
 ```console
-VM_HOST=atomos-build8 timeout 7100 nice -n 19 ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- \
-  -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   pools::a_draft_s_write_beside_a_large_copy_is_measured_on_a_machine_with_a_pool \
   --exact --ignored --nocapture
 ```

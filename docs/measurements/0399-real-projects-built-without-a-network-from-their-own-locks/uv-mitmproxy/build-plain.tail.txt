@@ -1,0 +1,4 @@
+Mitmproxy: 13.0.0.dev (+3, commit 484d8a5)
+Python:    3.13.5
+OpenSSL:   OpenSSL 4.0.3 29 Sep 2026
+Platform:  Linux-6.12.122+deb13-cloud-amd64-x86_64-with-glibc2.41

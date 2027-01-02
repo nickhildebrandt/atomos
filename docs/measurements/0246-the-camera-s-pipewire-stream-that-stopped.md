@@ -58,6 +58,10 @@ crash).**
    150 and its bytes compared, run by hand with one command, its exit the
    verdict).
 
+**Not reproducible:** the held-frame runs of section 5: they ran on the
+test laptop, in the person's session, a person's machine, whose outputs
+are not public.
+
 ## 1. The runs
 
 On atomos-build10 (Azure, 64 vCPU AMD EPYC 9V45, kernel
@@ -72,11 +76,12 @@ GST_DEBUG_FILE=<run>/gst.log RUST_BACKTRACE=1 taskset -c <cpus> timeout 600 \
 ```
 
 four runs at once (`xargs -P 4`), all on the processors `<cpus>` beside
-`<factor>` x their number of busy loops (`taskset -c <cpus> bash -c 'while
-:; do :; done'`), the whole under `nice -n 19` in the lane's unit
-(`vm-run.sh`). The harness passes `GST_DEBUG` to its child only with
-windowflakes' change (its review's finding 3), which the runs of sections
-2 to 4 carried in the tree; run c also passed `PIPEWIRE_DEBUG="2,pw.stream:5"`.
+`<factor>` x their number of busy loops
+(`taskset -c <cpus> bash -c 'while :; do :; done'`), the whole under
+`nice -n 19` in the lane's unit on the build machine. The harness passes
+`GST_DEBUG` to its child only with windowflakes' change (its review's
+finding 3), which the runs of sections 2 to 4 carried in the tree; run c
+also passed `PIPEWIRE_DEBUG="2,pw.stream:5"`.
 
 | Run | Tree | Processors, load | Runs | Stalls (video empty, `pipewire.rs:82`) | SIGSEGV |
 | --- | --- | --- | --- | --- | --- |
@@ -193,19 +198,25 @@ rewritten.
 
 On the test laptop (HP, image 20261228T2118Z, the UVC "HP HD Camera"
 0408:534c through PipeWire 1.4.2's V4L2 node, WirePlumber 0.5.8), in the
-person's session, QA ran `tests/held_frame.rs` built at cameraheldframe's
-tree (sha256 `f71d9419...`, its stream declared as the Camera's,
-`devices::declared`; the tree it was built from is commit `f7975220e7de`,
-`refs/qa/cameraheldframe-heldframe1-f7975220e`, git tree `26c86bfc2c93`
-on base `246ed522347`): "a frame of 219875 bytes held across 150 frames,
-150 of them unlike it: 178927 of its bytes changed", exit 101 in 5.75 s
-(`~/tcc/offload-logs/camera-laptop/heldframe-run3-cameraheldframe.txt`).
-A frame held by reference, as the Camera held a picture's frame and the
-first frame the viewfinder showed, is written into.
+person's session, QA ran `tests/held_frame.rs` built at
+cameraheldframe's tree (sha256 `f71d9419...`, its stream declared as the
+Camera's, `devices::declared`; the tree it was built from is commit
+`f7975220e7de`, `refs/qa/cameraheldframe-heldframe1-f7975220e`, git tree
+`26c86bfc2c93` on base `246ed522347`): "a frame of 219875 bytes held
+across 150 frames, 150 of them unlike it: 178927 of its bytes changed",
+exit 101 in 5.75 s. A frame held by reference, as the Camera held a
+picture's frame and the first frame the viewfinder showed, is written
+into.
 
 **The cause, in PipeWire 1.4.2's sources** (Debian's
-`pipewire_1.4.2.orig.tar.bz2`; excerpts kept in
-`~/tcc/offload-logs/camera-laptop/pipewire-1.4.2-buffer-recycling.txt`):
+`pipewire_1.4.2.orig.tar.bz2`, fetched by `apt-get source
+pipewire=1.4.2-1`; the lines read: `src/pipewire/impl-port.c` 263-290,
+`spa/plugins/v4l2/v4l2-source.c` 50, 596-603 and 908-950,
+`spa/plugins/v4l2/v4l2-utils.c` 1500-1550, `src/gst/gstpipewiresrc.c`
+468-503 and 686-706, `spa/plugins/videotestsrc/videotestsrc.c` 545-551
+and 778-802. They are PipeWire's work and not in the repository; they
+were kept as `pipewire-1.4.2-buffer-recycling.txt`, 6,800 bytes, SHA-256
+`d692c38f560747c8038493e23fe6c4b95c3b3340f9517a4f8fb7daa4eb3e5084`):
 
 - The client gives nothing back early: `pipewiresrc` wraps each
   `pw_buffer`, shares its memory into the buffer it pushes and holds the
@@ -248,14 +259,13 @@ cameraheldframe's tree, sha256 `23c534ee...` -- a staged tree of
 no longer be named, and no ref stands for it. Its measurement held the
 frame both ways, by reference and as `pipeline::Owned` copies it, and
 said the ring and a frame's age beside the verdict (the age since
-removed); the tree named above held it by reference alone;
-`~/tcc/offload-logs/camera-laptop/heldframe-run4-cameraheldframe3.txt`):
-"a frame of 195718 bytes held across 150 frames, 150 of them unlike it; a
-ring of 16 buffers; held by reference, as lent, 175506 of its bytes
-changed; kept as the Camera keeps it, 0 changed", exit 0 in 5.73 s. The
-ring was 16, not the V4L2 node's 4. The frames' time is not on the
-monotonic clock as `pipewiresrc` hands it on: the "age" the run printed,
-68 s, was about the machine's time since its boot, so a frame's time is
-near nought there and says nothing of its lateness; a rule for a frame
-copied too late (roadmap M22.752) cannot be set from it.
+removed); the tree named above held it by reference alone): "a frame of
+195718 bytes held across 150 frames, 150 of them unlike it; a ring of 16
+buffers; held by reference, as lent, 175506 of its bytes changed; kept
+as the Camera keeps it, 0 changed", exit 0 in 5.73 s. The ring was 16,
+not the V4L2 node's 4. The frames' time is not on the monotonic clock as
+`pipewiresrc` hands it on: the "age" the run printed, 68 s, was about
+the machine's time since its boot, so a frame's time is near nought
+there and says nothing of its lateness; a rule for a frame copied too
+late (roadmap M22.752) cannot be set from it.
 

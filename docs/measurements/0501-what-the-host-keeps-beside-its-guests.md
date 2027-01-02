@@ -30,6 +30,10 @@ keeps free as the run starts, and a working set of 20 GiB
 (`atomos_ci::admission::room`); `ci/host-setup.sh` sets the ceiling (`dirty-ceiling`), which
 the stages that run guests ask for; the parts need no new split.
 
+The three runs' logs are not in the repository: the build machine's own
+lines in them name the measuring account's home folder. The probe's records
+are named below by their digests.
+
 ## Hardware
 
 atomos-build24, Azure Standard_D64ads_v7 pay-as-you-go (never evicted):
@@ -48,23 +52,32 @@ core.
 
 Effect part 4/5 -- atomos-cli's `qemu` target, 82 tests, and
 atomos-testkit's, 6 -- run alone on the host, each run the whole part as
-a gate runs it:
+a gate runs it, on atomos-build24 from a checkout of the tree:
 
 ```text
-systemd-run --user --collect --unit=guestroom-runN -p RuntimeMaxSec=12000 --setenv=VM_SLOT=lane63 --setenv=TMPDIR=/tmp/atomos-lanes/guestroom --setenv=VM_HOST=atomos-build24 /bin/bash -c "exec nice -n 19 timeout 11000 ~/tcc/atomos-coordination/vm-gate.sh ~/tcc/atomos-guestroom -- --part 4/5 effect > runN.log 2>&1"
+cargo xtask ci --part 4/5 effect > runN.log 2>&1
 ```
 
-Beside every run, a probe sampled the host each second: a copy of the
-study hoststand's lab probe (`~/tcc/guestroom-lab`, never staged) that
-adds the file pages' lists, the slab caches, the page tables, the
-refaults and the summed resident memory of every `qemu-system*` and
-`swtpm` process to hoststand's figures, and keeps its canaries: a thread
-pinned to each processor waking every 100 ms (how late, and how much of
-it on a run queue), a 64-byte write every 100 ms and a file created every
-second on `/srv/work`, and 2 MiB of fresh memory touched every second.
+Beside every run, a probe sampled the host each second: a copy of the study
+hoststand's lab probe (never staged; beside this record as it ran:
+[run-passive.sh](0501-what-the-host-keeps-beside-its-guests/run-passive.sh), the
+probe's [main.rs.txt](0501-what-the-host-keeps-beside-its-guests/main.rs.txt),
+[Cargo.toml.txt](0501-what-the-host-keeps-beside-its-guests/Cargo.toml.txt) and
+[rust-toolchain.toml.txt](0501-what-the-host-keeps-beside-its-guests/rust-toolchain.toml.txt),
+a package's `src/main.rs`, `Cargo.toml` and `rust-toolchain.toml` laid beside
+`run-passive.sh` in a directory of their own; its `Cargo.lock`, which names no
+package but its own, cargo writes at the first build) that adds the file pages'
+lists, the slab caches, the page tables, the refaults and the summed resident
+memory of every `qemu-system*` and `swtpm` process to hoststand's figures, and
+keeps its canaries: a thread pinned to each processor waking every 100 ms (how
+late, and how much of it on a run queue), a 64-byte write every 100 ms and a
+file created every second on `/srv/work`, and 2 MiB of fresh memory touched
+every second.
+
+On atomos-build24, in that directory:
 
 ```text
-VM_HOST=atomos-build24 VM_RUN_TIMEOUT=13200 vm-run.sh ~/tcc/guestroom-lab -- ./run-passive.sh 12600
+./run-passive.sh 12600
 ```
 
 The runs:
@@ -77,28 +90,36 @@ The runs:
 | 3 (15:08-15:43 UTC) | the same | 203.5 GiB | the kernel's ratio, 20 % (5.0 GiB reckoned) | warm |
 
 Run A is the study's own run on the same host, read from its probe's
-records (`~/tcc/offload-logs/hoststand/probe-b24.log`); its probe had no
-file lists, refaults or machines' memory. The coordinator set the
-sysctls between runs 1 and 2 and back between runs 2 and 3 (`sysctl -w`,
-read back). Run 3's tree is run 2's with the independent review's changes
-to the driver's messages and tests, the reckoning unchanged, and the
-setting's row in `ci/tools.tsv` made `by-hand` for the run alone, so that
-the preflight did not refuse a host without the ceiling.
+records (`probe-b24.log` of the study, 2,439,687 bytes compressed with
+zstd, SHA-256
+`a65f034ae202d560c5742002a363b229e41c16713fbc0a288eb93f2d88af52b6`, not
+in the repository); its probe had no file lists, refaults or machines'
+memory. The coordinator set the sysctls between runs 1 and 2 and back
+between runs 2 and 3 (`sysctl -w`, read back). Run 3's tree is run 2's
+with the independent review's changes to the driver's messages and tests,
+the reckoning unchanged, and the setting's row in `ci/tools.tsv` made
+`by-hand` for the run alone, so that the preflight did not refuse a host
+without the ceiling.
 
 The figures below are each run's tier of atomos-cli's tests, from the
-first machine to the last as the probe saw them, in UTC (run 1 14:05:15-14:32:23,
-run 2 14:41:24-15:06:29, run 3 15:16:13-15:43:45, atomos-testkit's six with it; run A, whose probe did not
-count machines, 12:08:00-12:39:00, the tier's start as the study read it
-and its 1857 s), computed by `summ.py <probe log> <from> <to>` beside the
-probe.
+first machine to the last as the probe saw them, in UTC (run 1
+14:05:15-14:32:23, run 2 14:41:24-15:06:29, run 3 15:16:13-15:43:45,
+atomos-testkit's six with it; run A, whose probe did not count machines,
+12:08:00-12:39:00, the tier's start as the study read it and its 1857 s),
+computed by `summ.py <probe log> <from> <to>`, beside this record as it
+ran ([summ.py](0501-what-the-host-keeps-beside-its-guests/summ.py); with
+it the lab's [an.py](0501-what-the-host-keeps-beside-its-guests/an.py)).
 
 ### The raw numbers
 
-The runs' logs and the probe's every second are on the workstation in
-`~/tcc/offload-logs/guestroom/` (`run1-newroom-ratio.log`,
-`run2-ceiling-warm.log`, `run3-ratio-warm.log`, `probe-b24.log`); the
-gate's evidence of run 1 in
-`~/tcc/offload-logs/evidence/atomos-guestroom-gate-20261228T145405-3987981`.
+The runs' logs (`run1-newroom-ratio.log`, `run2-ceiling-warm.log`,
+`run3-ratio-warm.log`) are not in the repository (above), nor the probe's
+every second (`probe-b24.log`, 2,369,471 bytes compressed with zstd,
+SHA-256
+`9eca918b1758fd5e6302a03e1b0aceed9cedb313ab9a2d5ec8fadcffb649cab5`); the
+gate's evidence of run 1, its plan and its events, lies beside this
+record
+([gate-evidence/](0501-what-the-host-keeps-beside-its-guests/gate-evidence/)).
 
 ## Results
 

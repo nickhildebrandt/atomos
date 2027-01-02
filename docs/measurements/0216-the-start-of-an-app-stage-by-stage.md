@@ -186,14 +186,15 @@ build5, each a fresh guest of a fresh image.
 
 ## Command lines
 
-Each boot, the tree laid with or without the word:
+Each boot, the tree laid with or without the word, on atomos-build5,
+[as a QEMU test is run](README.md#running-a-records-commands):
 
 ```
-VM_HOST=atomos-build5 vm-qemu.sh <worktree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   --ignored --exact desktop_session::the_start_of_an_app_is_measured_stage_by_stage --nocapture
 ```
 
-Runs, in order, each exit 0 unless said (vm-qemu's run names):
+Runs, in order, each exit 0 unless said (the QEMU runs' names):
 
 | Boot | Word | Wait | Run | Note |
 |---|---|---|---|---|

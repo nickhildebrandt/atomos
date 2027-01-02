@@ -43,8 +43,8 @@ Editor -- so a part holds at most 100 mutants, 5.5 h at one copy.
   (`refs/qa/line-j-2f600e96d` with serverfinds' two commits), cargo-mutants
   27.1.0, `.cargo/mutants.toml` with its `exclude_re` and the new
   `exclude_globs`.
-- The router's VM (`nick@192.168.3.10`): 6 vCPUs, 44 GiB of memory, a
-  50 GiB disk, its fuzzing job beside (load 4 to 5.5).
+- The router's VM: 6 vCPUs, 44 GiB of memory, a 50 GiB disk, its fuzzing
+  job beside (load 4 to 5.5).
 - Build VMs `atomos-build14` and `atomos-build15`: 64 vCPUs (AMD EPYC
   9V45), 251 GiB, `/var/tmp` on the 3.5 TB NVMe array; loaded by gates.
 
@@ -136,11 +136,12 @@ machine's `/var/tmp` has 2.2 TB.
 
 ### The stage's own copies against cargo-mutants'
 
-On build15 (2026-12-23, 16:00 CET, the block's tree as vm-run.sh syncs it),
-the same mutants in cargo-mutants' own copies (`--jobs 3`) and in three
-copies the stage's way (`cp -a --reflink=auto` of the tree, builds left
-out, then `cargo mutants --in-place --shard k/3 --sharding round-robin` in
-each), each with `--timeout-multiplier 5`:
+On build15 (2026-12-23, 16:00 CET, the block's tree as it was copied to
+the build machine), the same mutants in cargo-mutants' own copies
+(`--jobs 3`) and in three copies the stage's way (`cp -a --reflink=auto`
+of the tree, builds left out, then
+`cargo mutants --in-place --shard k/3 --sharding round-robin` in each),
+each with `--timeout-multiplier 5`:
 
 | Mutants | Listed | Former: clock | Own copies: clock (copying) | Caught, missed, timed out, unviable (both) |
 | --- | --- | --- | --- | --- |
@@ -149,10 +150,11 @@ each), each with `--timeout-multiplier 5`:
 
 The three shards' union is the list, each mutant once, and the
 survivors are the same mutants. The copying costs seconds; the clock is
-the same. In this tree -- without Git's directory, which vm-run.sh does
-not send -- cargo-mutants' copies kept the fixtures' executable bit and
-the baseline passed; the loss seen in the gate's tree (item 24 of the
-block's first report, with `--copy-vcs`) was not made again here. The
+the same. In this tree -- without Git's directory, which the copy to the
+build machine does not send -- cargo-mutants' copies kept the fixtures'
+executable bit and the baseline passed; the loss seen in the gate's tree
+(item 24 of the block's first report, with `--copy-vcs`) was not made
+again here. The
 stage's copies keep every mode by `cp -a` whatever cargo-mutants' copying
 does, which a test holds (`a_copy_takes_the_tree_with_its_modes_and_leaves_the_builds_out`).
 

@@ -1,0 +1,4 @@
+error: Failed to build `fastapi @ file:///var/tmp/ecosystemrecipes-lab/src/uv-fastapi`
+  cause: Failed to resolve requirements from `build-system.requires`
+  cause: No solution found when resolving: `pdm-backend`
+  cause: Because pdm-backend was not found in the provided package locations and you require pdm-backend, we can conclude that your requirements are unsatisfiable.

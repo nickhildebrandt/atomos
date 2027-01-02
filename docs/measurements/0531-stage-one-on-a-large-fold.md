@@ -221,9 +221,9 @@ to 502 a step, again at every step (13,553 in all).
 
 ## Reproduce
 
-Each run is the script below, on a build VM, in the block of a tree that
-holds the commits named (`vm-run.sh <block> -- bash -c ...`, the script
-handed inline). It clones each tree beside the block with a target of
+Each run is the script below, on a build VM, from the root of a checkout
+of a tree that holds the commits named (`bash -c ...`, the script handed
+inline). It clones each tree beside the block with a target of
 its own, stages the driver's patch where asked, copies the slot's
 history, builds the driver outside the measured run and runs the tier;
 its arguments are the gzipped patch in base64 and the runs in order, a

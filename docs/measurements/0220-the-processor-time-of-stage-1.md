@@ -134,14 +134,13 @@ since develop here, 1.8 s, against its failure in the copy.
 
 The owner's grant of 2026-12-23 sets the bound "at today's value", minding
 the VMs' load: processor time also rises when a core's sibling thread,
-caches and clock are shared. Stage 1 (`vm-gate.sh <block> -- --tier
-commit`, this block's tree) was run six times on atomos-build12 (64
-processors) on 2026-12-23 between 06:55 and 07:20 UTC: three times as it
-was -- a load of 0.17 a processor when the first started, other lanes'
-work coming and going -- and three times with every logical processor
-busy, a loop of `bash` on each at nice 19 started by `vm-run.sh` (a load
-of 97 on 64 processors), each run's processor time from the driver's
-note:
+caches and clock are shared. Stage 1 (`cargo xtask ci --tier commit`,
+this block's tree) was run six times on atomos-build12 (64 processors) on
+2026-12-23 between 06:55 and 07:20 UTC: three times as it was -- a load of
+0.17 a processor when the first started, other lanes' work coming and
+going -- and three times with every logical processor busy, a loop of
+`bash` on each at nice 19 started on the same VM (a load of 97 on 64
+processors), each run's processor time from the driver's note:
 
 | Run | Load | Clock | Processor |
 |---|---|---:|---:|
@@ -173,13 +172,13 @@ stages the driver's own -- `commit/messages`, `format/rustfmt`,
 and seven jobs of `deps` beside its adopted crates' part of the shell
 script -- each a program of the driver's own (`cargo xtask job
 <stage>/<name>`), whose processor time the driver reaps. Stage 1
-(`vm-gate.sh <block> -- --tier commit`, the rebased tree) was run six
-times on 2026-12-23 between 12:49 and 12:56 UTC: three times as the VMs
-were, which other lanes kept busy (a load of 1.14 to 1.46 a processor when
-each was picked), twice on atomos-build12 and once on atomos-build14; and
-three times on atomos-build12 with every logical processor busy besides,
-a loop of `bash` on each of its 64 at nice 19 started by `vm-run.sh`. Each
-run's processor time is the driver's note, each job's from the run's
+(`cargo xtask ci --tier commit`, the rebased tree) was run six times on
+2026-12-23 between 12:49 and 12:56 UTC: three times as the VMs were, which
+other lanes kept busy (a load of 1.14 to 1.46 a processor when each was
+picked), twice on atomos-build12 and once on atomos-build14; and three
+times on atomos-build12 with every logical processor busy besides, a loop
+of `bash` on each of its 64 at nice 19 started on the same VM. Each run's
+processor time is the driver's note, each job's from the run's
 `events.jsonl`:
 
 | Run | VM | Load | Clock | Processor |
@@ -222,15 +221,15 @@ The same block rebased onto cirust5c (f86514ceb), on cirust5b and 5a,
 which moved the rules of errors and tests, of the contract stage's
 structure, and of the metadata and the schema from the shell script into
 the driver's rules -- most of them into the lint set, which `lint/rules`
-judges over the whole index in stage 1. Stage 1 (`gate-record.sh <block>
-stage1` for the first run, `vm-gate.sh <block> -- --tier commit` for the
-others, the rebased tree) was run six times on 2026-12-23 between 21:31
-and 21:56 UTC: three times as the VMs were (a load of 0.55 to 0.89 a
-processor when each was picked), twice on atomos-build14 and once on
-atomos-build, its target cold; and three times on atomos-build14 with
-every logical processor busy besides, a loop of `bash` on each at nice 19
-started by `vm-run.sh` (a load of 76). Each run's processor
-time is the driver's note, each job's from the run's `events.jsonl`:
+judges over the whole index in stage 1. Stage 1 (`cargo xtask ci --tier
+commit`, the first run kept as the gate's record, the rebased tree) was
+run six times on 2026-12-23 between 21:31 and 21:56 UTC: three times as
+the VMs were (a load of 0.55 to 0.89 a processor when each was picked),
+twice on atomos-build14 and once on atomos-build, its target cold; and
+three times on atomos-build14 with every logical processor busy besides, a
+loop of `bash` on each at nice 19 started on the same VM (a load of 76).
+Each run's processor time is the driver's note, each job's from the run's
+`events.jsonl`:
 
 | Run | VM | Load | Clock | Processor |
 |---|---|---|---:|---:|
@@ -362,15 +361,14 @@ reads copies its files. The unsafe set peaks 0.05 GiB higher; the lint set
 are now built from the run's tokens, the one other change to what the
 reading holds); over a change the commit tier peaks below the whole read.
 
-**Stage 1**, the block's final tree (`vm-gate.sh <block> -- --tier
-commit`) six times on atomos-build10 on 2026-12-24 between 02:07 and 02:22
-UTC, after the review's fix round (the parser at opt-level 3, the rules'
-crate at 1): three times as the VM was, busy with other lanes' work, and
-three times with every logical processor busy besides, a loop of `bash` on
-each of its 64 at nice 19 started by `vm-run.sh`. The gates hand stage 1
-no base, so the driver's is the merge base with develop, 7f8c2a9a2 (line
-J): the change it read was line K and the block, 17,828 paths, 1,709 of
-them Rust.
+**Stage 1**, the block's final tree (`cargo xtask ci --tier commit`) six
+times on atomos-build10 on 2026-12-24 between 02:07 and 02:22 UTC, after
+the review's fix round (the parser at opt-level 3, the rules' crate at 1):
+three times as the VM was, busy with other lanes' work, and three times
+with every logical processor busy besides, a loop of `bash` on each of its
+64 at nice 19 started on the same VM. The gates hand stage 1 no base, so
+the driver's is the merge base with develop, 7f8c2a9a2 (line J): the
+change it read was line K and the block, 17,828 paths, 1,709 of them Rust.
 
 | Run | Load | Clock | Processor | lint/rules | unsafe/rules | format/rustfmt |
 |---|---|---:|---:|---:|---:|---:|
@@ -409,13 +407,12 @@ The bound measured again on the top of the line laid on line H
 (f7db3ad593) by the lane foldy on 2026-12-24 -- the rules of H's own
 that read the tree whole among them (the cryptography's fences, the
 specification's levels, pages and sources), and the eight blocks laid on
-it, oneparse the seventh. Stage 1 (`vm-gate.sh <block> -- --tier
-commit`, the change read against f7db3ad593: 366 paths, the 28 rules of
-a file's reach reading them, 3 every file) six times on atomos-build10
-between 12:04 and 12:10 UTC: three times as the VM was, and three
-times with every logical processor busy besides, a loop of `bash` on each
-of its 64 at nice 19 started by `vm-run.sh`, the load 120 on 64 when
-it started.
+it, oneparse the seventh. Stage 1 (`cargo xtask ci --tier commit`, the
+change read against f7db3ad593: 366 paths, the 28 rules of a file's reach
+reading them, 3 every file) six times on atomos-build10 between 12:04 and
+12:10 UTC: three times as the VM was, and three times with every logical
+processor busy besides, a loop of `bash` on each of its 64 at nice 19
+started on the same VM, the load 120 on 64 when it started.
 
 | Run | Load | Clock | Processor | lint/rules | unsafe/rules | format/rustfmt |
 |---|---|---:|---:|---:|---:|---:|
@@ -436,18 +433,18 @@ measured over a change of 366 paths, and was withdrawn (below).
 The train that carried line H's bound, foldtrain4, laid on foldv
 (900a90cc4d) on 2026-12-25, ran over 140 s in four stage 1 runs of five on
 loaded build VMs (145.3 and 155.6 s among them). Its tree (598051cd3e),
-stage 1 by the driver itself (`ci/run-all.sh --tier commit` through
-`vm-run.sh`, the change read against 23bfd9a950 as the gate reads it:
-2,394 paths, 30 rules of a file's reach reading them, 7 of them every file,
-the change having touched what they judge by -- 366 paths and 3 on line H),
-six times on atomos-build10 between 08:13 and 08:37 CET after one run to
-warm it (105.2 s): three times as the VM was, at a load of 46 to 70 on
-its 64 processors, and three times with every logical processor busy
-besides, a loop of `bash` on each of its 64 at nice 19 started by
-`vm-run.sh`, the load 70 to 90 as each run began. `vm-gate.sh` refused the
-tree, based below a commit QA had refolded: the runs are a measurement, no
-verdict, they count for the bound alone, and no gate of the train cites
-them.
+stage 1 by the driver itself (`ci/run-all.sh --tier commit` on the build
+machine, from a checkout of the tree, the change read against 23bfd9a950
+as the gate reads it: 2,394 paths, 30 rules of a file's reach reading
+them, 7 of them every file, the change having touched what they judge by
+-- 366 paths and 3 on line H), six times on atomos-build10 between 08:13
+and 08:37 CET after one run to warm it (105.2 s): three times as the VM
+was, at a load of 46 to 70 on its 64 processors, and three times with
+every logical processor busy besides, a loop of `bash` on each of its 64
+at nice 19 started on the same VM, the load 70 to 90 as each run began.
+The gates' tool refused the tree, based below a commit QA had refolded:
+the runs are a measurement, no verdict, they count for the bound alone,
+and no gate of the train cites them.
 
 | Run | Load | Clock | Processor | lint/rules | unsafe/rules | format/rustfmt |
 |---|---|---:|---:|---:|---:|---:|

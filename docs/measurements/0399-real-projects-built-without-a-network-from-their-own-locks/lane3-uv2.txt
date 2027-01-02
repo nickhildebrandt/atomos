@@ -1,0 +1,67 @@
+@@ 16:52:10 fetch
+{
+ "counts": {
+  "OK registry+sha256": 96,
+  "project itself (editable/virtual)": 1,
+  "OK registry+sha256 (sdist)": 1
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 98,
+ "fetched": 109,
+ "laid_out_bytes": 47723587,
+ "sdist_only": [
+  "pyperclip==1.9.0"
+ ],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 47723587	/var/tmp/ecosystemrecipes-lab/wheels/posting
+@@ 16:52:10 export
+export exit=0
+97
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:52:10 uv pip install --offline --no-index --require-hashes
+ + textual-serve==1.1.2
+ + tree-sitter==0.25.1
+ + tree-sitter-bash==0.25.0
+ + tree-sitter-css==0.23.2
+ + tree-sitter-go==0.25.0
+ + tree-sitter-html==0.23.2
+ + tree-sitter-java==0.23.5
+ + tree-sitter-javascript==0.25.0
+ + tree-sitter-json==0.24.8
+ + tree-sitter-markdown==0.3.2
+ + tree-sitter-python==0.25.0
+ + tree-sitter-regex==0.25.0
+ + tree-sitter-rust==0.23.2
+ + tree-sitter-sql==0.3.7
+ + tree-sitter-toml==0.7.0
+ + tree-sitter-xml==0.7.0
+ + tree-sitter-yaml==0.7.1
+ + typing-extensions==4.15.0
+ + typing-inspection==0.4.1
+ + uc-micro-py==1.0.3
+ + urllib3==2.5.0
+ + watchdog==6.0.0
+ + watchfiles==1.1.0
+ + xdg-base-dirs==6.0.2
+ + yarl==1.20.1
+RESULT uv-posting backends3 install exit=0
+@@ 16:52:14 project itself, --no-deps
+Resolved 1 package in 1ms
+   Building posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting
+      Built posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting
+Prepared 1 package in 223ms
+Installed 1 package in 11ms
+ + posting==2.11.2 (from file:///var/tmp/ecosystemrecipes-lab/src/uv-posting)
+RESULT uv-posting backends3 project exit=0
+@@ 16:52:14 build
+Usage: posting [OPTIONS] COMMAND [ARGS]...
+
+  A TUI for testing HTTP APIs.
+
+Options:
+RESULT uv-posting backends3 build exit=0

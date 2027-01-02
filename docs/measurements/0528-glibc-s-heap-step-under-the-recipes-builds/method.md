@@ -1,11 +1,11 @@
 # 0528 -- the method: the harness as it ran
 
-Each run went through `vm-run.sh` from the lane's worktree, the harness
-handed over in the command and the work directory the block's own
-`target/mallocpad` on the build VM:
+Each run went on the build VM from the root of the block's tree, the
+harness handed over in the command and the work directory the block's own
+`target/mallocpad`:
 
 ```bash
-VM_RUN_TIMEOUT=21000 vm-run.sh <worktree> -- bash -c "set -e; export MALLOCPAD_ARMS=<arms>; \
+bash -c "set -e; export MALLOCPAD_ARMS=<arms>; \
   W=\$PWD/target/mallocpad; mkdir -p \$W; <measure.py written to \$W>; \
   python3 \$W/measure.py prep \$W \$PWD; python3 \$W/measure.py run \$W \$PWD <loads>"
 ```
@@ -34,7 +34,7 @@ of the per-round differences and each round's.
 #!/usr/bin/env python3
 """mallocpad: glibc.malloc.top_pad against glibc's default under recipe builds.
 
-A measurement instrument, never shipped. Usage on a build VM (through vm-run.sh):
+A measurement instrument, never shipped. Usage on a build VM:
   measure.py prep  <work> <block>          fetch, verify, unpack
   measure.py facts <work> <block>          versions, rustc's allocator, glibc's code
   measure.py run   <work> <block> <plan>   the rounds; <plan> is load:rounds,...
@@ -561,8 +561,8 @@ recipe's plan carried out by `Sandbox::realise` on a Debian environment
 laid by `atomos_engine::environment::laid`, by a test program of
 `atomos-modules` (`realise.rs`, built on the VM alone in place of
 `tests/environment_laid.rs`, whose `network` feature and dependencies it
-takes, and put back after the build), driven by `realise.sh` through
-`vm-run.sh`, with the arguments `5 2` (five rounds of zstd, two of the
+takes, and put back after the build), driven by `realise.sh` on the
+build VM, with the arguments `5 2` (five rounds of zstd, two of the
 kernel). Its tries: the first, the harness handed over in the command,
 was too long for ssh's argument list (now handed as files of the tree,
 removed once synced); in the second zstd's link found no linker, for the
@@ -584,12 +584,12 @@ the counters of `/proc/vmstat`, the machine's, are the pair's together.
 
 ```bash
 #!/bin/bash
-# The mallocpad measurement through Sandbox::realise, via vm-run.sh, detached
-# as a user unit here. Usage: realise.sh <log> <zstd rounds> <linux rounds>
-cd <the block directory> || exit 2
+# The mallocpad measurement through Sandbox::realise, run from the root of
+# the block's tree on the build VM. Usage: realise.sh <log> <zstd rounds> <linux rounds>
+cd "$(git rev-parse --show-toplevel)" || exit 2
 T=<the harness directory>
 mkdir -p mallocpad-scratch && cp $T/measure.py $T/realise.rs mallocpad-scratch/
-VM_RUN_TIMEOUT=21000 timeout 21600 vm-run.sh <the block directory> -- bash -c "
+bash -c "
 set -euo pipefail
 B=\$PWD; W=\$B/target/mallocpad; mkdir -p \$W
 cp mallocpad-scratch/measure.py \$W/measure.py; cp mallocpad-scratch/realise.rs \$W/realise.rs

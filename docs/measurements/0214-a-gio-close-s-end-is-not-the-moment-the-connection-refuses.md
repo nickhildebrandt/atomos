@@ -209,11 +209,11 @@ over Unix sockets). Both were shared with other gates. Their load averages
 ssh: atomos-build 67.5, 53.8 and 80.2, atomos-build12 79.9, 57.1 and 64.1.
 `scratch_close_listener` printed its own at its end.
 
-**The command line**, from the worktree, once for each machine:
+**The command line**, from a checkout of the block's tree, once on each
+machine:
 
 ```
-VM_HOST=<machine> ~/tcc/atomos-coordination/vm-run.sh <worktree> -- \
-  cargo test -p atomos-shell-interface --test serving -- \
+cargo test -p atomos-shell-interface --test serving -- \
   --exact scratch_close_order --nocapture
 ```
 

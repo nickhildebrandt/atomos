@@ -1,7 +1,7 @@
 # 0468 -- the method: scripts as they ran
 
-The runs went through `vm-run.sh` on the shared build VMs, in a scratch
-directory of their own, never on the workstation:
+The runs went on the shared build VMs, in a scratch directory of their
+own, never on the workstation:
 - elfutils 0.197's release was fetched there from
   `https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2` and
   held to the recipe's SHA-256,

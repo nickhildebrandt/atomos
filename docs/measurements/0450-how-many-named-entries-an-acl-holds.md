@@ -45,8 +45,9 @@ to them; `--slots` takes up to 999, the names' three digits.
 
 ## Command lines
 
-Each through `vm-run.sh <worktree> -- bash -c "<script>"` as the lane's slot
-(`VM_HOST=atomos-build7`), the directories removed by name at the end:
+Each as `bash -c "<script>"` on atomos-build7, from the root of the
+block's tree, as the lane's slot, the directories removed by name at the
+end:
 
 ```
 count() {
@@ -88,37 +89,11 @@ the same VM) gave the same 503.
 
 ## Raw readings
 
-```
-6.12.122+deb13-cloud-amd64
-/dev/nvme0n1p1 ext4 rw,relatime,discard,errors=remount-ro
-block size 4096
-== /home/lane14: an access ACL alone
-refused entry 504: setfacl: /home/lane14/acl.N0GUaN: No space left on device
-named entries held: 503
-== /home/lane14: beside a default ACL of one named entry
-refused entry 504: setfacl: /home/lane14/acl.JzxlOY: No space left on device
-named entries held: 503
-/dev/md127 xfs rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,sunit=1024,swidth=4096,noquota
-block size 4096
-== /srv/work/blocks/atomos-moreslots: an access ACL alone
-refused entry 5458: setfacl: /srv/work/blocks/atomos-moreslots/acl.26q8Ys: Argument list too long
-named entries held: 5457
-== /srv/work/blocks/atomos-moreslots: beside a default ACL of one named entry
-refused entry 5458: setfacl: /srv/work/blocks/atomos-moreslots/acl.yeygQ9: Argument list too long
-named entries held: 5457
-```
-
-```
-== /home/lane14: beside a default ACL of 8 named entries
-refused entry 491: setfacl: /home/lane14/acl.a6Xlv1: No space left on device
-named entries held: 490
-== /home/lane14: beside a default ACL of 40 named entries
-refused entry 459: setfacl: /home/lane14/acl.D1CeKr: No space left on device
-named entries held: 458
-== /home/lane14: beside a default ACL of 100 named entries
-refused entry 399: setfacl: /home/lane14/acl.NXierq: No space left on device
-named entries held: 398
-```
+The first run's output is
+[readings.txt](0450-how-many-named-entries-an-acl-holds/readings.txt), the
+second run's
+[readings-default-acls.txt](0450-how-many-named-entries-an-acl-holds/readings-default-acls.txt),
+each as the script printed it, byte for byte.
 
 ## Reading
 
@@ -150,7 +125,8 @@ each of its entries takes the room of about one entry of the access ACL
   (above), and there `setfacl` is refused with `ENOSPC`, which stops the
   script at that directory (`set -e`) with the directory named.
 - The build VMs' homes are on ext4 with 4 KiB blocks and their directories
-  on the way carry no default ACL (2026-12-26: `/home/nick` holds the
-  access entries of `lane01` to `lane128` and nothing else of the kind), so
-  128 slots, made on `atomos-build7`, are far within it.
+  on the way carry no default ACL (2026-12-26: the `$HOME` of the account
+  that makes the slots holds the access entries of `lane01` to `lane128`
+  and nothing else of the kind), so 128 slots, made on `atomos-build7`, are
+  far within it.
 - On XFS the bound is past 5,000 and plays no part.

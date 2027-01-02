@@ -1,0 +1,13 @@
+vm: atomos-build14 passed over: another run there holds /srv/work/blocks/atomos-stepshare.lock
+vm: atomos-build2 (load/core 1.84, promised/core 3.75, warm)
+vm: the tree's pins as checked on atomos-build2 at 2026-12-29 21:07:46
+vm: the tree's packages as checked on atomos-build2 at 2026-12-29 22:00:03
+vm-run: running as atomos-stepshare-run-20261230T010746-2756133 on atomos-build2, once atomos-stepshare's block there is taken and synced
+vm: /srv/work/blocks/atomos-stepshare on atomos-build2: as the last copy left it; 15 changed file(s) sent, 0 removed
+vm: load per core at the start: 1.85 of 64 cores; the run's memory bound: 256735723520 (atomos-stepshare-run-20261230T010746-2756133.slice)
+vm: the Git index of /srv/work/blocks/atomos-stepshare refreshed in 5612 ms
+vm: the crate registry holds what the lock files name (fetched 2026-12-29 17:34:13)
+vm-run: running on atomos-build2 as atomos-stepshare-run-20261230T010746-2756133: bash -c echo\ H4sIAAAAAAAAA52SUW/TMBDH3/0pDis0rcBL2wfQQBmasolNCCq14wEhVHm2k1h14mA7ZZX48DhpMpJqQhN+8935/r//ne3BGq3dVtFDDLa7sFywXYxkCpkRFZCfFkK8p0py6gR+DbgrxCEw40M2ok4X2hImI2tY5KjdRYXmZ8a+B5eLEoE/diAV3tdS8T4UniiHvdZjARJqRNPFwff6f4ZRkxOCPtdeQ5TKZhrfgZSAg0ETDD9gMoEXwKjJNDw0qhCMesFFxMU+KmulYHkxWQxoBMs14Kymhr9rKGSZNcmeBVJprMNtqZOF0LWDt8v5HErJRIOyOO90CVGa7QQ/BfA9W034DY5KBWQ5b6zk0jptDnEwrX7xmR+VyYSLWg7S5UgqS6pIG0PFjksDpPLeuzRG4qHSxsHl3erzarNNbrc3t5u71fpb3Jege5HR0mu0i3z10s5Qb2JxPn+GC+vHx2slwNQlWCcqv1tdVNQIjo6T+/j1cn1F1gkEH/AotLlOVl+uNhBMpzAAAAItFMxmfX0cgxFMG44Ro+6vwWgseObsfvCkXSx+9PPGu/m3heNPeNJEcnOdfOpNmAKISX0bT/K85QyolEgdyBK6J0c1mzdaGCkLhD6Vaj8I+gMmhqhWCAQAAA==\ \|\ base64\ -d\ \|\ gunzip\ \|\ bash 
+guard: laying the sysroot first
+vm-run: interrupted
+vm: stopped atomos-stepshare-run-20261230T010746-2756133 on atomos-build2

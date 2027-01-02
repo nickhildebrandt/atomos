@@ -42,6 +42,9 @@ Since roadmap M15.87, `atomos-init` loads the best SHA-256 driver the
 processor has before dm-verity's table. The sizes and the choice of
 squashfs stand.
 
+**Not reproducible:** the `laptop` image's tree: its configuration is the test
+laptop's, a person's machine's, which is not public.
+
 ---
 
 ## Input
@@ -57,7 +60,7 @@ squashfs stand.
   | `gw01` | `examples/office`, the gateway | 224 | 528.0 MB | 252,252,160 B |
   | `files` | `examples/office`, the file server | 189 | 443.1 MB | 225,452,032 B |
   | `kiosk` | `examples/lobby`, Weston and Chromium | 437 | 1,511.9 MB | 571,699,200 B |
-  | `laptop` | QA's stage-3 desktop (`~/tcc/nightly-laptop`), GNOME | 603 | 2,302.3 MB | 794,222,592 B |
+  | `laptop` | QA's stage-3 desktop, GNOME | 603 | 2,302.3 MB | 794,222,592 B |
 
 - Debian trixie, kernel `6.12.121+deb13-amd64`, `erofs-utils` 1.8.6,
   `squashfs-tools` 4.6.1, `cryptsetup-bin` 2.7.5, systemd 257.13.

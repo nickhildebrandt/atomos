@@ -1,0 +1,40 @@
+npm warn Unknown env config "nodedir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @11ty/website@2.0.0 build
+> npx @11ty/eleventy --quiet && npm run create-search-index
+
+npm warn Unknown env config "nodedir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+Failed getting GitHub releases, returning []
+Missing BUTTONDOWN_API_KEY in src/_data/buttondown.js, returning unknown newsletter count.
+Failed getting Getting Started resources from 11tybundle.dev.
+Failed getting CMS resources from 11tybundle.dev.
+Failed getting CMS resources from 11tybundle.dev.
+Failed getting Data Cascade resources from 11tybundle.dev.
+Failed getting GitHub stargazers count, returning 0
+Failed getting Front Matter resources from 11tybundle.dev.
+Failed getting GitHub releases, returning []
+Missing GITHUB_READ_TOKEN env variable.
+Failed getting Global Data resources from 11tybundle.dev.
+Failed getting Dates resources from 11tybundle.dev.
+Failed getting Deployment resources from 11tybundle.dev.
+Failed getting filters resources from 11tybundle.dev.
+Failed getting Pagination resources from 11tybundle.dev.
+Failed getting WebC resources from 11tybundle.dev.
+Failed getting image plugin resources from 11tybundle.dev.
+[11ty] Copied 194 Wrote 0 files in 2.60 seconds (v4.0.0-alpha.13, eleventy.config.js)
+[11ty] Problem writing Eleventy templates:
+[11ty] 1. Bad response for https://11ty.github.io/kickstarter-api/build-awesome-pro.json: fetch failed
+[11ty] 2. fetch failed (via TypeError)
+[11ty] 3. (No error message provided) (via AggregateError)
+[11ty] 
+[11ty] Original error stack trace: AggregateError [EADDRNOTAVAIL]: 
+[11ty]     at internalConnectMultiple (node:net:1493:18)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at defaultTriggerAsyncIdScope (node:internal/async_hooks:482:12)

@@ -35,6 +35,10 @@ whose watched units rest and are not woken by their watchdog, the
 session's own QEMU runs counted 389 an hour (fix1qemu3) and 329 an hour
 (fix1qemu4) for the whole session (watchdogatrest-fix1's report).
 
+The runs' logs and the block's reports are not in the repository: the
+build machines' own lines in the logs name the measuring account's home
+folder, and the reports are the lane's to its coordinator.
+
 ---
 
 ## Input
@@ -89,16 +93,11 @@ session's own QEMU runs counted 389 an hour (fix1qemu3) and 329 an hour
 
 ## Command lines
 
-Each QEMU run, from the lane's worktree:
+Each QEMU run, on the build VM from a checkout of the block's tree,
+[as a QEMU test is run](README.md#running-a-records-commands):
 
 ```
-vm-qemu.sh ~/tcc/atomos-restwakes -- -p atomos-cli --features qemu --test qemu -- an_untouched_desktop_draws_nothing --nocapture
-```
-
-which runs on the build VM:
-
-```
-cargo test -p atomos-cli --features qemu --test qemu -- an_untouched_desktop_draws_nothing --nocapture
+cargo test --locked -p atomos-cli --features qemu --test qemu -- an_untouched_desktop_draws_nothing --nocapture
 ```
 
 In the guest, for each rest, as root over the secure shell:
@@ -122,10 +121,10 @@ with the apps open below are of the claim's earlier form.
 
 ## Results
 
-The logs lie in `~/tcc/offload-logs/restwakes-runs/` (`qemu1.log.zst` to
-`qemu10.log.zst`, `port-qemu1.log` to `port-qemu4.log`), the block's
-reports beside them (`restwakes-report.md`, `restwakes-fix1-report.md`,
-`restwakes-port-report.md`).
+The logs (`qemu1.log.zst` to `qemu10.log.zst`, `port-qemu1.log` to
+`port-qemu4.log`) and the block's reports (`restwakes-report.md`,
+`restwakes-fix1-report.md`, `restwakes-port-report.md`) are not in the
+repository (above).
 
 ### The judged rest with no app, every run
 

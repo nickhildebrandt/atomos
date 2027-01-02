@@ -39,17 +39,19 @@ the same, and the plain build explores every case.
   23:08, the VM loaded by other lanes at 110 to 222 (each row's load is in
   the log); the processor time is the steadier figure on a loaded machine.
 - **QA's repetition** (unit qa-modelrule-alone on atomos-build14, at
-  f5500f95ea8, log `~/tcc/offload-logs/modelrule-alone.log`): the turn's
+  f5500f95ea8; its log, 5,758 bytes, SHA-256
+  `8b92922e51ebd4e7af519993d818cfe3d5e2bed6501672e33962ab488b144e61`, is
+  not in the repository): the turn's
   `every_rule_taken_away_breaks_what_it_protects` alone, measured for
   coverage on sixty-four threads, 1,525 s, its host loaded at 147.
-- **Log:** the run's output, every `ROW` line, is kept beside the lane's
-  report (`modelcoverage-measure/m0537.log`).
+- **Log:** the run's output, every `ROW` line, is kept beside this record
+  ([m0537.log](0537-model-checks-measured-for-coverage/m0537.log)).
 
 ## How
 
 Every test of both models' programs alone (`--exact`, one libtest thread),
-on one VM, in one run of the script below from the tree's root (through
-`vm-run.sh`): plain and measured for coverage, the tree before the change
+on one VM, in one run of the script below from the tree's root (on the
+build machine): plain and measured for coverage, the tree before the change
 (develop f5500f95ea8) and after it, the four runs of a test one after the
 other so that each pair shares its load; bash's `time` gives the clock and
 the processor (user and system); each run ends at 1,800 s, the bound it

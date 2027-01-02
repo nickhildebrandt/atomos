@@ -26,26 +26,34 @@ on a route loads `tcp_bbr` for such a writer -- a user namespace's root
 is refused instead -- but the manager reads the kernel's list once at its
 start, so the image that runs it is to load the module before it.
 
+The runs' consoles and the build machines' output of every run, the two
+earlier runs' included, are not in the repository: their lines name the
+measuring account's home folder. The scripts and the hardware reading lie
+beside the record.
+
 ---
 
 ## Input and hardware
 
-- **Hardware:** two of the Azure build VMs as `vm-run.sh` chose them
-  (`VM_HOST=auto`): `atomos-build15` (the path set) and `atomos-build3`
+- **Hardware:** two of the Azure build VMs, as the runs were given them
+  (no machine named): `atomos-build15` (the path set) and `atomos-build3`
   (the queue set), each a 64-vCPU Azure Spot VM with an AMD EPYC 9V45 and
-  252 GiB of memory (`MemTotal` 263,914,188 and 263,914,172 kB; read by `grep -m1
-  -H -E '^model name|^MemTotal' /proc/cpuinfo /proc/meminfo` through
-  `vm-run.sh`), on Debian 13's cloud kernel `6.12.122+deb13-cloud-amd64`
-  (`@@lab host` line of each run). Storage does not bear on the question:
-  nothing measured touches a disk.
-  Each ran one QEMU/KVM guest of 4 vCPUs and 2 GiB (`-cpu host`) on
-  Debian's generic kernel `6.12.122+deb13-amd64` -- the build VM's own
-  `/boot/vmlinuz-6.12.122+deb13-amd64`, as atomos ships Debian's kernel --
-  whose root is the VM's own, read-only over virtiofs, so that the guest
-  may load `tcp_bbr`, `sch_netem`, `sch_tbf` and `sch_fq_codel`, which no
-  user namespace of the build VM may. The guest reported `reno cubic bbr`
-  available after loading, `cubic` the default. Steal, read from the
-  guest's `/proc/stat` over each run: 2.1 % on average over the path set's 75 runs and 2.4 % over the queue set's 45, at most 12.7 % and 15.2 % in one run.
+  252 GiB of memory (`MemTotal` 263,914,188 and 263,914,172 kB; read by
+  `grep -m1 -H -E '^model name|^MemTotal' /proc/cpuinfo /proc/meminfo` on
+  each,
+  [vm-hardware.txt](0397-bbr-against-cubic-on-a-way-out/vm-hardware.txt)),
+  on Debian 13's cloud kernel `6.12.122+deb13-cloud-amd64` (`@@lab host`
+  line of each run). Storage does not bear on the question: nothing
+  measured touches a disk. Each ran one QEMU/KVM guest of 4 vCPUs and 2
+  GiB (`-cpu host`) on Debian's generic kernel `6.12.122+deb13-amd64` --
+  the build VM's own `/boot/vmlinuz-6.12.122+deb13-amd64`, as atomos ships
+  Debian's kernel -- whose root is the VM's own, read-only over virtiofs,
+  so that the guest may load `tcp_bbr`, `sch_netem`, `sch_tbf` and
+  `sch_fq_codel`, which no user namespace of the build VM may. The guest
+  reported `reno cubic bbr` available after loading, `cubic` the default.
+  Steal, read from the guest's `/proc/stat` over each run: 2.1 % on
+  average over the path set's 75 runs and 2.4 % over the queue set's 45,
+  at most 12.7 % and 15.2 % in one run.
 - **Input:** bulk TCP by iperf3 3.18 (the VM's own) between network
   namespaces in the guest: C, the sender (10.1.0.2), R, the path, and S,
   the receiver (10.2.0.2 and 10.2.0.3, one iperf3 server each), on two
@@ -80,23 +88,26 @@ start, so the image that runs it is to load the module before it.
 
 ## Command lines
 
-From the worktree, on the workstation, each through `vm-run.sh`, which
-synced the worktree to the VM (no package was installed; the build VMs
-stay as host-setup leaves them):
+On the build VM, from the root of the block's tree, its `lab/bbr/`
+holding the two scripts (no package was installed; the build VMs stay as
+host-setup leaves them):
 
 ```
-VM_RUN_TIMEOUT=5700 timeout 6600 ~/tcc/atomos-coordination/vm-run.sh \
-    ~/tcc/atomos-netwaysout -- python3 -I lab/bbr/lab.py 5 30 60 4 path
-VM_RUN_TIMEOUT=5700 timeout 6600 ~/tcc/atomos-coordination/vm-run.sh \
-    ~/tcc/atomos-netwaysout -- python3 -I lab/bbr/lab.py 5 30 60 4 queues
+python3 -I lab/bbr/lab.py 5 30 60 4 path
+python3 -I lab/bbr/lab.py 5 30 60 4 queues
 ```
 
-`lab.py` enters a user and mount namespace of its own (`unshare --user
---map-root-user --mount`), starts virtiofsd on `/` read-only and boots the
-guest with `init=python3 -I guest.py`; the guest wires the namespaces,
-runs the cells, prints one `@@bbr <kind> <json>` line per run on its
-console and powers off. Both scripts follow in full; they were run from
-`lab/bbr/` of the lane's worktree and are not part of the repository.
+`lab.py` enters a user and mount namespace of its own
+(`unshare --user --map-root-user --mount`), starts virtiofsd on `/`
+read-only and boots the guest with `init=python3 -I guest.py`; the guest
+wires the namespaces, runs the cells, prints one `@@bbr <kind> <json>`
+line per run on its console and powers off. Both scripts follow in full;
+they were run from `lab/bbr/` of the block's tree, and
+[guest.py](0397-bbr-against-cubic-on-a-way-out/guest.py) lies beside this
+record as it ran, with a licence line added. The lab's host program,
+`lab.py`, which booted the QEMU guest, is not in the repository: to run
+the commands, lay `lab/bbr/` at the tree's root with the `lab.py` quoted
+in full under [The harness](#the-harness) and that `guest.py`.
 
 ## Raw readings
 
@@ -154,7 +165,7 @@ VM), by a batch file `probe-bbr.batch` of the four lines `link set lo up`,
 dev lo congctl cubic` and `route show`:
 
 ```
-vm-run.sh ~/tcc/atomos-netwaysout -- unshare --map-root-user --net \
+unshare --map-root-user --net \
     ip -force -batch probe-bbr.batch
 ```
 
@@ -297,9 +308,9 @@ An earlier run of the path set (3 rounds, pairs of 40 s, on
 limit there held the delay line as well, so its buffers were not the ones
 named. An earlier queue set (5 rounds, FIFO of one product and fq_codel,
 on `atomos-build15`) gave BBR 80.4 and CUBIC 13.1 in the FIFO and 48.9 and
-45.1 under fq_codel. The consoles, both scripts as run and every
-`vm-run.sh` output, these two earlier runs' included, are kept in the
-lane's log folder (`netwaysout-lab/`).
+45.1 under fq_codel. Both scripts as run are beside this record; the
+consoles and every run's output, these two earlier runs' included, are
+not (above).
 
 ## Reading
 

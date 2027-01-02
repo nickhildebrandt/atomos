@@ -152,20 +152,23 @@ claim, which none of them makes.
 
 ## Reproducing it
 
-Make the cluster of [Setup](#setup) (`initdb -D data19
+Make the cluster of [Setup](#setup) in `/srv/work/dbstd` on the build
+VM, the directory the scripts name -- its `run` the socket's, its
+`pg19.log` the server's log, its `r3` the SQL files they write and read,
+the worked example's four among them -- from there (`initdb -D data19
 --locale-provider=builtin --builtin-locale=C.UTF-8`, then `pg_ctl -D data19
 -o "-p 54319 -k /srv/work/dbstd/run -c shared_buffers=2GB -c
 max_wal_size=8GB -c shared_preload_libraries=pg_stat_statements" -l
-pg19.log start`) and run each script below as the cluster's superuser:
-the `.sql` files by `psql -X -h /srv/work/dbstd/run -p 54319 -f <file>`,
-the `.sh` files as they are, with PostgreSQL 19's `bin` first in `PATH`.
-L0 is `SHOW` of each named setting. A PostgreSQL 18 cluster gives the same
-answers but for L0 (18's `default_toast_compression` is `pglz`, `jit` on,
-`log_lock_waits` off) and L8 (`REPACK` is new in 19). `bc` was missing on
-the machine, so L14's two durations were not printed; the waits themselves
-were seen in the output. The non-ASCII letters of L16 are written here as
-`U&` escapes, as CONTRIBUTING §1 asks; the script ran with the letters
-themselves.
+pg19.log start`) and run each script below from there as the cluster's
+superuser: the `.sql` files by `psql -X -h /srv/work/dbstd/run -p 54319 -f
+<file>`, the `.sh` files as they are, with PostgreSQL 19's `bin` first in
+`PATH`. L0 is `SHOW` of each named setting. A PostgreSQL 18 cluster gives
+the same answers but for L0 (18's `default_toast_compression` is `pglz`,
+`jit` on, `log_lock_waits` off) and L8 (`REPACK` is new in 19). `bc` was
+missing on the machine, so L14's two durations were not printed; the
+waits themselves were seen in the output. The non-ASCII letters of L16
+are written here as `U&` escapes, as CONTRIBUTING §1 asks; the script ran
+with the letters themselves.
 
 ## The scripts, verbatim
 

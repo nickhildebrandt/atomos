@@ -100,8 +100,8 @@ ran beside all but the quiet runs.
 
 ## Command lines
 
-The memory alone (`clearbench`, as `vm-run.sh` ran it; the variants by
-their arguments):
+The memory alone (`clearbench`, as it ran on the build machine; the
+variants by their arguments):
 
 ```text
 qemu-system-x86_64 -machine q35[,smm=on] -accel kvm -cpu host -nodefaults -no-user-config \
@@ -114,16 +114,17 @@ qemu-system-x86_64 -machine q35[,smm=on] -accel kvm -cpu host -nodefaults -no-us
     -smp 4 -m 16G                                                         # four processors
 ```
 
-A pair is two started at once. The test, each run:
+A pair is two started at once. The test, each run, from a checkout of
+its tree, [as a QEMU test is run](README.md#running-a-records-commands):
 
 ```text
-vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
     routed::a_router_serves_its_network_to_a_machine_on_it --exact --nocapture
 ```
 
-alone with `VM_HOST` a build machine of the least load, or, for a pair,
-the before and after trees at once with `VM_HOST` the same machine, each
-tree's block there already built. Each run's load a thread at its start
+alone on a build machine of the least load, or, for a pair, the before
+and after trees at once on the same machine, each tree's block there
+already built. Each run's load a thread at its start
 and end is in its row.
 Each machine's console was read back from the run's record
 (`target/debug/qemu-records/.../consoles/`); the times below are the

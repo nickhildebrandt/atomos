@@ -1,0 +1,28 @@
+{
+ "counts": {
+  "OK registry+sha256": 78,
+  "project itself (editable/virtual)": 1
+ },
+ "examples": {
+  "OK registry+sha256": [
+   "alabaster==1.0.0",
+   "anyio==4.14.2",
+   "asgiref==3.12.1",
+   "ast-serialize==0.6.0",
+   "babel==2.18.0",
+   "blinker==1.9.0",
+   "cachetools==7.1.6",
+   "certifi==2026.7.22"
+  ],
+  "project itself (editable/virtual)": [
+   "flask==3.2.0.dev0"
+  ]
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 79,
+ "fetched": 86,
+ "laid_out_bytes": 115276923,
+ "sdist_only": [],
+ "no_wheel_for_this_platform": []
+}

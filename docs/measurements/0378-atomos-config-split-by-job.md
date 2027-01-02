@@ -46,7 +46,8 @@ shared VM.
 
 Every build in a target directory of its own, empty at its start, so
 that every unit is compiled and timed; Rust 1.101.0 on 64-vCPU build VMs
-(AMD EPYC 9V45), each series one run of `vm-run.sh`:
+(AMD EPYC 9V45), each series one run on its build VM, from a checkout of
+the block's tree:
 
 - **before:** develop 46b25c9926, taken whole by `git archive`;
 - **after:** the same tree with this block's change staged;

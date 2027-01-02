@@ -1,0 +1,33 @@
+{
+ "counts": {
+  "OK registry+sha256": 319,
+  "workspace member (project itself)": 14
+ },
+ "examples": {
+  "OK registry+sha256": [
+   "ahash-0.8.12",
+   "aho-corasick-1.1.3",
+   "alloca-0.4.0",
+   "allocator-api2-0.2.18",
+   "anes-0.1.6",
+   "anstyle-1.0.14",
+   "anyhow-1.0.103",
+   "arc-swap-1.9.2"
+  ],
+  "workspace member (project itself)": [
+   "helix-core-25.7.1",
+   "helix-dap-25.7.1",
+   "helix-dap-types-25.7.1",
+   "helix-event-25.7.1",
+   "helix-loader-25.7.1",
+   "helix-lsp-25.7.1",
+   "helix-lsp-types-0.95.1",
+   "helix-parsec-25.7.1"
+  ]
+ },
+ "fetched_bytes_new": 30925583,
+ "fetch_failures": [],
+ "total_entries": 333,
+ "fetched": 319,
+ "laid_out_bytes": 53211546
+}

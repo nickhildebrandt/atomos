@@ -1,0 +1,47 @@
+--- upstream/xdp_synproxy_kern.c	2026-12-26 16:50:37.056917814 +0100
++++ xdp_cookie.c	2026-12-26 16:53:30.330455541 +0100
+@@ -4,11 +4,11 @@
+ #define BPF_NO_KFUNC_PROTOTYPES
+ #include "vmlinux.h"
+ 
+-#include <bpf/bpf_helpers.h>
+-#include <bpf/bpf_endian.h>
++#include "upstream/bpf_helpers.h"
++#include "upstream/bpf_endian.h"
+ #include <asm/errno.h>
+ 
+-#include "bpf_compiler.h"
++#include "upstream/bpf_compiler.h"
+ 
+ #define TC_ACT_OK 0
+ #define TC_ACT_SHOT 2
+@@ -50,7 +50,7 @@
+ #define IPV4_MAXLEN 60
+ #define TCP_MAXLEN 60
+ 
+-#define DEFAULT_MSS4 1460
++#define DEFAULT_MSS4 1380 /* atomos: PROXIED_MSS */
+ #define DEFAULT_MSS6 1440
+ #define DEFAULT_WSCALE 7
+ #define DEFAULT_TTL 64
+@@ -342,6 +342,11 @@
+ 
+ static __always_inline bool check_port_allowed(__u16 port)
+ {
++	return port == LAB_PORT; /* lab: one port, compiled in */
++}
++
++static __always_inline __attribute__((unused)) bool check_port_allowed_upstream(__u16 port)
++{
+ 	__u32 i;
+ 
+ 	for (i = 0; i < MAX_ALLOWED_PORTS; i++) {
+@@ -525,7 +530,7 @@
+ 	swap(tcp_header->source, tcp_header->dest);
+ 	tcp_header->ack_seq = bpf_htonl(bpf_ntohl(tcp_header->seq) + 1);
+ 	tcp_header->seq = bpf_htonl(cookie);
+-	tcp_header->window = 0;
++	tcp_header->window = bpf_htons(LAB_WINDOW); /* lab: the window the SYN-ACK announces */
+ 	tcp_header->urg_ptr = 0;
+ 	tcp_header->check = 0; /* Calculate checksum later. */
+ 

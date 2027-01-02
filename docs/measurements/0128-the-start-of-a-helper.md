@@ -56,7 +56,7 @@ other.
 | Kernel | Debian 6.12.121+deb13-amd64 | Debian 6.12.122+deb13-cloud-amd64 |
 | C library | Debian glibc 2.41-12+deb13u6 | Debian glibc 2.41-12+deb13u6 |
 | LSMs | landlock among them, ABI 6 | lockdown, capability, landlock, yama, apparmor, tomoyo, bpf, ipe, ima, evm |
-| Rust | 1.100.1 | the same toolchain, through `vm-qemu.sh` |
+| Rust | 1.100.1 | the same toolchain, from a checkout of the commit |
 | Load | about 3.6 (other builds) | its own build, then idle |
 
 SE-3 names a 4-vCPU reference guest. Neither host is that guest. The
@@ -73,12 +73,11 @@ nice -n 19 timeout 900 cargo test -p atomos-confinement --release --test confine
   -- --ignored the_start_budget_measured --nocapture
 ```
 
-On the build VM, through the coordination script that copies the worktree:
+On the build VM, from a checkout of the commit, the release programs
+built first as [for a QEMU test](README.md#running-a-records-commands):
 
 ```
-VM_HOST=atomos-build nice -n 19 timeout 5400 \
-  vm-qemu.sh <worktree> -- \
-  -p atomos-confinement --release --test confinement \
+cargo test --locked -p atomos-confinement --release --test confinement \
   -- --ignored the_start_budget_measured --nocapture
 ```
 

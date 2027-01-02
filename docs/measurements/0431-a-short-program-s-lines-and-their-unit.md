@@ -103,5 +103,17 @@ then the daemons that end once idle keep their native lines and fields:
 for them only the last line is at risk, and the stream would not make
 even that sure for a unit not run as root.
 
-The script, the run's log and the earlier run's are kept with the
-block's evidence (`offload-logs/evidence/shortprogramlines-0431/`).
+The scripts lie beside this record, the lab's as they ran with the
+checkout made the repository's root:
+[measure.sh](0431-a-short-program-s-lines-and-their-unit/measure.sh) and
+[run3.sh](0431-a-short-program-s-lines-and-their-unit/run3.sh), run on
+atomos-build14 from the root of the block's tree as `MEASURE="$(cat
+docs/measurements/0431-a-short-program-s-lines-and-their-unit/measure.sh)"
+bash docs/measurements/0431-a-short-program-s-lines-and-their-unit/run3.sh`.
+
+**Not reproducible:** the run's log (9,067 bytes, SHA-256
+`dec61850c365fc9e3a1ae3172b859e66ddfe7f74657e9888f68287e74be03337`) and
+the earlier run's (10,370 bytes, SHA-256
+`ee1bea27132355de5c7e73f6c743618f5d2a18f7f958c1f8daa7191080039a5d`) name
+the home of the account that ran them and are not in the repository; the
+record keeps what it read of them.

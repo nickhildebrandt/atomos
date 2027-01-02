@@ -307,13 +307,14 @@ open(p, "w").write(s)
 print("patched")
 ```
 
-Each run was one `vm-qemu.sh` of the harness, with
-`VM_HOST`, `ATOMOS_MEASURED_BLOCK` (65536 or 131072, and 32768 for the
-seed), `ATOMOS_SLOT_READS_MACHINE`, `_INTO`, `_SEED`, `_PROGRAMS`, and
+Each run was one run of the harness on the build machine named above,
+[as a QEMU test is run](README.md#running-a-records-commands), with
+`ATOMOS_MEASURED_BLOCK` (65536 or 131072, and 32768 for the seed),
+`ATOMOS_SLOT_READS_MACHINE`, `_INTO`, `_SEED`, `_PROGRAMS`, and
 `ATOMOS_SLOT_READS_BUILDS=1` and `ATOMOS_SLOT_READS_BOOTS=1`:
 
 ```
-vm-qemu.sh <worktree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
     --ignored --exact \
     slot_reads::the_system_read_from_its_slot_costs_what_its_packing_makes_it \
     --nocapture

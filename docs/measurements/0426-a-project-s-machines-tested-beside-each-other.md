@@ -53,11 +53,11 @@ before run 2's disturbances, each asked again (section 5).
 
   Each machine's test boots its image, the other machine and the prober:
   19,200 MiB and 6 processors a test.
-- **Before:** the base `54d95e168f` (tree `63fa2b8df7`). `vm-qemu.sh`
-  copies the worktree's files, not its index. So for each before run, the
+- **Before:** the base `54d95e168f` (tree `63fa2b8df7`). The run took the
+  block's tree by its files, not its index. So for each before run, the
   files were reverted to the base until the copy had reached the host, and
   restored after it. Each time, the host held none of the change's new
-  files, and the restored worktree matched the change byte for byte.
+  files, and the restored tree matched the change byte for byte.
 - **After:** that base with this change.
   - Runs 2 and 3: trees `391b2e220f` and `e634e8f7ce`, which differ only
     in `docs/cli.md`.
@@ -68,8 +68,10 @@ before run 2's disturbances, each asked again (section 5).
 
 ## 2. Method
 
+On atomos-build3, [as a QEMU test is run](README.md#running-a-records-commands):
+
 ```text
-VM_HOST=atomos-build3 ATOMOS_TIER=commit vm-qemu.sh <worktree> -- \
+ATOMOS_TIER=commit cargo test --locked \
   -p atomos-cli --features qemu --test qemu -- \
   atomos_test_boots_a_project_s_machines_beside_each_other --exact --nocapture
 ```

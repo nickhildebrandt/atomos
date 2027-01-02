@@ -76,7 +76,7 @@ client could load fewer, but never less than `libpipewire-0.3.so.0`,
 
 libpulse reads the X server's root window for its client configuration
 where `DISPLAY` is set, a round trip the second B row leaves out; it also
-reads `~/.config/pulse/cookie`. Its common library links libsndfile,
+reads `$XDG_CONFIG_HOME/pulse/cookie`. Its common library links libsndfile,
 libFLAC, libmp3lame, libmpg123, libogg, libopus, libvorbis and libvorbisenc
 (6.2 MB), which a list of devices never uses. A libpipewire client loads
 `libpipewire-0.3.so.0` (986 kB), the modules `rt`, `protocol-native`,

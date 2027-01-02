@@ -48,7 +48,7 @@ here; the candidates are named under "Conclusion".
 ## Command
 
 ```
-ATOMOS_MEASURE=1 vm-run.sh <worktree> -- \
+ATOMOS_MEASURE=1 \
   cargo test --release -p atomos-operations --test speed
 ```
 

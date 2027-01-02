@@ -35,10 +35,11 @@ once.
   same, so the saving per miss there is larger than here and of the same
   kind.
 - **Program:** release builds of `atomos-forecasts` from this block's
-  tree (`target/release/atomos-forecasts`, built by `vm-qemu.sh` on the
-  VM), with the per-person cache. Series A: the agent as decision 0206
-  first configured it (ureq's pool of idle connections, its default).
-  Series B: the agent with `max_idle_connections(0)`, as amended.
+  tree (`target/release/atomos-forecasts`, built as the effect stage
+  builds them, on the VM), with the per-person cache. Series A: the agent
+  as decision 0206 first configured it (ureq's pool of idle connections,
+  its default). Series B: the agent with `max_idle_connections(0)`, as
+  amended.
 - **MET:** the live `locationforecast/2.0/complete`, ten cells a series
   and twenty cells in all, each asked once -- a first request each, so
   that no cell was asked again before its `Expires` -- on 2026-12-22 at
@@ -55,11 +56,14 @@ twenty `Forecast`s and twenty `Held`s answered from what was held, then 3 s
 of pause. A hit for one person costs what a hit on the shared cache cost a
 second person: the same file read and the same reply.
 
+On atomos-build13, from the root of the block's tree, with the script
+below laid as `${TMPDIR:-/tmp}/weathercache-measure/measure.py` and
+`/srv/work/vartmp` its scratch:
+
 ```
-ssh atomos-build13 'cd /srv/work/vartmp && nice -n 19 timeout 240 \
-  python3 -I /srv/work/vartmp/weathercache-measure-script/measure.py \
-  /srv/work/blocks/atomos-weathercache/target/release/atomos-forecasts \
-  /srv/work/vartmp'
+nice -n 19 timeout 240 \
+  python3 -I "${TMPDIR:-/tmp}/weathercache-measure/measure.py" \
+  target/release/atomos-forecasts /srv/work/vartmp
 curl -s -o /dev/null -H "Accept-Encoding: gzip" \
   -A "atomos-forecasts/measurement +https://atomos.ts13.de" \
   -w "%{http_code} %{size_download} %{time_connect} %{time_appconnect} %{time_total}\n" \
@@ -73,6 +77,11 @@ Oslo (59.91, 10.75), Berlin (52.52, 13.40), Paris (48.86, 2.35), London
 Budapest (47.50, 19.04). Its last line failed in both runs on the socket
 `systemd-socket-activate` leaves (`Directory not empty`), after every
 number was printed; the directory was removed by hand by its exact name.
+What the two series printed, series A's with the `curl` line after it,
+lies beside this record byte for byte as it was captured:
+[weathercache-measure-a.json](0190-what-one-forecast-cache-for-the-machine-saved/weathercache-measure-a.json)
+and
+[weathercache-measure-b.json](0190-what-one-forecast-cache-for-the-machine-saved/weathercache-measure-b.json).
 
 ```python
 """Measurement 0190: a request to MET against an answer from the cache.

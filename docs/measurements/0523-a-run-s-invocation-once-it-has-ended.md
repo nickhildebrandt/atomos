@@ -25,6 +25,12 @@ and its run's line its invocation. Whether journald reads the link again
 for the later lines of a stream it took up while the run lasted is not
 measured here (section "Why"), and no reader may count on either.
 
+**Not reproducible:** the probe the run ran was the block's own and never
+committed.
+
+The run's log is not in the repository: the build machine's own lines in
+it name the measuring account's home folder.
+
 ---
 
 ## Input and hardware
@@ -33,8 +39,9 @@ measured here (section "Why"), and no reader may count on either.
   (0028ffb7161), its test images built from it; the guest's systemd is
   the images' Debian 13 package, journald and PID 1 as shipped (its
   version line was not recorded by the run; 0431 names Debian's 257).
-- atomos-build17: 64 processors, the run's guest under
-  `vm-qemu.sh`, the host's load per core 0.87 at the start.
+- atomos-build17: 64 processors, the run's guest started
+  [as a QEMU test is run](README.md#running-a-records-commands), the
+  host's load per core 0.87 at the start.
 - The test: `clocked::a_machine_started_with_its_clock_days_ahead_is_stepped_back_once_and_slewed_after`,
   with a probe of the block's own added for this run alone, never
   committed.
@@ -141,5 +148,5 @@ lines without it), which the test daemon's `journal::said_since` meets by
 the lines of no unit that may be the unit's, and M0.206 by the program's
 own wait for journald.
 
-The run's log is kept with the block's evidence
-(`offload-logs/keep/endedruns/probe1.log`).
+The run's log (`probe1.log`) was kept with the block's evidence, not in
+the repository (above).

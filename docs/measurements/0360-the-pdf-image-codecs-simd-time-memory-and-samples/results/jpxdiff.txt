@@ -1,0 +1,20 @@
+0030-8-pdfjs_test_pdfs_issue19517_pdf.jpx	atomos==upstream (847560192 bytes)	vs openjpeg: not computed (too large for the lab)
+0035-2-pdfjs_test_pdfs_perf_codecs_jpx_pdf.jpx	atomos==upstream (12582000 bytes)	vs openjpeg: lengths 12582000 12582000 (components 3 precision [8, 8, 8]), max diff 1, 0 of 12582000 differ by more than 1
+0029-11-pdfjs_test_pdfs_issue5567_pdf.jpx	atomos==upstream (5062500 bytes)	vs openjpeg: lengths 5062500 5062500 (components 3 precision [8, 8, 8]), max diff 0, 0 of 5062500 differ by more than 1
+0029-5-pdfjs_test_pdfs_issue5481_pdf.jpx	atomos==upstream (2370750 bytes)	vs openjpeg: lengths 2370750 2370750 (components 3 precision [8, 8, 8]), max diff 1, 0 of 2370750 differ by more than 1
+0029-43-pdfjs_test_pdfs_issue5481_pdf.jpx	atomos==upstream (2370750 bytes)	vs openjpeg: lengths 2370750 2370750 (components 3 precision [8, 8, 8]), max diff 1, 0 of 2370750 differ by more than 1
+0029-11-pdfjs_test_pdfs_issue5549_pdf.jpx	atomos==upstream (2370750 bytes)	vs openjpeg: lengths 2370750 2370750 (components 3 precision [8, 8, 8]), max diff 1, 0 of 2370750 differ by more than 1
+0018-69-govdocs_000142_pdf.jpx	atomos==upstream (2190212 bytes)	vs openjpeg: lengths 2190212 0 (components 4 precision [8, 8, 8, 8]), max diff 0, 0 of 0 differ by more than 1
+0018-137-govdocs_000208_pdf.jpx	atomos==upstream (331459 bytes)	vs openjpeg: lengths 331459 331459 (components 1 precision [8]), max diff 1, 0 of 331459 differ by more than 1
+0029-8-pdfjs_test_pdfs_issue5475_pdf.jpx	atomos==upstream (262144 bytes)	vs openjpeg: lengths 262144 262144 (components 1 precision [8]), max diff 1, 0 of 262144 differ by more than 1
+0018-244-govdocs_000208_pdf.jpx	atomos==upstream (1003008 bytes)	vs openjpeg: lengths 1003008 250752 (components 1 precision [8]), max diff 255, 249713 of 250752 differ by more than 1
+0018-717-govdocs_000208_pdf.jpx	atomos==upstream (994504 bytes)	vs openjpeg: lengths 994504 248626 (components 1 precision [8]), max diff 255, 248626 of 248626 differ by more than 1
+0018-455-govdocs_000208_pdf.jpx	atomos==upstream (994504 bytes)	vs openjpeg: lengths 994504 248626 (components 1 precision [8]), max diff 255, 248267 of 248626 differ by more than 1
+0018-443-govdocs_000208_pdf.jpx	atomos==upstream (994504 bytes)	vs openjpeg: lengths 994504 248626 (components 1 precision [8]), max diff 255, 248242 of 248626 differ by more than 1
+0018-432-govdocs_000208_pdf.jpx	atomos==upstream (994504 bytes)	vs openjpeg: lengths 994504 248626 (components 1 precision [8]), max diff 255, 248245 of 248626 differ by more than 1
+0018-412-govdocs_000208_pdf.jpx	atomos==upstream (994504 bytes)	vs openjpeg: lengths 994504 248626 (components 1 precision [8]), max diff 255, 248245 of 248626 differ by more than 1
+0018-386-govdocs_000208_pdf.jpx	atomos==upstream (994504 bytes)	vs openjpeg: lengths 994504 248626 (components 1 precision [8]), max diff 255, 248622 of 248626 differ by more than 1
+0018-362-govdocs_000208_pdf.jpx	atomos==upstream (994504 bytes)	vs openjpeg: lengths 994504 248626 (components 1 precision [8]), max diff 255, 248622 of 248626 differ by more than 1
+0018-334-govdocs_000208_pdf.jpx	atomos==upstream (994504 bytes)	vs openjpeg: lengths 994504 248626 (components 1 precision [8]), max diff 255, 248626 of 248626 differ by more than 1
+0018-107-govdocs_000208_pdf.jpx	atomos==upstream (994504 bytes)	vs openjpeg: lengths 994504 248626 (components 1 precision [8]), max diff 255, 248619 of 248626 differ by more than 1
+0018-239-govdocs_000208_pdf.jpx	atomos==upstream (886064 bytes)	vs openjpeg: lengths 886064 221516 (components 1 precision [8]), max diff 255, 220367 of 221516 differ by more than 1

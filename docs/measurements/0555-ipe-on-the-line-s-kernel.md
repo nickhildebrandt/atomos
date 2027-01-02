@@ -92,8 +92,8 @@ allows everything replaced the active policy: the price of option A.
   processors, 251 GiB, Linux 6.12.122+deb13-cloud-amd64; the guest under
   QEMU 10.0.13 with KVM, 4 processors, 4 GiB, both disks read-only
   virtio; the files on the VM's work disk (`/srv/work`, four NVMe disks
-  of 880 GiB in RAID 0, XFS); through `vm-run.sh` as the lane's slot
-  user, no root.
+  of 880 GiB in RAID 0, XFS); from a checkout of the block's tree, as the
+  lane's slot user, no root.
 - **What it is not:** the guest starts its kernel directly (`-kernel`),
   without OVMF, Secure Boot keys or a TPM, and the init stands in for
   `atomos-init`: the signed UKI that is to carry the policy, and

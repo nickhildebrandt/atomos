@@ -42,13 +42,13 @@ between that field and the fold.
 
 ## Command
 
-From the block's worktree, with the program below in
-`measure-metrichistogram/` beside the workspace (its own `[workspace]`,
-path dependencies on `atomos-catalogue`, `atomos-metrics` and
-`atomos-namespace`, and `serde_json`):
+On the build VM, from the root of a checkout of the block's tree, with the
+program below in `measure-metrichistogram/` beside the workspace (its own
+`[workspace]`, path dependencies on `atomos-catalogue`, `atomos-metrics`
+and `atomos-namespace`, and `serde_json`):
 
 ```console
-~/tcc/atomos-coordination/vm-run.sh <worktree> -- cargo run --release --offline --manifest-path measure-metrichistogram/Cargo.toml
+cargo run --release --offline --manifest-path measure-metrichistogram/Cargo.toml
 ```
 
 ## Raw numbers

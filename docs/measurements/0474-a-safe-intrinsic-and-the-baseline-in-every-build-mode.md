@@ -45,7 +45,7 @@ last `-C target-cpu` winning) give it to every mode.
   4.40c), cargo-llvm-cov 0.9.1, cargo-mutants 27.1.0, as the VM has them.
 - **Input:** three throwaway crates, each with a copy of the repository's
   `rust-toolchain.toml` and `.cargo/config.toml` (`rustflags = ["-C",
-  "target-cpu=x86-64-v3"]` for the target), run by `vm-run.sh`.
+  "target-cpu=x86-64-v3"]` for the target), run on the build VM.
 
 The intrinsic probe, `a.rs` (and as `src/lib.rs` of a crate):
 

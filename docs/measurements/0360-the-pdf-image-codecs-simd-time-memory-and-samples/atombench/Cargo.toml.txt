@@ -1,0 +1,11 @@
+[package]
+name = "atombench"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+atomos-budget = { workspace = true }
+atomos-ccitt = { workspace = true }
+atomos-jbig2 = { workspace = true }
+atomos-jpeg2000 = { workspace = true }

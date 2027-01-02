@@ -1,0 +1,12 @@
+// Upstream side (hayro-cmap at abc33a272), scratch: each map file listed, parsed or not.
+use std::io::Write as _;
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let mut o = std::io::BufWriter::new(std::fs::File::create(&a[2]).unwrap());
+    for p in std::fs::read_to_string(&a[1]).unwrap().lines().filter(|l| !l.is_empty()) {
+        let data = std::fs::read(p).unwrap();
+        let r = std::panic::catch_unwind(|| hayro_cmap::CMap::parse(&data, &|name| hayro_cmap::load_embedded(name)).is_some());
+        let v = match r { Ok(true) => "ok", Ok(false) => "none", Err(_) => "panic" };
+        writeln!(o, "{}\t{v}", p.rsplit('/').next().unwrap()).unwrap();
+    }
+}

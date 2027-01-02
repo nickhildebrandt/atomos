@@ -192,7 +192,7 @@ for the limit the program started under, so the lowered limit is a plain
 
 ## 5. Reproducing it
 
-The scripts were scratch files run through `vm-run.sh`; their steps are
-section 1's. The figures are read from the programs' exits alone, so any
-build of the targets at this tree reproduces them with the harness's size
-made a variable, as above.
+The scripts were scratch files run on a build machine from a checkout of
+the tree; their steps are section 1's. The figures are read from the
+programs' exits alone, so any build of the targets at this tree reproduces
+them with the harness's size made a variable, as above.

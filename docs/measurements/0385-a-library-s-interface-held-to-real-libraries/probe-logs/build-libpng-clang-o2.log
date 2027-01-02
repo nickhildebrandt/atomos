@@ -1,0 +1,58 @@
++ timeout 600 cmake -S /srv/work/slots/lane36/rkprobe/b/libpng/src -B /srv/work/slots/lane36/rkprobe/b/libpng/build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_C_COMPILER=/srv/work/slots/lane36/rkprobe/llvm23/bin/clang '-DCMAKE_C_FLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections' '-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,-rpath-link,/srv/work/slots/lane36/rkprobe/out/zlib-rs/clang-o2/usr/lib' '-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,-rpath-link,/srv/work/slots/lane36/rkprobe/out/zlib-rs/clang-o2/usr/lib' '-DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,-rpath-link,/srv/work/slots/lane36/rkprobe/out/zlib-rs/clang-o2/usr/lib' -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DPNG_STATIC=OFF -DPNG_TESTS=OFF -DZLIB_INCLUDE_DIR=/srv/work/slots/lane36/rkprobe/out/zlib-rs/clang-o2/usr/include -DZLIB_LIBRARY=/srv/work/slots/lane36/rkprobe/out/zlib-rs/clang-o2/usr/lib/libz.so
+-- The C compiler identification is Clang 23.1.8
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /srv/work/slots/lane36/rkprobe/llvm23/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Building for target architecture: x86_64
+-- Found ZLIB: /srv/work/slots/lane36/rkprobe/out/zlib-rs/clang-o2/usr/lib/libz.so (found version "1.3.2")
+-- Looking for pow in m
+-- Looking for pow in m - found
+-- Performing Test HAVE_LD_VERSION_SCRIPT
+-- Performing Test HAVE_LD_VERSION_SCRIPT - Success
+-- Found AWK program: /usr/bin/gawk
+-- Creating standard configuration
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: /srv/work/slots/lane36/rkprobe/b/libpng/build
++ set +x
+//Test HAVE_LD_VERSION_SCRIPT
+HAVE_LD_VERSION_SCRIPT:INTERNAL=1
+ninja: Entering directory `/srv/work/slots/lane36/rkprobe/b/libpng/build'
+[1/36] Generating pngprefix.h
+[2/36] Generating pnglibconf.c
+[3/36] Generating scripts/pnglibconf.c
+[4/36] Generating scripts/symbols.out
+[5/36] Generating scripts/symbols.chk
+[6/36] Building C object CMakeFiles/png-fix-itxt.dir/contrib/tools/png-fix-itxt.c.o
+[7/36] Generating pnglibconf.out
+[8/36] Linking C executable png-fix-itxt
+[9/36] Generating pnglibconf.h
+[10/36] Generating scripts/prefix.out
+[11/36] Generating scripts/sym.out
+[12/36] Generating scripts/vers.out
+[13/36] Generating scripts/intprefix.out
+[14/36] Generating libpng.vers
+[15/36] Generating libpng.sym
+[16/36] Building C object CMakeFiles/png_shared.dir/pngwio.c.o
+[17/36] Building C object CMakeFiles/png_shared.dir/pngrio.c.o
+[18/36] Building C object CMakeFiles/png_shared.dir/intel/intel_init.c.o
+[19/36] Building C object CMakeFiles/png_shared.dir/pngmem.c.o
+[20/36] Building C object CMakeFiles/png_shared.dir/pngpread.c.o
+[21/36] Building C object CMakeFiles/png_shared.dir/pngerror.c.o
+[22/36] Building C object CMakeFiles/png_shared.dir/pngget.c.o
+[23/36] Building C object CMakeFiles/png_shared.dir/pngtrans.c.o
+[24/36] Building C object CMakeFiles/png_shared.dir/pngwtran.c.o
+[25/36] Building C object CMakeFiles/png_shared.dir/pngset.c.o
+[26/36] Building C object CMakeFiles/png_shared.dir/intel/filter_sse2_intrinsics.c.o
+[27/36] Building C object CMakeFiles/png_shared.dir/pngwrite.c.o
+[28/36] Building C object CMakeFiles/png_shared.dir/png.c.o
+[29/36] Building C object CMakeFiles/png_shared.dir/pngread.c.o
+[30/36] Building C object CMakeFiles/png_shared.dir/pngwutil.c.o
+[31/36] Building C object CMakeFiles/pngfix.dir/contrib/tools/pngfix.c.o
+[32/36] Building C object CMakeFiles/png_shared.dir/pngrutil.c.o
+[33/36] Building C object CMakeFiles/png_shared.dir/pngrtran.c.o
+[34/36] Linking C shared library libpng16.so.16.59.0
+[35/36] Creating library symlink libpng16.so.16 libpng16.so
+[36/36] Linking C executable pngfix

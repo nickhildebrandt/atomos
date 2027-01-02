@@ -1,0 +1,33 @@
+[package]
+name = "loopmeasure"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Scratch: racer's bare epoll loop against atomos-event-loop (reactor lane, step 1). Not part of the repository."
+
+[[bin]]
+name = "racer"
+path = "src/bin/racer.rs"
+
+[[bin]]
+name = "reactorserve"
+path = "src/bin/reactorserve.rs"
+
+[[bin]]
+name = "loader"
+path = "src/bin/loader.rs"
+
+[dependencies]
+atomos-event-loop = { path = "../crates/atomos-event-loop" }
+atomos-reactor = { path = "../crates/atomos-reactor" }
+atomos-cryptography = { path = "../crates/atomos-cryptography" }
+httparse = "1"
+libc = "0.2"
+openssl = "0.10"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+
+[workspace]

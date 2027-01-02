@@ -38,13 +38,13 @@ M22.187):
 ## The machine
 
 atomos-build12, a build VM: 64 processors (AMD EPYC 9V45, Zen 5), 251 GB of
-memory; the kernel's release was not recorded by the run. All runs went
-through `vm-run.sh` as the slot user, under `nice -n 19`. The VM was shared:
-its load average was 61 to 118 during the runs (logged each round), so the
-absolute times are pessimistic. The candidates ran interleaved, in a
-shuffled order each round, each round a fresh process (Georges et al. 2007;
-Mytkowicz et al. 2009), so the ratios are fair; their intervals say how
-firm.
+memory; the kernel's release was not recorded by the run. All runs went on
+it, from a checkout of the block, as the slot user, under `nice -n 19`. The
+VM was shared: its load average was 61 to 118 during the runs (logged each
+round), so the absolute times are pessimistic. The candidates ran
+interleaved, in a shuffled order each round, each round a fresh process
+(Georges et al. 2007; Mytkowicz et al. 2009), so the ratios are fair; their
+intervals say how firm.
 
 rustc and cargo 1.100.1; the product's release profile (opt-level 3, fat
 LTO, one codegen unit, `panic = "abort"`, `overflow-checks = true`) and the
@@ -94,10 +94,17 @@ instead of 22,491,828). The other 17 files are as published.
 Each file read into memory once, each open on a fresh copy; one warm-up and
 three timed opens a file a round; 12 rounds.
 
-**The command lines** (from the lane's lab, `lab-pdfsyntax/`, run on the VM):
+**The command lines** (from the lane's lab, `lab-pdfsyntax/`, run on the VM;
+its scripts lie in
+[the record's lab](0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater/)
+as they ran, the statistics it printed in
+[parse-decrypted-stats.md](0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater/parse-decrypted-stats.md);
+the raw log, 326305 bytes, SHA-256
+`556369da36ba242f36152d8c26651a472891ae0f831331528d2904e7cdbd332c`, is not in
+the repository):
 
-    vm-run.sh <worktree> -- env R=12 DECRYPT=1 lab-pdfsyntax/bench-parse.sh
-    python3 -I scripts/stats.py parse parse-decrypted-raw.log
+    env R=12 DECRYPT=1 bash docs/measurements/0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater/bench-parse.sh
+    python3 -I docs/measurements/0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater/stats.py parse parse-decrypted-raw.log
 
 **Each file** (ms, median and interquartile range; pages):
 
@@ -209,8 +216,8 @@ into an output allocated beforehand, checked against its length and an
 FNV-1a of the bytes in an untimed pass. 12 rounds, each of three passes over
 the PDF sample and ten over the images, a binary for each candidate.
 
-    vm-run.sh <worktree> -- env R=12 lab-pdfsyntax/bench-inflate.sh
-    python3 -I scripts/stats.py inflate inflate-raw.log
+    env R=12 bash docs/measurements/0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater/bench-inflate.sh
+    python3 -I docs/measurements/0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater/stats.py inflate docs/measurements/0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater/inflate-raw.log
 
 **PDF streams** (MB/s of output; ratio to flate2 on zlib):
 
@@ -245,8 +252,9 @@ Each round's median (MB/s):
 (13.04), flate2 on zlib-rs 7357.3 (13.03), fdeflate 0.3 7335.3 (12.99),
 miniz_oxide 0.9 5711.2 (10.12), flate2 on miniz_oxide 0.9 5575.2 (9.88),
 miniz_oxide 0.8 5521.8 (9.78), flate2 on zlib 564.5 (1.00); the intervals
-are in the lab's `inflate-stats.md` and all exclude 1. zlib 1.3.1 has no
-wide-copy path for long matches.
+are in the lab's
+[inflate-stats.md](0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater/inflate-stats.md)
+and all exclude 1. zlib 1.3.1 has no wide-copy path for long matches.
 
 zlib's 7,280 bytes are its state alone: decoding in one call into an output
 large enough, it never allocates its 32 KiB window, which a decode in small
@@ -275,9 +283,16 @@ pieces adds.
 
 ## Reproducing
 
-The lab's sources (its Cargo project, the scripts above, the crate
-snapshots and the hayro-syntax copy) are kept with the lane's evidence, not
-in the tree; the corpus is fetched from its public origins and checked
-against strand C's SHA-256 list. The qpdf reference data the crate's
+The lab's scripts above, its statistics script and its inflate log lie in
+[its folder](0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater/),
+as they ran; the corpus is fetched from its public origins and checked
+against strand C's SHA-256 list.
+
+**Not reproducible:** the lab's other sources -- its Cargo project, which
+builds the `parse-*` and `inflate-*` programs the scripts run, the crate
+snapshots and the hayro-syntax copy it builds them from, and the corpus's
+list `lab-pdfsyntax/data/corpus-sha256.csv` the scripts read -- were kept
+with the lane's evidence and are not in the tree, so the scripts do not
+run from it alone. The qpdf reference data the crate's
 differential test reads, and how it was made, are in
 `crates/atomos-pdf-syntax/tests/fixtures/qpdf/`.

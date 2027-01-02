@@ -1,0 +1,121 @@
+// Starts each named service binary in turn, interleaved, `rounds` times
+// after one warm-up start of each that is not counted: the time from
+// spawn to its "ready" line (fork, exec, loading and main to the insert),
+// the time it says from main's start, VmRSS/VmHWM at ready and after its
+// one connection. Usage: runner <rounds> <socket dir> <label>=<binary>...
+// A measurement's scratch program, std only.
+
+use std::io::{BufRead as _, BufReader};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::Instant;
+
+struct Run {
+    spawn_to_ready_us: f64,
+    main_to_ready_us: f64,
+    rss_ready: f64,
+    hwm_ready: f64,
+    rss_served: f64,
+    hwm_served: f64,
+}
+
+fn one(binary: &str, socket: &PathBuf, raw: &mut String) -> Run {
+    let _ = std::fs::remove_file(socket);
+    let mode = std::env::var("SERVICE_MODE").unwrap_or_default();
+    let started = Instant::now();
+    let mut child = Command::new(binary)
+        .arg(socket)
+        .args((!mode.is_empty()).then_some(mode))
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawned");
+    let mut out = BufReader::new(child.stdout.take().expect("its stdout"));
+    let mut line = String::new();
+    out.read_line(&mut line).expect("its ready line");
+    let spawn_to_ready = started.elapsed();
+    raw.clone_from(&line);
+    let ready: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(ready[0], "ready", "{line}");
+    let _client = UnixStream::connect(socket).expect("connected");
+    let mut served = String::new();
+    out.read_line(&mut served).expect("its served line");
+    let served_fields: Vec<&str> = served.split_whitespace().collect();
+    assert_eq!(served_fields[0], "served", "{served}");
+    assert_eq!(served_fields[1], "1", "{served}");
+    let status = child.wait().expect("waited");
+    assert!(status.success(), "{status}");
+    let parse = |field: &str| field.parse::<f64>().expect("a number");
+    Run {
+        spawn_to_ready_us: spawn_to_ready.as_secs_f64() * 1e6,
+        main_to_ready_us: parse(ready[1]) / 1e3,
+        rss_ready: parse(ready[2]),
+        hwm_ready: parse(ready[3]),
+        rss_served: parse(served_fields[2]),
+        hwm_served: parse(served_fields[3]),
+    }
+}
+
+fn median(values: &mut [f64]) -> f64 {
+    values.sort_by(f64::total_cmp);
+    let n = values.len();
+    if n % 2 == 1 {
+        values[n / 2]
+    } else {
+        (values[n / 2 - 1] + values[n / 2]) / 2.0
+    }
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let rounds: usize = args.next().expect("rounds").parse().expect("a count");
+    let dir = PathBuf::from(args.next().expect("a socket directory"));
+    let services: Vec<(String, String)> = args
+        .map(|arg| {
+            let (label, binary) = arg.split_once('=').expect("label=binary");
+            (label.to_owned(), binary.to_owned())
+        })
+        .collect();
+    std::fs::create_dir_all(&dir).expect("the socket directory");
+    let socket = dir.join("socket");
+    for (_, binary) in &services {
+        let _ = one(binary, &socket, &mut String::new());
+    }
+    let mut runs: Vec<Vec<Run>> = services.iter().map(|_| Vec::new()).collect();
+    for round in 0..rounds {
+        for ((label, binary), kept) in services.iter().zip(&mut runs) {
+            let mut raw = String::new();
+            let run = one(binary, &socket, &mut raw);
+            println!("raw {label} {round} {}", raw.trim());
+            println!(
+                "run {label} {round} spawn_to_ready_us {:.1} main_to_ready_us {:.1} rss_ready_kB {} hwm_ready_kB {} rss_served_kB {} hwm_served_kB {}",
+                run.spawn_to_ready_us,
+                run.main_to_ready_us,
+                run.rss_ready,
+                run.hwm_ready,
+                run.rss_served,
+                run.hwm_served
+            );
+            kept.push(run);
+        }
+    }
+    for ((label, _), kept) in services.iter().zip(&runs) {
+        let column = |f: fn(&Run) -> f64| {
+            let mut values: Vec<f64> = kept.iter().map(f).collect();
+            let m = median(&mut values);
+            (m, values[0], values[values.len() - 1])
+        };
+        let figures = [
+            ("spawn_to_ready_us", column(|r| r.spawn_to_ready_us)),
+            ("main_to_ready_us", column(|r| r.main_to_ready_us)),
+            ("rss_ready_kB", column(|r| r.rss_ready)),
+            ("hwm_ready_kB", column(|r| r.hwm_ready)),
+            ("rss_served_kB", column(|r| r.rss_served)),
+            ("hwm_served_kB", column(|r| r.hwm_served)),
+        ];
+        for (name, (m, low, high)) in figures {
+            println!("median {label} {name} {m:.1} min {low:.1} max {high:.1}");
+        }
+    }
+    let _ = std::fs::remove_file(&socket);
+}

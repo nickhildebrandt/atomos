@@ -42,14 +42,13 @@ of the 41.
   links today.
 - **Load:** the VM ran other lanes' work: load average 53 at the start of
   the first set, 38 to 42 after (0.6 to 0.8 a processor); 0.62 a
-  processor at the end, as `vm-run.sh` read it.
+  processor at the end, as the run on the build machine read it.
 - **Build:** the workspace's release profile, tree of the block
   argon2lanes (develop b39b29f31d and its staged change).
 
 ## Command lines
 
-Through `~/tcc/atomos-coordination/vm-run.sh` (under `nice -n 19`), in the
-block's tree on the VM:
+Under `nice -n 19`, from the root of the block's tree on the VM:
 
     cargo test --locked --release -p atomos-cryptography --lib -- \
       --ignored --exact password::tests::what_the_lanes_at_once_win \

@@ -45,8 +45,8 @@ did not wait for the success 1.5 s later.
   `ir-assess`, a oneshot `After=ir-card.service`, started 0.1 s after it.
 - **Hardware:** `atomos-build19`, AMD EPYC 9V45 96-Core Processor, 64
   processors, 251 GiB, Linux 6.12.122+deb13-cloud-amd64, systemd 257
-  (257.13-1~deb13u1), through `vm-run.sh` as the lane's slot user, no
-  root.
+  (257.13-1~deb13u1), on the build machine from the block's tree, as
+  the lane's slot user, no root.
 
 ## Command lines
 
@@ -55,7 +55,7 @@ takings:
 
 ```
 S="$(cat enslave_states.py)"
-vm-run.sh <worktree> -- unshare -rnm sh -c \
+unshare -rnm sh -c \
   'mount -t sysfs sysfs /sys && exec python3 -I -c "$0" 400' "$S"
 ```
 
@@ -121,7 +121,7 @@ The unit's order, the script below as `restart_order.sh`:
 
 ```
 S="$(cat restart_order.sh)"
-vm-run.sh <worktree> -- bash -c "$S"
+bash -c "$S"
 ```
 
 ```bash

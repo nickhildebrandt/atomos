@@ -22,8 +22,8 @@ with no project vault in a checkout (below).
 The tree of this block (standardsbudgets, fix round 1, on develop
 247899385a, the index), its programs built debug and release with the
 atomos Manual and the atomos Desktop laid beside them as the effect stage
-lays them (`vm-qemu.sh`), on atomos-build2, 2026-12-24 17:43 to 17:53
-CET. The test is M15.90's,
+lays them ([as a QEMU test is run](README.md#running-a-records-commands)),
+on atomos-build2, 2026-12-24 17:43 to 17:53 CET. The test is M15.90's,
 `warmed::every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout`
 (`crates/atomos-cli/tests/qemu/warmed.rs`), which builds each example
 from a checkout, again in place, and again from a fresh checkout with its
@@ -32,7 +32,7 @@ cache aged past the hour under a cap; it reads each warm build's
 and says both before it judges them:
 
 ```sh
-vm-qemu.sh <worktree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   warmed:: --include-ignored --nocapture
 ```
 

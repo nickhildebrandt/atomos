@@ -1,0 +1,60 @@
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/bg-BG-DVI9Gest.js.gz           189.72kb / gzip: 55.89kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/index-Ci2qhxus.css.gz          378.51kb / gzip: 53.23kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/sk-BpzCaTQo.js.gz              144.57kb / gzip: 51.97kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/sv-SE-Dc0nq3Im.js.gz           136.34kb / gzip: 49.32kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/zh-CN-gsIsok6S.js.gz           133.32kb / gzip: 52.14kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/ru-RU-B0ElpKYb.js.gz           183.35kb / gzip: 55.01kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/uk-UA-CQN5Pne0.js.gz           190.92kb / gzip: 57.28kb
+dist//var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/assets/index-DHzbZTHR.js.gz           2319.31kb / gzip: 633.72kb
+
+
+
+✨ [vite-plugin-compression]:algorithm=brotliCompress - compressed file successfully: 
+
+
+/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/bindings/bindings.js:135
+  throw err;
+  ^
+
+Error: Could not locate the bindings file. Tried:
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/build/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/build/Debug/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/build/Release/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/out/Debug/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/Debug/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/out/Release/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/Release/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/build/default/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/compiled/26.15.1/linux/x64/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/addon-build/release/install-root/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/addon-build/debug/install-root/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/addon-build/default/install-root/better_sqlite3.node
+ → /var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/lib/binding/node-v147-linux-x64/better_sqlite3.node
+    at bindings (/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/bindings/bindings.js:126:9)
+    at new Database (/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/lib/database.js:48:64)
+    at [eval]:1:13
+    at runScriptInThisContext (node:internal/vm:219:10)
+    at node:internal/process/execution:485:12
+    at [eval]-wrapper:6:24
+    at runScriptInContext (node:internal/process/execution:483:60)
+    at evalFunction (node:internal/process/execution:317:30)
+    at evalTypeScript (node:internal/process/execution:329:3)
+    at node:internal/main/eval_string:71:3 {
+  tries: [
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/build/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/build/Debug/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/build/Release/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/out/Debug/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/Debug/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/out/Release/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/Release/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/build/default/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/compiled/26.15.1/linux/x64/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/addon-build/release/install-root/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/addon-build/debug/install-root/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/addon-build/default/install-root/better_sqlite3.node',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-uptime-kuma/node_modules/better-sqlite3/lib/binding/node-v147-linux-x64/better_sqlite3.node'
+  ]
+}
+
+Node.js v26.15.1

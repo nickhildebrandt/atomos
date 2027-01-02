@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+//! pdfcorpus2 scratch (never committed): every Type 0 font's embedded CMap and every
+//! font's ToUnicode map of the corpus files listed, read by atomos-pdf-font; each map's
+//! bytes kept for the other side.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use std::collections::BTreeSet;
+use std::io::Write as _;
+use atomos_budget::{Budget, Limits as BudgetLimits};
+use atomos_pdf_font::cmap::CMap;
+use atomos_pdf_syntax::context::{Context, Limits};
+use atomos_pdf_syntax::document::Document;
+use atomos_pdf_syntax::object::{Dictionary, Name, Stream};
+
+const BUDGET: BudgetLimits = BudgetLimits { bytes: 1 << 30, work: u64::MAX };
+
+fn fonts_of<'a>(resources: &Dictionary<'a>, depth: usize, out: &mut Vec<Dictionary<'a>>) {
+    if let Some(fonts) = resources.get::<Dictionary<'_>>(b"Font") {
+        for key in fonts.keys().collect::<Vec<_>>() {
+            if let Some(font) = fonts.get::<Dictionary<'_>>(&key) { out.push(font); }
+        }
+    }
+    if depth < 4 {
+        if let Some(xobjects) = resources.get::<Dictionary<'_>>(b"XObject") {
+            for key in xobjects.keys().collect::<Vec<_>>() {
+                if let Some(form) = xobjects.get::<Stream<'_>>(&key) {
+                    if let Some(inner) = form.dictionary().get::<Dictionary<'_>>(b"Resources") { fonts_of(&inner, depth + 1, out); }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "scratch, run by name"]
+fn q2cmap() {
+    let list = std::env::var("Q2_IN").unwrap();
+    let maps = std::env::var("Q2_MAPS").unwrap();
+    std::fs::create_dir_all(&maps).unwrap();
+    let mut o = std::io::BufWriter::new(std::fs::File::create(std::env::var("Q2_OUT").unwrap()).unwrap());
+    let mut n = 0usize;
+    for path in std::fs::read_to_string(&list).unwrap().lines().filter(|l| !l.is_empty()) {
+        let bytes = std::fs::read(path).unwrap();
+        let file = path.rsplit('/').next().unwrap().to_owned();
+        let rows = std::panic::catch_unwind(|| {
+            let mut rows = Vec::new();
+            let Ok(document) = Document::read(bytes, Context::new(Budget::new(BUDGET), Limits::DEFAULT)) else { return rows; };
+            let mut seen = BTreeSet::new();
+            for number in 0..document.page_count().min(2000) {
+                let Some(page) = document.page(number) else { continue };
+                let mut fonts = Vec::new();
+                fonts_of(page.resources(), 0, &mut fonts);
+                for font in fonts {
+                    let id = font.object_identifier().map(|i| format!("{i}")).unwrap_or_else(|| format!("direct-{number}"));
+                    if !seen.insert(id.clone()) { continue; }
+                    let subtype = font.get::<Name<'_>>(b"Subtype").map(|n| n.as_str().to_owned()).unwrap_or_default();
+                    let mut kinds = Vec::new();
+                    if subtype == "Type0" { if let Some(s) = font.get::<Stream<'_>>(b"Encoding") { kinds.push(("encoding", s)); } }
+                    if let Some(s) = font.get::<Stream<'_>>(b"ToUnicode") { kinds.push(("tounicode", s)); }
+                    for (kind, stream) in kinds {
+                        let decoded = stream.decode(document.context(), None);
+                        let data = decoded.bytes().to_vec();
+                        let verdict = match CMap::read(&data, &Budget::new(BUDGET)) { Ok(_) => "ok".to_owned(), Err(e) => format!("err:{e}") };
+                        rows.push((id.clone(), subtype.clone(), kind, verdict, data));
+                    }
+                }
+            }
+            rows
+        });
+        match rows {
+            Err(_) => writeln!(o, "{file}\t-\t-\t-\tpanic\t-\t-").unwrap(),
+            Ok(rows) => for (id, subtype, kind, verdict, data) in rows {
+                n += 1;
+                let name = format!("{n:06}.cmap");
+                std::fs::write(format!("{maps}/{name}"), &data).unwrap();
+                writeln!(o, "{file}\t{id}\t{subtype}\t{kind}\t{verdict}\t{}\t{name}", data.len()).unwrap();
+            },
+        }
+    }
+}

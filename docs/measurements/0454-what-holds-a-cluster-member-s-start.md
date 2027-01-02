@@ -51,15 +51,20 @@ ends the wait ("The vault's gate" below).
   requirements) and `atomos-build3` (the credentials), each a 64-vCPU
   Azure Spot VM, as the slot user `lane41` of the block k3sordered.
 - **The units:** written into the user manager's runtime directory
-  (`$XDG_RUNTIME_DIR/systemd/user`), each standing for one of a member's:
-  a target that wants a service as `multi-user.target` wants k3s; a
-  `Type=notify` service that never says it is ready (`sleep 3600`), one
-  that says it after 3 s (`systemd-notify --ready`), and one whose
+  (`$XDG_RUNTIME_DIR/systemd/user`), each standing for one of a member's: a
+  target that wants a service as `multi-user.target` wants k3s; a
+  `Type=notify` service that never says it is ready (`sleep 3600`), one that
+  says it after 3 s (`systemd-notify --ready`), and one whose
   `ExecStartPre=` fails, restarted after 1 s; a oneshot that fails, as the
-  authorities' unit does where the keyring gives nothing. The script and
-  both logs are kept with the block's captures
-  (`~/tcc/offload-logs/k3sordered-captures/measure.sh`, `measure2.sh`,
-  `measure.log`, `measure2.log`).
+  authorities' unit does where the keyring gives nothing. The scripts,
+  [measure.sh](0454-what-holds-a-cluster-member-s-start/measure.sh) and
+  [measure2.sh](0454-what-holds-a-cluster-member-s-start/measure2.sh), are
+  in the record's lab as they ran; their logs, `measure.log` (13318 bytes,
+  SHA-256
+  `b6fd9fa1b74141d3172936ea6665a56caa7cb6b7a8fa81244af1a18a9fe15127`) and
+  `measure2.log` (2941 bytes, SHA-256
+  `95a2d53dcd6f734ddcbe9b2a23a584f965a7900006228b1238b669035e015e4a`), are
+  kept with the block's captures, not in the repository.
 - **Measured** by `systemctl --user start` under `timeout`, its exit and
   the time it took, and by `systemctl --user show` of `After`,
   `ActiveState`, `SubState`, `Result`, `NRestarts` and

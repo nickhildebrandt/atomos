@@ -42,6 +42,16 @@ pinned by atomos in its lock list; the registry's SHA-512 taken and the
 tarball held to it and to the lock's SHA-1). Items 3 and 4 are the owner's:
 point 21 refuses them by design.
 
+Part of the lab's outputs is not in the repository: the rounds' whole logs
+(`all1.log` to `all8.log`), the npm lanes' summaries (`lane-npm.txt`,
+`lane2-npm.txt`), four install and build logs of jellyfin-web, node-red and
+uptime-kuma with node-red's two fetch summaries, and the build machine's
+setup and probe logs name a person's address or the build machine's
+account, and eslint.org's `rebuild.tail.txt` (735 bytes, SHA-256
+`fa15ce3d1ec4f32399272f8bf13d44cd906efa0201442348c69068c0c205e214`) holds a
+letter beyond ASCII that npm printed. The rest of the lab lies beside the
+record.
+
 ## Input
 
 Each project cloned at a fixed commit (`git clone --filter=blob:none`):
@@ -80,7 +90,7 @@ cargo and rustc 1.101.0 and Python 3.13.5 as the build VM has them.
 
 atomos-build12: Azure Standard_D64ads_v7, AMD EPYC 9V45, 64 vCPU, 251 GiB,
 NVMe RAID 0 under `/srv/work`, Debian 13, kernel 6.12.122+deb13-cloud. Every
-run through `vm-run.sh`, everything written under `/var/tmp`.
+run on it from the root of a checkout, everything written under `/var/tmp`.
 
 ## Procedure
 
@@ -192,4 +202,7 @@ decides point 21's next form.
 
 Evidence, beside the lane's report: each project's classification, the
 commands and each run's log, and the lab's reader of the locks
-(`~/tcc/offload-logs/ecosystemrecipes-lab/`).
+([0399-real-projects-built-without-a-network-from-their-own-locks/](0399-real-projects-built-without-a-network-from-their-own-locks/)).
+Its scripts, in `scripts/` there (`setup.sh`, then `all.sh` and the
+rounds `all2.sh` to `all8.sh`, each run from the repository's root), are
+the lab's as they ran, with the paths made the repository's.

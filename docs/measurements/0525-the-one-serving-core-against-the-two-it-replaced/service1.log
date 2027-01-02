@@ -1,0 +1,64 @@
+vm: atomos-build7 (VM_HOST)
+vm-run: running as atomos-oneserving-trials-run-20261229T104127-430115 on atomos-build7, once atomos-oneserving-trials's block there is taken and synced
+vm: load per core at the start: 0.92 of 64 cores; the run's memory bound: 256735715328 (atomos-oneserving-trials-run-20261229T104127-430115.slice)
+vm-run: running on atomos-build7 as atomos-oneserving-trials-run-20261229T104127-430115: bash measure.sh service 20 
+SERVICE-BEGIN
+load start 2026-12-29 09:41:59 81.02 65.66 59.48 109/16063 2189832 nproc 64 host atomos-build7
+run base 0 spawn_to_ready_us 2069.2 main_to_ready_us 138.7 rss_ready_kB 2068 hwm_ready_kB 2068 rss_served_kB 2068 hwm_served_kB 2068
+run tree 0 spawn_to_ready_us 3914.1 main_to_ready_us 2638.8 rss_ready_kB 2216 hwm_ready_kB 2216 rss_served_kB 2216 hwm_served_kB 2216
+run base 1 spawn_to_ready_us 1202.4 main_to_ready_us 106.0 rss_ready_kB 2252 hwm_ready_kB 2316 rss_served_kB 2316 hwm_served_kB 2316
+run tree 1 spawn_to_ready_us 1491.3 main_to_ready_us 99.6 rss_ready_kB 2264 hwm_ready_kB 2264 rss_served_kB 2264 hwm_served_kB 2264
+run base 2 spawn_to_ready_us 1355.3 main_to_ready_us 99.4 rss_ready_kB 2168 hwm_ready_kB 2168 rss_served_kB 2168 hwm_served_kB 2168
+run tree 2 spawn_to_ready_us 3062.3 main_to_ready_us 162.9 rss_ready_kB 2132 hwm_ready_kB 2132 rss_served_kB 2132 hwm_served_kB 2132
+run base 3 spawn_to_ready_us 2317.3 main_to_ready_us 149.8 rss_ready_kB 2104 hwm_ready_kB 2104 rss_served_kB 2104 hwm_served_kB 2104
+run tree 3 spawn_to_ready_us 5717.5 main_to_ready_us 168.6 rss_ready_kB 2116 hwm_ready_kB 2180 rss_served_kB 2180 hwm_served_kB 2180
+run base 4 spawn_to_ready_us 3146.2 main_to_ready_us 151.8 rss_ready_kB 2180 hwm_ready_kB 2180 rss_served_kB 2180 hwm_served_kB 2180
+run tree 4 spawn_to_ready_us 1460.2 main_to_ready_us 164.4 rss_ready_kB 2180 hwm_ready_kB 2180 rss_served_kB 2180 hwm_served_kB 2180
+run base 5 spawn_to_ready_us 1651.8 main_to_ready_us 150.3 rss_ready_kB 2148 hwm_ready_kB 2148 rss_served_kB 2148 hwm_served_kB 2148
+run tree 5 spawn_to_ready_us 1561.7 main_to_ready_us 157.4 rss_ready_kB 2196 hwm_ready_kB 2260 rss_served_kB 2260 hwm_served_kB 2260
+run base 6 spawn_to_ready_us 1497.1 main_to_ready_us 161.4 rss_ready_kB 2164 hwm_ready_kB 2164 rss_served_kB 2164 hwm_served_kB 2164
+run tree 6 spawn_to_ready_us 1383.6 main_to_ready_us 100.8 rss_ready_kB 2220 hwm_ready_kB 2284 rss_served_kB 2284 hwm_served_kB 2284
+run base 7 spawn_to_ready_us 1651.6 main_to_ready_us 133.3 rss_ready_kB 2160 hwm_ready_kB 2160 rss_served_kB 2160 hwm_served_kB 2160
+run tree 7 spawn_to_ready_us 1601.2 main_to_ready_us 164.1 rss_ready_kB 2260 hwm_ready_kB 2324 rss_served_kB 2324 hwm_served_kB 2324
+run base 8 spawn_to_ready_us 3990.5 main_to_ready_us 118.5 rss_ready_kB 2208 hwm_ready_kB 2208 rss_served_kB 2208 hwm_served_kB 2208
+run tree 8 spawn_to_ready_us 1490.5 main_to_ready_us 147.0 rss_ready_kB 2184 hwm_ready_kB 2184 rss_served_kB 2184 hwm_served_kB 2184
+run base 9 spawn_to_ready_us 1532.7 main_to_ready_us 121.0 rss_ready_kB 2136 hwm_ready_kB 2200 rss_served_kB 2200 hwm_served_kB 2200
+run tree 9 spawn_to_ready_us 3828.6 main_to_ready_us 150.4 rss_ready_kB 2208 hwm_ready_kB 2272 rss_served_kB 2272 hwm_served_kB 2272
+run base 10 spawn_to_ready_us 1664.3 main_to_ready_us 162.7 rss_ready_kB 2152 hwm_ready_kB 2216 rss_served_kB 2216 hwm_served_kB 2216
+run tree 10 spawn_to_ready_us 3590.4 main_to_ready_us 186.1 rss_ready_kB 2204 hwm_ready_kB 2268 rss_served_kB 2268 hwm_served_kB 2268
+run base 11 spawn_to_ready_us 1757.5 main_to_ready_us 174.1 rss_ready_kB 2104 hwm_ready_kB 2168 rss_served_kB 2168 hwm_served_kB 2168
+run tree 11 spawn_to_ready_us 4691.5 main_to_ready_us 164.2 rss_ready_kB 2200 hwm_ready_kB 2200 rss_served_kB 2200 hwm_served_kB 2200
+run base 12 spawn_to_ready_us 1460.1 main_to_ready_us 136.6 rss_ready_kB 2136 hwm_ready_kB 2136 rss_served_kB 2136 hwm_served_kB 2136
+run tree 12 spawn_to_ready_us 1324.2 main_to_ready_us 123.8 rss_ready_kB 2216 hwm_ready_kB 2216 rss_served_kB 2216 hwm_served_kB 2216
+run base 13 spawn_to_ready_us 1662.4 main_to_ready_us 161.2 rss_ready_kB 2056 hwm_ready_kB 2056 rss_served_kB 2056 hwm_served_kB 2056
+run tree 13 spawn_to_ready_us 1229.4 main_to_ready_us 135.5 rss_ready_kB 2184 hwm_ready_kB 2248 rss_served_kB 2248 hwm_served_kB 2248
+run base 14 spawn_to_ready_us 1119.0 main_to_ready_us 81.0 rss_ready_kB 2240 hwm_ready_kB 2304 rss_served_kB 2304 hwm_served_kB 2304
+run tree 14 spawn_to_ready_us 8500.0 main_to_ready_us 171.4 rss_ready_kB 2184 hwm_ready_kB 2184 rss_served_kB 2184 hwm_served_kB 2184
+run base 15 spawn_to_ready_us 1628.4 main_to_ready_us 146.5 rss_ready_kB 2172 hwm_ready_kB 2172 rss_served_kB 2172 hwm_served_kB 2172
+run tree 15 spawn_to_ready_us 1398.8 main_to_ready_us 151.3 rss_ready_kB 2256 hwm_ready_kB 2256 rss_served_kB 2256 hwm_served_kB 2256
+run base 16 spawn_to_ready_us 1246.6 main_to_ready_us 94.9 rss_ready_kB 2160 hwm_ready_kB 2160 rss_served_kB 2160 hwm_served_kB 2160
+run tree 16 spawn_to_ready_us 1660.2 main_to_ready_us 177.2 rss_ready_kB 2212 hwm_ready_kB 2212 rss_served_kB 2212 hwm_served_kB 2212
+run base 17 spawn_to_ready_us 3978.8 main_to_ready_us 142.0 rss_ready_kB 2200 hwm_ready_kB 2200 rss_served_kB 2200 hwm_served_kB 2200
+run tree 17 spawn_to_ready_us 1628.7 main_to_ready_us 347.3 rss_ready_kB 2212 hwm_ready_kB 2212 rss_served_kB 2212 hwm_served_kB 2212
+run base 18 spawn_to_ready_us 1436.4 main_to_ready_us 106.8 rss_ready_kB 2192 hwm_ready_kB 2192 rss_served_kB 2192 hwm_served_kB 2192
+run tree 18 spawn_to_ready_us 3430.1 main_to_ready_us 176.4 rss_ready_kB 2220 hwm_ready_kB 2284 rss_served_kB 2284 hwm_served_kB 2284
+run base 19 spawn_to_ready_us 1628.1 main_to_ready_us 138.6 rss_ready_kB 2168 hwm_ready_kB 2168 rss_served_kB 2168 hwm_served_kB 2168
+run tree 19 spawn_to_ready_us 1580.7 main_to_ready_us 164.8 rss_ready_kB 2212 hwm_ready_kB 2276 rss_served_kB 2276 hwm_served_kB 2276
+median base spawn_to_ready_us 1640.0 min 1119.0 max 3990.5
+median base main_to_ready_us 138.6 min 81.0 max 174.1
+median base rss_ready_kB 2162.0 min 2056.0 max 2252.0
+median base hwm_ready_kB 2168.0 min 2056.0 max 2316.0
+median base rss_served_kB 2168.0 min 2056.0 max 2316.0
+median base hwm_served_kB 2168.0 min 2056.0 max 2316.0
+median tree spawn_to_ready_us 1614.9 min 1229.4 max 8500.0
+median tree main_to_ready_us 164.1 min 99.6 max 2638.8
+median tree rss_ready_kB 2210.0 min 2116.0 max 2264.0
+median tree hwm_ready_kB 2232.0 min 2132.0 max 2324.0
+median tree rss_served_kB 2232.0 min 2132.0 max 2324.0
+median tree hwm_served_kB 2232.0 min 2132.0 max 2324.0
+exit 0
+load end 2026-12-29 09:41:59 81.02 65.66 59.48 92/16034 2190112 nproc 64 host atomos-build7
+SERVICE-END
+vm: load per core at the end: 1.27
+vm-run: atomos-oneserving-trials on atomos-build7: bash measure.sh service 20 exited 0
+rc=0

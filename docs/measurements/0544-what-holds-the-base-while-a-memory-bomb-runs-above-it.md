@@ -149,20 +149,37 @@ of 200 ms stays.
   short-lived tasks named `16` now filed `base.slice/gone`, 208 reclaims,
   929.2 ms; the tracer kept 4,480 events of 4,480 written; the 31 later
   asks held and the 16 broken ones failed.
-- **Where it is kept:** each run's whole output in the coordinator's
-  `offload-logs/basestall-runs/`, named as the table's first column.
+- **Where it is kept:** each run's whole output, named as the table's
+  first column, 253 to 286 KiB a run, is not in the repository, for it
+  names the account that drove the runs; their SHA-256:
+
+  ```text
+  73a0b7d9bd26567faaa9f45fe592ba20e1bd9809a64be12d39bf9455ed4b0402  q1-quiet.log
+  ab8a02a72de8e85bb8bebdf694c136a16b57c898796ba4e0f3b153775aec4d25  q2-load64.log
+  9519cb607c729f799d31ed28fa32f19422c987d7969968bf29fd122add8c4a9f  w0-quiet.log
+  52791261c5e87f4ad8c8c7052f775310c60ef2da7756af485ff989396c510fe8  w32-quiet.log
+  297e10f44496bc7bd4532d2990dd2bb78188bcfc702d6c09ef772b0438743226  w64-quiet.log
+  8800dfecc9e734ed27b6d6637c074d91c86efb6c5354a0ab4cba6c8e0b881dd0  s100-quiet.log
+  a0b1f9dc9b38186ed24a412bd89cdfb6379d739fac312448e9c633841d4a09fd  s216-quiet.log
+  3eeb3ffee9a6f49e7c82fcb5456cd014b26aeaba3ae1e326f794e5c77dba6ef4  s216-load16.log
+  e1818ea51587e258dfcfb3cf29436661b20bf26e62fd86f3dc213026a4a435bf  w216-quiet.log
+  b9e3728a32b4886bb5b44f27b2d866f60e8673af104065f7e3e405400724a1d8  x216-quiet.log
+  93be4f45c06f4475ad7dc9ba0a04ecde61a9e3743dddbeae9a3191ab9e6b87e5  x216-load64.log
+  e5b0bc516b45e42dc79c82bcffa3c8ddcdb8f8def79aad6de0ec17e7591fb09d  fix1-s216b.log
+  ```
 
 ## Command lines
 
 ```
 ATOMOS_ASKED_AGAIN_WARM=1 ATOMOS_ASKED_AGAIN_HOST_LOAD=64 \
 ATOMOS_ASKED_AGAIN_WORKLOAD='MemoryMax=833098602 MemoryHigh=771335018' \
-  vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu -- \
+  cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   pools::the_memory_bomb_s_claim_asked_again_at_the_flagship_s_shape_sixteen_times_in_one_boot \
   --exact --ignored --nocapture
 ```
 
-Each run sets the variables its row names and no others. The tree: develop
+Run [as a QEMU test is run](README.md#running-a-records-commands). Each
+run sets the variables its row names and no others. The tree: develop
 `246ed522347` with forkbombbase's `bd5cbb44dc7` and this block's harness
 as it then was.
 

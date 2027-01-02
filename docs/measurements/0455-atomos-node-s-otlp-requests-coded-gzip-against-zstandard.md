@@ -31,6 +31,11 @@ a receiver outside the project's domain, which may be any receiver of
 OTLP's, is sent gzip, the one coding the specification asks every
 receiver to take.
 
+**Not reproducible:** the two journals measured, exported from QA's gate
+captures and packed into the program's `inputs/`, were kept neither in the
+block's tree, which is gone, nor in the gates' captures, which hold no journal
+export; the program is quoted whole below.
+
 ---
 
 ## Input and hardware
@@ -81,9 +86,9 @@ receiver to take.
 
 ## The command
 
-From the root of the worktree (the program's package beside `crates/`,
-outside the workspace, its lock the workspace's), on a build VM by
-`vm-run.sh`:
+From the root of a checkout of the block's tree (the program's package
+beside `crates/`, outside the workspace, its lock the workspace's), on the
+build VM:
 
 ```text
 nice -n 19 cargo run --release -q --manifest-path measure-otlpcompress/Cargo.toml -- \

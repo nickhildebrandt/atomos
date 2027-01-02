@@ -111,9 +111,9 @@ Happy Eyeballs (oldtechnology report §2.11, roadmap M15.121)?
 
 ## Command lines
 
-Two runs on atomos-build19, each through `VM_HOST=atomos-build19
-vm-run.sh <worktree> -- bash -c '...'` in the lane filehashing's tree.
-Both begin with these lines, which wait at most five minutes for a
+Two runs on atomos-build19, each `bash -c '...'` from the root of the
+block's tree (the lane filehashing's). Both begin with these lines,
+which wait at most five minutes for a
 one-minute load under 2 and write the load before and after each series:
 
 ```

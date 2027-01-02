@@ -1,0 +1,217 @@
+vm: atomos-build16 (VM_HOST)
+vm: the tree's pins as checked on atomos-build16 at 2026-12-29 20:48:09
+vm: the tree's packages as checked on atomos-build16 at 2026-12-29 21:36:33
+vm-run: running as atomos-modelcoverage-run-20261229T215726-3274947 on atomos-build16, once atomos-modelcoverage's block there is taken and synced
+vm: /srv/work/blocks/atomos-modelcoverage on atomos-build16: compared whole (it is not as the last copy left it)
+vm: load per core at the start: 2.29 of 64 cores; the run's memory bound: 256735735808 (atomos-modelcoverage-run-20261229T215726-3274947.slice)
+vm: the Git index of /srv/work/blocks/atomos-modelcoverage refreshed in 7174 ms
+vm: the crate registry holds what the lock files name (fetched 2026-12-29 20:22:35)
+vm-run: running on atomos-build16 as atomos-modelcoverage-run-20261229T215726-3274947: bash -c $'set -u\nrecord=docs/measurements/0537-model-checks-measured-for-coverage.md\nbase=f5500f95ea8\nwork=$PWD/target/m0537\nrm -rf -- "$work"\nmkdir -p "$work/before" "$work/after" "$work/profiles"\ngit archive "$base" | tar -x -C "$work/before"\ngit checkout-index -a --prefix="$work/after/"\nawk \'/^```diff$/ {inside = 1; next} /^```$/ {inside = 0} inside\' "$record" \\\n  | GIT_CEILING_DIRECTORIES="$work" git -C "$work/after" apply -p1 || exit 1\necho "host $(hostname), $(nproc) processors,$(grep -m1 \'model name\' /proc/cpuinfo | cut -d: -f2)"\n# The two model programs of a tree\'s build, plain or measured for coverage\n# as the coverage stage builds it (ci/legacy.sh, coverage_measure).\nbuilt() {\n  (\n    cd "$work/$1" || exit 1\n    export CARGO_TARGET_DIR="$work/target-$1-$2"\n    if [ "$2" = coverage ]; then\n      eval "$(cargo llvm-cov show-env --sh)"\n      export __CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS="$__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS"$\'\\x1f\'-C$\'\\x1f\'llvm-args=-runtime-counter-relocation\n      export LLVM_PROFILE_FILE="$work/profiles/building-%p-%m%c.profraw"\n    fi\n    cargo test --locked -p atomos-etcd -p atomos-replication --test model --no-run \\\n      --message-format=json 2>"$work/build-$1-$2.err" \\\n      | grep -o \'"executable":"[^"]*/model-[^"]*"\' | cut -d\'"\' -f4\n  )\n}\ndeclare -A program\nfor tree in before after; do\n  for build in plain coverage; do\n    for path in $(built $tree $build); do\n      case $path in\n        */atomos-etcd/*) program[$tree.$build.atomos-etcd]=$path ;;\n        */atomos-replication/*) program[$tree.$build.atomos-replication]=$path ;;\n      esac\n    done\n  done\ndone\n# One test alone on `cores` processors: its clock, user and system\n# seconds, its exit status, and the states it followed (the patch\'s\n# VISITED, the tree after only; libtest may print it after a test\'s name).\nTIMEFORMAT=\'%R %U %S\'\nmeasured() { # label program test cores\n  rm -rf -- "$work/profiles"; mkdir -p "$work/profiles"\n  local load times\n  load=$(cut -d\' \' -f1 /proc/loadavg)\n  times=$( { time LLVM_PROFILE_FILE="$work/profiles/m-%p-%m%c.profraw" timeout 1800 \\\n    taskset -c "0-$(($4 - 1))" "$2" --exact "$3" --test-threads=1 --nocapture \\\n    >"$work/out" 2>&1; echo "rc=$?" >>"$work/out"; } 2>&1 )\n  echo "ROW $1 $3 cores=$4 load=$load $times $(grep -o \'^rc=[0-9]*\' "$work/out" | tail -1) visited=$(grep -o \'VISITED [0-9]*\' "$work/out" | tail -1 | cut -d\' \' -f2)"\n}\ncores=$(nproc)\nfor crate in atomos-etcd atomos-replication; do\n  for test in $("${program[after.plain.$crate]}" --list --format terse | sed -n \'s/: test$//p\'); do\n    for build in plain coverage; do\n      for tree in before after; do\n        if "${program[$tree.$build.$crate]}" --list --format terse | grep -qx "$test: test"; then\n          measured "$crate $build $tree" "${program[$tree.$build.$crate]}" "$test" "$cores"\n        fi\n      done\n    done\n  done\ndone\n# The contention: the turn\'s drawn schedules measured for coverage before\n# the change, on one to all processors.\nfor n in 1 8 32 "$cores"; do\n  measured "atomos-etcd coverage before" "${program[before.coverage.atomos-etcd]}" \\\n    the_shipped_turn_keeps_every_property_through_every_drawn_schedule "$n"\ndone\nrm -rf -- "$work"\necho END' 
+host atomos-build16, 64 processors, AMD EPYC 9V45 96-Core Processor
+info: cargo-llvm-cov currently setting cfg(coverage); you can opt-out it by passing --no-cfg-coverage
+info: cargo-llvm-cov currently setting cfg(coverage); you can opt-out it by passing --no-cfg-coverage
+ROW atomos-etcd plain before every_rule_taken_away_breaks_what_it_protects cores=64 load=210.19 21.560 272.584 0.381 rc=0 visited=
+ROW atomos-etcd plain after every_rule_taken_away_breaks_what_it_protects cores=64 load=222.09 9.226 120.072 0.174 rc=0 visited=213125760
+ROW atomos-etcd coverage before every_rule_taken_away_breaks_what_it_protects cores=64 load=217.69 1800.009 42602.913 72.187  visited=
+ROW atomos-etcd coverage after every_rule_taken_away_breaks_what_it_protects cores=64 load=170.51 16.294 16.146 0.048 rc=0 visited=4253029
+ROW atomos-etcd plain before the_known_violation_is_a_voter_down_whose_k3s_answers_again_before_its_stop cores=64 load=158.17 0.008 0.005 0.003 rc=0 visited=
+ROW atomos-etcd plain after the_known_violation_is_a_voter_down_whose_k3s_answers_again_before_its_stop cores=64 load=158.17 0.007 0.002 0.004 rc=0 visited=
+ROW atomos-etcd coverage before the_known_violation_is_a_voter_down_whose_k3s_answers_again_before_its_stop cores=64 load=158.17 0.009 0.008 0.000 rc=0 visited=
+ROW atomos-etcd coverage after the_known_violation_is_a_voter_down_whose_k3s_answers_again_before_its_stop cores=64 load=158.17 0.011 0.006 0.003 rc=0 visited=
+ROW atomos-etcd plain before the_known_violation_s_pass_covers_no_look_after_a_clean_stop cores=64 load=158.17 0.008 0.004 0.002 rc=0 visited=
+ROW atomos-etcd plain after the_known_violation_s_pass_covers_no_look_after_a_clean_stop cores=64 load=158.17 0.008 0.006 0.000 rc=0 visited=
+ROW atomos-etcd coverage before the_known_violation_s_pass_covers_no_look_after_a_clean_stop cores=64 load=158.17 0.013 0.009 0.000 rc=0 visited=
+ROW atomos-etcd coverage after the_known_violation_s_pass_covers_no_look_after_a_clean_stop cores=64 load=158.17 0.010 0.006 0.003 rc=0 visited=
+ROW atomos-etcd plain before the_shipped_turn_keeps_every_property_through_every_drawn_schedule cores=64 load=158.17 1.026 17.410 0.039 rc=0 visited=
+ROW atomos-etcd plain after the_shipped_turn_keeps_every_property_through_every_drawn_schedule cores=64 load=159.84 0.396 5.973 0.027 rc=0 visited=8561113
+ROW atomos-etcd coverage before the_shipped_turn_keeps_every_property_through_every_drawn_schedule cores=64 load=159.84 98.494 2593.091 9.667 rc=0 visited=
+ROW atomos-etcd coverage after the_shipped_turn_keeps_every_property_through_every_drawn_schedule cores=64 load=208.39 0.760 0.743 0.004 rc=0 visited=179174
+ROW atomos-etcd plain before the_shipped_turn_keeps_every_property_through_every_fault cores=64 load=208.39 14.349 178.557 0.586 rc=0 visited=
+ROW atomos-etcd plain after the_shipped_turn_keeps_every_property_through_every_fault cores=64 load=211.56 7.153 85.074 0.209 rc=0 visited=160886831
+ROW atomos-etcd coverage before the_shipped_turn_keeps_every_property_through_every_fault cores=64 load=221.19 1020.414 32500.025 53.325 rc=0 visited=
+ROW atomos-etcd coverage after the_shipped_turn_keeps_every_property_through_every_fault cores=64 load=132.56 12.128 11.948 0.032 rc=0 visited=3256637
+ROW atomos-etcd plain before the_turn_outlasts_a_pause_of_its_holder_whose_stop_precedes_the_next_look_after_its_lease cores=64 load=133.34 0.010 0.006 0.004 rc=0 visited=
+ROW atomos-etcd plain after the_turn_outlasts_a_pause_of_its_holder_whose_stop_precedes_the_next_look_after_its_lease cores=64 load=133.34 0.010 0.008 0.002 rc=0 visited=
+ROW atomos-etcd coverage before the_turn_outlasts_a_pause_of_its_holder_whose_stop_precedes_the_next_look_after_its_lease cores=64 load=133.34 0.089 0.060 0.011 rc=0 visited=
+ROW atomos-etcd coverage after the_turn_outlasts_a_pause_of_its_holder_whose_stop_precedes_the_next_look_after_its_lease cores=64 load=133.34 0.060 0.056 0.004 rc=0 visited=
+ROW atomos-replication plain before a_copy_that_receives_between_its_answer_and_the_takeover_leaves_it_behind cores=64 load=133.34 0.004 0.002 0.002 rc=0 visited=
+ROW atomos-replication plain after a_copy_that_receives_between_its_answer_and_the_takeover_leaves_it_behind cores=64 load=133.34 0.003 0.003 0.000 rc=0 visited=
+ROW atomos-replication coverage before a_copy_that_receives_between_its_answer_and_the_takeover_leaves_it_behind cores=64 load=133.34 0.007 0.000 0.006 rc=0 visited=
+ROW atomos-replication coverage after a_copy_that_receives_between_its_answer_and_the_takeover_leaves_it_behind cores=64 load=133.34 0.049 0.000 0.006 rc=0 visited=
+ROW atomos-replication plain before a_holder_killed_and_started_anew_quiesces_its_volume_before_it_serves_again cores=64 load=133.34 0.004 0.002 0.001 rc=0 visited=
+ROW atomos-replication plain after a_holder_killed_and_started_anew_quiesces_its_volume_before_it_serves_again cores=64 load=133.34 0.003 0.004 0.000 rc=0 visited=
+ROW atomos-replication coverage before a_holder_killed_and_started_anew_quiesces_its_volume_before_it_serves_again cores=64 load=133.34 0.005 0.000 0.007 rc=0 visited=
+ROW atomos-replication coverage after a_holder_killed_and_started_anew_quiesces_its_volume_before_it_serves_again cores=64 load=133.34 0.004 0.000 0.004 rc=0 visited=
+ROW atomos-replication plain before a_majority_cut_off_from_the_api_never_takes_the_volume_from_the_holder_left_with_it cores=64 load=133.34 0.010 0.003 0.002 rc=0 visited=
+ROW atomos-replication plain after a_majority_cut_off_from_the_api_never_takes_the_volume_from_the_holder_left_with_it cores=64 load=133.34 0.004 0.002 0.001 rc=0 visited=
+ROW atomos-replication coverage before a_majority_cut_off_from_the_api_never_takes_the_volume_from_the_holder_left_with_it cores=64 load=133.34 0.004 0.001 0.002 rc=0 visited=
+ROW atomos-replication coverage after a_majority_cut_off_from_the_api_never_takes_the_volume_from_the_holder_left_with_it cores=64 load=133.34 0.004 0.003 0.001 rc=0 visited=
+ROW atomos-replication plain before a_seed_draws_the_same_history_twice cores=64 load=133.34 0.051 0.048 0.001 rc=0 visited=
+ROW atomos-replication plain after a_seed_draws_the_same_history_twice cores=64 load=133.34 0.053 0.043 0.008 rc=0 visited=
+ROW atomos-replication coverage before a_seed_draws_the_same_history_twice cores=64 load=133.34 0.123 0.119 0.004 rc=0 visited=
+ROW atomos-replication coverage after a_seed_draws_the_same_history_twice cores=64 load=133.34 0.160 0.104 0.012 rc=0 visited=
+ROW atomos-replication plain before a_successor_weighing_the_copies_its_watches_held_takes_the_volume_over_behind_a_newer_one cores=64 load=133.34 0.008 0.000 0.009 rc=0 visited=
+ROW atomos-replication plain after a_successor_weighing_the_copies_its_watches_held_takes_the_volume_over_behind_a_newer_one cores=64 load=133.34 0.005 0.002 0.003 rc=0 visited=
+ROW atomos-replication coverage before a_successor_weighing_the_copies_its_watches_held_takes_the_volume_over_behind_a_newer_one cores=64 load=133.34 0.004 0.004 0.000 rc=0 visited=
+ROW atomos-replication coverage after a_successor_weighing_the_copies_its_watches_held_takes_the_volume_over_behind_a_newer_one cores=64 load=133.34 0.005 0.002 0.003 rc=0 visited=
+ROW atomos-replication plain before a_successor_whose_watch_stopped_takes_no_volume_over_behind_a_newer_copy cores=64 load=133.34 0.005 0.003 0.002 rc=0 visited=
+ROW atomos-replication plain after a_successor_whose_watch_stopped_takes_no_volume_over_behind_a_newer_copy cores=64 load=133.34 0.006 0.005 0.000 rc=0 visited=
+ROW atomos-replication coverage before a_successor_whose_watch_stopped_takes_no_volume_over_behind_a_newer_copy cores=64 load=133.34 0.006 0.005 0.002 rc=0 visited=
+ROW atomos-replication coverage after a_successor_whose_watch_stopped_takes_no_volume_over_behind_a_newer_copy cores=64 load=133.34 0.006 0.002 0.004 rc=0 visited=
+ROW atomos-replication plain before an_answer_keeps_its_machine_from_the_holder_until_the_takeover_is_applied cores=64 load=133.34 0.005 0.002 0.003 rc=0 visited=
+ROW atomos-replication plain after an_answer_keeps_its_machine_from_the_holder_until_the_takeover_is_applied cores=64 load=133.34 0.004 0.002 0.003 rc=0 visited=
+ROW atomos-replication coverage before an_answer_keeps_its_machine_from_the_holder_until_the_takeover_is_applied cores=64 load=133.34 0.005 0.005 0.000 rc=0 visited=
+ROW atomos-replication coverage after an_answer_keeps_its_machine_from_the_holder_until_the_takeover_is_applied cores=64 load=133.34 0.005 0.002 0.004 rc=0 visited=
+ROW atomos-replication plain before every_rule_taken_away_breaks_what_it_protects cores=64 load=133.34 6.446 128.489 0.640 rc=0 visited=
+ROW atomos-replication plain after every_rule_taken_away_breaks_what_it_protects cores=64 load=125.31 14.768 128.633 0.641 rc=0 visited=53218086
+ROW atomos-replication coverage before every_rule_taken_away_breaks_what_it_protects cores=64 load=137.55 203.204 5172.943 32.647 rc=0 visited=
+ROW atomos-replication coverage after every_rule_taken_away_breaks_what_it_protects cores=64 load=129.84 9.439 9.074 0.215 rc=0 visited=1065424
+ROW atomos-replication plain before the_drawn_schedules_find_a_fence_without_quiescing cores=64 load=136.12 0.050 0.056 0.016 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_fence_without_quiescing cores=64 load=136.12 0.031 0.047 0.004 rc=0 visited=10443
+ROW atomos-replication coverage before the_drawn_schedules_find_a_fence_without_quiescing cores=64 load=136.12 0.040 0.137 0.022 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_fence_without_quiescing cores=64 load=136.12 0.025 0.019 0.006 rc=0 visited=3090
+ROW atomos-replication plain before the_drawn_schedules_find_a_handover_to_an_unpulled_target cores=64 load=136.12 0.019 0.017 0.007 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_handover_to_an_unpulled_target cores=64 load=136.12 0.016 0.013 0.011 rc=0 visited=2143
+ROW atomos-replication coverage before the_drawn_schedules_find_a_handover_to_an_unpulled_target cores=64 load=136.12 0.036 0.027 0.023 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_handover_to_an_unpulled_target cores=64 load=136.12 0.019 0.016 0.002 rc=0 visited=2023
+ROW atomos-replication plain before the_drawn_schedules_find_a_holder_without_its_own_fence cores=64 load=136.12 0.011 0.011 0.005 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_holder_without_its_own_fence cores=64 load=136.12 0.010 0.005 0.011 rc=0 visited=703
+ROW atomos-replication coverage before the_drawn_schedules_find_a_holder_without_its_own_fence cores=64 load=136.12 0.014 0.019 0.007 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_holder_without_its_own_fence cores=64 load=136.12 0.007 0.005 0.002 rc=0 visited=189
+ROW atomos-replication plain before the_drawn_schedules_find_a_late_fence cores=64 load=136.12 0.010 0.009 0.008 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_late_fence cores=64 load=136.12 0.012 0.008 0.006 rc=0 visited=468
+ROW atomos-replication coverage before the_drawn_schedules_find_a_late_fence cores=64 load=136.12 0.013 0.000 0.028 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_late_fence cores=64 load=136.12 0.007 0.000 0.007 rc=0 visited=189
+ROW atomos-replication plain before the_drawn_schedules_find_a_no_op_answer_believed cores=64 load=136.12 0.014 0.002 0.023 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_no_op_answer_believed cores=64 load=136.12 0.012 0.014 0.012 rc=0 visited=3208
+ROW atomos-replication coverage before the_drawn_schedules_find_a_no_op_answer_believed cores=64 load=136.12 0.031 0.229 0.004 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_no_op_answer_believed cores=64 load=136.12 0.010 0.000 0.009 rc=0 visited=634
+ROW atomos-replication plain before the_drawn_schedules_find_a_promotion_before_confirming cores=64 load=136.12 0.011 0.010 0.008 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_promotion_before_confirming cores=64 load=136.12 0.011 0.002 0.021 rc=0 visited=2302
+ROW atomos-replication coverage before the_drawn_schedules_find_a_promotion_before_confirming cores=64 load=136.12 0.013 0.016 0.034 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_promotion_before_confirming cores=64 load=136.12 0.006 0.000 0.006 rc=0 visited=202
+ROW atomos-replication plain before the_drawn_schedules_find_a_pull_from_anyone cores=64 load=136.12 0.015 0.048 0.006 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_pull_from_anyone cores=64 load=136.12 0.014 0.032 0.015 rc=0 visited=8660
+ROW atomos-replication coverage before the_drawn_schedules_find_a_pull_from_anyone cores=64 load=136.12 0.059 0.693 0.048 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_pull_from_anyone cores=64 load=136.12 0.019 0.015 0.004 rc=0 visited=2726
+ROW atomos-replication plain before the_drawn_schedules_find_a_restart_without_quiescing cores=64 load=136.12 0.013 0.020 0.037 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_restart_without_quiescing cores=64 load=136.12 0.011 0.051 0.004 rc=0 visited=11359
+ROW atomos-replication coverage before the_drawn_schedules_find_a_restart_without_quiescing cores=64 load=136.12 0.055 0.682 0.004 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_restart_without_quiescing cores=64 load=136.12 0.061 0.057 0.000 rc=0 visited=8329
+ROW atomos-replication plain before the_drawn_schedules_find_a_shorter_wait_than_the_lease cores=64 load=136.12 0.092 0.179 0.005 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_shorter_wait_than_the_lease cores=64 load=136.12 0.134 0.182 0.016 rc=0 visited=51917
+ROW atomos-replication coverage before the_drawn_schedules_find_a_shorter_wait_than_the_lease cores=64 load=136.12 0.146 0.245 0.031 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_shorter_wait_than_the_lease cores=64 load=133.63 0.039 0.025 0.001 rc=0 visited=3020
+ROW atomos-replication plain before the_drawn_schedules_find_a_stepped_wall_clock cores=64 load=133.63 0.257 1.017 0.020 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_stepped_wall_clock cores=64 load=133.63 0.210 0.707 0.013 rc=0 visited=214317
+ROW atomos-replication coverage before the_drawn_schedules_find_a_stepped_wall_clock cores=64 load=133.63 1.021 10.440 0.110 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_stepped_wall_clock cores=64 load=133.63 0.099 0.081 0.008 rc=0 visited=12446
+ROW atomos-replication plain before the_drawn_schedules_find_a_successor_weighing_its_own_copy_only cores=64 load=133.63 0.105 0.143 0.000 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_successor_weighing_its_own_copy_only cores=64 load=133.63 0.126 0.218 0.013 rc=0 visited=69236
+ROW atomos-replication coverage before the_drawn_schedules_find_a_successor_weighing_its_own_copy_only cores=64 load=133.63 0.263 0.901 0.017 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_successor_weighing_its_own_copy_only cores=64 load=133.63 0.093 0.081 0.005 rc=0 visited=12072
+ROW atomos-replication plain before the_drawn_schedules_find_a_takeover_without_the_verdict cores=64 load=133.63 0.026 0.012 0.005 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_a_takeover_without_the_verdict cores=64 load=133.63 0.022 0.008 0.010 rc=0 visited=634
+ROW atomos-replication coverage before the_drawn_schedules_find_a_takeover_without_the_verdict cores=64 load=133.63 0.021 0.029 0.002 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_a_takeover_without_the_verdict cores=64 load=133.63 0.010 0.005 0.002 rc=0 visited=197
+ROW atomos-replication plain before the_drawn_schedules_find_unguarded_writes cores=64 load=133.63 0.057 0.044 0.019 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_unguarded_writes cores=64 load=133.63 0.043 0.077 0.014 rc=0 visited=23841
+ROW atomos-replication coverage before the_drawn_schedules_find_unguarded_writes cores=64 load=133.63 0.107 0.223 0.020 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_unguarded_writes cores=64 load=133.63 0.018 0.013 0.005 rc=0 visited=1762
+ROW atomos-replication plain before the_drawn_schedules_find_writes_without_compare_and_swap cores=64 load=133.63 0.134 0.314 0.005 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_writes_without_compare_and_swap cores=64 load=133.63 0.069 0.167 0.011 rc=0 visited=51266
+ROW atomos-replication coverage before the_drawn_schedules_find_writes_without_compare_and_swap cores=64 load=133.63 0.364 1.964 0.028 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_writes_without_compare_and_swap cores=64 load=133.63 0.089 0.083 0.000 rc=0 visited=12114
+ROW atomos-replication plain before the_drawn_schedules_find_writes_without_renew_time cores=64 load=133.63 0.018 0.001 0.015 rc=0 visited=
+ROW atomos-replication plain after the_drawn_schedules_find_writes_without_renew_time cores=64 load=133.63 0.018 0.000 0.017 rc=0 visited=120
+ROW atomos-replication coverage before the_drawn_schedules_find_writes_without_renew_time cores=64 load=133.63 0.023 0.032 0.010 rc=0 visited=
+ROW atomos-replication coverage after the_drawn_schedules_find_writes_without_renew_time cores=64 load=133.63 0.005 0.005 0.000 rc=0 visited=60
+ROW atomos-replication plain before the_machine_left_with_the_api_takes_the_volume_over_from_a_majority_cut_off cores=64 load=133.63 0.004 0.002 0.003 rc=0 visited=
+ROW atomos-replication plain after the_machine_left_with_the_api_takes_the_volume_over_from_a_majority_cut_off cores=64 load=133.63 0.006 0.003 0.004 rc=0 visited=
+ROW atomos-replication coverage before the_machine_left_with_the_api_takes_the_volume_over_from_a_majority_cut_off cores=64 load=133.63 0.010 0.003 0.004 rc=0 visited=
+ROW atomos-replication coverage after the_machine_left_with_the_api_takes_the_volume_over_from_a_majority_cut_off cores=64 load=133.63 0.007 0.002 0.004 rc=0 visited=
+ROW atomos-replication plain before the_shipped_rules_keep_every_property_through_every_drawn_schedule cores=64 load=133.63 0.273 1.895 0.002 rc=0 visited=
+ROW atomos-replication plain after the_shipped_rules_keep_every_property_through_every_drawn_schedule cores=64 load=133.63 0.243 1.898 0.023 rc=0 visited=606317
+ROW atomos-replication coverage before the_shipped_rules_keep_every_property_through_every_drawn_schedule cores=64 load=133.63 3.058 34.785 0.170 rc=0 visited=
+ROW atomos-replication coverage after the_shipped_rules_keep_every_property_through_every_drawn_schedule cores=64 load=150.15 0.097 0.083 0.000 rc=0 visited=12100
+ROW atomos-replication plain before the_shipped_rules_keep_every_property_through_every_fault cores=64 load=150.15 5.769 100.309 0.451 rc=0 visited=
+ROW atomos-replication plain after the_shipped_rules_keep_every_property_through_every_fault cores=64 load=148.30 5.646 99.479 0.657 rc=0 visited=41328178
+ROW atomos-replication coverage before the_shipped_rules_keep_every_property_through_every_fault cores=64 load=149.32 157.320 3888.421 29.328 rc=0 visited=
+ROW atomos-replication coverage after the_shipped_rules_keep_every_property_through_every_fault cores=64 load=178.14 4.777 4.589 0.104 rc=0 visited=822120
+ROW atomos-etcd coverage before the_shipped_turn_keeps_every_property_through_every_drawn_schedule cores=1 load=170.68 108.771 107.235 0.108 rc=0 visited=
+ROW atomos-etcd coverage before the_shipped_turn_keeps_every_property_through_every_drawn_schedule cores=8 load=145.11 62.779 423.455 0.436 rc=0 visited=
+ROW atomos-etcd coverage before the_shipped_turn_keeps_every_property_through_every_drawn_schedule cores=32 load=110.83 98.216 1295.783 3.437 rc=0 visited=
+ROW atomos-etcd coverage before the_shipped_turn_keeps_every_property_through_every_drawn_schedule cores=64 load=175.76 135.772 1956.803 14.114 rc=0 visited=
+END
+vm: load per core at the end: 4.23
+vm-run: atomos-modelcoverage on atomos-build16: bash -c set -u
+record=docs/measurements/0537-model-checks-measured-for-coverage.md
+base=f5500f95ea8
+work=$PWD/target/m0537
+rm -rf -- "$work"
+mkdir -p "$work/before" "$work/after" "$work/profiles"
+git archive "$base" | tar -x -C "$work/before"
+git checkout-index -a --prefix="$work/after/"
+awk '/^```diff$/ {inside = 1; next} /^```$/ {inside = 0} inside' "$record" \
+  | GIT_CEILING_DIRECTORIES="$work" git -C "$work/after" apply -p1 || exit 1
+echo "host $(hostname), $(nproc) processors,$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
+# The two model programs of a tree's build, plain or measured for coverage
+# as the coverage stage builds it (ci/legacy.sh, coverage_measure).
+built() {
+  (
+    cd "$work/$1" || exit 1
+    export CARGO_TARGET_DIR="$work/target-$1-$2"
+    if [ "$2" = coverage ]; then
+      eval "$(cargo llvm-cov show-env --sh)"
+      export __CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS="$__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS"$'\x1f'-C$'\x1f'llvm-args=-runtime-counter-relocation
+      export LLVM_PROFILE_FILE="$work/profiles/building-%p-%m%c.profraw"
+    fi
+    cargo test --locked -p atomos-etcd -p atomos-replication --test model --no-run \
+      --message-format=json 2>"$work/build-$1-$2.err" \
+      | grep -o '"executable":"[^"]*/model-[^"]*"' | cut -d'"' -f4
+  )
+}
+declare -A program
+for tree in before after; do
+  for build in plain coverage; do
+    for path in $(built $tree $build); do
+      case $path in
+        */atomos-etcd/*) program[$tree.$build.atomos-etcd]=$path ;;
+        */atomos-replication/*) program[$tree.$build.atomos-replication]=$path ;;
+      esac
+    done
+  done
+done
+# One test alone on `cores` processors: its clock, user and system
+# seconds, its exit status, and the states it followed (the patch's
+# VISITED, the tree after only; libtest may print it after a test's name).
+TIMEFORMAT='%R %U %S'
+measured() { # label program test cores
+  rm -rf -- "$work/profiles"; mkdir -p "$work/profiles"
+  local load times
+  load=$(cut -d' ' -f1 /proc/loadavg)
+  times=$( { time LLVM_PROFILE_FILE="$work/profiles/m-%p-%m%c.profraw" timeout 1800 \
+    taskset -c "0-$(($4 - 1))" "$2" --exact "$3" --test-threads=1 --nocapture \
+    >"$work/out" 2>&1; echo "rc=$?" >>"$work/out"; } 2>&1 )
+  echo "ROW $1 $3 cores=$4 load=$load $times $(grep -o '^rc=[0-9]*' "$work/out" | tail -1) visited=$(grep -o 'VISITED [0-9]*' "$work/out" | tail -1 | cut -d' ' -f2)"
+}
+cores=$(nproc)
+for crate in atomos-etcd atomos-replication; do
+  for test in $("${program[after.plain.$crate]}" --list --format terse | sed -n 's/: test$//p'); do
+    for build in plain coverage; do
+      for tree in before after; do
+        if "${program[$tree.$build.$crate]}" --list --format terse | grep -qx "$test: test"; then
+          measured "$crate $build $tree" "${program[$tree.$build.$crate]}" "$test" "$cores"
+        fi
+      done
+    done
+  done
+done
+# The contention: the turn's drawn schedules measured for coverage before
+# the change, on one to all processors.
+for n in 1 8 32 "$cores"; do
+  measured "atomos-etcd coverage before" "${program[before.coverage.atomos-etcd]}" \
+    the_shipped_turn_keeps_every_property_through_every_drawn_schedule "$n"
+done
+rm -rf -- "$work"
+echo END exited 0

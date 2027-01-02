@@ -60,13 +60,13 @@ reference.**
 
 ## Method
 
-Every run on a build VM through `vm-run.sh`, under `nice`, with the tree
-staged; each measurement's programs built once from the base tree
-(89351de8c1, "before") and once from the staged tree ("after"), the two
-interleaved run by run so that both meet the same load. The load: sixteen
-loops of the base's listing test, each its own process and its readers,
-beside the runs measured; the machine's busy share over each phase from
-`/proc/stat`. The trials:
+Every run on a build VM, from a checkout of the tree staged, under `nice`;
+each measurement's programs built once from the base tree (89351de8c1,
+"before") and once from the staged tree ("after"), the two interleaved run
+by run so that both meet the same load. The load: sixteen loops of the
+base's listing test, each its own process and its readers, beside the runs
+measured; the machine's busy share over each phase from `/proc/stat`. The
+trials:
 
 - `atomos-archive-reader`'s `listing_keeps_nine_tenths_of_the_speed_in_process`
   and `extraction_keeps_nine_tenths_of_the_speed_in_process`, each paired
@@ -79,19 +79,21 @@ beside the runs measured; the machine's busy share over each phase from
   process, neither held -- each run's helper time, reference time and
   whether it was alone on its core printed.
 
-Logs and the runs' outputs: `~/tcc/offload-logs/pinnedcounts-*.log` and
-`~/tcc/offload-logs/pinnedcounts-measure/`.
+Logs and the runs' outputs, some 154 MB, were kept outside the repository
+and are not in it.
 
 The block was rebuilt on 2026-12-27 on quietbudgets (16abfbbeb7), whose
 `atomos_testkit::budget::Absolute` holds every absolute budget's runs
 apart, each with every thread and helper it starts, and judges them
 alone on the reserved machine only -- the first frame's among them. The
 first frame's code measured here, the trial
-`the_first_frame_held_and_free_measured` with it, was this block's before
-that rebuild and is not in the tree; its source is kept with the logs
-(`pinnedcounts-measure/confined-before-rebuild.rs`, and the whole block
-then, `block-before-rebuild.patch`). The archive reader's shares were
-measured on the code the tree holds, which `held::done_on` now starts.
+`the_first_frame_held_and_free_measured` with it, was this block's
+before that rebuild and is not in the tree; its source is the whole
+block then,
+[block-before-rebuild.patch](0427-processor-time-budgets-on-one-processor/block-before-rebuild.patch),
+on the base 89351de8c1 (`crates/atomos-picture-loader/tests/confined.rs`
+in it). The archive reader's shares were measured on the code the tree
+holds, which `held::done_on` now starts.
 
 ## 1. The hold that did not reach the helper
 

@@ -76,7 +76,7 @@ measured.
 
 In a throwaway Debian 13 root (`mmdebstrap --mode=unshare --variant=buildd
 --include=clang,lld,llvm,pkgconf,libpcre2-dev,gnupg,gpgv,binutils`;
-Debian's Clang 19.1.7, GNU ld 2.44, LLD 19.1.7), through `vm-run.sh`:
+Debian's Clang 19.1.7, GNU ld 2.44, LLD 19.1.7), on the build machine:
 
 - each build: the plan's own steps, `env -i` with the plan's environment;
 - guarded functions: `objdump -d --no-show-raw-insn libselinux.so.1`, the

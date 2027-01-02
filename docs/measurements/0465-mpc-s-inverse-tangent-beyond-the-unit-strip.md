@@ -112,7 +112,7 @@ int main(void) {
 }
 ```
 
-Built and run on a build VM by `vm-run.sh` against the system's MPC
+Built and run on a build VM against the system's MPC
 (`cc -O2 loop.c -lmpc -lmpfr -lgmp`); the program and its output are
 kept beside the block's logs (`loop.c`, `loop.out`). Its output, but for
 the toolchain's line before it:
@@ -137,21 +137,23 @@ same error analysis.
 
 A C program draws operands as the property draws them (a fraction of
 random 64-bit numerators and denominators at 1 to 300 bits, scaled to an
-exponent of -8 to 8, a sign drawn; the result's precision 1 to 300 bits),
-calls each of MPC's 22 functions the crate wraps at `p + 20` and at `p`
-bits, and where the wide value decides the rounding to `p` bits
-(`mpfr_can_round`, error `2^(EXP - (p + 19))`) asks the narrow value to be
-it rounded, part by part. It skips the operands on the unit hyperbola for
-`asin`, `acos`, `acosh` and `asinh`, as the property does, and stops a
-case after 20 s. The program is kept beside the block's logs
-(`~/tcc/offload-logs/roundingatanh/mpchunt.c`, 121 lines) and quoted
-whole in the run's log there (`mpc-hunt-1.log`).
+exponent of -8 to 8, a sign drawn; the result's precision 1 to 300
+bits), calls each of MPC's 22 functions the crate wraps at `p + 20` and
+at `p` bits, and where the wide value decides the rounding to `p` bits
+(`mpfr_can_round`, error `2^(EXP - (p + 19))`) asks the narrow value to
+be it rounded, part by part. It skips the operands on the unit hyperbola
+for `asin`, `acos`, `acosh` and `asinh`, as the property does, and stops
+a case after 20 s. The program,
+[mpchunt.c](0465-mpc-s-inverse-tangent-beyond-the-unit-strip/mpchunt.c)
+(121 lines), is in the record's lab as it ran, a licence line added, and
+quoted whole in the run's log (`mpc-hunt-1.log`). It ran on the build
+VM, from the root of a checkout of the block:
 
 ```text
-~/tcc/atomos-coordination/vm-run.sh /home/nick/tcc/atomos-roundingatanh -- bash -c "$(cat $TMPDIR/hunt/run.sh)" hunt "$(cat $TMPDIR/hunt/mpchunt.c)" 48 100000000 400
+bash -c "$(cat $TMPDIR/hunt/run.sh)" hunt "$(cat docs/measurements/0465-mpc-s-inverse-tangent-beyond-the-unit-strip/mpchunt.c)" 48 100000000 400
 ```
 
-`hunt/run.sh`, whole:
+`hunt/run.sh`, whole, laid at `$TMPDIR/hunt/run.sh` before the command:
 
 ```sh
 d=$(mktemp -d); printf "%s" "$1" > "$d/h.c" && cc -O2 -o "$d/h" "$d/h.c" -lmpc -lmpfr -lgmp || exit 1
@@ -183,14 +185,14 @@ at many seeds: 56 workers, seeds `w * 1000003 + n`, 1,000 cases each, each
 seed's process capped at 8 GiB of address space and 1,800 s.
 
 ```text
-~/tcc/atomos-coordination/vm-run.sh /home/nick/tcc/atomos-roundingatanh -- bash -c "$(cat $TMPDIR/phunt/run.sh)" phunt 56 1000 10000000 7000
+bash -c "$(cat $TMPDIR/phunt/run.sh)" phunt 56 1000 10000000 7000
 ```
 
 Run as the user unit `roundingatanh-phunt`; the arguments as the run's log
 quotes its command: 56 workers, 1,000
 cases a seed, 10 million cases or 7,000 s, whichever comes first.
 
-`phunt/run.sh`, whole:
+`phunt/run.sh`, whole, laid at `$TMPDIR/phunt/run.sh` before the command:
 
 ```sh
 # The crate's rounding property at many seeds: workers x seeds of CASES cases
@@ -240,7 +242,7 @@ or inverse hyperbolic tangent failed.** The rest are two other blocks':
   26000083 33000156 34000110 37000139 42000244 44000230 48000240 50000296
   53000174 55000298. Section 4 runs them again on the tree before the change.
 
-Every seed and its exit is kept in `~/tcc/offload-logs/roundingatanh/property-hunt-1.log`.
+Every seed and its exit is kept in `property-hunt-1.log` (see Files, below).
 
 ## 4. The aborted seeds before the change
 
@@ -257,8 +259,10 @@ mprunaway's handed tree (`85a14b90b2`) and on the changed tree.
 The aborts are no part of this change: each seed aborts alike before and
 after it, and passes on mprunaway's tree, whose block mends the runaway
 on the unit hyperbola (seed 25000085 is its own carrier). Run on
-`atomos-build11`; the log, with its command whole, is
-`~/tcc/offload-logs/roundingatanh/aborted-seeds-1.log`.
+`atomos-build11`, by
+[aborted-seeds.sh](0465-mpc-s-inverse-tangent-beyond-the-unit-strip/aborted-seeds.sh),
+the lab's as it ran; the log, with its command whole, is
+`aborted-seeds-1.log` (see Files, below).
 
 ## 5. The cost in time, on loaded machines
 
@@ -323,9 +327,10 @@ fn main() {
 }
 ```
 
-It ran on a build VM by `vm-run.sh`, after the block's checks in the
-same run (`check-and-measure-3-beyond-strip.log` quotes the whole
-command); its timing part, whole, takes the program as its one argument:
+It ran on a build VM, from a checkout of the block, after the block's
+checks in the same run (`check-and-measure-3-beyond-strip.log` quotes
+the whole command); its timing part, whole, takes the program as its one
+argument:
 
 ```sh
 set -u
@@ -471,10 +476,11 @@ fn main() {
 ```
 
 ```text
-~/tcc/atomos-coordination/vm-run.sh /home/nick/tcc/atomos-roundingatanh -- bash -c "$(cat $TMPDIR/measure3/run.sh)" count "$(cat $TMPDIR/measure3/measure.rs)"
+bash -c "$(cat $TMPDIR/measure3/run.sh)" count "$(cat $TMPDIR/measure3/measure.rs)"
 ```
 
-The driver, whole:
+The driver, whole, laid at `$TMPDIR/measure3/run.sh` before the command,
+the program above at `$TMPDIR/measure3/measure.rs`:
 
 ```sh
 # Instructions per call before (git archive HEAD) and after (the worktree):
@@ -541,5 +547,21 @@ ratios hold though the counts are not those of the native code paths.
   instructions per call where it is taken (1.24 to 1.42 times). Measure again when MPC fixes its bound
   (then the crate's way goes), or when the loop's guard of 32 bits
   changes.
-- Files: `~/tcc/offload-logs/roundingatanh/` keeps every run's log named
-  here.
+- Files: [the record's
+  lab](0465-mpc-s-inverse-tangent-beyond-the-unit-strip/) holds the
+  hunt's program and the aborted seeds' script. Every run's log named
+  here was kept with the block's logs and is not in the repository
+  (bytes, SHA-256): `mpc-hunt-1.log` 44074
+  `cecd3d90af149cf311ec0f77c0c3f9b1d358c197e4c8978392ad59e6116cdb66`;
+  `property-hunt-1.log` 221178
+  `7d204b96f0ceeb0749f1180d2b91c4f561ae29d07ec6b6173f5b7ff08f0ce06b`;
+  `aborted-seeds-1.log` 7953
+  `6b257ab784a3ccd339ae176091abbb17c07354b00e4f7acd3e444a31e23bf062`;
+  `check-and-measure-3-beyond-strip.log` 19441
+  `5d11b5ada28a63741a4dada39357c60f18efc1020ee968a956f0650f7a0834d9`;
+  `measure-1-allfinite.log` 9825
+  `cb3ffe314b49db731dade8c78eb0cdf7084751b76db38f826943cfdb604dc5d7`;
+  `measure-4-own-time.log` 18791
+  `00c09689f87ff95aab080b0adb58fc1b6c0ad3c36765f5a7630d55f21046334e`;
+  `measure-5-instructions.log` 11377
+  `f6683ef76a5b8d41ca53585a32a4ac41bd478285e9545ce2003a335c60102b9c`.

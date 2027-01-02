@@ -1,0 +1,1 @@
+bash: line 1: posting: command not found

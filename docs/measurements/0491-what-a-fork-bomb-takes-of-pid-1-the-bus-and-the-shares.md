@@ -120,10 +120,46 @@ could not fork.
   the image puts it (`base-agent.slice`) and a last one with it moved to
   `workload.slice` by a drop-in and a restart.
 - **Where it is kept:** the scripts, the static program's source and the
-  readers in the coordinator's `offload-logs/evidence/stormqueues-tools/`;
-  each round's serial consoles in `stormqueues-census-r1` to `-r4`; the
-  logins' lines in `stormqueues-login-r2.log` and `-r3.log`. The scripts are
-  an experiment's and are not in the tree.
+  readers lie in [the record's
+  lab](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/), as
+  the lab ran them: the census as round 2 ran it
+  ([storm-census.sh](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/storm-census.sh))
+  and as rounds 3 and 4 did
+  ([storm-census-r4.sh](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/storm-census-r4.sh),
+  `alternate` and `built`), the logins' guest half
+  ([storm-login.sh](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/storm-login.sh)),
+  the tests that booted them
+  ([storm_census.rs.txt](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/storm_census.rs.txt),
+  as round 4 ran it, and
+  [storm_login.rs.txt](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/storm_login.rs.txt)),
+  the tree's change they need
+  ([experiment-tree.patch](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/experiment-tree.patch)),
+  the static program
+  ([storm-probe.rs.txt](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/storm-probe.rs.txt))
+  and the readers
+  ([analyse.py](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/analyse.py),
+  of round 1's lines, and
+  [spawns2.py](0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares/spawns2.py),
+  of the starts of rounds 2 to 4). To run them, apply the patch to the
+  tree, lay the two `.rs.txt` as `crates/atomos-cli/tests/qemu/storm_census.rs`
+  and `storm_login.rs`, with the round's census script as `storm-census.sh`,
+  `storm-login.sh` and the static program built as `storm-probe` beside
+  them, and run the tests [as a QEMU test is
+  run](README.md#running-a-records-commands). The scripts are an
+  experiment's and are not in the product's code.
+
+**Not reproducible:** each round's serial consoles, twelve guests' a round
+compressed, 2.1 MB in all, are outputs too large to keep beside the
+record; the logins' lines (`stormqueues-login-r2.log.zst`, 3,475 bytes,
+SHA-256 `60d42d5e7d6d40099f42340b6cf22e1d12f4b98d5d0e5d6ee6a742d170c7d94b`,
+and `stormqueues-login-r3.log.zst`, 4,923 bytes, SHA-256
+`588c2052dbf58addafbd1cf166af83c28c7ff87bcd55dc00333bcfa5913b5487`) name the
+home of the account that ran them and are not in the repository either.
+The census script as round 1 ran it, which split each start by PID 1's
+own times, was not kept, nor how the static program was built; the
+program as it ran, compressed (`storm-probe.zst`, 652,250 bytes, SHA-256
+`e165f61957520838a266af95512b66d5266b633c021cdc8ec0f77b4d7e6577e5`), is not
+in the repository. The record keeps their numbers.
 
 ## Results
 

@@ -97,9 +97,9 @@ atomos's own free.
   **systemd 257 (257.13-1~deb13u1)**, the systemd of every atomos image.
 - **Manager:** the lane's own user manager (`systemctl --user`), whose
   directories stand for the system's in the same order of precedence:
-  `~/.config/systemd/user` for `/etc/systemd/system`,
+  `$HOME/.config/systemd/user` for `/etc/systemd/system`,
   `$XDG_RUNTIME_DIR/systemd/user` for `/run/systemd/system`,
-  `~/.local/share/systemd/user` for `/usr/lib/systemd/system`
+  `$HOME/.local/share/systemd/user` for `/usr/lib/systemd/system`
   (systemd.unit(5), "Unit File Load Path"). No root, no package installed.
 - **Units:** `bha.service` (`ExecStart=/bin/sleep 600`), the one held;
   `bht.target` (`Wants=bha.service`, standing for `sysinit.target` and
@@ -110,9 +110,15 @@ atomos's own free.
 
 ## Commands
 
-Each run by `vm-run.sh <worktree> -- bash -c "echo <base64> | base64 -d |
-bash"`; the scripts and their whole outputs are kept beside the lane's
-log (`~/tcc/offload-logs/breakersheld-probes/`). The first:
+Each run on the build machine from the block's tree by `bash -c "echo
+<base64> | base64 -d | bash"`, the script in base64. The scripts lie in
+[0392-how-a-stopped-unit-stays-stopped/](0392-how-a-stopped-unit-stays-stopped/)
+(`probe.sh`, `probe2.sh` to `probe5.sh`), the lab's as they ran, the
+paths in their comments written from `$HOME`; their whole outputs, which
+name the machine's account, are not in the repository, each named by its
+size and SHA-256 in
+[not-in-the-repository.tsv](0392-how-a-stopped-unit-stays-stopped/not-in-the-repository.tsv).
+The first:
 
 ```sh
 set -u

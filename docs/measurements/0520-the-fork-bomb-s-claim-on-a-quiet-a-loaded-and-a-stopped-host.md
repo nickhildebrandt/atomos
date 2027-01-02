@@ -66,6 +66,11 @@ brief forkbombbase.
   said. One boot held 40 of 40 asks and failed 20 of 20 broken. The claim
   noted a standstill during the base's start seven times, 1.5 to 6.2 s.
 
+**Not reproducible:** the reds read (S's look's first ask and the keeper's
+breaking run of `a_hub_pulls`) are other lanes' runs, whose logs, records
+and journals the coordination kept outside the repository (43 MB); they are
+not in it.
+
 ---
 
 ## Input and hardware
@@ -107,19 +112,22 @@ brief forkbombbase.
     the attack, between the base's starts, or in the claim's end.
   - The loaded and stopped runs ran the mended claim.
 - **The reds read:**
-  - S's look's first ask (`slookp1-5d2f0fa96e-effect.log` and its records
-    in the coordinator's `offload-logs/stack1-reds/slook/`);
-  - the keeper's breaking run of `a_hub_pulls` on atomos-build18
-    (`offload-logs/keep/backed-up-hub-pulls-33b5/`), its three guests'
-    journals read in export form.
-- **Where it is kept:** each run's whole output in the coordinator's
-  `offload-logs/forkbombbase/`: `q1-quiet.log`, `l2-load64-mended.log`,
-  `l4-load16-final.log`, `s2-stop25-mended.log` and `s3-stop25-final.log`.
+  - S's look's first ask (`slookp1-5d2f0fa96e-effect.log` and its
+    records);
+  - the keeper's breaking run of `a_hub_pulls` on atomos-build18, its
+    three guests' journals read in export form.
+- **Where it is kept:** each run's whole output, `q1-quiet.log`,
+  `l2-load64-mended.log`, `l4-load16-final.log`, `s2-stop25-mended.log`
+  and `s3-stop25-final.log`, is not in the repository, since it names the
+  build machine's account; each is named by its size and SHA-256 in
+  [not-in-the-repository.tsv](0520-the-fork-bomb-s-claim-on-a-quiet-a-loaded-and-a-stopped-host/not-in-the-repository.tsv).
 
 ## Command lines
 
+Run [as a QEMU test is run](README.md#running-a-records-commands):
+
 ```
-ATOMOS_ASKED_AGAIN_HOST_LOAD=64 vm-qemu.sh <tree> -- -p atomos-cli \
+ATOMOS_ASKED_AGAIN_HOST_LOAD=64 cargo test --locked -p atomos-cli \
   --features qemu --test qemu -- \
   pools::the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_boot \
   --ignored --nocapture

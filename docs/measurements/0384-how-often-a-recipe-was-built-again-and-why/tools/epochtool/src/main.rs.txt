@@ -1,0 +1,55 @@
+// Measurement tool (scratch, never committed): works out one cache epoch the
+// way the build scripts do, by the same atomos-epoch calls, and lists the
+// files it is made of. Run in the crate's directory, as a build script runs.
+// Arguments: <package> <version> <identifier or -> <name> <entry>...
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use atomos_epoch::source::Crate;
+use atomos_epoch::workspace::Workspace;
+use atomos_epoch::{Epochs, TOOLCHAIN, literal, workspace_directory};
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let package = a[1].as_str();
+    let version = a[2].as_str();
+    let identifier = if a[3] == "-" { None } else { Some(a[3].as_str()) };
+    let name = a[4].as_str();
+    let entries: Vec<&str> = a[5..].iter().map(String::as_str).collect();
+    let root = workspace_directory();
+    let mut epochs = Epochs::read(root, (Path::new(""), package), version, identifier)
+        .expect("epochs read");
+    let derived = epochs.of(&entries).expect("epoch worked out");
+    println!("EPOCH\t{name}\t{}", literal(derived.with_name(name)));
+    for line in derived.comments(name).lines() {
+        println!("COMMENT\t{line}");
+    }
+    let workspace = Workspace::read(root).expect("workspace read");
+    let text = std::fs::read_to_string(root.join(atomos_cargo::resolved::PATH)).expect("tsv");
+    let written = atomos_cargo::resolved::read(&text).expect("tsv read").inputs;
+    let now = atomos_cargo::resolved::inputs(root, workspace.members()).expect("inputs");
+    println!("STALE\t{name}\t{}", if now == written { "no" } else { "yes" });
+    let this = Crate::read(
+        Path::new(""),
+        workspace.linked(package).expect("our package"),
+        identifier,
+    )
+    .expect("crate read");
+    let closure = this.closure(&entries).expect("closure");
+    let mut taken: BTreeSet<PathBuf> = closure.files.clone();
+    taken.extend(this.shared().iter().cloned());
+    for beneath in &derived.ours {
+        let read = Crate::read(
+            workspace.place(beneath).expect("place"),
+            workspace.linked(beneath).expect("linked"),
+            None,
+        )
+        .expect("beneath read");
+        taken.extend(read.files());
+    }
+    taken.insert(root.join("Cargo.toml"));
+    taken.insert(root.join(TOOLCHAIN));
+    for file in taken {
+        println!("FILE\t{}", file.display());
+    }
+}

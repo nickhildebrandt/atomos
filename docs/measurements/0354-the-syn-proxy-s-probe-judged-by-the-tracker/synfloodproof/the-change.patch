@@ -1,0 +1,958 @@
+diff --git a/crates/atomos-modules/tests/filtering.rs b/crates/atomos-modules/tests/filtering.rs
+index a52d50b80c..b30da5be5c 100644
+--- a/crates/atomos-modules/tests/filtering.rs
++++ b/crates/atomos-modules/tests/filtering.rs
+@@ -568,29 +568,191 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
+ /// most.
+ const DEFAULT_BURST: u32 = 5;
+ 
+-/// The public port's threshold, which the flood's probe is sent under.
++/// The public port's threshold.
+ const PUBLIC_PORT: &str = "handshakes.uplink.tcp8080";
+ 
+-/// What `behaviour.sh` is told of the public port's threshold in
+-/// `written`, which the flood sends its probe under: the rate and the
+-/// burst.
+-fn under_threshold(written: &str) -> [(&'static str, String); 2] {
+-    let (rate, burst) = limit(written, PUBLIC_PORT);
+-    [
+-        ("THRESHOLD", rate.to_string()),
+-        ("BURST", burst.to_string()),
+-    ]
++/// What stands in the way of the flood's probe to the public port
++/// (`behaviour.sh`'s `THRESHOLD`).
++#[derive(Debug, Clone, Copy)]
++enum Threshold {
++    /// The port's threshold: probes are sent until the router's tracker
++    /// says one's SYN came over it, and that probe's answer is the flood's.
++    Exceeded,
++    /// None -- a ruleset without the threshold, or an address it does not
++    /// judge: the first probe's answer is the flood's.
++    Absent,
+ }
+ 
+-/// [`behaviour`] asked `what` of `ruleset`, whose flood's probe is sent
+-/// under the threshold of `written`.
+-fn flooded_behaviour(image: &Rootfs, written: &str, ruleset: &str, what: &str) -> String {
+-    let told = under_threshold(written);
+-    let environment: Vec<(&str, &str)> = told
+-        .iter()
+-        .map(|(name, value)| (*name, value.as_str()))
+-        .collect();
+-    behaviour(image, ruleset, what, &environment)
++impl Threshold {
++    /// The word `behaviour.sh` takes for it.
++    const fn word(self) -> &'static str {
++        match self {
++            Self::Exceeded => "exceeded",
++            Self::Absent => "absent",
++        }
++    }
++}
++
++/// [`behaviour`] asked `what` of `ruleset`, under a flood whose probe meets
++/// `threshold`.
++fn flooded_behaviour(image: &Rootfs, ruleset: &str, what: &str, threshold: Threshold) -> String {
++    behaviour(image, ruleset, what, &[("THRESHOLD", threshold.word())])
++}
++
++/// Each probe the flood of `said` sent, in order, as it said once it was
++/// calmed (`packets.py flood`): what the router's tracker did with its SYN
++/// -- `tracked`, `untracked`, `tracked,untracked` where the kernel sent it
++/// again, or `unseen` -- and its answer.
++fn probes(said: &str) -> Vec<(&str, &str)> {
++    said.lines()
++        .filter_map(|line| line.strip_prefix("probe "))
++        .map(|rest| {
++            rest.split_once(' ')
++                .and_then(|(_, rest)| rest.split_once(": "))
++                .unwrap_or_else(|| panic!("a probe says what met its SYN and its answer:\n{said}"))
++        })
++        .collect()
++}
++
++/// The flood's answer in `said` over the port's threshold
++/// ([`Threshold::Exceeded`]): that of its last probe, whose one SYN came over
++/// the threshold and was kept from the tracker. Each probe before it is
++/// judged by what met its SYN: one the tracker took found a token, and was
++/// answered as below the threshold, as `below` holds; one sent again, its
++/// SYNs judged apart, or one the router never took in, has no premise to be
++/// judged by.
++fn over_the_threshold(said: &str, below: impl Fn(&str) -> bool) -> &str {
++    let probes = probes(said);
++    let Some(((met, answer), earlier)) = probes.split_last() else {
++        panic!("the flood sent no probe:\n{said}")
++    };
++    assert_eq!(
++        *met, "untracked",
++        "the last probe's SYN came over the threshold:\n{said}"
++    );
++    for (met, answer) in earlier {
++        match *met {
++            "tracked" => assert!(below(answer), "{answer}, below the threshold:\n{said}"),
++            "tracked,untracked" | "unseen" => {}
++            _ => panic!("{met}: a probe before the last one, over the threshold:\n{said}"),
++        }
++    }
++    answer
++}
++
++/// Whether `answer` is the listener's own SYN-ACK: with its window, which
++/// the proxy, before the server's connection exists, does not have.
++fn the_listener_s(answer: &str) -> bool {
++    answer.starts_with("synack: flags 0x12 window ")
++        && !answer.starts_with("synack: flags 0x12 window 0 ")
++}
++
++/// A probe's line says what the tracker did with its SYN and its answer,
++/// each probe in the order the flood sent it (the line's classes: tracked,
++/// untracked, sent again, unseen).
++#[test]
++fn a_probe_s_line_says_what_the_tracker_did_with_its_syn_and_its_answer() {
++    let said = "flooded synack: flags 0x12 window 0 scale 7\nprobe 1 tracked: synack: flags \
++                0x12 window 64240 scale 7\nprobe 2 tracked,untracked: connected: 1 of 1\nprobe \
++                3 unseen: synack: none\nprobe 4 untracked: synack: flags 0x12 window 0 scale 7\n";
++    assert_eq!(
++        probes(said),
++        [
++            ("tracked", "synack: flags 0x12 window 64240 scale 7"),
++            ("tracked,untracked", "connected: 1 of 1"),
++            ("unseen", "synack: none"),
++            ("untracked", "synack: flags 0x12 window 0 scale 7")
++        ]
++    );
++}
++
++/// A line that begins as a probe's and does not say both is refused.
++#[test]
++#[should_panic(expected = "a probe says what met its SYN and its answer")]
++fn a_probe_s_line_without_its_answer_is_refused() {
++    probes("probe 1 tracked\n");
++}
++
++/// Over the threshold, the flood's answer is the last probe's, whose SYN
++/// came over it; a probe before it whose SYN the tracker took is the
++/// listener's, below the threshold.
++#[test]
++fn the_flood_s_answer_is_its_last_probe_s_whose_syn_came_over_the_threshold() {
++    let said = "probe 1 tracked: synack: flags 0x12 window 64240 scale 7\nprobe 2 untracked: \
++                synack: flags 0x12 window 0 scale 7\n";
++    assert_eq!(
++        over_the_threshold(said, the_listener_s),
++        "synack: flags 0x12 window 0 scale 7"
++    );
++}
++
++/// A probe whose SYN was sent again, or never taken in, has no premise and
++/// is not judged, whatever answered it.
++#[test]
++fn a_probe_sent_again_or_never_taken_in_is_not_judged() {
++    let said = "probe 1 tracked,untracked: synack: flags 0x12 window 0 scale 7\nprobe 2 unseen: \
++                synack: none\nprobe 3 untracked: synack: flags 0x12 window 0 scale 7\n";
++    assert_eq!(
++        over_the_threshold(said, the_listener_s),
++        "synack: flags 0x12 window 0 scale 7"
++    );
++}
++
++/// A flood whose last probe's SYN the tracker took never came over the
++/// threshold, and has no answer over it.
++#[test]
++#[should_panic(expected = "the last probe's SYN came over the threshold")]
++fn a_flood_whose_last_probe_found_a_token_has_no_answer_over_the_threshold() {
++    over_the_threshold(
++        "probe 1 tracked: synack: flags 0x12 window 64240 scale 7\n",
++        the_listener_s,
++    );
++}
++
++/// Nor one whose last probe was sent again: which of its SYNs was answered
++/// is not known.
++#[test]
++#[should_panic(expected = "the last probe's SYN came over the threshold")]
++fn a_flood_whose_last_probe_was_sent_again_has_no_answer_over_the_threshold() {
++    over_the_threshold(
++        "probe 1 tracked,untracked: connected: 1 of 1\n",
++        the_listener_s,
++    );
++}
++
++/// A probe before the last one whose SYN the tracker took, answered by the
++/// proxy, is refused: below the threshold the listener answers.
++#[test]
++#[should_panic(expected = "below the threshold")]
++fn a_probe_below_the_threshold_answered_by_the_proxy_is_refused() {
++    over_the_threshold(
++        "probe 1 tracked: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: synack: \
++         flags 0x12 window 0 scale 7\n",
++        the_listener_s,
++    );
++}
++
++/// A probe over the threshold ends the probing: one before the last is
++/// refused.
++#[test]
++#[should_panic(expected = "a probe before the last one, over the threshold")]
++fn a_probe_over_the_threshold_before_the_last_is_refused() {
++    over_the_threshold(
++        "probe 1 untracked: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: synack: \
++         flags 0x12 window 0 scale 7\n",
++        the_listener_s,
++    );
++}
++
++/// The flood says how long it lasted and how many probes it sent.
++#[test]
++fn a_flood_says_how_long_it_lasted_and_how_many_probes_it_sent() {
++    assert_eq!(
++        flood_lasted(
++            "probe 1 untracked: synack: none\nflood: 3001 SYNs in 0.100 s, its probe sent 2 times\n"
++        ),
++        (0.1, 2)
++    );
+ }
+ 
+ /// How long the flood of `said` lasted, in seconds, and how many times it
+@@ -651,18 +813,23 @@ fn a_limit_s_burst_is_the_one_it_names_or_nftables_own() {
+ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
+     let image = public(PUBLIC);
+     let written = rules(&image);
+-    let said = flooded_behaviour(&image, &written, &written, "synproxy");
++    let said = flooded_behaviour(&image, &written, "synproxy", Threshold::Exceeded);
+     // Under no flood the listener answers itself, with its window, at the
+     // scale the proxy announces in its stead.
+     assert!(said.starts_with("synack: flags 0x12 window "), "{said}");
+     assert!(!said.starts_with("synack: flags 0x12 window 0 "), "{said}");
+     assert!(said.contains(" scale 7\nflooded "), "{said}");
+-    // Under one, the proxy: no window before the server's connection
+-    // exists, and the server's own window scale.
++    // Under one, the proxy, for the SYN that came over the port's threshold:
++    // no window before the server's connection exists, and the server's own
++    // window scale. A probe whose SYN found a token was the listener's.
+     assert!(
+         said.contains("flooded synack: flags 0x12 window 0 scale 7"),
+         "{said}"
+     );
++    assert_eq!(
++        over_the_threshold(&said, the_listener_s),
++        "synack: flags 0x12 window 0 scale 7"
++    );
+     assert!(said.contains("connected: 10 of 10"), "{said}");
+     let tracked: u32 = said
+         .lines()
+@@ -674,9 +841,9 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
+     // client's own: its SYN before the flood, its ten connections and the
+     // flood's probes. Timed, not assumed: a flood a loaded machine slows
+     // lasts longer, and lets more through.
+-    let (seconds, probes) = flood_lasted(&said);
++    let (seconds, probes_sent) = flood_lasted(&said);
+     let (rate, burst) = limit(&written, PUBLIC_PORT);
+-    let bound = f64::from(rate) * seconds + f64::from(burst + 1 + 10 + probes);
++    let bound = f64::from(rate) * seconds + f64::from(burst + 1 + 10 + probes_sent);
+     assert!(
+         f64::from(tracked) <= bound,
+         "{tracked} entries for 30,000 forged SYNs in {seconds} s, at most {bound}:\n{said}"
+@@ -690,10 +857,15 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
+          timestamp sack-perm",
+         "accept",
+     );
+-    let plain = flooded_behaviour(&image, &written, &plain, "synproxy");
++    let plain = flooded_behaviour(&image, &plain, "synproxy", Threshold::Absent);
+     assert!(plain.contains("synack: flags 0x12 window "), "{plain}");
+     assert!(!plain.contains(" window 0 "), "{plain}");
+     assert!(plain.contains(" scale 7\nflooded "), "{plain}");
++    let probed = probes(&plain);
++    assert!(
++        matches!(probed[..], [("tracked", answer)] if the_listener_s(answer)),
++        "{plain}"
++    );
+     let tracked: u32 = plain
+         .lines()
+         .find_map(|line| line.strip_prefix("tracked: "))
+@@ -708,16 +880,25 @@ fn a_flood_opens_no_way_to_an_address_of_another_network() {
+     // The SYN proxy answers for the addresses of the network a SYN came in
+     // on alone: under a flood to the public port, a client of the world
+     // asking for the router's address on `private` is tracked, and dropped
+-    // as it arrives, as it is under no flood.
++    // as it arrives, as it is under no flood: the port's threshold, which
++    // judges the router's addresses on `uplink` alone, never stands in its
++    // way.
+     let image = public(PUBLIC);
+     let written = rules(&image);
+-    let said = flooded_behaviour(&image, &written, &written, "elsewhere");
++    let said = flooded_behaviour(&image, &written, "elsewhere", Threshold::Absent);
+     assert!(said.contains("elsewhere connected: 0 of 1"), "{said}");
+-    // Without the restriction, the flood carries it past the arrival check:
+-    // the proxy answers it, and hands it on over the loopback.
++    assert_eq!(probes(&said), [("tracked", "connected: 0 of 1")], "{said}");
++    // Without the restriction, the flood carries it past the arrival check
++    // once its SYN comes over the threshold: the proxy answers it, and hands
++    // it on over the loopback. One that found a token was tracked, and
++    // dropped.
+     let open = written.replace(" fib daddr . iif type local", "");
+-    let opened = flooded_behaviour(&image, &written, &open, "elsewhere");
++    let opened = flooded_behaviour(&image, &open, "elsewhere", Threshold::Exceeded);
+     assert!(opened.contains("elsewhere connected: 1 of 1"), "{opened}");
++    assert_eq!(
++        over_the_threshold(&opened, |answer| answer == "connected: 0 of 1"),
++        "connected: 1 of 1"
++    );
+ }
+ 
+ #[test]
+@@ -923,7 +1104,7 @@ fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_u
+ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
+     let image = public(PUBLIC);
+     let written = rules(&image);
+-    let said = flooded_behaviour(&image, &written, &written, "timestamps");
++    let said = flooded_behaviour(&image, &written, "timestamps", Threshold::Exceeded);
+     // Under no flood the handshake is the listener's, and agrees every
+     // option the client offered -- window scaling and SACK -- though it
+     // sends no timestamp.
+@@ -931,22 +1112,30 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
+         said.contains("calm options: timestamps 0 sack 1 wscale 1"),
+         "{said}"
+     );
+-    // Under one the SYN proxy answers, whose cookie keeps no option without
+-    // a timestamp to carry it: the cost the manual names.
++    // Under one the SYN proxy answers the SYN that came over the port's
++    // threshold, whose cookie keeps no option without a timestamp to carry it:
++    // the cost the manual names. One that found a token was the listener's,
++    // which agreed them all.
+     assert!(
+         said.contains("flooded options: timestamps 0 sack 0 wscale 0"),
+         "{said}"
+     );
++    assert_eq!(
++        over_the_threshold(&said, |answer| {
++            answer == "options: timestamps 0 sack 1 wscale 1"
++        }),
++        "options: timestamps 0 sack 0 wscale 0"
++    );
+     // Proxied always, as the review found it, the client loses them even
+     // under no flood.
+     let always = flooded_behaviour(
+         &image,
+-        &written,
+         &written.replace(
+             " limit name \"handshakes.uplink.tcp8080\" notrack",
+             " notrack",
+         ),
+         "timestamps",
++        Threshold::Absent,
+     );
+     assert!(
+         always.contains("calm options: timestamps 0 sack 0 wscale 0"),
+diff --git a/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh b/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh
+index 941818cec3..b54d720ef3 100644
+--- a/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh
++++ b/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh
+@@ -11,14 +11,13 @@
+ #   synproxy   a SYN's answer, then a flood of forged SYNs, and while it
+ #              lasts another SYN's answer and a client connecting ten
+ #              times, and how many entries the tracker kept; the flood's
+-#              own SYN sent under the threshold of THRESHOLD a second and
+-#              BURST, the public port's, as the test reads it in "$1"
++#              own SYN, judged as THRESHOLD says (`flood`)
+ #   elsewhere  a client of the world connecting to the router's address on
+ #              `private` while a flood comes to its public port, the flood's
+-#              own connection, under THRESHOLD and BURST
++#              own connection, judged as THRESHOLD says
+ #   timestamps a client that sends no timestamps, connecting under no flood
+-#              and then under one -- the flood's own, under THRESHOLD and
+-#              BURST -- and the options each connection agreed
++#              and then under one -- the flood's own, judged as THRESHOLD says
++#              -- and the options each connection agreed
+ #   spoofed    a question to the resolver from the client, as the world's
+ #              address, and whether the world hears the answer
+ #   bogon      a connection to the public port from a bogon and from the
+@@ -165,16 +164,39 @@ serve() {
+ # A flood of at least "$1" forged SYNs from the world to the public port,
+ # past any threshold when this returns and lasting until `calm`: whatever
+ # is asked between the two is asked under it, however slow the machine --
+-# but for what a pause of the flood's lets through below the threshold. So
+-# a probe whose answer is read is the flood's own, "$2" on (packets.py,
+-# `flood`): sent right after one of its SYNs, and again while the
+-# listener, not the proxy, answered it; its answer said in the file it
+-# names (`heard`). The flood says how long it lasted when it is calmed.
++# but for what a pause lets through below the threshold, the flood's or the
++# router's own in taking it in. So a probe whose answer is read is the
++# flood's own, "$2" on (packets.py, `flood`), judged by what the router's
++# tracker did with its SYN: with THRESHOLD `exceeded`, probes are sent
++# until one's SYN came over the port's threshold and was kept from the
++# tracker; with `absent`, where no threshold stands in its way, the first is
++# the one. That probe's answer is said in the file it names (`heard`); the
++# flood says each probe, and how long it lasted, when it is calmed.
++#
++# What the tracker did with each SYN of the world's own address to the
++# public port is recorded after it, by a table of its own that decides
++# nothing: in `untracked` the source port of a SYN the port's threshold kept
++# from it, in `tracked` that of one it took -- as it came in on `uplink`:
++# the SYN the proxy sends the server in the client's name, once the client
++# answered its cookie, comes in again on the loopback, tracked. Made anew
++# for each flood, whose probes' ports begin again.
+ flood() {
++    $P/nft -f - <<RULES
++destroy table ip observed
++table ip observed {
++	set tracked { type inet_service; flags dynamic; }
++	set untracked { type inet_service; flags dynamic; }
++	chain probes {
++		type filter hook prerouting priority mangle; policy accept;
++		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state untracked add @untracked { tcp sport }
++		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state new add @tracked { tcp sport }
++	}
++}
++RULES
+     ready=$(mktemp)
+     count=$1
+     shift
+-    $W python3 "$H/packets.py" flood "$ROUTER" 8080 "$count" "$ready" "$@" &
++    $W python3 "$H/packets.py" flood "$ROUTER" 8080 "$count" "$ready" "${THRESHOLD:?}" "/proc/$$/ns/net" "$@" &
+     flooding=$!
+     waited=0
+     until [ -s "$ready" ]; do
+@@ -216,7 +238,7 @@ synproxy)
+     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
+     $W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080
+     answered=$(mktemp)
+-    flood 30000 synack "${THRESHOLD:?}" "${BURST:?}" "${GATEWAY:-5.1.0.1}" 40001 "$answered"
++    flood 30000 synack "${GATEWAY:-5.1.0.1}" "$answered"
+     heard "$answered" "flooded synack"
+     echo "flooded $probed"
+     $W python3 "$H/packets.py" connect "$ROUTER" 8080 10
+@@ -226,7 +248,7 @@ synproxy)
+ elsewhere)
+     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 30
+     answered=$(mktemp)
+-    flood 30000 connect "${THRESHOLD:?}" "${BURST:?}" 192.168.10.1 "$answered"
++    flood 30000 connect 192.168.10.1 "$answered"
+     heard "$answered" "elsewhere"
+     echo "elsewhere $probed"
+     calm
+@@ -236,7 +258,7 @@ timestamps)
+     $W sh -c 'echo 0 > /proc/sys/net/ipv4/tcp_timestamps'
+     echo "calm $($W python3 "$H/packets.py" options "$ROUTER" 8080)"
+     answered=$(mktemp)
+-    flood 60000 options "${THRESHOLD:?}" "${BURST:?}" "$answered"
++    flood 60000 options "$answered"
+     heard "$answered" "flooded options"
+     echo "flooded $probed"
+     calm
+diff --git a/crates/atomos-modules/tests/fixtures/filtering/packets.py b/crates/atomos-modules/tests/fixtures/filtering/packets.py
+index 1be9785cea..1d1b3174a5 100644
+--- a/crates/atomos-modules/tests/fixtures/filtering/packets.py
++++ b/crates/atomos-modules/tests/fixtures/filtering/packets.py
+@@ -4,22 +4,26 @@
+ # not send them -- a forged source, flags no stack sends:
+ #
+ #   synack <source> <target> <port> [sport]  one SYN; the answer's flags, window and scale
+-#   flood <target> <port> <count> <ready> [<probe> <rate> <burst> ...]
++#   flood <target> <port> <count> <ready> [<threshold> <tracker> <probe> ...]
+ #                                        SYNs from forged sources, at least <count>
+ #                                        and on until SIGTERM; `flooding` written
+ #                                        to <ready> once a thousand are out -- and
+ #                                        then the probe, where one is named, sent
+-#                                        under the flood of a threshold of <rate>
+-#                                        a second and <burst>: `synack <rate>
+-#                                        <burst> <source> <sport> <answered>`, a
+-#                                        SYN from <source>, `options <rate>
+-#                                        <burst> <answered>`, a connection, or
+-#                                        `connect <rate> <burst> <address>
+-#                                        <answered>`, a connection to <address>,
+-#                                        whose answer is written to <answered> as
+-#                                        `synack`, `options` or `connect` says
+-#                                        it; once stopped, how many it sent in
+-#                                        how long
++#                                        under the flood: `synack <source>
++#                                        <answered>`, a SYN from <source>,
++#                                        `options <answered>`, a connection, or
++#                                        `connect <address> <answered>`, a
++#                                        connection to <address>; what the router's
++#                                        tracker did with its SYN looked up in the
++#                                        network namespace <tracker>; with
++#                                        <threshold> `exceeded`, probes sent until
++#                                        the tracker says one's SYN came over the
++#                                        port's threshold, with `absent` the first
++#                                        alone; that probe's answer written to
++#                                        <answered> as `synack`, `options` or
++#                                        `connect` says it; once stopped, each
++#                                        probe, and how many SYNs it sent in how
++#                                        long
+ #   connect <target> <port> <times>      a client connecting, 0.3 s apart
+ #   options <target> <port>              one connection; the options it agreed
+ #   connect-from <source> <target> <port> one connection from that address
+@@ -33,12 +37,13 @@
+ #                                        `listening` written to <told> once bound
+ #   long <target> <port>                 a datagram of 3000 bytes
+ #   flags <target> <port> <flags>        one segment with those flags
+-import collections
++import json
+ import random
+ import select
+ import signal
+ import socket
+ import struct
++import subprocess
+ import sys
+ import time
+ 
+@@ -130,19 +135,22 @@ def agreed(connection):
+         options & 1, options >> 1 & 1, options >> 2 & 1)
+ 
+ 
++# The source ports of the flood's probes, one more for each: below the
++# ports the kernel picks for a connection of its own (32768 on), so that the
++# tracker's record of a probe is that probe's alone.
++PROBE_PORTS = 20000
++
++
+ class SynackProbe:
+-    """`synack <rate> <burst> <source> <sport> <answered>`: a SYN from
+-    <source>, from <sport> on, a port more each time it is sent; its answer
+-    as `synack` says it."""
++    """`synack <source> <answered>`: a SYN from <source>; its answer as
++    `synack` says it."""
+ 
+-    def __init__(self, source, sport, written):
+-        self.source, self.first, self.written = a(source), int(sport), written
++    def __init__(self, source, written):
++        self.source, self.written = a(source), written
+ 
+-    def send(self, sending, destination, target, port, times):
+-        sport = self.first + times
++    def send(self, sending, destination, target, port, sport):
+         sending.sendto(tcp(self.source, destination, sport, port, 0x02, LINUX_SYN_OPTIONS),
+                        (target, 0))
+-        return sport
+ 
+     def said(self, heard):
+         return synack_said(*heard)
+@@ -151,25 +159,21 @@ class SynackProbe:
+         return "synack: none"
+ 
+     def unmet(self):
+-        return "synack: none, the flood never outran its threshold"
+-
+-    def dropped(self):
+-        pass
++        return "synack: none, no probe's SYN came over the threshold"
+ 
+ 
+ class OptionsProbe:
+-    """`options <rate> <burst> <answered>`: a connection made by the
+-    kernel, as a client makes one; the options it agreed, as `options` says
+-    them."""
++    """`options <answered>`: a connection made by the kernel, as a client
++    makes one; the options it agreed, as `options` says them."""
+ 
+     def __init__(self, written):
+         self.written, self.connection = written, None
+ 
+-    def send(self, sending, destination, target, port, times):
++    def send(self, sending, destination, target, port, sport):
+         self.connection = socket.socket()
+         self.connection.setblocking(False)
++        self.connection.bind(("0.0.0.0", sport))
+         self.connection.connect_ex((target, port))
+-        return self.connection.getsockname()[1]
+ 
+     def said(self, heard):
+         connection = self.connection
+@@ -186,27 +190,24 @@ class OptionsProbe:
+             connection.close()
+ 
+     def unanswered(self):
+-        self.dropped()
++        self.connection.close()
+         return "options: none, unanswered"
+ 
+     def unmet(self):
+-        return "options: none, the flood never outran its threshold"
+-
+-    def dropped(self):
+-        self.connection.close()
++        return "options: none, no probe's SYN came over the threshold"
+ 
+ 
+ class ConnectProbe(OptionsProbe):
+-    """`connect <rate> <burst> <address> <answered>`: a connection made by
+-    the kernel to <address>, at the flood's port, as a client makes one;
+-    whether it was made and greeted, as `connect` says it once."""
++    """`connect <address> <answered>`: a connection made by the kernel to
++    <address>, at the flood's port, as a client makes one; whether it was
++    made and greeted, as `connect` says it once."""
+ 
+     def __init__(self, address, written):
+         super().__init__(written)
+         self.address = address
+ 
+-    def send(self, sending, destination, target, port, times):
+-        return super().send(sending, destination, self.address, port, times)
++    def send(self, sending, destination, target, port, sport):
++        super().send(sending, destination, self.address, port, sport)
+ 
+     def said(self, heard):
+         connection = self.connection
+@@ -222,11 +223,28 @@ class ConnectProbe(OptionsProbe):
+             connection.close()
+ 
+     def unanswered(self):
+-        self.dropped()
++        self.connection.close()
+         return "connected: 0 of 1"
+ 
+     def unmet(self):
+-        return "connected: none, the flood never outran its threshold"
++        return "connected: none, no probe's SYN came over the threshold"
++
++
++PROBES = {"synack": SynackProbe, "options": OptionsProbe, "connect": ConnectProbe}
++
++
++def met(tracker, sport):
++    """What the router's tracker did with the SYNs from <sport>, as the
++    table `observed` in the network namespace <tracker> recorded them after
++    it: `tracked`, `untracked` -- kept from it by the port's threshold,
++    exceeded --, both where the kernel sent the SYN again, or `unseen`. What
++    nft says of a failure is left to the run's own output."""
++    listed = subprocess.run(["nsenter", "--net=" + tracker, "/usr/sbin/nft", "-j", "list",
++                             "table", "ip", "observed"],
++                            check=True, stdout=subprocess.PIPE, text=True).stdout
++    sets = {item["set"]["name"]: item["set"].get("elem", [])
++            for item in json.loads(listed)["nftables"] if "set" in item}
++    return ",".join(name for name in ("tracked", "untracked") if sport in sets[name]) or "unseen"
+ 
+ 
+ if what == "synack":
+@@ -251,71 +269,68 @@ elif what == "flood":
+     # says when it is past any threshold, and lasts until it is stopped:
+     # whatever is asked between the two meets it, however slow the machine.
+     #
+-    # A SYN asked "under the flood" is sent by the flood itself, right
+-    # after the thousandth: the threshold is a token bucket, which a pause
+-    # of the flood's of 15 ms fills again, and a SYN sent by another
+-    # process meets the flood only where the scheduler ran both together --
+-    # on a loaded machine the listener answered it itself, as below any
+-    # threshold (the flake hunt, 2026-12-21: 12 of 24 runs, eight at once
+-    # on four processors). Its answer is heard between the flood's SYNs.
+-    # What was left of it: this process taken off its processor for more
+-    # than 15 ms between a SYN of its own and the probe refills the bucket
+-    # all the same, and the probe is answered as below the threshold (the
+-    # gate machines, 2026-12-21/22, under the load of their other lanes:
+-    # "flooded options: timestamps 0 sack 1 wscale 1" in 6 runs of 4 lanes,
+-    # a probe of another process then). So the flood times itself, and a
+-    # probe is under it only where it can be nothing else: the probe and
+-    # the <burst> + 1 SYNs before it all sent within the time the bucket
+-    # takes to gain one token, 1 / <rate> s. The bucket, holding <burst> at
+-    # the most, gained less than one token over them, and the SYNs took
+-    # every token it had: no token is left for the probe. A probe the
+-    # scheduler stopped between the two is not under the flood; it is sent
+-    # again once the flood is. Its answer is never asked which it is: the
+-    # proxy's or the listener's, it is said as it is.
++    # The port's threshold is a token bucket, an nftables `limit` the router
++    # judges each SYN by as it takes it in: a SYN that finds a token is the
++    # tracker's, and the listener answers it as below the threshold; one
++    # that comes over the threshold is kept from the tracker, and the proxy
++    # answers it. When the router judges a SYN is no time the flood can
++    # know: the kernel takes in what the flood sent after the wire's
++    # softirq, which a loaded machine defers, and a pause there longer than
++    # a token's time gives the bucket tokens back for whatever comes next
++    # (measurement 0354: four gates' captures of the sender's own clock,
++    # which had said the probe was under the flood, and 0212's before them).
++    # So the flood never decides it. The router records, after its tracker,
++    # what became of each probe's SYN (`observed`, behaviour.sh), and the
++    # flood asks it once the probe is answered, or 3 s passed: a probe whose
++    # one SYN came over the threshold is the flood's answer. Any other is
++    # said as it is, and another sent a thousand SYNs later, which empty the
++    # bucket a pause filled: one whose SYN the tracker took was below the
++    # threshold; one the kernel sent again, each SYN judged apart, cannot say
++    # which of them was answered; one the router never took in (`unseen`)
++    # was not judged. No answer decides anything: each is said, and the test
++    # judges it by what the tracker did with its SYN. Where no threshold
++    # stands in the probe's way (<threshold> `absent`: a ruleset without it,
++    # or an address it does not judge), the first probe's answer is the
++    # flood's.
+     target, port, count, ready = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+-    probe, kind = None, sys.argv[6:7]
+-    if kind:
+-        rate, burst = float(sys.argv[7]), int(sys.argv[8])
+-        if kind == ["synack"]:
+-            probe = SynackProbe(*sys.argv[9:12])
+-        elif kind == ["options"]:
+-            probe = OptionsProbe(sys.argv[9])
+-        elif kind == ["connect"]:
+-            probe = ConnectProbe(*sys.argv[9:11])
++    probe = None
++    if len(sys.argv) > 6:
++        if len(sys.argv) < 10 or sys.argv[8] not in PROBES:
++            raise SystemExit("packets.py: flood ... <threshold> <tracker> synack|options|connect"
++                             " <probe's arguments>, not %r" % sys.argv[6:])
++        threshold, tracker = sys.argv[6], sys.argv[7]
++        if threshold not in ("exceeded", "absent"):
++            raise SystemExit("packets.py: a threshold is exceeded or absent, not %r" % threshold)
++        probe = PROBES[sys.argv[8]](*sys.argv[9:])
+     stopped = []
+     signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))
+     sending, destination = raw(), a(target)
+-    hearing, recent = None, None
++    hearing = None
+     if probe:
+         hearing = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP)
+         hearing.setblocking(False)
+-        # When each of the last <burst> + 1 SYNs was begun.
+-        recent = collections.deque(maxlen=burst + 1)
+-    asked, sport, probes, said_it = None, None, 0, False
++    asked, sport, probes, said_it, judged = None, None, 0, False, []
++    # The count the next probe waits for.
++    after = 1000
++    # Shorter than behaviour.sh's own wait for the answer (`heard`, 60 s), so
++    # that a threshold never exceeded is said as such.
+     began = time.monotonic()
+-    sent, deadline = 0, began + 60
++    sent, deadline = 0, began + 50
+     while (sent < count or not stopped or (probe and not said_it)) and time.monotonic() < deadline:
+         # Globally reachable sources only, so that it is the proxy that
+         # stands between them and the table, not the filters before it.
+         source = struct.pack("!I", random.randrange(0x0B000000, 0x64000000))
+-        begun = time.monotonic()
+         sending.sendto(tcp(source, destination, random.randrange(1024, 65535), port, 0x02),
+                        (target, 0))
+         sent += 1
+-        if recent is not None:
+-            recent.append(begun)
+         if sent == 1000:
+             with open(ready, "w") as said:
+                 said.write("flooding\n")
+-        if (probe and sent >= 1000 and asked is None and not said_it
+-                and len(recent) == recent.maxlen and time.monotonic() - recent[0] < 1 / rate):
+-            sport = probe.send(sending, destination, target, port, probes)
++        if probe and not said_it and asked is None and sent >= after:
+             probes += 1
+-            if time.monotonic() - recent[0] < 1 / rate:
+-                asked = time.monotonic()
+-            else:
+-                # Stopped between them: the bucket may have gained a token.
+-                probe.dropped()
++            sport = PROBE_PORTS + probes
++            probe.send(sending, destination, target, port, sport)
++            asked = time.monotonic()
+         if asked is not None:
+             heard = None
+             try:
+@@ -332,12 +347,18 @@ elif what == "flood":
+             elif time.monotonic() - asked > 3:
+                 said = probe.unanswered()
+             if said is not None:
+-                with open(probe.written, "w") as written:
+-                    written.write(said + "\n")
+-                said_it, asked = True, None
++                found = met(tracker, sport)
++                judged.append("probe %d %s: %s" % (probes, found, said))
++                if threshold == "absent" or found == "untracked":
++                    with open(probe.written, "w") as written:
++                        written.write(said + "\n")
++                    said_it = True
++                asked, after = None, sent + 1000
+     if probe and not said_it:
+         with open(probe.written, "w") as written:
+             written.write(probe.unmet() + "\n")
++    for line in judged:
++        print(line)
+     print("flood: %d SYNs in %.3f s, its probe sent %d times"
+           % (sent, time.monotonic() - began, probes), flush=True)
+ elif what == "connect":
+diff --git a/docs/measurements/0212-the-networking-oracles-flakes.md b/docs/measurements/0212-the-networking-oracles-flakes.md
+index 52fdb4a038..4a93b05b9f 100644
+--- a/docs/measurements/0212-the-networking-oracles-flakes.md
++++ b/docs/measurements/0212-the-networking-oracles-flakes.md
+@@ -113,6 +113,14 @@ the listener's, as below the threshold.
+   that a ruleset whose proxy does not answer fails (a retry until the proxy
+   answered, the first version of this fix, would have proved only "one
+   probe of twenty met the proxy": the self-review's M1).
++  **Amended 2026-12-24** ([measurement
++  0354](0354-the-syn-proxy-s-probe-judged-by-the-tracker.md)): the flood's
++  clock was not enough. The router judges each SYN when it takes it in,
++  after the wire's softirq, and a probe the flood timed under its burst
++  still found a token (four gates on 2026-12-24; in every failing run of
++  0354's loops the tracker had taken the probe's SYN). The probe is now
++  judged by what the router's tracker did with its SYN, and no longer by
++  the flood's clock.
+ - **The table's bound.** "Fewer than 1,000 entries for 30,000 SYNs" held
+   for a flood of under about 14 s. The flood now says how long it lasted,
+   and the test holds the tracker to rate x seconds + burst + the client's
+diff --git a/docs/measurements/0354-the-syn-proxy-s-probe-judged-by-the-tracker.md b/docs/measurements/0354-the-syn-proxy-s-probe-judged-by-the-tracker.md
+new file mode 100644
+index 0000000000..0892e18eb5
+--- /dev/null
++++ b/docs/measurements/0354-the-syn-proxy-s-probe-judged-by-the-tracker.md
+@@ -0,0 +1,160 @@
++# 0354 -- The SYN proxy's probe, judged by what the router's tracker did with it
++
++**Date:** 2026-12-24
++**Question:** The two SYN-flood oracles of atomos-modules' `tests/filtering.rs`
++-- `a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects` and
++`a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes` --
++failed on four gates of 2026-12-24 after measurement 0212's fix, each with
++the listener's answer where the proxy's was asserted. Why, proven from the
++kernel's own record rather than from the flood's clock; and does an oracle
++whose premise holds by construction pass in every run at the gates' load?
++**Answer:** **The probe's SYN found a token in the port's meter. The flood
++judged "under the flood" by its own clock; the router's `limit` judges by
++the moment it takes the SYN in, after the wire's softirq, and in every
++failing run the tracker had taken the probe's SYN.** The flood now asks the
++router what its tracker did with each probe's SYN, and judges each answer by
++that: a SYN the tracker took is answered as below the threshold, and the
++flood's answer is that of the first probe whose SYN the spent meter kept
++from it. Before: 2 such reds in 900 runs at the gates' load, one of each
++test. After: none in 900; four runs met a
++first probe that found a token, each answered by the listener and judged
++so, and the next probe met the spent meter. A different defect stays, seen
++in both trees: a client's connection under the flood that is never handed
++to the server (section 5); it is not the probe's premise and is the
++coordinator's to judge.
++
++All runs are on the Azure build VMs atomos-build8, -build20 and -build21
++(Standard_D64ads_v7: 64 vCPU AMD EPYC 9V45, 251 GiB, local NVMe; Debian
++13's kernel 6.12.122+deb13-cloud-amd64), beside other lanes' gates, through
++`vm-run.sh <tree> -- bash -c <loop> loop <name> <runs> <at once> <test>...`,
++where `<loop>` is, verbatim:
++
++```sh
++set -u
++name=$1; runs=$2; parallel=$3; shift 3
++bin=$(cargo test --locked -p atomos-modules --test filtering --no-run 2>&1 | sed -n 's/.*Executable tests\/filtering.rs (\(.*\))/\1/p')
++dir=$PWD/target/loops/$name; rm -rf "$dir"; mkdir -p "$dir"
++export DIR="$dir"
++for i in $(seq "$runs"); do for t in "$@"; do echo "$t $i"; done; done |
++  xargs -P "$parallel" -n 2 sh -c 'timeout 600 "$0" --ignored --exact --nocapture "$1" > "$DIR/$1.$2.log" 2>&1; echo $? > "$DIR/$1.$2.exit"' "$bin"
++```
++
++followed by a count of the non-zero exits per test, the probes' lines and
++the floods' durations over every run, and each failing run's output. The
++load is the runs' own floods beside each other. To see the probes of passing
++runs, the loops' trees printed what `behaviour.sh` said (`eprintln!` in
++`flooded_behaviour`, not in this tree).
++
++## 1. The captures
++
++| gate | test | what it said |
++| --- | --- | --- |
++| displaylayouts stage 2, 09:41 | window scale without timestamps | `flooded options: timestamps 0 sack 1 wscale 1`; `flood: 60000 SYNs in 0.891 s, its probe sent 1 times` |
++| screencast stage 2, 10:04 | a flood of forged SYNs | `flooded synack: flags 0x12 window 65160 scale 7`; `connected: 10 of 10`; `flood: 237396 SYNs in 3.072 s, its probe sent 1 times` |
++| unusedshell stage 2 run 3 | window scale without timestamps | `wscale 1`; `60,000 SYNs in 0.905 s` |
++| recipeeffective stage 2, ~15:30 | window scale without timestamps | `timestamps 0 sack 1 wscale 1`; `60000 SYNs in 0.859 s` |
++
++Each probe was sent once: the flood's own clock had found the probe and the
++burst + 1 SYNs before it within one token's time (0212, section 3), and the
++listener answered all the same.
++
++## 2. The cause, from the kernel's record
++
++A table of the test's own, loaded after the ruleset in the router's
++namespace, records each SYN of the world's own address to the public port
++after the tracker, by its source port: in `untracked` where the meter, spent,
++kept it from the tracker (`notrack`), in `tracked` where the tracker took it.
++It decides nothing (policy accept, its own table).
++
++At 48 runs at once (`before48`, 300 runs of each test, the tree of
++`0093d3cb36` with that table alone added): 4 runs failed with the listener's
++answer to the probe -- two of each test -- and in all four the probe's
++source port was in `tracked` and not in `untracked`. In every run where the
++proxy answered, it was in `untracked`. At 16 at once (`before16`, 300 runs
++of each of the three flood tests): the same, 2 runs (one of each test).
++
++The flood's clock cannot know when the router judges: the veth hands what
++the flood sends to the receiving softirq, which a loaded machine defers; a
++pause there longer than a token's time (1 / 68 s) gives the bucket tokens for
++whatever is taken in next. A probe sent in one batch with its burst is no
++remedy either, as the softirq's budget can split a batch (the review's note
++in the brief).
++
++## 3. The oracle as it is now
++
++- `packets.py flood` sends each probe from a source port of its own (20001
++  on, below the ports the kernel picks for its own connections), and, once
++  the probe is answered or 3 s passed, asks the router's table what met its
++  SYN (`nft -j list table ip observed` in the router's namespace).
++- With `METER=spent`, a probe whose SYN the tracker took is said as it is
++  (`probe <n> tracked: <answer>`), and another follows a thousand SYNs
++  later; the first whose SYN was kept from the tracker is the flood's
++  answer. With `METER=absent` -- a ruleset without the threshold, or an
++  address it does not judge -- the first probe's answer is.
++- The test judges every probe: each before the last was tracked and
++  answered as below the threshold (the listener's SYN-ACK with its window;
++  every option agreed; for the other network, not connected), and the last
++  was untracked. No answer is passed over and none decides when the flood
++  stops: a ruleset whose proxy does not answer a kept SYN fails, and one
++  whose meter never keeps one fails at the flood's 60 s.
++- The sender's timing (the probe within one token's time of its burst) is
++  gone with the threshold and burst it was told: the router's record replaces
++  it.
++
++The proxy's own handshake with the server, made in the client's name once
++the client answered the cookie, comes in again on the loopback as a tracked
++SYN of the same ports: the record counts only SYNs that came in on `uplink`
++(the first version of the table also recorded those, and every proxied
++connection read "tracked,untracked").
++
++## 4. The loops
++
++| loop | tree | at once | runs | forged SYNs | without timestamps | the other network | flood medians (s) |
++| --- | --- | ---: | ---: | --- | --- | --- | --- |
++| before48 | 0093d3cb36 + the record | 48 | 300 each | 104 red: 2 premise, 102 other | 58 red: 2 premise, 56 other | -- | 9.09, 4.15 |
++| before16 | 0093d3cb36 + the record | 16 | 300 each | 2 red: 1 premise, 1 `connected: 9 of 10` | 1 red: premise | 0 red | 3.07, 1.10, 1.07 |
++| after16 | this tree | 16 | 300 each | 1 red: `connected: 9 of 10` | 0 red | 0 red | 3.06, 0.93, 1.06 |
++| after48 | this tree | 48 | 300 each | 34 red, none premise | 12 red, none premise | 13 red, none premise | 3.14, 1.25, 3.03 |
++
++The gates' captures put the floods at 3.07 s and 0.86-0.91 s: 16 at once is
++the gates' load, 48 at once two to four times it. At 48, the "other" reds
++are, in both trees alike, the oracles' liveness bounds giving way -- a calm
++SYN unanswered within 3 s, a greeting not read within 3 s, a network
++namespace not made within 30 s -- and the stalled client of section 5; none
++of them the probe's premise.
++
++After: 1,800 probes judged at 16 at once; 4 runs (3 of the timestamps test,
++1 of the forged SYNs) met a first probe whose SYN the tracker took. Each was
++answered by the listener (`wscale 1`, a window of 65160) -- the four gates'
++red -- and judged so; the next probe met the spent meter and the proxy
++answered it. 9 connections to the other network sent their SYN twice, the
++first taken by the tracker (and dropped as it arrived), the second kept and
++proxied.
++
++## 5. What stays: a client the proxy never hands on
++
++`connected: 9 of 10` (and fewer at 48 at once) is in both trees: one of the
++ten connections made under the flood reads no greeting within its 3 s. With
++the per-attempt outcome, `/proc/net/stat/synproxy` of the router's namespace
++and the record extended to the client's ACKs and to SYNs on the loopback
++(diagnostic trees, not this one):
++
++- 27 of 200 runs at 48 at once had a stalled connection; in all 27 the
++  synproxy counter `cookie_invalid` was above 0, in all 173 others 0;
++- each stalled client is ESTABLISHED (its connect returned, the proxy's
++  SYN-ACK taken), its ACK reached the router (recorded on `uplink`), and no
++  SYN of its ports was sent to the server on the loopback;
++- tcpdump on both ends of the veth (120 runs, 9 stalls): the client's
++  handshake ACK arrives on `uplink` within 70 microseconds of the SYN-ACK --
++  it is not lost; in 8 of the 9 the client had sent its SYN twice (no
++  SYN-ACK within 1 s), both kept from the tracker, in the 9th one was
++  tracked and one kept; afterwards the client probes the zero window the
++  proxy's SYN-ACK announced, without end.
++
++Why the kernel's cookie check refuses that ACK is not proven here (it needs
++a trace of `synproxy_recv_client_ack` on a VM). The test that sees it,
++"a client still connects", is a security claim and keeps its bound; the
++finding went to the coordinator on 2026-12-24.
++
++Captures: `~/tcc/offload-logs/synfloodproof-evidence/` (the loops' summaries
++and failing runs' output).
+diff --git a/docs/measurements/README.md b/docs/measurements/README.md
+index 5d23484ee8..04d6f3de04 100644
+--- a/docs/measurements/README.md
++++ b/docs/measurements/README.md
+@@ -227,3 +227,4 @@ committed because of its size, say precisely how to regenerate it.
+ | [0234](0234-what-a-skipped-unit-triggers.md) | Does a unit its `ExecCondition=` skipped, or one ending in a `SuccessExitStatus=`, trigger its `OnSuccess=` and `SuccessAction=`, and one a `Condition*=` skipped; does systemd take a oneshot with `SuccessAction=` and no command; does a confined unit's preserved runtime directory reach a unit conditioned on it (systemd 257 run, v263 read)? |
+ | [0235](0235-the-arc-s-lower-bound-and-reserve-at-run-time.md) | Does OpenZFS take `zfs_arc_min` and `zfs_arc_sys_free` written at run time, so that a unit can set them as `atomos-zfs-arc.service` sets `zfs_arc_max`? |
+ | [0244](0244-the-calculator-s-grouping-in-one-pass.md) | What did the Calculator's display cost on GTK's thread for a long number while its digit grouping edited one separator at a time, and what does it cost grouped in one pass? |
++| [0354](0354-the-syn-proxy-s-probe-judged-by-the-tracker.md) | Why did the SYN-flood oracles still meet the listener after 0212's fix, proven from the router's own record, and does an oracle that judges each probe by what the tracker did with its SYN pass in every run at the gates' load? |

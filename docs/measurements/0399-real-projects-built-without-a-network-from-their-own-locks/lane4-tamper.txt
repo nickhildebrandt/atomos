@@ -1,0 +1,34 @@
+== Go tamper: one .go file in a module zip changed, go.sum unchanged
+tampered github.com/rivo/uniseg@v0.4.7/doc.go
+RESULT go-tamper sumdb=default exit=1
+SECURITY ERROR
+This download does NOT match an earlier download recorded in go.sum.
+The bits may have been replaced on the origin server, or an attacker may
+have intercepted the download attempt.
+
+For more information, see 'go help module-auth'.
+RESULT go-tamper sumdb=off exit=1
+SECURITY ERROR
+This download does NOT match an earlier download recorded in go.sum.
+The bits may have been replaced on the origin server, or an attacker may
+have intercepted the download attempt.
+
+For more information, see 'go help module-auth'.
+== Cargo tamper (package) in vendored memchr
+package checksum changed
+RESULT cargo-tamper package exit=101
+    * the lock file is corrupt
+    * a replacement source in use (e.g., a mirror) returned a different checksum
+    * the source itself may be corrupt in one way or another
+
+unable to verify that `memchr v2.8.3` is the same as when the lockfile was generated
+
+== Cargo tamper (file) in vendored memchr
+appended to /var/tmp/ecosystemrecipes-lab/tamper/vendor-rg-file/memchr-2.8.3/src/lib.rs
+RESULT cargo-tamper file exit=0
+   Compiling grep-regex v0.1.15 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/regex)
+   Compiling grep-printer v0.3.2 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/printer)
+   Compiling grep-cli v0.1.13 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/cli)
+   Compiling ignore v0.4.35 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/ignore)
+   Compiling grep v0.4.2 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/grep)
+    Finished `release` profile [optimized + debuginfo] target(s) in 5.53s

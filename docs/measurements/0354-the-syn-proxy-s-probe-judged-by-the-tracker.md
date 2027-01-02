@@ -43,23 +43,41 @@ study synproxytrace: neither mainline (7.4-rc) nor linux-6.12.y (6.12.123)
 changes the window, the probe's cookie check or the tracking of the
 SYN-ACK.
 
+The runs' own outputs are not in the repository: the loops' captures
+(`before48.log` to `after48-v1.log`) name the measuring account, and the
+three labs' traces and records (synproxyack's 12 MB, synproxytrace's `runs/`
+8.9 MB, synproxywindow's 13 MB) are too large. The numbers of the loops are
+read from records a reader makes again with the scripts of the lab folder.
+
+**Not reproducible:** the three labs' runs in their QEMU guests --
+synproxyack's traced runs and `repro.py`'s scenarios, synproxytrace's cells,
+mechanism cases and processor times, synproxywindow's cells, MSS tries and
+recoveries. Each guest was booted by a host program of its lab that is not in
+the repository; what lies in the lab folders is the guest's own programs and
+the analysis of its records. What ran on the build machine without a guest
+can be run again: the loops of section 4 (`loop.sh`) and synproxyack's
+`hostloop.py`.
+
 ## The runs
 
 All runs are on Azure build VMs of the Standard_D64ads_v7 size (64 vCPU AMD
 EPYC 9V45, 251 GiB, local NVMe; Debian 13's kernel
 6.12.122+deb13-cloud-amd64), beside other lanes' gates: atomos-build8
 (before48, after16), atomos-build20 (before16, after48), atomos-build21 (the
-diagnostics of section 5). Each loop is
+diagnostics of section 5). Each loop is, on the build machine from the root
+of a checkout of the tree,
 
 ```sh
-vm-run.sh <tree> -- bash -c "$(cat loop.sh.txt)" loop <name> <runs> <at once> <test>...
+bash -c "$(cat docs/measurements/0354-the-syn-proxy-s-probe-judged-by-the-tracker/synfloodproof/loop.sh)" loop <name> <runs> <at once> <test>...
 ```
 
-with `loop.sh.txt` kept beside the captures: it builds the test binary of
+with
+[`loop.sh`](0354-the-syn-proxy-s-probe-judged-by-the-tracker/synfloodproof/loop.sh),
+the lab's as it ran, a licence line added: it builds the test binary of
 `cargo test --locked -p atomos-modules --test filtering --no-run`, runs it
 `--ignored --exact --nocapture <test>` under `timeout 600`, `<at once>` runs
-at a time (`xargs -P`), each run's output and exit kept, and then counts
-the non-zero exits per test, the probes' lines, the floods' durations, and
+at a time (`xargs -P`), each run's output and exit kept, and then counts the
+non-zero exits per test, the probes' lines, the floods' durations, and
 prints each failing run's output. before48 ran an earlier form of it: the
 two tests named in it, without `--nocapture`. The load is the runs' own
 floods beside each other.
@@ -68,13 +86,14 @@ The trees: "before" is `0093d3cb36` with the record of section 2 added and
 printed when the flood is calmed (`before-tree.patch`); "after" is this
 change (`the-change.patch`) with what `behaviour.sh` said printed by the
 test (`eprintln!` in `flooded_behaviour`), so that passing runs show their
-probes. The diagnostic tree of section 5 is `diag-tree.patch`. Everything is
-in `~/tcc/offload-logs/synfloodproof-evidence/`. The review of the change
-then made its judgement stricter (an unseen probe must be unanswered, a raw
-SYN judged twice fails, the run without a threshold for every SYN says its
-probe untracked) and had the harness name nft: none of the loops' 1,800
-"after" runs would have read otherwise, as none had an unseen probe or a
-raw SYN judged twice.
+probes. The diagnostic tree of section 5 is `diag-tree.patch`. The loop and
+the three patches are in
+[synfloodproof/](0354-the-syn-proxy-s-probe-judged-by-the-tracker/synfloodproof/).
+The review of the change then made its judgement stricter (an unseen probe
+must be unanswered, a raw SYN judged twice fails, the run without a
+threshold for every SYN says its probe untracked) and had the harness name
+nft: none of the loops' 1,800 "after" runs would have read otherwise, as
+none had an unseen probe or a raw SYN judged twice.
 
 ## 1. The captures
 
@@ -254,8 +273,12 @@ nftables wiki's SYN proxy: the server's SYN lost once (client of MSS 1460:
 times out, `cookie_valid 1`, `cookie_invalid 5`; of 1400: handed on as 1428,
 `cookie_retrans 1`), and a client connecting twice from one port (the
 second times out, `cookie_invalid 1`; with the mend both are greeted,
-`cookie_valid 2`). Lab, traces and loops:
-`~/tcc/offload-logs/synproxyack-lab/`.
+`cookie_valid 2`). The lab's scripts, as they ran with the paths made the
+repository's, and its patch of atomos-modules' own ruleset generator
+(`generator.patch`, of `crates/atomos-modules/src/firewall/mod.rs`):
+[synproxyack/](0354-the-syn-proxy-s-probe-judged-by-the-tracker/synproxyack/).
+The lab's host program, which booted its QEMU guest, is not in the
+repository.
 
 **The mend.** The ruleset keeps the proxy's own answer from the tracker in
 `early_output`, as the SYN it answers was: `tcp sport <port> tcp flags &
@@ -346,8 +369,18 @@ guest of Debian's generic kernel 6.12.122+deb13-amd64, its network
 namespaces the topology, a path of 10 ms that loses p each way, the
 server leg as lossy; every SYN answered by the proxy, as above a flood's
 threshold; Python asyncio clients, 200 at once, 10,000 a cell, "hung" =
-connected and no first byte in 30 s; records and scripts in
-`~/tcc/offload-logs/synproxytrace-lab/`):
+connected and no first byte in 30 s; its scripts, as they ran with the
+paths made the repository's, in
+[synproxytrace/](0354-the-syn-proxy-s-probe-judged-by-the-tracker/synproxytrace/),
+where `xdp_cookie.c` is the kernel's
+`tools/testing/selftests/bpf/progs/xdp_synproxy_kern.c` with
+`xdp_cookie.patch` applied -- NVIDIA's file, under LGPL-2.1 OR
+BSD-2-Clause, not in the repository: fetched on 2026-12-26 from
+git.kernel.org's stable/linux.git, branch `linux-6.12.y` at 6.12.123,
+21,365 bytes, SHA-256
+`f717e7c18998614ce22db666600893eb6db253bdc90c28488dd2f03f154e9a73`, laid
+out for the build as the paragraph after the table says; the lab's host
+program, which booted its QEMU guest, is not in the repository):
 
 | window | client | hung at 0 / 0.5 / 2 % loss | one packet lost once, three tries each |
 | --- | --- | --- | --- |
@@ -358,6 +391,26 @@ connected and no first byte in 30 s; records and scripts in
 | 1 | speaks first, its first byte alone | 0 / 0 (1 reset) / 0 (1 reset) | -- |
 | 1 | waits for the server's greeting | 0 / 104 / 396 | hung, every try |
 | 1,380 (a segment) | speaks first, its first byte alone | 0 (1 reset) / 1 (160 resets) / 17 (560 resets) | -- |
+
+The lab's build (`lab.py build`) reads a folder `upstream/` in the
+synproxytrace folder. It held the fetched file as
+`upstream/xdp_synproxy_kern.c`, of which `patch -o xdp_cookie.c
+upstream/xdp_synproxy_kern.c xdp_cookie.patch` makes `xdp_cookie.c` in the
+synproxytrace folder. In `upstream/`, beside the fetched file, lie
+libbpf's `bpf_helpers.h` and `bpf_endian.h`, which `xdp_cookie.c` and
+`xdp_small.c` include from there, and `bpf_helper_defs.h`, which
+`bpf_helpers.h` includes from its own folder. The lab did not record where
+it took these three from: in that kernel tree the first two are
+`tools/lib/bpf/bpf_helpers.h` and `tools/lib/bpf/bpf_endian.h`, and the
+third is generated there by that folder's own build (`make -C
+tools/lib/bpf`), which runs `scripts/bpf_doc.py`; Debian's package
+libbpf-dev holds all three in `/usr/include/bpf/`. The last file of
+`upstream/`, `bpf_compiler.h`, is the lab's own stand-in for the
+selftests' `tools/testing/selftests/bpf/bpf_compiler.h`, holding only the
+one definition the program uses, `#define __pragma_loop_unroll
+_Pragma("unroll")`. The build makes `vmlinux.h` itself, from the running
+kernel's BTF; synproxywindow's `xdp_small.c` writes the helpers'
+declarations out and needs no `upstream/`.
 
 - **Why one byte and not a segment.** At a window of a segment the client
   sends its whole request behind its ACK, which races its own hand-on: the
@@ -413,8 +466,11 @@ without it, each unanswered in 10 s with its probes refused.
 
 **This block's lab** (synproxywindow, 2026-12-26 19:14-20:04, the study's
 lab carried on, on atomos-build10 and atomos-build14, Debian's generic
-kernel 6.12.122 in a QEMU guest; records and scripts in
-`~/tcc/offload-logs/synproxywindow-lab/`):
+kernel 6.12.122 in a QEMU guest; its scripts, as they ran with the paths
+made the repository's, in
+[synproxywindow/](0354-the-syn-proxy-s-probe-judged-by-the-tracker/synproxywindow/);
+the lab's host program, which booted its QEMU guest, is not in the
+repository):
 
 - **A client's own MSS after a recovery** (`ip route ... advmss`, every
   SYN captured with it; a Linux client that speaks first, three tries a

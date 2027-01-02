@@ -19,8 +19,8 @@ after is below every round's before, fastest samples too.
 
 ## Input and hardware
 
-- **Machine:** atomos-build10, a build VM of 64 cores (as `vm-run.sh`
-  says of it), Debian 13, Rust 1.101.0 (`rustc 1.101.0 (4fe83d837
+- **Machine:** atomos-build10, a build VM of 64 cores (as the build
+  machines' runner says of it), Debian 13, Rust 1.101.0 (`rustc 1.101.0 (4fe83d837
   2026-12-22)`), the workspace's release profile (`opt-level = 3`, fat LTO,
   one codegen unit, overflow checks on) and its `-C target-cpu=x86-64-v3`.
   Shared: the load per core at the start of each round is said with it
@@ -49,7 +49,8 @@ the thread (`atomos_testkit::own_time`: the clock less what the thread
 waited for a processor), each over as many listings as fill 200 ms; a
 sample's figure is its time over its listings, the median of the 41 the
 round's figure. Before and after ran one after the other in each round,
-before first, in one `vm-run.sh`:
+before first, in one run on the build VM, from the root of the block's
+tree:
 
 ```
 cargo test --release --locked -p atomos-files-model --test measured -- --ignored --nocapture --test-threads=1

@@ -29,19 +29,19 @@ as long as the machine runs.
 
 ## Input and hardware
 
-- **Hardware:** both runs pinned to `atomos-build14` (`VM_HOST`); the
-  first was stopped by the harness's bound on a background command before
-  its vault rounds ended, and its region and direct-map figures stand --
-  a 64-vCPU Spot VM with an AMD
-  EPYC 9V45 and `MemTotal` 263,914,176 kB, on Debian 13's
-  `6.12.122+deb13-cloud-amd64` (printed by the run), `ulimit -l` 8192.
+- **Hardware:** both runs pinned to `atomos-build14`; the first was
+  stopped by the harness's bound on a background command before its vault
+  rounds ended, and its region and direct-map figures stand -- a 64-vCPU
+  Spot VM with an AMD EPYC 9V45 and `MemTotal` 263,914,176 kB, on Debian
+  13's `6.12.122+deb13-cloud-amd64` (printed by the run), `ulimit -l`
+  8192.
 - **Before:** the lane's base, `HEAD` of the worktree (`b43efe986d`, the
   folds2 pin), taken by `git archive HEAD` into a scratch tree under the
-  slot and built there. **After:** the lane's staged tree as `vm-run.sh`
-  synced it at 01:15 on 2026-12-27 -- secret memory in atomos-secret, and
-  every varlink message still in it, which the tree since keeps for
-  secret calls alone; the Secret Service's store not yet sealed per
-  secret. Both release builds (`cargo test --release --locked`).
+  slot and built there. **After:** the lane's staged tree as it was synced
+  to the VM at 01:15 on 2026-12-27 -- secret memory in atomos-secret, and
+  every varlink message still in it, which the tree since keeps for secret
+  calls alone; the Secret Service's store not yet sealed per secret. Both
+  release builds (`cargo test --release --locked`).
 - **The program that opens the vault:** the CLI's `vault` test target,
   which runs the `atomos` program 148 times against project vaults --
   making administrators, setting, listing and checking entries -- each a
@@ -55,9 +55,9 @@ as long as the machine runs.
 
 ## Command lines
 
-The run, in the block's tree on the VM (`vm-run.sh <worktree> -- bash -c
-...`; `$S` a scratch directory under `/srv/work/slots/<user>/`, removed by
-its exact name at the end):
+The run, in the block's tree on the VM (`bash -c ...`; `$S` a scratch
+directory under `/srv/work/slots/<user>/`, removed by its exact name at
+the end):
 
 ```
 git archive HEAD | tar -x -C "$S/src"
@@ -69,8 +69,9 @@ cargo test --release --locked -p atomos-syscall-process --lib -- --ignored --noc
 strace -f -qq -e trace=memfd_secret -o "$S/strace.txt" cargo test --release --locked -p atomos-cli --test vault
 ```
 
-The run's whole output is kept as
-`~/tcc/offload-logs/secretmemory-measure-0446.log`.
+The run's whole output (5133 bytes, SHA-256
+`deb7b5e505c45a6849031bcf415d2ea0be159f9dab145755802e337a0b367ae9`) is not
+in the repository.
 
 ## Raw readings
 
@@ -154,8 +155,9 @@ and the time for 256 profiles, before and after the two fixes.
   `whole` under the Network Manager's bound of 64 KiB, every one held, or
   each let go before the next is read; said: how many were read before a
   refusal, if one came, and the microseconds they took.
-- **Hardware:** `atomos-build10`, as `vm-run.sh` chose it -- 64 vCPUs,
-  `6.12.122+deb13-cloud-amd64`, `ulimit -l` 8192 (printed by the run).
+- **Hardware:** `atomos-build10`, as the run's placement chose it -- 64
+  vCPUs, `6.12.122+deb13-cloud-amd64`, `ulimit -l` 8192 (printed by the
+  run).
 - **After:** the lane's tree as synced at 09:45 on 2026-12-27. **Before:**
   the same tree with the two fixes taken out by a patch, applied in the
   run and taken back after it -- `whole` reading in rooms of the most it
@@ -167,8 +169,9 @@ cargo test --locked --release -q -p atomos-secret --lib -- --ignored --exact tes
 strace -f -c -e trace=memfd_secret cargo test ... (each of the two once more)
 ```
 
-Five rounds of each; the run's whole output is kept as
-`~/tcc/offload-logs/secretmemory-fix1-measure.log`.
+Five rounds of each; the run's whole output (111111 bytes, SHA-256
+`5241076595c3d69e3248c43fbda2dd9499beb01e1bc0f1b3e10cf9d84751d595`) is not
+in the repository.
 
 | 256 profiles | Before: regions laid | Before: time | After: regions laid | After: time (median of five) |
 |---|---|---|---|---|

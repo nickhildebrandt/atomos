@@ -1,0 +1,56 @@
+diff --git a/crates/atomos-cli/tests/acceptance/kiosk_world.rs b/crates/atomos-cli/tests/acceptance/kiosk_world.rs
+index baed4773cef..8861c7341ca 100644
+--- a/crates/atomos-cli/tests/acceptance/kiosk_world.rs
++++ b/crates/atomos-cli/tests/acceptance/kiosk_world.rs
+@@ -32,6 +32,9 @@ use atomos_qemu::machine::{self, Capture, Card, Display, Network};
+ use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, enclosing};
+ use atomos_testkit::served::THE_HOST;
+ 
++/// stormqueues experiment, never committed: the kiosk's memory, MiB; 0 the default.
++pub(crate) static MEMORY_MIB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
+ use super::building::enrolled_firmware;
+ use super::prober::{standing, the_prober_built, the_world, the_world_s_wire};
+ use crate::common::fixtures::INTRANET;
+@@ -103,6 +106,10 @@ pub(crate) fn the_kiosk_started(
+         display,
+         ports: vec![asked(at)],
+         directory: enclosing(&[at, world_at]),
++        memory: match MEMORY_MIB.load(std::sync::atomic::Ordering::Relaxed) {
++            0 => atomos_testkit::qemu::MEMORY,
++            m => machine::mebibytes(m),
++        },
+         ..described(at)
+     };
+     Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &described)
+diff --git a/crates/atomos-cli/tests/acceptance/session_scope.rs b/crates/atomos-cli/tests/acceptance/session_scope.rs
+index 459cd266e08..99d7ee2db3a 100644
+--- a/crates/atomos-cli/tests/acceptance/session_scope.rs
++++ b/crates/atomos-cli/tests/acceptance/session_scope.rs
+@@ -60,9 +60,9 @@ pub(crate) struct Kiosk {
+     /// The page it shows, served while the value lives.
+     served: Served,
+     /// The port its SSH is reached at.
+-    port: u16,
++    pub(crate) port: u16,
+     /// root's key.
+-    root: PathBuf,
++    pub(crate) root: PathBuf,
+     /// Where its files are.
+     at: PathBuf,
+     /// The proof that the machine's claims were told before the value was
+diff --git a/crates/atomos-cli/tests/qemu.rs b/crates/atomos-cli/tests/qemu.rs
+index b0d64dcf0a1..f78d2ad3b01 100644
+--- a/crates/atomos-cli/tests/qemu.rs
++++ b/crates/atomos-cli/tests/qemu.rs
+@@ -134,6 +134,10 @@ mod warmed;
+ // A machine something shows on the screen of, tested with a screen (M0.190).
+ #[path = "qemu/screen.rs"]
+ mod screen;
++#[path = "qemu/storm_census.rs"]
++mod storm_census;
++#[path = "qemu/storm_login.rs"]
++mod storm_login;
+ // Every topology of the protection matrix booted, by construction (Q-494).
+ #[path = "qemu/protection.rs"]
+ mod protection;

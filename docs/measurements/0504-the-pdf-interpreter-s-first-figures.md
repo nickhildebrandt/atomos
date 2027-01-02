@@ -70,11 +70,11 @@ atomos-build3.
 
 ## Command lines
 
-From the worktree, on the build VM through the coordination's runner:
+On the build VM, from the root of a checkout of the block's tree:
 
 ```
-vm-run.sh <worktree> -- cargo test --locked --release -p atomos-pdf-interpret --test hostile -- --nocapture
-vm-run.sh <worktree> -- cargo test --locked --release -p atomos-pdf-interpret --features network --test corpus -- --nocapture
+cargo test --locked --release -p atomos-pdf-interpret --test hostile -- --nocapture
+cargo test --locked --release -p atomos-pdf-interpret --features network --test corpus -- --nocapture
 ```
 
 The hostile test was run three times in a row on atomos-build11, the

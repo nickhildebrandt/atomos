@@ -2,12 +2,13 @@
 
 **Date:** 2026-12-23
 **Question:** The desktop's compositor said at every start that Mesa
-"Failed to create /home/<person> for shader cache (Permission denied)",
-because its unit hides the home (`ProtectHome=yes`). Would a shader cache
-of its own make the session's first frame come sooner, or its first ten
-seconds smoother -- enough to give the compositor a directory it writes?
-And does the unit's `GALLIUM_DRIVER=softpipe` keep the compositor, or
-anything it reaches, from drawing on the GPU?
+"Failed to create $HOME for shader cache (Permission denied)", `$HOME`
+being the person's home, because its unit hides the home
+(`ProtectHome=yes`). Would a shader cache of its own make the session's
+first frame come sooner, or its first ten seconds smoother -- enough to
+give the compositor a directory it writes? And does the unit's
+`GALLIUM_DRIVER=softpipe` keep the compositor, or anything it reaches,
+from drawing on the GPU?
 **Answer:** **A shader cache gains nothing measurable, so none is built and
 Mesa's is switched off where it failed.** On the test laptop's Intel GPU
 the compositor compiles nine shader programs at its start; with a warm
@@ -171,6 +172,21 @@ compares each variant with `off` by the Hodges-Lehmann estimate of the
 shift and a two-sided permutation test of the difference of medians
 (100,000 permutations).
 
+The lab as it ran lies beside this record:
+[lab.sh](0237-the-compositor-s-shader-cache/lab.sh), the script above as
+it was run, which also wrote each run's invocation and its cache's bytes,
+laid at `/srv/work/shadercache-lab/lab.sh` on the laptop;
+[analyse.py](0237-the-compositor-s-shader-cache/analyse.py) and
+[analyse3.py](0237-the-compositor-s-shader-cache/analyse3.py), each run
+over one series' results directory (`python3 -I analyse3.py <directory>`);
+and [stats.py](0237-the-compositor-s-shader-cache/stats.py), the first
+series' tests.
+
+**Not reproducible:** the runs' outputs -- each run's trace, the
+compositor's journal and the runs' table -- were taken on the test laptop,
+a person's machine, whose journal names the person, and are not in the
+repository; the laptop, with its person's session, is not public either.
+
 ## Raw numbers
 
 From the unit's start to the first frame, in milliseconds, each round's
@@ -214,12 +230,12 @@ than 100 frames), median: third series `off` 36.36 ms (10 runs), `disabled`
 
 **Mesa's own count:** every `cold` run `disk shader cache: hits = 1,
 misses = 8`, every `warm` run `hits = 9, misses = 0`; every `off` run two
-lines "Failed to create /home/<person> for shader cache (Permission
-denied)---disabling." (the laptop's person's name in the journal) --
-Mesa makes a cache for each screen of a driver it opens, so the
-compositor's start makes two iris screens; which of its five opens of
-`renderD128` they stand on was not traced -- and no `disabled` run says
-anything of a cache.
+lines "Failed to create $HOME for shader cache (Permission
+denied)---disabling." (`$HOME` the laptop's person's home, by the person's
+name in the journal) -- Mesa makes a cache for each screen of a driver it
+opens, so the compositor's start makes two iris screens; which of its five
+opens of `renderD128` they stand on was not traced -- and no `disabled`
+run says anything of a cache.
 The cache directory held 1,318,436 bytes after a `cold` run.
 
 ## What Mesa's source says

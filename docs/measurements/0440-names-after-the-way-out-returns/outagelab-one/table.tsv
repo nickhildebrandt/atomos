@@ -1,0 +1,16 @@
+old-one-60-r0	outage 60.0s	asked 256	SYNs in outage 5 (0.08/s)	SYNs after 0	first right Some(151) ms	all right Some(0) ms	clear 0
+old-one-300-r0	outage 300.0s	asked 1309	SYNs in outage 5 (0.02/s)	SYNs after 0	first right Some(72) ms	all right Some(0) ms	clear 0
+old-onereset-60-r0	outage 60.0s	asked 265	SYNs in outage 6 (0.10/s)	SYNs after 0	first right Some(40) ms	all right Some(0) ms	clear 0
+old-onereset-300-r0	outage 300.0s	asked 1321	SYNs in outage 6 (0.02/s)	SYNs after 0	first right Some(31) ms	all right Some(0) ms	clear 0
+base-one-60-r0	outage 60.0s	asked 256	SYNs in outage 5 (0.08/s)	SYNs after 0	first right Some(67) ms	all right Some(0) ms	clear 0
+base-one-300-r0	outage 300.0s	asked 1309	SYNs in outage 5 (0.02/s)	SYNs after 0	first right Some(7) ms	all right Some(0) ms	clear 0
+base-onereset-60-r0	outage 60.0s	asked 266	SYNs in outage 6 (0.10/s)	SYNs after 0	first right Some(121) ms	all right Some(0) ms	clear 0
+base-onereset-300-r0	outage 300.0s	asked 1320	SYNs in outage 6 (0.02/s)	SYNs after 0	first right Some(209) ms	all right Some(0) ms	clear 0
+old-one-60-r1	outage 60.0s	asked 255	SYNs in outage 5 (0.08/s)	SYNs after 0	first right Some(172) ms	all right Some(0) ms	clear 0
+old-one-300-r1	outage 300.0s	asked 1306	SYNs in outage 5 (0.02/s)	SYNs after 0	first right Some(46) ms	all right Some(0) ms	clear 0
+old-onereset-60-r1	outage 60.0s	asked 267	SYNs in outage 6 (0.10/s)	SYNs after 0	first right Some(93) ms	all right Some(0) ms	clear 0
+old-onereset-300-r1	outage 300.0s	asked 1320	SYNs in outage 6 (0.02/s)	SYNs after 0	first right Some(101) ms	all right Some(0) ms	clear 0
+base-one-60-r1	outage 60.0s	asked 255	SYNs in outage 5 (0.08/s)	SYNs after 0	first right Some(18) ms	all right Some(0) ms	clear 0
+base-one-300-r1	outage 300.0s	asked 1308	SYNs in outage 5 (0.02/s)	SYNs after 0	first right Some(139) ms	all right Some(0) ms	clear 0
+base-onereset-60-r1	outage 60.0s	asked 266	SYNs in outage 6 (0.10/s)	SYNs after 0	first right Some(91) ms	all right Some(0) ms	clear 0
+base-onereset-300-r1	outage 300.0s	asked 1321	SYNs in outage 6 (0.02/s)	SYNs after 0	first right Some(72) ms	all right Some(0) ms	clear 0

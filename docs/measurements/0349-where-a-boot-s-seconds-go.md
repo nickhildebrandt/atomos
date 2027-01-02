@@ -257,22 +257,24 @@ its own before each start; round 2 reads the start's own run from the
 TPM's log (section 1).
 
 The tree of round 1 was develop at 247899385a with this block's change;
-round 2's was plancomplete's 9e5fb236b8 with it. The command lines,
-through the lane's tool, which builds the release programs, the Manual and
-the Desktop as the effect stage does (0208):
+round 2's was plancomplete's 9e5fb236b8 with it. The command lines, on
+the round's VM, from a checkout of its tree (the third from the arm's); the
+first three run [as a QEMU test is run](README.md#running-a-records-commands),
+which builds the release programs, the Manual and the Desktop as the effect
+stage does (0208), the fourth as it stands:
 
 ```sh
-VM_HOST=<vm> vm-qemu.sh <worktree> -- -p atomos-cli --features qemu \
+cargo test --locked -p atomos-cli --features qemu \
     --test qemu -- --ignored --nocapture --exact \
     desktop_session::the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving
-VM_HOST=<vm> vm-qemu.sh <worktree> -- -p atomos-cli --features qemu \
+cargo test --locked -p atomos-cli --features qemu \
     --test qemu -- --ignored --nocapture --exact \
     desktop_session::the_desktop_s_time_to_serve_on_one_processor
-ATOMOS_MEASUREMENT_ROWS=<arm's rows> VM_HOST=<vm> vm-qemu.sh <arm's worktree> -- \
+ATOMOS_MEASUREMENT_ROWS=<arm's rows> cargo test --locked \
     -p atomos-cli --features qemu --test qemu -- --ignored --nocapture --exact \
     screen_console::the_boot_s_time_on_a_screen_console
 ATOMOS_MEASUREMENT_BASE=<loglevel 7's rows> ATOMOS_MEASUREMENT_OTHER=<loglevel 4's rows> \
-    VM_HOST=<vm> vm-run.sh <worktree> -- cargo test --locked -p atomos-cli --features qemu \
+    cargo test --locked -p atomos-cli --features qemu \
     --test qemu -- --ignored --nocapture --exact \
     screen_console::two_arms_of_the_boot_on_a_screen_console_compared
 ```

@@ -1,0 +1,23 @@
+[package]
+name = "keys-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "keys-probe"
+path = "../src/keys.rs"
+
+[dependencies]
+libc = "=0.2.192"
+
+# The workspace's [profile.release], as its Cargo.toml has it.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+overflow-checks = true

@@ -340,5 +340,11 @@ A recipe that only links a library is keyed by its interface digest
 builds its users again only where the interface changed. The cut-off pays
 fully for a rebuild of one version -- a patch, a toolchain's fix -- and a
 new release builds its direct users again, its version being in its
-headers. Raw data and scripts: `~/tcc/offload-scratch/recipekeys/`
-(`probe-real-libraries.md`, `probe-logs/`, `probe-scripts/`).
+headers. Raw data and scripts:
+[0385-a-library-s-interface-held-to-real-libraries/](0385-a-library-s-interface-held-to-real-libraries/)
+-- the probe's scripts (`probe-scripts/`) are the lab's as they ran, with
+the paths made the repository's, beside its smaller logs (`probe-logs/`);
+the lab's own notes, `probe-real-libraries.md`, and its other logs and
+programs, 76 MB, are not in the repository, each named by its size and
+SHA-256 in
+[not-in-the-repository.tsv](0385-a-library-s-interface-held-to-real-libraries/not-in-the-repository.tsv).

@@ -1,0 +1,77 @@
+//! Lab: one decode by upstream hayro at abc33a272, as hayro-syntax's PDF
+//! filters call it; prints the time and the process's peak resident set.
+use std::time::Instant;
+
+struct Luma8 { out: Vec<u8>, columns: u32, rows: u32, white: u8 }
+impl hayro_ccitt::RowSink for Luma8 {
+    fn push_row(&mut self, changes: &[u32]) {
+        let start = self.rows as usize * self.columns as usize;
+        let end = start + self.columns as usize;
+        if self.out.len() < end { self.out.resize(end, self.white); }
+        let row = &mut self.out[start..end];
+        for span in changes.chunks(2) {
+            let s = span[0] as usize; let e = span.get(1).copied().unwrap_or(self.columns) as usize;
+            row[s..e].fill(!self.white);
+        }
+        self.rows += 1;
+    }
+}
+
+fn hwm() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    status.lines().find(|l| l.starts_with("VmHWM:")).unwrap().split_whitespace().nth(1).unwrap().parse().unwrap()
+}
+
+fn param(parms: &str, key: &str) -> Option<String> {
+    let mut words = parms.split(|c: char| c.is_whitespace() || c == '<' || c == '>').filter(|w| !w.is_empty());
+    while let Some(w) = words.next() { if w == format!("/{key}") { return words.next().map(str::to_owned); } }
+    None
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let (codec, path) = (args[1].as_str(), &args[2]);
+    let data = std::fs::read(path).unwrap();
+    let start = Instant::now();
+    let (w, h, bytes_out) = match codec {
+        "jpx" => {
+            let settings = hayro_jpeg2000::DecodeSettings::default();
+            let image = hayro_jpeg2000::Image::new(&data, &settings).expect("jpx");
+            let mut context = hayro_jpeg2000::DecoderContext::default();
+            let out = image.decode(&mut context).expect("decode").data_u8().unwrap();
+            (image.width(), image.height(), out)
+        }
+        "jbig2" => {
+            let settings = hayro_jbig2::DecodeSettings::default();
+            let globals = std::fs::read(format!("{path}.globals")).ok();
+            let globals = globals.map(|g| hayro_jbig2::Globals::new(&g, &settings).expect("globals"));
+            let page = hayro_jbig2::Page::new_embedded(&data, globals.as_ref(), &settings).expect("page");
+            let bitmap = page.decode().expect("decode");
+            let out = bitmap.data_u8().unwrap();
+            (bitmap.width(), bitmap.height(), out)
+        }
+        "ccitt" => {
+            let parms = args.get(3).cloned().unwrap_or_default();
+            let height: u32 = args.get(4).and_then(|h| h.parse().ok()).unwrap_or(0);
+            let k: i32 = param(&parms, "K").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let columns: u32 = param(&parms, "Columns").and_then(|v| v.parse().ok()).unwrap_or(1728);
+            let rows = if height > 0 { height } else { param(&parms, "Rows").and_then(|v| v.parse().ok()).unwrap_or(0) };
+            let settings = hayro_ccitt::DecodeSettings {
+                columns, rows: (rows != 0).then_some(rows),
+                end_of_block: param(&parms, "EndOfBlock").is_none_or(|v| v == "true"),
+                end_of_line: param(&parms, "EndOfLine").is_some_and(|v| v == "true"),
+                rows_are_byte_aligned: param(&parms, "EncodedByteAlign").is_some_and(|v| v == "true"),
+                encoding: if k < 0 { hayro_ccitt::EncodingMode::Group4 } else if k == 0 { hayro_ccitt::EncodingMode::Group3_1D } else { hayro_ccitt::EncodingMode::Group3_2D },
+                strict: false, cancel: None,
+            };
+            let mut sink = Luma8 { out: vec![0xFF; columns as usize * rows as usize], columns, rows: 0, white: 0xFF };
+            let _ = hayro_ccitt::decode(&data, &mut sink, &settings);
+            (columns, sink.rows, sink.out)
+        }
+        _ => panic!("codec"),
+    };
+    let elapsed = start.elapsed().as_nanos();
+    let bytes = bytes_out.len();
+    if let Ok(out) = std::env::var("OUT") { std::fs::write(out, &bytes_out).unwrap(); }
+    println!("{elapsed}\t{}\t{w}\t{h}\t{bytes}", hwm());
+}

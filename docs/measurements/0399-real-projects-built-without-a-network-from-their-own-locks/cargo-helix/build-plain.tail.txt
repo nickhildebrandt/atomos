@@ -1,0 +1,60 @@
+
+  Failure 289/301: chuck Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/tymbalodeon/tree-sitter-chuck/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 290/301: scfg Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/rockorager/tree-sitter-scfg/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 291/301: properties Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/tree-sitter-grammars/tree-sitter-properties/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 292/301: styx Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/bearcove/styx/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 293/301: puppet Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/tree-sitter-grammars/tree-sitter-puppet/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 294/301: metamath Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://git.sr.ht/~m4dh0rs3/tree-sitter-metamath/': Failed to connect to git.sr.ht port 443 after 1 ms: Could not connect to server
+
+  Failure 295/301: gnuplot Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://codeberg.org/maribu/tree-sitter-gnuplot/': Failed to connect to codeberg.org port 443 after 1 ms: Could not connect to server
+
+  Failure 296/301: ebnf Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/RubixDev/ebnf/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 297/301: p Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/battesonb/tree-sitter-p/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 298/301: basic Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/Ra77a3l3-jar/tree-sitter-basic/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 299/301: moonbit Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/moonbitlang/tree-sitter-moonbit/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 300/301: ptx Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://codeberg.org/jer-gremlin/tree-sitter-ptx/': Failed to connect to codeberg.org port 443 after 1 ms: Could not connect to server
+
+  Failure 301/301: xwiki Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/battesonb/tree-sitter-xwiki/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+
+  --- stderr
+
+  thread 'main' (3280427) panicked at helix-term/build.rs:7:32:
+  Failed to fetch tree-sitter grammars: 301 grammars failed to fetch
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+warning: build failed, waiting for other jobs to finish...

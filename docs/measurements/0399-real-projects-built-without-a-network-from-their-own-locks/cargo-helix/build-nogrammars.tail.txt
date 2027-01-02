@@ -1,0 +1,20 @@
+   Compiling tree-house-bindings v0.3.2
+   Compiling tokio-stream v0.1.18
+   Compiling helix-event v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-event)
+   Compiling gix-worktree v0.54.0
+   Compiling gix-submodule v0.32.0
+   Compiling helix-term v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-term)
+   Compiling signal-hook-tokio v0.4.0
+   Compiling gix-dir v0.27.0
+   Compiling gix-diff v0.65.0
+   Compiling tree-house v0.4.0
+   Compiling helix-loader v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-loader)
+   Compiling gix-status v0.32.0
+   Compiling gix v0.85.0
+   Compiling helix-core v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-core)
+   Compiling helix-dap v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-dap)
+   Compiling helix-lsp v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-lsp)
+   Compiling helix-vcs v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-vcs)
+   Compiling helix-view v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-view)
+   Compiling helix-tui v25.7.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-helix/helix-tui)
+    Finished `release` profile [optimized] target(s) in 22.09s

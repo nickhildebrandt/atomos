@@ -91,8 +91,8 @@ the lane's `measured-3.log` (733 lines, run 1) and `measured-5.log` (run
 The Azure build VM atomos-build18 of the pool, AMD EPYC, Debian 13, the
 guest's kernel Debian's 6.12 cloud kernel, Mesa's llvmpipe in the guest.
 At the run's start the VM's load was 0.49 a core and its promised load
-3.00 a core (`vm-qemu.sh`'s choice); other lanes' gates ran beside it the
-whole run. The host's processors' pressure (`/proc/pressure/cpu`,
+3.00 a core (the run's placement chose it); other lanes' gates ran beside
+it the whole run. The host's processors' pressure (`/proc/pressure/cpu`,
 `some`, ten seconds) read before each run went from 0.04 to 85 %. **This
 is no machine reserved for measuring**, as rule 45 wants for a wall
 clock: the wall-clock figures below are this run's, not a claim of the
@@ -346,10 +346,11 @@ soak it would reach the slack after some 300 crashes.
 
 ## 5. How to repeat it
 
-On a build VM, with the lane's worktree:
+On a build VM, from a checkout of the block, [as a QEMU test is
+run](README.md#running-a-records-commands):
 
 ```sh
-vm-qemu.sh <worktree> -- -p atomos-cli --features qemu --test qemu -- --ignored --exact started::the_desktop_s_apps_starts_measured_warm_cold_and_under_load --nocapture
+cargo test --locked -p atomos-cli --features qemu --test qemu -- --ignored --exact started::the_desktop_s_apps_starts_measured_warm_cold_and_under_load --nocapture
 ```
 
 Run 1 took 55 minutes, the machine's build and boot among it; run 3,

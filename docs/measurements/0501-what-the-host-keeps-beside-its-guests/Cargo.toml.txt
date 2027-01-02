@@ -1,0 +1,13 @@
+[package]
+name = "guestroom-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# A lab harness of the hoststand study (2026-12-28); never staged in atomos.
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
+debug = false

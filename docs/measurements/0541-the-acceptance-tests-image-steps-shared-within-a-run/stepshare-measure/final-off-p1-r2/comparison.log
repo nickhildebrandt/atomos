@@ -1,0 +1,18 @@
+vm: atomos-build19 (VM_HOST)
+vm: the tree's pins as checked on atomos-build19 at 2026-12-30 01:15:56
+vm: the tree's packages as checked on atomos-build19 at 2026-12-29 21:47:39
+vm-run: running as atomos-stepshare-run-20261230T031416-2640496 on atomos-build19, once atomos-stepshare's block there is taken and synced
+vm: /srv/work/blocks/atomos-stepshare on atomos-build19: compared whole (it is not as the last copy left it)
+vm: load per core at the start: 1.28 of 64 cores; the run's memory bound: 256735731712 (atomos-stepshare-run-20261230T031416-2640496.slice)
+vm: the Git index of /srv/work/blocks/atomos-stepshare refreshed in 6172 ms
+vm: the crate registry holds what the lock files name (fetched 2026-12-30 00:17:19)
+vm-run: running on atomos-build19 as atomos-stepshare-run-20261230T031416-2640496: bash -c echo\ H4sIAAAAAAAAA61SzWrDMAy+9ylEKGUdaE67nla2U99i7ODa8hKS2JnltJRl7z4lGWWsozDYTfqk70fGu0fF8aCOIVZqXwdTsdIpNIGRE7Vc6Egq6fhKSY0AmtC0Alp0pdc1BuewXWFcz8gUAbKoPcxvaob5Tg31+klZOijf1TX0cDSA9TL72rUlp9KbdIVgugRo7wDdSjoOUdruQkjXZUVnlam7buwcRfKG+Mz6jl3jRmpJJ7m/ohP/LXkPnS/fBL0QnZ6WU4jDGbYD5GKQHfHfhN1KuC5EcFD6H/HV7RZsgGfZgmzuMniBxQLeYbJCRLHYayavG3Fzy2wLBWkLaOA+z/ORs4WPQcSTGE7DTZ7PYgMYHYjCP38aasKB7IMEk9QSajdlHqc+QN9P5YlYzv4EB3Z6ArMCAAA=\ \|\ base64\ -d\ \|\ gunzip\ \|\ bash 
+ran 4749
+distinct 2536
+alike 2213
+differences 0
+repeated-keys 324
+steps-store 24G
+removed: yes
+vm: load per core at the end: 1.43
+vm-run: atomos-stepshare on atomos-build19: bash -c echo H4sIAAAAAAAAA61SzWrDMAy+9ylEKGUdaE67nla2U99i7ODa8hKS2JnltJRl7z4lGWWsozDYTfqk70fGu0fF8aCOIVZqXwdTsdIpNIGRE7Vc6Egq6fhKSY0AmtC0Alp0pdc1BuewXWFcz8gUAbKoPcxvaob5Tg31+klZOijf1TX0cDSA9TL72rUlp9KbdIVgugRo7wDdSjoOUdruQkjXZUVnlam7buwcRfKG+Mz6jl3jRmpJJ7m/ohP/LXkPnS/fBL0QnZ6WU4jDGbYD5GKQHfHfhN1KuC5EcFD6H/HV7RZsgGfZgmzuMniBxQLeYbJCRLHYayavG3Fzy2wLBWkLaOA+z/ORs4WPQcSTGE7DTZ7PYgMYHYjCP38aasKB7IMEk9QSajdlHqc+QN9P5YlYzv4EB3Z6ArMCAAA= | base64 -d | gunzip | bash exited 0

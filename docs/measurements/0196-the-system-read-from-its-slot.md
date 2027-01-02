@@ -760,10 +760,13 @@ repository on each build VM and never anywhere else: benchgate's timeline
 (its product files, without its CI, xtask, docs and fuzz parts); the
 harness and `read-cost` as staged with this record; `zstd = { workspace =
 true }` added to `atomos-engine`'s dependencies; and the patches below,
-applied by `python3 patch.py src` (and `patch2.py`, `patch3.py`). `prep.sh`
-ran once per VM, then `go.sh`, `go2.sh` and `go3.sh` in turn, each started
-as `setsid -f bash -c "echo \$\$ > go.group; exec timeout 21600 nice -n 19
-./go.sh <machine> '<programs>' > go.log 2>&1"`. `go3.sh` first undoes an
+applied by `python3 patch.py src` (and `patch2.py`, `patch3.py`). The
+scratch repository is `/srv/work/slotmeasure/src`, and the files below
+were laid beside it in `/srv/work/slotmeasure`, the paths they name, and
+run from there: `prep.sh` ran once per VM, then `go.sh`, `go2.sh` and
+`go3.sh` in turn, each started as `setsid -f bash -c "echo \$\$ >
+go.group; exec timeout 21600 nice -n 19 ./go.sh <machine> '<programs>' >
+go.log 2>&1"`. `go3.sh` first undoes an
 earlier form of `patch3.py` that left FEC's words off the command line,
 which `atomos`'s own reader of the line refuses.
 
@@ -875,7 +878,7 @@ print("patched")
 #!/bin/bash
 # Scratch: builds the stock programs, the manual and the desktop in the measurement tree.
 set -uo pipefail
-. ~/.cargo/env
+. "$HOME/.cargo/env"
 cd /srv/work/slotmeasure/src || exit 2
 export ATOMOS_COMMIT=73472ece64fbdd7d5e0b1a0188e965d66f1df921-dirty ATOMOS_COMMIT_DATE=2026-12-22
 export CARGO_TARGET_DIR=/srv/work/slotmeasure/src/target CARGO_BUILD_JOBS=32
@@ -890,7 +893,7 @@ echo PREP_DONE
 ```sh
 #!/bin/bash
 set -uo pipefail
-. ~/.cargo/env
+. "$HOME/.cargo/env"
 cd /srv/work/slotmeasure/src || exit 2
 export ATOMOS_COMMIT=73472ece64fbdd7d5e0b1a0188e965d66f1df921-dirty ATOMOS_COMMIT_DATE=2026-12-22
 export CARGO_TARGET_DIR=/srv/work/slotmeasure/src/target CARGO_BUILD_JOBS=32
@@ -909,7 +912,7 @@ echo BUILD_DONE
 # Each round runs every variant once, one build and one boot, so that a shared
 # machine's load drifts over all variants alike rather than over one.
 set -uo pipefail
-. ~/.cargo/env
+. "$HOME/.cargo/env"
 base=/srv/work/slotmeasure
 cd $base/src || exit 2
 machine=$1; programs=$2; rounds=$3; shift 3

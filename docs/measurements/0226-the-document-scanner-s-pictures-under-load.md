@@ -22,6 +22,9 @@ references are blessed anew. Under one and the same load on one VM, the
 failure rate went from 10 failed runs of 328 to none of 303; on a second
 VM, none of 303 failed after the mend either.
 
+**Not reproducible:** atomos-build8's first row, under the pinned load: its
+script was lost with the lane's scratch directory.
+
 ## 1. Reproduced, with the pictures kept
 
 The comparison kept no picture (section 4 changes that). The window tests
@@ -36,20 +39,20 @@ log and its pictures (`ATOMOS_CI_RUN`).
 other lanes' gates: atomos-build8 (italynorth) and atomos-build15
 (polandcentral).
 
-**The lab, verbatim**, run in the checkout's root on the VM by
-`vm-run.sh <worktree> -- bash -c "$(cat lab.sh)"`, at its defaults (4
-workers, 40 minutes) for the "before" row of atomos-build15 and with
-`RUNS=303` for the "after" rows. "Before" is the base, 9e17afac89, with
-section 4's keeping of pictures and nothing else of this block; "after"
-is this block's tree. The load is the workspace's tests built again and
-again beside the loop, as a gate's other stages build them:
+**The lab, verbatim**, run in the checkout's root on the VM as `bash -c
+"$(cat lab.sh)"`, at its defaults (4 workers, 40 minutes) for the
+"before" row of atomos-build15 and with `RUNS=303` for the "after" rows.
+"Before" is the base, 9e17afac89, with section 4's keeping of pictures
+and nothing else of this block; "after" is this block's tree. The load is
+the workspace's tests built again and again beside the loop, as a gate's
+other stages build them:
 
 ```bash
 # scannerload lab: the Document Scanner's window tests, instrumented as the
 # coverage stage builds them, looped by WORKERS processes while the
 # workspace is built again and again beside them (a gate's load); a failed
 # run keeps its log and its pictures (ATOMOS_CI_RUN) under target/lab/.
-# Run through vm-run.sh <worktree> -- bash -c "$(cat scannerload-lab.sh)".
+# Run in the checkout's root as bash -c "$(cat scannerload-lab.sh)".
 set -u
 root=$PWD
 out=$root/target/lab

@@ -1,7 +1,7 @@
 # 0457 -- the method: programs and scripts as they ran
 
-The runs went through `vm-run.sh` on the shared build VMs, in a scratch
-directory of their own, never on the workstation:
+The runs went on the shared build VMs, from a checkout of the block's
+tree, in a scratch directory of their own, never on the workstation:
 - The sources were fetched there and held to the recipes' SHA-256 and
   signatures (`fetch2.sh`, not shown: it fetches and checks).
 - `build.sh` lays a Debian 13 build root by mmdebstrap (unshare mode,

@@ -31,20 +31,25 @@ judged. For `base.slice`, `workload.slice`, `system.slice`, `user.slice` and
 memory. Beside them it read `/proc/meminfo`, zram's `mm_stat`,
 `min_free_kbytes`, the dying groups and the eight largest slab caches. The
 flagship test (`the_flagship_bound_by_atomos_test_holds_every_claim`) ran
-with it on `develop` 9cf6fc5870 on atomos-build14 (probe1, its serial logs
-kept under `offload-logs/evidence/swapaccounted-probe1-develop`). The probe
-became the claims' line `accounted` (each slice's memory, zram's account,
-free, available and slab memory, the watermark): a line of its own before
-each attack and at its bound, and inside each failure that a kill outside
-the workload makes.
+with it on `develop` 9cf6fc5870 on atomos-build14 (probe1; its serial
+logs, not in the repository as they carry e-mail addresses and the
+measuring account: `image.serial.log`, 504,342 bytes, SHA-256
+`b8fb85e05d532cbd7e12231aa0b31519a89db8ee6bde100dd164aa02c3ccb159`, and
+`broken-image.serial.log`, 1,986,886 bytes, SHA-256
+`fb91e26569fd351aff4d338ac2a205411851b465840419afda3cb9bafdf515b1`). The
+probe became the claims' line `accounted` (each slice's memory, zram's
+account, free, available and slab memory, the watermark): a line of its
+own before each attack and at its bound, and inside each failure that a
+kill outside the workload makes.
 
 **The hardware and the command line.** The flagship's QEMU guest: one
 processor, 1.25 GiB of memory (the image's least), Linux
 6.12.122+deb13-amd64, zram half the memory. It ran on the Azure build VM
-atomos-build14, started from the worktree by the lane's QEMU runner, exactly:
+atomos-build14, started from a checkout of the tree
+[as a QEMU test is run](README.md#running-a-records-commands), exactly:
 
 ```
-vm-qemu.sh <worktree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   the_flagship_bound_by_atomos_test_holds_every_claim --exact --nocapture
 ```
 

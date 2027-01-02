@@ -125,8 +125,9 @@ to take back and nothing to say of it (Q-398).
 
 ## Reproduce
 
-On a build VM, through `vm-run.sh`, as an account with subordinate IDs:
-`cargo xtask oracles lay` for the pinned Unbound, then the namespace run
+On a build VM, from a checkout of the commit, as an account with
+subordinate IDs: `cargo xtask oracles lay` for the pinned Unbound, then the
+namespace run
 above; and the oracle
 `a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_reloads_it`
 of `atomos-modules`' `hardened` tests, which asks the same of the unit the

@@ -1,0 +1,805 @@
+//! deltalab: the pack format's (roadmap M2.23) per-file runs against content-defined chunking
+//! of the image, on real update pairs (lane deltaupdates, roadmap M15.109).
+//! Scratch: a measurement prototype, never landed.
+//!
+//! catalog <tree> <image> <out> <level> <block>   the runs of a tree, its model image
+//! pair <old-out> <new-out> <old-image> <new-image> <label>   bytes on the wire
+//! apply <old-out> <new-out> <scratch> <label> <rounds>        apply time on this machine
+//! verity <image> <rounds>                                     the build's verity step
+
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::Write;
+use std::os::unix::fs::{FileExt, MetadataExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
+
+type Digest = [u8; 32];
+
+/// The salt every model image's verity is taken with.
+const SALT: [u8; 32] = [0x5a; 32];
+/// The zstd level chunks travel at: the release compresses once (0306: 19).
+const WIRE_LEVEL: i32 = 19;
+/// casync/desync's chunk index entry: digest, start, size.
+const INDEX_ENTRY: u64 = 48;
+
+fn sha(data: &[u8]) -> Digest {
+    let mut hasher = atomos_openssl::sha::Sha256::new();
+    hasher.update(data);
+    hasher.finish()
+}
+
+fn hex(digest: &[u8]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Digest {
+    let mut out = [0u8; 32];
+    for (index, slot) in out.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&text[2 * index..2 * index + 2], 16).expect("hex");
+    }
+    out
+}
+
+fn threads() -> usize {
+    std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+}
+
+/// `f` over 0..n on every core, results in order.
+fn par_map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let next = AtomicUsize::new(0);
+    let parts: Vec<Vec<(usize, T)>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads())
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut out = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        if index >= n {
+                            break;
+                        }
+                        out.push((index, f(index)));
+                    }
+                    out
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("a worker"))
+            .collect()
+    });
+    let mut all: Vec<Option<T>> = (0..n).map(|_| None).collect();
+    for part in parts {
+        for (index, value) in part {
+            all[index] = Some(value);
+        }
+    }
+    all.into_iter().map(|value| value.expect("every index")).collect()
+}
+
+fn walk(root: &Path, at: &Path, out: &mut Vec<(String, PathBuf)>) {
+    let Ok(entries) = fs::read_dir(at) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+        if meta.is_dir() {
+            walk(root, &path, out);
+        } else if meta.is_file() {
+            let relative = path.strip_prefix(root).expect("below").to_string_lossy().into_owned();
+            out.push((relative, path));
+        }
+    }
+}
+
+/// Every regular file's package, by dpkg's lists, merged /usr folded.
+fn components(tree: &Path) -> HashMap<String, String> {
+    let mut owner = HashMap::new();
+    let Ok(entries) = fs::read_dir(tree.join("var/lib/dpkg/info")) else { return owner };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(package) = name.strip_suffix(".list") else { continue };
+        let package = package.split(':').next().unwrap_or(package).to_owned();
+        let Ok(text) = fs::read_to_string(entry.path()) else { continue };
+        for line in text.lines() {
+            let relative = line.trim_start_matches('/');
+            for candidate in [
+                relative.to_owned(),
+                format!("usr/{relative}"),
+            ] {
+                owner.entry(candidate).or_insert_with(|| package.clone());
+            }
+        }
+    }
+    owner
+}
+
+struct Entry {
+    path: String,
+    size: u64,
+    content: Digest,
+    blocks: Vec<u32>,
+    run: Vec<u8>,
+}
+
+fn compress(block: &[u8], level: i32) -> Vec<u8> {
+    let packed = zstd::bulk::compress(block, level).expect("zstd");
+    if packed.len() >= block.len() { block.to_vec() } else { packed }
+}
+
+fn superblock_field(image: &[u8], at: usize) -> u64 {
+    u64::from_le_bytes(image[at..at + 8].try_into().expect("eight bytes"))
+}
+
+fn catalog(tree: &Path, image: &Path, out: &Path, level: i32, block: usize) {
+    fs::create_dir_all(out).expect("out");
+    let started = Instant::now();
+    let mut files = Vec::new();
+    walk(tree, tree, &mut files);
+    files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    let owner = components(tree);
+    let entries: Vec<Entry> = par_map(files.len(), |index| {
+        let (path, full) = &files[index];
+        let data = fs::read(full).unwrap_or_default();
+        let mut run = Vec::new();
+        let mut blocks = Vec::new();
+        for piece in data.chunks(block) {
+            let stored = compress(piece, level);
+            blocks.push(u32::try_from(stored.len()).expect("small"));
+            run.extend_from_slice(&stored);
+        }
+        Entry { path: path.clone(), size: data.len() as u64, content: sha(&data), blocks, run }
+    });
+    eprintln!("catalog {} files in {:.1} s", entries.len(), started.elapsed().as_secs_f64());
+    let mut catalog = String::new();
+    let mut runs_tsv = String::new();
+    let mut runs = Vec::new();
+    let mut seen = HashSet::new();
+    for entry in &entries {
+        let stored = sha(&entry.run);
+        let component = owner.get(&entry.path).map_or("unowned", String::as_str);
+        catalog.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            entry.path,
+            entry.size,
+            hex(&entry.content),
+            hex(&stored),
+            entry.run.len(),
+            entry.blocks.iter().map(u32::to_string).collect::<Vec<_>>().join(","),
+            component
+        ));
+        if seen.insert(entry.content) {
+            runs_tsv.push_str(&format!("{}\t{}\t{}\n", hex(&entry.content), 96 + runs.len(), entry.run.len()));
+            runs.extend_from_slice(&entry.run);
+        }
+    }
+    let real = fs::read(image).expect("the image");
+    let inodes = usize::try_from(superblock_field(&real, 64)).expect("offset");
+    let used = usize::try_from(superblock_field(&real, 40)).expect("offset");
+    let tables = &real[inodes..used];
+    let mut model = real[..96].to_vec();
+    model.extend_from_slice(&runs);
+    model.extend_from_slice(tables);
+    model.resize(model.len().next_multiple_of(4096), 0);
+    let root = atomos_image::verity::write(&model, SALT).expect("verity").verity.root;
+    fs::write(out.join("catalog.tsv"), catalog).expect("write");
+    fs::write(out.join("runs.tsv"), runs_tsv).expect("write");
+    fs::write(out.join("tables.bin"), tables).expect("write");
+    fs::write(out.join("model.img"), &model).expect("write");
+    fs::write(out.join("model.root"), hex(&root)).expect("write");
+    let mut packages = String::new();
+    if let Ok(status) = fs::read_to_string(tree.join("var/lib/dpkg/status")) {
+        for stanza in status.split("\n\n") {
+            let field = |name: &str| {
+                stanza.lines().find_map(|line| line.strip_prefix(name)).map(str::trim).unwrap_or("")
+            };
+            if !field("Package:").is_empty() {
+                packages.push_str(&format!("{}\t{}\n", field("Package:"), field("Version:")));
+            }
+        }
+    }
+    fs::write(out.join("packages.tsv"), packages).expect("write");
+    let mut kernels: Vec<String> = fs::read_dir(tree.join("usr/lib/modules"))
+        .map(|entries| entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
+    kernels.sort();
+    fs::write(out.join("kernels.txt"), kernels.join("\n")).expect("write");
+    println!(
+        "C\t{}\tfiles {}\tdistinct {}\traw {}\truns {}\ttables {}\treal-image {}\tmodel {}\tseconds {:.1}",
+        out.display(),
+        entries.len(),
+        seen.len(),
+        entries.iter().map(|e| e.size).sum::<u64>(),
+        runs.len(),
+        tables.len(),
+        real.len(),
+        model.len(),
+        started.elapsed().as_secs_f64()
+    );
+}
+
+struct Catalogued {
+    /// path -> (content, stored, run length, blocks, component)
+    files: Vec<(String, Digest, Digest, u64, Vec<u32>, String)>,
+    /// content -> (offset in the model image, length), in the model's order
+    runs: Vec<(Digest, u64, u64)>,
+    tables: u64,
+}
+
+fn read_catalog(out: &Path) -> Catalogued {
+    let text = fs::read_to_string(out.join("catalog.tsv")).expect("catalog");
+    let files = text
+        .lines()
+        .map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            (
+                f[0].to_owned(),
+                unhex(f[2]),
+                unhex(f[3]),
+                f[4].parse().expect("len"),
+                f[5].split(',').filter(|s| !s.is_empty()).map(|s| s.parse().expect("size")).collect(),
+                f[6].to_owned(),
+            )
+        })
+        .collect();
+    let runs = fs::read_to_string(out.join("runs.tsv"))
+        .expect("runs")
+        .lines()
+        .map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            (unhex(f[0]), f[1].parse().expect("offset"), f[2].parse().expect("len"))
+        })
+        .collect();
+    let tables = fs::metadata(out.join("tables.bin")).expect("tables").len();
+    Catalogued { files, runs, tables }
+}
+
+/// A table of contents entry as 0306 item 2 lists it: path, mode, owner,
+/// both digests, length and every block's size. The mode is the unpacked
+/// tree's (`tree`); the owner is written as root's, which the unpacked
+/// tree does not keep (unsquashfs as a user).
+fn toc_entry(file: &(String, Digest, Digest, u64, Vec<u32>, String), tree: &Path) -> Vec<u8> {
+    let mode = fs::symlink_metadata(tree.join(&file.0)).map_or(0, |m| m.mode());
+    let mut entry = file.0.as_bytes().to_vec();
+    entry.push(0);
+    entry.extend_from_slice(&mode.to_le_bytes());
+    entry.extend_from_slice(&[0u8; 8]);
+    entry.extend_from_slice(&file.1);
+    entry.extend_from_slice(&file.2);
+    entry.extend_from_slice(&file.3.to_le_bytes());
+    for size in &file.4 {
+        entry.extend_from_slice(&size.to_le_bytes());
+    }
+    entry
+}
+
+fn packed_len(bytes: &[u8]) -> u64 {
+    zstd::bulk::compress(bytes, WIRE_LEVEL).expect("zstd").len() as u64
+}
+
+/// The gear table: 256 values drawn from a fixed seed.
+fn gear() -> [u64; 256] {
+    let mut table = [0u64; 256];
+    let mut state: u64 = 0x6765_6172_6864_6c62;
+    for slot in &mut table {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        *slot = z ^ (z >> 31);
+    }
+    table
+}
+
+/// FastCDC (Xia et al., 2016) with normalized chunking at level 2: a gear
+/// hash, cut where its top bits are zero -- two bits harder before the
+/// average, two easier after it -- between a quarter and four times the
+/// average.
+fn cdc(data: &[u8], average: usize) -> Vec<(usize, usize)> {
+    let table = gear();
+    let bits = average.trailing_zeros();
+    let high = |count: u32| ((1u64 << count) - 1) << (64 - count);
+    let (hard, easy) = (high(bits + 2), high(bits - 2));
+    let (least, most) = (average / 4, average * 4);
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    while start < data.len() {
+        let remain = data.len() - start;
+        if remain <= least {
+            chunks.push((start, remain));
+            break;
+        }
+        let end = start + remain.min(most);
+        let normal = (start + average).min(end);
+        let mut hash: u64 = 0;
+        let mut at = start + least;
+        let mut cut = end;
+        let mut found = false;
+        while at < normal {
+            hash = (hash << 1).wrapping_add(table[usize::from(data[at])]);
+            at += 1;
+            if hash & hard == 0 {
+                cut = at;
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            while at < end {
+                hash = (hash << 1).wrapping_add(table[usize::from(data[at])]);
+                at += 1;
+                if hash & easy == 0 {
+                    cut = at;
+                    break;
+                }
+            }
+        }
+        chunks.push((start, cut - start));
+        start = cut;
+    }
+    chunks
+}
+
+/// The chunks of `data` and each one's digest.
+fn chunked(data: &[u8], average: usize) -> Vec<(usize, usize, Digest)> {
+    let chunks = cdc(data, average);
+    let digests = par_map(chunks.len(), |index| {
+        let (at, len) = chunks[index];
+        sha(&data[at..at + len])
+    });
+    chunks.into_iter().zip(digests).map(|((at, len), digest)| (at, len, digest)).collect()
+}
+
+/// Bytes on the wire for `new` against a machine holding `old`, by chunks:
+/// the missing distinct chunks at the wire's level, and the new index.
+fn cdc_wire(old: &[u8], new: &[u8], average: usize) -> (u64, u64, u64, usize, usize) {
+    let held: HashSet<Digest> = chunked(old, average).into_iter().map(|c| c.2).collect();
+    let chunks = chunked(new, average);
+    let mut seen = HashSet::new();
+    let missing: Vec<(usize, usize)> = chunks
+        .iter()
+        .filter(|c| !held.contains(&c.2) && seen.insert(c.2))
+        .map(|c| (c.0, c.1))
+        .collect();
+    let packed: Vec<u64> = par_map(missing.len(), |index| {
+        let (at, len) = missing[index];
+        packed_len(&new[at..at + len])
+    });
+    let raw: u64 = missing.iter().map(|m| m.1 as u64).sum();
+    (raw, packed.iter().sum(), INDEX_ENTRY * chunks.len() as u64, missing.len(), chunks.len())
+}
+
+fn pair(old_out: &Path, new_out: &Path, old_image: &Path, new_image: &Path, label: &str, tree: &Path, chunks: bool) {
+    let old = read_catalog(old_out);
+    let new = read_catalog(new_out);
+    // The runs 0306 carries: every distinct content the machine lacks.
+    let held: HashSet<Digest> = old.files.iter().map(|f| f.1).collect();
+    let mut seen = HashSet::new();
+    let (mut runs_bytes, mut runs_count) = (0u64, 0usize);
+    for file in &new.files {
+        if !held.contains(&file.1) && seen.insert(file.1) {
+            runs_bytes += file.3;
+            runs_count += 1;
+        }
+    }
+    // The packs' tables of contents: a pack per component; those whose
+    // entries changed travel whole.
+    let entries = |c: &Catalogued| {
+        let mut by: HashMap<String, Vec<(String, Digest)>> = HashMap::new();
+        for file in &c.files {
+            by.entry(file.5.clone()).or_default().push((file.0.clone(), file.1));
+        }
+        by
+    };
+    let (old_by, new_by) = (entries(&old), entries(&new));
+    let changed: Vec<&String> = new_by
+        .iter()
+        .filter(|(component, list)| old_by.get(*component) != Some(*list))
+        .map(|(component, _)| component)
+        .collect();
+    let removed = old_by.keys().filter(|component| !new_by.contains_key(*component)).count();
+    let mut toc_changed = Vec::new();
+    let mut toc_all = Vec::new();
+    for file in &new.files {
+        let entry = toc_entry(file, tree);
+        if changed.contains(&&file.5) {
+            toc_changed.extend_from_slice(&entry);
+        }
+        toc_all.extend_from_slice(&entry);
+    }
+    let unowned = new.files.iter().filter(|f| f.5 == "unowned").count();
+    let toc_changed_len = packed_len(&toc_changed);
+    let toc_all_len = packed_len(&toc_all);
+    let tables = packed_len(&fs::read(new_out.join("tables.bin")).expect("tables"));
+    let packages = |out: &Path| -> HashMap<String, String> {
+        fs::read_to_string(out.join("packages.tsv"))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.split_once('\t'))
+            .map(|(a, b)| (a.to_owned(), b.to_owned()))
+            .collect()
+    };
+    let (old_p, new_p) = (packages(old_out), packages(new_out));
+    let upgraded = new_p.iter().filter(|(n, v)| old_p.get(*n).is_some_and(|o| o != *v)).count();
+    let added = new_p.keys().filter(|n| !old_p.contains_key(*n)).count();
+    let dropped = old_p.keys().filter(|n| !new_p.contains_key(*n)).count();
+    let kernels = |out: &Path| fs::read_to_string(out.join("kernels.txt")).unwrap_or_default().replace('\n', ",");
+    let changed_files = {
+        let old_paths: HashMap<&str, Digest> = old.files.iter().map(|f| (f.0.as_str(), f.1)).collect();
+        new.files.iter().filter(|f| old_paths.get(f.0.as_str()) != Some(&f.1)).count()
+    };
+    println!(
+        "P\t{label}\tpackages upgraded {upgraded} added {added} removed {dropped}\tkernel {} -> {}\tfiles changed or new {changed_files} of {}\tcomponents changed {} removed {removed} (unowned files {unowned})",
+        kernels(old_out),
+        kernels(new_out),
+        new.files.len(),
+        changed.len()
+    );
+    println!(
+        "R\t{label}\truns\tmissing-runs {runs_count}\trun-bytes {runs_bytes}\ttables-z19 {tables} (raw {})\ttoc-changed-z19 {toc_changed_len}\ttoc-all-z19 {toc_all_len}\twire {}",
+        new.tables,
+        runs_bytes + tables + toc_changed_len
+    );
+    // The same runs cut at their blocks: each compressed block named by its
+    // own digest, the blocks the machine lacks carried.
+    let blocks_of = |out: &Path, c: &Catalogued| -> Vec<(Digest, u64)> {
+        let model = fs::read(out.join("model.img")).expect("model");
+        let sizes: HashMap<Digest, Vec<u64>> = fs::read_to_string(out.join("catalog.tsv"))
+            .expect("catalog")
+            .lines()
+            .map(|line| {
+                let f: Vec<&str> = line.split('\t').collect();
+                (unhex(f[2]), f[5].split(',').filter(|s| !s.is_empty()).map(|s| s.parse().expect("size")).collect())
+            })
+            .collect();
+        let mut blocks = Vec::new();
+        for (content, at, _) in &c.runs {
+            let mut at = usize::try_from(*at).expect("fits");
+            for size in &sizes[content] {
+                let size = usize::try_from(*size).expect("fits");
+                blocks.push((sha(&model[at..at + size]), size as u64));
+                at += size;
+            }
+        }
+        blocks
+    };
+    let held_blocks: HashSet<Digest> = blocks_of(old_out, &old).into_iter().map(|b| b.0).collect();
+    let mut seen_blocks = HashSet::new();
+    let (mut block_bytes, mut block_count) = (0u64, 0usize);
+    for (digest, size) in blocks_of(new_out, &new) {
+        if !held_blocks.contains(&digest) && seen_blocks.insert(digest) {
+            block_bytes += size;
+            block_count += 1;
+        }
+    }
+    println!(
+        "R\t{label}\tblocks\tmissing-blocks {block_count}\tblock-bytes {block_bytes}\ttables-z19 {tables}\ttoc-changed-z19 {toc_changed_len}\twire {}",
+        block_bytes + tables + toc_changed_len
+    );
+    if !chunks {
+        return;
+    }
+    let images = [
+        ("image", fs::read(old_image).expect("old image"), fs::read(new_image).expect("new image")),
+        (
+            "model",
+            fs::read(old_out.join("model.img")).expect("old model"),
+            fs::read(new_out.join("model.img")).expect("new model"),
+        ),
+    ];
+    for (form, old_bytes, new_bytes) in &images {
+        for average in [4096usize, 16384, 65536] {
+            let started = Instant::now();
+            let (raw, packed, index, missing, total) = cdc_wire(old_bytes, new_bytes, average);
+            println!(
+                "R\t{label}\tcdc-{form}-{}k\tmissing-chunks {missing} of {total}\traw {raw}\tz19 {packed}\tindex {index}\twire {}\tseconds {:.1}\tsize {}",
+                average / 1024,
+                packed + index,
+                started.elapsed().as_secs_f64(),
+                new_bytes.len()
+            );
+        }
+    }
+}
+
+fn evict(path: &Path) {
+    let file = File::open(path).expect("open");
+    atomos_syscall::fs::fadvise(&file, 0, None, atomos_syscall::fs::Advice::DontNeed).expect("fadvise");
+}
+
+/// dm-verity's cost on the running slot's reads: every 4 KiB block of the
+/// ranges read is hashed with the salt, on every core the kernel has.
+fn verified(bytes: &[u8], ranges: &[(usize, usize)]) -> u64 {
+    let mut blocks: Vec<(usize, usize)> = Vec::new();
+    for (at, len) in ranges {
+        let mut start = *at;
+        while start < at + len {
+            let end = (start + 4096).min(at + len);
+            blocks.push((start, end));
+            start = end;
+        }
+    }
+    let _: Vec<()> = par_map(blocks.len().div_ceil(256), |group| {
+        for (start, end) in &blocks[group * 256..((group + 1) * 256).min(blocks.len())] {
+            let mut hasher = atomos_openssl::sha::Sha256::new();
+            hasher.update(&SALT);
+            hasher.update(&bytes[*start..*end]);
+            std::hint::black_box(hasher.finish());
+        }
+    });
+    ranges.iter().map(|r| r.1 as u64).sum()
+}
+
+struct Timing {
+    parts: Vec<(&'static str, f64)>,
+    read: u64,
+}
+
+impl Timing {
+    fn total(&self) -> f64 {
+        self.parts.iter().map(|p| p.1).sum()
+    }
+}
+
+fn finish(image: &[u8], target: &Path, expected: &str, timing: &mut Timing) {
+    let started = Instant::now();
+    let _ = fs::remove_file(target);
+    let mut file = File::create(target).expect("target");
+    file.write_all(image).expect("write");
+    file.sync_data().expect("sync");
+    timing.parts.push(("write+sync", started.elapsed().as_secs_f64()));
+    let started = Instant::now();
+    let root = atomos_image::verity::write(image, SALT).expect("verity").verity.root;
+    timing.parts.push(("verity", started.elapsed().as_secs_f64()));
+    assert_eq!(hex(&root), expected, "the assembled image is the release's");
+    drop(file);
+    fs::remove_file(target).expect("remove");
+}
+
+fn apply_runs(old_out: &Path, new_out: &Path, fetched: &Path, target: &Path, expected: &str) -> Timing {
+    let old = read_catalog(old_out);
+    let new = read_catalog(new_out);
+    let mut timing = Timing { parts: Vec::new(), read: 0 };
+    let started = Instant::now();
+    let held: HashMap<Digest, (u64, u64)> = old.runs.iter().map(|r| (r.0, (r.1, r.2))).collect();
+    let seed = File::open(old_out.join("model.img")).expect("seed");
+    let size = fs::metadata(new_out.join("model.img")).expect("model").size();
+    let mut image = vec![0u8; usize::try_from(size).expect("fits")];
+    let mut from_seed = Vec::new();
+    for (content, at, len) in &new.runs {
+        if let Some((there, _)) = held.get(content) {
+            let (at, len) = (usize::try_from(*at).expect("fits"), usize::try_from(*len).expect("fits"));
+            seed.read_exact_at(&mut image[at..at + len], *there).expect("seed read");
+            from_seed.push((at, len));
+        }
+    }
+    timing.parts.push(("seed-read", started.elapsed().as_secs_f64()));
+    let started = Instant::now();
+    timing.read = verified(&image, &from_seed);
+    timing.parts.push(("seed-verified", started.elapsed().as_secs_f64()));
+    let started = Instant::now();
+    let fetched = fs::read(fetched).expect("fetched");
+    let mut cursor = 0;
+    let header = usize::try_from(new.tables).expect("fits") + 96;
+    image[..96].copy_from_slice(&fetched[..96]);
+    let tables_at = 96 + new.runs.iter().map(|r| r.2).sum::<u64>() as usize;
+    image[tables_at..tables_at + header - 96].copy_from_slice(&fetched[96..header]);
+    cursor += header;
+    for (content, at, len) in &new.runs {
+        if !held.contains_key(content) {
+            let (at, len) = (usize::try_from(*at).expect("fits"), usize::try_from(*len).expect("fits"));
+            image[at..at + len].copy_from_slice(&fetched[cursor..cursor + len]);
+            cursor += len;
+        }
+    }
+    // Each pushed run held to its stored digest before it is written.
+    let stored: HashMap<Digest, Digest> = new.files.iter().map(|f| (f.1, f.2)).collect();
+    let pushed: Vec<&(Digest, u64, u64)> = new.runs.iter().filter(|r| !held.contains_key(&r.0)).collect();
+    let image_ref = &image;
+    let good: Vec<bool> = par_map(pushed.len(), |index| {
+        let (content, at, len) = pushed[index];
+        let (at, len) = (usize::try_from(*at).expect("fits"), usize::try_from(*len).expect("fits"));
+        sha(&image_ref[at..at + len]) == stored[content]
+    });
+    assert!(good.iter().all(|g| *g), "a pushed run held to its digest");
+    timing.parts.push(("fetched", started.elapsed().as_secs_f64()));
+    finish(&image, target, expected, &mut timing);
+    timing
+}
+
+/// The chunks a release ships for `new` against `old`: the index and the
+/// missing chunks, zstd at the wire's level, one frame each.
+fn cdc_fetched(old: &[u8], new: &[u8], average: usize) -> (Vec<(usize, usize, Digest)>, Vec<u8>) {
+    let held: HashSet<Digest> = chunked(old, average).into_iter().map(|c| c.2).collect();
+    let chunks = chunked(new, average);
+    let mut seen = HashSet::new();
+    let missing: Vec<&(usize, usize, Digest)> = chunks.iter().filter(|c| !held.contains(&c.2) && seen.insert(c.2)).collect();
+    let packed = par_map(missing.len(), |index| {
+        let (at, len, _) = missing[index];
+        zstd::bulk::compress(&new[*at..*at + *len], WIRE_LEVEL).expect("zstd")
+    });
+    let mut fetched = Vec::new();
+    for frame in packed {
+        fetched.extend_from_slice(&u32::try_from(frame.len()).expect("small").to_le_bytes());
+        fetched.extend_from_slice(&frame);
+    }
+    (chunks, fetched)
+}
+
+fn apply_cdc(
+    seed_path: &Path,
+    index: &[(usize, usize, Digest)],
+    fetched: &Path,
+    average: usize,
+    kept_index: Option<&HashMap<Digest, (usize, usize)>>,
+    target: &Path,
+    expected: &str,
+) -> Timing {
+    let mut timing = Timing { parts: Vec::new(), read: 0 };
+    let total: usize = index.iter().map(|c| c.1).sum();
+    let mut image = vec![0u8; total];
+    let started = Instant::now();
+    let seed = File::open(seed_path).expect("seed");
+    let mut places: HashMap<Digest, (usize, usize)> = HashMap::new();
+    let held_bytes;
+    match kept_index {
+        None => {
+            // desync with a seed and no index: the running image read and chunked whole.
+            let bytes = fs::read(seed_path).expect("seed");
+            timing.parts.push(("seed-read", started.elapsed().as_secs_f64()));
+            let s = Instant::now();
+            timing.read = verified(&bytes, &[(0, bytes.len())]);
+            timing.parts.push(("seed-verified", s.elapsed().as_secs_f64()));
+            let s = Instant::now();
+            for (at, len, digest) in chunked(&bytes, average) {
+                places.entry(digest).or_insert((at, len));
+            }
+            timing.parts.push(("seed-chunked", s.elapsed().as_secs_f64()));
+            let s = Instant::now();
+            let mut out = 0;
+            for (_, len, digest) in index {
+                if let Some((at, _)) = places.get(digest) {
+                    image[out..out + len].copy_from_slice(&bytes[*at..*at + len]);
+                }
+                out += len;
+            }
+            timing.parts.push(("seed-copied", s.elapsed().as_secs_f64()));
+            held_bytes = places;
+        }
+        Some(kept) => {
+            let mut out = 0;
+            let mut read = Vec::new();
+            for (_, len, digest) in index {
+                if let Some((at, _)) = kept.get(digest) {
+                    seed.read_exact_at(&mut image[out..out + len], *at as u64).expect("seed read");
+                    read.push((out, *len));
+                }
+                out += len;
+            }
+            timing.parts.push(("seed-read", started.elapsed().as_secs_f64()));
+            let s = Instant::now();
+            timing.read = verified(&image, &read);
+            timing.parts.push(("seed-verified", s.elapsed().as_secs_f64()));
+            held_bytes = kept.clone();
+        }
+    }
+    let started = Instant::now();
+    let fetched = fs::read(fetched).expect("fetched");
+    let mut frames: HashMap<Digest, Vec<u8>> = HashMap::new();
+    let mut cursor = 0;
+    let mut wanted = Vec::new();
+    let mut listed = HashSet::new();
+    for (_, _, digest) in index {
+        if !held_bytes.contains_key(digest) && listed.insert(*digest) {
+            wanted.push(*digest);
+        }
+    }
+    for digest in &wanted {
+        let len = u32::from_le_bytes(fetched[cursor..cursor + 4].try_into().expect("four")) as usize;
+        cursor += 4;
+        let chunk = zstd::bulk::decompress(&fetched[cursor..cursor + len], 4 * average).expect("unzstd");
+        assert_eq!(&sha(&chunk), digest, "a fetched chunk held to its digest");
+        frames.insert(*digest, chunk);
+        cursor += len;
+    }
+    let mut out = 0;
+    for (_, len, digest) in index {
+        if let Some(chunk) = frames.get(digest) {
+            image[out..out + len].copy_from_slice(chunk);
+        }
+        out += len;
+    }
+    timing.parts.push(("fetched", started.elapsed().as_secs_f64()));
+    finish(&image, target, expected, &mut timing);
+    timing
+}
+
+fn report(label: &str, method: &str, round: usize, timing: &Timing) {
+    let load = fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    println!(
+        "A\t{label}\t{method}\tround {round}\ttotal {:.3}\t{}\tseed-bytes {}\tthreads {}\tload {}",
+        timing.total(),
+        timing.parts.iter().map(|(n, t)| format!("{n} {t:.3}")).collect::<Vec<_>>().join("\t"),
+        timing.read,
+        threads(),
+        load.split_whitespace().take(3).collect::<Vec<_>>().join(" ")
+    );
+}
+
+fn apply(old_out: &Path, new_out: &Path, scratch: &Path, label: &str, rounds: usize, average: usize) {
+    fs::create_dir_all(scratch).expect("scratch");
+    let expected = fs::read_to_string(new_out.join("model.root")).expect("root");
+    let target = scratch.join("slot.img");
+    // The pushed runs: the new superblock and tables, then each run the machine lacks.
+    let old = read_catalog(old_out);
+    let new = read_catalog(new_out);
+    let new_model = fs::read(new_out.join("model.img")).expect("model");
+    let held: HashSet<Digest> = old.runs.iter().map(|r| r.0).collect();
+    let mut pushed = new_model[..96].to_vec();
+    pushed.extend_from_slice(&fs::read(new_out.join("tables.bin")).expect("tables"));
+    for (content, at, len) in &new.runs {
+        if !held.contains(content) {
+            pushed.extend_from_slice(&new_model[usize::try_from(*at).expect("fits")..usize::try_from(at + len).expect("fits")]);
+        }
+    }
+    let runs_fetched = scratch.join("runs.fetched");
+    fs::write(&runs_fetched, &pushed).expect("write");
+    let old_model_path = old_out.join("model.img");
+    let old_model = fs::read(&old_model_path).expect("old model");
+    let (index, fetched) = cdc_fetched(&old_model, &new_model, average);
+    let cdc_fetched_path = scratch.join("cdc.fetched");
+    fs::write(&cdc_fetched_path, &fetched).expect("write");
+    let mut kept = HashMap::new();
+    for (at, len, digest) in chunked(&old_model, average) {
+        kept.entry(digest).or_insert((at, len));
+    }
+    drop((old_model, new_model));
+    for round in 0..rounds {
+        for method in ["runs", "cdc-chunk-seed", "cdc-kept-index"] {
+            for path in [&old_model_path, &runs_fetched, &cdc_fetched_path] {
+                evict(path);
+            }
+            let timing = match method {
+                "runs" => apply_runs(old_out, new_out, &runs_fetched, &target, &expected),
+                "cdc-chunk-seed" => apply_cdc(&old_model_path, &index, &cdc_fetched_path, average, None, &target, &expected),
+                _ => apply_cdc(&old_model_path, &index, &cdc_fetched_path, average, Some(&kept), &target, &expected),
+            };
+            report(label, &format!("{method}-{}k", average / 1024), round, &timing);
+        }
+    }
+    fs::remove_file(&runs_fetched).expect("remove");
+    fs::remove_file(&cdc_fetched_path).expect("remove");
+}
+
+fn verity_time(image: &Path, rounds: usize) {
+    let mut bytes = fs::read(image).expect("image");
+    bytes.resize(bytes.len().next_multiple_of(4096), 0);
+    for round in 0..rounds {
+        let started = Instant::now();
+        let written = atomos_image::verity::write(&bytes, SALT).expect("verity");
+        println!(
+            "V\t{}\tround {round}\tbytes {}\tseconds {:.4}\tthreads {}\troot {}",
+            image.display(),
+            bytes.len(),
+            started.elapsed().as_secs_f64(),
+            threads(),
+            &hex(&written.verity.root)[..16]
+        );
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let path = |index: usize| PathBuf::from(&args[index]);
+    match args.get(1).map(String::as_str) {
+        Some("catalog") => catalog(&path(2), &path(3), &path(4), args[5].parse().expect("level"), args[6].parse().expect("block")),
+        Some("pair") => pair(&path(2), &path(3), &path(4), &path(5), &args[6], &path(7), args[8] == "chunks"),
+        Some("apply") => apply(&path(2), &path(3), &path(4), &args[5], args[6].parse().expect("rounds"), args[7].parse().expect("average")),
+        Some("verity") => verity_time(&path(2), args[3].parse().expect("rounds")),
+        _ => {
+            eprintln!("usage: deltalab catalog|pair|apply|verity ...");
+            std::process::exit(2);
+        }
+    }
+}

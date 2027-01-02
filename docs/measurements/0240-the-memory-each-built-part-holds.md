@@ -44,10 +44,10 @@ the requirements derive.
 
 ## Input and hardware
 
-- **Machines:** the acceptance tests' own, booted by `cargo test -p
-  atomos-cli --features qemu --test qemu` through
-  `~/tcc/atomos-coordination/vm-qemu.sh`, each under QEMU's `pc` with KVM,
-  2048 MiB (2,147,483,648 bytes given, `MemTotal` 2,027,962,368), one
+- **Machines:** the acceptance tests' own, booted by `cargo test --locked
+  -p atomos-cli --features qemu --test qemu` [as a QEMU test is
+  run](README.md#running-a-records-commands), each under QEMU's `pc` with
+  KVM, 2048 MiB (2,147,483,648 bytes given, `MemTotal` 2,027,962,368), one
   processor, OVMF with Secure Boot enforced and swtpm: the gateway of
   `data/machines/gateway` with the prober on its four wires
   (`a_prober_asks_a_gateway_what_only_its_networks_can_answer`), the pooled

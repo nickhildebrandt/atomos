@@ -180,8 +180,8 @@ speed figures is the router's own hardware, M5.27's measurement.
 
 ## Method
 
-Unprivileged: the harness (`udpgro.py` below, started on the VM as
-`python3 -I lab/udpgro.py 4 1` through `vm-run.sh`) enters a user, network
+Unprivileged: the harness (`udpgro.py` below, started on the VM from the
+block's tree as `python3 -I lab/udpgro.py 4 1`) enters a user, network
 and mount namespace of its own (`unshare --user --map-root-user --net
 --mount --fork --kill-child`, re-running itself with `LAB_INSIDE=1`),
 mounts a tmpfs over `/run` for `ip netns`, and makes C and S. For each boot

@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! stormqueues experiment, never committed: what exhaustion:fork_bomb's
+//! storm takes of PID 1, the bus broker and the root's shares, and the
+//! claim's start split into its parts (storm-census.sh says how). Each
+//! fails on purpose, so that its serial log is kept.
+
+use atomos_testkit::qemu::workspace;
+
+use crate::acceptance::atomos_test::atomos_test_told;
+use crate::acceptance::building::the_desktop;
+use crate::acceptance::vm::changed_in_its_project;
+use crate::common::fixtures::{KIOSK_CONFIGURATION, office_left_to_the_settings};
+
+const SCRIPT: &str = include_str!("storm-census.sh");
+
+const PROBE: &[u8] = include_bytes!("storm-probe");
+
+fn census(per: u32, memory: &str, mode: &str) {
+    let at = workspace();
+    let project = at.join("lobby");
+    let kiosk = changed_in_its_project(&project, KIOSK_CONFIGURATION, |text| {
+        let text = office_left_to_the_settings(&text);
+        format!(
+            "{text}\ntests:\n  - name: storm-census\n    command: [/usr/bin/bash, /run/storm-census.sh, \
+             \"{per}\", {mode}]\n    timeout: 10min\n    files:\n      - from: ./storm-census.sh\n        \
+             to: /run/storm-census.sh\n        mode: \"0755\"\n      - from: ./storm-probe\n        \
+             to: /run/storm-probe\n        mode: \"0755\"\n"
+        )
+    });
+    std::fs::write(project.join("storm-census.sh"), SCRIPT).expect("the script");
+    std::fs::write(project.join("storm-probe"), PROBE).expect("the probe");
+    let settings = project.join("kiosk01.settings.yaml");
+    std::fs::write(
+        &settings,
+        "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: 52:54:00:00:10:01\n    \
+         tagged: false\n",
+    )
+    .expect("the settings");
+    let settings = settings.to_str().expect("a path that is text");
+    let desktop = the_desktop();
+    let desktop = desktop.to_str().expect("a path that is text");
+    let (said, _) = atomos_test_told(
+        &kiosk,
+        &at,
+        &[
+            "--settings",
+            settings,
+            "--desktop",
+            desktop,
+            "--memory",
+            memory,
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            "exhaustion:",
+        ],
+        &[],
+    );
+    panic!("storm census {per} {memory}, kept for its serial log:\n{said}");
+}
+
+#[test]
+fn scensus_16g_a() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_b() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_c() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_d() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_e() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_f() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_g() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_h() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_i() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_j() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_k() {
+    census(3, "16384", "built");
+}
+
+#[test]
+fn scensus_16g_l() {
+    census(3, "16384", "built");
+}

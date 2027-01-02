@@ -59,14 +59,15 @@ once per opened photo.
 ## Command
 
 ```
-timeout 3600 ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- \
+cargo test --locked \
   --release -p atomos-image-viewer-model --test measurements -- \
   --ignored --nocapture --test-threads=1
 ```
 
-`vm-qemu.sh` copies the worktree to a free build VM and runs `cargo test`
-there with these arguments; on any machine with the repository, the same
-`cargo test` line without the wrapper measures it locally.
+It ran on a free build VM from a checkout of the tree, the release
+programs built first as [for a QEMU
+test](README.md#running-a-records-commands); on any machine with the
+repository, the same `cargo test` line measures it locally.
 
 ## Raw numbers
 

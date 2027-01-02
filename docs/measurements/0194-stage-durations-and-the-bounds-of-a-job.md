@@ -50,7 +50,7 @@ atomos-build, -build2, -build3, -build5, -build7 to -build13, read on
 for h in atomos-build atomos-build2 atomos-build3 atomos-build5 atomos-build7 \
          atomos-build8 atomos-build9 atomos-build10 atomos-build11 atomos-build12 atomos-build13; do
   timeout 40 ssh -o BatchMode=yes "$h" \
-    'cat ~/.local/state/atomos/ci/*/stages.tsv ~/.local/state/atomos-ci/*/stages.tsv 2>/dev/null' > "$h.tsv"
+    'cat $HOME/.local/state/atomos/ci/*/stages.tsv $HOME/.local/state/atomos-ci/*/stages.tsv 2>/dev/null' > "$h.tsv"
 done
 ```
 
@@ -61,11 +61,11 @@ rule's differential test (`crates/atomos-ci/tests/fixtures/deadline/`).
 
 The router VM, the one machine that runs the
 fuzzing and mutation loops, keeps no stage history: its loops,
-`~/runner/fuzz-loop.sh` and `~/runner/mutants-loop.sh`, run `cargo
-mutants` and the fuzzers directly, not through the driver, and
-`~/.local/state` holds no `stages.tsv` there. What it says of a stage is
-its own log, `~/results/mutants.log`: the last complete run of each of the
-28 parts every file's mutants are cut into took 4 833 minutes together,
+`$HOME/runner/fuzz-loop.sh` and `$HOME/runner/mutants-loop.sh`, run
+`cargo mutants` and the fuzzers directly, not through the driver, and
+`$XDG_STATE_HOME` holds no `stages.tsv` there. What it says of a stage is
+its own log, `$HOME/results/mutants.log`: the last complete run of each of
+the 28 parts every file's mutants are cut into took 4 833 minutes together,
 80 h 33, at two mutants at a time (read 2026-12-22 at 11:00 UTC). The
 bounds of every file's mutants rest on that and on measurement 0062, not
 on a run of the stage.

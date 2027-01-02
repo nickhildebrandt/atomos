@@ -150,9 +150,10 @@ second such run agreed with it.
   jobs on, as the second and third did; no stage 2 on the string's edit
   ended inside a bound.
 
-The script is `measure.sh` of the block contributorpage (kept with the
-block's report, `~/tcc/offload-logs/contributorpage-measure.sh`); every
-command above is verbatim, and every step's line below is its record.
+The script is `measure.sh` of the block contributorpage, in the record's
+lab as it ran ([measure.sh](0527-one-ordinary-machine/measure.sh), the
+coordination's tool's name taken out of its comment); every command above
+is verbatim, and every step's line below is its record.
 
 ## The raw numbers
 

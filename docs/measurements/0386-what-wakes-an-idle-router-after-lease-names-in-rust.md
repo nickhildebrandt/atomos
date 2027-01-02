@@ -50,10 +50,10 @@ them.
 
 0166's: the test as the release tier runs it.
 
-- **After:** through the coordination's `vm-qemu.sh` with
-  `ATOMOS_TIER=release`.
-- **Before:** the same command through `vm-run.sh` in the archived base,
-  after building its programs, debug and release:
+- **After:** [as a QEMU test is run](README.md#running-a-records-commands),
+  with `ATOMOS_TIER=release`.
+- **Before:** the same command in a checkout of the base, after building
+  its programs, debug and release:
 
 ```
 cargo test --locked -p atomos-cli --features qemu --test qemu -- --exact a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds --nocapture

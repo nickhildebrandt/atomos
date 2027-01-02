@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! SCRATCH (outagedns lab, never staged): Unbound's recovery after its way
+//! out was cut, per configuration, cut form and duration.
+
+mod common;
+
+use common::oracle::{NAMESPACED, laid_out, scratch};
+use common::sandboxes::Nothing;
+
+const PROJECT: &str = "\
+domain: office.example.com
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: external
+    internet: exposed
+";
+
+const GATEWAY: &str = "\
+dns:
+  upstream: [10.0.0.53, 10.0.0.54]
+  tls_name: dns.test.example
+networks:
+  - network: private
+    role: provider
+  - network: external
+vault:
+  unlock: passphrase
+";
+
+fn case_script(at: &str, form: &str, seconds: u64, flush: bool) -> String {
+    let cut = match form {
+        "hole" => "$W nft add rule inet lab cut ip saddr 192.168.100.2 drop",
+        "reset" => "$W nft add rule inet lab cut tcp dport 853 reject with tcp reset",
+        "link" => "ip link set up0 down",
+        // The router in front without a way out: ICMP net unreachable.
+        "icmp" => "$W nft add rule inet lab cut ip saddr 192.168.100.2 reject with icmp type net-unreachable",
+        // Black hole first (a line dead behind a modem that still has its
+        // carrier, or PPP before its echoes fail), the link lost after 30 s.
+        "holelink" => "$W nft add rule inet lab cut ip saddr 192.168.100.2 drop; (sleep 30; ip link set up0 down) & holelink=$!",
+        "one" => "$W nft add rule inet lab cut ip saddr 192.168.100.2 ip daddr 10.0.0.53 drop",
+        // As in QEMU: a hole, then the lease lost after 25 s -- the address
+        // and its routes gone -- and given again at the return.
+        "lease" => "$W nft add rule inet lab cut ip saddr 192.168.100.2 drop; (sleep 25; ip address del 192.168.100.2/24 dev up0) & lease=$!",
+        "onereset" => "$W nft add rule inet lab cut ip daddr 10.0.0.53 tcp dport 853 reject with tcp reset",
+        f if f.starts_with("slow") => ":",
+        _ => unreachable!(),
+    };
+    let back = match form {
+        "hole" | "reset" | "icmp" | "one" | "onereset" => "$W nft flush chain inet lab cut",
+        "link" => "ip link set up0 up && ip route replace default via 192.168.100.1",
+        "lease" => "wait $lease; $W nft flush chain inet lab cut; ip address add 192.168.100.2/24 dev up0 && ip route replace default via 192.168.100.1",
+        "holelink" => "wait $holelink; $W nft flush chain inet lab cut; ip link set up0 up && ip route replace default via 192.168.100.1",
+        f if f.starts_with("slow") => ":",
+        _ => unreachable!(),
+    };
+    let flush = if flush {
+        "unbound-control flush_infra all >/dev/null; unbound-control flush_requestlist >/dev/null;"
+    } else {
+        ""
+    };
+    let slow = form.strip_prefix("slow").map_or_else(String::new, |ms| {
+        let ms: u64 = ms.parse().unwrap();
+        format!("$W tc qdisc add dev wan0 root netem delay {ms}ms {}ms distribution normal && tc qdisc add dev up0 root netem delay {ms}ms {}ms distribution normal", ms / 3, ms / 3)
+    });
+    let dig_time = std::env::var("LAB_DIG_TIME").unwrap_or_else(|_| "1".to_owned());
+    format!(
+        "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && mkdir /run/unbound /run/up && cd /run/up\n\
+         ip link set lo up\n\
+         namespaced world unshare --net sleep 3000\n\
+         W=\"nsenter -t $world -n\"\n\
+         ip link add up0 type veth peer name wan0 && ip link set wan0 netns $world\n\
+         ip address add 192.168.100.2/24 dev up0 && ip link set up0 up\n\
+         $W ip link set lo up && $W ip address add 192.168.100.1/24 dev wan0 && $W ip link set wan0 up\n\
+         $W ip link add world type dummy && $W ip address add 10.0.0.53/24 dev world && $W ip address add 10.0.0.54/24 dev world && $W ip link set world up\n\
+         ip route add default via 192.168.100.1\n\
+         {slow}\n\
+         openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout trusted.key -out trusted.pem -subj /CN=trusted -days 1 -addext basicConstraints=critical,CA:TRUE 2>/dev/null\n\
+         openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout right.key -out right.csr -subj /CN=dns.test.example 2>/dev/null\n\
+         printf 'subjectAltName=DNS:dns.test.example\\n' > right.ext\n\
+         openssl x509 -req -in right.csr -CA trusted.pem -CAkey trusted.key -CAcreateserial -out right.pem -days 1 -extfile right.ext 2>/dev/null\n\
+         mount --bind /run/up/trusted.pem /etc/ssl/certs/ca-certificates.crt\n\
+         printf 'server:\\n  interface: 10.0.0.53@853\\n  interface: 10.0.0.54@853\\n  tls-port: 853\\n  tls-service-key: /run/up/right.key\\n  tls-service-pem: /run/up/right.pem\\n  access-control: 0.0.0.0/0 allow\\n  username: \"\"\\n  chroot: \"\"\\n  pidfile: \"\"\\n  use-syslog: no\\n  tcp-idle-timeout: '\"${{LAB_IDLE:-30000}}\"'\\n  module-config: iterator\\n  local-zone: \"example.net.\" redirect\\n  local-data: \"example.net. 300 IN A 198.18.0.7\"\\nremote-control:\\n  control-enable: no\\n' > up.conf\n\
+         $W unbound -d -c /run/up/up.conf > up.log 2>&1 &\n\
+         $W nft add table inet lab && $W nft add counter inet lab syns && $W nft add counter inet lab clear\n\
+         $W nft add chain inet lab in '{{ type filter hook input priority 0; }}'\n\
+         $W nft add chain inet lab cut\n\
+         $W nft add rule inet lab in tcp dport 853 tcp flags '& (syn | ack) == syn' counter name syns\n\
+         $W nft add rule inet lab in th dport 53 counter name clear\n\
+         $W nft add rule inet lab in jump cut\n\
+         env OPENSSL_CONF=/etc/unbound/openssl.cnf unbound -d > router.log 2>&1 &\n\
+         i=0; until unbound-control status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done\n\
+         r=0; while [ $r -lt ${{LAB_RELOADS:-0}} ]; do r=$((r + 1)); unbound-control reload >/dev/null; i=0; until unbound-control status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done; done; echo RELOADS $r\n\
+         syns() {{ $W nft list counter inet lab syns | sed -n 's/.*packets \\([0-9]*\\).*/\\1/p'; }}\n\
+         ask() {{ i=0; while [ -e /run/up/asking ]; do i=$((i+1)); s=$(dig +time={dig_time} +tries=1 @127.0.0.1 n$i.example.net 2>/dev/null | sed -n 's/.*status: \\([A-Z]*\\).*/\\1/p'); echo \"Q $(date +%s%N) ${{s:-NONE}}\"; sleep 0.2; done; }}\n\
+         touch asking; ask > q.log 2>&1 & asker=$!\n\
+         sleep 15\n\
+         echo \"CUT $(date +%s%N) $(syns)\"\n\
+         {cut}\n\
+         sleep {seconds}\n\
+         echo \"INFRA-AT-RETURN\"; unbound-control dump_infra\n\
+         echo \"RETURNING $(date +%s%N) $(syns)\"\n\
+         {back}\n\
+         {flush}\n\
+         back=$(date +%s%N); echo \"BACK $back $(syns)\"\n\
+         (sleep 3; echo LOOKUP-3S; unbound-control lookup n1.example.net; unbound-control dump_infra; unbound-control dump_requestlist) &\n\
+         while :; do sleep 2; now=$(date +%s%N); bad=$(awk '$3!=\"NOERROR\"{{t=$2}} END{{print t+0}}' q.log); [ $bad -gt $back ] || bad=$back; \
+         [ $((now - back)) -gt 960000000000 ] && break; [ $((now - bad)) -gt 30000000000 ] && [ $((now - back)) -gt 10000000000 ] && break; done\n\
+         rm asking; wait $asker\n\
+         echo \"END $(date +%s%N) $(syns)\"\n\
+         echo SERVFAILS; grep -i 'servfail\\|error' router.log | tail -n 40\n\
+         echo INFRA-AT-END; unbound-control dump_infra\n\
+         cat q.log\n\
+         echo CLEAR $($W nft list counter inet lab clear | sed -n 's/.*packets \\([0-9]*\\).*/\\1/p')\n\
+         grep -c 'connect' router.log | sed 's/^/ROUTER-CONNECT-LINES /'\n\
+         kill %1 %2 2>/dev/null; true"
+    )
+}
+
+fn run(layers: &str, script: &str) -> String {
+    let out = std::process::Command::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "timeout",
+            "1700",
+            "sh",
+            "-c",
+        ])
+        .arg(format!(
+            "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {layers}; {NAMESPACED}\n{script}"
+        ))
+        .output()
+        .expect("unshare runs");
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+#[derive(Debug)]
+struct Verdict {
+    first_right_ms: Option<i64>,
+    all_right_ms: Option<i64>,
+    syns_outage: i64,
+    syns_after: i64,
+    outage_s: f64,
+    asked_outage: usize,
+    clear: String,
+}
+
+fn judged(said: &str) -> Verdict {
+    let mut cut = 0_i64;
+    let mut returning = (0_i64, 0_i64);
+    let mut back = (0_i64, 0_i64);
+    let mut end = (0_i64, 0_i64);
+    let mut answers = Vec::new();
+    let mut clear = String::new();
+    for line in said.lines() {
+        let w: Vec<&str> = line.split_whitespace().collect();
+        match w.first() {
+            Some(&"CUT") => cut = w[1].parse().unwrap(),
+            Some(&"RETURNING") => returning = (w[1].parse().unwrap(), w[2].parse().unwrap_or(0)),
+            Some(&"BACK") => back = (w[1].parse().unwrap(), w[2].parse().unwrap_or(0)),
+            Some(&"END") => end = (w[1].parse().unwrap(), w[2].parse().unwrap_or(0)),
+            Some(&"Q") if w.len() == 3 => answers.push((w[1].parse::<i64>().unwrap(), w[2].to_owned())),
+            Some(&"CLEAR") => clear = w.get(1).copied().unwrap_or("?").to_owned(),
+            _ => {}
+        }
+    }
+    let syn_cut: i64 = said
+        .lines()
+        .find(|l| l.starts_with("CUT "))
+        .and_then(|l| l.split_whitespace().nth(2))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    let after: Vec<&(i64, String)> = answers.iter().filter(|(t, _)| *t >= back.0).collect();
+    let first_right = after.iter().find(|(_, s)| s == "NOERROR").map(|(t, _)| (t - back.0) / 1_000_000);
+    let last_bad = after.iter().filter(|(_, s)| s != "NOERROR").map(|(t, _)| *t).max();
+    let all_right = match last_bad {
+        None => Some(0),
+        Some(t) => after
+            .iter()
+            .find(|(u, s)| *u > t && s == "NOERROR")
+            .map(|(u, _)| (u - back.0) / 1_000_000),
+    };
+    Verdict {
+        first_right_ms: first_right,
+        all_right_ms: all_right,
+        syns_outage: returning.1 - syn_cut,
+        syns_after: end.1 - back.1,
+        outage_s: (returning.0 - cut) as f64 / 1e9,
+        asked_outage: answers.iter().filter(|(t, _)| *t >= cut && *t < returning.0).count(),
+        clear,
+    }
+}
+
+#[test]
+#[ignore = "scratch lab"]
+fn outage_lab() {
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
+    let configs: Vec<(&str, &str, bool)> = std::env::var("LAB_CONFIGS")
+        .map(|s| s)
+        .unwrap_or_default()
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(|name| -> (&'static str, &'static str, bool) {
+            match name {
+                "base" => ("base", "", false),
+                "old" => ("old", "  infra-keep-probing: no\n  infra-cache-max-rtt: 120000\n", false),
+                "kp" => ("kp", "  infra-keep-probing: yes\n", false),
+                "kpm12" => ("kpm12", "  infra-keep-probing: yes\n  infra-cache-max-rtt: 12000\n", false),
+                "kpm5" => ("kpm5", "  infra-keep-probing: yes\n  infra-cache-max-rtt: 5000\n", false),
+                "kpm2" => ("kpm2", "  infra-keep-probing: yes\n  infra-cache-max-rtt: 2000\n", false),
+                "kpm3" => ("kpm3", "  infra-keep-probing: yes\n  infra-cache-max-rtt: 3000\n", false),
+                "m2" => ("m2", "  infra-cache-max-rtt: 2000\n", false),
+                "ttl60" => ("ttl60", "  infra-host-ttl: 60\n", false),
+                "kpttl60" => ("kpttl60", "  infra-keep-probing: yes\n  infra-host-ttl: 60\n", false),
+                "flush" => ("flush", "", true),
+                "kpflush" => ("kpflush", "  infra-keep-probing: yes\n", true),
+                "kpm5flush" => ("kpm5flush", "  infra-keep-probing: yes\n  infra-cache-max-rtt: 5000\n", true),
+                other => panic!("{other}"),
+            }
+        })
+        .collect();
+    let forms: Vec<String> = std::env::var("LAB_FORMS").unwrap_or_default().split(',').map(str::to_owned).collect();
+    let durations: Vec<u64> = std::env::var("LAB_SECONDS").unwrap_or_default().split(',').map(|s| s.parse().unwrap()).collect();
+    let keep = std::path::PathBuf::from(std::env::var("LAB_OUT").expect("LAB_OUT"));
+    std::fs::create_dir_all(&keep).unwrap();
+    let mut cases = Vec::new();
+    for (name, extra, flush) in &configs {
+        let dir = scratch("outagelab-");
+        laid_out(&image, &["etc/"], dir.path());
+        std::fs::write(
+            dir.path().join("etc/unbound/atomos.d/99-lab.conf"),
+            format!("server:\n  domain-insecure: \"example.net\"\n  log-servfail: yes\n{extra}"),
+        )
+        .unwrap();
+        cases.push((name.to_string(), *flush, dir));
+    }
+    let layers = atomos_testkit::oracle::laid_over_with(&[]);
+    let mut handles = Vec::new();
+    let repeat: usize = std::env::var("LAB_REPEAT").map_or(1, |r| r.parse().unwrap());
+    for round in 0..repeat {
+    for (name, flush, dir) in &cases {
+        for form in &forms {
+            for seconds in &durations {
+                let script = case_script(&dir.path().display().to_string(), form, *seconds, *flush);
+                let layers = layers.clone();
+                let label = format!("{name}-{form}-{seconds}-r{round}");
+                let keep = keep.clone();
+                handles.push(std::thread::spawn(move || {
+                    let said = run(&layers, &script);
+                    std::fs::write(keep.join(format!("{label}.log")), &said).unwrap();
+                    (label, judged(&said))
+                }));
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+        }
+    }
+    }
+    let mut table = String::new();
+    for h in handles {
+        let (label, v) = h.join().unwrap();
+        let line = format!(
+            "{label}\toutage {:.1}s\tasked {}\tSYNs in outage {} ({:.2}/s)\tSYNs after {}\tfirst right {:?} ms\tall right {:?} ms\tclear {}\n",
+            v.outage_s,
+            v.asked_outage,
+            v.syns_outage,
+            v.syns_outage as f64 / v.outage_s.max(0.001),
+            v.syns_after,
+            v.first_right_ms,
+            v.all_right_ms,
+            v.clear
+        );
+        print!("{line}");
+        table.push_str(&line);
+    }
+    std::fs::write(keep.join("table.tsv"), table).unwrap();
+}

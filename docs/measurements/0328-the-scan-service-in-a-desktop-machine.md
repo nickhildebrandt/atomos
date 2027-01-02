@@ -60,12 +60,12 @@ What each figure counts:
 
 Azure Spot VMs, Standard_D64ads_v7: 64 vCPU, 251 GiB, Debian 13
 (atomos-build5); the same size on atomos-build8. QEMU with KVM, one desktop
-machine a test, as `vm-qemu.sh` runs the acceptance tests.
+machine a test, [as a QEMU test is run](README.md#running-a-records-commands).
 
 ## The command line
 
 ```
-VM_HOST=atomos-build5 ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- \
+cargo test --locked \
   -p atomos-cli --test qemu --features atomos-cli/qemu \
   desktop_session::a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost_network \
   -- --nocapture

@@ -1,0 +1,152 @@
+2026-12-29 09:47:26 before-answered-1 start on auto
+2026-12-29 09:49:00 before-desk-1 start on auto
+2026-12-29 09:50:03 before-link-1 start on auto
+2026-12-29 09:51:06 before-manual-1 start on auto
+2026-12-29 10:25:00 before-desk-1 rc=0 on atomos-build19 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 591.73s
+2026-12-29 10:25:35 before-desk-1 record from atomos-build19:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 10:25:35 before-desk-2 start on atomos-build19
+2026-12-29 10:26:22 NOTE runs.sh pinned later runs to the first 'vm:' line (a passed-over host); desk-1 ran on atomos-build18 (record fetched from there by hand); desk 2-3 by runs2.sh on build18
+2026-12-29 10:26:22 before-desk-2 start on atomos-build18
+2026-12-29 10:26:52 before-link-1 rc=0 on atomos-build19 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 390.95s
+2026-12-29 10:27:05 before-link-1 record from atomos-build19:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 10:27:05 before-link-2 start on atomos-build19
+2026-12-29 10:27:21 link-1 ran on atomos-build11 (record fetched by hand); link 2-3 by runs2.sh on build11
+2026-12-29 10:29:10 before-link-2 start on atomos-build11
+2026-12-29 10:32:08 before-manual-1 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 605.35s
+2026-12-29 10:32:24 manual-1 ran on atomos-build2 (record fetched by hand); manual 2-3 by runs2.sh on build2
+2026-12-29 10:32:27 before-manual-2 start on atomos-build2
+2026-12-29 10:37:10 before-link-2 rc=0 on atomos-build11 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 363.73s
+2026-12-29 10:37:43 before-link-2 record from atomos-build11:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 10:37:43 before-link-3 start on atomos-build11
+2026-12-29 10:37:53 before-desk-2 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 552.44s
+2026-12-29 10:38:09 before-desk-2 record from atomos-build18:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 10:38:09 before-desk-3 start on atomos-build18
+2026-12-29 10:40:44 before-answered-1 rc=0 on atomos-build19 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 1361.82s
+2026-12-29 10:40:59 before-answered-1 record from atomos-build19:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 10:40:59 before-answered-2 start on atomos-build19
+2026-12-29 10:44:57 before-manual-2 rc=0 on atomos-build2 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 582.56s
+2026-12-29 10:45:39 before-manual-2 record from atomos-build2:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 10:45:39 before-manual-3 start on atomos-build2
+2026-12-29 10:47:44 before-link-3 rc=0 on atomos-build11 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 429.18s
+2026-12-29 10:47:58 before-link-3 record from atomos-build11:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 10:48:06 before-desk-3 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 481.17s
+2026-12-29 10:48:18 NOTE after runs use the block's own worktree (the staged diff), tree 68e7475ee29c22c604b7c2c02370d4a46584d934
+2026-12-29 10:48:18 after-link-1 start on atomos-build11
+2026-12-29 10:48:19 before-desk-3 record from atomos-build18:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 10:48:25 after-desk-1 start on atomos-build18
+2026-12-29 10:57:28 before-manual-3 rc=0 on atomos-build2 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 571.90s
+2026-12-29 10:57:48 before-manual-3 record from atomos-build2:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 10:57:52 after-manual-1 start on atomos-build2
+2026-12-29 11:05:53 before-answered-2 rc=0 on atomos-build19 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 1357.35s
+2026-12-29 11:06:05 before-answered-2 record from atomos-build19:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 11:06:05 before-answered-3 start on atomos-build19
+2026-12-29 11:17:06 after-desk-1 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 446.22s
+2026-12-29 11:17:19 after-desk-1 record from atomos-build18:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 11:17:19 after-desk-2 start on atomos-build18
+2026-12-29 11:23:40 after-link-1 rc=0 on atomos-build11 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 444.63s
+2026-12-29 11:23:55 after-link-1 record from atomos-build11:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 11:23:55 after-link-2 start on atomos-build11
+2026-12-29 11:27:22 NOTE runs2.sh fetched after records from the -before block (its find matched both); after-desk-1/after-link-1 record.tgz are before records, their run.log times stand; after chains stopped at 11:25 (after-desk-2 mid-test, after-link-2 and after-manual-1 building) and restarted by runs3.sh
+2026-12-29 11:27:30 after-link-2 start on atomos-build11
+2026-12-29 11:27:31 after-desk-2 start on atomos-build18
+2026-12-29 11:27:33 after-manual-1 start on atomos-build2
+2026-12-29 11:27:36 before-answered-3 rc=0 on atomos-build19 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 1173.24s
+2026-12-29 11:27:49 before-answered-3 record from atomos-build19:/srv/work/blocks/atomos-timedebts2-before/target/release/qemu-records rc=0
+2026-12-29 11:27:53 after-answered-1 start on atomos-build19
+2026-12-29 11:29:01 after-answered chain in user unit timedebts2-after-answered (a background shell is cut at 2 h)
+2026-12-29 11:29:01 after-answered-1 start on atomos-build19
+2026-12-29 11:37:06 after-link-2 rc=0 on atomos-build11 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 458.90s
+2026-12-29 11:37:08 after-link-2 record from atomos-build11:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 11:37:08 after-link-3 start on atomos-build11
+2026-12-29 11:37:30 after-desk-2 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 474.90s
+2026-12-29 11:37:31 after-desk-2 record from atomos-build18:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 11:37:31 after-desk-3 start on atomos-build18
+2026-12-29 11:43:11 after-manual-1 rc=0 on atomos-build2 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 563.92s
+2026-12-29 11:43:13 after-manual-1 record from atomos-build2:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 11:43:13 after-manual-2 start on atomos-build2
+2026-12-29 11:47:11 after-link-3 rc=0 on atomos-build11 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 442.05s
+2026-12-29 11:47:12 after-link-3 record from atomos-build11:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 11:51:16 after-desk-3 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 654.15s
+2026-12-29 11:52:34 NOTE the first form (hypervisor taken at its first reading at boot too) slowed the link (prober's time claims waited for a 60 ms slew); its after runs renamed form1-*; after chains stopped (desk-3 654 s, manual-2 and answered-1 cut) and start again on the narrowed form
+2026-12-29 11:58:16 after runs of the kept form start, tree 6618e65cf8379e3d29e9aa9e95480a1954c88131
+2026-12-29 11:58:16 after-link-1 start on atomos-build11
+2026-12-29 11:58:17 after-desk-1 start on atomos-build18
+2026-12-29 11:58:18 after-manual-1 start on atomos-build2
+2026-12-29 11:58:21 after-answered-1 start on atomos-build19
+2026-12-29 12:08:41 NOTE the kept form's runs from 11:58 stopped unfinished (a fault the second review found: a starting hypervisor filter taken during a slew); their dirs removed; after runs start again on the final tree
+2026-12-29 12:15:01 after runs on the final tree 5b156449325c62f0690c234ddddd9b16bf3811ce start
+2026-12-29 12:15:01 after-link-1 start on atomos-build11
+2026-12-29 12:15:03 after-desk-1 start on atomos-build18
+2026-12-29 12:15:04 after-manual-1 start on atomos-build2
+2026-12-29 12:15:06 after-answered-1 start on atomos-build19
+2026-12-29 12:32:41 after-link-1 rc=0 on atomos-build11 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 433.86s
+2026-12-29 12:32:43 after-link-1 record from atomos-build11:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 12:32:43 after-link-2 start on atomos-build11
+2026-12-29 12:36:38 after-desk-1 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 563.54s
+2026-12-29 12:36:39 after-desk-1 record from atomos-build18:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 12:36:39 after-desk-2 start on atomos-build18
+2026-12-29 12:40:08 after-manual-1 rc=0 on atomos-build2 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 593.34s
+2026-12-29 12:40:09 after-manual-1 record from atomos-build2:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 12:40:09 after-manual-2 start on atomos-build2
+2026-12-29 12:41:29 after-link-2 rc=0 on atomos-build11 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 391.91s
+2026-12-29 12:41:30 after-link-2 record from atomos-build11:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 12:41:30 after-link-3 start on atomos-build11
+2026-12-29 12:46:01 after-answered-1 rc=0 on atomos-build19 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 1194.80s
+2026-12-29 12:46:02 after-answered-1 record from atomos-build19:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 12:46:02 after-answered-2 start on atomos-build19
+2026-12-29 12:48:03 after-desk-2 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 546.21s
+2026-12-29 12:48:05 after-desk-2 record from atomos-build18:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 12:48:05 after-desk-3 start on atomos-build18
+2026-12-29 12:50:41 after-manual-2 rc=0 on atomos-build2 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 472.76s
+2026-12-29 12:50:43 after-manual-2 record from atomos-build2:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 12:50:43 after-manual-3 start on atomos-build2
+2026-12-29 12:50:56 after-link-3 rc=0 on atomos-build11 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 426.85s
+2026-12-29 12:50:58 after-link-3 record from atomos-build11:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 13:01:52 after-desk-3 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 487.72s
+2026-12-29 13:01:53 after-desk-3 record from atomos-build18:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 13:05:34 after-manual-3 rc=0 on atomos-build2 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 584.29s
+2026-12-29 13:05:36 after-manual-3 record from atomos-build2:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 13:10:27 after-answered-2 rc=101 on atomos-build19 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 417 filtered out; finished in 1193.63s
+2026-12-29 13:10:28 after-answered-2 record from atomos-build19:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 13:10:28 after-answered-3 start on atomos-build19
+2026-12-29 13:32:47 after-answered-3 rc=0 on atomos-build19 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 1073.22s
+2026-12-29 13:32:48 after-answered-3 record from atomos-build19:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 13:41:20 after-answered-2 red: exhaustion:fork_bomb not mended ('the base could not start a process 25 seconds into the attack', processors' pressure avg10 99 %, systemd in tty_lock_interruptible); kept as is; a fourth run on build19
+2026-12-29 13:41:20 after-answered-4 start on atomos-build19
+2026-12-29 14:06:32 after-answered-4 rc=0 on atomos-build19 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 1248.02s
+2026-12-29 14:06:33 after-answered-4 record from atomos-build19:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 19:31:06 afterflood-answered-1: the flood's wait removed (fix round 1), tree 10816d2e7bde46eaed4de78c91375d9e335ddfba
+2026-12-29 19:31:06 afterflood-answered-1 start on atomos-build19
+2026-12-29 20:25:00 afterflood-answered-1 rc=0 on atomos-build19 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 1425.32s
+2026-12-29 20:25:01 afterflood-answered-1 record from atomos-build19:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 22:58:15 onto-answered: ten runs on develop 246ed522347 + block, tree 7dce4034d39f7f900782242c817502aab6abd08a (flood claims' red must stay green)
+2026-12-29 22:58:15 onto-answered-1 start on auto
+2026-12-29 22:58:35 onto-answered-5 start on auto
+2026-12-29 22:58:55 onto-answered-8 start on auto
+2026-12-29 23:53:04 onto-answered-1 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1377.91s
+2026-12-29 23:53:05 onto-answered-1 record from atomos-build18:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 23:53:05 onto-answered-2 start on atomos-build18
+2026-12-29 23:53:15 onto-answered-5 rc=0 on atomos-build14 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1267.35s
+2026-12-29 23:53:16 onto-answered-5 record from atomos-build14:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 23:53:16 onto-answered-6 start on atomos-build14
+2026-12-29 23:53:22 onto-answered-8 rc=0 on atomos-build12 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1396.03s
+2026-12-29 23:53:23 onto-answered-8 record from atomos-build12:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-29 23:53:23 onto-answered-9 start on atomos-build12
+2026-12-30 00:16:47 onto-answered-9 rc=0 on atomos-build12 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1223.06s
+2026-12-30 00:16:49 onto-answered-9 record from atomos-build12:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-30 00:16:49 onto-answered-10 start on atomos-build12
+2026-12-30 00:18:53 onto-answered-6 rc=0 on atomos-build14 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1376.27s
+2026-12-30 00:18:54 onto-answered-6 record from atomos-build14:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-30 00:18:54 onto-answered-7 start on atomos-build14
+2026-12-30 00:20:50 onto-answered-2 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1470.26s
+2026-12-30 00:20:52 onto-answered-2 record from atomos-build18:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-30 00:20:52 onto-answered-3 start on atomos-build18
+2026-12-30 00:38:02 onto-answered-10 rc=0 on atomos-build12 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1123.33s
+2026-12-30 00:38:03 onto-answered-10 record from atomos-build12:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-30 00:44:03 onto-answered-7 rc=0 on atomos-build14 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1328.49s
+2026-12-30 00:44:04 onto-answered-7 record from atomos-build14:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-30 00:46:38 onto-answered-3 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1405.36s
+2026-12-30 00:46:40 onto-answered-3 record from atomos-build18:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0
+2026-12-30 00:46:40 onto-answered-4 start on atomos-build18
+2026-12-30 01:10:17 onto-answered-4 rc=0 on atomos-build18 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 1255.38s
+2026-12-30 01:10:18 onto-answered-4 record from atomos-build18:/srv/work/blocks/atomos-timedebts2/target/release/qemu-records rc=0

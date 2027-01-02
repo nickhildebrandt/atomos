@@ -72,11 +72,12 @@ less the processors' free lists: 527 to 541 MiB on b653c876f, 535 to
   `gnome-calculator` 1:48.1-2+b1, on the same compositor.
 - **The QEMU test:** `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`
   (`crates/atomos-cli/tests/qemu.rs`; since line K
-  `crates/atomos-cli/tests/qemu/desktop_session.rs`), on the build VMs through
-  `vm-qemu.sh`: a desktop image from this tree, 3 GiB and 2 processors,
-  QEMU's VGA (no render node), the session's apps under ada's service
-  manager. Runs 2 to 8, below; run 1 failed before it measured (the
-  compositor sought in the wrong control group).
+  `crates/atomos-cli/tests/qemu/desktop_session.rs`), on the build VMs,
+  [as a QEMU test is run](README.md#running-a-records-commands): a desktop
+  image from this tree, 3 GiB and 2 processors, QEMU's VGA (no render
+  node), the session's apps under ada's service manager. Runs 2 to 8,
+  below; run 1 failed before it measured (the compositor sought in the
+  wrong control group).
 
 ## Method
 
@@ -86,7 +87,11 @@ a private session bus, with the session's environment and no renderer
 setting, and reads `/proc/<pid>/smaps` after 10 s of idling (60 s gave
 the same). A script sums each mapping's `Pss` by what it is: the heap,
 anonymous memory, LLVM, Mesa, GTK, the other libraries, fonts, caches.
-Series:
+The runner, [lab.sh](0186-the-desktop-apps-memory/lab.sh), and the scripts
+that read its output,
+[smaps_breakdown.py](0186-the-desktop-apps-memory/smaps_breakdown.py) and
+[massif_inclusive.py](0186-the-desktop-apps-memory/massif_inclusive.py),
+are the lab's as they ran. Series:
 
 - **cold and warm**: a fresh Mesa shader cache, then the same cache again;
 - **Cairo**: `GSK_RENDERER=cairo`, which takes Mesa out;
@@ -94,7 +99,9 @@ Series:
   with a fixed `mmap_threshold`, and with a fixed `trim_threshold`;
 - **llvmpipe's threads**: `LP_NUM_THREADS=2` and `0`;
 - **a document**: the Text Editor with a 3,000-line file open;
-- **maximised**: the Clocks with `window-maximized=true`.
+- **maximised**: the Clocks with `window-maximized=true`
+  ([clocks-max.keyfile](0186-the-desktop-apps-memory/clocks-max.keyfile),
+  given as `LAB_KEYFILE`).
 
 **Where the heap goes:** `valgrind --tool=massif --threshold=0.05
 --depth=40` on the Calculator, warm, for 150 s. Its frames in
@@ -138,19 +145,20 @@ The commands, on `atomos-build2`, with `T` the release programs and `S`
 the settings schemas of every app compiled into one directory:
 
 ```sh
-# The lab's runner, kept with the block's scratch: it starts
-# `atomos-compositor --headless`, a private dbus-daemon, and the app with
-# HOME, XDG_* and the bus private, LANG=C.UTF-8, the extra variables given,
-# pinned by `taskset -c 0-11`; after the idle seconds it copies
-# /proc/<pid>/smaps, smaps_rollup and status, and the threads' names.
-lab.sh $T $S out atomos-calculator-warm atomos-calculator 10
-lab.sh $T $S out atomos-calculator-cairo atomos-calculator 10 GSK_RENDERER=cairo
-lab.sh $T $S out atomos-calculator-arena2 atomos-calculator 10 GLIBC_TUNABLES=glibc.malloc.arena_max=2
+# The lab's runner, docs/measurements/0186-the-desktop-apps-memory/lab.sh:
+# it starts `atomos-compositor --headless`, a private dbus-daemon, and the
+# app with HOME, XDG_* and the bus private, LANG=C.UTF-8, the extra
+# variables given, pinned by `taskset -c 0-11`; after the idle seconds it
+# copies /proc/<pid>/smaps, smaps_rollup and status, and the threads' names.
+L=docs/measurements/0186-the-desktop-apps-memory/lab.sh
+bash $L $T $S out atomos-calculator-warm atomos-calculator 10
+bash $L $T $S out atomos-calculator-cairo atomos-calculator 10 GSK_RENDERER=cairo
+bash $L $T $S out atomos-calculator-arena2 atomos-calculator 10 GLIBC_TUNABLES=glibc.malloc.arena_max=2
 LAB_WRAP="valgrind --tool=massif --threshold=0.05 --depth=40 \
   --extra-debuginfo-path=$PWD/dbg --massif-out-file=calc3.massif" \
-  lab.sh $T $S out calc-massif3 atomos-calculator 150
-# the QEMU test, from this machine:
-vm-qemu.sh ~/tcc/atomos-appmemory -- -p atomos-cli --features qemu --test qemu -- \
+  bash $L $T $S out calc-massif3 atomos-calculator 150
+# the QEMU test, from a checkout of the commit:
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws --nocapture
 ```
 

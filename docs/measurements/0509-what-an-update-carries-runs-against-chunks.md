@@ -47,6 +47,12 @@ parity included, 0.35 s (0.34 to 0.45) on twelve, the test laptop's
 count, 2.09 s on one and 0.15 to 0.20 s on sixty-four. The build's
 critical path it is a share of was not measured (roadmap M0.322).
 
+**Not reproducible:** the laptop's nightlies are the test laptop's images, and
+N4's archive state is read from that machine's lock list, a person's machine's,
+which is not public; the lab's scripts of runs 2 to 7, which carry that lock
+list, and the runs' raw output, which names the measuring account, are not in
+the repository.
+
 ## Input
 
 Two sets of images, each pair an older and a newer version of one
@@ -55,11 +61,10 @@ methods would carry apart).
 
 **The laptop's nightlies**, the test laptop's own release history before
 its images were built on it: the root squashfs of four builds of its
-configuration (`laptop`), the files artifactformat measured
-(`~/tcc/offload-scratch/artifactformat/data/laptop/`, SHA-256 beginning
-82bf36e5d38fc83a, 3b540b31d229a2ff, a7e4635fb8508c04 and
-6b95a99e5a6a530d). Written by atomos's writer of the time: 128 KiB
-blocks, zstd 15, fragments.
+configuration (`laptop`), the files artifactformat measured (SHA-256
+beginning 82bf36e5d38fc83a, 3b540b31d229a2ff, a7e4635fb8508c04 and
+6b95a99e5a6a530d). Written by atomos's writer of the time: 128 KiB blocks,
+zstd 15, fragments.
 
 | Version | Built | Files | Image |
 | --- | --- | ---: | ---: |
@@ -113,12 +118,23 @@ load, not the laptop's.
 
 ## Method
 
-A prototype in Rust, scratch and not part of the repository
-(`~/tcc/offload-scratch/deltaupdates/lab`, `deltalab`, built in a
-checkout of this tree against its `atomos-image`, `atomos-openssl` and
-`atomos-syscall` and the workspace's `zstd`), run through `vm-run.sh`; its
-scripts and raw output are `~/tcc/offload-scratch/deltaupdates/run*.sh`
-and `run*.log`.
+A prototype in Rust, scratch and not part of the workspace (`deltalab`,
+built in a checkout of this tree against its `atomos-image`,
+`atomos-openssl` and `atomos-syscall` and the workspace's `zstd`), run on
+the build machine from a checkout of the tree. The lab's files lie in
+[0509-what-an-update-carries-runs-against-chunks/](0509-what-an-update-carries-runs-against-chunks/),
+as they ran with the paths made the repository's: the prototype as
+[`lab/Cargo.toml.txt`](0509-what-an-update-carries-runs-against-chunks/lab/Cargo.toml.txt)
+and
+[`lab/src/main.rs.txt`](0509-what-an-update-carries-runs-against-chunks/lab/src/main.rs.txt),
+laid in the checkout as `lab-deltaupdates/Cargo.toml` and
+`lab-deltaupdates/src/main.rs` (named `.txt` here so that no rule of the
+workspace's reads them), the first build's script
+[`build1.sh`](0509-what-an-update-carries-runs-against-chunks/build1.sh),
+the last run's
+[`run8.sh`](0509-what-an-update-carries-runs-against-chunks/run8.sh) and
+the tables' reader
+[`table.py`](0509-what-an-update-carries-runs-against-chunks/table.py).
 
 - **Trees.** Each image unpacked by `unsquashfs -q -n -no-xattrs -d <tree>
   <image>` (a reference tool on the VM, to read the shipped images; nothing
@@ -187,7 +203,7 @@ atomos build kq7zvx.atomos.yaml --programs <checkout>/target/release --cache $S/
 #     each archive path, and the `archive` digest that version computes of it
 #     (033415ab50ff589067cbf4499ff8896f72b7c87defbef64e9fd057142c8f9a4a)
 # N4: N0's lock list's comment, the `release` and `index` lines of
-#     ~/tcc/nightly-laptop/atomos.project.lock (2026-12-12), no package, and the
+#     the test laptop's atomos.project.lock (2026-12-12), no package, and the
 #     `archive` digest today's atomos computes of them
 #     (e81ea39b3d9be266096f2808319415144cf5496688e5694e47356452fd54bafc)
 # the measurement

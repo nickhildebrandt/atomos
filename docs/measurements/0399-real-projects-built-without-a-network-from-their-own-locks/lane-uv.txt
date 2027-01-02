@@ -1,0 +1,281 @@
+@@ 16:40:09 fetch
+{
+ "counts": {
+  "OK registry+sha256": 78,
+  "project itself (editable/virtual)": 1
+ },
+ "fetched_bytes_new": 115276923,
+ "fetch_failures": [],
+ "total_entries": 79,
+ "fetched": 86,
+ "laid_out_bytes": 115276923,
+ "sdist_only": [],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 115276923	/var/tmp/ecosystemrecipes-lab/wheels/flask
+@@ 16:40:23 uv sync --frozen --offline --no-index --find-links
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+error: Failed to download `uv==0.12.0`
+  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: https://files.pythonhosted.org/packages/4b/ba/bc14d74741b0292edd8e61e87a4bd96f79447a1b9d27e85cda2e8539039b/uv-0.12.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+
+hint: `uv` (v0.12.0) was included because `flask:pre-commit` (v3.2.0.dev0) depends on `pre-commit-uv` (v4.3.0) which depends on `uv`
+RESULT uv-flask sync install exit=1
+@@ 16:40:23 build
+bash: line 1: flask: command not found
+RESULT uv-flask sync build exit=127
+@@ 16:40:23 fetch
+{
+ "counts": {
+  "OK registry+sha256": 78,
+  "project itself (editable/virtual)": 1
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 79,
+ "fetched": 86,
+ "laid_out_bytes": 115276923,
+ "sdist_only": [],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 115276923	/var/tmp/ecosystemrecipes-lab/wheels/flask
+@@ 16:40:23 export
+export exit=0
+45
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:40:23 uv pip install --offline --no-index --require-hashes
+ + packaging==26.2
+ + pathspec==1.1.1
+ + platformdirs==4.11.0
+ + pluggy==1.6.0
+ + pre-commit==4.6.1
+ + pre-commit-uv==4.3.0
+ + pycparser==3.0
+ + pygments==2.20.0
+ + pyproject-api==1.11.0
+ + pyright==1.1.411
+ + pytest==9.1.1
+ + python-discovery==1.5.0
+ + python-dotenv==1.2.2
+ + pyyaml==6.0.3
+ + ruff==0.16.0
+ + tomli-w==1.2.0
+ + tox==4.58.0
+ + tox-uv==1.36.0
+ + tox-uv-bare==1.36.0
+ + types-contextvars==2.4.7.3
+ + types-dataclasses==0.6.6
+ + typing-extensions==4.16.0
+ + uv==0.12.0
+ + virtualenv==21.7.1
+ + werkzeug==3.1.8
+RESULT uv-flask plain install exit=0
+@@ 16:40:25 project itself, --no-deps
+Resolved 1 package in 1ms
+   Building flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask
+error: Failed to build `flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask`
+  cause: Failed to resolve requirements from `build-system.requires`
+  cause: No solution found when resolving: `flit-core>=3.11, <4`
+  cause: Because flit-core was not found in the provided package locations and you require flit-core>=3.11,<4, we can conclude that your requirements are unsatisfiable.
+RESULT uv-flask plain project exit=1
+@@ 16:40:25 build
+bash: line 1: flask: command not found
+RESULT uv-flask plain build exit=127
+@@ 16:40:25 fetch
+{
+ "counts": {
+  "OK registry+sha256": 116,
+  "project itself (editable/virtual)": 1
+ },
+ "fetched_bytes_new": 135982470,
+ "fetch_failures": [],
+ "total_entries": 117,
+ "fetched": 129,
+ "laid_out_bytes": 137235995,
+ "sdist_only": [],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 137235995	/var/tmp/ecosystemrecipes-lab/wheels/mitmproxy
+@@ 16:40:48 export
+export exit=0
+93
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:40:48 uv pip install --offline --no-index --require-hashes
+ + pytest-cov==7.0.0
+ + pytest-timeout==2.4.0
+ + pytest-xdist==3.8.0
+ + python-discovery==1.9.5
+ + requests==2.34.2
+ + ruamel-yaml==0.19.1
+ + ruff==0.17.6
+ + service-identity==24.2.0
+ + setuptools==80.10.2
+ + sortedcontainers==2.4.0
+ + tomli-w==1.2.0
+ + tornado==6.6.1
+ + tox==4.67.16
+ + tox-uv==1.37.9
+ + tox-uv-bare==1.37.9
+ + types-requests==2.33.0.20260408
+ + typing-extensions==4.16.0
+ + urllib3==2.6.3
+ + urwid==3.0.3
+ + uv==0.13.8
+ + virtualenv==21.1.0
+ + wcwidth==0.5.3
+ + werkzeug==3.1.9
+ + wheel==0.48.0
+ + wsproto==1.3.2
+RESULT uv-mitmproxy plain install exit=0
+@@ 16:40:49 project itself, --no-deps
+Resolved 1 package in 448ms
+   Building mitmproxy @ file:///var/tmp/ecosystemrecipes-lab/src/uv-mitmproxy
+      Built mitmproxy @ file:///var/tmp/ecosystemrecipes-lab/src/uv-mitmproxy
+Prepared 1 package in 275ms
+Installed 1 package in 47ms
+ + mitmproxy==13.0.0.dev0 (from file:///var/tmp/ecosystemrecipes-lab/src/uv-mitmproxy)
+RESULT uv-mitmproxy plain project exit=0
+@@ 16:40:49 build
+Mitmproxy: 13.0.0.dev (+3, commit 484d8a5)
+Python:    3.13.5
+OpenSSL:   OpenSSL 4.0.3 29 Sep 2026
+Platform:  Linux-6.12.122+deb13-cloud-amd64-x86_64-with-glibc2.41
+RESULT uv-mitmproxy plain build exit=0
+@@ 16:40:51 fetch
+{
+ "counts": {
+  "OK registry+sha256": 96,
+  "project itself (editable/virtual)": 1,
+  "OK registry+sha256 (sdist)": 1
+ },
+ "fetched_bytes_new": 45354970,
+ "fetch_failures": [],
+ "total_entries": 98,
+ "fetched": 109,
+ "laid_out_bytes": 47723587,
+ "sdist_only": [
+  "pyperclip==1.9.0"
+ ],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 47723587	/var/tmp/ecosystemrecipes-lab/wheels/posting
+@@ 16:40:52 export
+export exit=0
+97
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:40:52 uv pip install --offline --no-index --require-hashes
+error: Failed to download and build `pyperclip==1.9.0`
+  cause: Failed to resolve requirements from `setup.py` build
+  cause: No solution found when resolving: `setuptools>=40.8.0`
+  cause: Because setuptools was not found in the provided package locations and you require setuptools>=40.8.0, we can conclude that your requirements are unsatisfiable.
+RESULT uv-posting plain install exit=1
+@@ 16:40:52 project itself, --no-deps
+Resolved 1 package in 1ms
+   Building posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting
+error: Failed to build `posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting`
+  cause: Failed to resolve requirements from `build-system.requires`
+  cause: No solution found when resolving: `hatchling`
+  cause: Because hatchling was not found in the provided package locations and you require hatchling, we can conclude that your requirements are unsatisfiable.
+RESULT uv-posting plain project exit=1
+@@ 16:40:52 build
+bash: line 1: posting: command not found
+RESULT uv-posting plain build exit=0
+@@ 16:40:52 fetch
+{
+ "counts": {
+  "OK registry+sha256": 165,
+  "project itself (editable/virtual)": 1,
+  "OK registry+sha256 (sdist)": 1
+ },
+ "fetched_bytes_new": 226395952,
+ "fetch_failures": [],
+ "total_entries": 167,
+ "fetched": 184,
+ "laid_out_bytes": 244895477,
+ "sdist_only": [
+  "jieba==0.42.1"
+ ],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 244895477	/var/tmp/ecosystemrecipes-lab/wheels/fastapi
+@@ 16:41:12 export
+export exit=0
+150
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:41:12 uv pip install --offline --no-index --require-hashes
+error: Failed to download and build `jieba==0.42.1`
+  cause: Failed to resolve requirements from `setup.py` build
+  cause: No solution found when resolving: `setuptools>=40.8.0`
+  cause: Because setuptools was not found in the provided package locations and you require setuptools>=40.8.0, we can conclude that your requirements are unsatisfiable.
+RESULT uv-fastapi plain install exit=1
+@@ 16:41:12 project itself, --no-deps
+error: Failed to build `fastapi @ file:///var/tmp/ecosystemrecipes-lab/src/uv-fastapi`
+  cause: Failed to resolve requirements from `build-system.requires`
+  cause: No solution found when resolving: `pdm-backend`
+  cause: Because pdm-backend was not found in the provided package locations and you require pdm-backend, we can conclude that your requirements are unsatisfiable.
+RESULT uv-fastapi plain project exit=1
+@@ 16:41:12 build
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import fastapi; print(fastapi.__version__)
+    ^^^^^^^^^^^^^^
+  File "/var/tmp/ecosystemrecipes-lab/src/uv-fastapi/fastapi/__init__.py", line 5, in <module>
+    from starlette import status as status
+ModuleNotFoundError: No module named 'starlette'
+RESULT uv-fastapi plain build exit=1
+@@ 16:41:12 fetch
+{
+ "counts": {
+  "OK registry+sha256": 259,
+  "OK registry+sha256 (sdist)": 3,
+  "version control": 1,
+  "project itself (editable/virtual)": 1,
+  "other host (url source)": 7,
+  "other host (index)": 2
+ },
+ "fetched_bytes_new": 266055624,
+ "fetch_failures": [],
+ "total_entries": 273,
+ "fetched": 281,
+ "laid_out_bytes": 351615228,
+ "sdist_only": [
+  "langdetect==1.0.9",
+  "mysqlclient==2.3.2",
+  "psycopg-c==3.3.8"
+ ],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 351615228	/var/tmp/ecosystemrecipes-lab/wheels/paperless-ngx
+@@ 16:41:28 export
+export exit=0
+237
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:41:28 uv pip install --offline --no-index --require-hashes
+error: Failed to download `sqlite-vec @ https://github.com/paperless-ngx/builder/releases/download/sqlite-vec-0.1.10%2Bpaperless.3/sqlite_vec-0.1.10%2Bpaperless.3-py3-none-manylinux_2_29_x86_64.whl`
+  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: https://github.com/paperless-ngx/builder/releases/download/sqlite-vec-0.1.10%2Bpaperless.3/sqlite_vec-0.1.10%2Bpaperless.3-py3-none-manylinux_2_29_x86_64.whl
+RESULT uv-paperless-ngx plain install exit=1
+@@ 16:41:28 project itself, --no-deps
+tail: cannot open '/var/tmp/ecosystemrecipes-lab/logs/uv-paperless-ngx/project-plain.log' for reading: No such file or directory
+RESULT uv-paperless-ngx plain project exit=0
+@@ 16:41:28 build
+Traceback (most recent call last):
+  File "/var/tmp/ecosystemrecipes-lab/src/uv-paperless-ngx/src/manage.py", line 8, in <module>
+    from django.core.management import execute_from_command_line
+ModuleNotFoundError: No module named 'django'
+RESULT uv-paperless-ngx plain build exit=1

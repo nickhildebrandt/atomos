@@ -54,7 +54,7 @@ again before; it is no answer, and is judged the same way.
   one after another for the whole round: each makes a user and a mount
   namespace, copying the mount table, and ends it.
 
-The command, on the VM through `vm-run.sh`:
+The command, on the VM from a checkout of the tree:
 
 ```
 cargo test --locked -p atomos-modulekit --test probe_eloop -- --nocapture

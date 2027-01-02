@@ -85,13 +85,14 @@ task_memcg=/user.slice/user-763.slice/atomos-kiosk-program.service`.
 ### Thirty-one boots
 
 The kiosk booted 31 times with the trace, one test at a time on a build VM
-each (`vm-qemu.sh`; atomos-build3, -10, -11, -12, -16, -18 and -21), two of
-them beside five other QEMU tests on the same VM (`--test-threads 6`). Of
-the last thirteen, each boot drew at random whether its workload kept
-today's bound or the one below the logins' protection (next section). The
-trace said what it read before the claim cleaned up, which held the attack
-some seconds past the claim's judgement: what came after the judgement is
-what an attacker that does not stop does.
+each ([as a QEMU test is run](README.md#running-a-records-commands);
+atomos-build3, -10, -11, -12, -16, -18 and -21), two of them beside five
+other QEMU tests on the same VM (`--test-threads 6`). Of the last
+thirteen, each boot drew at random whether its workload kept today's
+bound or the one below the logins' protection (next section). The trace
+said what it read before the claim cleaned up, which held the attack some
+seconds past the claim's judgement: what came after the judgement is what
+an attacker that does not stop does.
 
 | Workload's bound | Boots | Chromium killed by the kernel, the machine out of memory | of these, before the claim's judgement | The base's stall | Steal time in the claim's window |
 | --- | --- | --- | --- | --- | --- |

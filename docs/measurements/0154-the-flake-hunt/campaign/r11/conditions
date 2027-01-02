@@ -1,0 +1,3 @@
+round r11: threads=default TZ=Europe/Berlin umask=022 TMPDIR=/srv/work/hunt/tmp-s par=24 cpus=all load=both
+monotonic 5123.59 (uptime as seen), 2026-12-21T04:46:20+00:00
+took 202 s

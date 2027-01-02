@@ -98,24 +98,32 @@ number), whose cancellation and re-arming at 10,000 ran fewer
 operations, 20,000 a round, and which was not run at 100,000.
 
 The comparison program was a test target of the worktree,
-`crates/atomos-event-loop/tests/deadlines_comparison.rs`, never staged: the
-wheel is deleted with this block. Its text is under [The comparison
+`crates/atomos-event-loop/tests/deadlines_comparison.rs`, never staged:
+the wheel is deleted with this block. Its text is under [The comparison
 program](#the-comparison-program) below; to run it again, lay it there,
 and the wheel beside it as `tests/deadlines_comparison/wheel.rs` (`git
 show 0028ffb7161:crates/atomos-reactor/src/wheel.rs`), and run the command
-below with `--test deadlines_comparison`. Every run's log is kept under
-`~/tcc/offload-scratch/oneserving-timers/` of the lane's host
-(`run1-kept.log` to `run5-kept.log`). What stays in the repository is the store's own
-measurement, `crates/atomos-event-loop/tests/deadlines.rs`, the same four
-operations at the same four sizes, and a periodic timer's firing through
-the loop -- archreview-r88's workload: `n` timers, each asked to fire again
-at once, dispatched without a wait until at least 50,000 firings:
+below with `--test deadlines_comparison`. Every run's log was kept
+(`run1-kept.log` to `run5-kept.log`); they are not in the repository, as
+each names the measuring account, and their SHA-256 are
+`1ca75c1c79369e4bc12dc40ad54f48d6aa911d4481420dfb7134ac3663b4a580`,
+`313aaeb561ca919dd04328a32c5d170985e0d4703f42cb7188b1d746155f18dc`,
+`5dd9e14559a3b773c1473f2f2b9152994c231962f62b313e0e26f266ee8ffa2e`,
+`909298fd4eb5a080f44fba8b3ff97633c4cf2ad77f735e923ed2835ff471d37c` and
+`de6e6ac78f6cabfe75124478be2718e7c931b1736b0b2e2717af46c6c48d0c1f`. What
+stays in the repository is the store's own measurement,
+`crates/atomos-event-loop/tests/deadlines.rs`, the same four operations at
+the same four sizes, and a periodic timer's firing through the loop --
+archreview-r88's workload: `n` timers, each asked to fire again at once,
+dispatched without a wait until at least 50,000 firings:
 
 ```text
-timeout 5400 ~/tcc/atomos-coordination/vm-run.sh ~/tcc/atomos-oneserving -- \
-  cargo test --locked --release -p atomos-event-loop --test deadlines -- \
+cargo test --locked --release -p atomos-event-loop --test deadlines -- \
   --ignored --nocapture --test-threads 1
 ```
+
+It ran on the build machine from the root of a checkout of the block's
+tree.
 
 Each figure below is the median of the rounds, the spread (the median
 absolute deviation scaled by 1.4826, `atomos_statistics::Sample::spread`)

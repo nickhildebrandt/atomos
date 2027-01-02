@@ -175,12 +175,13 @@ work.
 
 ## The budgets
 
-**The test:** `crates/atomos-archive-reader/tests/budgets.rs`, run by
-`vm-qemu.sh` on atomos-build5:
+**The test:** `crates/atomos-archive-reader/tests/budgets.rs`, run on
+atomos-build5, the release programs built first as [for a QEMU
+test](README.md#running-a-records-commands):
 
 ```sh
-vm-qemu.sh <worktree> -- -p atomos-archive-reader --test budgets -- --nocapture
-vm-qemu.sh <worktree> -- --release -p atomos-archive-reader --test budgets -- --nocapture
+cargo test --locked -p atomos-archive-reader --test budgets -- --nocapture
+cargo test --locked --release -p atomos-archive-reader --test budgets -- --nocapture
 ```
 
 - **The first entry:** an archive of one file opened 40 times through the
@@ -217,8 +218,8 @@ bounds them.
 **The runs** (times the fastest of seven; the share the engine's time for
 the second half of the files over the reader's):
 
-The build for tests, as the gate runs it (`vm-qemu.sh`, atomos-build12,
-the tests one at a time):
+The build for tests, as the gate runs it (the release programs built
+first, atomos-build12, the tests one at a time):
 
 | Archive | Work | In process: whole / half | Through the reader: whole / half | Share |
 |---|---|---:|---:|---:|
@@ -351,12 +352,12 @@ paired comparison: the engine's process alone and through the reader,
 one after the other, on the whole archive and then on the half, so that
 what loads the machine during a run loads both sides of it. It extracts
 into the folder `ATOMOS_MEASURED_INTO` names. Run on atomos-build8 (64
-processors, its load average 14 to 77 from other lanes' work) by
-`vm-run.sh`, in the build for tests and in the one measured for coverage
--- `cargo llvm-cov show-env` with continuous counters, as the coverage
-stage builds it -- extracting onto the VM's local disk (XFS) and onto
-tmpfs (`/dev/shm`), two rounds of all four, once before the change and
-once after it:
+processors, its load average 14 to 77 from other lanes' work) from a
+checkout of the commit, in the build for tests and in the one measured
+for coverage -- `cargo llvm-cov show-env` with continuous counters, as the
+coverage stage builds it -- extracting onto the VM's local disk (XFS) and
+onto tmpfs (`/dev/shm`), two rounds of all four, once before the change
+and once after it:
 
 ```sh
 cargo test -p atomos-archive-reader --test budgets -- --ignored --nocapture --exact the_extraction_share_over_paired_runs
@@ -464,11 +465,12 @@ the breaker's three runs:
 **The runs.** The test's counts of each paired run -- the engine's
 process alone, through the reader, and the reader's, for the whole and
 the half archive -- printed by a line added for the measurement alone,
-run by `vm-run.sh`, the build for tests unless said; the load was made
-by running instances of the test side by side on top of the VM's own.
-Each row's runs are judged by the median of fifteen paired runs, and,
-for the breaker, again by the median of its first three; the first two
-rows ran before the breaker took fifteen, and judged it by three alone:
+run from a checkout of the commit, the build for tests unless said; the
+load was made by running instances of the test side by side on top of
+the VM's own. Each row's runs are judged by the median of fifteen paired
+runs, and, for the breaker, again by the median of its first three; the
+first two rows ran before the breaker took fifteen, and judged it by
+three alone:
 
 | VM | Load | Instances x runs | Build | Listing once (tar / tar.zst), medians of 15 | Twice, medians of 15 | Twice, medians of 3 at 90 % or more |
 |---|---|---|---|---|---|---|

@@ -37,10 +37,10 @@ manager reloaded its units, and the old second refused those calls.**
 
 ## 1. What was run
 
-The laptop's desktop image, built by `vm-qemu.sh` from block
-portaljudgment's tree on QA's joint top `e596247da`, booted in QEMU with
-the acceptance test's hardware (`its_hardware`: 2 processors, 3 GiB, VGA,
-software rendering) on two gate VMs, each a Standard_D64ads_v7: 64
+The laptop's desktop image, built as the effect stage builds it from
+block portaljudgment's tree on QA's joint top `e596247da`, booted in QEMU
+with the acceptance test's hardware (`its_hardware`: 2 processors, 3 GiB,
+VGA, software rendering) on two gate VMs, each a Standard_D64ads_v7: 64
 processors (AMD EPYC 9V45), 251 GiB, kernel 6.12.122+deb13-cloud-amd64 --
 atomos-build2 (lab A) and atomos-build12 (labs B to D; its load 100 on 64
 when lab B began). The guest runs systemd 257 and Debian's `dbus-daemon`
@@ -56,7 +56,7 @@ then, ten times per condition, as `ada` over SSH:
 
 ```sh
 # the shadow: the portal's name from a unit file in the home
-mkdir -p ~/.config/systemd/user && cp /usr/lib/systemd/user/atomos-portal.service ~/.config/systemd/user/ && systemctl --user daemon-reload && { systemctl --user start atomos-portal.service; cat "$XDG_RUNTIME_DIR/atomos-portal.said"; } ; rm ~/.config/systemd/user/atomos-portal.service && systemctl --user daemon-reload
+mkdir -p "$HOME/.config/systemd/user" && cp /usr/lib/systemd/user/atomos-portal.service "$HOME/.config/systemd/user/" && systemctl --user daemon-reload && { systemctl --user start atomos-portal.service; cat "$XDG_RUNTIME_DIR/atomos-portal.said"; } ; rm "$HOME/.config/systemd/user/atomos-portal.service" && systemctl --user daemon-reload
 # the installed unit
 systemctl --user start atomos-portal.service; cat "$XDG_RUNTIME_DIR/atomos-portal.said"
 ```

@@ -48,6 +48,12 @@ M22.188) ask for:
    conversion to RGB); the 212-megapixel image was too large for the lab's
    comparison.
 
+**Not reproducible:** of the lab -- a Cargo workspace of its own outside
+the tree, 425 MB in all -- the workspace's two manifests, the copies of the
+atomos and hayro crates its programs were built on and the corpus's images
+they read were not brought into the repository; its bench programs, scripts
+and logs were (the commands, below).
+
 ## What the numbers mean for the engine
 
 The JPEG 2000 image of 212 megapixels (`issue19517`, 12,608 by 16,806, four
@@ -87,8 +93,8 @@ rustc and cargo 1.101.0. The comparison of atomos and upstream (3) used the
 product's release profile for both (opt-level 3, fat LTO, one codegen
 unit, `panic = "abort"`, `overflow-checks = true`); the SIMD comparisons
 (1, 2) the lab's release profile (opt-level 3, thin local LTO, overflow
-checks off), the same for both sides of each ratio. All runs went through
-`vm-run.sh` under `nice -n 19`.
+checks off), the same for both sides of each ratio. All runs went on the
+build VMs under `nice -n 19`.
 
 ## The statistics
 
@@ -268,16 +274,47 @@ Each implementation's samples written once, 8 bits a sample, interleaved
 
 ## The commands
 
-The lab lives outside the tree (`~/tcc/scratch-pdfcodecs`, kept for the
-block's intake, its raw logs under `results/`): `extract/` writes the corpus's image streams and their
-index; `zunebench/`, `upstream/upbench/` and `atombench/` decode one image
-each and print its time and `VmHWM`; the scripts run them on a VM:
+The lab lived outside the tree, a Cargo workspace of its own
+(`scratch-pdfcodecs`, its raw logs under `results/`): `extract/` writes
+the corpus's image streams and their index; `zunebench/`,
+`upstream/upbench/` and `atombench/` decode one image each and print its
+time and `VmHWM`. Its scripts, as they ran with a licence line added and
+the lab's root, which six of them change into, made
+`${TMPDIR:-/tmp}/scratch-pdfcodecs`, its logs and its four bench programs
+lie in
+[0360-the-pdf-image-codecs-simd-time-memory-and-samples/](0360-the-pdf-image-codecs-simd-time-memory-and-samples/).
+The programs lie there as text, the lab's as they ran, each file's name
+with `.txt` added so that no rule of the workspace reads them as its code:
+[extract/src/main.rs.txt](0360-the-pdf-image-codecs-simd-time-memory-and-samples/extract/src/main.rs.txt)
+and
+[extract/Cargo.toml.txt](0360-the-pdf-image-codecs-simd-time-memory-and-samples/extract/Cargo.toml.txt),
+and the same two files under
+[zunebench/](0360-the-pdf-image-codecs-simd-time-memory-and-samples/zunebench/),
+[upstream/upbench/](0360-the-pdf-image-codecs-simd-time-memory-and-samples/upstream/upbench/)
+and
+[atombench/](0360-the-pdf-image-codecs-simd-time-memory-and-samples/atombench/);
+to build one, drop the `.txt`. Their manifests take their edition, version
+and dependencies from the lab's workspace (`workspace = true`), whose two
+manifests -- the lab's root `Cargo.toml`, of `extract/`, `zunebench/`,
+`atombench/` and the atomos crates, and `upstream/Cargo.toml`, of
+`upbench/` and the hayro crates -- are not in the repository. They name by
+path the lab's copies of crates, which stay outside with the corpus: of
+atomos's crates at the record's commit (`atomos-budget`,
+`atomos-pdf-syntax`, `atomos-ccitt`, `atomos-jbig2` and `atomos-jpeg2000`,
+under `crates/`) and of hayro's `hayro-ccitt`, `hayro-jbig2` and
+`hayro-jpeg2000` as published at abc33a272 (under `upstream/`). The two
+logs of 1 are not in the repository (`zune-run1-build10.log`, 670,361
+bytes, SHA-256
+`996c4fd5e293f9d933a94d8aef853b2102c880224654ad5efe944dcfe2631b20`, and
+`zune-run2-build19.log`, 774,278 bytes, SHA-256
+`54c6930b06197c0344b0a419585d9a5206cd2579a937b5f1124be2afd3488c27`). The
+scripts ran from the lab's root on a build VM, the last on atomos-build14:
 
-    vm-run.sh scratch-pdfcodecs -- bash zunebench/run.sh     # 1, orders AB and BA
-    vm-run.sh scratch-pdfcodecs -- bash upstream/run.sh      # 2, scalar and simd, 5 rounds
-    vm-run.sh scratch-pdfcodecs -- bash openjpeg/run.sh      # 3, OpenJPEG, 5 rounds
-    vm-run.sh scratch-pdfcodecs -- bash compare/run.sh       # 3 and 4, atomos and upstream
-    VM_HOST=atomos-build14 vm-run.sh scratch-pdfcodecs -- python3 -I compare/palette.py target/diff target/largest-Jpx.tsv
+    bash zunebench/run.sh     # 1, orders AB and BA
+    bash upstream/run.sh      # 2, scalar and simd, 5 rounds
+    bash openjpeg/run.sh      # 3, OpenJPEG, 5 rounds
+    bash compare/run.sh       # 3 and 4, atomos and upstream
+    python3 -I compare/palette.py target/diff target/largest-Jpx.tsv
 
 ## What would change the answer
 

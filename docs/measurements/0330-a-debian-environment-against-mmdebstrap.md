@@ -58,8 +58,8 @@ needs the feature `network` and Debian's `mmdebstrap` on the machine.
   - atomos-build5, for the optimised run, of the same size.
 - **Load:** other lanes' builds ran beside both runs. On build2, load
   per core was 1.34 when the run started.
-- **Commands:** each run on a VM went through
-  `~/tcc/atomos-coordination/vm-run.sh <worktree> -- bash -c '...'`.
+- **Commands:** each run on a VM ran from a checkout of the block's tree,
+  as `bash -c '...'`.
 
 Optimised, as shipped:
 

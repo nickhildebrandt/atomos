@@ -45,10 +45,10 @@ backend), on atomos-build13 (AMD EPYC 9V45, KVM).
 ## How it was measured
 
 `desktop_session::a_sound_card_s_first_sight_measured` (ignored; run with
-`--ignored`), through `vm-qemu.sh`:
+`--ignored`), run [as a QEMU test is run](README.md#running-a-records-commands):
 
 ```text
-vm-qemu.sh <worktree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   desktop_session::a_sound_card_s_first_sight_measured --exact --ignored --nocapture
 ```
 

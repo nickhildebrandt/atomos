@@ -1,0 +1,20 @@
+   Compiling gix-config v0.62.2
+   Compiling gix-discover v0.57.1
+   Compiling gix-protocol v0.68.0
+   Compiling gix-odb v0.87.0
+   Compiling gix-worktree v0.59.0
+   Compiling gix-diff v0.70.0
+   Compiling gix-submodule v0.36.1
+   Compiling gix v0.90.0
+   Compiling onig v6.5.3
+   Compiling syntect v5.3.0
+warning: unused dependency `clap`
+   --> Cargo.toml:125:21
+    |
+125 | [build-dependencies.clap]
+    |                     ^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `clap`
+warning: `bat` (manifest) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 38.63s

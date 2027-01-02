@@ -1,0 +1,104 @@
+{
+ "counts": {
+  "OK registry+sha256": 165,
+  "project itself (editable/virtual)": 1,
+  "OK registry+sha256 (sdist)": 1
+ },
+ "examples": {
+  "OK registry+sha256": [
+   "a2wsgi==1.10.10",
+   "annotated-doc==0.0.7",
+   "annotated-types==0.7.0",
+   "anyio==4.16.0",
+   "argon2-cffi==25.1.0",
+   "argon2-cffi-bindings==25.1.0",
+   "asgiref==3.12.1",
+   "ast-serialize==0.13.1"
+  ],
+  "project itself (editable/virtual)": [
+   "fastapi==None"
+  ],
+  "OK registry+sha256 (sdist)": [
+   "jieba==0.42.1"
+  ]
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 167,
+ "fetched": 184,
+ "laid_out_bytes": 244895477,
+ "sdist_only": [
+  "jieba==0.42.1"
+ ],
+ "no_wheel_for_this_platform": []
+}@@FILE uv-fastapi/summary-backends.json
+{
+ "counts": {
+  "OK registry+sha256": 165,
+  "project itself (editable/virtual)": 1,
+  "OK registry+sha256 (sdist)": 1
+ },
+ "examples": {
+  "OK registry+sha256": [
+   "a2wsgi==1.10.10",
+   "annotated-doc==0.0.7",
+   "annotated-types==0.7.0",
+   "anyio==4.16.0",
+   "argon2-cffi==25.1.0",
+   "argon2-cffi-bindings==25.1.0",
+   "asgiref==3.12.1",
+   "ast-serialize==0.13.1"
+  ],
+  "project itself (editable/virtual)": [
+   "fastapi==None"
+  ],
+  "OK registry+sha256 (sdist)": [
+   "jieba==0.42.1"
+  ]
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 167,
+ "fetched": 184,
+ "laid_out_bytes": 244895477,
+ "sdist_only": [
+  "jieba==0.42.1"
+ ],
+ "no_wheel_for_this_platform": []
+}@@FILE uv-fastapi/summary-plain.json
+{
+ "counts": {
+  "OK registry+sha256": 165,
+  "project itself (editable/virtual)": 1,
+  "OK registry+sha256 (sdist)": 1
+ },
+ "examples": {
+  "OK registry+sha256": [
+   "a2wsgi==1.10.10",
+   "annotated-doc==0.0.7",
+   "annotated-types==0.7.0",
+   "anyio==4.16.0",
+   "argon2-cffi==25.1.0",
+   "argon2-cffi-bindings==25.1.0",
+   "asgiref==3.12.1",
+   "ast-serialize==0.13.1"
+  ],
+  "project itself (editable/virtual)": [
+   "fastapi==None"
+  ],
+  "OK registry+sha256 (sdist)": [
+   "jieba==0.42.1"
+  ]
+ },
+ "fetched_bytes_new": 226395952,
+ "fetch_failures": [],
+ "total_entries": 167,
+ "fetched": 184,
+ "laid_out_bytes": 244895477,
+ "sdist_only": [
+  "jieba==0.42.1"
+ ],
+ "no_wheel_for_this_platform": []
+}@@FILE uv-fastapi/venv.tail.txt
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv

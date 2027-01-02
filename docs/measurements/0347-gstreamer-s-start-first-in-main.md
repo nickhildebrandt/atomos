@@ -297,7 +297,7 @@ object made on one of its threads beside another's start can race again.
 
 ## Appendix: how to repeat it
 
-Everything this measurement ran, as it ran, so that a later series of GTK or `GStreamer` -- which the crate's and the kit's tests refuse until the list is read again -- can be measured by the same method. Each run went through `vm-run.sh <worktree> -- bash -c '<script>'` on the VM named; `$TREE` is the change's worktree there and `$BASE` a worktree of the base `2de4b3ea19`, each built with `cargo build --locked --release` (the programs) or `cargo test --locked --no-run` (the test programs); `$HOME` is the running user's home. The probe of A.3 is a test file put into `crates/atomos-camera/tests/` for the run and taken out after: a test of the tree it is not (it sleeps, and it holds a process for one race).
+Everything this measurement ran, as it ran, so that a later series of GTK or `GStreamer` -- which the crate's and the kit's tests refuse until the list is read again -- can be measured by the same method. Each run went as `bash -c '<script>'` on the VM named, from a checkout of the change; `$TREE` is that checkout there and `$BASE` a worktree of the base `2de4b3ea19`, each built with `cargo build --locked --release` (the programs) or `cargo test --locked --no-run` (the test programs); `$HOME` is the running user's home. The probe of A.3 is a test file put into `crates/atomos-camera/tests/` for the run and taken out after: a test of the tree it is not (it sleeps, and it holds a process for one race).
 
 ### A.1 The first frame
 

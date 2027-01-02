@@ -42,17 +42,27 @@ was taken back.
 
 ## Input
 
-- **The landings' effect logs** under the coordination folder's
-  `offload-logs`, every `*effect*.log` that gives the stage's QEMU tests
-  with their times, from 2026-12-24 15:10 (the first landing run after the
-  desk test joined the four) to land3's (2026-12-26 13:00): 69 logs. Six are
+**Not reproducible:** the 69 landings' effect logs the first input names
+are the pipeline's logs of other lanes' runs, kept by the coordination
+outside the repository, and are not brought here; what the reader
+printed of them is in the record's lab. land3's own records of QA's run
+are not in the repository either, nor the reruns' records and logs named
+below.
+
+- **The landings' effect logs,** every `*effect*.log` of the landing runs
+  that gives the stage's QEMU tests with their times, from 2026-12-24
+  15:10 (the first landing run after the desk test joined the four) to
+  land3's (2026-12-26 13:00): 69 logs. Six are
   left out, by name and with their figures in what the reader printed: two
   whose tests were cut short (one of the four under 100 s), the run its log
   names cut (`hermeticdns2-effect-cut`, 550 to 609 s each), and the three
   runs of the `answerchannel` lane, which carried content of its own (its
   answers test 559 to 1,415 s, its desk test 741 to 976 s). The reader
-  `machines.py` and what it printed (`machines.out`) are in
-  `timedebts1-measure/`.
+  [machines.py](0434-where-the-four-time-debts-of-land3-went/machines.py)
+  and what it printed
+  ([machines.out](0434-where-the-four-time-debts-of-land3-went/machines.out))
+  are in the record's lab, as they ran, the folder of the effect logs given
+  as `EFFECT_LOGS`.
 - **land3's own records:** the effect run of `fbcd013c92` on
   `atomos-build24` (QA's unit `atomos-qa-10-gate-20261226T115626-1071009`,
   202 tests, up to 21 at a time), each test's record as
@@ -61,13 +71,14 @@ was taken back.
   each claim it answers with its `took=` in milliseconds and each broken
   ask at the kernel's time.
 - **The same tree again,** `fbcd013c92`, the four tests at once, four times
-  on `atomos-build14`, the records copied home
-  (`timedebts1-measure/before-<n>-build14/`):
+  on `atomos-build14`, from a checkout of it, run [as a QEMU test is
+  run](README.md#running-a-records-commands) but in the test profile
+  (below), the records copied home
+  (`timedebts1-measure/before-<n>-build14/`, 1.2 to 1.4 MB each, not in the
+  repository):
 
   ```
-  VM_HOST=atomos-build14 timeout 4000 nice -n 19 \
-    ~/tcc/atomos-coordination/vm-qemu.sh /home/nick/tcc/atomos-timedebts1 -- \
-    -p atomos-cli --features qemu --test qemu -- --exact \
+  cargo test --locked -p atomos-cli --features qemu --test qemu -- --exact \
     answered::the_names_a_router_answers_of_its_neighbour_fail_from_its_network_while_broken \
     a_desk_trusts_the_instance_s_root_until_its_member_and_link_are_set_aside \
     a_link_follows_the_dialling_end_to_its_next_way_out_and_back \
@@ -75,27 +86,35 @@ was taken back.
     --test-threads=4
   ```
 
-  These reruns do not follow the method the brief asked for (one test
-  alone on a machine, release builds): they ran four tests at once, in
-  the test profile `vm-qemu.sh` builds (unoptimised, with debug
-  information; land3's effect stage ran release builds), on a Spot VM
-  other lanes were loading, and the same tree spread by 32 % between them.
-  They prove no difference between trees or machines; they show where a
-  test's time goes, phase by phase, and the effect logs carry every
-  comparison.
+  These reruns do not follow the method the brief asked for (one test alone
+  on a machine, release builds): they ran four tests at once, in the test
+  profile (unoptimised, with debug information; land3's effect stage ran
+  release builds), on a Spot VM other lanes were loading, and the same tree
+  spread by 32 % between them. They prove no difference between trees or
+  machines; they show where a test's time goes, phase by phase, and the
+  effect logs carry every comparison.
 - **The tree before the step,** develop at `9a4eb681d9` (2026-12-25 15:48,
   the last before the layers landed), the same four tests by the same
   command from a worktree of it on `atomos-build14`, started together with
   before-4 of `fbcd013c92`; its test kit keeps no records, so its log alone
-  (`timedebts1-older-2.log`) says what it took. A run before it, of
-  `f461673cae` (16:22, the layers landed, taken for the tree before the
-  step by mistake), failed the answers and the link test on the fork
-  bomb's claim of then, since mended (`ec7c3cdfcb`), and is not used
-  (`timedebts1-older-1.log`).
+  (`timedebts1-older-2.log`, 17087 bytes, SHA-256
+  `e2b6354b22c6bc7cad0bc011942d03d398925f9ef88f0c0857aa2be5b1655878`, not in
+  the repository) says what it took. A run before it, of `f461673cae`
+  (16:22, the layers landed, taken for the tree before the step by mistake),
+  failed the answers and the link test on the fork bomb's claim of then,
+  since mended (`ec7c3cdfcb`), and is not used (`timedebts1-older-1.log`).
 - **Three probes of the floor's raise** on build VMs, outside a tested
-  machine (`e1.sh`, `e2.sh`, `e3.sh` and their logs in
-  `timedebts1-measure/`), run as `vm-run.sh <worktree> -- bash -c "$(cat
-  e<n>.sh)"`.
+  machine ([e1.sh](0434-where-the-four-time-debts-of-land3-went/e1.sh),
+  [e2.sh](0434-where-the-four-time-debts-of-land3-went/e2.sh),
+  [e3.sh](0434-where-the-four-time-debts-of-land3-went/e3.sh), the lab's as
+  they ran, and
+  [e3.log](0434-where-the-four-time-debts-of-land3-went/e3.log); the logs of
+  e1 and e2, 7274 and 6695 bytes, SHA-256
+  `8e265b76c9fc8dfa4f4b56c76ead9fbe3054d66c4eea2d1dd72b8de070b122ba` and
+  `71d351ac6c7a2eaecfe28403e7b61ecdd7453b8686b1c282f31da13332c4caa5`, are
+  not in the repository), run from the root of a checkout of the block as
+  `bash docs/measurements/0434-where-the-four-time-debts-of-land3-went/e1.sh`,
+  and so `e2.sh` and `e3.sh`.
 - **The hardware:** Azure `Standard_D64ads_v7` VMs, 64 vCPU of an AMD EPYC
   9V45, 251 GiB, the tests' files on four local NVMe disks in RAID 0, Debian
   13's kernel 6.12.122 (cloud), QEMU 10.0.13 with KVM, `swtpm` 0.7.1
@@ -383,9 +402,10 @@ that can show an earlier proof, less their held time).
 
 ## Reproducing
 
-The readers and probes are in the coordination folder's
-`offload-logs/timedebts1-measure/`: `machines.py` over the effect logs
-(as of land3's), `split.py` over a test's record (`python3 -I split.py
+The readers and probes are in [the record's
+lab](0434-where-the-four-time-debts-of-land3-went/), as they ran, with
+the paths made the repository's: `machines.py` over the effect logs (as
+of land3's), `split.py` over a test's record (`python3 -I split.py
 <record>/<test> ...`), `gaps.py` and `claims.py` over a console, and the
-three TPM probes, each run on a build VM by `vm-run.sh <worktree> -- bash
--c "$(cat e<n>.sh)"`.
+three TPM probes, each run on a build VM from a checkout of the block as
+`bash -c "$(cat e<n>.sh)"`.

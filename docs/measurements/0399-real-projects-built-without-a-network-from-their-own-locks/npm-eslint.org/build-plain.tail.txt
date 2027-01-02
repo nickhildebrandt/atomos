@@ -1,0 +1,60 @@
+16:40:34   ▶ /_astro/sponsorship-indeed.Dq5_dBGH_Z1SHC9q.jpeg (before: 262kB, after: 15kB) (+61ms) (86/122)
+16:40:34   ▶ /_astro/sponsorship-funding.Ocp7RW7v_ZNJ6Tp.jpeg (before: 269kB, after: 17kB) (+61ms) (87/122)
+16:40:34   ▶ /_astro/gajus.CeGW6CMt_ZEn47F.jpeg (before: 137kB, after: 63kB) (+61ms) (88/122)
+16:40:34   ▶ /_astro/sponsorship-funding2.DAV-FHeG_1t4LAq.jpeg (before: 281kB, after: 19kB) (+61ms) (89/122)
+16:40:34   ▶ /_astro/sponsorship-coderabbit.qFKjTtqJ_Zf4b8o.jpeg (before: 228kB, after: 27kB) (+61ms) (90/122)
+16:40:34   ▶ /_astro/sponsorships.0V4VuDHB_1fwfui.jpeg (before: 217kB, after: 12kB) (+61ms) (91/122)
+16:40:34   ▶ /_astro/duane-obrien.DeUrKkpY_Z25zqon.jpeg (before: 123kB, after: 83kB) (+61ms) (92/122)
+16:40:34   ▶ /_astro/sponsorship-chrome.DhhB2Sku_Z2leubr.jpeg (before: 235kB, after: 26kB) (+61ms) (93/122)
+16:40:34   ▶ /_astro/sponsorship-trunk.DL_lX7rI_2ltVtN.jpeg (before: 261kB, after: 25kB) (+61ms) (94/122)
+16:40:34   ▶ /_astro/sponsorship-contra.COLSb2WK_iSwPP.jpeg (before: 263kB, after: 26kB) (+61ms) (95/122)
+16:40:34   ▶ /_astro/addy-osmani.BXgiZ-mA_1bk2rj.jpeg (before: 454kB, after: 34kB) (+61ms) (96/122)
+16:40:34   ▶ /_astro/sponsorship-automattic.DrUVoq6Y_ZmK2aR.jpeg (before: 257kB, after: 24kB) (+96ms) (97/122)
+16:40:34   ▶ /_astro/eslint-features-img.o9b9SOL0_Z2p7nF7.webp (before: 104kB, after: 60kB) (+178ms) (98/122)
+16:40:34   ▶ /_astro/sponsorship-nx.CZz_UQz4_291LIh.jpeg (before: 257kB, after: 25kB) (+97ms) (99/122)
+16:40:34   ▶ /_astro/sponsorship-microsoft.BW_8fbHg_WW0D8.jpeg (before: 246kB, after: 25kB) (+36ms) (100/122)
+16:40:34   ▶ /_astro/sponsorship-salesforce.DdChnEd3_21fRPm.jpeg (before: 269kB, after: 28kB) (+36ms) (101/122)
+16:40:34   ▶ /_astro/sponsorship-indeed.Dq5_dBGH_Z22jCxt.jpeg (before: 262kB, after: 26kB) (+36ms) (102/122)
+16:40:34   ▶ /_astro/sponsorship-coderabbit.qFKjTtqJ_nOHue.jpeg (before: 228kB, after: 35kB) (+36ms) (103/122)
+16:40:34   ▶ /_astro/sponsorship-funding.Ocp7RW7v_1Vwprg.jpeg (before: 269kB, after: 29kB) (+36ms) (104/122)
+16:40:34   ▶ /_astro/sponsorship-chrome.DhhB2Sku_16nXMC.jpeg (before: 235kB, after: 34kB) (+36ms) (105/122)
+16:40:34   ▶ /_astro/sponsorships.0V4VuDHB_15QPc2.jpeg (before: 217kB, after: 21kB) (+36ms) (106/122)
+16:40:34   ▶ /_astro/sponsorship-funding2.DAV-FHeG_Z2udMmi.jpeg (before: 281kB, after: 31kB) (+36ms) (107/122)
+16:40:34   ▶ /_astro/sponsorship-trunk.DL_lX7rI_3eRtu.jpeg (before: 261kB, after: 33kB) (+59ms) (108/122)
+16:40:34   ▶ /_astro/sponsorship-contra.COLSb2WK_28hGQj.jpeg (before: 263kB, after: 34kB) (+59ms) (109/122)
+16:40:34   ▶ /_astro/addy-osmani.BXgiZ-mA_Z15uVAg.jpeg (before: 454kB, after: 67kB) (+59ms) (110/122)
+16:40:34   ▶ /_astro/sponsorship-automattic.DrUVoq6Y_1yKp3q.jpeg (before: 257kB, after: 32kB) (+23ms) (111/122)
+16:40:34   ▶ /_astro/sponsorship-nx.CZz_UQz4_Z2mnFC.jpeg (before: 257kB, after: 33kB) (+23ms) (112/122)
+16:40:34   ▶ /_astro/sponsorship-microsoft.BW_8fbHg_IIfIe.jpeg (before: 246kB, after: 33kB) (+23ms) (113/122)
+16:40:34   ▶ /_astro/eslint-features-img.o9b9SOL0_1utRCo.jpeg (before: 104kB, after: 33kB) (+23ms) (114/122)
+16:40:34   ▶ /_astro/sponsorship-salesforce.DdChnEd3_ZuKhAt.jpeg (before: 269kB, after: 37kB) (+23ms) (115/122)
+16:40:34   ▶ /_astro/sponsorship-indeed.Dq5_dBGH_xnqWJ.jpeg (before: 262kB, after: 34kB) (+23ms) (116/122)
+16:40:34   ▶ /_astro/sponsorships.0V4VuDHB_2jWXXO.jpeg (before: 217kB, after: 28kB) (+24ms) (117/122)
+16:40:34   ▶ /_astro/sponsorship-funding.Ocp7RW7v_nyz3f.jpeg (before: 269kB, after: 38kB) (+25ms) (118/122)
+16:40:34   ▶ /_astro/sponsorship-funding2.DAV-FHeG_Z1DWfGm.jpeg (before: 281kB, after: 41kB) (+28ms) (119/122)
+16:40:34   ▶ /_astro/addy-osmani.BXgiZ-mA_Zzypl7.jpeg (before: 454kB, after: 79kB) (+9ms) (120/122)
+16:40:34   ▶ /_astro/eslint-features-img.o9b9SOL0_1UG2E9.jpeg (before: 104kB, after: 56kB) (+20ms) (121/122)
+16:40:34   ▶ /_astro/eslint-features-img.o9b9SOL0_CDTBG.jpeg (before: 104kB, after: 82kB) (+12ms) (122/122)
+16:40:34 ✓ Completed in 713ms.
+
+16:40:34 [build] Rearranging server assets...
+16:40:34 [build] ✓ Completed in 5.66s.
+16:40:34 [@astrojs/netlify] Emitted _redirects
+16:40:34 [@astrojs/netlify] Bundling function ../../../build/entry.mjs
+16:40:35 [@astrojs/netlify] Generated SSR Function
+16:40:35 [eslint-static-images] Copied src/assets/images to /assets/images/
+16:40:35 [@astrojs/sitemap] `sitemap-index.xml` created at `dist`
+16:40:35 [eslint-netlify-redirects] Generated _redirects
+16:40:35 [build] Server built in 8.60s
+16:40:35 [build] Complete!
+npm warn Unknown env config "nodedir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> eslint.org@1.0.0 build:minify-images
+> imagemin 'dist/assets/images' --out-dir='dist/assets/images'
+
+- Minifying images
+Error: spawn /var/tmp/ecosystemrecipes-lab/src/npm-eslint.org/node_modules/gifsicle/vendor/gifsicle ENOENT
+    at ChildProcess._handle.onexit (node:internal/child_process:316:19)
+    at onErrorNT (node:internal/child_process:554:16)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21)
+ERROR: "build:minify-images" exited with 1.

@@ -1,0 +1,27 @@
+left out: train3-8cdb9c304f-effect-rehearsal.log -build17 [420.9, 248.6, 451.6, 2.3]
+left out: answerchannel-effect.log -build15 [558.5, 914.3, 727.1, 634.9]
+left out: answerchannel-effect2.log -build5 [1414.8, 740.5, 608.9, 596.5]
+left out: foldtrainb-047875f87f-effect.log -build24 [52.9, 41.2, 39.3, 38.1]
+left out: answerchannel-effect3.log -build11 [675.9, 975.5, 482.3, 976.1]
+left out: hermeticdns2-effect-cut.log -build18 [549.6, 542.3, 586.4, 609.2]
+form            machine    n  answered           desk               link               manual           
+develop beside  -build17   1    932 [ 932- 932]    374 [ 374- 374]    300 [ 300- 300]    393 [ 393- 393]
+develop beside  -build9    1    892 [ 892- 892]    399 [ 399- 399]    288 [ 288- 288]    390 [ 390- 390]
+new             -build17  10   1292 [1144-1387]    625 [ 575- 674]    392 [ 365- 486]    641 [ 580- 714]
+new             -build22   6   1305 [1224-1447]    659 [ 580- 685]    384 [ 361- 464]    654 [ 618- 700]
+new             -build23   4   1276 [1230-1301]    609 [ 575- 680]    427 [ 382- 485]    636 [ 627- 659]
+new             -build24   5   1323 [1156-1468]    609 [ 572- 702]    383 [ 334- 435]    614 [ 578- 727]
+new             -build9   13   1269 [1184-1444]    605 [ 548- 671]    403 [ 355- 492]    651 [ 603- 701]
+old             -build17  14    927 [ 873- 963]    398 [ 380- 424]    301 [ 291- 315]    410 [ 388- 419]
+old             -build23   4    887 [ 860- 983]    398 [ 396- 424]    301 [ 296- 306]    395 [ 390- 404]
+old             -build7    4    881 [ 822- 930]    378 [ 367- 452]    287 [ 270- 302]    403 [ 395- 418]
+old             -build9    1    874 [ 874- 874]    456 [ 456- 456]    292 [ 292- 292]    393 [ 393- 393]
+growth, new over old, on machines with both:
+  -build17 answered +39% desk +57% link +30% manual +56%
+  -build23 answered +44% desk +53% link +42% manual +61%
+  -build9 answered +45% desk +33% link +38% manual +66%
+new form across machines (lowest to highest median):
+  answered 1269-1323, +4%
+  desk 605-659, +9%
+  link 383-427, +11%
+  manual 614-654, +6%

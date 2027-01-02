@@ -29,13 +29,14 @@ refuses by design, before its own rules are reached.
 
 - **Machines:** atomos-build8 (rounds 1 to 3) and atomos-build11 (rounds 4
   to 6), and atomos-build8 again for the count of instructions: build VMs
-  of 64 cores each (as `vm-run.sh` says of each), Debian 13, Rust 1.101.0,
-  the workspace's release profile (`opt-level = 3`, fat LTO, one codegen
-  unit, overflow checks on) and its `-C target-cpu=x86-64-v3`; valgrind
-  3.24.0. The processor was read on atomos-build19, a machine of the same
-  pool, not on the two measured: 64 vCPU AMD EPYC 9V45, 251 GiB, kernel
-  6.12.122+deb13-cloud-amd64. Shared machines: the load per core at the
-  start of each run is said with it below.
+  of 64 cores each (as the build machines' own report says of each),
+  Debian 13, Rust 1.101.0, the workspace's release profile (`opt-level =
+  3`, fat LTO, one codegen unit, overflow checks on) and its `-C
+  target-cpu=x86-64-v3`; valgrind 3.24.0. The processor was read on
+  atomos-build19, a machine of the same pool, not on the two measured: 64
+  vCPU AMD EPYC 9V45, 251 GiB, kernel 6.12.122+deb13-cloud-amd64. Shared
+  machines: the load per core at the start of each run is said with it
+  below.
 - **Before:** the tree of develop `8e9f68344f1` (`git archive`), where
   `atomos-xml` reads through quick-xml 0.41.0's `NsReader` from a
   `&[u8]`, built in a target directory of its own, with this block's
@@ -62,7 +63,7 @@ then 41 samples of the own time of the thread
 processor), each over as many passes as fill 20 ms; a pass reads the
 document into a tree and counts its elements. A row's figure is the
 median sample. Before and after ran one after the other in each round,
-before first, through `vm-run.sh`:
+before first, on the build machine from the root of each tree:
 
 ```
 cargo test --release --locked -p atomos-xml --test measured -- --ignored --nocapture --test-threads=1

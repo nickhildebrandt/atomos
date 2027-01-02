@@ -155,7 +155,7 @@ SuccessAction=reboot
 Type=oneshot
 ```
 
-The run went through `vm-run.sh` as one script. The units, the reason
+The run went on the build machine as one script. The units, the reason
 directory and the handler's log were removed afterwards.
 
 ## Results

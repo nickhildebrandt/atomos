@@ -1,0 +1,7 @@
+go: downloading github.com/charlievieth/fastwalk v1.0.14
+go: downloading golang.org/x/text v0.28.0
+go: downloading github.com/junegunn/go-shellwords v0.0.0-20250127100254-2aa3b3277741
+go: downloading golang.org/x/sys v0.35.0
+go: downloading github.com/rivo/uniseg v0.4.7
+go: downloading golang.org/x/term v0.34.0
+go: downloading github.com/mattn/go-isatty v0.0.24

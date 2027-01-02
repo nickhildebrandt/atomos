@@ -1,0 +1,6 @@
+npm warn Unknown env config "nodedir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> jellyfin-web@13.0.0 build:production
+> cross-env NODE_ENV="production" webpack --config webpack.prod.js
+
+sh: 1: cross-env: not found

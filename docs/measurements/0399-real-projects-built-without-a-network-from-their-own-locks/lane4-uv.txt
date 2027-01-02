@@ -1,0 +1,90 @@
+@@ 16:54:44 fetch
+{
+ "counts": {
+  "OK registry+sha256": 261,
+  "OK registry+sha256 (sdist)": 3,
+  "version control": 1,
+  "project itself (editable/virtual)": 1,
+  "REMEDY allowed host": 9,
+  "no distribution": 7
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 273,
+ "fetched": 283,
+ "laid_out_bytes": 561235255,
+ "sdist_only": [
+  "langdetect==1.0.9",
+  "mysqlclient==2.3.2",
+  "psycopg-c==3.3.8"
+ ],
+ "no_wheel_for_this_platform": [
+  "psycopg-c==3.3.8",
+  "psycopg-c==3.3.8",
+  "psycopg-c==3.3.8",
+  "psycopg-c==3.3.8",
+  "sqlite-vec==0.1.10+paperless.3",
+  "sqlite-vec==0.1.10+paperless.3",
+  "torch==2.15.0"
+ ]
+}
+fetch exit=0
+wheel dir bytes 561235255	/var/tmp/ecosystemrecipes-lab/wheels/paperless-ngx
+@@ 16:54:44 export
+export exit=0
+197
+1841:sqlite-vec @ file:///var/tmp/ecosystemrecipes-lab/wheels/paperless-ngx/sqlite_vec-0.1.10+paperless.3-py3-none-macosx_11_0_arm64.whl ; platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin' \
+1844:sqlite-vec @ file:///var/tmp/ecosystemrecipes-lab/wheels/paperless-ngx/sqlite_vec-0.1.10+paperless.3-py3-none-manylinux_2_29_aarch64.whl ; platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' \
+1847:sqlite-vec @ file:///var/tmp/ecosystemrecipes-lab/wheels/paperless-ngx/sqlite_vec-0.1.10+paperless.3-py3-none-manylinux_2_29_x86_64.whl ; platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' \
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:54:44 uv pip install --offline --no-index --require-hashes
+ + tinytag==2.3.0
+ + tokenizers==0.22.2
+ + torch==2.15.0+cpu
+ + tornado==6.6.1
+ + tqdm==4.67.3
+ + transformers==5.13.1
+ + turbohtml==1.16.5
+ + typer==0.26.8
+ + typing-extensions==4.15.0
+ + typing-inspect==0.9.0
+ + typing-inspection==0.4.2
+ + tzlocal==5.3.1
+ + uharfbuzz==0.53.3
+ + uritemplate==4.2.0
+ + urllib3==2.8.0
+ + vine==5.1.0
+ + watchfiles==1.3.0
+ + wcwidth==0.5.0
+ + whitenoise==6.12.0
+ + whoosh-compat==0.3.0
+ + wrapt==2.0.1
+ + yarl==1.25.1
+ + zstandard==0.25.0
+ + zxing-cpp==3.1.1
+warning: The package `huggingface-hub==1.23.0` does not have an extra named `inference`
+RESULT uv-paperless-ngx hostsfiles2 install exit=0
+@@ 16:54:48 project itself, --no-deps
+tail: cannot open '/var/tmp/ecosystemrecipes-lab/logs/uv-paperless-ngx/project-hostsfiles2.log' for reading: No such file or directory
+RESULT uv-paperless-ngx hostsfiles2 project exit=0
+@@ 16:54:48 build
+SystemCheckError: System check identified some issues:
+
+ERRORS:
+?: PAPERLESS_CONSUMPTION_DIR is set but doesn't exist.
+	HINT: Create a directory at /var/tmp/ecosystemrecipes-lab/src/uv-paperless-ngx/consume
+?: PAPERLESS_MEDIA_ROOT is set but doesn't exist.
+	HINT: Create a directory at /var/tmp/ecosystemrecipes-lab/out/pm
+
+WARNINGS:
+?: Paperless can't find pdfinfo. Without it, consumption is impossible.
+	HINT: Either it's not in your ${PATH} or it's not installed.
+?: Paperless can't find pdftoppm. Without it, consumption is impossible.
+	HINT: Either it's not in your ${PATH} or it's not installed.
+?: Paperless can't find tesseract. Without it, consumption is impossible.
+	HINT: Either it's not in your ${PATH} or it's not installed.
+
+System check identified 5 issues (0 silenced).
+RESULT uv-paperless-ngx hostsfiles2 build exit=1

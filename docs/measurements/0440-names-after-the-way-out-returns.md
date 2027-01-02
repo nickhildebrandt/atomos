@@ -7,8 +7,7 @@ reach for a while -- and which of Unbound's own means bring that within two
 seconds, without a flood of probes, without asking anything in the clear,
 and without failing a resolver on a slow line? QA's infraprobe of
 2026-12-26 found a router answering SERVFAIL after its way out was back,
-and `unbound-control reload` did not mend it
-(`~/tcc/offload-logs/evidence/foldtrainv/infraprobe-reload-keeps-infra.log`).
+and `unbound-control reload` did not mend it.
 **Answer:** **Up to fifteen minutes by Unbound's defaults; with
 `infra-keep-probing: yes` and `infra-cache-max-rtt: 12000` -- the least cap
 a reload keeps -- within 0.6 s of a minute's hole and 15.9 s where the
@@ -43,6 +42,12 @@ never reloaded, and chose a cap of 2000 on them. The QEMU test showed the
 image's Unbound, reloaded at boot, never answering after a minute's cut;
 the section "A reload" has why and the cap that replaced it.
 
+**Not reproducible:** QA's infraprobe log and the lab's logs of "A reload",
+whose build machines' own lines name the measuring account's home folder, and
+every case's log of the lab (11.5 MiB) and the QEMU runs' kept workspaces (2.0
+to 2.6 MiB each), too large for the repository, were kept on the workstation
+alone; the harness and the lab's tables lie beside this record.
+
 ---
 
 ## Input and hardware
@@ -69,8 +74,16 @@ the section "A reload" has why and the cap that replaced it.
   6.12.122+deb13-cloud-amd64; every case its own namespaces, the cases of a
   matrix run side by side.
 - **The harness:** a scratch test of the block's, never shipped
-  (`evidence/outagedns/outagelab.rs`), every case's script and output
-  kept beside it (`evidence/outagedns/outagelab-*/`); the committed oracle
+  ([outagelab.rs.txt](0440-names-after-the-way-out-returns/outagelab.rs.txt); for "A reload"
+  [outagelab-reload.rs.txt](0440-names-after-the-way-out-returns/outagelab-reload.rs.txt), the same with
+  reloads, the lease's cut and Unbound's state asked; both the lab's as
+  they ran), every case's script and output kept beside it, each
+  matrix's table beside this record
+  ([outagelab-m1/table.tsv](0440-names-after-the-way-out-returns/outagelab-m1/table.tsv),
+  [outagelab-m2/table.tsv](0440-names-after-the-way-out-returns/outagelab-m2/table.tsv),
+  [outagelab-one/table.tsv](0440-names-after-the-way-out-returns/outagelab-one/table.tsv),
+  [outagelab-slow/table.tsv](0440-names-after-the-way-out-returns/outagelab-slow/table.tsv),
+  [outagelab-v3/table.tsv](0440-names-after-the-way-out-returns/outagelab-v3/table.tsv)); the committed oracle
   `unbound_answers_soon_after_its_way_out_returns` (`atomos-modules`,
   `tests/way_out_returns.rs`) reproduces its cases on what the build writes.
 
@@ -211,15 +224,16 @@ the world's DHCP lease is a minute, so the longer cuts take the router's
 address too) failed with the cap of 2000: after the 10 s cut the first
 right answer came in 0.2 to 0.6 s, after the 60 s and 300 s cuts none in
 the 30 s watched, every answer `SERVFAIL` within 20 ms
-(`~/tcc/offload-logs/evidence/atomos-outagedns-qemu-20261226T212244-408538`,
-`-215411-1892507`). With `log-servfail: yes` for one run, every one of
-them said "all the configured stub or forward servers failed, at zone .
-no server to query nameserver addresses not usable", from 124 s of uptime
-to the run's end at 540 s, and only two probes timed out in all that time
+(`atomos-outagedns-qemu-20261226T212244-408538`, `-215411-1892507`).
+With `log-servfail: yes` for one run, every one of them said "all the
+configured stub or forward servers failed, at zone . no server to query
+nameserver addresses not usable", from 124 s of uptime to the run's end
+at 540 s, and only two probes timed out in all that time
 (`-221131-2748391`). `unbound-control dump_infra` and `lookup` asked
 beside the claim (`-223513-3786868`): both forwarders at `rto 2000`,
-`delay 0` -- the probe's delay long past --, no lameness, `infra-keep-probing`
-written: probed by the rule as read above, yet never asked.
+`delay 0` -- the probe's delay long past --, no lameness,
+`infra-keep-probing` written: probed by the rule as read above, yet
+never asked.
 
 The rule that was not read: `PROBE_MAXRTO` is worked out anew at every
 start and reload, `config_apply` (`util/config_file.c:2544`) calling
@@ -234,8 +248,9 @@ up. A second reload sets it back to 2000. The image reloads Unbound at
 boot (its configuration told it, `unbound-control reload` at 37 s of
 uptime in each run), the lab never had.
 
-The lab, the hole and the refusing minute of 60 s, Unbound reloaded
-before the cut (`~/tcc/offload-logs/evidence/outagedns/lab-reload.log`; a hole that became a lost lease after 25 s, never reloaded, `lab-lease.log`: 0.1 to 1.8 s):
+The lab, the hole and the refusing minute of 60 s, Unbound reloaded before the
+cut (`lab-reload.log`; a hole that became a lost lease after 25 s, never
+reloaded, `lab-lease.log`: 0.1 to 1.8 s):
 
 | Configuration | Reloads | Hole 60 s | Refused 60 s |
 | --- | --- | --- | --- |
@@ -252,27 +267,27 @@ along. The two seconds the block was given hold where the Network Manager
 tells Unbound (within 1.4 s above), and not by probing in an image whose
 Unbound is reloaded.
 
-At the cap of 12000 the QEMU test passed (`-225523-559541`): the first right
-answer 1.02 s, 0.21 s and 0.21 s after the way out was up again from cuts
-of 10, 60 and 300 seconds -- the address back from the world's DHCP
-server 0.2, 9.2 and 2.8 s after the wire -- `dns:nothing_in_the_clear`
-held. Held to two seconds, it failed both ways, on 2026-12-27. With the
-mend taken out -- Unbound's defaults, built into the image for one run --
-0.82 s and 0.21 s after the cuts of 10 and 60 seconds, and after the five
-minutes no right answer in the 30 s watched, 140 questions failed
-(`~/tcc/offload-logs/evidence/atomos-outagedns-qemu-20261227T022208-2791124`).
-With the mend, 0.82 s, 0.21 s and 2.82 s, twelve questions failed after
-the five minutes first
-(`~/tcc/offload-logs/evidence/atomos-outagedns-qemu-20261227T024111-3989877`):
-a cut that takes the address too is answered whenever the next probe
-goes, as the lab's holelink at the cap of 12000 shows (5.8 and 11.9 s,
-matrix 1). So the test is held to the probe's delay, 18 s, which the
-mend meets and its absence fails; the two seconds come with the
-telling. The QEMU test counts no connections: the probes' rate is counted
-by the world's nftables in the lab and the oracle (at most 3.6 a second),
-and in QEMU only what reaches port 53, nothing. A hole, there and in the lab, is found at once by the probe in
-flight when the way returns; it is the refusing resolver that waits out
-the probe's delay.
+At the cap of 12000 the QEMU test passed (`-225523-559541`): the first
+right answer 1.02 s, 0.21 s and 0.21 s after the way out was up again
+from cuts of 10, 60 and 300 seconds -- the address back from the world's
+DHCP server 0.2, 9.2 and 2.8 s after the wire --
+`dns:nothing_in_the_clear` held. Held to two seconds, it failed both
+ways, on 2026-12-27. With the mend taken out -- Unbound's defaults,
+built into the image for one run -- 0.82 s and 0.21 s after the cuts of
+10 and 60 seconds, and after the five minutes no right answer in the
+30 s watched, 140 questions failed
+(`atomos-outagedns-qemu-20261227T022208-2791124`). With the mend,
+0.82 s, 0.21 s and 2.82 s, twelve questions failed after the five minutes
+first (`atomos-outagedns-qemu-20261227T024111-3989877`): a cut that
+takes the address too is answered whenever the next probe goes, as the
+lab's holelink at the cap of 12000 shows (5.8 and 11.9 s, matrix 1). So
+the test is held to the probe's delay, 18 s, which the mend meets and
+its absence fails; the two seconds come with the telling. The QEMU test
+counts no connections: the probes' rate is counted by the world's
+nftables in the lab and the oracle (at most 3.6 a second), and in QEMU
+only what reaches port 53, nothing. A hole, there and in the lab, is
+found at once by the probe in flight when the way returns; it is the
+refusing resolver that waits out the probe's delay.
 
 ## What follows
 

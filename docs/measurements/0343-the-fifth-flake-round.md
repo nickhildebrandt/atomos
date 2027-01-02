@@ -36,8 +36,8 @@ once, plain and instrumented.**
 
 ## Method
 
-Every run on a build VM through `vm-run.sh`, under `nice`, with the
-tree staged; the 400-run loops ran each test program 400 times, 8 at once,
+Every run on a build VM, from a checkout of the tree staged, under
+`nice`; the 400-run loops ran each test program 400 times, 8 at once,
 first plain and then built with the coverage stage's own flags
 (`cargo llvm-cov show-env`, `-runtime-counter-relocation`, continuous
 profiles). A mend counts only with a breaker: the old code put back,
@@ -257,14 +257,16 @@ instances at once -- no reader ends while the test lists them, so the
 listing loses none here.
 
 **Cause, measured** (atomos-build, the counts of each paired run printed;
-`~/tcc/offload-logs/flakes5-item8-raw-counts.txt`): a process's processor
-time under load is its floor or 1.6 to 1.85 times it (the listing in the
-engine's process: 38 ms, or 70), in episodes that differ from processor
-to processor and change within a run. A run's four counts -- the engine
-alone and through the reader, on the whole archive and on its half --
-meet different episodes, on different processors, and the whole less the
-half magnifies the difference: single runs read 16 %, 27 %, 166 %. Alone
-the breaker read 60 %, its three runs 59 % to 61 %.
+their log, 52637 bytes, SHA-256
+`69d45482f041fec530fe207b5f230bdba81f64c21f5c132252e4686fbd225d85`, is not
+in the repository): a process's processor time under load is its floor or
+1.6 to 1.85 times it (the listing in the engine's process: 38 ms, or 70),
+in episodes that differ from processor to processor and change within a
+run. A run's four counts -- the engine alone and through the reader, on
+the whole archive and on its half -- meet different episodes, on different
+processors, and the whole less the half magnifies the difference: single
+runs read 16 %, 27 %, 166 %. Alone the breaker read 60 %, its three runs
+59 % to 61 %.
 
 **What removes the unevenness:** the test's threads, and with them the
 helper launcher's thread and the readers it starts, which inherit its

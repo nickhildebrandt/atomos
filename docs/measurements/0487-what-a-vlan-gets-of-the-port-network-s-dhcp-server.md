@@ -338,9 +338,9 @@ is then one that a tagged frame of a VLAN of the machine's never reaches.
 
 ## Reproduce
 
-On a build VM, through `vm-run.sh`: `cargo xtask oracles lay` for the
-pinned Kea, then, in namespaces of the run's own, the lab of "Input and
-hardware":
+On a build VM, from a checkout of the block's tree: `cargo xtask oracles
+lay` for the pinned Kea, then, in namespaces of the run's own, the lab of
+"Input and hardware":
 
 ```sh
 unshare --user --map-root-user --mount --net --pid --fork --mount-proc

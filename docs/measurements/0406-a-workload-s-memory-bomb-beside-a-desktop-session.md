@@ -73,5 +73,7 @@ test after 45 s, never killed; under `MemoryMin=` and 1000, each
 
 ## Evidence
 
-- `~/tcc/offload-logs/startpressure-m0404-0406.log` (each attack's
-  `MEASURED` line, every sample and readout).
+- The run's log, `startpressure-m0404-0406.log` (each attack's `MEASURED`
+  line, every sample and readout), 7,588,107 bytes, SHA-256
+  `d95fa9c203588fe089cc15684993347e73d7d8d523057a47c23f6ca5d83ea9db`, is
+  not in the repository: too large, and it names the measuring account.

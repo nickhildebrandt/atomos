@@ -63,11 +63,14 @@ M4.249).
 
 ## Command lines
 
+Each run [as a QEMU test is run](README.md#running-a-records-commands),
+from a checkout of the tree:
+
 ```text
-vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   pools::the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_boot \
   --ignored --nocapture
-vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   pools::every_other_attack_s_claim_holds_asked_again_after_its_mend_four_times_in_one_boot \
   --ignored --nocapture
 ```

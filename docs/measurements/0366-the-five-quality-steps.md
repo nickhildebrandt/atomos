@@ -25,9 +25,22 @@ and at most at Small on any clip.
   251 GiB memory, kernel 6.12.122+deb13-cloud-amd64), under the slot user
   lane41, in a throwaway Debian 13 root file system (mmdebstrap
   `--mode=unshare --variant=apt`, run under bwrap) at
-  /srv/work/slots/lane41/encoding-lab, removed after the run;
-- harness, raw results (results.jsonl, 6,334 records) and run logs in
-  `~/tcc/offload-logs/encoding-lab/`.
+  `/srv/work/slots/<slot>/encoding-lab`, removed after the run;
+- harness and raw results (`results.jsonl.zst`, 6,334 records, and
+  `tables.txt`, `analyze.py`'s reading of them) in
+  [0366-the-five-quality-steps/encoding-lab/](0366-the-five-quality-steps/encoding-lab/),
+  the lab's scripts as they ran with the repository's licence line added,
+  their lab directory made `${TMPDIR:-/tmp}/encoding-lab` and their check
+  for the slot's account left out; each step ran on the VM as lane41 as
+  `bash -c "$(bash docs/measurements/0366-the-five-quality-steps/encoding-lab/ship.sh <step>.sh...)"`,
+  the steps `mkroot.sh fetch.sh build_ssim.sh info.sh tosframes.sh`, then
+  `mkroot.sh fetch.sh tosframes.sh probe2.sh`, `prep.sh`, `lab.sh` and
+  `final.sh`.
+
+The runs' logs -- among them the SHA-256 of every source and reference
+(`step2.log`, `step3.log`) and the addendum's void first run (its
+`step2.log`) -- are not in the repository, for they name the account
+the runs were driven from.
 
 Load average of the VM from other lanes: 33 to 140 on 64 threads during
 the runs. **No time figure is claimed.**
@@ -450,8 +463,14 @@ Its VP8 records below Smallest on every clip.**
 (Debian 13 with `gstreamer1.0-plugins-bad` 1.26.2-3+deb13u4,
 `libopenh264-8` 2.6.0+dfsg-2, `gstreamer1.0-plugins-ugly`
 1.26.3-4+deb13u1), removed after the run; the same eight references, made
-anew by the same `prep.py` with the same SHA-256; harness, upstream's
-sources read and logs in `~/tcc/offload-logs/encoding-lab2/`.
+anew by the same `prep.py` with the same SHA-256; harness and results
+(`upstream.jsonl`) in
+[0366-the-five-quality-steps/encoding-lab2/](0366-the-five-quality-steps/encoding-lab2/),
+run as the first lab's, the steps `mkroot.sh fetch.sh prep.sh info.sh`,
+then `upstream.sh` (with
+`VP8_PRESET='deadline=1 cpu-used=4 lag-in-frames=0'`), `control.sh`,
+`diag.sh` to `diag4.sh`, `upstream.sh` again and `final.sh`; upstream's
+sources read are GNOME Camera's at 6a81ba8.
 
 ### Method
 

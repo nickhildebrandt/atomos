@@ -60,9 +60,10 @@ it kept no console of their own.
 
 ## Command lines
 
-`cargo test -p atomos-cli --features qemu --test qemu --
+`cargo test --locked -p atomos-cli --features qemu --test qemu --
 enforced::what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs
---exact --include-ignored --nocapture`, through `vm-qemu.sh`
+--exact --include-ignored --nocapture`, run
+[as a QEMU test is run](README.md#running-a-records-commands)
 (`crates/atomos-cli/tests/qemu/enforced.rs`). After each boot's claims, the
 test reads the following as root over SSH:
 

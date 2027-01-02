@@ -56,8 +56,9 @@ is amended so.
 - A cluster of one server, `node1` of the acceptance test's cluster
   project (its pool `data` of 8 GiB, encrypted, its vault opened by the
   hypervisor), booted by `atomos test` in QEMU on atomos-build15 (Azure
-  D64alds_v7) through `vm-qemu.sh`, every claim but the measurement's left
-  out so that it fits the ten minutes a machine has to answer.
+  D64alds_v7), [as a QEMU test is run](README.md#running-a-records-commands),
+  every claim but the measurement's left out so that it fits the ten
+  minutes a machine has to answer.
 - systemd 257 (257.13-1~deb13u1), k3s v1.37.4+k3s1 (containerd and runc as
   it embeds them), Linux 6.12 of the image.
 - The volume: a zvol of 16 MiB on the pool (`/dev/zd0`, block 230:0), as a
@@ -144,7 +145,7 @@ in k3s's group only once it runs, which in this form it never did.
 The command: a temporary QEMU test of `atomos-cli` booted the one-server
 project with `atomos test node1.atomos.yaml --yes --leave-out breaking
 --leave-out disturbing` and a `--leave-out` for every other claim's prefix,
-run as `vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu --
+run as `cargo test --locked -p atomos-cli --features qemu --test qemu --
 measure_granted_devices --exact --nocapture`; the claim was
 `timeout 570 sh -c <the script below> node1`, its output read from the
 serial log. Runs 1 to 4 were lost to the harness (a NUL in the script,

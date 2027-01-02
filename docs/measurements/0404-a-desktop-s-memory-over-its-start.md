@@ -99,7 +99,8 @@ microseconds):
 round asked at the first start of machines 1 to 19 (odd): the logins held
 1.30 to 1.40 GB at rest, at most 1.19 to 1.26 MB of them in swap, reclaimed
 below their `MemoryLow=` 8 to 10 times, the compressed swap at most 374 to
-375 MB; the ten machines that asked none as above (`~/tcc/offload-logs/foldtrainc-qemu14.log`).
+375 MB; the ten machines that asked none as above (the run's log, under
+Evidence).
 
 ## What follows
 
@@ -118,7 +119,19 @@ below their `MemoryLow=` 8 to 10 times, the compressed swap at most 374 to
 
 ## Evidence
 
-- `~/tcc/offload-logs/startpressure-m0404-0406.log` (every sample, every
-  readout, the `MEASURED` lines).
-- The red captures: `~/tcc/offload-logs/evidence/atomos-foldvtop-qemu-20261225T181734-512918/`
-  and `~/tcc/offload-logs/evidence/foldtrain3-7ef7-effect-reds/desktop-memory.serial.log`.
+- The run's log, `startpressure-m0404-0406.log` (every sample, every
+  readout, the `MEASURED` lines; compressed with zstd, 546,239 bytes,
+  SHA-256 `c9855a2e4fd52e1514a9177581782d0163b2f098c9d9879320da1756e1b2fd36`,
+  is not in the repository).
+- The run of 2026-12-27 on foldtrainc, `foldtrainc-qemu14.log`
+  (compressed with zstd, 316,948 bytes, SHA-256
+  `987714b4565d3534c0e03d5a29f16408daa705587d38898c93f6d76bcf4f7b49`, is
+  not in the repository).
+- The red captures: the QEMU run
+  `atomos-foldvtop-qemu-20261225T181734-512918` (its serial log, compressed
+  with zstd, 63,287 bytes, SHA-256
+  `206ec998f38099840994c237b9b7a5ee90325b7979bba1f599c625e616356f27`, is
+  not in the repository) and the landing run of 7ef7fe7a0b's
+  `desktop-memory.serial.log` (compressed with zstd, 63,058 bytes, SHA-256
+  `eeeee21f71f67f19b6c545a0a75a5fdd8bc4fd4121333aca46e5e3d382ebee8f`, is
+  not in the repository).

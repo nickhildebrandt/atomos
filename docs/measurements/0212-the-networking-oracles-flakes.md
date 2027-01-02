@@ -20,13 +20,17 @@ the scheduler's choice; one waited out a real minute of the service's. The two p
 9f622d68c (the namespace wait), before this round: all eight of their
 captures are on trees without it.
 
+**Not reproducible:** the captures of §1, the logs of the lanes' gate runs on
+the build machines of 2026-12-21 to 2026-12-23, were kept outside the
+repository and are not in it; the counts are as read from them.
+
 All runs are on the Azure build VMs (Standard_D64ads_v7 and D64alds_v7, 64
 vCPU, AMD EPYC 9V45, Debian 13's kernel), beside the other lanes' gates,
 with no load added for a count.
 
 ## 1. The captures
 
-`grep -l -- '---- <test> stdout ----' ~/tcc/offload-logs/*.log`, each log's
+`grep -l -- '---- <test> stdout ----'` over those runs' logs, each log's
 tree read from its `revision.py:` line, and each tree asked whether it holds
 the namespace wait (`namespaced_own` in `tests/common/oracle.rs`) and the
 flake hunt's flood probe (measurement 0154, `flake hunt` in `packets.py`):
@@ -269,7 +273,7 @@ Before the fix, the networks group passed 13 of 13 rounds alone at loads
 breaker's 4.5 to 4.9 s leaves 0.1 to 0.5 s to the client's 5 s, which the
 stage's other work beside it took now and then.
 
-The loop, run through `vm-run.sh` in the worktree, once per target:
+The loop, run on the build machine from the block's tree, once per target:
 
 ```sh
 laid=$(cargo xtask oracles lay)

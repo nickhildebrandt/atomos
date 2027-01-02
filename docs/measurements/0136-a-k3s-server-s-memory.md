@@ -54,10 +54,11 @@ a gibibyte less in run 5, with the record's 1 GiB.
 
 ## Method
 
-`cargo test -p atomos-cli --features qemu --test qemu --
+`cargo test --locked -p atomos-cli --features qemu --test qemu --
 a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone`,
-through `vm-qemu.sh`: `atomos test` builds the three machines, boots
-`node1` with the other two beside it on one switch, asks every claim of
+run [as a QEMU test is run](README.md#running-a-records-commands):
+`atomos test` builds the three machines, boots `node1` with the other two
+beside it on one switch, asks every claim of
 `node1`'s, then stops `node2` where it is (QMP `stop`) for a minute and asks
 every claim again. Each member runs `atomos-testd`, which answers its own
 claims; the peaks of `node2` and `node3` come from their serial consoles,

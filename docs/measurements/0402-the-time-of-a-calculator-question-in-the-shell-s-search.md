@@ -41,7 +41,7 @@ and far below the shell's deadline of a second (decision 0262 point 6).
 - **The command line** (each run):
 
   ```sh
-  vm-run.sh <worktree> -- nice -n 19 cargo test --locked --release \
+  nice -n 19 cargo test --locked --release \
     -p atomos-calculator-answers --test confined -- --ignored \
     the_time_of_a_question_measured
   ```

@@ -1,0 +1,113 @@
+vm: atomos-build11 (load/core 0.19, promised/core 3.00, warm)
+vm-run: running as atomos-scratch-pdfcodecs-run-20261224T193113-4144845 on atomos-build11, once scratch-pdfcodecs's block there is taken and synced
+vm: cargo fetch --locked refused the tree's lock files or manifests (exit 101); the run goes on, and its steps say it again:
+vm:   error: cannot update the lock file /srv/work/blocks/scratch-pdfcodecs/Cargo.lock because --locked was passed to prevent this
+vm-run: running on atomos-build11 as atomos-scratch-pdfcodecs-run-20261224T193113-4144845: bash openjpeg/run.sh 
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.35s
+libopenjp2-7_2.5.3-2.1~deb13u2_amd64.deb
+libopenjp2-tools_2.5.3-2.1~deb13u2_amd64.deb
+
+This is the opj_decompress utility from the OpenJPEG project.
+It decompresses JPEG 2000 codestreams to various image formats.
+openjpeg	1	Jpx	0030-8-pdfjs_test_pdfs_issue19517_pdf.jpx	12608	16806	8777234515	3405784	0
+openjpeg	1	Jpx	0035-2-pdfjs_test_pdfs_perf_codecs_jpx_pdf.jpx	1800	2330	178683789	56880	0
+openjpeg	1	Jpx	0029-11-pdfjs_test_pdfs_issue5567_pdf.jpx	1500	1125	317413276	28760	0
+openjpeg	1	Jpx	0029-5-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	133728344	18992	0
+openjpeg	1	Jpx	0029-43-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	135206268	19032	0
+openjpeg	1	Jpx	0029-11-pdfjs_test_pdfs_issue5549_pdf.jpx	1090	725	136925735	19008	0
+openjpeg	1	Jpx	0018-69-govdocs_000142_pdf.jpx	1039	527	44929608	15112	0
+openjpeg	1	Jpx	0018-137-govdocs_000208_pdf.jpx	461	719	22742981	6892	0
+openjpeg	1	Jpx	0029-8-pdfjs_test_pdfs_issue5475_pdf.jpx	512	512	24996948	6356	0
+openjpeg	1	Jpx	0018-244-govdocs_000208_pdf.jpx	653	384	18548384	10456	0
+openjpeg	1	Jpx	0018-717-govdocs_000208_pdf.jpx	301	826	13948492	9904	0
+openjpeg	1	Jpx	0018-455-govdocs_000208_pdf.jpx	301	826	14772296	10464	0
+openjpeg	1	Jpx	0018-443-govdocs_000208_pdf.jpx	301	826	14064035	10492	0
+openjpeg	1	Jpx	0018-432-govdocs_000208_pdf.jpx	301	826	14958025	10436	0
+openjpeg	1	Jpx	0018-412-govdocs_000208_pdf.jpx	301	826	13744567	10492	0
+openjpeg	1	Jpx	0018-386-govdocs_000208_pdf.jpx	301	826	13887420	10492	0
+openjpeg	1	Jpx	0018-362-govdocs_000208_pdf.jpx	301	826	13742603	10464	0
+openjpeg	1	Jpx	0018-334-govdocs_000208_pdf.jpx	301	826	14367971	10444	0
+openjpeg	1	Jpx	0018-107-govdocs_000208_pdf.jpx	301	826	15190783	10504	0
+openjpeg	1	Jpx	0018-239-govdocs_000208_pdf.jpx	701	316	20749033	8892	0
+openjpeg	2	Jpx	0030-8-pdfjs_test_pdfs_issue19517_pdf.jpx	12608	16806	8666475454	3405796	0
+openjpeg	2	Jpx	0035-2-pdfjs_test_pdfs_perf_codecs_jpx_pdf.jpx	1800	2330	182018792	56904	0
+openjpeg	2	Jpx	0029-11-pdfjs_test_pdfs_issue5567_pdf.jpx	1500	1125	321985987	28796	0
+openjpeg	2	Jpx	0029-5-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	130685888	18996	0
+openjpeg	2	Jpx	0029-43-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	134316970	18976	0
+openjpeg	2	Jpx	0029-11-pdfjs_test_pdfs_issue5549_pdf.jpx	1090	725	135784638	18904	0
+openjpeg	2	Jpx	0018-69-govdocs_000142_pdf.jpx	1039	527	44683680	15196	0
+openjpeg	2	Jpx	0018-137-govdocs_000208_pdf.jpx	461	719	23474347	6948	0
+openjpeg	2	Jpx	0029-8-pdfjs_test_pdfs_issue5475_pdf.jpx	512	512	25553533	6320	0
+openjpeg	2	Jpx	0018-244-govdocs_000208_pdf.jpx	653	384	19464709	10504	0
+openjpeg	2	Jpx	0018-717-govdocs_000208_pdf.jpx	301	826	14253790	10496	0
+openjpeg	2	Jpx	0018-455-govdocs_000208_pdf.jpx	301	826	15242222	10400	0
+openjpeg	2	Jpx	0018-443-govdocs_000208_pdf.jpx	301	826	14507580	10436	0
+openjpeg	2	Jpx	0018-432-govdocs_000208_pdf.jpx	301	826	13847832	10512	0
+openjpeg	2	Jpx	0018-412-govdocs_000208_pdf.jpx	301	826	13343026	10436	0
+openjpeg	2	Jpx	0018-386-govdocs_000208_pdf.jpx	301	826	13214513	9920	0
+openjpeg	2	Jpx	0018-362-govdocs_000208_pdf.jpx	301	826	13137868	10448	0
+openjpeg	2	Jpx	0018-334-govdocs_000208_pdf.jpx	301	826	14275853	10496	0
+openjpeg	2	Jpx	0018-107-govdocs_000208_pdf.jpx	301	826	15301711	10508	0
+openjpeg	2	Jpx	0018-239-govdocs_000208_pdf.jpx	701	316	19175485	9924	0
+openjpeg	3	Jpx	0030-8-pdfjs_test_pdfs_issue19517_pdf.jpx	12608	16806	11084328946	3405588	0
+openjpeg	3	Jpx	0035-2-pdfjs_test_pdfs_perf_codecs_jpx_pdf.jpx	1800	2330	272483031	56896	0
+openjpeg	3	Jpx	0029-11-pdfjs_test_pdfs_issue5567_pdf.jpx	1500	1125	462287210	28688	0
+openjpeg	3	Jpx	0029-5-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	191293822	19008	0
+openjpeg	3	Jpx	0029-43-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	191113451	19004	0
+openjpeg	3	Jpx	0029-11-pdfjs_test_pdfs_issue5549_pdf.jpx	1090	725	198418212	18964	0
+openjpeg	3	Jpx	0018-69-govdocs_000142_pdf.jpx	1039	527	71728773	15084	0
+openjpeg	3	Jpx	0018-137-govdocs_000208_pdf.jpx	461	719	35498491	6912	0
+openjpeg	3	Jpx	0029-8-pdfjs_test_pdfs_issue5475_pdf.jpx	512	512	37529485	6380	0
+openjpeg	3	Jpx	0018-244-govdocs_000208_pdf.jpx	653	384	28115027	9944	0
+openjpeg	3	Jpx	0018-717-govdocs_000208_pdf.jpx	301	826	22271722	10456	0
+openjpeg	3	Jpx	0018-455-govdocs_000208_pdf.jpx	301	826	28467717	9968	0
+openjpeg	3	Jpx	0018-443-govdocs_000208_pdf.jpx	301	826	25307942	10464	0
+openjpeg	3	Jpx	0018-432-govdocs_000208_pdf.jpx	301	826	28020566	10440	0
+openjpeg	3	Jpx	0018-412-govdocs_000208_pdf.jpx	301	826	23320554	10488	0
+openjpeg	3	Jpx	0018-386-govdocs_000208_pdf.jpx	301	826	24246501	10364	0
+openjpeg	3	Jpx	0018-362-govdocs_000208_pdf.jpx	301	826	24616436	9952	0
+openjpeg	3	Jpx	0018-334-govdocs_000208_pdf.jpx	301	826	25030025	10452	0
+openjpeg	3	Jpx	0018-107-govdocs_000208_pdf.jpx	301	826	25875999	10508	0
+openjpeg	3	Jpx	0018-239-govdocs_000208_pdf.jpx	701	316	35722016	9972	0
+openjpeg	4	Jpx	0030-8-pdfjs_test_pdfs_issue19517_pdf.jpx	12608	16806	11432695880	3405732	0
+openjpeg	4	Jpx	0035-2-pdfjs_test_pdfs_perf_codecs_jpx_pdf.jpx	1800	2330	200266973	56932	0
+openjpeg	4	Jpx	0029-11-pdfjs_test_pdfs_issue5567_pdf.jpx	1500	1125	407892129	28756	0
+openjpeg	4	Jpx	0029-5-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	188552333	18792	0
+openjpeg	4	Jpx	0029-43-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	179549130	19024	0
+openjpeg	4	Jpx	0029-11-pdfjs_test_pdfs_issue5549_pdf.jpx	1090	725	197342335	19104	0
+openjpeg	4	Jpx	0018-69-govdocs_000142_pdf.jpx	1039	527	76188719	15084	0
+openjpeg	4	Jpx	0018-137-govdocs_000208_pdf.jpx	461	719	34659232	6892	0
+openjpeg	4	Jpx	0029-8-pdfjs_test_pdfs_issue5475_pdf.jpx	512	512	37915612	6368	0
+openjpeg	4	Jpx	0018-244-govdocs_000208_pdf.jpx	653	384	31628760	10456	0
+openjpeg	4	Jpx	0018-717-govdocs_000208_pdf.jpx	301	826	27981695	10488	0
+openjpeg	4	Jpx	0018-455-govdocs_000208_pdf.jpx	301	826	25040046	9920	0
+openjpeg	4	Jpx	0018-443-govdocs_000208_pdf.jpx	301	826	23370444	10496	0
+openjpeg	4	Jpx	0018-432-govdocs_000208_pdf.jpx	301	826	24675119	9920	0
+openjpeg	4	Jpx	0018-412-govdocs_000208_pdf.jpx	301	826	18375458	10396	0
+openjpeg	4	Jpx	0018-386-govdocs_000208_pdf.jpx	301	826	27732224	10508	0
+openjpeg	4	Jpx	0018-362-govdocs_000208_pdf.jpx	301	826	24343502	10492	0
+openjpeg	4	Jpx	0018-334-govdocs_000208_pdf.jpx	301	826	26653224	10516	0
+openjpeg	4	Jpx	0018-107-govdocs_000208_pdf.jpx	301	826	27009398	10492	0
+openjpeg	4	Jpx	0018-239-govdocs_000208_pdf.jpx	701	316	28962464	9408	0
+openjpeg	5	Jpx	0030-8-pdfjs_test_pdfs_issue19517_pdf.jpx	12608	16806	14582410782	3406060	0
+openjpeg	5	Jpx	0035-2-pdfjs_test_pdfs_perf_codecs_jpx_pdf.jpx	1800	2330	302620726	56980	0
+openjpeg	5	Jpx	0029-11-pdfjs_test_pdfs_issue5567_pdf.jpx	1500	1125	453825381	28736	0
+openjpeg	5	Jpx	0029-5-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	200639712	18996	0
+openjpeg	5	Jpx	0029-43-pdfjs_test_pdfs_issue5481_pdf.jpx	1090	725	192433561	19020	0
+openjpeg	5	Jpx	0029-11-pdfjs_test_pdfs_issue5549_pdf.jpx	1090	725	202187007	18924	0
+openjpeg	5	Jpx	0018-69-govdocs_000142_pdf.jpx	1039	527	68882127	15112	0
+openjpeg	5	Jpx	0018-137-govdocs_000208_pdf.jpx	461	719	34654032	6852	0
+openjpeg	5	Jpx	0029-8-pdfjs_test_pdfs_issue5475_pdf.jpx	512	512	40088046	6424	0
+openjpeg	5	Jpx	0018-244-govdocs_000208_pdf.jpx	653	384	36142213	10456	0
+openjpeg	5	Jpx	0018-717-govdocs_000208_pdf.jpx	301	826	21496224	10464	0
+openjpeg	5	Jpx	0018-455-govdocs_000208_pdf.jpx	301	826	25906614	10516	0
+openjpeg	5	Jpx	0018-443-govdocs_000208_pdf.jpx	301	826	24674126	10464	0
+openjpeg	5	Jpx	0018-432-govdocs_000208_pdf.jpx	301	826	26282216	10448	0
+openjpeg	5	Jpx	0018-412-govdocs_000208_pdf.jpx	301	826	24566315	10484	0
+openjpeg	5	Jpx	0018-386-govdocs_000208_pdf.jpx	301	826	19954103	10436	0
+openjpeg	5	Jpx	0018-362-govdocs_000208_pdf.jpx	301	826	23674403	10480	0
+openjpeg	5	Jpx	0018-334-govdocs_000208_pdf.jpx	301	826	26329758	10492	0
+openjpeg	5	Jpx	0018-107-govdocs_000208_pdf.jpx	301	826	24247984	10496	0
+openjpeg	5	Jpx	0018-239-govdocs_000208_pdf.jpx	701	316	29523304	9952	0
+vm-run: scratch-pdfcodecs on atomos-build11: bash openjpeg/run.sh exited 0
+exit 0

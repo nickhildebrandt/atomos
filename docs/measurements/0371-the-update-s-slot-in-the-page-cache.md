@@ -32,31 +32,31 @@ one way, past the cache (`atomos_init::direct`, decision 0067 as amended
 ## The input
 
 A harness written for this measurement alone (its source is below,
-verbatim), run once through `vm-run.sh` on a build VM. It stands a 2 GiB
-machine in by a memory cgroup rather than a guest: a transient slice with
-`MemoryMax=2G MemorySwapMax=0`, PostgreSQL in one scope of it and each
-round's writer in another, so that the writer's page cache and the
-database's are charged under one limit, as on a machine of 2 GiB. The
-update's system is 860,000,000 bytes generated in memory (xoshiro256**,
-seeded per round and variant), written at 100 MB/s in pieces of 1 MiB to a
-regular file of 1 GiB that stands for the slot's partition -- for the page
-cache, `posix_fadvise` and `O_DIRECT` a regular file and a block device are
-the same, and a loop device would need root -- and read back and hashed
-with SHA-256 (`sha2` 0.11.3, as the workspace locks it). Every read-back of
-all 20 rounds matched.
+verbatim), run once on a build VM from a checkout of the block's tree. It
+stands a 2 GiB machine in by a memory cgroup rather than a guest: a
+transient slice with `MemoryMax=2G MemorySwapMax=0`, PostgreSQL in one
+scope of it and each round's writer in another, so that the writer's page
+cache and the database's are charged under one limit, as on a machine of 2
+GiB. The update's system is 860,000,000 bytes generated in memory
+(xoshiro256**, seeded per round and variant), written at 100 MB/s in pieces
+of 1 MiB to a regular file of 1 GiB that stands for the slot's partition --
+for the page cache, `posix_fadvise` and `O_DIRECT` a regular file and a
+block device are the same, and a loop device would need root -- and read
+back and hashed with SHA-256 (`sha2` 0.11.3, as the workspace locks it).
+Every read-back of all 20 rounds matched.
 
 ## The hardware
 
 | | |
 |---|---|
-| VM | atomos-build13 (picked by vm-run, VM_HOST unset) |
+| VM | atomos-build13 (picked for the run, none named) |
 | CPU | AMD EPYC 9V45 96-Core Processor, 64 CPUs visible |
 | Memory | MemTotal 263,914,192 kB (251.7 GiB) |
 | Kernel | 6.12.122+deb13-cloud-amd64; MGLRU on (`/sys/kernel/mm/lru_gen/enabled` = 0x0007); vm.dirty_ratio 20, dirty_background_ratio 10 |
 | /srv/work | XFS on /dev/md127, md RAID0 of 4 NVMe (nvme1n1 to nvme4n1, 512k chunks); options rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,sunit=1024,swidth=4096,noquota |
 | PostgreSQL | 18.7 (Debian 18.7-1.pgdg13+5) |
 | Load average | at harness start 94.93 44.54 28.75; at the end 25.67 29.11 42.38. 1-min load per round, before and after, is in the raw rows: 22 to 98 on 64 CPUs, from other lanes' work |
-| Run | 2026-12-25, 05:12 to 06:01 UTC, about 49 min, vm-run unit `atomos-updatewire-run-20261225T061205-1367140`, exit 0 |
+| Run | 2026-12-25, 05:12 to 06:01 UTC, about 49 min, the run's unit `atomos-updatewire-run-20261225T061205-1367140`, exit 0 |
 
 ## How it was set up
 
@@ -66,16 +66,16 @@ all 20 rounds matched.
   - So the writer's page cache and the database's are charged under one 2 GiB limit.
   - `memory.stat` is read at the slice. This is the hierarchical sum, and it includes the cache of the writer scopes after they end, which is reparented to the slice.
   - It is also read at the postgres scope (`pg_refault_*` columns). All refaults counted were the postgres scope's, except 60 pages in B round 1.
-- **pgbench, the client, runs outside the 2 GiB cgroup,** in the vm-run unit. It stands for remote clients, and its per-transaction log files (100 to 300 MB a window) are therefore not charged to the 2 GiB. A choice the question left open.
+- **pgbench, the client, runs outside the 2 GiB cgroup,** in the run's unit. It stands for remote clients, and its per-transaction log files (100 to 300 MB a window) are therefore not charged to the 2 GiB. A choice the question left open.
 - **Cluster:**
-  - `initdb --auth=trust --no-instructions -E UTF8 --locale=C -D /srv/work/slots/lane87/updatewire-0371/pg`
+  - `initdb --auth=trust --no-instructions -E UTF8 --locale=C -D /srv/work/slots/<slot>/updatewire-0371/pg`
   - Appended to postgresql.conf: `shared_buffers = 128MB`, `listen_addresses = ''`, `unix_socket_directories = '<that pg directory>'`. fsync stays at its default, on.
   - The settings line printed `shared_buffers=163848kB`. That is the harness gluing setting 16384 to unit 8kB: 16384 x 8 kB = 128 MB.
   - `pgbench -i -q -s 80` took 8.1 s, then `CHECKPOINT`. Database size 1204 MB (1,262,524,095 bytes).
   - After the initialisation the slice held file = 1830 MiB and anon = 6 MiB.
 - **Programs:** pgbench is `/usr/lib/postgresql/18/bin/pgbench`, the binary that `/usr/bin/pgbench`'s pg_wrapper selects, called directly. Every run uses `-n -S -c 8 -j 8`, which skips the vacuum before each run.
 - **The "partition":**
-  - It is the regular file `/srv/work/slots/lane87/updatewire-0371/part.img`, 1 GiB, made with `fallocate`. Once, before the rounds, every extent was written with zeros through O_DIRECT, so that no round meets unwritten extents and the prefill leaves no cache. It is then overwritten in place by every round.
+  - It is the regular file `/srv/work/slots/<slot>/updatewire-0371/part.img`, 1 GiB, made with `fallocate`. Once, before the rounds, every extent was written with zeros through O_DIRECT, so that no round meets unwritten extents and the prefill leaves no cache. It is then overwritten in place by every round.
   - A regular file stands in for the block device. Both are page cache, and `posix_fadvise` and O_DIRECT act on them in the same way. A loop device would need root.
 - **The part:**
   - 860,000,000 bytes (820.2 MiB) in 821 pieces of 1 MiB. The last piece is 167,680 bytes; C writes and reads it as 167,936 (rounded up to 4096) and hashes the real 167,680.
@@ -97,18 +97,19 @@ all 20 rounds matched.
   - The baseline tps is count / (last completion - first transaction start).
   - The update window lasted about 40 s: the writer's 9.1 to 9.7 s and then 30.3 to 30.9 s (column `tail_s`, >= 10 s in every round). Note that the window is therefore about three quarters after the writer, which dilutes any writer effect in the percentiles. The window as the question defines it.
 - **Order:** A B C D, 5 times, interleaved, in one run on one VM. The cluster was kept between rounds and nothing was dropped by hand.
-- **Exit:** at the end `pg_ctl stop -m fast -w` exited 0. The directory `/srv/work/slots/lane87/updatewire-0371`, holding `pg`, `logs`, `part.img` and `pg.log`, was removed by exact names. checked afterwards to be gone (`ssh atomos-build13 ls -d ...` reports no such file).
+- **Exit:** at the end `pg_ctl stop -m fast -w` exited 0. The directory `/srv/work/slots/<slot>/updatewire-0371`, holding `pg`, `logs`, `part.img` and `pg.log`, was removed by exact names. checked afterwards to be gone (`ls -d ...` on atomos-build13 reports no such file).
 
 ## The command lines
 
-The measurement, one invocation. No shell script or wrapper was used:
+The measurement, one invocation, from the root of the block's tree with
+the harness below laid in `measure-updatewire/`. No shell script or
+wrapper was used:
 
 ```
-VM_RUN_TIMEOUT=7200 ~/tcc/atomos-coordination/vm-run.sh /home/nick/tcc/atomos-updatewire -- \
-    cargo run --release --offline --manifest-path measure-updatewire/Cargo.toml -- run 5
+cargo run --release --offline --manifest-path measure-updatewire/Cargo.toml -- run 5
 ```
 
-What the harness ran as children on the VM. `<W>` = `/srv/work/slots/lane87/updatewire-0371`, and PG = `/usr/lib/postgresql/18/bin`:
+What the harness ran as children on the VM. `<W>` = `/srv/work/slots/<slot>/updatewire-0371`, and PG = `/usr/lib/postgresql/18/bin`:
 
 ```
 PG/initdb --auth=trust --no-instructions -E UTF8 --locale=C -D <W>/pg
@@ -189,7 +190,7 @@ The bold extremes in B are all round 1.
 3. **A leaves the cgroup at its limit.** A's `file` stays at 2015 to 2019 MiB, the limit, from the writer's end through +10 s in rounds 2 to 5. In round 1 it fell to 1340 MiB by +10 s. Before B5, the cache A5 left was still there through B5's warm and baseline steps (file 2011 MiB at B5's writer start). Before the other B rounds, the warm step had brought it back to about 1350 MiB.
 4. **Noise from other load:**
    - The 1-min load ranged from 22 to 98 on 64 CPUs. In round 5 (1-min load 22 to 41), every variant's baseline tps was 163k to 191k, against 141k to 166k in rounds 1 to 4.
-   - Everything ran under vm-run's `nice -n 19`.
+   - Everything ran under `nice -n 19`, as the tool that drove the build machines ran every run.
    - Latency differences of up to 0.02 ms either way at p99 between rounds of the same variant are common, so the variants' p99 differences (<= 0.009 ms between medians) are inside the noise.
 5. **Nothing failed:** no transaction failed (`failed` 0), every read-back hash matched, and in every round pgbench ran on at least 30.3 s past the writer's end.
 

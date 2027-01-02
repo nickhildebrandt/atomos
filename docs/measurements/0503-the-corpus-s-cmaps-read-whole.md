@@ -41,10 +41,33 @@ each file with `atomos-pdf-syntax` (a budget of 1 GiB), walked the first
 and took each font dictionary once by its object: of a Type 0 font its
 `/Encoding` where that is a stream, of every font its `/ToUnicode`. Each
 map's decoded bytes were read by `CMap::read`, written to a file of their
-own and read again by a program over hayro-cmap. The harness and both
-verdict tables lie with the lane's scratch
-(`~/tcc/offload-scratch/pdfcorpus2/cmap/`: `q2cmap.rs`, `upcmap/main.rs`,
-`cmapcount.sh`, `at-cmap.tsv`, `up-cmap.tsv`, and the eight maps below).
+own and read again by a program over hayro-cmap. The harness lies in
+[0503-the-corpus-s-cmaps-read-whole/](0503-the-corpus-s-cmaps-read-whole/),
+the lab's as it ran with the paths made the repository's:
+[`cmapcount.sh`](0503-the-corpus-s-cmaps-read-whole/cmapcount.sh), which
+runs it all from the root of a checkout, the test
+[`q2cmap.rs.txt`](0503-the-corpus-s-cmaps-read-whole/q2cmap.rs.txt) and
+hayro's side
+[`upcmap/main.rs.txt`](0503-the-corpus-s-cmaps-read-whole/upcmap/main.rs.txt)
+(each a `.rs` file as it ran, named `.txt` beside the records so that no
+rule of the workspace's Rust reads it), and hayro-cmap's verdicts
+[`up-cmap.tsv`](0503-the-corpus-s-cmaps-read-whole/up-cmap.tsv).
+atomos's verdicts, `at-cmap.tsv`, 1,621,712 bytes, SHA-256
+`9d971739c277371473d3578b3c5dc907b92b60efd498862c152a91dbcfcc0303`, are
+not in the repository; `cmapcount.sh` writes them again. Nor are the eight
+maps of the second table below: they are the work of the corpus files'
+authors, one with Adobe's copyright and licence text. `cmapcount.sh` takes
+them out of the eight corpus files again, which
+`crates/atomos-pdf-lab/data/corpus.tsv` names by their SHA-256, into
+`q2scratch/out/maps/`; each map's own SHA-256 follows the second table,
+with the name the measured run gave it. A run names the maps by their count
+in the order `find` lists the store, which is not fixed, so a map is
+matched by its digest, and its row of `at-cmap.tsv` names its corpus file.
+The archive the run kept them in, `refused-maps.tgz`, 5,849 bytes, SHA-256
+`49b6258562a60279cd89aedee69773f99604b429aed29ba30b8c20e70bf9d641`, is
+named by that digest alone: `cmapcount.sh`'s `REFUSED-MAPS` line makes such
+an archive again, but with each member's time and owner and the gzip
+header's time of its own run, so its digest differs.
 
 ```
 cargo --locked xtask pdf-lab fill --into <store>
@@ -77,6 +100,20 @@ The eight maps on which a reader refuses, by corpus file:
 | `pdfjs/issue19802.pdf` | 5 0 R, Type 0 | `ToUnicode`, 1,628 bytes | a token not lexed | refused |
 | `pdfjs/issue8061.pdf` | 4 0 R, Type 0 | `ToUnicode`, 345 bytes | a token not lexed | refused |
 | `govdocs1/000/000594.pdf` | 31 0 R, TrueType | `ToUnicode`, 577 bytes | a token not lexed | refused |
+
+The eight maps, in the table's order, by their SHA-256 and the names the
+measured run gave them:
+
+```
+98480405e2d0f405ff38c4d47366a6b91f75c3f67ade48427c9f1ec26a596d66  000485.cmap
+d2d97106f97e1e37f4408dcdd24cd3b6491fa6ffc85a0afb9cf6a2eb5a5bf017  002565.cmap
+a6bfa988ced7466cc1e497d365a0c7de718ed9a8bae65d556c3a18e7063d30d7  002837.cmap
+022cb7cc5a374c440863c180a01bf21beddbcf2b05623ad55b49e2c8cef416ec  002972.cmap
+5649557f2487a1c1a81df22c033cf77e514ff18d6a6d9ed4dca392c19529145c  012467.cmap
+32adedf1cc72830f9a40b07e3ed9da177417ece6255db71590aea0c231c711e1  013122.cmap
+fe6f56bd2abc2da62a790ad7a3f2900f00ccb2d213ebc53b990bab4175e70991  014153.cmap
+57a6dc17c64d43949d33c4d24e882f040a08fccd008fe1d250ca6ccee3cfcbb6  014288.cmap
+```
 
 The scratch test took 15 s for the 7,176 files (release); the fill 659 s.
 

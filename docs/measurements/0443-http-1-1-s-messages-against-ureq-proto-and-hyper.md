@@ -70,10 +70,11 @@ measure-httpmessages/Cargo.toml
 measure-httpmessages/src/main.rs
 ```
 
-and run it on a build VM (it is a measurement: never on the workstation):
+and run it on a build VM, from the root of the checkout (it is a
+measurement: never on the workstation):
 
 ```text
-~/tcc/atomos-coordination/vm-run.sh <worktree> -- cargo run --release --manifest-path measure-httpmessages/Cargo.toml
+cargo run --release --manifest-path measure-httpmessages/Cargo.toml
 ```
 
 Delete the directory after: it is no file of the tree.

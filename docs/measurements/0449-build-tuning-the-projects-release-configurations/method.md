@@ -1,10 +1,10 @@
 # 0449 -- the method: scripts as they ran
 
-The runs went through `vm-run.sh` on the shared build VMs, in a scratch
-directory of their own (the sources fetched and held to the recipes'
-SHA-256 there, `fetch.sh`), never on the workstation. Each run rebuilt its
-arms from the sources: a run's block is synced afresh, so nothing of an
-earlier run was reused. The builds are bit for bit the same from run to run
+The runs went on the shared build VMs, in a scratch directory of their
+own (the sources fetched and held to the recipes' SHA-256 there,
+`fetch.sh`), never on the workstation. Each run rebuilt its arms from the
+sources: a run's block is synced afresh, so nothing of an earlier run was
+reused. The builds are bit for bit the same from run to run
 and machine to machine (expat's two libraries hash
 `19882e5f...` and `cb4675e8...` in runs 1, 3 and 4: `builds.txt`).
 

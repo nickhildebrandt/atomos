@@ -1,0 +1,3 @@
+round r10: threads=1 TZ=Australia/Lord_Howe umask=022 TMPDIR=/srv/work/hunt/tmp-s par=48 cpus=all load=none
+monotonic 4795.59 (uptime as seen), 2026-12-21T04:40:52+00:00
+took 328 s

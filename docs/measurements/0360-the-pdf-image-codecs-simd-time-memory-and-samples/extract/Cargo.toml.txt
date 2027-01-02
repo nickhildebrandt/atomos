@@ -1,0 +1,9 @@
+[package]
+name = "extract"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+atomos-budget = { workspace = true }
+atomos-pdf-syntax = { workspace = true }

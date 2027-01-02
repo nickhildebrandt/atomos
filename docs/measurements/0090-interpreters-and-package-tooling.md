@@ -27,6 +27,9 @@ Python. The shell stays: OpenZFS's 16 `zed` scripts, about 130 programs of
 Debian's and two to eight of atomos's own units in every image run
 `/bin/sh`.
 
+**Not reproducible:** the `laptop` image's answers: its input is the test
+laptop's configuration, a person's machine's, which is not public.
+
 ---
 
 ## Input
@@ -44,10 +47,10 @@ Debian's and two to eight of atomos's own units in every image run
   | `gw01` | `examples/office`, gateway: PPPoE, dnsmasq, `vim`, `tcpdump`, a person's account | 224 | 249,192,845 bytes |
   | `kiosk01` | `examples/lobby`, Weston and Chromium, network boot, with a settings file binding its one network | 437 | 571,698,491 bytes |
 
-- The release runner's image, `laptop`: QA's stage 3 machine
-  (`~/tcc/nightly-laptop/laptop.atomos.yaml`), the `laptop.efi` its
-  release loop built at 2026-12-12 20:42 from develop of that day, 603
-  packages, 794,220,948 bytes. It was not built again: its configuration
+- The release runner's image, `laptop`: QA's stage 3 machine (its
+  configuration is the test laptop's), the `laptop.efi` its release loop
+  built at 2026-12-12 20:42 from develop of that day, 603 packages,
+  794,220,948 bytes. It was not built again: its configuration
   asks for build tools, Python and Perl by name, so it answers only what
   the explicit packages pull, which a day's develop does not change.
 - Debian trixie at the archive state of 2026-12-13, kernel

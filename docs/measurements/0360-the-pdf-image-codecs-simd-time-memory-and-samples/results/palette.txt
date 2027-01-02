@@ -1,0 +1,12 @@
+0018-69-govdocs_000142_pdf.jpx as CMYK to RGB: max diff 2 ; 61 of 1642659 differ by more than 1
+0018-244-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 1 ; 0 of 752256 differ by more than 1
+0018-717-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 0 ; 0 of 745878 differ by more than 1
+0018-455-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 0 ; 0 of 745878 differ by more than 1
+0018-443-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 0 ; 0 of 745878 differ by more than 1
+0018-432-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 0 ; 0 of 745878 differ by more than 1
+0018-412-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 0 ; 0 of 745878 differ by more than 1
+0018-386-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 1 ; 0 of 745878 differ by more than 1
+0018-362-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 1 ; 0 of 745878 differ by more than 1
+0018-334-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 0 ; 0 of 745878 differ by more than 1
+0018-107-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 1 ; 0 of 745878 differ by more than 1
+0018-239-govdocs_000208_pdf.jpx as CMYK to RGB: max diff 1 ; 0 of 664548 differ by more than 1

@@ -40,7 +40,8 @@ kind; those two are mended, and the review's runs mended three more of
 ## Input
 
 The tree at `develop` 6fa85eb5c (the before) and the same tree with this
-block's `ci/` (the after), each stage 2 run as `vm-gate.sh` runs it, with
+block's `ci/` (the after), each stage 2 run as `cargo xtask ci` on a build
+machine runs it, from a checkout of the tree, with
 `ATOMOS_AFFECTED_BASE=826e091a5`, which makes `affected` every crate (the
 lockfile changed): the largest scope, and what most gates of the day had.
 The per-program numbers were taken at 826e091a5, the commit before.
@@ -81,7 +82,7 @@ the 21 trees gated on `atomos-build` on 2026-12-20.
    stamp before each check.
 4. **Before and after, whole**: stage 2 in each tree, in turn (before,
    after, before, ...), each tree warmed by a run of its own that is not
-   counted, through `vm-gate.sh`: one pair on `atomos-build3`, which was
+   counted, on the build machines: one pair on `atomos-build3`, which was
    then evicted, and three before and four after on `atomos-build5`.
 5. **Equivalence**: the steps and the tests each passed, by name, before
    and after; and three tests broken on purpose in `atomos-testd` -- a unit
@@ -301,8 +302,8 @@ the workspace's, of those `affected` runs.
 
 The tree after the review's fixes (decision 0144 as amended: the programs'
 history is the machine's, a program's deadline the tree's), each stage 2
-run as `vm-gate.sh` runs it on `atomos-build2` -- a Standard D64ads v7, 64
-vCPUs of an AMD EPYC 9V45, 251 GiB, Linux 6.12.122+deb13-cloud-amd64,
+run as `cargo xtask ci` runs it on `atomos-build2` -- a Standard D64ads
+v7, 64 vCPUs of an AMD EPYC 9V45, 251 GiB, Linux 6.12.122+deb13-cloud-amd64,
 shared with the other lanes' gates. Seconds; "every crate" is
 `ATOMOS_AFFECTED_BASE` before a change of the lockfile, as above.
 
@@ -323,7 +324,7 @@ shared with the other lanes' gates. Seconds; "every crate" is
 - **A new tree on a machine that has a history is not.** Run 10 removed the
   tree's `target/`, history and builds: `coverage`, its instrumented build
   cold, took about 250 s (the wall, 413 s, less the other stages' 153 s and
-  some 10 s of `vm-gate.sh`'s own), all its programs side by side, against
+  some 10 s of the gate tool's own), all its programs side by side, against
   730 s and 941 s for a new tree before. Run 12, on
   that tree after a rebase, ran `affected` with nothing of it built and no
   history of the tree: 691 s, of which the L1--L2 step, build and 477

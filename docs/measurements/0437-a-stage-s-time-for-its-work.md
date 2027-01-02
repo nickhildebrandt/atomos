@@ -34,8 +34,8 @@ extrapolated, and not judged.
 ## Input
 
 The input is the gates' logs the lanes keep
-(`<lane>-gate-<stage>-<time>-<pid>.log`, and the logs of `vm-gate.sh`
-before it), from 2026-12-22 00:09 to 2026-12-26 19:49.
+(`<lane>-gate-<stage>-<time>-<pid>.log`, and the logs of the build
+machines' gate runner before it), from 2026-12-22 00:09 to 2026-12-26 19:49.
 
 Only runs that ended with their own summary are read: `ci/run-all.sh ...
 exited 0`, `1` or `2`. A run cut short (exit 75, 143) printed none of its
@@ -72,7 +72,7 @@ There are 6,663 rows on 17 build VMs, `atomos-build2` to `atomos-build24`
 ## Hardware
 
 The input comes from the lanes' build VMs. They are Azure machines of one
-kind; `vm-run.sh` said 64 cores of `atomos-build3` on 2026-12-26. They ran the
+kind; the runner said 64 cores of `atomos-build3` on 2026-12-26. They ran the
 gates of the commit and the feature tiers among other lanes' work, and their
 load is part of what a level holds.
 

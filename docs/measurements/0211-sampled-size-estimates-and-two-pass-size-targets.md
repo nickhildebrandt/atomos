@@ -6,7 +6,13 @@ point 10 · **Where:**
 - atomos-build and atomos-build2, each in a throwaway Debian 13 root file
   system (mmdebstrap `--mode=unshare`, run under bwrap), removed after
   the run;
-- harness and raw results in `~/tcc/offload-logs/convertdesign-lab/`.
+- harness and raw results in
+  [0211-sampled-size-estimates-and-two-pass-size-targets/](0211-sampled-size-estimates-and-two-pass-size-targets/),
+  the lab's scripts as they ran, a licence line added, and its results
+  byte for byte (part 1's compressed, `part1.jsonl.zst`); the sources'
+  packet list `measure3.py` writes, `source-packets.json` (996,971 bytes,
+  SHA-256 `9ceb6f85d11aff9e5289a8bafe52ebe5ccc269f1b5b3b1a31dfd44c7a913a98e`),
+  is not in the repository.
 
 ## Question
 

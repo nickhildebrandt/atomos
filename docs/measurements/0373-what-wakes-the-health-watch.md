@@ -73,10 +73,11 @@ until it is woken switches out once, voluntarily -- and
 `nonvoluntary_ctxt_switches` from `/proc/<thread>/status`, the group's
 processor time (`usage_usec` of its `cpu.stat`), and the processes the whole
 machine created (`processes` of `/proc/stat`) -- 0166's count of them --,
-the span by `/proc/uptime`. Run through the coordination's `vm-qemu.sh`:
+the span by `/proc/uptime`. Run [as a QEMU test is
+run](README.md#running-a-records-commands):
 
 ```
-cargo test -p atomos-cli --features qemu --test qemu -- --ignored --exact \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- --ignored --exact \
     woken::an_idle_router_s_health_watch_is_woken_as_its_hardware_asks --nocapture
 ```
 

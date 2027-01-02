@@ -31,22 +31,28 @@ a brief of its own carries it.**
 - The permissions strategy was already mended on develop by 7f7c92898bd
   (section 18).
 
+The rounds' logs are not in the repository: the build machines' own
+lines in them name the measuring account's home folder. The scripts that
+made them lie beside the record.
+
 ## Method
 
-Every run on a build VM through `vm-run.sh`, under `nice`, as measurement
-0367's method: the test program built once and run as copies, many at once
-(`xargs -P`); "under load": three `yes` per processor beside the runs at the
-same `nice`; the load averages quoted as `/proc/loadavg` said them. A run
-counts by its exit code and by its own "N passed" line. "Under coverage":
+Every run on a build VM from a checkout of the block's tree, under `nice`,
+as measurement 0367's method: the test program built once and run as
+copies, many at once (`xargs -P`); "under load": three `yes` per processor
+beside the runs at the same `nice`; the load averages quoted as
+`/proc/loadavg` said them. A run counts by its exit code and by its own "N
+passed" line. "Under coverage":
 `eval "$(cargo llvm-cov show-env --export-prefix)"` with
 `-C llvm-args=-runtime-counter-relocation` added, as `ci/legacy.sh`'s
 `coverage_measure`, **in a target directory of its own**: in the plain
 `target/` cargo's fingerprints do not see the wrapper's flags and reuse the
 uninstrumented test program (seen: the same program, the same digest);
-every coverage round counted its `.profraw` files. Where the capture named a
-test that left a process, the runs went through `cargo xtask programs
-enter`, the stage that ends such a run with 125. "Before" is the base,
-develop 2f720c3710d, its files as they were (`git show HEAD:`).
+every coverage round counted its `.profraw` files. Where the capture named
+a test that left a process, the runs went through
+`cargo xtask programs enter`, the stage that ends such a run with 125.
+"Before" is the base, develop 2f720c3710d, its files as they were
+(`git show HEAD:`).
 
 **Hardware:** Azure build VMs atomos-build2, -3, -5, -7, -8, -10 to -14,
 -16, -18, -20 and -21, each 64 virtual processors of an AMD EPYC 9V45,
@@ -54,11 +60,10 @@ develop 2f720c3710d, its files as they were (`git show HEAD:`).
 with Linux 6.12.122+deb13-cloud-amd64; shared with other lanes' gates while
 these ran.
 
-**Command lines** (each in `vm-run.sh <worktree> -- bash -c '...'`; `$OUT`
-a directory under the block's `target/`, `$BIN` the test program built by
-`cargo test --locked -p <crate> --test <target> --no-run
---message-format=json`, or `--lib`, its `executable`; `$N` the run's own
-count of tests):
+**Command lines** (each as `bash -c '...'` there; `$OUT` a directory under
+the block's `target/`, `$BIN` the test program built by
+`cargo test --locked -p <crate> --test <target> --no-run --message-format=json`,
+or `--lib`, its `executable`; `$N` the run's own count of tests):
 
 ```
 for _ in $(seq $(( $(nproc) * 3 ))); do timeout 3000 yes > /dev/null & done   # under load
@@ -73,11 +78,14 @@ seq 200 | xargs -P 16 -I{} env TZ=Pacific/Kiritimati \
 target/release/atomos-xtask programs enter - machine - -- "$BIN"            # a process left: 125
 ```
 
--P 16 alone, 32 or 64 under load. The rounds' scripts and logs are kept
-with the lane's records (`offload-logs/chancereds3-keep/`,
-`offload-logs/chancereds3-E/`); §15's sampler read each build's control
-group's `cpu.pressure`, `io.pressure`, `memory.pressure` and `cpu.stat`,
-and every thread's `stat` and `wchan`, by shell builtins every 0.1-0.2 s.
+-P 16 alone, 32 or 64 under load. The rounds' scripts lie beside this
+record, the lab's as they ran with a licence line added and the block's
+tree, where two of them looked, made the repository's root
+([chancereds3-keep/](0476-chance-failures-of-2026-12-27-and-their-causes/chancereds3-keep/),
+[chancereds3-E/](0476-chance-failures-of-2026-12-27-and-their-causes/chancereds3-E/));
+their logs do not (above); §15's sampler read each build's control group's
+`cpu.pressure`, `io.pressure`, `memory.pressure` and `cpu.stat`, and every
+thread's `stat` and `wchan`, by shell builtins every 0.1-0.2 s.
 
 | § | Test | Before | After |
 |---|---|---|---|

@@ -53,8 +53,9 @@ Other lanes' runs shared every VM but atomos-build23's.
 
 ## Method
 
-Three runs on build VMs, each its test alone (`vm-qemu.sh`), its machines'
-processes read every ten seconds over SSH as they ran (`ps -o
+Three runs on build VMs, each its test alone (run
+[as a QEMU test is run](README.md#running-a-records-commands)), its
+machines' processes read every ten seconds over SSH as they ran (`ps -o
 pid,rss,etimes,args` of the person's processes, `qemu-system` and
 `swtpm`), and the host's `MemAvailable` and `AnonHugePages`:
 
@@ -96,26 +97,26 @@ and on atomos-build16 with the scope created with `Slice=`.
 
 ### The command lines
 
-Each test alone, from the workstation, with `VM_SLOT=lane36` and
-`TMPDIR=/tmp/atomos-lanes/guestsfit` in the environment (M1 shown; M3b and
-M3c name their tests instead):
+Each test alone, from the root of the block's tree on the build VM (M1
+shown; M3b and M3c name their tests instead):
 
 ```text
-nice -n 19 timeout 9000 ~/tcc/atomos-coordination/vm-qemu.sh /home/nick/tcc/atomos-guestsfit -- -p atomos-cli --features qemu --test qemu -- atomos_test::atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one --exact
+cargo test --locked -p atomos-cli --features qemu --test qemu -- atomos_test::atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one --exact
 ```
 
-The sampler beside it, `$host` the VM the run named ("running on ..."),
-every ten seconds until the run ended (M1 and M3b read `MemAvailable` and
-`AnonHugePages` as well):
+The sampler beside it, over SSH on the VM the run named ("running on
+..."), every ten seconds until the run ended (M1 and M3b read
+`MemAvailable` and `AnonHugePages` as well):
 
 ```text
-timeout 20 ssh -o BatchMode=yes $host 'ps -u "$(id -u)" -o pid=,rss=,etimes=,args= | grep -E "[q]emu-system|[s]wtpm"'
+ps -u "$(id -u)" -o pid=,rss=,etimes=,args= | grep -E "[q]emu-system|[s]wtpm"
 ```
 
-The whole effect stage, M4 (M5 the same without `VM_RUN_MEMORY_MAX`):
+The whole effect stage, M4, its run in a scope bounded to 75 % of the VM's
+memory (M5 the same without the bound):
 
 ```text
-systemd-run --user --collect --unit=guestsfit-m4-effect -p RuntimeMaxSec=14400 --setenv=VM_SLOT=lane36 --setenv=TMPDIR=/tmp/atomos-lanes/guestsfit --setenv=VM_RUN_MEMORY_MAX=75% /usr/bin/bash -c "nice -n 19 timeout 12000 ~/tcc/atomos-coordination/vm-gate.sh /home/nick/tcc/atomos-guestsfit -- effect"
+systemd-run --user --scope -p MemoryMax=75% nice -n 19 timeout 12000 cargo xtask ci effect
 ```
 
 and its recorder every ten seconds: `/proc/meminfo`'s `MemTotal`,
@@ -125,11 +126,25 @@ QEMU of the account (`ps -u "$(id -u)" -o rss=,args=`).
 
 ### The raw numbers
 
-Every sample and each run's whole log are kept on the workstation in
-`~/tcc/offload-logs/guestsfit/measurement-0436/` (`m1/ps.log`,
-`m3b/ps.log`, `m3c/ps.log`, `m4/rec.log`, `m5/rec.log` and each `run.log`,
-8.9 MiB together); the build23 recorder is QA's
-(`/var/tmp/hostrec-20261226/` on atomos-build23).
+Every sample and each run's whole log were kept, 8.9 MiB together. The
+samples lie beside this record in
+[0436-what-qemu-holds-beside-a-guest/](0436-what-qemu-holds-beside-a-guest/)
+(`m1/ps.log.zst`, `m1/rss.txt`, `m3b/ps.log.zst`, `m3c/ps.log`,
+`m4/rec.log.zst`, `m5/rec.log.zst`, `m5/reds.txt`, and the VM of M3c, M4
+and M5 in its `host.txt`). The runs' logs are not in the repository, for
+they name the account that drove the runs: `m1/run.log` (16,481 bytes,
+SHA-256 `cfce5eecb7842333e08b54b7e2e1d742d79042f0f946904175fe225612b6a791`),
+`m3b/run.log` (6,525 bytes, SHA-256
+`e13f26d00e420b5aa1bdf2517377e12c4e67d03c0262913246d203872a2a2ee9`),
+`m3c/run.log.zst` (8,813 bytes, SHA-256
+`1ac686ae6a18df14b7676201577b3735147fa1ff871acc66660d7dd406b8ba45`),
+`m4/run.log.zst` (132,972 bytes, SHA-256
+`09763374b4bc4a251ff0f2d42905cab0070f85a050a5e9e2b3ba151c3a51466c`),
+`m5/run.log.zst` (205,413 bytes, SHA-256
+`2995eac3ae0975f3164e3a7b1fa4c31c8db19489bfbba9aa78bf3361cf9c474f`) and
+`m5/run-refused.log` (858 bytes, SHA-256
+`cd212aa191de90f70c2e872f821abb01037252ec939b235306fe4e840c9aa89c`). The
+build23 recorder is QA's (`/var/tmp/hostrec-20261226/` on atomos-build23).
 
 ## Results
 

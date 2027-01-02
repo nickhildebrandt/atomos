@@ -49,7 +49,7 @@ on beside it.
 
 ## Command lines
 
-Through `vm-run.sh` from the lane's worktree, `VM_RUN_TIMEOUT=10800`:
+On the build VM, from the root of a checkout of the block's tree:
 
 ```bash
 set -e

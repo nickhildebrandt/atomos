@@ -1,0 +1,6 @@
+Resolved 1 package in 1ms
+   Building flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask
+      Built flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask
+Prepared 1 package in 135ms
+Installed 1 package in 7ms
+ + flask==3.2.0.dev0 (from file:///var/tmp/ecosystemrecipes-lab/src/uv-flask)

@@ -99,8 +99,9 @@ The simulator:
 cargo test -q -p atomos-network-pppoe --test end_to_end end_to_end::from -- --include-ignored --nocapture
 ```
 
-The lab: `build.sh` once, then `run.sh`, both as root on the build VM in
-`/srv/work/pppclient-lab`. The test binary is
+The lab: the files below, laid in `/srv/work/pppclient-lab` on the build
+VM (the path they name), then `build.sh` once and `run.sh`, both as root
+there. The test binary is
 `cargo test -p atomos-network-pppoe --test interoperability --no-run`,
 copied there as `interoperability`. The scratch directory was removed after
 the runs.

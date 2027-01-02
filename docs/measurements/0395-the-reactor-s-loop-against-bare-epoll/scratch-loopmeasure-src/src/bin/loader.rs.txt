@@ -1,0 +1,313 @@
+//! Scratch harness of the reactor lane's step 1 (2026-12-25): the race's case A
+//! (HTTP/1.1 keep-alive, a 128-byte answer, 256 connections, the server on 4
+//! threads) between racer's bare epoll loop and the same racer on
+//! atomos-event-loop. Starts each server pinned to the server CPUs, loads it
+//! from client threads pinned to the others, and reads the server's processor
+//! time from /proc/<pid>/stat over the measured window. Interleaved rounds.
+//! Not part of the repository.
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use openssl::asn1::Asn1Time;
+use openssl::bn::BigNum;
+use openssl::ec::{EcGroup, EcKey};
+use openssl::hash::MessageDigest;
+use openssl::nid::Nid;
+use openssl::pkey::PKey;
+use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVerifyMode, SslVersion};
+use openssl::x509::{X509NameBuilder, X509};
+
+fn cpus(list: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    for part in list.split(',') {
+        match part.split_once('-') {
+            Some((a, b)) => out.extend(a.parse::<usize>().unwrap()..=b.parse::<usize>().unwrap()),
+            None => out.push(part.parse().unwrap()),
+        }
+    }
+    out
+}
+
+fn pin_self(set: &[usize]) {
+    let mut mask: libc::cpu_set_t = unsafe { std::mem::zeroed() };
+    for &c in set {
+        unsafe { libc::CPU_SET(c, &mut mask) };
+    }
+    unsafe { libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &mask) };
+}
+
+fn certificate(dir: &std::path::Path) -> (String, String) {
+    let group = EcGroup::from_curve_name(Nid::SECP384R1).unwrap();
+    let key = PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
+    let mut name = X509NameBuilder::new().unwrap();
+    name.append_entry_by_nid(Nid::COMMONNAME, "race.test").unwrap();
+    let name = name.build();
+    let mut b = X509::builder().unwrap();
+    b.set_version(2).unwrap();
+    b.set_serial_number(&BigNum::from_u32(1).unwrap().to_asn1_integer().unwrap()).unwrap();
+    b.set_subject_name(&name).unwrap();
+    b.set_issuer_name(&name).unwrap();
+    b.set_pubkey(&key).unwrap();
+    b.set_not_before(&Asn1Time::days_from_now(0).unwrap()).unwrap();
+    b.set_not_after(&Asn1Time::days_from_now(2).unwrap()).unwrap();
+    b.sign(&key, MessageDigest::sha384()).unwrap();
+    let cert = dir.join("cert.pem");
+    let keyf = dir.join("key.pem");
+    std::fs::write(&cert, b.build().to_pem().unwrap()).unwrap();
+    std::fs::write(&keyf, key.private_key_to_pem_pkcs8().unwrap()).unwrap();
+    (cert.display().to_string(), keyf.display().to_string())
+}
+
+/// utime + stime of the whole process, in seconds.
+fn process_cpu(pid: u32) -> f64 {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+    let rest = &stat[stat.rfind(')').unwrap() + 2..];
+    let f: Vec<&str> = rest.split_whitespace().collect();
+    // fields after the name start at 3 (state); utime is field 14, stime 15.
+    let utime: f64 = f[11].parse().unwrap();
+    let stime: f64 = f[12].parse().unwrap();
+    let tick = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64;
+    (utime + stime) / tick
+}
+
+/// (total jiffies, steal jiffies) of the machine.
+fn steal() -> (u64, u64) {
+    let stat = std::fs::read_to_string("/proc/stat").unwrap();
+    let line = stat.lines().next().unwrap();
+    let v: Vec<u64> = line.split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect();
+    (v.iter().take(8).sum(), v[7])
+}
+
+fn load1() -> String {
+    std::fs::read_to_string("/proc/loadavg").unwrap().split_whitespace().next().unwrap().to_owned()
+}
+
+enum Conn {
+    Plain(TcpStream),
+    Tls(SslStream<TcpStream>),
+}
+
+impl Conn {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Conn::Plain(s) => s.read(b),
+            Conn::Tls(s) => s.read(b),
+        }
+    }
+    fn write_all(&mut self, b: &[u8]) -> std::io::Result<()> {
+        match self {
+            Conn::Plain(s) => s.write_all(b),
+            Conn::Tls(s) => s.write_all(b),
+        }
+    }
+    fn fd(&self) -> i32 {
+        match self {
+            Conn::Plain(s) => s.as_raw_fd(),
+            Conn::Tls(s) => s.get_ref().as_raw_fd(),
+        }
+    }
+}
+
+const REQUEST: &[u8] = b"GET /small HTTP/1.1\r\nHost: race.test\r\n\r\n";
+
+/// One client thread: its connections, each one request in flight, answers
+/// counted as they complete. Blocking sockets, one epoll for readiness.
+fn client(port: u16, tls: bool, conns: usize, count: Arc<AtomicU64>, stop: Arc<AtomicBool>, set: Vec<usize>) {
+    pin_self(&set);
+    let mut connector = SslConnector::builder(SslMethod::tls_client()).unwrap();
+    connector.set_verify(SslVerifyMode::NONE);
+    connector.set_min_proto_version(Some(SslVersion::TLS1_3)).unwrap();
+    let connector = connector.build();
+    let ep = unsafe { libc::epoll_create1(0) };
+    let mut all = Vec::new();
+    let mut pending: Vec<Vec<u8>> = Vec::new();
+    for i in 0..conns {
+        let s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_nodelay(true).unwrap();
+        let mut c = if tls {
+            Conn::Tls(connector.configure().unwrap().verify_hostname(false).connect("race.test", s).unwrap())
+        } else {
+            Conn::Plain(s)
+        };
+        c.write_all(REQUEST).unwrap();
+        let mut ev = libc::epoll_event { events: libc::EPOLLIN as u32, u64: i as u64 };
+        unsafe { libc::epoll_ctl(ep, libc::EPOLL_CTL_ADD, c.fd(), &mut ev) };
+        all.push(c);
+        pending.push(Vec::new());
+    }
+    let mut evs = vec![libc::epoll_event { events: 0, u64: 0 }; 256];
+    let mut buf = vec![0u8; 65536];
+    let mut answer_len: Option<usize> = None;
+    while !stop.load(Ordering::Relaxed) {
+        let n = unsafe { libc::epoll_wait(ep, evs.as_mut_ptr(), evs.len() as i32, 100) };
+        for ev in evs.iter().take(n.max(0) as usize) {
+            let i = ev.u64 as usize;
+            let got = all[i].read(&mut buf).unwrap();
+            assert!(got > 0, "server closed");
+            pending[i].extend_from_slice(&buf[..got]);
+            if answer_len.is_none() {
+                if let Some(end) = pending[i].windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = std::str::from_utf8(&pending[i][..end]).unwrap();
+                    let len: usize = head
+                        .lines()
+                        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length: ").map(|v| v.trim().parse().unwrap()))
+                        .unwrap();
+                    answer_len = Some(end + 4 + len);
+                }
+            }
+            if let Some(len) = answer_len {
+                while pending[i].len() >= len {
+                    pending[i].drain(..len);
+                    count.fetch_add(1, Ordering::Relaxed);
+                    all[i].write_all(REQUEST).unwrap();
+                }
+            }
+        }
+    }
+}
+
+struct Run {
+    variant: String,
+    mode: &'static str,
+    round: usize,
+    requests: u64,
+    seconds: f64,
+    cpu: f64,
+    load: String,
+    steal: f64,
+}
+
+fn one(racer: &str, variant: &str, tls: Option<&(String, String)>, port: u16, server: &[usize], clients: &[usize], args: &Args, round: usize) -> Run {
+    let binary = if variant == "reactor" { racer.replace("/racer", "/reactorserve") } else { racer.to_owned() };
+    let mut cmd = Command::new(binary);
+    cmd.arg("serve").arg("--listen").arg(format!("127.0.0.1:{port}")).arg("--threads").arg(server.len().to_string()).arg("--loop").arg(variant);
+    if let Some((c, k)) = tls {
+        cmd.arg("--cert").arg(c).arg("--key").arg(k);
+    }
+    let set = server.to_vec();
+    unsafe {
+        cmd.pre_exec(move || {
+            pin_self(&set);
+            Ok(())
+        });
+    }
+    let mut child: Child = cmd.spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        assert!(Instant::now() < deadline, "server did not listen");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let per = args.connections / clients.len();
+    let counters: Vec<Arc<AtomicU64>> = (0..clients.len()).map(|_| Arc::new(AtomicU64::new(0))).collect();
+    let threads: Vec<_> = clients
+        .iter()
+        .zip(&counters)
+        .map(|(&cpu, count)| {
+            let (count, stop) = (count.clone(), stop.clone());
+            let tls = tls.is_some();
+            std::thread::spawn(move || client(port, tls, per, count, stop, vec![cpu]))
+        })
+        .collect();
+    std::thread::sleep(Duration::from_secs(args.warm));
+    let total = |c: &[Arc<AtomicU64>]| c.iter().map(|x| x.load(Ordering::Relaxed)).sum::<u64>();
+    let (r0, c0, t0, s0) = (total(&counters), process_cpu(child.id()), Instant::now(), steal());
+    std::thread::sleep(Duration::from_secs(args.measure));
+    let (r1, c1, t1, s1) = (total(&counters), process_cpu(child.id()), Instant::now(), steal());
+    let load = load1();
+    stop.store(true, Ordering::Relaxed);
+    for t in threads {
+        let _ = t.join();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    Run {
+        variant: variant.to_owned(),
+        mode: if tls.is_some() { "tls" } else { "plain" },
+        round,
+        requests: r1 - r0,
+        seconds: (t1 - t0).as_secs_f64(),
+        cpu: c1 - c0,
+        load,
+        steal: (s1.1 - s0.1) as f64 / (s1.0 - s0.0).max(1) as f64,
+    }
+}
+
+struct Args {
+    connections: usize,
+    warm: u64,
+    measure: u64,
+}
+
+fn median(mut v: Vec<f64>) -> f64 {
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let n = v.len();
+    if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let get = |k: &str, d: &str| a.iter().position(|x| x == k).map(|p| a[p + 1].clone()).unwrap_or_else(|| d.to_owned());
+    let racer = get("--racer", "target/release/racer");
+    let server = cpus(&get("--server-cpus", "0-3"));
+    let clients = cpus(&get("--client-cpus", "4-15"));
+    let rounds: usize = get("--rounds", "5").parse().unwrap();
+    let modes = get("--modes", "tls,plain");
+    let variants: Vec<String> = get("--variants", "epoll,calloop").split(',').map(str::to_owned).collect();
+    let args = Args {
+        connections: get("--connections", "256").parse().unwrap(),
+        warm: get("--warm", "3").parse().unwrap(),
+        measure: get("--measure", "20").parse().unwrap(),
+    };
+    let dir = std::env::temp_dir().join(format!("loopmeasure-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pems = certificate(&dir);
+    let mut port: u16 = get("--port", "18443").parse().unwrap();
+    let mut runs = Vec::new();
+    println!("variant\tmode\tround\trequests\tseconds\treq_per_s\tcpu_s\tcpu_s_per_100k\tload1\tsteal");
+    for mode in modes.split(',') {
+        for round in 0..rounds {
+            let mut order = variants.clone();
+            order.rotate_left(round % variants.len());
+            for v in &order {
+                port += 1;
+                let r = one(&racer, v, (mode == "tls").then_some(&pems), port, &server, &clients, &args, round);
+                println!(
+                    "{}\t{}\t{}\t{}\t{:.2}\t{:.0}\t{:.2}\t{:.4}\t{}\t{:.4}",
+                    r.variant, r.mode, r.round, r.requests, r.seconds, r.requests as f64 / r.seconds, r.cpu,
+                    r.cpu / r.requests as f64 * 1e5, r.load, r.steal
+                );
+                runs.push(r);
+            }
+        }
+    }
+    println!("\nsummary (medians over rounds)\nmode\tvariant\treq_per_s\tcpu_s_per_100k\treq_per_cpu_s");
+    for mode in ["tls", "plain"] {
+        let mut base = None;
+        for v in &variants {
+            let sel: Vec<&Run> = runs.iter().filter(|r| r.mode == mode && &r.variant == v).collect();
+            if sel.is_empty() {
+                continue;
+            }
+            let rps = median(sel.iter().map(|r| r.requests as f64 / r.seconds).collect());
+            let per = median(sel.iter().map(|r| r.cpu / r.requests as f64 * 1e5).collect());
+            let rpc = 1e5 / per;
+            let rel = match base {
+                None => {
+                    base = Some(rpc);
+                    String::new()
+                }
+                Some(b) => format!("\t{:+.2} % requests per CPU-second against {}", (rpc / b - 1.0) * 100.0, variants[0]),
+            };
+            println!("{mode}\t{v}\t{rps:.0}\t{per:.4}\t{rpc:.0}{rel}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

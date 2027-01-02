@@ -49,21 +49,22 @@ session holds 587.1 to 594.8 MiB against 409.7 to 415.1.
   `max_ptes_none` 0 written at the session's handing out; D `madvise` with
   the 64 KiB folios `always`, written likewise; E
   `transparent_hugepage=never`. The command-line words were added to the
-  image's line by a lab-only build of `atomos-engine`: `deliver`'s
-  `cmdline` appended the words of `option_env!("ATOMOS_TRIAL_THP_WORDS")`
-  at build time, after every other word. The two settings that have no
-  command-line word on 6.12 were written by the test as root at the
-  session's handing out, 20 to 60 s after power-on and before the person's
-  later logins the readings are taken in: the script of the environment
-  variable `ATOMOS_TRIAL_THP_SYSFS` (`echo 0 >
+  image's line by a lab-only build of `atomos-engine`: `deliver`'s `cmdline`
+  appended the words of `option_env!("ATOMOS_TRIAL_THP_WORDS")` at build
+  time, after every other word. The two settings that have no command-line
+  word on 6.12 were written by the test as root at the session's handing
+  out, 20 to 60 s after power-on and before the person's later logins the
+  readings are taken in: the script of the environment variable
+  `ATOMOS_TRIAL_THP_SYSFS` (`echo 0 >
   /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none`, `echo
   always > /sys/kernel/mm/transparent_hugepage/hugepages-64kB/enabled`),
   then a read-back of `uname -r`, `/proc/cmdline`, every file of
   `/sys/kernel/mm/transparent_hugepage` named above, the `thp_` and
-  `compact_` counters of `/proc/vmstat` and `/proc/sys/vm/min_free_kbytes`. Each run:
-  `vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu -- --exact <test> --nocapture`.
-  The five foldtrainx runs of 620c6b7b65e (the red's own, `always`) are
-  counted with A.
+  `compact_` counters of `/proc/vmstat` and `/proc/sys/vm/min_free_kbytes`.
+  Each run, [as a QEMU test is run](README.md#running-a-records-commands):
+  `cargo test --locked -p atomos-cli --features qemu --test qemu -- --exact
+  <test> --nocapture`. The five foldtrainx runs of 620c6b7b65e (the red's
+  own, `always`) are counted with A.
 - **Guest variants,** written to sysfs after boot and read back before each
   workload: V1 `always`/511, V2 `madvise`, V3 `always`/0, V4 `never`, V5
   `madvise` with 64 KiB `always`.
@@ -170,7 +171,7 @@ setting's.
 
 The block hugepageswire built decision 0443 into the image -- the word on
 every image's command line, the compositor's own `PR_SET_THP_DISABLE`
-gone -- and ran the same test on its tree (`vm-qemu.sh <tree> -- -p
+gone -- and ran the same test on its tree (`cargo test --locked -p
 atomos-cli --features qemu --test qemu -- --exact
 desktop_session::a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws
 --nocapture`), which now holds every process of the machine at 0 KiB in

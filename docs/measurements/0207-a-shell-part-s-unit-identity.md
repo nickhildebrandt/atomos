@@ -51,8 +51,8 @@ The person's service manager of the lane's own account on a build VM: the same
 `systemd` (257.13, Debian 13's) and kernel line (6.12) as the images, the
 unified hierarchy mounted with `nsdelegate` and `memory_recursiveprot`, as on
 the image. A template unit stands for the part; its fragment is in the
-account's `~/.config/systemd/user`, as the lane may write nothing under `/usr`
-there -- the kernel's checks of a group's migration and the manager's
+account's `$XDG_CONFIG_HOME/systemd/user`, as the lane may write nothing under
+`/usr` there -- the kernel's checks of a group's migration and the manager's
 environment do not read where a unit's fragment is. A Python listener stands
 for the compositor's judgment, reading what `atomos-peer` reads.
 
@@ -64,12 +64,13 @@ Yama `ptrace_scope` 0 there (2 on the image).
 
 ## Command lines
 
-Each run through `vm-run.sh <worktree> -- bash -c "<script>"`, the lane's own
-unit of its own service manager. The parts that judge:
+Each run as `bash -c "<script>"` on the build VM from a checkout of the
+block's tree, the lane's own unit of its own service manager. The parts that
+judge:
 
 ```sh
 # The part, a template unit of the person's manager.
-cat > ~/.config/systemd/user/shellglue-lab-part@.service <<EOF
+cat > "$HOME/.config/systemd/user/shellglue-lab-part@.service" <<EOF
 [Service]
 Type=exec
 ExecStart=/bin/sleep 900

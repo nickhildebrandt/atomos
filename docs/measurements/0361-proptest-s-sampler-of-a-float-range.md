@@ -215,9 +215,10 @@ It printed, verbatim (`python3 -I model.py`):
 ## The command lines
 
 The seed search, a test file staged for the run alone and removed after
-it, ran by `vm-run.sh <worktree> -- env SEARCH_COUNT=20000 cargo test
---locked -p atomos-image-viewer-model --test seedsearch -- --nocapture`
-(278 s). For each seed from 0 to 19,999 it ran the old strategy,
+it, ran on a build VM from the root of a copy of the block's tree as
+`env SEARCH_COUNT=20000 cargo test --locked -p atomos-image-viewer-model
+--test seedsearch -- --nocapture` (278 s). For each seed from 0 to 19,999
+it ran the old strategy,
 
 ```rust
 (
@@ -236,7 +237,7 @@ The reproduction, with the test's two strategies put back as at
 `ed6258f600`, then as they stand:
 
 ```text
-vm-run.sh <worktree> -- env PROPTEST_RNG_SEED=891 cargo test --locked \
+env PROPTEST_RNG_SEED=891 cargo test --locked \
     -p atomos-image-viewer-model --test properties \
     auto_answers_a_dimmed_photo_with_as_much_more_exposure
 ```
@@ -246,8 +247,8 @@ float_samplers.rs:499:1: assertion failed: self.low - result <
 initial.step", after 0.03 s; the second ended 0, 256 cases in 0.03 s.
 
 The range of three floats, by a test file staged for the run alone, run
-by `vm-run.sh <worktree> -- cargo test --locked -p
-atomos-image-viewer-model --test seedsearch -- --nocapture`:
+as `cargo test --locked -p atomos-image-viewer-model --test seedsearch --
+--nocapture`:
 
 ```rust
 let (low, high) = (1.0_f32 - f32::EPSILON / 2.0, 1.0 + f32::EPSILON);

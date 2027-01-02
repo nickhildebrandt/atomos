@@ -18,12 +18,17 @@ given no virtual PMU either. Without counters there is no `perf record -b`. The 
 therefore sampled on a machine of its own that boots the kernel and has
 branch records; which machine is the owner's question (M24.80).
 
+The runs' captures (the lane's log folder `kernelprofile-evidence-0369/`)
+are not in the repository: they name the build machines' account and its
+home. The readings below are quoted from them, and the commands read them
+again on any build VM.
+
 ---
 
 ## Input and hardware
 
-- **Hardware:** six of the Azure build VMs, as `vm-run.sh` chose them
-  (`VM_HOST=auto`): `atomos-build3`, `-build8`, `-build13`, `-build14`,
+- **Hardware:** six of the Azure build VMs, as the build machines' runner
+  chose them (any VM): `atomos-build3`, `-build8`, `-build13`, `-build14`,
   `-build19` and `-build21`, each a 64-vCPU Azure Spot VM with an
   AMD EPYC 9V45 (read on build8, build14 and build19), running Debian 13's
   cloud kernel `6.12.122+deb13-cloud-amd64` (read on build8, build13 and
@@ -40,10 +45,10 @@ branch records; which machine is the owner's question (M24.80).
 
 ## Command lines
 
-Each through `vm-run.sh <worktree> -- <command>`: the commands read and
-write nothing, and no package was installed (the build VMs stay as
-host-setup leaves them); `vm-run.sh` itself synced the worktree to the VM
-as it does for every run:
+Each on the build VM named beside it, from a checkout of the block's tree:
+the commands read and write nothing, and no package was installed (the
+build VMs stay as host-setup leaves them); the runner itself synced the
+tree to the VM as it does for every run:
 
 ```
 grep -m1 -E '^(flags|model name)' /proc/cpuinfo           # build19: the first match only, the model
@@ -56,8 +61,8 @@ grep -H -m2 -E '^(model name|flags)|^[YN01]$|^[0-9]+\.' \
 ls /sys/bus/event_source/devices                          # build19, then build21
 ```
 
-The captures, with `vm-run.sh`'s own lines naming the VM each ran on, are
-kept in the lane's log folder (`kernelprofile-evidence-0369/`).
+The captures, with the runner's own lines naming the VM each ran on, are
+kept outside the repository (see the note after the answer).
 
 ## Raw readings
 

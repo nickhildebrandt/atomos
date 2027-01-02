@@ -1,0 +1,748 @@
+diff --git a/crates/atomos-modules/tests/filtering.rs b/crates/atomos-modules/tests/filtering.rs
+index a52d50b80c..5722801c19 100644
+--- a/crates/atomos-modules/tests/filtering.rs
++++ b/crates/atomos-modules/tests/filtering.rs
+@@ -568,29 +568,128 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
+ /// most.
+ const DEFAULT_BURST: u32 = 5;
+ 
+-/// The public port's threshold, which the flood's probe is sent under.
++/// The public port's threshold.
+ const PUBLIC_PORT: &str = "handshakes.uplink.tcp8080";
+ 
+-/// What `behaviour.sh` is told of the public port's threshold in
+-/// `written`, which the flood sends its probe under: the rate and the
+-/// burst.
+-fn under_threshold(written: &str) -> [(&'static str, String); 2] {
+-    let (rate, burst) = limit(written, PUBLIC_PORT);
+-    [
+-        ("THRESHOLD", rate.to_string()),
+-        ("BURST", burst.to_string()),
+-    ]
++/// What stands on the way of the flood's probe to the public port
++/// (`behaviour.sh`'s `METER`).
++#[derive(Debug, Clone, Copy)]
++enum Meter {
++    /// The port's meter: probes are sent until the router's tracker says
++    /// one's SYN found it spent, and that probe's answer is the flood's.
++    Spent,
++    /// None -- a ruleset without the threshold, or an address it does not
++    /// judge: the first probe's answer is the flood's.
++    Absent,
+ }
+ 
+-/// [`behaviour`] asked `what` of `ruleset`, whose flood's probe is sent
+-/// under the threshold of `written`.
+-fn flooded_behaviour(image: &Rootfs, written: &str, ruleset: &str, what: &str) -> String {
+-    let told = under_threshold(written);
+-    let environment: Vec<(&str, &str)> = told
+-        .iter()
+-        .map(|(name, value)| (*name, value.as_str()))
+-        .collect();
+-    behaviour(image, ruleset, what, &environment)
++impl Meter {
++    /// The word `behaviour.sh` takes for it.
++    const fn word(self) -> &'static str {
++        match self {
++            Self::Spent => "spent",
++            Self::Absent => "absent",
++        }
++    }
++}
++
++/// [`behaviour`] asked `what` of `ruleset`, under a flood whose probe meets
++/// `meter`.
++fn flooded_behaviour(image: &Rootfs, ruleset: &str, what: &str, meter: Meter) -> String {
++    let said = behaviour(image, ruleset, what, &[("METER", meter.word())]);
++    eprintln!("{said}");
++    said
++}
++
++/// Each probe the flood of `said` sent, in order, as it said once it was
++/// calmed (`packets.py flood`): what the router's tracker did with its SYN
++/// -- `tracked`, `untracked`, `tracked,untracked` where the kernel sent it
++/// again, or `unseen` -- and its answer.
++fn probes(said: &str) -> Vec<(&str, &str)> {
++    said.lines()
++        .filter_map(|line| line.strip_prefix("probe "))
++        .map(|rest| {
++            rest.split_once(' ')
++                .and_then(|(_, rest)| rest.split_once(": "))
++                .unwrap_or_else(|| panic!("a probe says what met its SYN and its answer:\n{said}"))
++        })
++        .collect()
++}
++
++/// The flood's answer in `said` under the port's meter ([`Meter::Spent`]):
++/// that of its last probe, whose SYN found the meter spent and was kept
++/// from the tracker. Each probe before it found a token -- its SYN the
++/// tracker's -- and was answered as below the threshold, as `below` holds:
++/// no answer is passed over, each is judged by what met its SYN.
++fn under_the_meter<'a>(said: &'a str, below: impl Fn(&str) -> bool) -> &'a str {
++    let probes = probes(said);
++    let Some(((met, answer), earlier)) = probes.split_last() else {
++        panic!("the flood sent no probe:\n{said}")
++    };
++    assert!(
++        met.split(',').any(|met| met == "untracked"),
++        "the last probe's SYN found the meter spent:\n{said}"
++    );
++    for (met, answer) in earlier {
++        assert_eq!(*met, "tracked", "{said}");
++        assert!(below(answer), "{answer}, below the threshold:\n{said}");
++    }
++    answer
++}
++
++/// Whether `answer` is the listener's own SYN-ACK: with its window, which
++/// the proxy, before the server's connection exists, does not have.
++fn the_listener_s(answer: &str) -> bool {
++    answer.starts_with("synack: flags 0x12 window ")
++        && !answer.starts_with("synack: flags 0x12 window 0 ")
++}
++
++/// A probe's line says what met its SYN and its answer, each probe in the
++/// order the flood sent it; under the meter, the flood's answer is the last
++/// probe's, whose SYN alone found the meter spent, and each before it was
++/// the listener's (the lines' classes: tracked, untracked, sent again).
++#[test]
++fn the_flood_s_answer_is_its_probe_s_whose_syn_found_the_meter_spent() {
++    let said = "synack: flags 0x12 window 64240 scale 7\nflooded synack: flags 0x12 window 0 \
++                scale 7\nprobe 1 tracked: synack: flags 0x12 window 64240 scale 7\nprobe 2 \
++                untracked: synack: flags 0x12 window 0 scale 7\nflood: 3001 SYNs in 0.100 s, \
++                its probe sent 2 times\n";
++    assert_eq!(
++        probes(said),
++        [
++            ("tracked", "synack: flags 0x12 window 64240 scale 7"),
++            ("untracked", "synack: flags 0x12 window 0 scale 7")
++        ]
++    );
++    assert_eq!(
++        under_the_meter(said, the_listener_s),
++        "synack: flags 0x12 window 0 scale 7"
++    );
++    assert_eq!(flood_lasted(said), (0.1, 2));
++    let again = "probe 1 tracked,untracked: connected: 1 of 1\n";
++    assert_eq!(under_the_meter(again, |_| false), "connected: 1 of 1");
++}
++
++/// A flood whose last probe's SYN the tracker took never met the meter
++/// spent, and has no answer under it.
++#[test]
++#[should_panic(expected = "the last probe's SYN found the meter spent")]
++fn a_flood_whose_last_probe_found_a_token_has_no_answer_under_the_meter() {
++    under_the_meter(
++        "probe 1 tracked: synack: flags 0x12 window 64240 scale 7\n",
++        the_listener_s,
++    );
++}
++
++/// A probe before the last one is the listener's, below the threshold.
++#[test]
++#[should_panic(expected = "below the threshold")]
++fn a_probe_below_the_threshold_answered_by_the_proxy_is_refused() {
++    under_the_meter(
++        "probe 1 tracked: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: synack: \
++         flags 0x12 window 0 scale 7\n",
++        the_listener_s,
++    );
+ }
+ 
+ /// How long the flood of `said` lasted, in seconds, and how many times it
+@@ -651,18 +750,23 @@ fn a_limit_s_burst_is_the_one_it_names_or_nftables_own() {
+ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
+     let image = public(PUBLIC);
+     let written = rules(&image);
+-    let said = flooded_behaviour(&image, &written, &written, "synproxy");
++    let said = flooded_behaviour(&image, &written, "synproxy", Meter::Spent);
+     // Under no flood the listener answers itself, with its window, at the
+     // scale the proxy announces in its stead.
+     assert!(said.starts_with("synack: flags 0x12 window "), "{said}");
+     assert!(!said.starts_with("synack: flags 0x12 window 0 "), "{said}");
+     assert!(said.contains(" scale 7\nflooded "), "{said}");
+-    // Under one, the proxy: no window before the server's connection
+-    // exists, and the server's own window scale.
++    // Under one, the proxy, for the SYN that found the port's meter spent:
++    // no window before the server's connection exists, and the server's own
++    // window scale. A probe whose SYN found a token was the listener's.
+     assert!(
+         said.contains("flooded synack: flags 0x12 window 0 scale 7"),
+         "{said}"
+     );
++    assert_eq!(
++        under_the_meter(&said, the_listener_s),
++        "synack: flags 0x12 window 0 scale 7"
++    );
+     assert!(said.contains("connected: 10 of 10"), "{said}");
+     let tracked: u32 = said
+         .lines()
+@@ -674,9 +778,9 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
+     // client's own: its SYN before the flood, its ten connections and the
+     // flood's probes. Timed, not assumed: a flood a loaded machine slows
+     // lasts longer, and lets more through.
+-    let (seconds, probes) = flood_lasted(&said);
++    let (seconds, probed) = flood_lasted(&said);
+     let (rate, burst) = limit(&written, PUBLIC_PORT);
+-    let bound = f64::from(rate) * seconds + f64::from(burst + 1 + 10 + probes);
++    let bound = f64::from(rate) * seconds + f64::from(burst + 1 + 10 + probed);
+     assert!(
+         f64::from(tracked) <= bound,
+         "{tracked} entries for 30,000 forged SYNs in {seconds} s, at most {bound}:\n{said}"
+@@ -690,10 +794,15 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
+          timestamp sack-perm",
+         "accept",
+     );
+-    let plain = flooded_behaviour(&image, &written, &plain, "synproxy");
++    let plain = flooded_behaviour(&image, &plain, "synproxy", Meter::Absent);
+     assert!(plain.contains("synack: flags 0x12 window "), "{plain}");
+     assert!(!plain.contains(" window 0 "), "{plain}");
+     assert!(plain.contains(" scale 7\nflooded "), "{plain}");
++    let probed = probes(&plain);
++    assert!(
++        matches!(probed[..], [("tracked", answer)] if the_listener_s(answer)),
++        "{plain}"
++    );
+     let tracked: u32 = plain
+         .lines()
+         .find_map(|line| line.strip_prefix("tracked: "))
+@@ -708,16 +817,23 @@ fn a_flood_opens_no_way_to_an_address_of_another_network() {
+     // The SYN proxy answers for the addresses of the network a SYN came in
+     // on alone: under a flood to the public port, a client of the world
+     // asking for the router's address on `private` is tracked, and dropped
+-    // as it arrives, as it is under no flood.
++    // as it arrives, as it is under no flood: the port's meter, which judges
++    // the router's addresses on `uplink` alone, never stands in its way.
+     let image = public(PUBLIC);
+     let written = rules(&image);
+-    let said = flooded_behaviour(&image, &written, &written, "elsewhere");
++    let said = flooded_behaviour(&image, &written, "elsewhere", Meter::Absent);
+     assert!(said.contains("elsewhere connected: 0 of 1"), "{said}");
+-    // Without the restriction, the flood carries it past the arrival check:
+-    // the proxy answers it, and hands it on over the loopback.
++    assert_eq!(probes(&said), [("tracked", "connected: 0 of 1")], "{said}");
++    // Without the restriction, the flood carries it past the arrival check
++    // once its SYN finds the meter spent: the proxy answers it, and hands it
++    // on over the loopback. One that found a token was tracked, and dropped.
+     let open = written.replace(" fib daddr . iif type local", "");
+-    let opened = flooded_behaviour(&image, &written, &open, "elsewhere");
++    let opened = flooded_behaviour(&image, &open, "elsewhere", Meter::Spent);
+     assert!(opened.contains("elsewhere connected: 1 of 1"), "{opened}");
++    assert_eq!(
++        under_the_meter(&opened, |answer| answer == "connected: 0 of 1"),
++        "connected: 1 of 1"
++    );
+ }
+ 
+ #[test]
+@@ -923,7 +1039,7 @@ fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_u
+ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
+     let image = public(PUBLIC);
+     let written = rules(&image);
+-    let said = flooded_behaviour(&image, &written, &written, "timestamps");
++    let said = flooded_behaviour(&image, &written, "timestamps", Meter::Spent);
+     // Under no flood the handshake is the listener's, and agrees every
+     // option the client offered -- window scaling and SACK -- though it
+     // sends no timestamp.
+@@ -931,22 +1047,30 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
+         said.contains("calm options: timestamps 0 sack 1 wscale 1"),
+         "{said}"
+     );
+-    // Under one the SYN proxy answers, whose cookie keeps no option without
+-    // a timestamp to carry it: the cost the manual names.
++    // Under one the SYN proxy answers the SYN that found the port's meter
++    // spent, whose cookie keeps no option without a timestamp to carry it:
++    // the cost the manual names. One that found a token was the listener's,
++    // which agreed them all.
+     assert!(
+         said.contains("flooded options: timestamps 0 sack 0 wscale 0"),
+         "{said}"
+     );
++    assert_eq!(
++        under_the_meter(&said, |answer| {
++            answer == "options: timestamps 0 sack 1 wscale 1"
++        }),
++        "options: timestamps 0 sack 0 wscale 0"
++    );
+     // Proxied always, as the review found it, the client loses them even
+     // under no flood.
+     let always = flooded_behaviour(
+         &image,
+-        &written,
+         &written.replace(
+             " limit name \"handshakes.uplink.tcp8080\" notrack",
+             " notrack",
+         ),
+         "timestamps",
++        Meter::Absent,
+     );
+     assert!(
+         always.contains("calm options: timestamps 0 sack 0 wscale 0"),
+diff --git a/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh b/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh
+index 941818cec3..79e8997077 100644
+--- a/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh
++++ b/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh
+@@ -11,14 +11,13 @@
+ #   synproxy   a SYN's answer, then a flood of forged SYNs, and while it
+ #              lasts another SYN's answer and a client connecting ten
+ #              times, and how many entries the tracker kept; the flood's
+-#              own SYN sent under the threshold of THRESHOLD a second and
+-#              BURST, the public port's, as the test reads it in "$1"
++#              own SYN, judged as METER says (`flood`)
+ #   elsewhere  a client of the world connecting to the router's address on
+ #              `private` while a flood comes to its public port, the flood's
+-#              own connection, under THRESHOLD and BURST
++#              own connection, judged as METER says
+ #   timestamps a client that sends no timestamps, connecting under no flood
+-#              and then under one -- the flood's own, under THRESHOLD and
+-#              BURST -- and the options each connection agreed
++#              and then under one -- the flood's own, judged as METER says
++#              -- and the options each connection agreed
+ #   spoofed    a question to the resolver from the client, as the world's
+ #              address, and whether the world hears the answer
+ #   bogon      a connection to the public port from a bogon and from the
+@@ -165,16 +164,41 @@ serve() {
+ # A flood of at least "$1" forged SYNs from the world to the public port,
+ # past any threshold when this returns and lasting until `calm`: whatever
+ # is asked between the two is asked under it, however slow the machine --
+-# but for what a pause of the flood's lets through below the threshold. So
+-# a probe whose answer is read is the flood's own, "$2" on (packets.py,
+-# `flood`): sent right after one of its SYNs, and again while the
+-# listener, not the proxy, answered it; its answer said in the file it
+-# names (`heard`). The flood says how long it lasted when it is calmed.
++# but for what a pause lets through below the threshold, the flood's or the
++# router's own in taking it in. So a probe whose answer is read is the
++# flood's own, "$2" on (packets.py, `flood`), judged by what the router's
++# tracker did with its SYN: with METER `spent`, probes are sent until one's
++# SYN found the port's meter spent and was kept from the tracker; with
++# `absent`, where no meter stands on its way, the first is the one. That
++# probe's answer is said in the file it names (`heard`); the flood says
++# each probe, and how long it lasted, when it is calmed.
++#
++# What the tracker did with each SYN of the world's own address to the
++# public port is recorded after it, by a table of its own that decides
++# nothing: in `untracked` the source port of a SYN the port's meter kept
++# from it, in `tracked` that of one it took -- as it came in on `uplink`:
++# the SYN the proxy sends the server in the client's name, once the client
++# answered its cookie, comes in again on the loopback, tracked.
+ flood() {
++    $P/nft -f - <<RULES
++table ip observed {
++	set tracked { type inet_service; flags dynamic; }
++	set untracked { type inet_service; flags dynamic; }
++	set acked { type inet_service; flags dynamic; }
++	set relayed { type inet_service; flags dynamic; }
++	chain probes {
++		type filter hook prerouting priority mangle; policy accept;
++		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state untracked add @untracked { tcp sport }
++		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state new add @tracked { tcp sport }
++		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == ack add @acked { tcp sport }
++		iifname "lo" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn add @relayed { tcp sport }
++	}
++}
++RULES
+     ready=$(mktemp)
+     count=$1
+     shift
+-    $W python3 "$H/packets.py" flood "$ROUTER" 8080 "$count" "$ready" "$@" &
++    $W python3 "$H/packets.py" flood "$ROUTER" 8080 "$count" "$ready" "${METER:?}" "/proc/$$/ns/net" "$@" &
+     flooding=$!
+     waited=0
+     until [ -s "$ready" ]; do
+@@ -190,6 +214,10 @@ flood() {
+ calm() {
+     kill -TERM "$flooding"
+     wait "$flooding"
++    echo "synproxy stat: $(awk 'NR > 1 { for (i = 1; i <= NF; i++) t[i] += strtonum("0x" $i) } END { print "entries", t[1], "syn_received", t[2], "cookie_invalid", t[3], "cookie_valid", t[4], "cookie_retrans", t[5], "conn_reopened", t[6] }' /proc/net/stat/synproxy)"
++    for state in tracked untracked acked relayed; do
++        echo "observed $state: $($P/nft -j list set ip observed $state | python3 -c 'import json,sys; print(" ".join(str(e) for i in json.load(sys.stdin)["nftables"] if "set" in i for e in i["set"].get("elem", [])))')"
++    done
+ }
+ # What the flood's probe said in the file "$1", in `probed`, once it is
+ # said: "$2" unsaid after 60 s ends the run.
+@@ -216,17 +244,30 @@ synproxy)
+     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
+     $W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080
+     answered=$(mktemp)
+-    flood 30000 synack "${THRESHOLD:?}" "${BURST:?}" "${GATEWAY:-5.1.0.1}" 40001 "$answered"
++    flood 30000 synack "${GATEWAY:-5.1.0.1}" "$answered"
+     heard "$answered" "flooded synack"
+     echo "flooded $probed"
+-    $W python3 "$H/packets.py" connect "$ROUTER" 8080 10
++    sent=$(mktemp); arrived=$(mktemp)
++    $W tcpdump -Z root -i wire0 -nn -tt -l -S 'src 5.1.0.1 and tcp dst port 8080' > "$sent" 2>/dev/null &
++    sending=$!
++    tcpdump -Z root -i uplink -nn -tt -l -S 'src 5.1.0.1 and tcp dst port 8080' > "$arrived" 2>/dev/null &
++    arriving=$!
++    sleep 1
++    connected=$($W python3 "$H/packets.py" connect "$ROUTER" 8080 10)
++    echo "$connected"
+     calm
++    sleep 1
++    kill "$sending" "$arriving"
++    for port in $(echo "$connected" | sed -n 's/^attempt [0-9]* from \([0-9]*\): timed out at greeting.*/\1/p'); do
++        echo "stalled $port sent:"; grep "\.$port >" "$sent" | head -12
++        echo "stalled $port arrived:"; grep "\.$port >" "$arrived" | head -12
++    done
+     echo "tracked: $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
+     ;;
+ elsewhere)
+     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 30
+     answered=$(mktemp)
+-    flood 30000 connect "${THRESHOLD:?}" "${BURST:?}" 192.168.10.1 "$answered"
++    flood 30000 connect 192.168.10.1 "$answered"
+     heard "$answered" "elsewhere"
+     echo "elsewhere $probed"
+     calm
+@@ -236,7 +277,7 @@ timestamps)
+     $W sh -c 'echo 0 > /proc/sys/net/ipv4/tcp_timestamps'
+     echo "calm $($W python3 "$H/packets.py" options "$ROUTER" 8080)"
+     answered=$(mktemp)
+-    flood 60000 options "${THRESHOLD:?}" "${BURST:?}" "$answered"
++    flood 60000 options "$answered"
+     heard "$answered" "flooded options"
+     echo "flooded $probed"
+     calm
+diff --git a/crates/atomos-modules/tests/fixtures/filtering/packets.py b/crates/atomos-modules/tests/fixtures/filtering/packets.py
+index 1be9785cea..0c044cbfd6 100644
+--- a/crates/atomos-modules/tests/fixtures/filtering/packets.py
++++ b/crates/atomos-modules/tests/fixtures/filtering/packets.py
+@@ -4,22 +4,25 @@
+ # not send them -- a forged source, flags no stack sends:
+ #
+ #   synack <source> <target> <port> [sport]  one SYN; the answer's flags, window and scale
+-#   flood <target> <port> <count> <ready> [<probe> <rate> <burst> ...]
++#   flood <target> <port> <count> <ready> [<meter> <tracker> <probe> ...]
+ #                                        SYNs from forged sources, at least <count>
+ #                                        and on until SIGTERM; `flooding` written
+ #                                        to <ready> once a thousand are out -- and
+ #                                        then the probe, where one is named, sent
+-#                                        under the flood of a threshold of <rate>
+-#                                        a second and <burst>: `synack <rate>
+-#                                        <burst> <source> <sport> <answered>`, a
+-#                                        SYN from <source>, `options <rate>
+-#                                        <burst> <answered>`, a connection, or
+-#                                        `connect <rate> <burst> <address>
+-#                                        <answered>`, a connection to <address>,
+-#                                        whose answer is written to <answered> as
+-#                                        `synack`, `options` or `connect` says
+-#                                        it; once stopped, how many it sent in
+-#                                        how long
++#                                        under the flood: `synack <source>
++#                                        <answered>`, a SYN from <source>,
++#                                        `options <answered>`, a connection, or
++#                                        `connect <address> <answered>`, a
++#                                        connection to <address>; what the router's
++#                                        tracker did with its SYN looked up in the
++#                                        network namespace <tracker>; with <meter>
++#                                        `spent`, probes sent until the tracker
++#                                        says one's SYN found the port's meter
++#                                        spent, with `absent` the first alone;
++#                                        that probe's answer written to <answered>
++#                                        as `synack`, `options` or `connect` says
++#                                        it; once stopped, each probe, and how
++#                                        many SYNs it sent in how long
+ #   connect <target> <port> <times>      a client connecting, 0.3 s apart
+ #   options <target> <port>              one connection; the options it agreed
+ #   connect-from <source> <target> <port> one connection from that address
+@@ -33,12 +36,13 @@
+ #                                        `listening` written to <told> once bound
+ #   long <target> <port>                 a datagram of 3000 bytes
+ #   flags <target> <port> <flags>        one segment with those flags
+-import collections
++import json
+ import random
+ import select
+ import signal
+ import socket
+ import struct
++import subprocess
+ import sys
+ import time
+ 
+@@ -130,19 +134,22 @@ def agreed(connection):
+         options & 1, options >> 1 & 1, options >> 2 & 1)
+ 
+ 
++# The source ports of the flood's probes, one more for each: below the
++# ports the kernel picks for a connection of its own (32768 on), so that the
++# tracker's record of a probe is that probe's alone.
++PROBE_PORTS = 20000
++
++
+ class SynackProbe:
+-    """`synack <rate> <burst> <source> <sport> <answered>`: a SYN from
+-    <source>, from <sport> on, a port more each time it is sent; its answer
+-    as `synack` says it."""
++    """`synack <source> <answered>`: a SYN from <source>; its answer as
++    `synack` says it."""
+ 
+-    def __init__(self, source, sport, written):
+-        self.source, self.first, self.written = a(source), int(sport), written
++    def __init__(self, source, written):
++        self.source, self.written = a(source), written
+ 
+-    def send(self, sending, destination, target, port, times):
+-        sport = self.first + times
++    def send(self, sending, destination, target, port, sport):
+         sending.sendto(tcp(self.source, destination, sport, port, 0x02, LINUX_SYN_OPTIONS),
+                        (target, 0))
+-        return sport
+ 
+     def said(self, heard):
+         return synack_said(*heard)
+@@ -151,25 +158,21 @@ class SynackProbe:
+         return "synack: none"
+ 
+     def unmet(self):
+-        return "synack: none, the flood never outran its threshold"
+-
+-    def dropped(self):
+-        pass
++        return "synack: none, no probe's SYN found the meter spent"
+ 
+ 
+ class OptionsProbe:
+-    """`options <rate> <burst> <answered>`: a connection made by the
+-    kernel, as a client makes one; the options it agreed, as `options` says
+-    them."""
++    """`options <answered>`: a connection made by the kernel, as a client
++    makes one; the options it agreed, as `options` says them."""
+ 
+     def __init__(self, written):
+         self.written, self.connection = written, None
+ 
+-    def send(self, sending, destination, target, port, times):
++    def send(self, sending, destination, target, port, sport):
+         self.connection = socket.socket()
+         self.connection.setblocking(False)
++        self.connection.bind(("0.0.0.0", sport))
+         self.connection.connect_ex((target, port))
+-        return self.connection.getsockname()[1]
+ 
+     def said(self, heard):
+         connection = self.connection
+@@ -186,27 +189,24 @@ class OptionsProbe:
+             connection.close()
+ 
+     def unanswered(self):
+-        self.dropped()
++        self.connection.close()
+         return "options: none, unanswered"
+ 
+     def unmet(self):
+-        return "options: none, the flood never outran its threshold"
+-
+-    def dropped(self):
+-        self.connection.close()
++        return "options: none, no probe's SYN found the meter spent"
+ 
+ 
+ class ConnectProbe(OptionsProbe):
+-    """`connect <rate> <burst> <address> <answered>`: a connection made by
+-    the kernel to <address>, at the flood's port, as a client makes one;
+-    whether it was made and greeted, as `connect` says it once."""
++    """`connect <address> <answered>`: a connection made by the kernel to
++    <address>, at the flood's port, as a client makes one; whether it was
++    made and greeted, as `connect` says it once."""
+ 
+     def __init__(self, address, written):
+         super().__init__(written)
+         self.address = address
+ 
+-    def send(self, sending, destination, target, port, times):
+-        return super().send(sending, destination, self.address, port, times)
++    def send(self, sending, destination, target, port, sport):
++        super().send(sending, destination, self.address, port, sport)
+ 
+     def said(self, heard):
+         connection = self.connection
+@@ -222,11 +222,27 @@ class ConnectProbe(OptionsProbe):
+             connection.close()
+ 
+     def unanswered(self):
+-        self.dropped()
++        self.connection.close()
+         return "connected: 0 of 1"
+ 
+     def unmet(self):
+-        return "connected: none, the flood never outran its threshold"
++        return "connected: none, no probe's SYN found the meter spent"
++
++
++PROBES = {"synack": SynackProbe, "options": OptionsProbe, "connect": ConnectProbe}
++
++
++def met(tracker, sport):
++    """What the router's tracker did with the SYNs from <sport>, as the
++    table `observed` in the network namespace <tracker> recorded them after
++    it: `tracked`, `untracked` -- kept from it by the port's meter, spent --,
++    both where the kernel sent the SYN again, or `unseen`."""
++    listed = subprocess.run(["nsenter", "--net=" + tracker, "/usr/sbin/nft", "-j", "list",
++                             "table", "ip", "observed"],
++                            check=True, capture_output=True, text=True).stdout
++    sets = {item["set"]["name"]: item["set"].get("elem", [])
++            for item in json.loads(listed)["nftables"] if "set" in item}
++    return ",".join(name for name in ("tracked", "untracked") if sport in sets[name]) or "unseen"
+ 
+ 
+ if what == "synack":
+@@ -251,71 +267,61 @@ elif what == "flood":
+     # says when it is past any threshold, and lasts until it is stopped:
+     # whatever is asked between the two meets it, however slow the machine.
+     #
+-    # A SYN asked "under the flood" is sent by the flood itself, right
+-    # after the thousandth: the threshold is a token bucket, which a pause
+-    # of the flood's of 15 ms fills again, and a SYN sent by another
+-    # process meets the flood only where the scheduler ran both together --
+-    # on a loaded machine the listener answered it itself, as below any
+-    # threshold (the flake hunt, 2026-12-21: 12 of 24 runs, eight at once
+-    # on four processors). Its answer is heard between the flood's SYNs.
+-    # What was left of it: this process taken off its processor for more
+-    # than 15 ms between a SYN of its own and the probe refills the bucket
+-    # all the same, and the probe is answered as below the threshold (the
+-    # gate machines, 2026-12-21/22, under the load of their other lanes:
+-    # "flooded options: timestamps 0 sack 1 wscale 1" in 6 runs of 4 lanes,
+-    # a probe of another process then). So the flood times itself, and a
+-    # probe is under it only where it can be nothing else: the probe and
+-    # the <burst> + 1 SYNs before it all sent within the time the bucket
+-    # takes to gain one token, 1 / <rate> s. The bucket, holding <burst> at
+-    # the most, gained less than one token over them, and the SYNs took
+-    # every token it had: no token is left for the probe. A probe the
+-    # scheduler stopped between the two is not under the flood; it is sent
+-    # again once the flood is. Its answer is never asked which it is: the
+-    # proxy's or the listener's, it is said as it is.
++    # The port's threshold is a token bucket, an nftables `limit` the router
++    # judges each SYN by as it takes it in: a SYN that finds a token is the
++    # tracker's, and the listener answers it as below the threshold; one
++    # that finds the bucket spent is kept from the tracker, and the proxy
++    # answers it. When the router judges a SYN is no time the flood can
++    # know: the kernel takes in what the flood sent after the wire's
++    # softirq, which a loaded machine defers, and a pause there longer than
++    # a token's time gives the bucket tokens back for whatever comes next
++    # (measurement 0354: two gates' captures of the sender's own clock, which
++    # had said the probe was under the flood, and 0212's before them). So
++    # the flood never decides it. The router records, after its tracker,
++    # what became of each probe's SYN (`observed`, behaviour.sh), and the
++    # flood asks it once the probe is answered: a SYN the tracker took found
++    # a token, and the probe was below the threshold -- said as it is, and
++    # another sent a thousand SYNs later, which spend the bucket the pause
++    # filled; a SYN it did not take found the meter spent, and that probe's
++    # answer is the flood's. No answer decides anything: each probe's is
++    # said, and the test judges it by what the tracker did with its SYN.
++    # Where no meter stands on the probe's way (<meter> `absent`: a ruleset
++    # without the threshold, or an address it does not judge), the first
++    # probe's answer is the flood's.
+     target, port, count, ready = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+-    probe, kind = None, sys.argv[6:7]
+-    if kind:
+-        rate, burst = float(sys.argv[7]), int(sys.argv[8])
+-        if kind == ["synack"]:
+-            probe = SynackProbe(*sys.argv[9:12])
+-        elif kind == ["options"]:
+-            probe = OptionsProbe(sys.argv[9])
+-        elif kind == ["connect"]:
+-            probe = ConnectProbe(*sys.argv[9:11])
++    probe = None
++    if len(sys.argv) > 6:
++        meter, tracker = sys.argv[6], sys.argv[7]
++        if meter not in ("spent", "absent"):
++            raise SystemExit("packets.py: a meter is spent or absent, not %r" % meter)
++        probe = PROBES[sys.argv[8]](*sys.argv[9:])
+     stopped = []
+     signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))
+     sending, destination = raw(), a(target)
+-    hearing, recent = None, None
++    hearing = None
+     if probe:
+         hearing = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP)
+         hearing.setblocking(False)
+-        # When each of the last <burst> + 1 SYNs was begun.
+-        recent = collections.deque(maxlen=burst + 1)
+-    asked, sport, probes, said_it = None, None, 0, False
++    asked, sport, probes, said_it, judged = None, None, 0, False, []
++    # The count the next probe waits for.
++    after = 1000
+     began = time.monotonic()
+     sent, deadline = 0, began + 60
+     while (sent < count or not stopped or (probe and not said_it)) and time.monotonic() < deadline:
+         # Globally reachable sources only, so that it is the proxy that
+         # stands between them and the table, not the filters before it.
+         source = struct.pack("!I", random.randrange(0x0B000000, 0x64000000))
+-        begun = time.monotonic()
+         sending.sendto(tcp(source, destination, random.randrange(1024, 65535), port, 0x02),
+                        (target, 0))
+         sent += 1
+-        if recent is not None:
+-            recent.append(begun)
+         if sent == 1000:
+             with open(ready, "w") as said:
+                 said.write("flooding\n")
+-        if (probe and sent >= 1000 and asked is None and not said_it
+-                and len(recent) == recent.maxlen and time.monotonic() - recent[0] < 1 / rate):
+-            sport = probe.send(sending, destination, target, port, probes)
++        if probe and not said_it and asked is None and sent >= after:
+             probes += 1
+-            if time.monotonic() - recent[0] < 1 / rate:
+-                asked = time.monotonic()
+-            else:
+-                # Stopped between them: the bucket may have gained a token.
+-                probe.dropped()
++            sport = PROBE_PORTS + probes
++            probe.send(sending, destination, target, port, sport)
++            asked = time.monotonic()
+         if asked is not None:
+             heard = None
+             try:
+@@ -332,23 +338,43 @@ elif what == "flood":
+             elif time.monotonic() - asked > 3:
+                 said = probe.unanswered()
+             if said is not None:
+-                with open(probe.written, "w") as written:
+-                    written.write(said + "\n")
+-                said_it, asked = True, None
++                found = met(tracker, sport)
++                judged.append("probe %d %s: %s" % (probes, found, said))
++                if meter == "absent" or "untracked" in found.split(","):
++                    with open(probe.written, "w") as written:
++                        written.write(said + "\n")
++                    said_it = True
++                asked, after = None, sent + 1000
+     if probe and not said_it:
+         with open(probe.written, "w") as written:
+             written.write(probe.unmet() + "\n")
++    for line in judged:
++        print(line)
+     print("flood: %d SYNs in %.3f s, its probe sent %d times"
+           % (sent, time.monotonic() - began, probes), flush=True)
+ elif what == "connect":
+     target, port, times = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+     made = 0
+-    for _ in range(times):
++    for attempt in range(times):
++        began = time.monotonic()
+         try:
+-            with socket.create_connection((target, port), timeout=3) as connection:
+-                made += connection.recv(5) == b"hello"
+-        except OSError:
+-            pass
++            connection = socket.create_connection((target, port), timeout=3)
++        except OSError as error:
++            print("attempt %d: %s at connect after %.3f s" % (attempt, error, time.monotonic() - began))
++            time.sleep(0.3)
++            continue
++        sport = connection.getsockname()[1]
++        try:
++            got = connection.recv(5)
++            made += got == b"hello"
++            if got != b"hello":
++                print("attempt %d from %d: greeting %r" % (attempt, sport, got))
++        except OSError as error:
++            info = connection.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 104)
++            print("attempt %d from %d: %s at greeting after %.3f s; tcp state %d retransmits %d unacked %d" % (
++                attempt, sport, error, time.monotonic() - began, info[0], info[2],
++                struct.unpack_from("I", info, 24)[0]))
++        connection.close()
+         time.sleep(0.3)
+     print("connected: %d of %d" % (made, times))
+ elif what == "hold":

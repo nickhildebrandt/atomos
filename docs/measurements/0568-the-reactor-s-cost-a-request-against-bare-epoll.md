@@ -69,17 +69,16 @@ to 2.8 a core. No run of this block was on a build VM below 0.4 a core.
 
 Azure Standard_D64ads_v7 Spot build VMs: AMD EPYC 9V45, 64 processors,
 251.7 GiB of memory, Debian's kernel 6.12.122+deb13-amd64, transparent
-huge pages `always`. Every run through
-`~/tcc/atomos-coordination/vm-run.sh` (which runs a command under
-`nice -n 19`), on the VM its automatic choice gave -- the lane names no
-VM: atomos-build14 for the harness, atomos-build2 for both reactors in
-one program, atomos-build12 for the instruction
-counts and the first probe runs, atomos-build7 for the second,
-atomos-build19 for the profile by library, atomos-build2 for a first
-probe run whose load (2 to 3 a core) made its timings useless. At 00:57
-CET three VMs stood below 0.1 a core (atomos-build8, 22 and 24); the
-choice passed atomos-build8 over while its refill after a restart had
-not ended, and gave none of the three.
+huge pages `always`. Every run on a build VM, from a checkout of the
+block, under `nice -n 19`, on the VM the automatic choice of the lanes'
+runs gave -- the lane names no VM: atomos-build14 for the harness,
+atomos-build2 for both reactors in one program, atomos-build12 for the
+instruction counts and the first probe runs, atomos-build7 for the
+second, atomos-build19 for the profile by library, atomos-build2 for a
+first probe run whose load (2 to 3 a core) made its timings useless. At
+00:57 CET three VMs stood below 0.1 a core (atomos-build8, 22 and 24);
+the choice passed atomos-build8 over while its refill after a restart
+had not ended, and gave none of the three.
 
 **The load a core** is `/proc/loadavg`'s one-minute figure over the
 VM's 64 processors, read by the script that ran the runs at each run's

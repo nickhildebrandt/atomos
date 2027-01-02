@@ -1,0 +1,236 @@
+@@ 16:40:09 fetch
+{
+ "counts": {
+  "OK registry+sha256": 54,
+  "workspace member (project itself)": 10
+ },
+ "fetched_bytes_new": 9524868,
+ "fetch_failures": [],
+ "total_entries": 64,
+ "fetched": 54,
+ "laid_out_bytes": 9524868
+}
+fetch exit=0
+vendor bytes 53813656	/var/tmp/ecosystemrecipes-lab/vendor/ripgrep
+[source.crates-io]
+replace-with = "vendored"
+
+[source.vendored]
+directory = "/var/tmp/ecosystemrecipes-lab/vendor/ripgrep"
+@@ 16:40:10 build
+   Compiling simdutf8 v0.1.5
+   Compiling scopeguard v1.2.0
+   Compiling crossbeam-utils v0.8.23
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde_json v1.0.154
+   Compiling serde v1.0.229
+   Compiling itoa v1.0.19
+   Compiling crossbeam-deque v0.8.8
+   Compiling termcolor v1.4.1
+   Compiling same-file v1.0.6
+   Compiling anyhow v1.0.104
+   Compiling ripgrep v16.0.0 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep)
+   Compiling textwrap v0.16.4
+   Compiling lexopt v0.3.2
+   Compiling walkdir v2.5.1
+   Compiling aho-corasick v1.1.5
+   Compiling grep-matcher v0.1.10 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/matcher)
+   Compiling encoding_rs v0.8.44
+   Compiling memmap2 v0.9.12
+   Compiling encoding_rs_io v0.1.8
+   Compiling regex-automata v0.4.19
+   Compiling bstr v1.14.0
+   Compiling globset v0.4.22 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/globset)
+   Compiling grep-searcher v0.1.18 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/searcher)
+   Compiling grep-regex v0.1.15 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/regex)
+   Compiling grep-printer v0.3.2 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/printer)
+   Compiling grep-cli v0.1.13 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/cli)
+   Compiling ignore v0.4.35 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/ignore)
+   Compiling grep v0.4.2 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/grep)
+    Finished `release` profile [optimized + debuginfo] target(s) in 7.13s
+RESULT cargo-ripgrep plain build exit=0
+@@ 16:40:17 fetch
+{
+ "counts": {
+  "OK registry+sha256": 88,
+  "workspace member (project itself)": 1
+ },
+ "fetched_bytes_new": 15869947,
+ "fetch_failures": [],
+ "total_entries": 89,
+ "fetched": 88,
+ "laid_out_bytes": 21262767
+}
+fetch exit=0
+vendor bytes 189679475	/var/tmp/ecosystemrecipes-lab/vendor/fd
+[source.crates-io]
+replace-with = "vendored"
+
+[source.vendored]
+directory = "/var/tmp/ecosystemrecipes-lab/vendor/fd"
+@@ 16:40:19 build
+   Compiling nu-ansi-term v0.50.3
+   Compiling bitflags v1.3.2
+   Compiling jiff-core v1.0.2
+   Compiling walkdir v2.5.0
+   Compiling once_cell v1.21.4
+   Compiling anstream v1.0.0
+   Compiling etcetera v0.11.0
+   Compiling normpath v1.5.2
+   Compiling aho-corasick v1.1.5
+   Compiling bstr v1.13.1
+   Compiling crossbeam-channel v0.5.17
+   Compiling syn v3.0.9
+   Compiling terminal_size v0.4.4
+   Compiling clap_builder v4.6.7
+   Compiling jiff v1.0.3
+   Compiling tikv-jemalloc-sys v0.7.1+5.3.1-0-g81034ce1f1373e37dc865038e1bc8eeecf559ce8
+   Compiling lscolors v0.21.0
+   Compiling faccess v0.2.4
+   Compiling argmax v0.4.0
+   Compiling regex-automata v0.4.18
+   Compiling ctrlc v3.5.3
+   Compiling clap_derive v4.6.7
+   Compiling clap v4.6.7
+   Compiling clap_complete v4.6.12
+   Compiling globset v0.4.21
+   Compiling regex v1.13.1
+   Compiling ignore v0.4.34
+   Compiling tikv-jemallocator v0.7.0
+   Compiling fd-find v10.5.2 (/var/tmp/ecosystemrecipes-lab/src/cargo-fd)
+    Finished `release` profile [optimized] target(s) in 31.78s
+RESULT cargo-fd plain build exit=0
+@@ 16:40:51 fetch
+{
+ "counts": {
+  "OK registry+sha256": 299,
+  "workspace member (project itself)": 1
+ },
+ "fetched_bytes_new": 41927632,
+ "fetch_failures": [],
+ "total_entries": 300,
+ "fetched": 299,
+ "laid_out_bytes": 58621170
+}
+fetch exit=0
+vendor bytes 549036781	/var/tmp/ecosystemrecipes-lab/vendor/bat
+[source.crates-io]
+replace-with = "vendored"
+
+[source.vendored]
+directory = "/var/tmp/ecosystemrecipes-lab/vendor/bat"
+@@ 16:40:54 build
+   Compiling gix-attributes v0.37.1
+   Compiling gix-ignore v0.24.1
+   Compiling gix-pathspec v0.22.1
+   Compiling gix-revwalk v0.38.0
+   Compiling gix-ref v0.69.1
+   Compiling gix-pack v0.77.0
+   Compiling gix-filter v0.36.1
+   Compiling gix-traverse v0.64.0
+   Compiling gix-revision v0.52.0
+   Compiling gix-index v0.58.0
+   Compiling gix-config v0.62.2
+   Compiling gix-discover v0.57.1
+   Compiling gix-protocol v0.68.0
+   Compiling gix-odb v0.87.0
+   Compiling gix-worktree v0.59.0
+   Compiling gix-diff v0.70.0
+   Compiling gix-submodule v0.36.1
+   Compiling gix v0.90.0
+   Compiling onig v6.5.3
+   Compiling syntect v5.3.0
+warning: unused dependency `clap`
+   --> Cargo.toml:125:21
+    |
+125 | [build-dependencies.clap]
+    |                     ^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `clap`
+warning: `bat` (manifest) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 42.05s
+RESULT cargo-bat plain build exit=0
+@@ 16:41:37 fetch
+{
+ "counts": {
+  "OK registry+sha256": 319,
+  "workspace member (project itself)": 14
+ },
+ "fetched_bytes_new": 30925583,
+ "fetch_failures": [],
+ "total_entries": 333,
+ "fetched": 319,
+ "laid_out_bytes": 53211546
+}
+fetch exit=0
+vendor bytes 408060047	/var/tmp/ecosystemrecipes-lab/vendor/helix
+[source.crates-io]
+replace-with = "vendored"
+
+[source.vendored]
+directory = "/var/tmp/ecosystemrecipes-lab/vendor/helix"
+@@ 16:41:40 build
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/RubixDev/ebnf/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 297/301: p Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/battesonb/tree-sitter-p/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 298/301: basic Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/Ra77a3l3-jar/tree-sitter-basic/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 299/301: moonbit Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/moonbitlang/tree-sitter-moonbit/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+  Failure 300/301: ptx Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://codeberg.org/jer-gremlin/tree-sitter-ptx/': Failed to connect to codeberg.org port 443 after 1 ms: Could not connect to server
+
+  Failure 301/301: xwiki Git command failed.
+  Stdout: 
+  Stderr: fatal: unable to access 'https://github.com/battesonb/tree-sitter-xwiki/': Failed to connect to github.com port 443 after 1 ms: Could not connect to server
+
+
+  --- stderr
+
+  thread 'main' (3280427) panicked at helix-term/build.rs:7:32:
+  Failed to fetch tree-sitter grammars: 301 grammars failed to fetch
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+warning: build failed, waiting for other jobs to finish...
+RESULT cargo-helix plain build exit=101
+@@ 16:41:49 fetch
+{
+ "counts": {
+  "OK registry+sha256": 399,
+  "version control (no checksum)": 20,
+  "workspace member (project itself)": 21
+ },
+ "fetched_bytes_new": 54512722,
+ "fetch_failures": [],
+ "total_entries": 440,
+ "fetched": 399,
+ "laid_out_bytes": 71478258
+}
+fetch exit=0
+vendor bytes 392480234	/var/tmp/ecosystemrecipes-lab/vendor/typst
+[source.crates-io]
+replace-with = "vendored"
+
+[source.vendored]
+directory = "/var/tmp/ecosystemrecipes-lab/vendor/typst"
+@@ 16:41:53 build
+error: failed to get `codex` as a dependency of package `typst-library v0.15.1 (/var/tmp/ecosystemrecipes-lab/src/cargo-typst/crates/typst-library)`
+
+Caused by:
+  failed to load source for dependency `codex`
+
+Caused by:
+  unable to update https://github.com/typst/codex?rev=2e43ab9#2e43ab90
+
+Caused by:
+  can't checkout from 'https://github.com/typst/codex': you are in the offline mode (--offline)
+RESULT cargo-typst plain build exit=101

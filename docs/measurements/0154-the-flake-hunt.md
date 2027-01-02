@@ -54,8 +54,18 @@ cargo test --workspace --lib --bins --tests --no-run --message-format=json
 A round ran every binary once, as cargo runs it (in its crate's directory,
 `CARGO_MANIFEST_DIR` set, `PROPTEST_CASES=256`), `par` binaries at a time in
 a shuffled order, each under `timeout 2400` and `nice -n 19`, the round's
-conditions set for all of them. The scripts are kept with the hunt's logs
-(`round.sh`, `campaign.sh`); a round's conditions verbatim:
+conditions set for all of them. The scripts lie beside this record, the
+lab's as it ran, with cargo's environment file named from `$HOME`:
+[build.sh](0154-the-flake-hunt/build.sh) built a tree and listed its
+binaries, [round.sh](0154-the-flake-hunt/round.sh) ran one round, and
+[campaign.sh](0154-the-flake-hunt/campaign.sh) the rounds of
+[rounds.tsv](0154-the-flake-hunt/rounds.tsv) in turn. They were laid in
+`/srv/work/hunt` beside the two trees, the paths they name, and started
+there as a user unit: `bash build.sh /srv/work/hunt/s && bash build.sh
+<the long root campaign.sh names> && bash campaign.sh
+/srv/work/hunt/rounds.tsv <out>`. Each round's conditions, summary and
+failed binaries are in [campaign/](0154-the-flake-hunt/campaign/). A
+round's conditions verbatim:
 
 | Round | Tree | Threads | `TZ` | umask | `TMPDIR` | par | Processors | Load | Clocks |
 |---|---|---|---|---|---|---:|---|---|---|
@@ -130,6 +140,25 @@ below.
 Each finding was reproduced in a loop of its own, its cause read from the
 failing run's output, and the fix held to the same loop. "Base" is the
 tree of `d81f3e026`; "fixed" the hunt's tree.
+
+The loops' scripts lie in [0154-the-flake-hunt/](0154-the-flake-hunt/) as
+well, as they ran: `ports.sh`, `kiosk.sh`, `synproxy.sh`, `synproxy2.sh`,
+`texteditor.sh` to `texteditor3.sh`, `jump.sh` to `jump3.sh`, `empty.sh`,
+`empty2.sh`, `emptyloop.sh`, `stats.sh`, `critical.sh`, `sandbox.sh`,
+`sound.sh` and `sound2.sh`. Each runs copies of one test binary at once on
+a few processors; some first instrument a copy of the tree under
+`/srv/work/hunt-dev/`, the paths they name. `critical.c` is the library
+preloaded for the GLib critical's stack.
+
+**Not reproducible:** the hunt's outputs beyond the rounds' summaries --
+the logs of the binaries that failed in a round, and each loop's counts and
+logs -- lay in the build VMs' scratch directories, which were not kept, and
+so did the copies of the tree the loops ran in, synced from the hunt's
+worktree as it stood at the time. The instrumented runs' lines the Text
+Editor's findings were read from (`evidence.txt`, 1,547 bytes, SHA-256
+`0ad040be945d61c086306b1d96b12fd309b4e938676580a1ce4e4d47e82aabf3`) are not
+in the repository either: they hold a letter outside ASCII, which the
+repository's text refuses. The counts stand as the loops said them.
 
 | Test | Failed in | Cause | Fix | Base | Fixed |
 |---|---|---|---|---:|---:|

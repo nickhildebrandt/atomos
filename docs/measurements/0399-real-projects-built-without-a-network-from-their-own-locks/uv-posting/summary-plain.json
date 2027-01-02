@@ -1,0 +1,34 @@
+{
+ "counts": {
+  "OK registry+sha256": 96,
+  "project itself (editable/virtual)": 1,
+  "OK registry+sha256 (sdist)": 1
+ },
+ "examples": {
+  "OK registry+sha256": [
+   "aiohappyeyeballs==2.6.1",
+   "aiohttp==3.12.15",
+   "aiohttp-jinja2==1.6",
+   "aiosignal==1.4.0",
+   "annotated-types==0.7.0",
+   "anyio==4.10.0",
+   "attrs==25.3.0",
+   "babel==2.17.0"
+  ],
+  "project itself (editable/virtual)": [
+   "posting==2.11.2"
+  ],
+  "OK registry+sha256 (sdist)": [
+   "pyperclip==1.9.0"
+  ]
+ },
+ "fetched_bytes_new": 45354970,
+ "fetch_failures": [],
+ "total_entries": 98,
+ "fetched": 109,
+ "laid_out_bytes": 47723587,
+ "sdist_only": [
+  "pyperclip==1.9.0"
+ ],
+ "no_wheel_for_this_platform": []
+}

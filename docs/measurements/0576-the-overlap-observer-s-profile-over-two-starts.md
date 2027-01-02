@@ -45,9 +45,10 @@ lanes' work. The kernel was the image's own.
 
 ## Command lines
 
-`vm-qemu.sh` run `atomos-foldtrainb22-qemu-20261231T003732-3117344`:
+The QEMU run `atomos-foldtrainb22-qemu-20261231T003732-3117344`,
+[as a QEMU test is run](README.md#running-a-records-commands):
 
-`cargo test -p atomos-cli --features qemu --test qemu -- --ignored --exact
+`cargo test --locked -p atomos-cli --features qemu --test qemu -- --ignored --exact
 enforced::what_the_observer_of_overlaps_profile_costs_the_start_is_measured_in_a_pair
 --nocapture` (`crates/atomos-cli/tests/qemu/enforced.rs`). Each start's
 claims were read first. Then, as root over SSH:

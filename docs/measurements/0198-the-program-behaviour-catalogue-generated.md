@@ -280,9 +280,9 @@ the candidates' rule a function of its own: it records nothing new, and
 `MEASUREMENT` stays 1. Both under Python 3.13 on Debian 13, 12 packages at
 a time.
 
-Command lines, through `vm-run.sh` (the tree staged; run 1's unit
-`atomos-conflictrescope-run-20261224T114315-1056408`, run 2's
-`atomos-conflictrescope-run-20261224T121642-2448905`):
+Command lines, on the build machine from a checkout of the tree (the tree
+staged; run 1's unit `atomos-conflictrescope-run-20261224T114315-1056408`,
+run 2's `atomos-conflictrescope-run-20261224T121642-2448905`):
 
 ```console
 $ cargo run --locked --quiet --profile tooling --package atomos-xtask -- oracles pin

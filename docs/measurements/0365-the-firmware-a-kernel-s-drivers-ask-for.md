@@ -61,9 +61,9 @@ f95275f9be3c1dfd6fcebdeb01e6aa38f568ae3a0ebd3fc1f7f7d6ad655f746c  linux-firmware
 ## Command lines
 
 The harness is the ignored test `what_a_kernel_s_drivers_ask_of_the_release_is_measured`
-of `crates/atomos-kernel-firmware/tests/measured.rs`, run through
-`vm-run.sh <worktree> -- bash -c '...'` with the evidence under the
-worktree's copy on the VM:
+of `crates/atomos-kernel-firmware/tests/measured.rs`, run as
+`bash -c '...'` from the root of a copy of the block's tree on the VM,
+with the evidence under it:
 
 ```
 E=$PWD/target/evidence

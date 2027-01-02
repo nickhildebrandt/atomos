@@ -280,8 +280,8 @@ On atomos-build5: AMD EPYC 9V45, 64 processors, 251 GiB memory, a 3.5 TB
 NVMe array under `/srv/work`, Linux 6.12.122+deb13-cloud-amd64; the
 toolchain the repository pins (rustc 1.100.1, its LLVM's `llvm-profdata`
 and `llvm-cov`), cargo-llvm-cov as the coverage stage uses it. Each run
-through `vm-run.sh` in a copy of this block's tree, as `bash -c` of the
-following.
+on the build machine, from the root of a copy of this block's tree, as
+`bash -c` of the following.
 
 The 20 rounds (section 3):
 
@@ -431,7 +431,7 @@ test program (a rule this block's tree then broke, since mended), held
 1,914 profiles: 578 set apart by line K, 608 function counts in the same
 578 by the settlement, 21 s against 9 s, and no line differing either.
 
-The commands, through `vm-run.sh` as `bash -c` of:
+The commands, on the build machine from the tree's root, as `bash -c` of:
 
 ```sh
 set -u

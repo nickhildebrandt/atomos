@@ -50,8 +50,10 @@ other lanes' gates beside it.
 
 ## Command lines
 
+On the build machine, from the root of the block's tree:
+
 ```
-vm-run.sh ~/tcc/atomos-objectseal -- bash -c 'cargo test --locked --release -p atomos-cryptography --test object -- --ignored --nocapture what_each'
+bash -c 'cargo test --locked --release -p atomos-cryptography --test object -- --ignored --nocapture what_each'
 ```
 
 ## Raw numbers

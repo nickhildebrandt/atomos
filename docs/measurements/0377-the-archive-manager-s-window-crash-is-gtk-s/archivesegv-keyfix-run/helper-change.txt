@@ -1,0 +1,5 @@
+The change tried in crates/atomos-archive-manager/tests/window/navigation.rs `key_pressed` (staged, run, then reverted):
+-            .and_downcast::<gtk::EventControllerKey>();
++            .and_downcast::<gtk::EventControllerKey>()
++            .filter(|controller| controller.propagation_phase() != gtk::PropagationPhase::Capture);
+Run: hunt plain 8 8 fatal-criticals --exact the_context_menu_opens_by_key_and_by_click (atomos-build19, 2026-12-25 08:19 UTC): 8 of 8 exit 101, each with a core, signal 5 at the critical in r1.log.

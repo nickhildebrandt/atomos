@@ -1,0 +1,4 @@
+npm warn Unknown env config "nodedir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+
+added 238 packages in 2s

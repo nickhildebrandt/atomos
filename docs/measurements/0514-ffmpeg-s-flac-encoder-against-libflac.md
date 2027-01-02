@@ -29,9 +29,9 @@ FFmpeg's to use for the recorder; nothing calls for libFLAC.
 A build VM, atomos-build20: an AMD EPYC 9V45 (64 of its cores given to
 the VM), Linux 6.12.122+deb13-cloud-amd64; the run inside a throwaway
 Debian 13 build root (mmdebstrap, unshare mode) with nothing else running
-in it, started by `vm-run.sh` in the lane's unit. The VM is shared with other lanes:
-processor time, not wall time, is compared, and each figure is the median
-of five runs with its least and greatest.
+in it, started on the build machine in the lane's unit. The VM is shared
+with other lanes: processor time, not wall time, is compared, and each
+figure is the median of five runs with its least and greatest.
 
 - **FFmpeg:** 9.1 from its signed release, the `ffmpeg-corpus` recipe's
   configuration as the block's lab built it (Clang 23.1.8, the line's

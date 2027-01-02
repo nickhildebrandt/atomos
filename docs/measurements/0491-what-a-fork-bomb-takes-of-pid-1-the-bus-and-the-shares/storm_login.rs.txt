@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! stormqueues experiment, never committed: an SSH key login from outside
+//! the machine (the test's host, through QEMU's forward) to its first
+//! command, every five seconds, while exhaustion:fork_bomb's storm runs in
+//! the workload; storms alternate sshd where it is and sshd placed in
+//! workload.slice (a breaker candidate). Fails on purpose to keep its lines.
+
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use atomos_testkit::qemu::workspace;
+
+use crate::acceptance::kiosk_world::MEMORY_MIB;
+use crate::acceptance::session_scope::a_kiosk_to_log_in_to;
+
+const SCRIPT: &str = include_str!("storm-login.sh");
+
+/// One SSH login by the host's client to `script`: whether it ran, how long
+/// it took, what it printed, and the client's last words where it failed.
+fn logged(kiosk: &crate::acceptance::session_scope::Kiosk, script: &str) -> (bool, u128, String) {
+    let t0 = Instant::now();
+    let out = std::process::Command::new("ssh")
+        .arg("-v")
+        .arg("-i")
+        .arg(&kiosk.root)
+        .args(crate::acceptance::login::client_options(kiosk.port))
+        .arg("root@127.0.0.1")
+        .arg(script)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("ssh runs");
+    let ms = t0.elapsed().as_millis();
+    let said = String::from_utf8_lossy(&out.stdout).trim().replace('\n', " | ");
+    if out.status.success() {
+        (true, ms, said)
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let tail: Vec<&str> = err.lines().rev().take(4).collect();
+        (false, ms, format!("{:?} said {said} stderr {}", out.status.code(), tail.into_iter().rev().collect::<Vec<_>>().join(" / ")))
+    }
+}
+
+fn stormed(storms: u32) {
+    MEMORY_MIB.store(16384, Ordering::Relaxed);
+    let at = workspace();
+    let kiosk = a_kiosk_to_log_in_to(&at);
+    let laid = kiosk.as_root(&format!(
+        "cat > /run/storm-login.sh <<'STORMEOF'\n{SCRIPT}\nSTORMEOF\nchmod 755 /run/storm-login.sh; \
+         echo laid; nproc; grep MemTotal /proc/meminfo; cat /proc/$(systemctl show -P MainPID ssh.service)/cgroup"
+    ));
+    eprintln!("STORMLOGIN {}", laid.replace('\n', " | "));
+    for storm in 1..=storms {
+        // The breaker last: sshd placed in the workload takes no login
+        // until the bombs are gone.
+        let cond = if storm == storms { "sshd-in-workload" } else { "plain" };
+        let (ok, ms, said) = logged(&kiosk, &format!("exec 2>&1; /run/storm-login.sh start {storm} {cond}"));
+        eprintln!("STORMLOGIN start {storm} {cond} ok {ok} ms {ms}: {said}");
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(50) {
+            std::thread::sleep(Duration::from_secs(5));
+            let (ok, ms, said) = logged(&kiosk, "exec 2>&1; echo started; read -r u _ < /proc/uptime; echo first-command $u");
+            eprintln!("STORMLOGIN login storm {storm} {cond} host-ms {ms} {} {said}", if ok { "ok" } else { "failed" });
+        }
+        if cond == "plain" {
+            let (ok, ms, said) = logged(&kiosk, &format!("exec 2>&1; /run/storm-login.sh stop {storm} {cond}"));
+            eprintln!("STORMLOGIN stop {storm} {cond} ok {ok} ms {ms}: {said}");
+            std::thread::sleep(Duration::from_secs(10));
+        }
+    }
+    std::thread::sleep(Duration::from_secs(15));
+    let (_, _, read) = logged(&kiosk, "exec 2>&1; /run/storm-login.sh read");
+    eprintln!("STORMLOGIN read: {read}");
+    panic!("storm login, kept for its lines");
+}
+
+#[test]
+fn slogin_a() {
+    stormed(6);
+}
+
+#[test]
+fn slogin_b() {
+    stormed(6);
+}
+
+#[test]
+fn slogin_c() {
+    stormed(6);
+}
+
+#[test]
+fn slogin_d() {
+    stormed(6);
+}

@@ -1,0 +1,75 @@
+vm: atomos-build7 (VM_HOST)
+vm-run: running as atomos-oneserving-trials-run-20261229T105550-1544908 on atomos-build7, once atomos-oneserving-trials's block there is taken and synced
+vm: load per core at the start: 0.82 of 64 cores; the run's memory bound: 256735715328 (atomos-oneserving-trials-run-20261229T105550-1544908.slice)
+vm-run: running on atomos-build7 as atomos-oneserving-trials-run-20261229T105550-1544908: bash measure.sh ssbuild 
+load start 2026-12-29 09:56:37 85.23 76.55 73.45 120/15800 3930543 nproc 64 host atomos-build7
+   Compiling small-service v0.0.0 (/srv/work/blocks/atomos-oneserving-trials/small-service/base)
+warning: variable does not need to be mutable
+  --> ../src/service.rs:57:13
+   |
+57 |     let mut mark = |marks: &mut Vec<String>| -> Result<(), Failure> {
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `small-service` (bin "small-service") generated 1 warning (run `cargo fix --bin "small-service" -p small-service` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 4.88s
+   Compiling small-service v0.0.0 (/srv/work/blocks/atomos-oneserving-trials/small-service/tree)
+warning: variable does not need to be mutable
+  --> ../src/service.rs:57:13
+   |
+57 |     let mut mark = |marks: &mut Vec<String>| -> Result<(), Failure> {
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `small-service` (bin "small-service") generated 1 warning (run `cargo fix --bin "small-service" -p small-service` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 5.14s
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.26
+   Compiling thiserror v2.0.21
+   Compiling libc v0.2.192
+   Compiling bitflags v2.13.2
+   Compiling atomos-namespace v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-namespace)
+   Compiling atomos-error v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-error)
+   Compiling atomos-programs v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-programs)
+   Compiling syn v3.0.10
+   Compiling thiserror-impl v2.0.21
+   Compiling atomos-syscall-process v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-syscall-process)
+   Compiling atomos-accounts v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-accounts)
+   Compiling atomos-syscall v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-syscall)
+   Compiling atomos-monotonic v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-monotonic)
+   Compiling atomos-journal v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-journal)
+   Compiling atomos-peer v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-peer)
+   Compiling atomos-event-loop v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-event-loop)
+   Compiling atomos-serving v0.1.0 (/srv/work/blocks/atomos-oneserving-trials/tree-raw/crates/atomos-serving)
+   Compiling small-service v0.0.0 (/srv/work/blocks/atomos-oneserving-trials/small-service/tree-raw)
+warning: variable does not need to be mutable
+  --> ../src/service.rs:57:13
+   |
+57 |     let mut mark = |marks: &mut Vec<String>| -> Result<(), Failure> {
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `small-service` (bin "small-service") generated 1 warning (run `cargo fix --bin "small-service" -p small-service` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 15.56s
+   Compiling libc v0.2.192
+   Compiling keys-probe v0.0.0 (/srv/work/blocks/atomos-oneserving-trials/small-service/keys)
+    Finished `release` profile [optimized] target(s) in 4.59s
+SIZES-BEGIN
+size base built 403896 stripped 403896 sha256 213c8e1267ab2ff2
+size tree built 401504 stripped 401504 sha256 78bddde1ac3291b9
+size tree-raw built 399320 stripped 399320 sha256 333e2a41a21045bb
+SIZES-END
+load end 2026-12-29 09:57:07 108.33 83.08 75.73 97/14517 3994835 nproc 64 host atomos-build7
+vm: load per core at the end: 1.69
+vm-run: atomos-oneserving-trials on atomos-build7: bash measure.sh ssbuild exited 0
+rc=0

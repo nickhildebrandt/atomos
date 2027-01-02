@@ -1,0 +1,112 @@
+// A small Unix service on atomos-serving, as the crate doc's example makes
+// one: a listening socket held to its caps on the serving loop. It says,
+// once Service::new and the insert are done, the time from main's start
+// (std::time::Instant, read first thing in main) and VmRSS/VmHWM, then
+// serves until one connection is held, says VmRSS/VmHWM again and exits.
+// The ready line goes on with each phase's end in ns from main's start
+// (bound, Service::new, Serving::new, insert), RssAnon/RssFile and the
+// minor faults at ready. With a second argument `memory`, RssAnon, RssFile
+// and minor faults are read at every phase's end as well (which costs the
+// times their meaning: that mode is for memory alone).
+// A measurement's scratch program, never a part of the repository.
+
+use std::io::Write as _;
+use std::num::NonZeroU32;
+use std::os::unix::net::UnixListener;
+use std::time::Instant;
+
+use atomos_journal::notify::Systemd;
+use atomos_serving::{Caps, Connection, Served, Service, Serving};
+
+type Failure = Box<dyn std::error::Error>;
+
+/// Fields of /proc/self/status in kB.
+fn status(fields: &[&str]) -> Result<Vec<u64>, Failure> {
+    let text = std::fs::read_to_string("/proc/self/status")?;
+    fields
+        .iter()
+        .map(|field| {
+            let line = text
+                .lines()
+                .find_map(|line| line.strip_prefix(field))
+                .ok_or("no such field")?;
+            Ok(line.trim().trim_end_matches("kB").trim().parse()?)
+        })
+        .collect()
+}
+
+/// The process's minor faults, /proc/self/stat's tenth field.
+fn minor_faults() -> Result<u64, Failure> {
+    let stat = std::fs::read_to_string("/proc/self/stat")?;
+    let after = &stat[stat.rfind(')').ok_or("no name's end")? + 2..];
+    Ok(after.split(' ').nth(7).ok_or("no minflt")?.parse()?)
+}
+
+/// RssAnon, RssFile and minor faults now.
+fn memory() -> Result<String, Failure> {
+    let rss = status(&["RssAnon:", "RssFile:"])?;
+    Ok(format!("{}/{}/{}", rss[0], rss[1], minor_faults()?))
+}
+
+fn main() -> Result<(), Failure> {
+    let started = Instant::now();
+    let mut args = std::env::args_os().skip(1);
+    let path = args.next().ok_or("a socket path")?;
+    let phases_memory = args.next().is_some_and(|mode| mode == "memory");
+    let mut marks = Vec::new();
+    let mut mark = |marks: &mut Vec<String>| -> Result<(), Failure> {
+        let at = started.elapsed().as_nanos();
+        if phases_memory {
+            marks.push(format!("{at}:{}", memory()?));
+        } else {
+            marks.push(at.to_string());
+        }
+        Ok(())
+    };
+    if phases_memory {
+        marks.push(format!("0:{}", memory()?));
+    }
+    let listener = UnixListener::bind(&path)?;
+    mark(&mut marks)?;
+    let caps = Caps::new(NonZeroU32::MIN, NonZeroU32::MIN);
+    let mut service = Service::<Vec<Connection>>::new(&[])?;
+    mark(&mut marks)?;
+    let serving = Serving::new(listener, "socket", caps)?;
+    mark(&mut marks)?;
+    service.handle().insert_source(serving, |served, held: &mut Vec<Connection>| {
+        if let Served::Connection(connection) = served {
+            held.push(connection);
+        }
+    })?;
+    let ready = started.elapsed();
+    mark(&mut marks)?;
+    let rss = status(&["VmRSS:", "VmHWM:", "RssAnon:", "RssFile:"])?;
+    let faults = minor_faults()?;
+    {
+        let mut out = std::io::stdout().lock();
+        writeln!(
+            out,
+            "ready {} {} {} phases {} anon {} file {} minflt {faults}",
+            ready.as_nanos(),
+            rss[0],
+            rss[1],
+            marks.join(","),
+            rss[2],
+            rss[3]
+        )?;
+        out.flush()?;
+    }
+    let stop = service.stop();
+    let mut held = Vec::new();
+    service.serve(&mut held, &mut Systemd::default(), |held| {
+        if !held.is_empty() {
+            stop.stop();
+        }
+        None
+    })?;
+    let rss = status(&["VmRSS:", "VmHWM:"])?;
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "served {} {} {}", held.len(), rss[0], rss[1])?;
+    out.flush()?;
+    Ok(())
+}

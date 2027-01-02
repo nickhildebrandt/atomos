@@ -171,8 +171,8 @@ user network. No question here is one of time.
 
 ## Method
 
-The harness (below) runs on the build VM through `vm-run.sh`,
-unprivileged: in a user and mount namespace of its own it starts two
+The harness (below) runs on the build VM, from a checkout of the block's
+tree, unprivileged: in a user and mount namespace of its own it starts two
 `virtiofsd`, the VM's root read-only and a results directory writable,
 and boots the kernel in QEMU with the harness's init. The init mounts
 what a kernel needs, loads OpenZFS's modules, makes the pool and its
@@ -448,7 +448,7 @@ What it does: outside the guest: the pinned downloads, OpenZFS built for the ker
 block's directory.
 
 ```python
-"""Measurement 0400's harness, outside: run on a build VM by vm-run.sh as
+"""Measurement 0400's harness, outside: run on a build VM as
 `python3 -I lab/run.py <label>` from the block's directory.
 
 It fetches the k3s release atomos pins (held to the module's SHA-256) and

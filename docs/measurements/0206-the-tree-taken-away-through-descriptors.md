@@ -61,16 +61,16 @@ after the same one:
 
 ```text
 ATOMOS_MEASURE_SOURCES=/usr/sbin:/usr/lib/python3:/usr/share/locale:/etc:/usr/share/perl:/usr/lib/systemd:/usr/share/i18n:/usr/share/zoneinfo \
-ATOMOS_MEASURE_SCRATCH=/srv/work/blocks/atomos-workspacereap/wr-measure \
+ATOMOS_MEASURE_SCRATCH="$PWD/wr-measure" \
 ATOMOS_MEASURE_ROUNDS=7 \
-  vm-run.sh <worktree> -- bash -c 'mkdir -p wr-measure && cargo test --release \
+  bash -c 'mkdir -p wr-measure && cargo test --release \
     -p atomos-engine --lib -- --ignored --exact \
     sandbox::warden::tests::measure_removal --nocapture'
 ```
 
-The second run was the same with `ATOMOS_MEASURE_ROUNDS=15`, the third,
-of the code as it landed, with `ATOMOS_MEASURE_ROUNDS=9` and
-`VM_HOST=atomos-build5`.
+Run on the build machine from the root of a checkout of the block's tree.
+The second run was the same with `ATOMOS_MEASURE_ROUNDS=15`, the third, of
+the code as it landed, with `ATOMOS_MEASURE_ROUNDS=9` on atomos-build5.
 
 ## Results
 

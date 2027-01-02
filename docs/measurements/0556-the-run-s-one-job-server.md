@@ -46,7 +46,7 @@ How each number was read:
 - **Peak:** the scope's `memory.peak`.
 - **Bytes:** each kept recipe result's payload past its 53-byte head (`tail -c +54 | sha256sum`).
 
-The runs went through `vm-run.sh`, one after another on the one VM. Each cache was a copy of the warm-up's, without its `recipes` and `steps`, and was removed after its run.
+The runs went on the one VM, one after another, from the root of a checkout of the block's tree. Each cache was a copy of the warm-up's, without its `recipes` and `steps`, and was removed after its run.
 
 ## The runs
 

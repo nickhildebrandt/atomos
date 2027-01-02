@@ -107,8 +107,9 @@ their workspace after where the binary lies, and the copies lay elsewhere.
 
 The old tree is 1651a1fb2d with `executable.rs` as it was; the mended one
 the same commit with this block's change. The coverage build is the
-coverage stage's own flags. Each run, through `vm-run.sh`, built and ran
-as follows (one stream of the S streams, in the block's directory):
+coverage stage's own flags. Each run, on the build machine from a
+checkout of the tree, built and ran as follows (one stream of the S
+streams, in the block's directory):
 
 ```
 RUSTFLAGS="-C instrument-coverage -C llvm-args=-runtime-counter-relocation" \
@@ -169,7 +170,7 @@ process and then starts it, or has it started, outside
   holds the file open for writing (and finds it busy started directly).
   Where a kernel makes the overlay's file busy, it fails saying that the
   leaves are to be written by a process of their own. The first
-  measurement's commands, as one `bash` run through `vm-run.sh`:
+  measurement's commands, as one `bash` run on atomos-build4:
 
   ```
   d=$(mktemp -d); mkdir "$d/lower" "$d/upper" "$d/work" "$d/merged"

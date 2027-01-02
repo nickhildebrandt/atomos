@@ -32,8 +32,8 @@ measured again.
   other lanes' gates (the load was not recorded; the comparison is between
   runs one after the other).
 - **Toolchain:** rustc 1.100.1, the workspace's dev profile, cargo's jobs
-  48 (`CARGO_BUILD_JOBS`, three quarters of the VM's CPUs, as `vm-run.sh`
-  sets them).
+  48 (`CARGO_BUILD_JOBS=48`, three quarters of the VM's CPUs, as the tool
+  that drove the build machines set it for every run).
 - **Input:** the tree of the zfssysroot block (base `cd77ac30b9`), the
   sysroot laid at `target/sysroot` from `crates/atomos-sysroot/data/openzfs.pin`
   (253 paths, 8.1 MiB). Cold is a target directory of its own, removed

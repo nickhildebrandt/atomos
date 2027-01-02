@@ -1,0 +1,17 @@
+SystemCheckError: System check identified some issues:
+
+ERRORS:
+?: PAPERLESS_CONSUMPTION_DIR is set but doesn't exist.
+	HINT: Create a directory at /var/tmp/ecosystemrecipes-lab/src/uv-paperless-ngx/consume
+?: PAPERLESS_MEDIA_ROOT is set but doesn't exist.
+	HINT: Create a directory at /var/tmp/ecosystemrecipes-lab/out/pm
+
+WARNINGS:
+?: Paperless can't find pdfinfo. Without it, consumption is impossible.
+	HINT: Either it's not in your ${PATH} or it's not installed.
+?: Paperless can't find pdftoppm. Without it, consumption is impossible.
+	HINT: Either it's not in your ${PATH} or it's not installed.
+?: Paperless can't find tesseract. Without it, consumption is impossible.
+	HINT: Either it's not in your ${PATH} or it's not installed.
+
+System check identified 5 issues (0 silenced).

@@ -27,14 +27,19 @@ session's programs 65,536.
 
 ## Input
 
-`inflight.py`, a scratch program not committed -- what the repository
-holds of it, cases B, C and E, is the test
-`crates/atomos-modules/tests/descriptors_in_flight.rs`, which asks the
-kernel the same of the units' limits in every build -- run as the VM's admin user. It maps a user
-namespace whose root is the last of the user's subordinate IDs (kernel
-user 165535) and namespace user 1 to the one before (165534), so that
-nothing it holds counts against any other run of the machine; then, in
-child processes:
+`inflight.py`, a scratch program, beside this record in the three forms
+its three runs had
+([inflight-1.py](0497-descriptors-in-flight-per-kernel-user/inflight-1.py),
+[inflight-2.py](0497-descriptors-in-flight-per-kernel-user/inflight-2.py),
+[inflight-3.py](0497-descriptors-in-flight-per-kernel-user/inflight-3.py)),
+the lab's as they ran, the login they fell back to made the running
+account's -- what the repository holds of it as a test, cases B, C and E,
+is the test `crates/atomos-modules/tests/descriptors_in_flight.rs`, which
+asks the kernel the same of the units' limits in every build -- run as
+the VM's admin user. It maps a user namespace whose root is the last of
+the user's subordinate IDs (kernel user 165535) and namespace user 1 to
+the one before (165534), so that nothing it holds counts against any
+other run of the machine; then, in child processes:
 
 - **A** the count before anything: the smallest soft limit at which a
   sender of one descriptor is let through, by bisection (the kernel
@@ -65,14 +70,15 @@ nothing but a hang-up, with a timeout of 1 s, while a thread reads the
 message after 0.2 s; then epoll with `EPOLLOUT | EPOLLET` on the writer,
 a second message unread, waited on as it is added, again without a read,
 and across a read after 0.2 s. A scratch Python program (`proof.py`, run
-with `python3 -I` by `vm-run.sh`), its output kept as
-`inflightdescriptors2-poll-proof.log` among the lane's logs.
+with `python3 -I -c` on the build VM), its text and output kept as
+[inflightdescriptors2-poll-proof.log](0497-descriptors-in-flight-per-kernel-user/inflightdescriptors2-poll-proof.log).
 
-`chromium.py`, a scratch program as well: Chromium started headless under
-soft 1,024 and hard 524,288 (systemd's defaults), then under 1,024:4,096,
-on a page of 24 frames each drawing with WebGL, for 20 seconds; each of
-its processes' limits read from `/proc/<pid>/limits` and its open
-descriptors from `/proc/<pid>/fd` every second.
+[chromium.py](0497-descriptors-in-flight-per-kernel-user/chromium.py), a
+scratch program as well, beside this record as it ran: Chromium started
+headless under soft 1,024 and hard 524,288 (systemd's defaults), then
+under 1,024:4,096, on a page of 24 frames each drawing with WebGL, for 20
+seconds; each of its processes' limits read from `/proc/<pid>/limits` and
+its open descriptors from `/proc/<pid>/fd` every second.
 
 ## Hardware and software
 
@@ -85,13 +91,14 @@ descriptors from `/proc/<pid>/fd` every second.
 
 ## Command lines
 
-Through `~/tcc/atomos-coordination/vm-run.sh` (under `nice -n 19`):
+On the build VM, from the root of a checkout of the tree (under
+`nice -n 19`), `$lab` standing for `docs/measurements/0497-descriptors-in-flight-per-kernel-user`:
 
-    python3 -I -c "$(cat inflight.py)"        # A-D, E (first form), F, H
-    python3 -I -c "$(cat inflight.py)" E      # E, the namespace mapped by
-                                              # its own root
-    python3 -I -c "$(cat inflight.py)" G
-    python3 -I -c "$(cat chromium.py)" 524288 4096
+    python3 -I -c "$(cat $lab/inflight-1.py)"        # A-D, E (first form), F, H
+    python3 -I -c "$(cat $lab/inflight-2.py)" E      # E, the namespace mapped by
+                                                     # its own root
+    python3 -I -c "$(cat $lab/inflight-3.py)" G
+    python3 -I -c "$(cat $lab/chromium.py)" 524288 4096
     ( ulimit -Sn 1024; timeout 4 dbus-daemon --session --nofork \
         --nopidfile --print-pid=1 --address="unix:path=$d/bus" > "$d/pid" ) &
     sleep 2; grep 'open files' "/proc/$(head -1 "$d/pid")/limits"

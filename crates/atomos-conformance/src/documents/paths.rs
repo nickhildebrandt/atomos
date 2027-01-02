@@ -320,7 +320,7 @@ fn possessor(before: &str) -> Option<&str> {
 /// The path a word of code names as a reader takes it, or nothing where it
 /// stands for paths or names none: what is around it and after it taken
 /// off.
-fn named(word: &str) -> Option<&str> {
+pub(super) fn named(word: &str) -> Option<&str> {
     // Read before what is after it is taken off: `ci/...` is no `ci/`.
     if word.contains("://") || word.contains("...") {
         return None;

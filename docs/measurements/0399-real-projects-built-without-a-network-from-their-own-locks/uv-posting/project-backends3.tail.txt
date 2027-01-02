@@ -1,0 +1,6 @@
+Resolved 1 package in 1ms
+   Building posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting
+      Built posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting
+Prepared 1 package in 223ms
+Installed 1 package in 11ms
+ + posting==2.11.2 (from file:///var/tmp/ecosystemrecipes-lab/src/uv-posting)

@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Strand D, "retained": how long the compositor under memcheck takes to say "serving",
+# alone and under three `yes` a processor, with a warm and a cold Mesa cache.
+set -u
+base=$CARGO_TARGET_DIR; OUT=$base/chD/retained; rm -rf "$OUT"; mkdir -p "$OUT"
+echo "== $(date -u +%FT%TZ) $(hostname) nproc $(nproc) valgrind $(valgrind --version)"
+cargo build --locked -p atomos-compositor --bin atomos-compositor 2>"$OUT/build.err" || { tail -20 "$OUT/build.err"; exit 8; }
+BIN=$base/debug/atomos-compositor
+[ -x "$BIN" ] || { echo "no $BIN"; exit 8; }
+one() { # id cache-mode -> one line: id seconds-to-keyboard seconds-to-serving
+  local id=$1 cache=$2 d=$OUT/run.$1
+  mkdir -p "$d/runtime" "$d/memcheck"
+  local cachedir=$OUT/warmcache
+  [ "$cache" = cold ] && cachedir=$d/cache
+  mkdir -p "$cachedir"
+  local t0; t0=$(date +%s.%N)
+  XDG_CACHE_HOME=$cachedir RUNTIME_DIRECTORY=$d/runtime unshare --user --map-current-user -- \
+    valgrind --tool=memcheck --command-line-only=yes --track-fds=yes --leak-check=no \
+    --undef-value-errors=no --keep-stacktraces=alloc --vgdb=yes --num-callers=40 \
+    --log-file="$d/memcheck/log" --vgdb-prefix="$d/memcheck/pipe" \
+    "$BIN" --headless </dev/null >/dev/null 2>"$d/said" &
+  local pid=$!
+  local kb="" sv="" waited=0
+  while [ $waited -lt 6000 ]; do
+    [ -z "$kb" ] && grep -q "keyboard's layout" "$d/said" 2>/dev/null && kb=$(awk -v a="$(date +%s.%N)" -v b="$t0" "BEGIN{printf \"%.1f\", a-b}")
+    if grep -q "serving " "$d/said" 2>/dev/null; then sv=$(awk -v a="$(date +%s.%N)" -v b="$t0" "BEGIN{printf \"%.1f\", a-b}"); break; fi
+    if ! [ -d /proc/$pid ]; then break; fi
+    sleep 0.1; waited=$((waited+1))
+  done
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  echo "run $id $cache keyboard ${kb:-none} serving ${sv:-none}"
+}
+export -f one; export OUT BIN
+echo "-- warming the cache once"; one 0 warm
+echo "-- alone, one at a time, warm cache"; for i in 1 2 3; do one a$i warm; done
+echo "-- alone, one at a time, cold cache"; for i in 1 2 3; do one c$i cold; done
+pids=()
+for i in $(seq $(( $(nproc) * 3 ))); do timeout 3600 yes > /dev/null & pids+=($!); done
+sleep 60
+echo "-- 32 at once under three yes a processor, warm cache; loadavg $(cat /proc/loadavg)"
+seq 32 | xargs -P 32 -I{} bash -c 'one L{} warm' | sort -k6 -n > "$OUT/loaded-warm"
+cat "$OUT/loaded-warm"; echo "loadavg $(cat /proc/loadavg)"
+echo "-- 32 at once under three yes a processor, cold cache"
+seq 32 | xargs -P 32 -I{} bash -c 'one K{} cold' | sort -k6 -n > "$OUT/loaded-cold"
+cat "$OUT/loaded-cold"; echo "loadavg $(cat /proc/loadavg)"
+for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait
+echo "== done $(date -u +%FT%TZ)"

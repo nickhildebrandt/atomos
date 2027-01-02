@@ -274,11 +274,10 @@ LOG_FAC(priority) != LOG_KERN) return;`.
 
 ## Run it again
 
-On the workstation, the machine on a build VM:
+On a build VM, [as a QEMU test is run](README.md#running-a-records-commands):
 
 ```console
-timeout 7000 nice -n 19 ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- \
-  -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   crashed::what_keeps_a_critical_line_through_a_panic_is_measured \
   --exact --ignored --nocapture
 ```

@@ -1,0 +1,47 @@
+diff --git a/crates/atomos-modules/tests/filtering.rs b/crates/atomos-modules/tests/filtering.rs
+index a52d50b80c..5ec6ed9860 100644
+--- a/crates/atomos-modules/tests/filtering.rs
++++ b/crates/atomos-modules/tests/filtering.rs
+@@ -590,7 +590,9 @@ fn flooded_behaviour(image: &Rootfs, written: &str, ruleset: &str, what: &str) -
+         .iter()
+         .map(|(name, value)| (*name, value.as_str()))
+         .collect();
+-    behaviour(image, ruleset, what, &environment)
++    let said = behaviour(image, ruleset, what, &environment);
++    eprintln!("{said}");
++    said
+ }
+ 
+ /// How long the flood of `said` lasted, in seconds, and how many times it
+diff --git a/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh b/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh
+index 941818cec3..fbf8923970 100644
+--- a/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh
++++ b/crates/atomos-modules/tests/fixtures/filtering/behaviour.sh
+@@ -171,6 +171,17 @@ serve() {
+ # listener, not the proxy, answered it; its answer said in the file it
+ # names (`heard`). The flood says how long it lasted when it is calmed.
+ flood() {
++    $P/nft -f - <<RULES
++table ip observed {
++	set tracked { type inet_service; flags dynamic; }
++	set untracked { type inet_service; flags dynamic; }
++	chain probes {
++		type filter hook prerouting priority mangle; policy accept;
++		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state untracked add @untracked { tcp sport }
++		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state new add @tracked { tcp sport }
++	}
++}
++RULES
+     ready=$(mktemp)
+     count=$1
+     shift
+@@ -190,6 +201,9 @@ flood() {
+ calm() {
+     kill -TERM "$flooding"
+     wait "$flooding"
++    for state in tracked untracked; do
++        echo "observed $state: $($P/nft -j list set ip observed $state | python3 -c 'import json,sys; print(" ".join(str(e) for i in json.load(sys.stdin)["nftables"] if "set" in i for e in i["set"].get("elem", [])))')"
++    done
+ }
+ # What the flood's probe said in the file "$1", in `probed`, once it is
+ # said: "$2" unsaid after 60 s ends the run.

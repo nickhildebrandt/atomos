@@ -20,6 +20,7 @@
 mod catalogue;
 mod comments;
 mod cut;
+mod labs;
 mod links;
 mod paths;
 mod runtime;
@@ -43,6 +44,10 @@ pub(crate) const LINKS: Rule = links::RULE;
 /// §8: every path of the repository a hand-written page names in its code
 /// is one the tree holds.
 pub(crate) const PATHS: Rule = paths::RULE;
+
+/// §8 and §13: every measurement record is reproduced from the tree: what
+/// it names of its lab is there, and no lab outside the repository.
+pub(crate) const LABS: Rule = labs::RULE;
 
 /// §8: every link of every documentation comment to a path of the
 /// repository resolves from its file.

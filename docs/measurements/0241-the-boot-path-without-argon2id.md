@@ -44,7 +44,7 @@ as the vault's.
 
 ## Method
 
-`vm-run.sh` of this tree, a release build:
+On the build machine, from a checkout of this tree, a release build:
 `taskset -c 0 cargo test --release --locked -p atomos-vault --test vault
 what_the_default_cost_costs -- --ignored --nocapture`, five times, pinned to
 one processor as a machine of one vCPU (the acceptance tests' default) runs

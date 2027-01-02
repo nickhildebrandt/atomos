@@ -28,6 +28,10 @@ unit's namespace (`BindPaths=`), not merely kept writable
 (`ReadWritePaths=`): only a bind reaches it through a `/run` of the
 unit's own (section 2).**
 
+The probes' logs (`probe.log` to `probe5.log`) are not in the repository:
+the build machines' own lines in them name the measuring account's home
+folder. The scripts that made them lie beside the record.
+
 ## Method
 
 systemd's manager of a user was asked to start a unit with each setting
@@ -38,8 +42,8 @@ a setting it does not apply to a user's unit reads as "shared" here
 though a system manager may apply it (the conclusion names them). The
 machine's own systemd cannot be asked by a test
 (CONTRIBUTING §7, "A test never reaches the services of the machine it
-runs on"), so this was measured once, on a build VM, through `vm-run.sh`,
-and the reading is a table that the unit test
+runs on"), so this was measured once, on a build VM from a checkout of the
+tree, and the reading is a table that the unit test
 `a_unit_is_in_a_mount_namespace_exactly_where_systemd_puts_it_in_one`
 holds row by row.
 
@@ -57,9 +61,17 @@ holds row by row.
   that printed another `mnt:[...]` is "own". `RootDirectory=` was given a
   directory holding only a static busybox: `-p RootDirectory=<dir>
   /bin/busybox readlink /proc/self/ns/mnt`.
-- **Logs:** `~/tcc/offload-logs/evidence/measuredshare/probe.log`,
-  `probe2.log`, `probe3.log`, `probe4.log` and `probe5.log`, with the
-  scripts that made them.
+- **Logs:** `probe.log`, `probe2.log`, `probe3.log`, `probe4.log` and
+  `probe5.log`, made by the scripts
+  [probe.sh](0339-the-settings-that-give-a-unit-a-mount-namespace/probe.sh),
+  [probe2.sh](0339-the-settings-that-give-a-unit-a-mount-namespace/probe2.sh),
+  [probe3.sh](0339-the-settings-that-give-a-unit-a-mount-namespace/probe3.sh),
+  [probe4.sh](0339-the-settings-that-give-a-unit-a-mount-namespace/probe4.sh)
+  and
+  [probe5.sh](0339-the-settings-that-give-a-unit-a-mount-namespace/probe5.sh),
+  the lab's as they ran, with a licence line added and probe2.sh's
+  busybox root moved from `/srv/work` to `${TMPDIR:-/tmp}`
+  (`bash docs/measurements/0339-the-settings-that-give-a-unit-a-mount-namespace/probe.sh`).
 
 ## 1. Results
 

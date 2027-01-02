@@ -1,0 +1,531 @@
++ CFLAGS='-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections'
++ CXXFLAGS='-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections'
++ LDFLAGS=' -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections'
++ timeout 600 meson setup /srv/work/slots/lane36/rkprobe/b/glib/build /srv/work/slots/lane36/rkprobe/b/glib/src --prefix=/usr --libdir=lib --buildtype=plain --wrap-mode=nodownload -Dtests=false -Dinstalled_tests=false -Dintrospection=disabled -Dlibmount=disabled -Dselinux=disabled -Dman-pages=disabled -Ddocumentation=false -Dsysprof=disabled -Dnls=disabled -Dlibelf=disabled
+The Meson build system
+Version: 1.7.0
+Source dir: /srv/work/slots/lane36/rkprobe/b/glib/src
+Build dir: /srv/work/slots/lane36/rkprobe/b/glib/build
+Build type: native build
+Project name: glib
+Project version: 2.90.3
+C compiler for the host machine: /srv/work/slots/lane36/rkprobe/gcc16/bin/gcc (gcc 16.2.0 "gcc (GCC) 16.2.0")
+C linker for the host machine: /srv/work/slots/lane36/rkprobe/gcc16/bin/gcc ld.bfd 2.44
+Host machine cpu family: x86_64
+Host machine cpu: x86_64
+Compiler for C supports arguments -std=c89: YES 
+Compiler for C supports arguments -std=c99: YES 
+Compiler for C supports arguments -std=c11: YES 
+Compiler for C supports arguments -std=c17: YES 
+Compiler for C supports arguments -std=c23: YES 
+C++ compiler for the host machine: /srv/work/slots/lane36/rkprobe/gcc16/bin/g++ (gcc 16.2.0 "g++ (GCC) 16.2.0")
+C++ linker for the host machine: /srv/work/slots/lane36/rkprobe/gcc16/bin/g++ ld.bfd 2.44
+Compiler for C++ supports arguments -std=c++98: YES 
+Compiler for C++ supports arguments -std=c++03: YES 
+Compiler for C++ supports arguments -std=c++11: YES 
+Compiler for C++ supports arguments -std=c++14: YES 
+Compiler for C++ supports arguments -std=c++17: YES 
+Compiler for C++ supports arguments -std=c++20: YES 
+Compiler for C++ supports arguments -std=c++23: YES 
+Compiler for C++ supports arguments -std=c++2c: YES 
+Compiler for C++ supports arguments -std=c++latest: NO 
+Checking if "building for musl libc" compiles: NO 
+Program ./.gitlab-ci/thorough-test-wrapper.sh found: YES (/bin/bash /srv/work/slots/lane36/rkprobe/b/glib/src/./.gitlab-ci/thorough-test-wrapper.sh)
+Program valgrind found: YES (/usr/bin/valgrind)
+Compiler for C supports arguments -fno-strict-aliasing: YES 
+Message: Enabling various debug infrastructure
+Has header "alloca.h" : YES 
+Has header "afunix.h" : NO 
+Has header "crt_externs.h" : NO 
+Has header "dirent.h" : YES 
+Has header "float.h" : YES 
+Has header "fstab.h" : YES 
+Has header "ftw.h" : YES 
+Has header "grp.h" : YES 
+Has header "intsafe.h" : NO 
+Has header "inttypes.h" : YES 
+Has header "libproc.h" : NO 
+Has header "limits.h" : YES 
+Has header "linux/netlink.h" : YES 
+Has header "locale.h" : YES 
+Has header "mach/mach_time.h" : NO 
+Has header "memory.h" : YES 
+Has header "mntent.h" : YES 
+Has header "netlink/netlink.h" : NO 
+Has header "netlink/netlink_route.h" : NO 
+Has header "poll.h" : YES 
+Has header "pwd.h" : YES 
+Has header "sched.h" : YES 
+Has header "spawn.h" : YES 
+Has header "stdatomic.h" : YES 
+Has header "stdckdint.h" : YES 
+Has header "stdint.h" : YES 
+Has header "stdlib.h" : YES 
+Has header "string.h" : YES 
+Has header "strings.h" : YES 
+Has header "sys/auxv.h" : YES 
+Has header "sys/event.h" : NO 
+Has header "sys/uio.h" : YES 
+Has header "sys/filio.h" : NO 
+Has header "sys/inotify.h" : YES 
+Has header "sys/mkdev.h" : NO 
+Has header "sys/mntctl.h" : NO 
+Has header "sys/mnttab.h" : NO 
+Has header "sys/mount.h" : YES 
+Has header "sys/param.h" : YES 
+Has header "sys/prctl.h" : YES 
+Has header "sys/resource.h" : YES 
+Has header "sys/select.h" : YES 
+Has header "sys/statfs.h" : YES 
+Has header "sys/stat.h" : YES 
+Has header "sys/statvfs.h" : YES 
+Has header "sys/sysctl.h" : NO 
+Has header "sys/time.h" : YES 
+Has header "sys/times.h" : YES 
+Has header "sys/types.h" : YES 
+Has header "sys/ucred.h" : NO 
+Has header "sys/uio.h" : YES (cached)
+Has header "sys/vfs.h" : YES 
+Has header "sys/vfstab.h" : NO 
+Has header "sys/vmount.h" : NO 
+Has header "sys/wait.h" : YES 
+Has header "syslog.h" : YES 
+Has header "termios.h" : YES 
+Has header "unistd.h" : YES 
+Has header "values.h" : YES 
+Has header "vcruntime.h" : NO 
+Has header "wchar.h" : YES 
+Has header "xlocale.h" : NO 
+Check usable header "malloc.h" : YES 
+Checking if "statx() test" compiles: YES 
+Header "locale.h" has symbol "LC_MESSAGES" : YES 
+Checking if "type "struct stat" has member "st_mtimensec"" compiles: NO 
+Checking if "type "struct stat" has member "st_mtim.tv_nsec"" compiles: YES 
+Checking if "type "struct stat" has member "st_atimensec"" compiles: NO 
+Checking if "type "struct stat" has member "st_atim.tv_nsec"" compiles: YES 
+Checking if "type "struct stat" has member "st_ctimensec"" compiles: NO 
+Checking if "type "struct stat" has member "st_ctim.tv_nsec"" compiles: YES 
+Checking if "type "struct stat" has member "st_birthtime"" compiles: NO 
+Checking if "type "struct stat" has member "st_birthtimensec"" compiles: NO 
+Checking if "type "struct stat" has member "st_birthtim"" compiles: NO 
+Checking if "type "struct stat" has member "st_birthtim.tv_nsec"" compiles: NO 
+Checking if "type "struct stat" has member "st_blksize"" compiles: YES 
+Checking if "type "struct stat" has member "st_blocks"" compiles: YES 
+Checking if "type "struct statfs" has member "f_fstypename"" compiles: NO 
+Checking if "type "struct statfs" has member "f_bavail"" compiles: YES 
+Checking if "type "struct dirent" has member "d_type"" compiles: YES 
+Checking if "type "struct statvfs" has member "f_basetype"" compiles: NO 
+Checking if "type "struct statvfs" has member "f_fstypename"" compiles: NO 
+Checking if "type "struct statvfs" has member "f_type"" compiles: YES 
+Checking if "type "struct tm" has member "tm_gmtoff"" compiles: YES 
+Checking if "type "struct tm" has member "__tm_gmtoff"" compiles: NO 
+Compiler for C supports arguments -Wduplicated-branches: YES 
+Compiler for C supports arguments -Wfloat-conversion: YES 
+Compiler for C supports arguments -Wimplicit-fallthrough: YES 
+Compiler for C supports arguments -Wmisleading-indentation: YES 
+Compiler for C supports arguments -Wmissing-field-initializers: YES 
+Compiler for C supports arguments -Wnonnull: YES 
+Compiler for C supports arguments -Wnull-dereference: YES 
+Compiler for C supports arguments -Wunused: YES 
+Compiler for C supports arguments -Wno-unused-parameter: YES 
+Compiler for C supports arguments -Wno-cast-function-type: YES 
+Compiler for C supports arguments -Wno-pedantic: YES 
+Compiler for C supports arguments -Wno-format-zero-length: YES 
+Compiler for C supports arguments -Wno-variadic-macros: YES 
+Compiler for C supports arguments -Werror=format=2: YES 
+Compiler for C supports arguments -Werror=init-self: YES 
+Compiler for C supports arguments -Werror=missing-include-dirs: YES 
+Compiler for C supports arguments -Werror=pointer-arith: YES 
+Compiler for C supports arguments -Werror=unused-result: YES 
+Compiler for C supports arguments -Wstrict-prototypes: YES 
+Compiler for C supports arguments -Wno-bad-function-cast: YES 
+Compiler for C supports arguments -Werror=implicit-function-declaration: YES 
+Compiler for C supports arguments -Werror=missing-prototypes: YES 
+Compiler for C supports arguments -Werror=pointer-sign: YES 
+Compiler for C supports arguments -Werror=typedef-redefinition: NO 
+Compiler for C supports arguments -Wno-string-plus-int: NO 
+Compiler for C++ supports arguments -Wduplicated-branches: YES 
+Compiler for C++ supports arguments -Wfloat-conversion: YES 
+Compiler for C++ supports arguments -Wimplicit-fallthrough: YES 
+Compiler for C++ supports arguments -Wmisleading-indentation: YES 
+Compiler for C++ supports arguments -Wmissing-field-initializers: YES 
+Compiler for C++ supports arguments -Wnonnull: YES 
+Compiler for C++ supports arguments -Wnull-dereference: YES 
+Compiler for C++ supports arguments -Wunused: YES 
+Compiler for C++ supports arguments -Wno-unused-parameter: YES 
+Compiler for C++ supports arguments -Wno-cast-function-type: YES 
+Compiler for C++ supports arguments -Wno-pedantic: YES 
+Compiler for C++ supports arguments -Wno-format-zero-length: YES 
+Compiler for C++ supports arguments -Wno-variadic-macros: YES 
+Compiler for C++ supports arguments -Werror=format=2: YES 
+Compiler for C++ supports arguments -Werror=init-self: YES 
+Compiler for C++ supports arguments -Werror=missing-include-dirs: YES 
+Compiler for C++ supports arguments -Werror=pointer-arith: YES 
+Compiler for C++ supports arguments -Werror=unused-result: YES 
+Compiler for C supports arguments -Wsign-conversion: YES 
+Compiler for C supports arguments -Wshorten-64-to-32: NO 
+Compiler for C supports link arguments -Wl,-z,nodelete: YES 
+Compiler for C supports link arguments -Wl,-Bsymbolic-functions: YES 
+Checking for function "accept4" : YES 
+Checking for function "close_range" : YES 
+Checking for function "copy_file_range" : YES 
+Checking for function "endmntent" : YES 
+Checking for function "endservent" : YES 
+Checking for function "epoll_create1" : YES 
+Checking for function "faccessat" : YES 
+Checking for function "fallocate" : YES 
+Checking for function "fchmod" : YES 
+Checking for function "fchown" : YES 
+Checking for function "fdwalk" : NO 
+Checking for function "free_aligned_sized" : NO 
+Checking for function "free_sized" : NO 
+Checking for function "fsync" : YES 
+Checking for function "ftruncate64" : YES 
+Checking for function "getauxval" : YES 
+Checking for function "getc_unlocked" : YES 
+Checking for function "getfsent" : YES 
+Checking for function "getfsstat" : NO 
+Checking for function "getgrgid_r" : YES 
+Checking for function "getifaddrs" : YES 
+Checking for function "getmntent_r" : YES 
+Checking for function "getpwnam_r" : YES 
+Checking for function "getpwuid_r" : YES 
+Checking for function "getresuid" : YES 
+Checking for function "getvfsstat" : NO 
+Checking for function "gmtime_r" : YES 
+Checking for function "hasmntopt" : YES 
+Checking for function "inotify_init1" : YES 
+Checking for function "issetugid" : NO 
+Checking for function "kevent" : NO 
+Checking for function "kqueue" : NO 
+Checking for function "lchmod" : YES 
+Checking for function "lchown" : YES 
+Checking for function "link" : YES 
+Checking for function "localtime_r" : YES 
+Checking for function "lstat" : YES 
+Checking for function "mbrtowc" : YES 
+Checking for function "memalign" : YES 
+Checking for function "memmem" : YES 
+Checking for function "mmap" : YES 
+Checking for function "newlocale" : YES 
+Checking for function "pipe2" : YES 
+Checking for function "poll" : YES 
+Checking for function "prlimit" : YES 
+Checking for function "readlink" : YES 
+Checking for function "recvmmsg" : YES 
+Checking for function "sendmmsg" : YES 
+Checking for function "setenv" : YES 
+Checking for function "setmntent" : YES 
+Checking for function "strerror_r" : YES 
+Checking for function "strnlen" : YES 
+Checking for function "strsignal" : YES 
+Checking for function "strtod_l" : YES 
+Checking for function "strtoll_l" : YES 
+Checking for function "strtoull_l" : YES 
+Checking for function "symlink" : YES 
+Checking for function "timegm" : YES 
+Checking for function "unsetenv" : YES 
+Checking for function "uselocale" : YES 
+Checking for function "utimes" : YES 
+Checking for function "utimensat" : YES 
+Checking for function "valloc" : YES 
+Checking for function "vasprintf" : YES 
+Checking for function "vsnprintf" : YES 
+Checking for function "wcrtomb" : YES 
+Checking for function "wcslen" : YES 
+Checking for function "wcsnlen" : YES 
+Checking for function "sysctlbyname" : NO 
+Checking for function "statvfs" : YES 
+Checking for function "statfs" : YES 
+Checking for function "prctl" : YES 
+Checking for function "if_indextoname" : YES 
+Checking for function "if_nametoindex" : YES 
+Checking for function "splice" : YES 
+Checking for function "sysinfo" : YES 
+Checking for function "stpcpy" : YES 
+Checking for function "memalign" : YES 
+Checking if "getservbyname_r()" compiles: YES 
+Checking for function "_aligned_malloc" : NO 
+Checking for function "aligned_alloc" : YES 
+Checking for function "posix_memalign" : YES 
+Checking for function "posix_spawn" : YES 
+Checking if "strerror_r() returns char *" compiles: YES 
+Checking for function "snprintf" : YES 
+Checking for function "strcasecmp" : YES 
+Checking for function "strncasecmp" : YES 
+Header "sys/sysmacros.h" has symbol "major" : YES 
+Header "dlfcn.h" has symbol "RTLD_LAZY" : YES 
+Header "dlfcn.h" has symbol "RTLD_NOW" : YES 
+Header "dlfcn.h" has symbol "RTLD_GLOBAL" : YES 
+Header "dlfcn.h" has symbol "RTLD_NEXT" : YES 
+Checking for type "loff_t" : YES 
+Checking for function "unshare" : YES 
+Message: Checking whether to use statfs or statvfs .. statfs
+Checking for function "mkostemp" : YES 
+Checking if "futex(2) system call" compiles: YES 
+Checking if "futex_time64(2) system call" compiles: NO 
+Checking if "eventfd(2) system call" links: YES 
+Checking if "ppoll(2) system call" links: YES 
+Checking if "pidfd_open(2) system call" links: YES 
+Checking if "__uint128_t available" compiles: YES 
+Checking if "clock_gettime" links: YES 
+Checking for function "clock_nanosleep" : YES 
+Checking if "dlopen() and dlsym() in system libraries" links: YES 
+Checking if "number of arguments to statfs() (n=2)" compiles: YES 
+Checking if "open() option O_DIRECTORY" compiles: YES 
+Checking if "fcntl() option F_FULLFSYNC" compiles: NO 
+Checking if "C99 vsnprintf" runs: YES
+Checking if "C99 snprintf" runs: YES
+Checking if "Unix98 printf positional parameters" runs: YES
+Checking if "nl_langinfo and CODESET" links: YES 
+Checking if "nl_langinfo (PM_STR)" links: YES 
+Checking if "nl_langinfo (ERA)" links: YES 
+Checking if "nl_langinfo (_NL_CTYPE_OUTDIGITn_MB)" links: YES 
+Checking if "nl_langinfo (ALTMON_n)" links: YES 
+Checking if "nl_langinfo (_NL_ABALTMON_n)" links: YES 
+Checking if "nl_langinfo and _NL_TIME_CODESET" links: YES 
+Checking if "signed" compiles: YES 
+Header "stddef.h" has symbol "ptrdiff_t" : YES 
+Checking if "sig_atomic_t" links: YES 
+Checking if "long long" compiles: YES 
+Checking if "long double" compiles: YES 
+Header "stddef.h" has symbol "wchar_t" : YES 
+Header "wchar.h" has symbol "wint_t" : YES 
+Checking if "uintmax_t in inttypes.h" compiles: YES 
+Checking if "uintmax_t in stdint.h" compiles: YES 
+Checking for size of "char" : 1 
+Checking for size of "short" : 2 
+Checking for size of "int" : 4 
+Checking for size of "void*" : 8 
+Checking for size of "long" : 8 
+Checking for size of "long long" : 8 
+Checking for size of "size_t" : 8 
+Checking for size of "ssize_t" : 8 
+Checking if "int64_t is long" compiles: YES 
+Checking for alignment of "char" : 1 
+Checking for alignment of "short" : 2 
+Checking for alignment of "int" : 4 
+Checking for alignment of "void*" : 8 
+Checking for alignment of "long" : 8 
+Checking for alignment of "long long" : 8 
+Checking for alignment of "size_t" : 8 
+Checking for size of "wchar_t" : 4 
+Checking if "GCC size_t typedef is long" compiles: YES 
+Checking if "GCC size_t typedef is long long" compiles: NO 
+Checking if "va_lists can be copied as values" runs: DID NOT COMPILE
+Checking if "ISO C99 varargs macros in C" compiles: YES 
+Checking if "ISO C99 varargs macros in C++" compiles: YES 
+Checking if "GNUC varargs macros" compiles: YES 
+Has header "alloca.h" : YES (cached)
+Has header "sys/poll.h" : YES 
+Has header "sys/types.h" : YES (cached)
+Has header "winsock2.h" : NO 
+Computing int of "POLLIN" : 1
+Computing int of "POLLOUT" : 4
+Computing int of "POLLPRI" : 2
+Computing int of "POLLERR" : 8
+Computing int of "POLLHUP" : 16
+Computing int of "POLLNVAL" : 32
+Computing int of "AF_UNIX" : 1
+Computing int of "AF_INET" : 2
+Computing int of "AF_INET6" : 10
+Computing int of "MSG_OOB" : 1
+Computing int of "MSG_PEEK" : 2
+Computing int of "MSG_DONTROUTE" : 4
+Checking for type "struct in6_addr" : YES 
+Checking if "atomic ops" links: YES 
+Checking if "atomic ops define" compiles: YES 
+Checking if "sync swap" links: NO 
+Run-time dependency threads found: YES
+Header "pthread.h" has symbol "pthread_attr_setstacksize" : YES 
+Header "pthread.h" has symbol "pthread_attr_setinheritsched" : YES 
+Header "pthread.h" has symbol "pthread_condattr_setclock" : YES 
+Header "pthread.h" has symbol "pthread_cond_timedwait_relative_np" : NO 
+Header "pthread.h" has symbol "pthread_getname_np" : YES 
+Header "pthread.h" has symbol "pthread_getaffinity_np" : YES 
+Checking if "pthread_setname_np(const char*)" with dependency threads links: NO 
+Checking if "pthread_setname_np(pthread_t, const char*)" with dependency threads links: YES 
+Checking if "stack grows check" runs: NO (1)
+Run-time dependency iconv found: YES
+Found pkg-config: YES (/usr/bin/pkg-config) 1.8.1
+Run-time dependency libpcre2-8 found: YES 10.46
+
+Executing subproject gvdb 
+
+gvdb| Project name: gvdb
+gvdb| Project version: 0.0
+gvdb| C compiler for the host machine: /srv/work/slots/lane36/rkprobe/gcc16/bin/gcc (gcc 16.2.0 "gcc (GCC) 16.2.0")
+gvdb| C linker for the host machine: /srv/work/slots/lane36/rkprobe/gcc16/bin/gcc ld.bfd 2.44
+gvdb| Build targets in project: 0
+gvdb| Subproject gvdb finished.
+
+Dependency gvdb found: YES 0.0 (overridden)
+Library m found: YES
+Run-time dependency libffi found: YES 3.4.8
+Run-time dependency zlib found: YES 1.3.1
+Checking if "check for -latomic" links: YES 
+Library atomic found: YES
+Run-time dependency intl found: YES
+Checking for function "ngettext" with dependency intl: YES 
+Checking for function "bind_textdomain_codeset" with dependency intl: YES 
+Dependency mount skipped: feature libmount disabled
+Dependency libselinux skipped: feature selinux disabled
+Checking for function "getxattr" : YES 
+Has header "sys/xattr.h" : YES 
+Checking if "XATTR_NOFOLLOW" compiles: NO 
+Checking for function "strlcpy" : YES 
+Checking if "OpenBSD strlcpy/strlcat" runs: YES
+Checking if "/proc/self/cmdline" runs: YES
+Program python3 found: YES (/usr/bin/python3)
+Program bash found: YES (/usr/bin/bash)
+Run-time dependency bash-completion found: YES 2.16.0
+Program sh found: YES (/usr/bin/sh)
+Program pkg-config found: YES (/usr/bin/pkg-config)
+Program env found: YES (/usr/bin/env)
+Program dtrace found: NO
+Header "sys/ptrace.h" has symbol "PTRACE_O_EXITKILL" : YES 
+Program g-ir-scanner skipped: feature introspection disabled
+Dependency gobject-introspection-1.0 skipped: feature introspection disabled
+Configuring glib-gettextize using configuration
+Program gen-visibility-macros.py found: YES (/srv/work/slots/lane36/rkprobe/b/glib/src/tools/gen-visibility-macros.py)
+Configuring glibconfig.h using configuration
+Compiler for C supports arguments -Wno-sign-conversion: YES 
+Dependency sysprof-capture-4 skipped: feature sysprof disabled
+Configuring gtester-report using configuration
+Configuring libglib-2.0.so.0.9000.3-gdb.py using configuration
+Configuring glib-genmarshal using configuration
+Program glib-genmarshal found: YES (/srv/work/slots/lane36/rkprobe/b/glib/build/gobject/glib-genmarshal)
+Configuring glib-mkenums using configuration
+Program glib-mkenums found: YES (/srv/work/slots/lane36/rkprobe/b/glib/build/gobject/glib-mkenums)
+Configuring libgobject-2.0.so.0.9000.3-gdb.py using configuration
+Checking if "dlsym() preceding underscores" runs: YES
+Checking for function "dlerror" : YES 
+Configuring gmoduleconf.h using configuration
+Checking if "C_IN in public headers (no arpa/nameser_compat.h needed)" compiles: YES 
+Checking if "res_query()" links: YES 
+Checking if "socket()" links: YES 
+Checking if "dn_comp()" links: YES 
+Checking if "res_nclose()" links: YES 
+Checking if "res_ndestroy()" links: NO 
+Checking if "res_ninit()" links: YES 
+Checking if "res_nquery()" links: YES 
+Checking for type "struct ip_mreqn" : YES 
+Checking if "ioctl with request SIOCGIFADDR" compiles: YES 
+Configuring gnetworking.h using configuration
+Configuring gdbus-codegen using configuration
+Program gdbus-codegen found: YES (/srv/work/slots/lane36/rkprobe/b/glib/build/gio/gdbus-2.0/codegen/gdbus-codegen)
+Configuring config.py using configuration
+Compiler for C supports arguments -Wno-sign-conversion: YES (cached)
+Found CMake: /usr/bin/cmake (3.31.6)
+Run-time dependency libinotify found: NO (tried pkgconfig and cmake)
+Run-time dependency libelf found: YES 0.192
+Library elf skipped: feature libelf disabled
+Compiler for C supports arguments -Wno-implicit-fallthrough: YES 
+Compiler for C supports arguments -Wno-old-style-definition: YES 
+Compiler for C supports arguments -Wno-suggest-attribute=noreturn: YES 
+Compiler for C supports arguments -Wno-type-limits: YES 
+Compiler for C supports arguments -Wno-undef: YES 
+Compiler for C supports arguments -Wno-unused-parameter: YES (cached)
+Compiler for C supports arguments -Wno-cast-align: YES 
+Compiler for C supports arguments -Wno-unused-function: YES 
+Compiler for C supports arguments -Wno-return-type: YES 
+Compiler for C supports arguments -Wno-sometimes-uninitialized: NO 
+Compiler for C supports arguments -Wno-old-style-definition: YES (cached)
+Compiler for C supports arguments -Wno-type-limits: YES (cached)
+Compiler for C supports arguments -Wno-old-style-definition: YES (cached)
+Compiler for C supports arguments -Wno-cast-align: YES (cached)
+Compiler for C supports arguments -Wno-unused-parameter: YES (cached)
+Compiler for C supports arguments -Wno-duplicated-branches: YES 
+Compiler for C supports arguments -Wno-cast-align: YES (cached)
+Compiler for C supports arguments -Wno-unused-parameter: YES (cached)
+Compiler for C supports arguments -Wno-duplicated-branches: YES (cached)
+Compiler for C supports arguments -Wno-type-limits: YES (cached)
+Compiler for C supports arguments -Wno-cast-align: YES (cached)
+Compiler for C supports arguments -Wno-missing-field-initializers: YES 
+Compiler for C supports arguments -Wno-old-style-definition: YES (cached)
+Compiler for C supports arguments -Wno-cast-align: YES (cached)
+Compiler for C supports arguments -Wno-unused-parameter: YES (cached)
+Compiler for C supports arguments -Wno-duplicated-branches: YES (cached)
+Compiler for C supports arguments -Wno-old-style-definition: YES (cached)
+Compiler for C supports arguments -Wno-cast-align: YES (cached)
+Compiler for C supports arguments -Wno-unused-parameter: YES (cached)
+Compiler for C supports arguments -Wno-duplicated-branches: YES (cached)
+Compiler for C supports arguments -Wno-old-style-definition: YES (cached)
+Compiler for C supports arguments -Wno-cast-align: YES (cached)
+Compiler for C supports arguments -Wno-unused-parameter: YES (cached)
+Compiler for C supports arguments -Wno-duplicated-branches: YES (cached)
+Compiler for C supports arguments -Werror=unused-function: YES 
+Library FuzzingEngine skipped: feature oss_fuzz disabled
+Program xgettext skipped: feature nls disabled
+Configuring config.h using configuration
+Program rst2man rst2man.py skipped: feature man-pages disabled
+Program rst2html5 rst2html5.py found: NO
+Build targets in project: 49
+
+glib 2.90.3
+
+  Build environment
+    host cpu            : x86_64
+    host endian         : little
+    host system         : linux
+    C Compiler          : gcc
+    C++ Compiler        : gcc
+    shared build        : true
+    static build        : false
+
+  Directories
+    prefix              : /usr
+    bindir              : /usr/bin
+    libexecdir          : /usr/libexec
+    pkgdatadir          : /usr/share/glib-2.0
+    datadir             : /usr/share
+    localedir           : /usr/share/locale
+    includedir          : /usr/include/glib-2.0
+    giomodulesdir       : /usr/lib/gio/modules
+    localstatedir       : /var
+    runstatedir         : /run
+
+  Options
+    selinux             : false
+    libmount            : false
+    xattr               : false
+    man-pages           : disabled
+    dtrace              : false
+    systemtap           : false
+    sysprof             : false
+    documentation       : false
+    bsymbolic_functions : true
+    force_posix_threads : false
+    tests               : false
+    installed_tests     : false
+    nls                 : disabled
+    oss_fuzz            : disabled
+    glib_debug          : enabled
+    glib_assert         : true
+    glib_checks         : true
+    libelf              : disabled
+    multiarch           : false
+    introspection       : false
+    file_monitor_backend: auto
+
+  Subprojects
+    gvdb                : YES
+
+  User defined options
+    buildtype           : plain
+    documentation       : false
+    installed_tests     : false
+    introspection       : disabled
+    libdir              : lib
+    libelf              : disabled
+    libmount            : disabled
+    man-pages           : disabled
+    nls                 : disabled
+    prefix              : /usr
+    selinux             : disabled
+    sysprof             : disabled
+    tests               : false
+    wrap_mode           : nodownload
+
+Found ninja-1.12.1 at /usr/bin/ninja
++ set +x

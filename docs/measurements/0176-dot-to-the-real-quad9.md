@@ -31,30 +31,30 @@ on it (CONTRIBUTING.md §10).
 
 Develop at `f5c315f82` with this block's diff (roadmap M0.117), and then,
 for the final runs, develop at `5c1f10b82` (the CI driver of decision
-0200) with it, the release programs built on the build machine by
-`~/tcc/atomos-coordination/vm-qemu.sh` or by the stage itself. Azure Standard_D64ads_v7 Spot
-machines, 64 vCPUs, Debian 13, Linux 6.12.122; QEMU with KVM.
+0200) with it, the release programs built on the build machine as a QEMU
+test's are or by the stage itself. Azure Standard_D64ads_v7 Spot machines,
+64 vCPUs, Debian 13, Linux 6.12.122; QEMU with KVM.
 
-- **The measurement:** `vm-qemu.sh <worktree> -- -p atomos-cli --features
+- **The measurement:** `cargo test --locked -p atomos-cli --features
   real-world --test qemu -- real_world::a_router_asks_the_real_quad9_over_tls
-  --exact --ignored --nocapture`, on atomos-build3 and atomos-build8
-  (`crates/atomos-cli/tests/qemu/real_world.rs`): the router of the
-  `wired` project (`crates/atomos-cli/data/machines/wired`), built alone
-  for a test, its way out on QEMU's user network, its two private cards on
-  wires nobody connects to. `dns.upstream: [9.9.9.9, 149.112.112.112]`, the
-  name derived (`dns.quad9.net`, roadmap M3.55). Told that the claims
-  `IN_THE_REAL_WORLD` names fail where it boots.
+  --exact --ignored --nocapture`, run [as a QEMU test is
+  run](README.md#running-a-records-commands), on atomos-build3 and
+  atomos-build8 (`crates/atomos-cli/tests/qemu/real_world.rs`): the router
+  of the `wired` project (`crates/atomos-cli/data/machines/wired`), built
+  alone for a test, its way out on QEMU's user network, its two private
+  cards on wires nobody connects to. `dns.upstream: [9.9.9.9,
+  149.112.112.112]`, the name derived (`dns.quad9.net`, roadmap M3.55).
+  Told that the claims `IN_THE_REAL_WORLD` names fail where it boots.
 - **The gate:** `routed::a_router_serves_its_network_to_a_machine_on_it`,
   the same project's router and client and the prober as the router's
   world, on atomos-build8 (Italy North) and atomos-build3, chosen apart
   from the two machines kept for QA's landing gates.
-- **The stage:** `cargo xtask ci --tier release measurements` through
-  `~/tcc/atomos-coordination/vm-gate.sh`, the release tier's
-  `measurements` stage (CONTRIBUTING §10): on atomos-build4 with a first
-  version that built the shipped programs alone, and on atomos-build with
-  the final one, which builds them with the effect stage's command.
-- **atomos-build4 and GTK:** through `vm-qemu.sh`, which builds the whole
-  workspace, atomos-build4 could not build it: `vte-2.91-gtk4` (Debian's
+- **The stage:** `cargo xtask ci --tier release measurements`, the release
+  tier's `measurements` stage (CONTRIBUTING §10): on atomos-build4 with a
+  first version that built the shipped programs alone, and on atomos-build
+  with the final one, which builds them with the effect stage's command.
+- **atomos-build4 and GTK:** run as a QEMU test then was, the whole
+  workspace's programs built first, atomos-build4 could not build it: `vte-2.91-gtk4` (Debian's
   `libvte-2.91-gtk4-dev`) is not installed there, and `vte4-sys`'s build
   script refused (`cargo test` exit 101 before any test ran). The
   measurement itself needs no GTK -- `atomos-cli`'s test target and the

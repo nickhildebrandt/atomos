@@ -26,7 +26,7 @@ bounded by one search budget a reading, and drawn at half the size in
 
 Measured on the Azure build VMs (atomos-build5, -8, -10, -11, -12, -15,
 -19; 64 vCPU, shared with other runs; `cargo test --release`, one thread a
-test) through `vm-run.sh`, block qrsound's tree of 2026-12-24 between
+test) from a checkout of block qrsound's tree of 2026-12-24 between
 03:40 and 05:20, the thresholds, quirc's grouping and libzbar between
 10:25 and 10:50 (the counts the same in debug builds, the corpus being
 deterministic). The corpora and their tests are the measurement's

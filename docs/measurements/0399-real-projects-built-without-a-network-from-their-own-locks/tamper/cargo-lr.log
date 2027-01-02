@@ -1,0 +1,25 @@
+   Unpacking aho-corasick v1.1.5 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking anyhow v1.0.104 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking bstr v1.14.0 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking cfg-if v1.0.5 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking core_detect v1.0.0 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking crossbeam-deque v0.8.8 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking crossbeam-epoch v0.9.21 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking crossbeam-utils v0.8.23 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking encoding_rs v0.8.44 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking encoding_rs_io v0.1.8 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking itoa v1.0.19 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking lexopt v0.3.2 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking libc v0.2.191 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking log v0.4.35 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+   Unpacking memchr v2.8.3 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)
+error: failed to download `memchr v2.8.3`
+
+Caused by:
+  unable to get packages from source
+
+Caused by:
+  failed to download replaced source registry `crates-io`
+
+Caused by:
+  failed to verify the checksum of `memchr v2.8.3 (registry `/var/tmp/ecosystemrecipes-lab/tamper/lr`)`

@@ -34,7 +34,7 @@ found: the cause is the cache's collection, fixed where it is made
   every key new, as an engine module's epoch moves with any crate beneath
   it, so its "warm" build was a cold one. Round 6 filled its cache and
   built from it with one atomos. A release build
-  of every program, as `vm-qemu.sh` builds them (`cargo build --release
+  of every program, as the effect stage builds them (`cargo build --release
   --workspace --bins`, then `release_manual` and `release_desktop` of
   `ci/release-flags.sh`). Round 1's atomos carried one temporary debug line
   in `atomos_engine::plan` that logged each step's epoch, canonical form and
@@ -51,11 +51,12 @@ found: the cause is the cache's collection, fixed where it is made
 
 ## Method
 
-Each round a script run through `vm-run.sh` in the lane's own unit; every
-build `atomos build -v --yes --cache <cache>` in the copy's directory (the
-project, both machines in one command), its summary's `Steps` and `Cache`
-rows and its "Why steps ran" read back, and the plan's keys compared line by
-line (`planned <n>: <module> -- <summary>, <key>`).
+Each round a script run on the build machine, from a checkout of the
+commit, in the lane's own unit; every build `atomos build -v --yes --cache
+<cache>` in the copy's directory (the project, both machines in one
+command), its summary's `Steps` and `Cache` rows and its "Why steps ran"
+read back, and the plan's keys compared line by line (`planned <n>:
+<module> -- <summary>, <key>`).
 
 1. **Round 1:** a cold build into an empty cache; two warm builds into it;
    one with `--locked`; one into a copy of the cache at another path

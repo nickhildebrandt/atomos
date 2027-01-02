@@ -58,7 +58,7 @@ on.
 The test target in the debug profile, with the workspace's
 `[profile.dev.package.atomos-replication] opt-level = 3` and with it
 overridden to 0, after a build of each with `--no-run`, three runs of
-each in turn (`run5.sh` of the lane, under `vm-run.sh`):
+each in turn (`run5.sh` of the lane, on the build machine):
 
 ```console,ignore
 $ cargo test --locked -p atomos-replication --test model --no-run

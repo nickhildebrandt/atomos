@@ -26,10 +26,11 @@ the kernel killed six processes for memory.
 ## Input and hardware
 
 - **Hardware:** a QEMU guest on `atomos-build2`, one of the Azure build VMs
-  (`build-vms.md` of the coordination folder), started by `vm-qemu.sh`. The
-  guest is the desktop tests' machine (`its_hardware` in
-  `crates/atomos-cli/tests/acceptance/desktop.rs`): 2 processors and
-  3,072 MiB. Its kernel is `6.12.122+deb13-amd64`, as the guest said.
+  (`build-vms.md` of the coordination folder), started [as a QEMU test is
+  run](README.md#running-a-records-commands). The guest is the desktop
+  tests' machine (`its_hardware` in
+  `crates/atomos-cli/tests/acceptance/desktop.rs`): 2 processors and 3,072
+  MiB. Its kernel is `6.12.122+deb13-amd64`, as the guest said.
 - **Input:** the desktop image those tests build (`a_seated_desktop`, ada
   logged in at seat0), from this lane's tree (`fbcd013c92`, dirty: the
   grant in `base-agent.slice`).
@@ -59,10 +60,10 @@ to `crates/atomos-cli/tests/qemu/realtime.rs` as
 `measure_the_grant_beside_a_fork_bomb`, and its source is under "The test
 that measured" below, verbatim. It was also kept as
 `qemu-realtime-scratch.rs` in the lane's log folder
-(`realtimeplace-evidence-0424/`). It was run once:
+(`realtimeplace-evidence-0424/`). It was run once, from the lane's tree:
 
 ```
-vm-qemu.sh ~/tcc/atomos-realtimeplace -- -p atomos-cli --features qemu --test qemu \
+cargo test --locked -p atomos-cli --features qemu --test qemu \
     -- realtime::measure_the_grant_beside_a_fork_bomb --exact --nocapture
 ```
 

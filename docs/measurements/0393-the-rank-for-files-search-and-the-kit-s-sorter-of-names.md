@@ -49,8 +49,8 @@
 
 ## Command lines
 
-Both harnesses are ignored tests, run in a release build through
-`vm-run.sh <worktree> -- bash -c '...'`, in one run:
+Both harnesses are ignored tests, run in a release build on the build VM,
+from a checkout of the block, as `bash -c '...'`, in one run:
 
 ```
 cargo test --release --locked -p atomos-desktop-kit --test kit \

@@ -104,8 +104,10 @@ line to the kernel's last word).
 
 - **Before:** develop c533a1e053 with the claim alone (fasthalt's tests,
   nothing of its mend), run `atomos-fasthalt-qemu-20261224T182727-1988225`
-  on atomos-build15; the failure kept the consoles,
-  `~/tcc/offload-logs/evidence/atomos-fasthalt-qemu-20261224T182727-1988225/`.
+  on atomos-build15; the failure kept the consoles (the second machine's,
+  `wrong/serial.log`, 119,461 bytes, SHA-256
+  `7e24d7ae2c881855386eff0b53418281235c603cc062b5040b2810644f34c246`, is
+  not in the repository: it carries e-mail addresses the kernel prints).
 - **After:** the same base with fasthalt's mend staged, run
   `atomos-fasthalt-qemu-20261224T184822-2753393` on atomos-build12; the
   consoles read on the VM during the run
@@ -130,14 +132,17 @@ Debian 13, the guests 2 GiB with swtpm, Debian's systemd 257 in the image.
 
 ## Command lines
 
+Each run [as a QEMU test is run](README.md#running-a-records-commands),
+from a checkout of the tree the run names:
+
 ```
-~/tcc/atomos-coordination/vm-qemu.sh ~/tcc/atomos-fasthalt -- -p atomos-cli --features qemu \
+cargo test --locked -p atomos-cli --features qemu \
   --test qemu -- vault_opened::a_virtual_machine_opens_its_vault_from_its_hypervisor
-~/tcc/atomos-coordination/vm-qemu.sh ~/tcc/atomos-fasthalt -- -p atomos-testkit \
+cargo test --locked -p atomos-testkit \
   --features network,qemu --test qemu -- a_boot_that_cannot_continue_says_so_and_stops \
   setup_try::setup_started_while_a_version_is_on_trial \
   soft_dependencies::a_module_a_driver_needs_that_fails_stops_the_boot --nocapture
-~/tcc/atomos-coordination/vm-qemu.sh ~/tcc/atomos-fasthalt -- -p atomos-cli --features qemu \
+cargo test --locked -p atomos-cli --features qemu \
   --test qemu -- a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws --nocapture
 ```
 

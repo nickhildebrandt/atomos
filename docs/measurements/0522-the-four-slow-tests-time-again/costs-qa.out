@@ -1,0 +1,13 @@
+   total     held   broken    n  claim
+   153.2    106.0     47.2   17  updates:clock_wait_unprivileged
+   137.3     63.0     74.3    9  exhaustion:fork_bomb
+   117.9     99.9     18.0   11  ingress:verdicts
+   111.4    111.4      0.0    8  firewall:answers/<net>
+   107.1     72.6     34.5    9  exhaustion:memory_files
+   103.2    101.7      1.5   17  updates:floor
+   100.9     81.4     19.5   22  hardening:modules/needs_met
+    95.0     17.5     77.5    9  exhaustion:thread_bomb
+    88.5     52.3     36.2    9  exhaustion:file_descriptors
+    70.9     55.0     15.9   22  hardening:stops_reach_their_services
+    67.6      4.6     63.0    4  ingress:late_port/<net>
+    64.9     43.3     21.5    9  exhaustion:memory_bomb

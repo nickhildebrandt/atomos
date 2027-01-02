@@ -63,7 +63,7 @@ NVMe RAID (`/dev/md127`).
   installer has synced the file and exited.
 - **What the file holds.** For the "before" file, kept by the failed run,
   the data ranges were read with `lseek(SEEK_DATA)` and `lseek(SEEK_HOLE)`
-  on the VM, run in the lane's unit by `vm-run.sh`:
+  on the VM, run in the lane's unit on the build machine:
 
   ```
   python3 -I -c '

@@ -1,0 +1,30 @@
+   Compiling scopeguard v1.2.0
+   Compiling zmij v1.0.23
+   Compiling crossbeam-utils v0.8.23
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.154
+   Compiling itoa v1.0.19
+   Compiling crossbeam-deque v0.8.8
+   Compiling termcolor v1.4.1
+   Compiling same-file v1.0.6
+   Compiling anyhow v1.0.104
+   Compiling ripgrep v16.0.0 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep)
+   Compiling textwrap v0.16.4
+   Compiling lexopt v0.3.2
+   Compiling walkdir v2.5.1
+   Compiling aho-corasick v1.1.5
+   Compiling grep-matcher v0.1.10 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/matcher)
+   Compiling encoding_rs v0.8.44
+   Compiling memmap2 v0.9.12
+   Compiling encoding_rs_io v0.1.8
+   Compiling regex-automata v0.4.19
+   Compiling bstr v1.14.0
+   Compiling globset v0.4.22 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/globset)
+   Compiling grep-searcher v0.1.18 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/searcher)
+   Compiling grep-regex v0.1.15 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/regex)
+   Compiling grep-printer v0.3.2 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/printer)
+   Compiling grep-cli v0.1.13 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/cli)
+   Compiling ignore v0.4.35 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/ignore)
+   Compiling grep v0.4.2 (/var/tmp/ecosystemrecipes-lab/src/cargo-ripgrep/crates/grep)
+    Finished `release` profile [optimized + debuginfo] target(s) in 5.53s

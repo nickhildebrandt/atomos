@@ -1,0 +1,53 @@
+host atomos-build21 load 62.07 86.47 91.58
+tpm2_nvread -C 0x01A70001 -s 8 -o /srv/work/blocks/atomos-timedebts1/tmp.SfrE9G6UNa/count 0x01A70001: rc 0 -- 10 command buffers sent
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:172:tcti_control_command() Sending 5 bytes to socket 3: (size=5): 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x17a and size 22 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x176 and size 59 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x169 and size 14 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x17a and size 22 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x169 and size 14 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x169 and size 14 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x169 and size 14 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x14e and size 99 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x165 and size 14 
+     0000: 0000000500                        .....
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+tpm2_nvincrement -C 0x01A70001 0x01A70001: rc 0 -- 7 command buffers sent
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:172:tcti_control_command() Sending 5 bytes to socket 3: (size=5): 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x17a and size 22 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x176 and size 59 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x169 and size 14 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x169 and size 14 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x134 and size 95 
+   debug:tcti:src/tss2-tcti/tcti-swtpm.c:283:tcti_swtpm_transmit() Sending command with TPM_CC 0x165 and size 14 
+     0000: 0000000500                        .....
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+     --
+     debug:tcti:src/util-io/io.c:226:socket_connect() Resolving host 127.0.0.1 
+vm: load per core at the end: 0.97

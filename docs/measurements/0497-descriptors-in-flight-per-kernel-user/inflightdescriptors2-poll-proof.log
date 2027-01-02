@@ -1,0 +1,54 @@
+vm: atomos-build5 (load/core 1.56, promised/core 5.25, cold)
+vm: the tree's pins as checked on atomos-build5 at 2026-12-30 02:45:00
+vm: the tree's packages as checked on atomos-build5 at 2026-12-30 02:45:05
+vm-run: running as atomos-inflightdescriptors2-run-20261230T065338-1410960 on atomos-build5, once atomos-inflightdescriptors2's block there is taken and synced
+vm: /srv/work/blocks/atomos-inflightdescriptors2 on atomos-build5: laid from the tree's index there by git, 45677 files in 1.849 s; what differs from the index follows
+vm: load per core at the start: 1.56 of 64 cores; the run's memory bound: 256735719424 (atomos-inflightdescriptors2-run-20261230T065338-1410960.slice)
+vm: the CI history of atomos-build5 seeded from /srv/work/history/lane115/atomos-build5 (1983924 lines of programs; this user had 0)
+vm: the Git index of /srv/work/blocks/atomos-inflightdescriptors2 refreshed in 2501 ms
+vm: the crate registry filled for the lock files
+vm-run: running on atomos-build5 as atomos-inflightdescriptors2-run-20261230T065338-1410960: python3 -I -c $'import socket, select, array, os, time, threading, fcntl, termios, struct\ndef outq(s): return struct.unpack(\'i\', fcntl.ioctl(s.fileno(), termios.TIOCOUTQ, b\'\\0\'*4))[0]\na, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)\na.setblocking(False)\nfds = [os.open(\'/dev/null\', os.O_RDONLY) for _ in range(200)]\ndef send(tag):\n    a.sendmsg([tag * 200], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array(\'i\', fds))])\ndef read_later(delay):\n    def r():\n        time.sleep(delay)\n        data, anc, _, _ = b.recvmsg(1024, socket.CMSG_SPACE(200 * 4))\n        for level, kind, payload in anc:\n            for fd in array.array(\'i\', payload[:len(payload) - len(payload) % 4]): os.close(fd)\n        print(\'  peer read\', len(data), \'bytes at\', round(time.monotonic() - t0, 3), \'s\')\n    th = threading.Thread(target=r); th.start(); return th\nprint(\'kernel\', os.uname().release)\nsend(b\'x\')\nprint(\'A. 200 descriptors unread: SIOCOUTQ\', outq(a), \'SO_SNDBUF\', a.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF))\np = select.poll(); p.register(a, select.POLLOUT)\nt0 = time.monotonic(); n = 0\nwhile time.monotonic() - t0 < 0.1:\n    r = p.poll(1000); n += 1\nprint(\'B. poll(2) for POLLOUT while nothing is read: returns at once,\', n, \'returns in 0.1 s, revents\', r)\np2 = select.poll(); p2.register(a, 0)\nt0 = time.monotonic(); th = read_later(0.2)\nr = p2.poll(1000)\nprint(\'C. poll(2) without POLLOUT across the peer\\\'s read: returned\', r, \'after\', round(time.monotonic() - t0, 3), \'s (the full 1 s timeout: the read told nothing); SIOCOUTQ after\', outq(a))\nth.join()\nsend(b\'y\')\ne = select.epoll(); e.register(a.fileno(), select.EPOLLOUT | select.EPOLLET)\nprint(\'D. epoll EPOLLOUT|EPOLLET: as registered\', e.poll(0), \'; again, nothing read\', e.poll(0.1))\nt0 = time.monotonic(); th = read_later(0.2)\nr = e.poll(1)\nprint(\'E. epoll edge across the peer\\\'s read: told\', r, \'after\', round(time.monotonic() - t0, 3), \'s; again\', e.poll(0.1))\nth.join()' 
+kernel 6.12.122+deb13-cloud-amd64
+A. 200 descriptors unread: SIOCOUTQ 1280 SO_SNDBUF 212992
+B. poll(2) for POLLOUT while nothing is read: returns at once, 96697 returns in 0.1 s, revents [(3, 4)]
+  peer read 200 bytes at 0.233 s
+C. poll(2) without POLLOUT across the peer's read: returned [] after 1.005 s (the full 1 s timeout: the read told nothing); SIOCOUTQ after 0
+D. epoll EPOLLOUT|EPOLLET: as registered [(3, 4)] ; again, nothing read []
+  peer read 200 bytes at 0.204 s
+E. epoll edge across the peer's read: told [(3, 4)] after 0.203 s; again []
+vm: load per core at the end: 1.39
+vm-run: atomos-inflightdescriptors2 on atomos-build5: python3 -I -c import socket, select, array, os, time, threading, fcntl, termios, struct
+def outq(s): return struct.unpack('i', fcntl.ioctl(s.fileno(), termios.TIOCOUTQ, b'\0'*4))[0]
+a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+a.setblocking(False)
+fds = [os.open('/dev/null', os.O_RDONLY) for _ in range(200)]
+def send(tag):
+    a.sendmsg([tag * 200], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array('i', fds))])
+def read_later(delay):
+    def r():
+        time.sleep(delay)
+        data, anc, _, _ = b.recvmsg(1024, socket.CMSG_SPACE(200 * 4))
+        for level, kind, payload in anc:
+            for fd in array.array('i', payload[:len(payload) - len(payload) % 4]): os.close(fd)
+        print('  peer read', len(data), 'bytes at', round(time.monotonic() - t0, 3), 's')
+    th = threading.Thread(target=r); th.start(); return th
+print('kernel', os.uname().release)
+send(b'x')
+print('A. 200 descriptors unread: SIOCOUTQ', outq(a), 'SO_SNDBUF', a.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF))
+p = select.poll(); p.register(a, select.POLLOUT)
+t0 = time.monotonic(); n = 0
+while time.monotonic() - t0 < 0.1:
+    r = p.poll(1000); n += 1
+print('B. poll(2) for POLLOUT while nothing is read: returns at once,', n, 'returns in 0.1 s, revents', r)
+p2 = select.poll(); p2.register(a, 0)
+t0 = time.monotonic(); th = read_later(0.2)
+r = p2.poll(1000)
+print('C. poll(2) without POLLOUT across the peer\'s read: returned', r, 'after', round(time.monotonic() - t0, 3), 's (the full 1 s timeout: the read told nothing); SIOCOUTQ after', outq(a))
+th.join()
+send(b'y')
+e = select.epoll(); e.register(a.fileno(), select.EPOLLOUT | select.EPOLLET)
+print('D. epoll EPOLLOUT|EPOLLET: as registered', e.poll(0), '; again, nothing read', e.poll(0.1))
+t0 = time.monotonic(); th = read_later(0.2)
+r = e.poll(1)
+print('E. epoll edge across the peer\'s read: told', r, 'after', round(time.monotonic() - t0, 3), 's; again', e.poll(0.1))
+th.join() exited 0

@@ -115,12 +115,13 @@ Both VMs are the same: Standard_D64ads_v7 (64 vCPU, AMD EPYC 9V45, 251 GiB),
 kernel 6.12.122+deb13-cloud-amd64, QEMU 10.0.13 (Debian
 1:10.0.13+ds-0+deb13u1). Transparent huge pages are `always`, and their
 defragmentation `madvise`. The tree was QA's joint top e596247da with this
-block's change, uncommitted. The command line, through the lane's tool,
-which builds the release programs, the Manual and the Desktop as the effect
-stage does:
+block's change, uncommitted. The command line, run
+[as a QEMU test is run](README.md#running-a-records-commands), with the
+release programs, the Manual and the Desktop built as the effect stage
+builds them:
 
 ```sh
-VM_HOST=atomos-build3 vm-qemu.sh <worktree> -- -p atomos-cli --features qemu \
+cargo test --locked -p atomos-cli --features qemu \
     --test qemu -- --ignored --nocapture --exact \
     desktop_session::the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving
 ```

@@ -1,0 +1,9 @@
+== /home/lane14: beside a default ACL of 8 named entries
+refused entry 491: setfacl: /home/lane14/acl.a6Xlv1: No space left on device
+named entries held: 490
+== /home/lane14: beside a default ACL of 40 named entries
+refused entry 459: setfacl: /home/lane14/acl.D1CeKr: No space left on device
+named entries held: 458
+== /home/lane14: beside a default ACL of 100 named entries
+refused entry 399: setfacl: /home/lane14/acl.NXierq: No space left on device
+named entries held: 398

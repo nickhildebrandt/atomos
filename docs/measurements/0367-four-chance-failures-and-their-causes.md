@@ -28,8 +28,8 @@ replaced in the gate by what load cannot change; one red not reproduced in
 
 ## Method
 
-Every run on a build VM through `vm-run.sh`, under `nice`, the test
-programs built once and run as copies, many at once. "Under load": three
+Every run on a build VM from a checkout of the tree, under `nice`, the
+test programs built once and run as copies, many at once. "Under load": three
 `yes` per processor beside the runs, at the same `nice`, so that the
 runs wait for a processor as on a gate VM at two to four times its
 processors; the load averages are quoted as `/proc/loadavg` said them. A
@@ -43,7 +43,7 @@ memory, the build on a local NVMe at /srv/work, Debian 13 with Linux
 6.12.122+deb13-cloud-amd64; shared with other lanes' gates while these
 ran.
 
-**Command lines** (each in `vm-run.sh <worktree> -- bash -c '...'`; `$OUT`
+**Command lines** (each in `bash -c '...'` from the tree's root; `$OUT`
 a directory under /srv/work, `$BIN` the test program built by
 `cargo test --locked -p <crate> --test <target> --no-run`, or `--lib`):
 

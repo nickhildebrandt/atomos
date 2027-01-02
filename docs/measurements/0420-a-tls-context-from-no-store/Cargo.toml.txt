@@ -1,0 +1,18 @@
+[package]
+name = "tlscontext-bench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+atomos-openssl = { path = "TREE/crates/atomos-openssl" }
+atomos-cryptography = { path = "TREE/crates/atomos-cryptography" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+overflow-checks = true

@@ -1,0 +1,11 @@
+[package]
+name = "zunebench"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[features]
+simd = ["zune-jpeg/x86", "zune-jpeg/neon"]
+
+[dependencies]
+zune-jpeg = { version = "=0.5.17", default-features = false, features = ["std"] }

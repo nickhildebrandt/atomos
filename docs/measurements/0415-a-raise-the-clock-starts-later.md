@@ -30,15 +30,22 @@ minimum's read by `Requisite=`, and stays active once it ran
 (`RemainAfterExit=yes`); the time module writes the target and its
 path unit (`PathExists=/run/atomos-time/synchronised`).
 
+The probes' logs (`pathtarget.log`, `requisite.log`,
+`reloadprobe-plain.log`, `reloadprobe-remain.log`, `jobprobe.log`) are not
+in the repository: they name the build machines' account and its home. The
+results below are read from them, and the probes' scripts lie beside the
+record.
+
 ## Setup
 
 - **Where:** a build VM's slot user's own service manager, systemd
-  257.13-1~deb13u1 (Debian 13's, the image's), through `vm-run.sh`: the
-  first probe on atomos-build7, the second on atomos-build8, the third on
-  atomos-build11 and atomos-build2, the fourth on atomos-build5. Stand-in
-  units under `$XDG_RUNTIME_DIR/systemd/user`, shell commands standing in
-  for the raise, the read and the clock, files in a fresh directory under
-  `/tmp` for the clock and the mark; each probe takes its units away after.
+  257.13-1~deb13u1 (Debian 13's, the image's), from the root of a checkout
+  of the block's tree: the first probe on atomos-build7, the second on
+  atomos-build8, the third on atomos-build11 and atomos-build2, the fourth
+  on atomos-build5. Stand-in units under `$XDG_RUNTIME_DIR/systemd/user`,
+  shell commands standing in for the raise, the read and the clock, files
+  in a fresh directory under `/tmp` for the clock and the mark; each probe
+  takes its units away after.
 - **The first probe** (`pathtarget.sh`): `rsx-raise.service`, a oneshot
   whose `ExecCondition=` waits `$WAIT` s (3, then 20) for a clock file and
   exits 3 without it, an `ExecStart=` that logs `raised` and an
@@ -116,15 +123,17 @@ manager's, as root, whom no directory refuses: neither way measurement
 
 ## Evidence
 
-`~/tcc/offload-logs/evidence/raiseunsaid/`: `pathtarget.sh` and
-`pathtarget.log` (atomos-build7, run `atomos-raiseunsaid-run-20261226T070500-626733`),
-`requisite.sh` and `requisite.log` (atomos-build8, run
-`atomos-raiseunsaid-run-20261226T081930-4131372`), `reloadprobe-plain.log`
-(atomos-build11, run `atomos-raiseunsaid-run-20261226T112142-3711994`; its
-script is the log's own command line), `reloadprobe-remain.sh` and
-`reloadprobe-remain.log` (atomos-build2, run
-`atomos-raiseunsaid-run-20261226T112241-3757976`; its last case, a restart
-by hand, ran after its units were taken away and is not read), and
-`jobprobe.log` (atomos-build5, run
-`atomos-raiseunsaid-run-20261226T103351-1564189`), each run by
-`vm-run.sh <worktree> -- bash -c "$(cat <script>)"`.
+[0415-a-raise-the-clock-starts-later/](0415-a-raise-the-clock-starts-later/),
+the lab's scripts as they ran: `pathtarget.sh` (atomos-build7, run
+`atomos-raiseunsaid-run-20261226T070500-626733`), `requisite.sh`
+(atomos-build8, run `atomos-raiseunsaid-run-20261226T081930-4131372`),
+`reloadprobe-plain.sh` (atomos-build11, run
+`atomos-raiseunsaid-run-20261226T112142-3711994`; its script is the log's
+own command line, taken from it), `reloadprobe-remain.sh` (atomos-build2,
+run `atomos-raiseunsaid-run-20261226T112241-3757976`; its last case, a
+restart by hand, ran after its units were taken away and is not read),
+and `jobprobe.sh` (atomos-build5, run
+`atomos-raiseunsaid-run-20261226T103351-1564189`; taken from its log's
+command line as well), each run from the root of a checkout as the
+first is,
+`bash -c "$(cat docs/measurements/0415-a-raise-the-clock-starts-later/pathtarget.sh)"`.

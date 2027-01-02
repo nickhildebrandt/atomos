@@ -68,7 +68,8 @@ widest level, so it is no way the walk may take.
 ## Method
 
 `crates/atomos-tree-walk/tests/measured.rs`, ignored (CONTRIBUTING.md
-§5d rule 33), run alone in a release build in one `vm-run.sh` a round:
+§5d rule 33), run alone in a release build, each round in a run of its
+own on the build machine from a checkout of the commit:
 
 ```
 cargo test --release --locked -p atomos-tree-walk --test measured -- --ignored --nocapture --test-threads=1

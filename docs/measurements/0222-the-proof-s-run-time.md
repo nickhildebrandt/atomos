@@ -41,8 +41,8 @@ on the same machine idle, gave a median of 6.09 ms.
 
 ## Command line
 
-From the worktree at the state of the `rulesproof` block, through the lane's
-runner (`vm-run.sh`), which runs it under `nice -n 19`:
+From a checkout of the `rulesproof` block's tree, on the build machine,
+under `nice -n 19`:
 
 ```text
 cargo test --release -p atomos-modules --test firewall the_proof_s_run_time -- --ignored --nocapture

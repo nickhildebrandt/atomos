@@ -67,7 +67,7 @@ took the previous list's rows where they share the typed prefix ("sin" after
 and the rows shown are its first page (0 of 600, the suite's 130 pass).
 There is no failing count to show for it.
 
-**The gates' share of a VM** (the item's second question): `vm-gate.sh`
+**The gates' share of a VM** (the item's second question): the gate's tool
 sizes `CARGO_BUILD_JOBS` to three quarters of the VM for every gate, and the
 VM is chosen by its load at that moment, reserving nothing: two gates
 started minutes apart run 2 x 48 jobs on 64 processors. This is the

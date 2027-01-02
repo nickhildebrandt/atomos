@@ -1,0 +1,6 @@
+Resolved 1 package in 448ms
+   Building mitmproxy @ file:///var/tmp/ecosystemrecipes-lab/src/uv-mitmproxy
+      Built mitmproxy @ file:///var/tmp/ecosystemrecipes-lab/src/uv-mitmproxy
+Prepared 1 package in 275ms
+Installed 1 package in 47ms
+ + mitmproxy==13.0.0.dev0 (from file:///var/tmp/ecosystemrecipes-lab/src/uv-mitmproxy)

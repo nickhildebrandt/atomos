@@ -1,0 +1,6 @@
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+error: Failed to download `uv==0.12.0`
+  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: https://files.pythonhosted.org/packages/4b/ba/bc14d74741b0292edd8e61e87a4bd96f79447a1b9d27e85cda2e8539039b/uv-0.12.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+
+hint: `uv` (v0.12.0) was included because `flask:pre-commit` (v3.2.0.dev0) depends on `pre-commit-uv` (v4.3.0) which depends on `uv`

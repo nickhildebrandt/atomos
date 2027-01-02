@@ -22,10 +22,10 @@ A run on the test laptop is still owed (below).
 The QEMU acceptance test
 `a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end`
 (`crates/atomos-cli/tests/qemu/desktop_session.rs` since 2026-12-22,
-`qemu.rs` before), run on its own, one run at a time:
+`qemu.rs` before), run on its own, one run at a time, on atomos-build3,
+[as a QEMU test is run](README.md#running-a-records-commands):
 
-    VM_HOST=atomos-build3 ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- \
-      -p atomos-cli --features qemu --test qemu -- \
+    cargo test --locked -p atomos-cli --features qemu --test qemu -- \
       a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end --nocapture
 
 The test does the following:

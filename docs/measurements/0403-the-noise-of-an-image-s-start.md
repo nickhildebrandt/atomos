@@ -106,15 +106,11 @@ measured on the workstation.
 
 ## Command lines
 
-Started from the workstation, verbatim (`$TMPDIR` the lane's own):
+Run on atomos-build16 from the root of the block's tree (above),
+verbatim:
 
 ```sh
-systemd-run --user --collect --unit=imageperformance-aa2 -p RuntimeMaxSec=18000 \
-  -p StandardOutput=append:$TMPDIR/aa2.log -p StandardError=append:$TMPDIR/aa2.log \
-  --working-directory=/home/nick/tcc/atomos-imageperformance \
-  --setenv=VM_SLOT=$VM_SLOT --setenv=VM_RUN_TIMEOUT=17000 --setenv=HOME=$HOME \
-  --setenv=PATH=$PATH --setenv=TMPDIR=$TMPDIR --setenv=CARGO_BUILD_JOBS=6 \
-  /home/nick/tcc/atomos-coordination/vm-run.sh /home/nick/tcc/atomos-imageperformance -- \
+CARGO_BUILD_JOBS=6 \
   bash -c 'set -u; [ "${CARGO_TARGET_DIR:-$PWD/target}" = "$PWD/target" ] || ln -sfn "$CARGO_TARGET_DIR" target;
     cargo build --locked -q --release --workspace --bins || exit 11;
     . ci/release-flags.sh && release_lay "$PWD" "$PWD/target" || exit 12;

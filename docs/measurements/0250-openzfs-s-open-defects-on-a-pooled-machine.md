@@ -81,11 +81,11 @@ kernel's console from the load's start alone and stopped at the first of
 `BUG: `, `Oops`, `Kernel panic`, `PANIC at ` or `list_add`. After such an
 ending it would restart the machine for the next load.
 
-The command line, on the workstation:
+The command line, run on the hosts above [as a QEMU test is
+run](README.md#running-a-records-commands):
 
 ```console
-ATOMOS_OPENZFS_DEFECTS_FOR=600 nice -n 19 timeout 8000 \
-  ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- -p atomos-cli \
+ATOMOS_OPENZFS_DEFECTS_FOR=600 cargo test --locked -p atomos-cli \
   --features qemu --test qemu -- \
   pools::openzfs_s_open_defects_are_met_by_their_loads_on_a_machine_with_a_pool \
   --exact --ignored --nocapture

@@ -1,0 +1,40 @@
+//! Lab: zune-jpeg decode time per JPEG, whole and at a quarter, median of
+//! N runs after one warm-up. Built with and without zune-jpeg's SIMD.
+use std::time::Instant;
+use zune_jpeg::JpegDecoder;
+use zune_jpeg::zune_core::bytestream::ZCursor;
+use zune_jpeg::zune_core::options::{DecoderOptions, JpegScale};
+
+fn time(data: &[u8], scale: Option<JpegScale>, runs: usize) -> Option<(u128, usize, usize)> {
+    let mut times = Vec::new();
+    let mut dims = (0, 0);
+    for run in 0..=runs {
+        let options = DecoderOptions::default().set_max_width(65535).set_max_height(65535).jpeg_set_scale(scale);
+        let mut decoder = JpegDecoder::new_with_options(ZCursor::new(data), options);
+        let start = Instant::now();
+        let out = decoder.decode().ok()?;
+        let elapsed = start.elapsed().as_nanos();
+        std::hint::black_box(&out);
+        dims = decoder.output_dimensions()?;
+        if run > 0 { times.push(elapsed); }
+    }
+    times.sort_unstable();
+    Some((times[times.len() / 2], dims.0, dims.1))
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let runs: usize = args[2].parse().unwrap();
+    let mode = if cfg!(feature = "simd") { "simd" } else { "scalar" };
+    let list = std::fs::read_to_string(&args[1]).unwrap();
+    for path in list.lines() {
+        let Ok(data) = std::fs::read(path) else { continue };
+        let whole = time(&data, None, runs);
+        let half = time(&data, Some(JpegScale::Half), runs);
+        let quarter = time(&data, Some(JpegScale::Quarter), runs);
+        let eighth = time(&data, Some(JpegScale::Eighth), runs);
+        if let (Some((w_ns, w, h)), Some((h_ns, _, _)), Some((q_ns, _, _)), Some((e_ns, _, _))) = (whole, half, quarter, eighth) {
+            println!("{mode}\t{path}\t{w}\t{h}\t{w_ns}\t{h_ns}\t{q_ns}\t{e_ns}");
+        }
+    }
+}

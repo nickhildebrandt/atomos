@@ -12,6 +12,14 @@ windows meet it?
 **Answer:** **GTK's. No code of ours runs between the window being shown
 and the fault, and a second defect of GTK's stands beside it.**
 
+**Not reproducible:** the gate's capture of section 1 and the coordinator's
+capture folder read in sections 3 and 4 were not kept with this record.
+
+The runs' outputs, the eight logs of section 5's helper change, and the cores
+with their programs and gdb's transcripts (47 MB) are not in the repository:
+they name the build machines' account and its home. The figures and stacks
+below are quoted from them and from the captures above.
+
 1. **The crash captured is GTK's icon-cache race** (roadmap M0.318,
    GNOME/gtk#8654). The critical just before the signal carries its own
    stack (the desktop testkit's log writer, M0.219; section 1):
@@ -123,7 +131,7 @@ it, and no run of section 2 met the race.
 9V45, 251 GiB, the runs' files on the 3.5 TB NVMe scratch at /srv/work,
 kernel 6.12.122+deb13-cloud-amd64, Debian 13, GTK 4.18.6+ds-2, GLib
 2.84.4-3~deb13u5; `lscpu`, `free`, `uname` and `df` as read are kept as
-`archivesegv-hosts.txt`).
+[archivesegv-hosts.txt](0377-the-archive-manager-s-window-crash-is-gtk-s/archivesegv-hosts.txt)).
 
 **Tree:** 46b25c9926 (develop, the same commit as
 `refs/lanes/landmend-46b25c9926`) with this block's harness change.
@@ -146,7 +154,7 @@ RUST_BACKTRACE=1 timeout -k 30 1800 <window program> [--skip <test> ...] > <run>
 `nice -n 19` in the lane's unit:
 
 ```text
-vm-run.sh <worktree> -- [taskset -c 0-7] bash -c <the hunt script> hunt <plain|coverage> <runs> <at once> <G_DEBUG|-> [--skip ...]
+[taskset -c 0-7] bash -c "$(cat docs/measurements/0377-the-archive-manager-s-window-crash-is-gtk-s/archivesegv-hunt.sh)" hunt <plain|coverage> <runs> <at once> <G_DEBUG|-> [--skip ...]
 ```
 
 A run that ended 0 without a core was removed; any other run kept its log
@@ -327,8 +335,8 @@ signal 11 of it is told from M0.318's.
 
 ## 4. The class across the windows
 
-The coordinator's capture folder (`~/tcc/offload-logs`, with each gate's
-kept evidence and foldj's loop logs) was read on 2026-12-25 for every
+The coordinator's capture folder (with each gate's kept evidence and
+foldj's loop logs) was read on 2026-12-25 for every
 `object_already_finalized' failed, logged from`: the form with a stack,
 written since the testkit's writer (cc5a013589, 2026-12-24).
 
@@ -392,27 +400,36 @@ change and the eight runs' logs: `archivesegv-keyfix-run/`).
 
 ## 6. Records
 
-Kept with the lane's records in `~/tcc/offload-logs`:
+Beside this record, in
+[0377-the-archive-manager-s-window-crash-is-gtk-s/](0377-the-archive-manager-s-window-crash-is-gtk-s/):
 - the hunt's script, `archivesegv-hunt.sh`;
-- its outputs: `archivesegv-before-*.out`, `archivesegv-pairhunt*.out`,
-  `archivesegv-livingpathbar.out`, `archivesegv-keyfix.out` with
-  `archivesegv-keyfix-run/`;
+- the helper change of section 5: `archivesegv-keyfix-run/helper-change.txt`;
 - the hosts' facts: `archivesegv-hosts.txt`;
-- one line a run: `archivesegv-indexes/`;
+- one line a run: `archivesegv-indexes/`.
+
+Kept with the lane's records, outside the repository (the note after the
+answer says why):
+- the hunt's outputs: `archivesegv-before-*.out`, `archivesegv-pairhunt*.out`,
+  `archivesegv-livingpathbar.out`, `archivesegv-keyfix.out` with the eight
+  runs' logs of `archivesegv-keyfix-run/`;
 - the cores with their programs and gdb's transcripts:
   `archivesegv-cores/` (`boxcritical`, `livingpathbar`, `keyforward`).
 
 ## 7. The hunt's script, verbatim
 
-Run as `vm-run.sh <worktree> -- bash -c "$(cat archivesegv-hunt.sh)" hunt
-<arguments>` (run c4 with `taskset -c 0-7` before `bash`; section 3's
-Document Scanner run with `ATOMOS_HUNT_PACKAGE=atomos-document-scanner`).
-It is a measurement's tool, kept here so that the runs can be repeated;
-nothing of it ships.
+Run on the build VM, from the root of a checkout of the tree, as
+`bash -c "$(cat docs/measurements/0377-the-archive-manager-s-window-crash-is-gtk-s/archivesegv-hunt.sh)" hunt <arguments>`
+(run c4 with `taskset -c 0-7` before `bash`; section 3's Document Scanner
+run with `ATOMOS_HUNT_PACKAGE=atomos-document-scanner`). It is a
+measurement's tool, kept here so that the runs can be repeated; nothing
+of it ships. It lies beside this record as
+[archivesegv-hunt.sh](0377-the-archive-manager-s-window-crash-is-gtk-s/archivesegv-hunt.sh),
+the lab's script as it ran, with the paths made the repository's.
 
 ```bash
-# archivesegv's hunt (a measurement on a build VM, never shipped): run by
-#   vm-run.sh <wt> -- bash -c "$(cat archivesegv-hunt.sh)" hunt <plain|coverage> <runs> <at once> <G_DEBUG or -> [<window target arguments>...]
+# archivesegv's hunt (a measurement on a build VM, never shipped): run from
+# the root of a checkout, on the build VM, by
+#   bash -c "$(cat docs/measurements/0377-the-archive-manager-s-window-crash-is-gtk-s/archivesegv-hunt.sh)" hunt <plain|coverage> <runs> <at once> <G_DEBUG or -> [<window target arguments>...]
 # Builds the Archive Manager's window target as the gate's coverage stage
 # does (cargo llvm-cov show-env) or plainly, runs it <runs> times, <at once>
 # at a time, each run in a directory of its own with cores kept, and writes

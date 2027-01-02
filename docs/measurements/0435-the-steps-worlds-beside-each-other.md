@@ -83,9 +83,9 @@ base fails on a starved host too.
 - **After the review** (2026-12-27): the same, and the images made once
   in a run -- the gateway's, which opens a copy of its vault, was made
   again in each world before (`kept::MadeOnce`) -- and the memory a CI
-  granted the run, which no run here was granted (`vm-qemu.sh` is no CI
-  acceptance stage) and which the broker's reservation has since
-  replaced.
+  granted the run, which no run here was granted (a QEMU test run outside
+  the CI is no acceptance stage) and which the broker's reservation has
+  since replaced.
 - **A full load:** the steps test beside seven other heavy QEMU tests of the
   same target in one `cargo test` (`--test-threads=8`): the flagship, the
   project's machines beside each other, the router serving its network, the
@@ -102,7 +102,8 @@ run's host and its load are named with it.
 
 ## Method
 
-- Each run is one `vm-qemu.sh` of the test target on the named VM, its
+- Each run is one run of the test target on the named VM,
+  [as a QEMU test is run](README.md#running-a-records-commands), its
   output stamped line by line with the local clock as it arrived; a run's
   time is libtest's "finished in" for the target.
 - After the change the run says how many worlds it took at once and by
@@ -124,9 +125,11 @@ run's host and its load are named with it.
   broker reserves (`atomos_qemu::reservation::needed`, 64 MiB without a
   display, measurement 0436).
 - **Before, alone:** foldtrainn's runs on the same base and the one before
-  it (~/tcc/offload-logs/foldtrainn-report.md, "The steps test's time"),
-  with its split of one run into worlds, boots and rounds; and this lane's
-  own on build16.
+  it (its report, "The steps test's time": `foldtrainn-report.md`, a lane's
+  report of 170,139 bytes, SHA-256
+  `6ff45cd6970120d232ebef55afe66c7cada04511251165b5f81083d313f87d94`, not
+  in the repository), with its split of one run into worlds, boots and
+  rounds; and this lane's own on build16.
 
 ## Raw numbers
 
@@ -205,9 +208,9 @@ tests: one of three worlds of tests of steps
 (`a_test_s_steps_are_taken_in_a_world_of_its_own_each_act_settled_and_its_last_check_broken`,
 each world the image of 16 GiB and the prober of 1.5 GiB, 17.6 GiB
 reserved) and one of one world, which fails by design
-(`a_machine_that_does_not_settle_...`). **Method:** each run one
-`vm-qemu.sh` of the test target, the VM picked by the tools, runs side
-by side on different VMs (Azure `Standard_D64alds_v7`, 64 processors);
+(`a_machine_that_does_not_settle_...`). **Method:** each run one run of
+the test target, the VM picked by the tools, runs side by side on
+different VMs (Azure `Standard_D64alds_v7`, 64 processors);
 through the CI's acceptance runner and its broker -- cargo's target
 runner handing the test program to `cargo xtask acceptance` built from
 the same tree, each test by `--exact` with a deadline of 10,800 s,

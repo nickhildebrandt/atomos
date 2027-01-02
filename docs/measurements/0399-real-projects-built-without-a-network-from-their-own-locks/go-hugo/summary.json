@@ -1,0 +1,74 @@
+{
+ "counts": {
+  "OK proxy+h1 (zip)": 215,
+  "OK proxy+h1 (mod)": 666
+ },
+ "examples": {
+  "OK proxy+h1 (zip)": [
+   "cel.dev/expr@v0.25.2",
+   "cloud.google.com/go@v0.123.0",
+   "cloud.google.com/go/auth@v0.20.0",
+   "cloud.google.com/go/auth/oauth2adapt@v0.2.8",
+   "cloud.google.com/go/compute/metadata@v0.9.0",
+   "cloud.google.com/go/iam@v1.5.3",
+   "cloud.google.com/go/logging@v1.13.2",
+   "cloud.google.com/go/longrunning@v0.8.0"
+  ],
+  "OK proxy+h1 (mod)": [
+   "cel.dev/expr@v0.25.2",
+   "cloud.google.com/go@v0.26.0",
+   "cloud.google.com/go@v0.34.0",
+   "cloud.google.com/go@v0.38.0",
+   "cloud.google.com/go@v0.44.1",
+   "cloud.google.com/go@v0.44.2",
+   "cloud.google.com/go@v0.44.3",
+   "cloud.google.com/go@v0.45.1"
+  ]
+ },
+ "fetched_bytes_new": 169945327,
+ "fetch_failures": [],
+ "total_entries": 881,
+ "modules": 263,
+ "fetched": 881,
+ "laid_out_bytes": 190974388
+}@@FILE npm-11ty-website/build-plain.tail.txt
+npm warn Unknown env config "nodedir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @11ty/website@2.0.0 build
+> npx @11ty/eleventy --quiet && npm run create-search-index
+
+npm warn Unknown env config "nodedir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+Failed getting GitHub releases, returning []
+Missing BUTTONDOWN_API_KEY in src/_data/buttondown.js, returning unknown newsletter count.
+Failed getting Getting Started resources from 11tybundle.dev.
+Failed getting CMS resources from 11tybundle.dev.
+Failed getting CMS resources from 11tybundle.dev.
+Failed getting Data Cascade resources from 11tybundle.dev.
+Failed getting GitHub stargazers count, returning 0
+Failed getting Front Matter resources from 11tybundle.dev.
+Failed getting GitHub releases, returning []
+Missing GITHUB_READ_TOKEN env variable.
+Failed getting Global Data resources from 11tybundle.dev.
+Failed getting Dates resources from 11tybundle.dev.
+Failed getting Deployment resources from 11tybundle.dev.
+Failed getting filters resources from 11tybundle.dev.
+Failed getting Pagination resources from 11tybundle.dev.
+Failed getting WebC resources from 11tybundle.dev.
+Failed getting image plugin resources from 11tybundle.dev.
+[11ty] Copied 194 Wrote 0 files in 2.60 seconds (v4.0.0-alpha.13, eleventy.config.js)
+[11ty] Problem writing Eleventy templates:
+[11ty] 1. Bad response for https://11ty.github.io/kickstarter-api/build-awesome-pro.json: fetch failed
+[11ty] 2. fetch failed (via TypeError)
+[11ty] 3. (No error message provided) (via AggregateError)
+[11ty] 
+[11ty] Original error stack trace: AggregateError [EADDRNOTAVAIL]: 
+[11ty]     at internalConnectMultiple (node:net:1493:18)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at internalConnectMultiple (node:net:1569:5)
+[11ty]     at defaultTriggerAsyncIdScope (node:internal/async_hooks:482:12)

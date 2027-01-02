@@ -31,10 +31,10 @@ for the seal of 4 KiB).
   as the base has it (the harness compiles against either: it calls `seal`
   and `unseal` alone). **After:** the block's tree, the harness unchanged.
 - **The order:** one run before (14:14), one after (14:30), then two
-  pairs, before and after in turn (14:34 to 14:38), each a fresh `vm-run`
-  of its own, which builds what changed and runs the one test.
-- **The command**, through `vm-run.sh`, which syncs the tree to the VM and
-  runs it there under `nice`:
+  pairs, before and after in turn (14:34 to 14:38), each a fresh run of
+  its own on the build VM, which builds what changed and runs the one test.
+- **The command**, on the build VM from a checkout of the tree, under
+  `nice`:
 
   ```
   cargo test --locked --release -p atomos-cryptography --lib -- --ignored --exact \

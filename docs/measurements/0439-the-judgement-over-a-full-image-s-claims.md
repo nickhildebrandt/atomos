@@ -41,8 +41,7 @@ two within their namespaces.
 
 ## Command line
 
-Through `vm-run.sh <worktree> -- <command>`, which synced the worktree to
-the VM as it does for every run:
+On the build VM, from a checkout of the block's tree as staged:
 
 ```
 cargo test --locked --release -p atomos-composition --test judgement -- \

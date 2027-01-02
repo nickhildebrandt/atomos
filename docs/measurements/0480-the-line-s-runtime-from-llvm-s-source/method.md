@@ -1,14 +1,15 @@
 # 0480 -- the method: scripts as they ran
 
-The runs went through `vm-run.sh` on the shared build VMs (atomos-build8
-for lab5 to lab17, atomos-build5 for lab18 to lab28), never on the
-workstation: `run-lab.sh <phases> <log>` packs `lab.sh`, `skeleton.py`
-and the probes' sources, unpacks them in the slot's own directory on the
-VM and runs `lab.sh` with the phases named. Every phase works under
-`/srv/work/slots/<slot>/llvmrt`; the sources are fetched and held to
-their SHA-256 there (`phase_prep`), and every compiler and program runs
-in a bubblewrap sandbox over the VM's Debian with `/source`, `/build` and
-`/destination` bound (`box`).
+The runs went on the shared build VMs (atomos-build8 for lab5 to lab17,
+atomos-build5 for lab18 to lab28), from a checkout of the block's tree,
+never on the workstation: `run-lab.sh <phases> <log>` packs `lab.sh`,
+`skeleton.py` and the probes' sources, unpacks them in the slot's own
+directory on the VM and runs `lab.sh` with the phases named. Every phase
+works under `/srv/work/slots/<slot>/llvmrt`; the sources are fetched and
+held to their SHA-256 there (`phase_prep`), and every compiler and
+program runs in a bubblewrap sandbox over the VM's Debian with `/source`,
+`/build` and `/destination` bound (`box`). The scripts below are the
+lab's as they ran, with the paths made the repository's.
 
 The phases, in the order a whole run takes them:
 
@@ -53,7 +54,7 @@ scratch; the record quotes their result lines.
 
 ```bash
 #!/bin/bash
-# llvmruntimes' lab on one build VM (vm-run.sh): the LLVM release's runtimes built in the
+# llvmruntimes' lab on one build VM: the LLVM release's runtimes built in the
 # toolchain's runtime passes against a stand-in of the line's root, and held as the block's
 # tests will hold them. Phases log "RESULT" lines. Large data under /srv/work/slots/<slot>.
 set -u
@@ -567,12 +568,12 @@ esac
 
 ```bash
 #!/bin/bash
-# run-lab.sh <phases> <log>: lab.sh on a build VM through vm-run.sh.
+# run-lab.sh <phases> <log>: lab.sh on a build VM, from the root of a checkout of the block's tree.
 set -uo pipefail
 here=$(dirname "$(realpath "$0")")
 b64=$(tar -C "$here" -czf - lab.sh skeleton.py $(cd "$here" && ls *.cpp *.c *.rs 2>/dev/null | sort -u) 2>/dev/null | base64 -w0)
 body="set -o pipefail; d=/srv/work/slots/\$(id -un)/llvmrt/lab; mkdir -p \$d && echo $b64 | base64 -d | tar -xzf - -C \$d && cd \$d && LAB_PHASES='$1' ROUNDS=${ROUNDS:-5} HARDENING=${HARDENING:-extensive} XBENCH_ONLY=${XBENCH_ONLY:-} bash \$d/lab.sh"
-VM_RUN_TIMEOUT=${VM_RUN_TIMEOUT:-7200} nice -n 19 ~/tcc/atomos-coordination/vm-run.sh "$HOME/tcc/atomos-llvmruntimes" -- bash -c "$body" > "$2" 2>&1
+bash -c "$body" > "$2" 2>&1
 echo "run-lab exit $?" >> "$2"
 ```
 

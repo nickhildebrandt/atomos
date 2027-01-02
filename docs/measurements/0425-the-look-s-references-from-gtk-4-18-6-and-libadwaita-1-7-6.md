@@ -34,6 +34,12 @@ M22.505). The record's place is under Evidence.
 The capture stays in `atomos-desktop-testkit` (the `reference` module and
 targets) for as long as GTK draws, so the record can be made again.
 
+**Not reproducible:** the record's files are not in the repository: the
+record (220 MiB), the first record (223 MiB), the repeat (39 MiB) and the
+laptop's bundle (290 MiB) are too large for it and were kept on the
+workstation, and the runs' two logs were not kept; the command lines
+below make the record again.
+
 ## How a view is recorded
 
 A run of the window targets with `ATOMOS_REFERENCES` (the record's
@@ -199,11 +205,11 @@ package below was uploaded before the desktop test's screen was taken
 
 ## Command lines
 
-One run of the eight variants, side by side, through `vm-run.sh` with the
-VM pinned (`VM_HOST=atomos-build16`), in the block's tree on the VM:
+One run of the eight variants, side by side, on atomos-build16, from the
+root of the block's tree on the VM:
 
 ```text
-ATOMOS_REFERENCES=/srv/work/blocks/atomos-uireferences/target/record-0425c \
+ATOMOS_REFERENCES=$PWD/target/record-0425c \
 ATOMOS_REFERENCE_RUN=0425c \
 ATOMOS_REFERENCE_VARIANT=software-1x-light,software-1x-dark,software-2x-light,software-2x-dark,gpu-1x-light,gpu-1x-dark,gpu-2x-light,gpu-2x-dark \
 ATOMOS_REFERENCE_FACES=/var/tmp/uireferences-faces/root \
@@ -333,18 +339,18 @@ The brief asked for this as a claim through decision 0263's harness. That
 harness keeps to the C library and to `/run` (0263, its harness's
 bounds), and the capture needs Weston, GTK, the tree and the test
 programs; so the run is a bundle QA runs instead, and that is a departure
-from the brief. The bundle is
-`~/tcc/offload-logs/evidence/uireferences-0425/laptop-bundle/` (its
-`README.md` says all): the test programs built from tree `928930a9e704`,
-the tree itself, Debian 13's Weston 14 and the libraries it loads, the
-faces, `SHA256SUMS`, and `run.sh`. As root, `run.sh` checks the sums,
-adds Weston's files to `/usr` where the image has none (in memory, as the
-laptop's release runner adds its tools), lays the tree at the path the
-programs were built at, checks what the harness needs of the machine and
-stops naming what is missing, then runs every test program as `nick` in
-the four `gpu-*` variants and the judge. Its record is a GPU's only where
-its layouts say `renderer GskGLRenderer` and `render nodes renderD128
-i915`. Nothing was started on the laptop; QA runs it.
+from the brief. The bundle is `laptop-bundle/`, not in the repository
+(above; its `README.md` says all): the test programs built from tree
+`928930a9e704`, the tree itself, Debian 13's Weston 14 and the libraries
+it loads, the faces, `SHA256SUMS`, and `run.sh`. As root, `run.sh` checks
+the sums, adds Weston's files to `/usr` where the image has none (in
+memory, as the laptop's release runner adds its tools), lays the tree at
+the path the programs were built at, checks what the harness needs of the
+machine and stops naming what is missing, then runs every test program as
+`nick` in the four `gpu-*` variants and the judge. Its record is a GPU's
+only where its layouts say `renderer GskGLRenderer` and
+`render nodes renderD128 i915`. Nothing was started on the laptop; QA
+runs it.
 
 ## Not recorded
 
@@ -366,7 +372,7 @@ i915`. Nothing was started on the laptop; QA runs it.
 
 ## Evidence
 
-`~/tcc/offload-logs/evidence/uireferences-0425/`:
+Kept outside the repository (above):
 
 - `record-0425c/`, the record, in the layout above: build16's
   `record-0425c`, eight variant directories and `libadwaita-1.7.6/`.
@@ -376,5 +382,5 @@ i915`. Nothing was started on the laptop; QA runs it.
 
 - `record-0425c-again4/`, the repeat.
 
-The runs' logs are in `~/tcc/offload-logs/`: `uireferences-recordc-kept.log`
-and `uireferences-againc.log`.
+The runs' logs, `uireferences-recordc-kept.log` and
+`uireferences-againc.log`, were not kept (above).

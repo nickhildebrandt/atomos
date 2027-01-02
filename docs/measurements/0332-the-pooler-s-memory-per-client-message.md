@@ -33,6 +33,10 @@ body is held; the other sessions are served on (the engine's tests
 `by_default_a_client_s_message_is_held_to_64_mib`,
 `a_header_alone_is_given_a_step_not_its_claim`).
 
+**Not reproducible:** the measurement's test and its `run.sh`, which laid
+the three trees' files in place, were written for the measurement and not
+kept.
+
 ## What clients send
 
 What the bound refuses is a single message longer than 64 MiB. Read in the
@@ -94,11 +98,12 @@ of a `Q` header claiming a body of 64 MiB; the rise of `VmSize` and of
 **Hardware:** atomos-build10, AMD EPYC 9V45, 64 processors, 251 GiB,
 Linux 6.12.122+deb13-cloud-amd64, rustc 1.100.1, the release profile.
 
-**Command:** `vm-run.sh <worktree> -- bash run.sh`, which laid each
-tree's files in place on the VM and ran `MEASURE_KIND=<copy|query|headers>
-MEASURE_MIB=<16|64|256> cargo test --locked --release -p atomos-pooler
---test <the measurement> -- --nocapture` for each pair, one tree after
-another, then put the files back.
+**Command:** `bash run.sh`, run on the build machine from a checkout of
+the tree, which laid each tree's files in place on the VM and ran
+`MEASURE_KIND=<copy|query|headers> MEASURE_MIB=<16|64|256> cargo test
+--locked --release -p atomos-pooler --test <the measurement> --
+--nocapture` for each pair, one tree after another, then put the files
+back.
 
 ## Raw numbers
 

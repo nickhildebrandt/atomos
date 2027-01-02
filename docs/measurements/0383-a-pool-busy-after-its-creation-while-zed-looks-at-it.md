@@ -38,10 +38,11 @@ none still refused, 47 let go after waiting -- one wait in 39, two in 8 --
 
 ## Command lines
 
-On the workstation, the guest started by the QEMU tier on the build VM:
+From the root of the scratch worktree, the guest started on the build VM
+[as a QEMU test is run](README.md#running-a-records-commands):
 
 ```console
-$ VM_HOST=atomos-build8 vm-qemu.sh <scratch worktree> -- -p atomos-cli --features qemu --test qemu -- \
+$ cargo test --locked -p atomos-cli --features qemu --test qemu -- \
     pools::a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force --exact
 ```
 

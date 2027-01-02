@@ -1,0 +1,6 @@
+Resolved 1 package in 207ms
+   Building fastapi @ file:///var/tmp/ecosystemrecipes-lab/src/uv-fastapi
+      Built fastapi @ file:///var/tmp/ecosystemrecipes-lab/src/uv-fastapi
+Prepared 1 package in 91ms
+Installed 1 package in 11ms
+ + fastapi==0.168.5 (from file:///var/tmp/ecosystemrecipes-lab/src/uv-fastapi)

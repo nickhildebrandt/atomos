@@ -1,0 +1,13 @@
+[package]
+name = "upbench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+simd = ["hayro-jpeg2000/simd", "hayro-jbig2/simd"]
+
+[dependencies]
+hayro-ccitt = { workspace = true, features = ["std"] }
+hayro-jbig2 = { workspace = true, features = ["std"] }
+hayro-jpeg2000 = { workspace = true, features = ["std"] }

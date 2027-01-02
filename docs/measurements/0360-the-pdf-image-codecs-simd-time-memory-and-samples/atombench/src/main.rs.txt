@@ -1,0 +1,82 @@
+//! Lab: one decode by atomos's codecs, as atomos-pdf-image calls them;
+//! prints the time and the process's peak resident set, and with OUT set
+//! writes the samples there (8 bits, interleaved; bilevel as 0/255 luma).
+use std::time::Instant;
+use atomos_budget::{Budget, Limits};
+
+fn hwm() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    status.lines().find(|l| l.starts_with("VmHWM:")).unwrap().split_whitespace().nth(1).unwrap().parse().unwrap()
+}
+
+fn param(parms: &str, key: &str) -> Option<String> {
+    let mut words = parms.split(|c: char| c.is_whitespace() || c == '<' || c == '>').filter(|w| !w.is_empty());
+    while let Some(w) = words.next() { if w == format!("/{key}") { return words.next().map(str::to_owned); } }
+    None
+}
+
+/// Packed rows (1 = `one`) to 8-bit luma, 0 black / 255 white.
+fn luma(packed: &[u8], width: u32, height: u32, one_is_black: bool) -> Vec<u8> {
+    let stride = width.div_ceil(8) as usize;
+    let mut out = Vec::with_capacity(width as usize * height as usize);
+    for row in packed.chunks(stride).take(height as usize) {
+        for x in 0..width as usize {
+            let bit = row[x / 8] & (0x80 >> (x % 8)) != 0;
+            out.push(if bit == one_is_black { 0 } else { 255 });
+        }
+    }
+    out
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let (codec, path) = (args[1].as_str(), &args[2]);
+    let data = std::fs::read(path).unwrap();
+    let budget = Budget::new(Limits::UNLIMITED);
+    let start = Instant::now();
+    let (w, h, samples) = match codec {
+        "jpx" => {
+            let settings = atomos_jpeg2000::Settings { resolve_palette_indices: std::env::var("INDICES").is_err(), ..atomos_jpeg2000::Settings::default() };
+            let image = atomos_jpeg2000::Image::read(&data, &settings, &budget).expect("jpx");
+            let decoded = image.decode(&budget).expect("decode");
+            let (w, h) = (decoded.width(), decoded.height());
+            (w, h, decoded.into_parts().0)
+        }
+        "jbig2" => {
+            let globals = std::fs::read(format!("{path}.globals")).ok();
+            let globals = globals.map(|g| atomos_jbig2::Globals::new(&g, &budget).expect("globals"));
+            let page = atomos_jbig2::Page::embedded(&data, globals.as_ref(), &budget).expect("page");
+            let bitmap = page.decode(&budget).expect("decode");
+            let (w, h) = (bitmap.width(), bitmap.height());
+            (w, h, bitmap.into_parts().0)
+        }
+        "ccitt" => {
+            let parms = args.get(3).cloned().unwrap_or_default();
+            let height: u32 = args.get(4).and_then(|h| h.parse().ok()).unwrap_or(0);
+            let k: i32 = param(&parms, "K").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let columns: u32 = param(&parms, "Columns").and_then(|v| v.parse().ok()).unwrap_or(1728);
+            let rows = if height > 0 { height } else { param(&parms, "Rows").and_then(|v| v.parse().ok()).unwrap_or(0) };
+            let parameters = atomos_ccitt::Parameters {
+                columns, rows: (rows != 0).then_some(rows),
+                coding: if k < 0 { atomos_ccitt::Coding::Group4 } else if k == 0 { atomos_ccitt::Coding::Group3OneDimensional } else { atomos_ccitt::Coding::Group3TwoDimensional },
+                end_of_line: param(&parms, "EndOfLine").is_some_and(|v| v == "true"),
+                encoded_byte_align: param(&parms, "EncodedByteAlign").is_some_and(|v| v == "true"),
+                end_of_block: param(&parms, "EndOfBlock").is_none_or(|v| v == "true"),
+                damaged_rows_before_error: param(&parms, "DamagedRowsBeforeError").and_then(|v| v.parse().ok()).unwrap_or(0),
+            };
+            let mut sink = atomos_ccitt::PackedRows::new(columns, true, &budget);
+            let _ = atomos_ccitt::decode(&data, &parameters, &mut sink, &budget);
+            if rows > 0 { let _ = sink.fill_to(rows); }
+            let got = sink.rows();
+            (columns, got, sink.into_parts().0)
+        }
+        _ => panic!("codec"),
+    };
+    let elapsed = start.elapsed().as_nanos();
+    let bytes = samples.len();
+    if let Ok(out) = std::env::var("OUT") {
+        let written = match codec { "jpx" => samples, "jbig2" => luma(&samples, w, h, true), _ => luma(&samples, w, h, true) };
+        std::fs::write(out, written).unwrap();
+    }
+    println!("{elapsed}\t{}\t{w}\t{h}\t{bytes}", hwm());
+}

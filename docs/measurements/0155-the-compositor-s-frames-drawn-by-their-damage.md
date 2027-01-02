@@ -107,10 +107,10 @@ committed anything (the session's own test, before the scene's).
 The desktop image's apps were not on `develop` yet (block desktopmachine).
 The test ran on a scratch tree: `develop` at 688b27f96, the desktop
 image's lane's changes as they were staged, and this block's. Each run,
-one at a time:
+one at a time, from the scratch tree's root, [as a QEMU test is
+run](README.md#running-a-records-commands):
 
-    VM_HOST=atomos-build8 ~/tcc/atomos-coordination/vm-qemu.sh <scratch tree> -- \
-      -p atomos-cli --features qemu --test qemu -- --exact \
+    cargo test --locked -p atomos-cli --features qemu --test qemu -- --exact \
       a_desktop_session_s_frames_measured_while_apps_draw_and_text_is_typed --nocapture
 
 **How it is taken again, from the repository.** The test the repository
@@ -122,7 +122,7 @@ than one at a time, types the same sentence, stops the compositor with
 `SIGTERM` and prints the statistics' line on a line that starts with
 `MEASURED 0155`:
 
-    ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- -p atomos-cli \
+    cargo test --locked -p atomos-cli \
       --features qemu --test qemu -- --ignored --exact \
       desktop_session::a_desktop_session_s_frames_measured --nocapture
 

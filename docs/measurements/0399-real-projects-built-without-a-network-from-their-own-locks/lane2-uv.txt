@@ -1,0 +1,246 @@
+@@ 16:45:06 fetch
+{
+ "counts": {
+  "OK registry+sha256": 78,
+  "project itself (editable/virtual)": 1
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 79,
+ "fetched": 86,
+ "laid_out_bytes": 115276923,
+ "sdist_only": [],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 115276923	/var/tmp/ecosystemrecipes-lab/wheels/flask
+@@ 16:45:06 export
+export exit=0
+45
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:45:06 uv pip install --offline --no-index --require-hashes
+ + packaging==26.2
+ + pathspec==1.1.1
+ + platformdirs==4.11.0
+ + pluggy==1.6.0
+ + pre-commit==4.6.1
+ + pre-commit-uv==4.3.0
+ + pycparser==3.0
+ + pygments==2.20.0
+ + pyproject-api==1.11.0
+ + pyright==1.1.411
+ + pytest==9.1.1
+ + python-discovery==1.5.0
+ + python-dotenv==1.2.2
+ + pyyaml==6.0.3
+ + ruff==0.16.0
+ + tomli-w==1.2.0
+ + tox==4.58.0
+ + tox-uv==1.36.0
+ + tox-uv-bare==1.36.0
+ + types-contextvars==2.4.7.3
+ + types-dataclasses==0.6.6
+ + typing-extensions==4.16.0
+ + uv==0.12.0
+ + virtualenv==21.7.1
+ + werkzeug==3.1.8
+RESULT uv-flask backends install exit=0
+@@ 16:45:07 project itself, --no-deps
+Resolved 1 package in 1ms
+   Building flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask
+error: Failed to build `flask @ file:///var/tmp/ecosystemrecipes-lab/src/uv-flask`
+  cause: Failed to resolve requirements from `build-system.requires`
+  cause: No solution found when resolving: `flit-core>=3.11, <4`
+  cause: Because only flit-core==4.2.0 is available and you require flit-core>=3.11,<4, we can conclude that your requirements are unsatisfiable.
+RESULT uv-flask backends project exit=1
+@@ 16:45:07 build
+bash: line 1: flask: command not found
+RESULT uv-flask backends build exit=127
+@@ 16:45:07 fetch
+{
+ "counts": {
+  "OK registry+sha256": 96,
+  "project itself (editable/virtual)": 1,
+  "OK registry+sha256 (sdist)": 1
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 98,
+ "fetched": 109,
+ "laid_out_bytes": 47723587,
+ "sdist_only": [
+  "pyperclip==1.9.0"
+ ],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 47723587	/var/tmp/ecosystemrecipes-lab/wheels/posting
+@@ 16:45:07 export
+export exit=0
+97
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:45:07 uv pip install --offline --no-index --require-hashes
+ + textual-serve==1.1.2
+ + tree-sitter==0.25.1
+ + tree-sitter-bash==0.25.0
+ + tree-sitter-css==0.23.2
+ + tree-sitter-go==0.25.0
+ + tree-sitter-html==0.23.2
+ + tree-sitter-java==0.23.5
+ + tree-sitter-javascript==0.25.0
+ + tree-sitter-json==0.24.8
+ + tree-sitter-markdown==0.3.2
+ + tree-sitter-python==0.25.0
+ + tree-sitter-regex==0.25.0
+ + tree-sitter-rust==0.23.2
+ + tree-sitter-sql==0.3.7
+ + tree-sitter-toml==0.7.0
+ + tree-sitter-xml==0.7.0
+ + tree-sitter-yaml==0.7.1
+ + typing-extensions==4.15.0
+ + typing-inspection==0.4.1
+ + uc-micro-py==1.0.3
+ + urllib3==2.5.0
+ + watchdog==6.0.0
+ + watchfiles==1.1.0
+ + xdg-base-dirs==6.0.2
+ + yarl==1.20.1
+RESULT uv-posting backends install exit=0
+@@ 16:45:11 project itself, --no-deps
+Resolved 1 package in 1ms
+   Building posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting
+error: Failed to build `posting @ file:///var/tmp/ecosystemrecipes-lab/src/uv-posting`
+  cause: Failed to resolve requirements from `build-system.requires`
+  cause: No solution found when resolving: `hatchling`
+  cause: Because tomlkit was not found in the provided package locations and all versions of hatchling depend on tomlkit>=0.11.1, we can conclude that all versions of hatchling cannot be used.
+         And because you require hatchling, we can conclude that your requirements are unsatisfiable.
+RESULT uv-posting backends project exit=1
+@@ 16:45:11 build
+bash: line 1: posting: command not found
+RESULT uv-posting backends build exit=127
+@@ 16:45:11 fetch
+{
+ "counts": {
+  "OK registry+sha256": 165,
+  "project itself (editable/virtual)": 1,
+  "OK registry+sha256 (sdist)": 1
+ },
+ "fetched_bytes_new": 0,
+ "fetch_failures": [],
+ "total_entries": 167,
+ "fetched": 184,
+ "laid_out_bytes": 244895477,
+ "sdist_only": [
+  "jieba==0.42.1"
+ ],
+ "no_wheel_for_this_platform": []
+}
+fetch exit=0
+wheel dir bytes 244895477	/var/tmp/ecosystemrecipes-lab/wheels/fastapi
+@@ 16:45:11 export
+export exit=0
+150
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:45:11 uv pip install --offline --no-index --require-hashes
+ + smmap==5.0.2
+ + sniffio==1.3.1
+ + sortedcontainers==2.4.0
+ + sqlalchemy==2.0.57
+ + sqlmodel==0.0.50
+ + starlette==1.7.0
+ + strawberry-graphql==0.341.3
+ + termcolor==3.3.0
+ + text-unidecode==1.3
+ + tiktoken==0.12.0
+ + tinycss2==1.5.1
+ + tomli==2.4.0
+ + trio==0.32.0
+ + truststore==0.10.4
+ + ty==0.0.110
+ + typer==0.29.2
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + urllib3==2.8.0
+ + watchdog==6.0.0
+ + webencodings==0.5.1
+ + werkzeug==3.1.9
+ + wrapt==1.17.3
+ + zensical==0.0.67
+ + zizmor==1.33.1
+RESULT uv-fastapi backends install exit=0
+@@ 16:45:15 project itself, --no-deps
+Resolved 1 package in 207ms
+   Building fastapi @ file:///var/tmp/ecosystemrecipes-lab/src/uv-fastapi
+      Built fastapi @ file:///var/tmp/ecosystemrecipes-lab/src/uv-fastapi
+Prepared 1 package in 91ms
+Installed 1 package in 11ms
+ + fastapi==0.168.5 (from file:///var/tmp/ecosystemrecipes-lab/src/uv-fastapi)
+RESULT uv-fastapi backends project exit=0
+@@ 16:45:16 build
+/var/tmp/ecosystemrecipes-lab/src/uv-fastapi/.venv/lib/python3.13/site-packages/jieba/__init__.py:44: SyntaxWarning: invalid escape sequence '\.'
+  re_han_default = re.compile("([\u4E00-\u9FD5a-zA-Z0-9+#&\._%\-]+)", re.U)
+/var/tmp/ecosystemrecipes-lab/src/uv-fastapi/.venv/lib/python3.13/site-packages/jieba/__init__.py:46: SyntaxWarning: invalid escape sequence '\s'
+  re_skip_default = re.compile("(\r\n|\s)", re.U)
+/var/tmp/ecosystemrecipes-lab/src/uv-fastapi/.venv/lib/python3.13/site-packages/jieba/finalseg/__init__.py:78: SyntaxWarning: invalid escape sequence '\.'
+  re_skip = re.compile("([a-zA-Z0-9]+(?:\.\d+)?%?)")
+0.168.5
+!!!!!!!!!!!!!!!!!!! Interrupted: 27 errors during collection !!!!!!!!!!!!!!!!!!!
+4796 tests collected, 27 errors in 8.20s
+RESULT uv-fastapi backends build exit=2
+@@ 16:45:27 fetch
+{
+ "counts": {
+  "OK registry+sha256": 261,
+  "OK registry+sha256 (sdist)": 3,
+  "version control": 1,
+  "project itself (editable/virtual)": 1,
+  "REMEDY allowed host": 9,
+  "no distribution": 7
+ },
+ "fetched_bytes_new": 209620027,
+ "fetch_failures": [],
+ "total_entries": 273,
+ "fetched": 283,
+ "laid_out_bytes": 561235255,
+ "sdist_only": [
+  "langdetect==1.0.9",
+  "mysqlclient==2.3.2",
+  "psycopg-c==3.3.8"
+ ],
+ "no_wheel_for_this_platform": [
+  "psycopg-c==3.3.8",
+  "psycopg-c==3.3.8",
+  "psycopg-c==3.3.8",
+  "psycopg-c==3.3.8",
+  "sqlite-vec==0.1.10+paperless.3",
+  "sqlite-vec==0.1.10+paperless.3",
+  "torch==2.15.0"
+ ]
+}
+fetch exit=0
+wheel dir bytes 561235255	/var/tmp/ecosystemrecipes-lab/wheels/paperless-ngx
+@@ 16:45:28 export
+export exit=0
+197
+venv exit=0
+Using CPython 3.13.5 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+@@ 16:45:28 uv pip install --offline --no-index --require-hashes
+error: Failed to download `sqlite-vec @ https://github.com/paperless-ngx/builder/releases/download/sqlite-vec-0.1.10%2Bpaperless.3/sqlite_vec-0.1.10%2Bpaperless.3-py3-none-manylinux_2_29_x86_64.whl`
+  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: https://github.com/paperless-ngx/builder/releases/download/sqlite-vec-0.1.10%2Bpaperless.3/sqlite_vec-0.1.10%2Bpaperless.3-py3-none-manylinux_2_29_x86_64.whl
+RESULT uv-paperless-ngx hosts install exit=1
+@@ 16:45:28 project itself, --no-deps
+tail: cannot open '/var/tmp/ecosystemrecipes-lab/logs/uv-paperless-ngx/project-hosts.log' for reading: No such file or directory
+RESULT uv-paperless-ngx hosts project exit=0
+@@ 16:45:28 build
+Traceback (most recent call last):
+  File "/var/tmp/ecosystemrecipes-lab/src/uv-paperless-ngx/src/manage.py", line 8, in <module>
+    from django.core.management import execute_from_command_line
+ModuleNotFoundError: No module named 'django'
+RESULT uv-paperless-ngx hosts build exit=1

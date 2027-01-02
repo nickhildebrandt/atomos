@@ -55,10 +55,12 @@ export of vibrance went from 1,504.6 to 342.5 ms on one thread.
 
 ## Command
 
+Run on a build VM, the release programs built first as [for a QEMU
+test](README.md#running-a-records-commands):
+
 ```
-timeout 3600 ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- \
-  --release -p atomos-image-viewer-model --test measurements -- \
-  --ignored --nocapture --test-threads=1
+cargo test --locked --release -p atomos-image-viewer-model \
+  --test measurements -- --ignored --nocapture --test-threads=1
 ```
 
 ## Raw numbers

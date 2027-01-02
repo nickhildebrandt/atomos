@@ -61,12 +61,15 @@ holder's processor is not the executor's question (roadmap M4.266).
 
 ## Command lines
 
+Each [as a QEMU test is run](README.md#running-a-records-commands), from
+the root of a checkout of the tree:
+
 ```text
-vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   pools::the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_boot \
   --ignored --nocapture
 ATOMOS_ASKED_AGAIN_MANAGER_ENVIRONMENT=SYSTEMD_LOG_TARGET=journal-or-kmsg \
-vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   pools::the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_boot \
   --ignored --nocapture
 ```

@@ -1,0 +1,10 @@
+vm-run: running on atomos-build15 as atomos-netwaysout-run-20261225T200349-1479726: grep -m1 -H -E \^model\ name\|\^MemTotal /proc/cpuinfo /proc/meminfo 
+/proc/cpuinfo:model name	: AMD EPYC 9V45 96-Core Processor
+/proc/meminfo:MemTotal:       263914188 kB
+vm-run: atomos-netwaysout on atomos-build15: grep -m1 -H -E ^model name|^MemTotal /proc/cpuinfo /proc/meminfo exited 0
+vm-run: running on atomos-build3 as atomos-netwaysout-run-20261225T200443-1533995: grep -m1 -H -E \^model\ name\|\^MemTotal /proc/cpuinfo /proc/meminfo 
+/proc/cpuinfo:model name	: AMD EPYC 9V45 96-Core Processor
+/proc/meminfo:MemTotal:       263914172 kB
+vm-run: atomos-netwaysout on atomos-build3: grep -m1 -H -E ^model name|^MemTotal /proc/cpuinfo /proc/meminfo exited 0
+
+[exited with code 0]

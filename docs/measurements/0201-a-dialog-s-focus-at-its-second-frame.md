@@ -139,7 +139,7 @@ Not chosen:
 
 ## 5. The proof
 
-`vm-run.sh` on atomos-build, with the mend, run one after another:
+On atomos-build, from a checkout with the mend, run one after another:
 
 ```
 cargo test -p atomos-desktop-testkit --test display        # 24 passed

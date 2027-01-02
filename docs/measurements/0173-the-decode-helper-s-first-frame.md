@@ -65,15 +65,14 @@ the budget** (the second addendum).
 ## Command
 
 ```
-timeout 5400 ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- \
-  --release -p atomos-picture-loader --test confined -- \
+cargo test --locked --release -p atomos-picture-loader --test confined -- \
   --exact the_first_frame_measured --ignored --nocapture
 ```
 
-and the same without `--release` for the test build. `vm-qemu.sh` copies
-the worktree to a free build VM and runs `cargo test` there with these
-arguments; on any machine with the repository, the same `cargo test` line
-measures it locally.
+and the same without `--release` for the test build, run on a free build
+VM from a checkout of the commit, the release programs built first as
+[for a QEMU test](README.md#running-a-records-commands); on any machine
+with the repository, the same `cargo test` line measures it locally.
 
 ## Raw numbers
 
@@ -284,9 +283,8 @@ absolute budget judged at load 0.26 per processor: the first frame took 99771556
 absolute budget judged at load 0.27 per processor: the first frame took 110147440 ns, within 140000000 ns; its overhead, 114 hundredths, within 160
 ```
 
-Again on a second VM, `atomos-build8`, at a load of 0.25 to 0.28 by
-`vm-qemu.sh`'s command above, the shipped build's and then the test
-build's:
+Again on a second VM, `atomos-build8`, at a load of 0.25 to 0.28 by the
+command above, the shipped build's and then the test build's:
 
 ```
 absolute budget judged at load 0.28 per processor: the first frame took 88545307 ns, within 100000000 ns; its overhead, 115 hundredths, within 160

@@ -1,0 +1,8 @@
+    Updating git repository `https://github.com/typst/codex`
+    Updating git repository `https://github.com/LaurenzV/hayro`
+    Updating git repository `https://github.com/typst/typst-assets`
+    Updating git repository `https://github.com/typst/typst-dev-assets`
+    Updating git repository `https://github.com/LaurenzV/krilla`
+    Updating git repository `https://github.com/linebender/vello`
+    Updating git repository `https://github.com/typst/pdf-writer`
+    Updating git repository `https://github.com/LaurenzV/xmp-writer`

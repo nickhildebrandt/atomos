@@ -49,12 +49,13 @@ image's, gives the early key.
 
 ## Method
 
-`VM_HOST=atomos-build12 vm-run.sh <tree> -- taskset -c 0 cargo test --release
---locked -p atomos-vault --test vault what_the_passphrase_s_way_costs_on_the_device
--- --ignored --nocapture`, once, on the tree of the block. The run was pinned
-to one processor, as a machine of one vCPU (the acceptance tests' default)
-runs it. The log is kept in
-`~/tcc/offload-logs/devicekeypassphrase-measure-20261227T2308.log`.
+`taskset -c 0 cargo test --release --locked -p atomos-vault --test vault
+what_the_passphrase_s_way_costs_on_the_device -- --ignored --nocapture`,
+once, on atomos-build12 from the root of the block's tree. The run was
+pinned to one processor, as a machine of one vCPU (the acceptance tests'
+default) runs it. (Its log, 9,402 bytes, SHA-256
+`1a6bba920fcac6a1faf76767e3761090081cfd4920b7ffe5c0493543f9fa00fd`, is
+not in the repository.)
 
 ## Raw numbers
 

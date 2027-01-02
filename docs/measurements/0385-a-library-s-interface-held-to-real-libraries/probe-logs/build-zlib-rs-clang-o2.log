@@ -1,0 +1,9 @@
+rustc 1.101.0 (4fe83d837 2026-12-22)
+cargo 1.101.0 (6b5fa4792 2026-12-16)
+   Compiling libc v0.2.172
+   Compiling zlib-rs v0.6.10 (/srv/work/slots/lane36/rkprobe/b/zlib-rs/src/zlib-rs)
+   Compiling libz-rs-sys v0.6.10 (/srv/work/slots/lane36/rkprobe/b/zlib-rs/src/libz-rs-sys)
+   Compiling libz-rs-sys-cdylib v0.6.10 (/srv/work/slots/lane36/rkprobe/b/zlib-rs/src/libz-rs-sys-cdylib)
+    Finished `release` profile [optimized] target(s) in 6.21s
++ /srv/work/slots/lane36/rkprobe/llvm23/bin/clang -shared -Wl,--whole-archive target/release/libz_rs.a -Wl,--no-whole-archive -Wl,--version-script=/srv/work/slots/lane36/rkprobe/b/zlib-rs/src/libz-rs-sys-cdylib/include/zlib.map -Wl,--undefined-version -Wl,-soname,libz.so.1 -fuse-ld=lld -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -lc -o target/release/libz.so.1
++ set +x

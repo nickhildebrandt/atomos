@@ -109,10 +109,11 @@ and logs in as root:
   says what the writer, the pool and the kernel said, and what the
   machine's console said.
 
-The command line, on the workstation:
+The command line, on the build VM named above, from a checkout of the
+block's tree, [as a QEMU test is run](README.md#running-a-records-commands):
 
 ```console
-timeout 7000 ~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- \
+cargo test --locked \
   -p atomos-cli --features qemu --test qemu -- --include-ignored --nocapture \
   what_each_failmode_normalised_names
 ```

@@ -1,0 +1,80 @@
+cases 36, target runs 18
+
+## full encodes: bitrate per clip (kbit/s), by setting
+av1-crf35-1080     n=9 min    1278 median    1827 max    4187  spread x3.3
+h264-crf18-1080    n=9 min    4562 median    8877 max   13825  spread x3.0
+h264-crf23-1080    n=9 min    2463 median    4234 max    7226  spread x2.9
+h264-crf28-720     n=9 min     651 median    1074 max    1973  spread x3.0
+
+## sampled estimate error by plan (all settings and clips)
+plan        n  median|err|  p90|err|  max|err|  bias(mean err)  covered  sample/full time  time-pred median|err|
+k= 4 s=2.0  36       10.4%     66.0%    104.4%         +13.0%      97%              12%         170%
+k= 6 s=4.0  36        9.3%     19.5%     24.9%          -6.3%      97%              23%          69%
+k= 8 s=1.0  36       22.8%     47.1%     61.6%         +20.0%      83%              15%         243%
+k= 8 s=2.0  36       14.7%     31.1%     39.2%         +11.1%      92%              23%         156%
+k=12 s=2.0  36        9.4%     28.8%     36.5%         +13.1%      94%              32%         142%
+
+## per setting, plan k=8 s=2
+av1-crf35-1080     errors: -17.1% -6.9% +36.6% -14.8% +15.4% +16.1% +18.7% +21.0% +28.5%
+h264-crf18-1080    errors: -4.0% -3.0% +28.9% -7.6% +8.1% +9.8% +12.2% +15.1% +26.9%
+h264-crf23-1080    errors: -8.0% -6.7% -5.3% +31.1% +9.8% +11.4% +12.3% +14.5% +30.4%
+h264-crf28-720     errors: -8.3% -6.3% +2.8% +39.2% +20.7% +16.8% +16.1% +13.7% +31.7%
+
+## per clip, plan k=8 s=2 (error, half-width as % of truth)
+av1-crf35-1080     bbb      40  err  +36.6%  ± 25.6%  OUT
+av1-crf35-1080     bbb     220  err  +15.4%  ± 36.0%  in
+av1-crf35-1080     bbb     400  err  +16.1%  ± 52.5%  in
+av1-crf35-1080     sintel   60  err  +18.7%  ± 81.9%  in
+av1-crf35-1080     sintel  240  err  +21.0%  ± 74.3%  in
+av1-crf35-1080     sintel  420  err  +28.5%  ± 45.9%  in
+av1-crf35-1080     tos      60  err  -17.1%  ± 30.4%  in
+av1-crf35-1080     tos     260  err   -6.9%  ± 30.6%  in
+av1-crf35-1080     tos     460  err  -14.8%  ± 36.7%  in
+h264-crf18-1080    bbb      40  err  +28.9%  ± 31.0%  in
+h264-crf18-1080    bbb     220  err   +8.1%  ± 34.0%  in
+h264-crf18-1080    bbb     400  err   +9.8%  ± 28.4%  in
+h264-crf18-1080    sintel   60  err  +12.2%  ± 45.3%  in
+h264-crf18-1080    sintel  240  err  +15.1%  ± 41.4%  in
+h264-crf18-1080    sintel  420  err  +26.9%  ± 34.7%  in
+h264-crf18-1080    tos      60  err   -4.0%  ± 19.0%  in
+h264-crf18-1080    tos     260  err   -3.0%  ±  9.9%  in
+h264-crf18-1080    tos     460  err   -7.6%  ± 24.7%  in
+h264-crf23-1080    bbb      40  err  +31.1%  ± 26.4%  OUT
+h264-crf23-1080    bbb     220  err   +9.8%  ± 33.3%  in
+h264-crf23-1080    bbb     400  err  +11.4%  ± 31.0%  in
+h264-crf23-1080    sintel   60  err  +12.3%  ± 47.9%  in
+h264-crf23-1080    sintel  240  err  +14.5%  ± 44.2%  in
+h264-crf23-1080    sintel  420  err  +30.4%  ± 39.0%  in
+h264-crf23-1080    tos      60  err   -8.0%  ± 21.1%  in
+h264-crf23-1080    tos     260  err   -6.7%  ± 16.2%  in
+h264-crf23-1080    tos     460  err   -5.3%  ± 29.7%  in
+h264-crf28-720     bbb      40  err  +39.2%  ± 23.5%  OUT
+h264-crf28-720     bbb     220  err  +20.7%  ± 35.8%  in
+h264-crf28-720     bbb     400  err  +16.8%  ± 43.0%  in
+h264-crf28-720     sintel   60  err  +16.1%  ± 59.2%  in
+h264-crf28-720     sintel  240  err  +13.7%  ± 47.4%  in
+h264-crf28-720     sintel  420  err  +31.7%  ± 45.1%  in
+h264-crf28-720     tos      60  err   -8.3%  ± 24.3%  in
+h264-crf28-720     tos     260  err   -6.3%  ± 23.7%  in
+h264-crf28-720     tos     460  err   +2.8%  ± 38.4%  in
+
+## two-pass size targets (x264, 720p)
+target   10 MB bbb      40:  10.04 MB  err  +0.4%
+target   10 MB bbb     220:  10.05 MB  err  +0.5%
+target   10 MB bbb     400:  10.08 MB  err  +0.8%
+target   10 MB sintel   60:  10.15 MB  err  +1.5%
+target   10 MB sintel  240:  10.16 MB  err  +1.6%
+target   10 MB sintel  420:  10.19 MB  err  +1.9%
+target   10 MB tos      60:  10.14 MB  err  +1.4%
+target   10 MB tos     260:  10.06 MB  err  +0.6%
+target   10 MB tos     460:  10.06 MB  err  +0.6%
+target   25 MB bbb      40:  25.00 MB  err  +0.0%
+target   25 MB bbb     220:  25.06 MB  err  +0.3%
+target   25 MB bbb     400:  25.17 MB  err  +0.7%
+target   25 MB sintel   60:  25.22 MB  err  +0.9%
+target   25 MB sintel  240:  25.29 MB  err  +1.2%
+target   25 MB sintel  420:  25.29 MB  err  +1.2%
+target   25 MB tos      60:  25.21 MB  err  +0.8%
+target   25 MB tos     260:  25.04 MB  err  +0.1%
+target   25 MB tos     460:  25.02 MB  err  +0.1%
+targets: n=18 min +0.0% max +1.9% median +0.7%  over target: 18

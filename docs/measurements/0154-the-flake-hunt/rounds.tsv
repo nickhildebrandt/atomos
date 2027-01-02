@@ -1,0 +1,21 @@
+# id   tree threads tz                     umask tmp par cpus  load  offset
+r01    s    -       UTC                    022   s   16  -     none  -
+r02    s    1       UTC                    022   s   48  -     none  -
+r03    s    -       Pacific/Kiritimati     002   s   16  -     cpu   -
+r04    s    -       Etc/GMT+12             022   l   16  -     none  -
+r05    s    -       UTC                    022   s   16  -     none  fresh
+r06    s    -       Asia/Kathmandu         022   s   16  -     none  +315360000
+r07    s    -       UTC                    022   s   16  0-7   io    -
+r08    l    -       UTC                    022   l   16  -     none  -
+r09    s    1       America/St_Johns       002   s   48  -     both  -
+r10    l    1       Australia/Lord_Howe    022   s   48  -     none  -
+r11    s    -       Europe/Berlin          022   s   24  -     both  -
+r12    s    -       UTC                    002   l   16  0-3   none  -
+r13    l    -       Pacific/Kiritimati     022   s   16  -     cpu   fresh
+r14    s    -       Etc/GMT+12             022   s   32  -     io    -
+r15    s    1       UTC                    022   l   64  -     cpu   -
+r16    s    -       America/Los_Angeles    002   s   16  -     none  +315360000
+r17    l    -       UTC                    022   s   16  0-15  both  -
+r18    s    -       Asia/Kathmandu         022   s   16  -     cpu   -
+r19    s    -       UTC                    022   s   16  -     none  -
+r20    l    1       Europe/Berlin          002   l   48  -     cpu   -

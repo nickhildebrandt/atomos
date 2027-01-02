@@ -1,0 +1,67 @@
+//! Scratch: the racer's `serve` of /small on atomos-reactor, for the loader's
+//! interleaved rounds (variant "reactor"). Not part of the repository.
+
+#[path = "../http.rs"]
+mod http;
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use atomos_cryptography::tls::nonblocking::Acceptor;
+use atomos_reactor::{Config, Handler, Io, Phase, Reactor, Service, Verdict};
+
+struct Serve {
+    small: Arc<[u8]>,
+}
+
+struct One {
+    small: Arc<[u8]>,
+    date: [u8; 29],
+}
+
+impl Service for Serve {
+    type Handler = One;
+    fn connected(&self, _thread: usize, _peer: SocketAddr) -> One {
+        let mut date = [b' '; 29];
+        http::imf_date(&mut date, 4, 25, 11, 2026, 12, 0, 0);
+        One { small: Arc::clone(&self.small), date }
+    }
+}
+
+impl Handler for One {
+    fn serve(&mut self, io: &mut Io<'_>) -> Verdict {
+        loop {
+            let mut hdrs = [httparse::EMPTY_HEADER; http::MAX_HEADERS];
+            let (used, close) = match http::parse_request(io.input(), &mut hdrs) {
+                http::Parse::Partial => return Verdict::Keep,
+                http::Parse::Reject(_) => return Verdict::Close,
+                http::Parse::Done(h) => (h.head_len + h.body_len, !h.keep_alive),
+            };
+            io.consume(used);
+            io.served();
+            let mut v = Vec::with_capacity(160 + self.small.len());
+            http::response_head(&mut v, b"200 OK", &self.date, b"text/plain", self.small.len(), close);
+            v.extend_from_slice(&self.small);
+            if io.send(&v).is_err() || close {
+                return Verdict::Close;
+            }
+            io.phase(Phase::Idle);
+        }
+    }
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let get = |k: &str| a.iter().position(|x| x == k).map(|i| a[i + 1].clone());
+    let listen: SocketAddr = get("--listen").expect("--listen").parse().expect("--listen");
+    let mut config = Config::new(listen);
+    if let (Some(cert), Some(key)) = (get("--cert"), get("--key")) {
+        let cert = std::fs::read(cert).unwrap();
+        let key = std::fs::read(key).unwrap();
+        config.tls = Some(Acceptor::presenting(&cert, &key, &[]).expect("acceptor"));
+    }
+    let reactor = Reactor::start(config, Serve { small: Arc::from(vec![b'x'; 128]) }).expect("started");
+    eprintln!("reactorserve: {} threads on {}", reactor.threads(), reactor.address());
+    let (_keep, wait) = std::sync::mpsc::channel::<()>();
+    let _ = wait.recv();
+}

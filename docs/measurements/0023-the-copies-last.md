@@ -16,11 +16,11 @@ After, it runs one.
 
 `examples/office-gateway.atomos.yaml` and its `motd`, copied to a directory of
 their own, built with the release binary into the cache every build on this
-machine shares (`~/.cache/atomos`, btrfs on NVMe). Each binary built the
-configuration once first, so that its own steps were in the cache; then the
-`motd` was given new contents before every build, and the two binaries took
-turns, so that whatever else the machine was doing fell on both. The swap was
-full throughout, which is why the old order's times spread.
+machine shares (`$XDG_CACHE_HOME/atomos`, btrfs on NVMe). Each binary built
+the configuration once first, so that its own steps were in the cache; then
+the `motd` was given new contents before every build, and the two binaries
+took turns, so that whatever else the machine was doing fell on both. The swap
+was full throughout, which is why the old order's times spread.
 
 ## Results
 

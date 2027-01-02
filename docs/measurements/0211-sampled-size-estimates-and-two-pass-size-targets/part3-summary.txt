@@ -1,0 +1,13 @@
+estimator        n  median|err|  p90|err|  max|err|  bias
+k=12  mean    36        6.1%     21.4%     31.4%    -4.0%
+k=12  ratio   36        6.1%     22.2%     44.2%    -6.9%
+k=4   mean    36       23.9%     42.3%     59.6%    -3.7%
+k=4   ratio   36       13.4%     37.1%     51.7%    -7.4%
+k=6   mean    36       12.5%     33.2%     47.0%    -9.0%
+k=6   ratio   36        7.6%     31.0%     42.4%    -5.5%
+
+per setting, k=12: mean vs ratio, max |err|
+av1-crf35-1080     mean max  31.4% median  19.7%   ratio max  44.2% median  20.7%
+h264-crf18-1080    mean max  11.3% median   6.5%   ratio max   9.6% median   5.4%
+h264-crf23-1080    mean max   8.9% median   4.8%   ratio max  13.3% median   4.4%
+h264-crf28-720     mean max  10.0% median   2.1%   ratio max  20.2% median   3.1%

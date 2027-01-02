@@ -47,6 +47,10 @@ no longer offers `compress_certificate` (27), and is 9 bytes shorter.
   connector 39 to 43 times, the machine's client 26 to 34, its first
   verified handshake 6.0 to 7.2.
 
+The runs' whole output (the four runs' logs) is not in the repository: the
+build machines' own lines in it name the measuring account's home folder. Its
+lines are quoted below.
+
 ## Method
 
 One harness, built twice in one tree on one VM: once against develop
@@ -55,7 +59,7 @@ commit's tree extracted by `git archive`), once against the block's staged
 tree ("after"). The two binaries ran alternately, before then after, two
 rounds in run 1 and three in runs 2 to 4.
 - **Run 4** measured the tree handed over, after the review's fixes, on a
-  VM chosen as the quietest of the lanes' VMs and pinned (`VM_HOST`).
+  VM chosen as the quietest of the lanes' VMs and named for the run.
 - **Runs 2 and 3** measured the tree as stage 1 first judged it (tree
   93e16d786154), whose measured paths are run 4's: the review's fixes
   changed an error's text, tests, and a symbol of the binding no code
@@ -66,10 +70,11 @@ rounds in run 1 and three in runs 2 to 4.
   most) and in the bundle's rule, narrowed to Debian's bundle, which is the
   VMs' own.
 
-The harness source is kept beside the block's logs
-(`~/tcc/offload-logs/tlscontext-bench-src/`, `TREE` standing for the
-tree's path) and was never committed (CONTRIBUTING §10: no bench target
-no stage runs).
+The harness source lies beside this record as text, the lab's as it ran,
+[Cargo.toml.txt](0420-a-tls-context-from-no-store/Cargo.toml.txt) and
+[main.rs.txt](0420-a-tls-context-from-no-store/main.rs.txt) -- a package's `Cargo.toml` and
+`src/main.rs`, `TREE` standing for the tree's path -- and is no package
+of the workspace (CONTRIBUTING §10: no bench target no stage runs).
 
 - **Timing:** a warm-up of a fifth of the iterations, then N = 21
   samples, each the mean of a fixed count of iterations (10 for a
@@ -100,13 +105,12 @@ openssl 3.5.10-1~deb13u1, ca-certificates 20250419+deb13u1. The VMs
 served other lanes: a load of 47 to 86 (0.7 to 1.3 a core) during run 1,
 58 to 83 (0.9 to 1.3) during run 2, 83 to 106 (1.3 to 1.7) during run 3
 and 37 to 53 (0.6 to 0.8) during run 4, as `uptime` said between the
-rounds; `vm-run` runs every command at `nice` 19. Release build:
-opt-level 3, fat LTO, one codegen unit, `panic = "abort"`, overflow checks
-on.
+rounds; every command ran at `nice` 19. Release build: opt-level 3, fat
+LTO, one codegen unit, `panic = "abort"`, overflow checks on.
 
 Command (run 1 had two rounds; run 4 left out `retained_handshake` and the
-machine store's hello; through `vm-run.sh <scratch worktree> -- bash -c
-'...'`):
+machine store's hello; on the build VM, from the root of a scratch
+checkout, as `bash -c '...'`):
 
 ```
 W=$PWD/tlsbench-world; mkdir "$W"; cp crates/atomos-openssl/tests/fixtures/tls/root-ca.pem "$W/"; openssl rehash "$W"
@@ -214,12 +218,11 @@ to 21,232, the machine's 17,168 to 17,264).
 
 ## Raw lines
 
-The runs' whole output is in the block's logs,
-`~/tcc/offload-logs/tlscontext-bench-run{1,2,3,4}.log`; their lines, as
-printed (`case`, median, minimum, maximum, first quartile, third quartile,
-Rust allocations, OpenSSL allocations; a `retained` line the bytes kept).
-Runs 3 and 4 left out the heap after a first handshake and the machine
-store's hello.
+The runs' whole output was kept in the block's logs, not in the
+repository (above); their lines, as printed (`case`, median, minimum,
+maximum, first quartile, third quartile, Rust allocations, OpenSSL
+allocations; a `retained` line the bytes kept). Runs 3 and 4 left out
+the heap after a first handshake and the machine store's hello.
 
 Run 1:
 

@@ -1,0 +1,960 @@
+//! racer: a throwaway prototype of the httpcore hot path (study "httpcore", 2026-12-25).
+//! One thread per core, each with its own epoll instance and its own SO_REUSEPORT
+//! listener; edge-triggered nonblocking sockets; TLS 1.3 through OpenSSL SSL objects.
+//!
+//!   racer serve --listen 0.0.0.0:8443 [--cert chain.pem --key key.pem] [--page file] [--threads N]
+//!   racer proxy --listen 0.0.0.0:8443 [--cert ... --key ...] --upstream 127.0.0.1:8080 [--threads N]
+//!
+//! Not handled (prototype): chunked bodies (501 / 502), request bodies past 32 KiB,
+//! upstream flow control (a response is buffered as fast as the upstream sends it),
+//! X-Forwarded-* headers.
+#[path = "../http.rs"]
+mod http;
+
+use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken};
+use std::os::fd::{AsFd, BorrowedFd};
+
+/// A descriptor number borrowed, never closed: the Client owns the socket.
+#[derive(Debug)]
+struct Raw(i32);
+impl AsFd for Raw {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        unsafe { BorrowedFd::borrow_raw(self.0) }
+    }
+}
+
+use std::collections::VecDeque;
+use std::io::{self, Read, Write};
+use std::net::{SocketAddrV4, TcpStream};
+use std::os::fd::IntoRawFd;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use openssl::ssl::{ErrorCode, Ssl, SslContext, SslContextBuilder, SslFiletype, SslMethod, SslMode, SslOptions, SslStream, SslVersion};
+
+const LISTEN: u64 = u64::MAX;
+const SCRATCH: usize = 64 * 1024;
+/// Out queue size past which a connection stops parsing further (pipelined) requests.
+const OUT_HIGH: usize = 256 * 1024;
+/// Bodies up to this size are copied behind the head (one write); larger ones are queued by reference.
+const INLINE_BODY: usize = 4096;
+/// Idle upstream connections kept per thread.
+const POOL: usize = 64;
+
+struct Sock(i32);
+
+impl Read for Sock {
+    fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+        let n = unsafe { libc::read(self.0, b.as_mut_ptr().cast(), b.len()) };
+        if n < 0 { Err(io::Error::last_os_error()) } else { Ok(n as usize) }
+    }
+}
+
+impl Write for Sock {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        let n = unsafe { libc::send(self.0, b.as_ptr().cast(), b.len(), libc::MSG_NOSIGNAL) };
+        if n < 0 { Err(io::Error::last_os_error()) } else { Ok(n as usize) }
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Drop for Sock {
+    fn drop(&mut self) {
+        unsafe { libc::close(self.0) };
+    }
+}
+
+enum Io {
+    Plain(Sock),
+    Tls(SslStream<Sock>),
+}
+
+enum Got {
+    Data(usize),
+    Again,
+    Eof,
+    Fail,
+}
+
+fn sock_read(s: &mut Sock, buf: &mut [u8]) -> Got {
+    loop {
+        match s.read(buf) {
+            Ok(0) => return Got::Eof,
+            Ok(n) => return Got::Data(n),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Got::Again,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return Got::Fail,
+        }
+    }
+}
+
+fn io_read(io: &mut Io, buf: &mut [u8]) -> Got {
+    match io {
+        Io::Plain(s) => sock_read(s, buf),
+        Io::Tls(s) => match s.ssl_read(buf) {
+            Ok(0) => Got::Eof,
+            Ok(n) => Got::Data(n),
+            Err(e) => match e.code() {
+                ErrorCode::WANT_READ | ErrorCode::WANT_WRITE => Got::Again,
+                ErrorCode::ZERO_RETURN => Got::Eof,
+                _ => Got::Fail,
+            },
+        },
+    }
+}
+
+enum Seg {
+    Heap(Vec<u8>),
+    Static(&'static [u8]),
+}
+
+impl Seg {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Seg::Heap(v) => v,
+            Seg::Static(s) => s,
+        }
+    }
+}
+
+struct Client {
+    io: Io,
+    handshaken: bool,
+    /// Unparsed bytes carried between reads (empty, unallocated, between whole requests).
+    pending: Vec<u8>,
+    out: VecDeque<Seg>,
+    off: usize,
+    out_bytes: usize,
+    close_after: bool,
+    /// Proxy: the upstream connection serving the current request.
+    upstream: Option<usize>,
+    req_keep: bool,
+}
+
+struct Upstream {
+    sock: Sock,
+    client: Option<usize>,
+    req: Vec<u8>,
+    req_off: usize,
+    /// Response bytes not yet relayed (only while the head is incomplete).
+    buf: Vec<u8>,
+    body_left: Option<usize>,
+    head_request: bool,
+    keep: bool,
+}
+
+enum Entry {
+    Free,
+    Client(Box<Client>),
+    Upstream(Box<Upstream>),
+}
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Serve,
+    Proxy(SocketAddrV4),
+}
+
+/// Per-thread counters, published once per loop turn, written to the --stats file.
+#[repr(align(64))]
+#[derive(Default)]
+struct Stats {
+    requests: AtomicU64,
+    accepted: AtomicU64,
+    live: AtomicU64,
+    turns: AtomicU64,
+    max_events: AtomicU64,
+    max_burst: AtomicU64,
+}
+
+#[derive(Default)]
+struct Local {
+    requests: u64,
+    accepted: u64,
+    live: u64,
+    turns: u64,
+    max_events: u64,
+    max_burst: u64,
+}
+
+struct Cfg {
+    /// The connections' loop is atomos-event-loop (level-triggered, read interest).
+    calloop: bool,
+    /// The connections' epoll interest, for the bare loop: what racer has
+    /// (IN, OUT, RDHUP, edge-triggered), IN|RDHUP edge-triggered, or IN
+    /// level-triggered (what atomos-event-loop registers).
+    interest: u32,
+    /// One listener shared by all threads, each waiting on it with EPOLLEXCLUSIVE
+    /// (instead of one SO_REUSEPORT listener per thread).
+    shared: Option<i32>,
+    mode: Mode,
+    listen: SocketAddrV4,
+    tls: Option<SslContext>,
+    small: &'static [u8],
+    big: &'static [u8],
+    page: &'static [u8],
+}
+
+fn ctl(ep: i32, op: i32, fd: i32, events: u32, token: u64) {
+    let mut ev = libc::epoll_event { events, u64: token };
+    let r = unsafe { libc::epoll_ctl(ep, op, fd, &mut ev) };
+    assert!(r == 0, "epoll_ctl: {}", io::Error::last_os_error());
+}
+
+const ET_ALL: u32 = (libc::EPOLLIN | libc::EPOLLOUT | libc::EPOLLRDHUP | libc::EPOLLET) as u32;
+
+fn listener(addr: SocketAddrV4) -> i32 {
+    unsafe {
+        let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC, 0);
+        assert!(fd >= 0);
+        let one: libc::c_int = 1;
+        let p = (&one as *const libc::c_int).cast();
+        let l = std::mem::size_of::<libc::c_int>() as u32;
+        libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_REUSEADDR, p, l);
+        libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_REUSEPORT, p, l);
+        let mut sa: libc::sockaddr_in = std::mem::zeroed();
+        sa.sin_family = libc::AF_INET as u16;
+        sa.sin_port = addr.port().to_be();
+        sa.sin_addr.s_addr = u32::from(*addr.ip()).to_be();
+        let r = libc::bind(fd, (&sa as *const libc::sockaddr_in).cast(), std::mem::size_of::<libc::sockaddr_in>() as u32);
+        assert!(r == 0, "bind: {}", io::Error::last_os_error());
+        assert!(libc::listen(fd, 4096) == 0);
+        fd
+    }
+}
+
+fn nodelay(fd: i32) {
+    let one: libc::c_int = 1;
+    unsafe {
+        libc::setsockopt(fd, libc::IPPROTO_TCP, libc::TCP_NODELAY, (&one as *const libc::c_int).cast(), 4);
+    }
+}
+
+struct Worker {
+    cfg: Arc<Cfg>,
+    ep: i32,
+    lfd: i32,
+    slab: Vec<Entry>,
+    free: Vec<usize>,
+    dead: Vec<usize>,
+    kick: Vec<usize>,
+    idle: Vec<usize>,
+    scratch: Vec<u8>,
+    wscratch: Vec<u8>,
+    date: [u8; 29],
+    date_t: i64,
+    stats: Arc<Stats>,
+    local: Local,
+    handle: Option<LoopHandle<Worker>>,
+    tokens: Vec<Option<RegistrationToken>>,
+    grave: Vec<Box<Client>>,
+}
+
+impl Worker {
+    fn new(cfg: Arc<Cfg>, stats: Arc<Stats>) -> Worker {
+        let ep = unsafe { libc::epoll_create1(libc::EPOLL_CLOEXEC) };
+        assert!(ep >= 0);
+        // The listener level-triggered: an accept refused (EMFILE) is retried.
+        let lfd = match cfg.shared {
+            Some(fd) => {
+                ctl(ep, libc::EPOLL_CTL_ADD, fd, (libc::EPOLLIN | libc::EPOLLEXCLUSIVE) as u32, LISTEN);
+                fd
+            }
+            None => {
+                let fd = listener(cfg.listen);
+                if !cfg.calloop {
+                    ctl(ep, libc::EPOLL_CTL_ADD, fd, libc::EPOLLIN as u32, LISTEN);
+                }
+                fd
+            }
+        };
+        let mut w = Worker {
+            stats,
+            local: Local::default(),
+            cfg,
+            ep,
+            lfd,
+            slab: Vec::new(),
+            free: Vec::new(),
+            dead: Vec::new(),
+            kick: Vec::new(),
+            idle: Vec::new(),
+            scratch: vec![0; SCRATCH],
+            wscratch: vec![0; 16 * 1024],
+            date: [b' '; 29],
+            date_t: 0,
+            handle: None,
+            tokens: Vec::new(),
+            grave: Vec::new(),
+        };
+        w.tick();
+        w
+    }
+
+    fn tick(&mut self) {
+        let t = unsafe { libc::time(std::ptr::null_mut()) };
+        if t == self.date_t {
+            return;
+        }
+        self.date_t = t;
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        unsafe { libc::gmtime_r(&t, &mut tm) };
+        http::imf_date(
+            &mut self.date,
+            tm.tm_wday as usize,
+            tm.tm_mday as usize,
+            tm.tm_mon as usize,
+            (tm.tm_year + 1900) as usize,
+            tm.tm_hour as usize,
+            tm.tm_min as usize,
+            tm.tm_sec as usize,
+        );
+    }
+
+    fn alloc(&mut self) -> usize {
+        if let Some(i) = self.free.pop() {
+            i
+        } else {
+            self.slab.push(Entry::Free);
+            self.slab.len() - 1
+        }
+    }
+
+    fn release(&mut self, i: usize) {
+        self.slab[i] = Entry::Free;
+        self.dead.push(i);
+    }
+
+    fn run(&mut self) -> ! {
+        let mut evs = vec![libc::epoll_event { events: 0, u64: 0 }; 512];
+        loop {
+            let n = unsafe { libc::epoll_wait(self.ep, evs.as_mut_ptr(), evs.len() as i32, 1000) };
+            self.tick();
+            self.local.turns += 1;
+            self.local.max_events = self.local.max_events.max(n.max(0) as u64);
+            for ev in evs.iter().take(n.max(0) as usize) {
+                let t = ev.u64;
+                if t == LISTEN {
+                    self.accept();
+                } else {
+                    self.dispatch(t as usize);
+                }
+                while let Some(k) = self.kick.pop() {
+                    self.dispatch(k);
+                }
+            }
+            self.free.append(&mut self.dead);
+            let (l, s) = (&self.local, &self.stats);
+            s.requests.store(l.requests, Ordering::Relaxed);
+            s.accepted.store(l.accepted, Ordering::Relaxed);
+            s.live.store(l.live, Ordering::Relaxed);
+            s.turns.store(l.turns, Ordering::Relaxed);
+            s.max_events.store(l.max_events, Ordering::Relaxed);
+            s.max_burst.store(l.max_burst, Ordering::Relaxed);
+        }
+    }
+
+    fn run_calloop(mut self) -> ! {
+        let mut event_loop: EventLoop<Worker> = EventLoop::new().expect("a loop");
+        let handle = event_loop.handle();
+        handle
+            .insert_source(Generic::new(Raw(self.lfd)), |(), w: &mut Worker| {
+                w.accept();
+                Ok(PostAction::Continue)
+            })
+            .expect("listener");
+        self.handle = Some(handle);
+        loop {
+            event_loop
+                .dispatch(Some(std::time::Duration::from_secs(1)), &mut self)
+                .expect("dispatched");
+            self.tick();
+            self.local.turns += 1;
+            self.grave.clear();
+            self.free.append(&mut self.dead);
+            let (l, s) = (&self.local, &self.stats);
+            s.requests.store(l.requests, Ordering::Relaxed);
+            s.accepted.store(l.accepted, Ordering::Relaxed);
+            s.live.store(l.live, Ordering::Relaxed);
+            s.turns.store(l.turns, Ordering::Relaxed);
+        }
+    }
+
+    fn accept(&mut self) {
+        let mut got = 0;
+        loop {
+            // Shared listener: one connection per wakeup, so the exclusive wakeups spread them.
+            if self.cfg.shared.is_some() && got == 1 {
+                return;
+            }
+            got += 1;
+            let fd = unsafe { libc::accept4(self.lfd, std::ptr::null_mut(), std::ptr::null_mut(), libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC) };
+            if fd < 0 {
+                return;
+            }
+            self.local.accepted += 1;
+            self.local.live += 1;
+            nodelay(fd);
+            let io = match &self.cfg.tls {
+                Some(ctx) => Io::Tls(SslStream::new(Ssl::new(ctx).unwrap(), Sock(fd)).unwrap()),
+                None => Io::Plain(Sock(fd)),
+            };
+            let handshaken = matches!(io, Io::Plain(_));
+            let i = self.alloc();
+            if let Some(handle) = self.handle.clone() {
+                let token = handle
+                    .insert_source(Generic::new(Raw(fd)), move |(), w: &mut Worker| {
+                        w.dispatch(i);
+                        if matches!(w.slab[i], Entry::Free) {
+                            w.tokens[i] = None;
+                            Ok(PostAction::Remove)
+                        } else {
+                            Ok(PostAction::Continue)
+                        }
+                    })
+                    .expect("inserted");
+                if self.tokens.len() <= i {
+                    self.tokens.resize(i + 1, None);
+                }
+                self.tokens[i] = Some(token);
+            } else {
+                ctl(self.ep, libc::EPOLL_CTL_ADD, fd, self.cfg.interest, i as u64);
+            }
+            self.slab[i] = Entry::Client(Box::new(Client {
+                io,
+                handshaken,
+                pending: Vec::new(),
+                out: VecDeque::new(),
+                off: 0,
+                out_bytes: 0,
+                close_after: false,
+                upstream: None,
+                req_keep: true,
+            }));
+        }
+    }
+
+    fn dispatch(&mut self, i: usize) {
+        match std::mem::replace(&mut self.slab[i], Entry::Free) {
+            Entry::Client(mut c) => {
+                if self.drive_client(i, &mut c) {
+                    self.slab[i] = Entry::Client(c);
+                } else {
+                    self.close_client(i, c);
+                }
+            }
+            Entry::Upstream(u) => self.drive_upstream(i, u),
+            Entry::Free => {}
+        }
+    }
+
+    fn close_client(&mut self, i: usize, mut c: Box<Client>) {
+        if let Some(ui) = c.upstream.take() {
+            // Mid-response: the upstream connection cannot be reused.
+            self.slab[ui] = Entry::Free;
+            self.dead.push(ui);
+        }
+        if let Io::Tls(s) = &mut c.io {
+            if c.handshaken {
+                let _ = s.shutdown();
+            }
+        }
+        if self.handle.is_some() {
+            self.grave.push(c);
+        } else {
+            drop(c);
+        }
+        self.local.live -= 1;
+        self.release(i);
+    }
+
+    /// Advances a client: handshake, flush, parse and answer what is complete, read
+    /// more. False: the connection is to be closed.
+    fn drive_client(&mut self, i: usize, c: &mut Client) -> bool {
+        if !c.handshaken {
+            let Io::Tls(s) = &mut c.io else { unreachable!() };
+            match s.accept() {
+                Ok(()) => c.handshaken = true,
+                Err(e) if matches!(e.code(), ErrorCode::WANT_READ | ErrorCode::WANT_WRITE) => return true,
+                Err(_) => return false,
+            }
+        }
+        if !self.flush(c) {
+            return false;
+        }
+        let mut buf = std::mem::take(&mut self.scratch);
+        let mut have = c.pending.len();
+        buf[..have].copy_from_slice(&c.pending);
+        let mut eof = false;
+        let mut ok = true;
+        let mut burst = 0u64;
+        loop {
+            let mut start = 0;
+            while c.upstream.is_none() && !c.close_after && c.out_bytes < OUT_HIGH && start < have {
+                match self.request(i, c, &buf[start..have]) {
+                    Some(0) => break,
+                    Some(n) => {
+                        start += n;
+                        burst += 1;
+                    }
+                    None => break,
+                }
+            }
+            buf.copy_within(start..have, 0);
+            have -= start;
+            if c.upstream.is_some() || c.close_after || c.out_bytes >= OUT_HIGH {
+                break;
+            }
+            if have == buf.len() {
+                // Cannot happen with the limits (head 16 KiB + body 32 KiB < 64 KiB).
+                ok = false;
+                break;
+            }
+            match io_read(&mut c.io, &mut buf[have..]) {
+                Got::Data(n) => have += n,
+                Got::Again => break,
+                Got::Eof => {
+                    eof = true;
+                    break;
+                }
+                Got::Fail => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if have == 0 {
+            if c.pending.capacity() > 0 {
+                c.pending = Vec::new();
+            }
+        } else {
+            c.pending.clear();
+            c.pending.extend_from_slice(&buf[..have]);
+        }
+        self.scratch = buf;
+        self.local.max_burst = self.local.max_burst.max(burst);
+        if !ok || !self.flush(c) {
+            return false;
+        }
+        if eof {
+            c.close_after = true;
+        }
+        !(c.close_after && c.out.is_empty() && c.upstream.is_none())
+    }
+
+    /// One request at the start of `data`: Some(bytes used), Some(0) if incomplete,
+    /// None if the connection stops taking requests (refused, or waiting upstream).
+    fn request(&mut self, i: usize, c: &mut Client, data: &[u8]) -> Option<usize> {
+        let mut hdrs = [httparse::EMPTY_HEADER; http::MAX_HEADERS];
+        let head = match http::parse_request(data, &mut hdrs) {
+            http::Parse::Partial => return Some(0),
+            http::Parse::Reject(status) => {
+                let mut v = Vec::with_capacity(160);
+                http::response_head(&mut v, status, &self.date, b"text/plain", 0, true);
+                push(c, Seg::Heap(v));
+                c.close_after = true;
+                return None;
+            }
+            http::Parse::Done(h) => h,
+        };
+        let used = head.head_len + head.body_len;
+        self.local.requests += 1;
+        let close = !head.keep_alive;
+        match self.cfg.mode {
+            Mode::Serve => {
+                let is_head = head.method == "HEAD";
+                let (status, ctype, body): (&[u8], &[u8], &'static [u8]) = if head.method != "GET" && !is_head {
+                    (b"405 Method Not Allowed", b"text/plain", b"")
+                } else {
+                    match head.path {
+                        "/small" => (b"200 OK", b"text/plain", self.cfg.small),
+                        "/big" => (b"200 OK", b"application/octet-stream", self.cfg.big),
+                        "/page" => (b"200 OK", b"text/html; charset=utf-8", self.cfg.page),
+                        _ => (b"404 Not Found", b"text/plain", b""),
+                    }
+                };
+                let inline = body.len() <= INLINE_BODY && !is_head;
+                let mut v = Vec::with_capacity(160 + if inline { body.len() } else { 0 });
+                http::response_head(&mut v, status, &self.date, ctype, body.len(), close);
+                if inline {
+                    v.extend_from_slice(body);
+                    push(c, Seg::Heap(v));
+                } else {
+                    push(c, Seg::Heap(v));
+                    if !is_head {
+                        push(c, Seg::Static(body));
+                    }
+                }
+                if close {
+                    c.close_after = true;
+                    return None;
+                }
+                Some(used)
+            }
+            Mode::Proxy(addr) => {
+                let ui = match self.idle.pop() {
+                    Some(ui) => ui,
+                    None => match self.connect(addr) {
+                        Some(ui) => ui,
+                        None => {
+                            let mut v = Vec::with_capacity(160);
+                            http::response_head(&mut v, b"502 Bad Gateway", &self.date, b"text/plain", 0, true);
+                            push(c, Seg::Heap(v));
+                            c.close_after = true;
+                            return None;
+                        }
+                    },
+                };
+                let Entry::Upstream(u) = &mut self.slab[ui] else { unreachable!() };
+                u.req.clear();
+                u.req_off = 0;
+                http::upstream_request(&mut u.req, &head, &hdrs[..head.n_headers], &data[head.head_len..used]);
+                u.client = Some(i);
+                u.body_left = None;
+                u.head_request = head.method == "HEAD";
+                c.upstream = Some(ui);
+                c.req_keep = !close;
+                self.kick.push(ui);
+                Some(used)
+            }
+        }
+    }
+
+    fn connect(&mut self, addr: SocketAddrV4) -> Option<usize> {
+        // Loopback: the connect completes at once; the socket then goes nonblocking.
+        let s = TcpStream::connect(addr).ok()?;
+        s.set_nodelay(true).ok()?;
+        s.set_nonblocking(true).ok()?;
+        let fd = s.into_raw_fd();
+        let ui = self.alloc();
+        ctl(self.ep, libc::EPOLL_CTL_ADD, fd, ET_ALL, ui as u64);
+        self.slab[ui] = Entry::Upstream(Box::new(Upstream {
+            sock: Sock(fd),
+            client: None,
+            req: Vec::with_capacity(1024),
+            req_off: 0,
+            buf: Vec::new(),
+            body_left: None,
+            head_request: false,
+            keep: true,
+        }));
+        Some(ui)
+    }
+
+    fn drive_upstream(&mut self, ui: usize, mut u: Box<Upstream>) {
+        let Some(ci) = u.client else {
+            // Idle in the pool: any readiness means the upstream closed or misbehaves.
+            let mut b = [0u8; 64];
+            if matches!(sock_read(&mut u.sock, &mut b), Got::Again) {
+                self.slab[ui] = Entry::Upstream(u);
+            } else {
+                self.idle.retain(|&x| x != ui);
+                self.release(ui);
+            }
+            return;
+        };
+        let Entry::Client(mut c) = std::mem::replace(&mut self.slab[ci], Entry::Free) else {
+            self.release(ui);
+            return;
+        };
+        let mut failed = false;
+        let mut done = false;
+        while u.req_off < u.req.len() {
+            match u.sock.write(&u.req[u.req_off..]) {
+                Ok(n) => u.req_off += n,
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(_) => {
+                    failed = true;
+                    break;
+                }
+            }
+        }
+        let mut buf = std::mem::take(&mut self.scratch);
+        while !failed && !done {
+            match sock_read(&mut u.sock, &mut buf) {
+                Got::Data(n) => {
+                    let mut data: &[u8] = &buf[..n];
+                    if u.body_left.is_none() {
+                        u.buf.extend_from_slice(data);
+                        let mut head = Vec::with_capacity(512);
+                        match http::relay_response_head(&u.buf, u.head_request, &mut head, !c.req_keep) {
+                            http::RespParse::Partial => continue,
+                            http::RespParse::Bad => {
+                                failed = true;
+                                break;
+                            }
+                            http::RespParse::Done(r) => {
+                                push(&mut c, Seg::Heap(head));
+                                u.keep = r.keep_alive;
+                                u.body_left = Some(r.body_len);
+                                let rest = u.buf.split_off(r.head_len);
+                                u.buf = Vec::new();
+                                let take = rest.len().min(r.body_len);
+                                if take > 0 {
+                                    push(&mut c, Seg::Heap(rest[..take].to_vec()));
+                                }
+                                u.body_left = Some(r.body_len - take);
+                                if rest.len() > take {
+                                    u.keep = false; // bytes past the response: not reusable
+                                }
+                                data = &[];
+                            }
+                        }
+                    }
+                    let left = u.body_left.unwrap();
+                    let take = data.len().min(left);
+                    if take > 0 {
+                        push(&mut c, Seg::Heap(data[..take].to_vec()));
+                    }
+                    u.body_left = Some(left - take);
+                    if data.len() > take {
+                        u.keep = false;
+                    }
+                    if u.body_left == Some(0) {
+                        done = true;
+                    }
+                }
+                Got::Again => break,
+                Got::Eof | Got::Fail => {
+                    failed = true;
+                    break;
+                }
+            }
+        }
+        self.scratch = buf;
+        if u.body_left == Some(0) {
+            done = true;
+        }
+        if failed && !done {
+            // Close the client too: a head may already be on its way.
+            c.upstream = None;
+            self.release(ui);
+            if u.body_left.is_none() && c.out.is_empty() {
+                let mut v = Vec::with_capacity(160);
+                http::response_head(&mut v, b"502 Bad Gateway", &self.date, b"text/plain", 0, true);
+                push(&mut c, Seg::Heap(v));
+            }
+            c.close_after = true;
+            drop(u);
+            self.slab[ci] = Entry::Client(c);
+            self.kick.push(ci);
+            return;
+        }
+        if done {
+            c.upstream = None;
+            u.client = None;
+            u.body_left = None;
+            if u.keep && self.idle.len() < POOL {
+                self.slab[ui] = Entry::Upstream(u);
+                self.idle.push(ui);
+            } else {
+                drop(u);
+                self.release(ui);
+            }
+            self.slab[ci] = Entry::Client(c);
+            self.kick.push(ci);
+            return;
+        }
+        // Mid-response: relay what came, wait for more.
+        let ok = self.flush(&mut c);
+        self.slab[ui] = Entry::Upstream(u);
+        if ok {
+            self.slab[ci] = Entry::Client(c);
+        } else {
+            self.close_client(ci, c);
+        }
+    }
+
+    /// Writes the out queue until it is empty or the socket is full. False: error.
+    fn flush(&mut self, c: &mut Client) -> bool {
+        while !c.out.is_empty() {
+            match &mut c.io {
+                Io::Plain(s) => {
+                    let mut iov: [libc::iovec; 8] = [libc::iovec { iov_base: std::ptr::null_mut(), iov_len: 0 }; 8];
+                    let mut k = 0;
+                    for (j, seg) in c.out.iter().take(8).enumerate() {
+                        let b = &seg.bytes()[if j == 0 { c.off } else { 0 }..];
+                        iov[k] = libc::iovec { iov_base: b.as_ptr() as *mut _, iov_len: b.len() };
+                        k += 1;
+                    }
+                    let n = unsafe { libc::writev(s.0, iov.as_ptr(), k as i32) };
+                    if n < 0 {
+                        let e = io::Error::last_os_error();
+                        match e.kind() {
+                            io::ErrorKind::WouldBlock => return true,
+                            io::ErrorKind::Interrupted => continue,
+                            _ => return false,
+                        }
+                    }
+                    advance(c, n as usize);
+                }
+                Io::Tls(s) => {
+                    let first = &c.out[0].bytes()[c.off..];
+                    let chunk: &[u8] = if first.len() < INLINE_BODY && c.out.len() > 1 {
+                        // A head and the start of its body in one record.
+                        let w = &mut self.wscratch;
+                        let mut len = first.len();
+                        w[..len].copy_from_slice(first);
+                        for seg in c.out.iter().skip(1) {
+                            let b = seg.bytes();
+                            let t = b.len().min(w.len() - len);
+                            w[len..len + t].copy_from_slice(&b[..t]);
+                            len += t;
+                            if len == w.len() {
+                                break;
+                            }
+                        }
+                        &w[..len]
+                    } else {
+                        &first[..first.len().min(256 * 1024)]
+                    };
+                    match s.ssl_write(chunk) {
+                        Ok(n) => advance(c, n),
+                        Err(e) if matches!(e.code(), ErrorCode::WANT_READ | ErrorCode::WANT_WRITE) => return true,
+                        Err(_) => return false,
+                    }
+                }
+            }
+        }
+        if c.out.capacity() > 16 {
+            c.out = VecDeque::new();
+        }
+        true
+    }
+}
+
+fn push(c: &mut Client, s: Seg) {
+    c.out_bytes += s.bytes().len();
+    c.out.push_back(s);
+}
+
+fn advance(c: &mut Client, mut n: usize) {
+    c.out_bytes -= n;
+    while n > 0 {
+        let rem = c.out[0].bytes().len() - c.off;
+        if n >= rem {
+            n -= rem;
+            c.out.pop_front();
+            c.off = 0;
+        } else {
+            c.off += n;
+            n = 0;
+        }
+    }
+    while c.out.front().is_some_and(|s| s.bytes().len() == c.off) {
+        c.out.pop_front();
+        c.off = 0;
+    }
+}
+
+fn tls_context(cert: &str, key: &str) -> SslContext {
+    let mut b = SslContextBuilder::new(SslMethod::tls_server()).unwrap();
+    b.set_min_proto_version(Some(SslVersion::TLS1_3)).unwrap();
+    b.set_max_proto_version(Some(SslVersion::TLS1_3)).unwrap();
+    b.set_ciphersuites("TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256").unwrap();
+    b.set_groups_list("SecP384r1MLKEM1024:X25519MLKEM768").unwrap();
+    b.set_options(SslOptions::CIPHER_SERVER_PREFERENCE | SslOptions::NO_RENEGOTIATION);
+    b.set_mode(SslMode::RELEASE_BUFFERS | SslMode::ENABLE_PARTIAL_WRITE | SslMode::ACCEPT_MOVING_WRITE_BUFFER);
+    b.set_certificate_chain_file(cert).unwrap();
+    b.set_private_key_file(key, SslFiletype::PEM).unwrap();
+    b.check_private_key().unwrap();
+    b.build()
+}
+
+fn allowed_cpus() -> Vec<usize> {
+    let mut set: libc::cpu_set_t = unsafe { std::mem::zeroed() };
+    unsafe { libc::sched_getaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &mut set) };
+    (0..libc::CPU_SETSIZE as usize).filter(|&c| unsafe { libc::CPU_ISSET(c, &set) }).collect()
+}
+
+fn pin(cpu: usize) {
+    let mut set: libc::cpu_set_t = unsafe { std::mem::zeroed() };
+    unsafe {
+        libc::CPU_SET(cpu, &mut set);
+        libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &set);
+    }
+}
+
+fn leak(v: Vec<u8>) -> &'static [u8] {
+    Box::leak(v.into_boxed_slice())
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let usage = "usage: racer serve|proxy --listen ADDR [--cert F --key F] [--upstream ADDR] [--page F] [--threads N] [--accept reuseport|exclusive] [--stats FILE]";
+    let get = |k: &str| args.iter().position(|a| a == k).map(|p| args[p + 1].clone());
+    let mode = match args.get(1).map(String::as_str) {
+        Some("serve") => Mode::Serve,
+        Some("proxy") => Mode::Proxy(get("--upstream").expect(usage).parse().expect("--upstream")),
+        _ => panic!("{usage}"),
+    };
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
+    let tls = get("--cert").map(|c| tls_context(&c, &get("--key").expect(usage)));
+    let page = match get("--page") {
+        Some(f) => std::fs::read(f).unwrap(),
+        None => b"<!DOCTYPE html><html><body>page</body></html>\n".to_vec(),
+    };
+    let big: Vec<u8> = (0..1usize << 20).map(|i| b"abcdefghijklmnopqrstuvwxyz012345"[i % 32]).collect();
+    let small = vec![b'x'; 128];
+    let listen: SocketAddrV4 = get("--listen").expect(usage).parse().expect("--listen");
+    let shared = (get("--accept").as_deref() == Some("exclusive")).then(|| listener(listen));
+    let cfg = Arc::new(Cfg {
+        calloop: get("--loop").as_deref() == Some("calloop"),
+        interest: match get("--loop").as_deref() {
+            Some("epoll-et-in") => (libc::EPOLLIN | libc::EPOLLRDHUP | libc::EPOLLET) as u32,
+            Some("epoll-lt-in") => libc::EPOLLIN as u32,
+            _ => ET_ALL,
+        },
+        shared,
+        mode,
+        listen,
+        tls,
+        small: leak(small),
+        big: leak(big),
+        page: leak(page),
+    });
+    let cpus = allowed_cpus();
+    let n: usize = get("--threads").map(|t| t.parse().unwrap()).unwrap_or(cpus.len());
+    eprintln!("racer: {} threads on CPUs {:?}, tls {}, loop {}, accept {}", n, cpus, cfg.tls.is_some(), if cfg.calloop { "atomos-event-loop" } else { "epoll" }, if cfg.shared.is_some() { "exclusive" } else { "reuseport" });
+    let stats: Vec<Arc<Stats>> = (0..n).map(|_| Arc::new(Stats::default())).collect();
+    let handles: Vec<_> = (0..n)
+        .map(|k| {
+            let cfg = cfg.clone();
+            let st = stats[k].clone();
+            let cpu = cpus[k % cpus.len()];
+            std::thread::spawn(move || {
+                pin(cpu);
+                let calloop = cfg.calloop;
+                let w = Worker::new(cfg, st);
+                if calloop { w.run_calloop() } else { let mut w = w; w.run() }
+            })
+        })
+        .collect();
+    if let Some(path) = get("--stats") {
+        // Counters since start, one line per thread, rewritten every 200 ms.
+        std::thread::spawn(move || loop {
+            let mut out = String::new();
+            for (k, s) in stats.iter().enumerate() {
+                out += &format!(
+                    "thread {k} requests {} accepted {} live {} turns {} max_events {} max_burst {}\n",
+                    s.requests.load(Ordering::Relaxed),
+                    s.accepted.load(Ordering::Relaxed),
+                    s.live.load(Ordering::Relaxed),
+                    s.turns.load(Ordering::Relaxed),
+                    s.max_events.load(Ordering::Relaxed),
+                    s.max_burst.load(Ordering::Relaxed)
+                );
+            }
+            let tmp = format!("{path}.tmp");
+            if std::fs::write(&tmp, out).is_ok() {
+                let _ = std::fs::rename(&tmp, &path);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        });
+    }
+    for h in handles {
+        let _ = h.join();
+    }
+}

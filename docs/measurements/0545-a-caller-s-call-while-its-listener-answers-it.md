@@ -208,7 +208,8 @@ that refusal does not come.
 
 ## Command lines
 
-Each through `vm-run.sh <worktree> -- bash -c '...'`, so under `nice -n 19`:
+Each in `bash -c '...'` on the build machine from the block's tree, under
+`nice -n 19`:
 
 ```sh
 SCRATCH_FORCED=1 SCRATCH_RUNS=300 cargo test --locked -p atomos-confinement \

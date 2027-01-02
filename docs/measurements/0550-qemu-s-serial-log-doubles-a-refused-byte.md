@@ -57,13 +57,14 @@ in all four places: the log, the socket's stream, the trace, the port's
 file -- for each line that differs, whether one byte too many explains it,
 which byte, and its neighbours.
 
-Each run was started through `vm-run.sh` in the worktree of block
-probelines:
+Each run was started on the build machine from the root of the tree of
+block probelines, the script of section 6 lying there as
+`probelines-experiment.py`:
 
 ```
-vm-run.sh ~/tcc/atomos-probelines -- python3 -I probelines-experiment.py 8 3 trace
-vm-run.sh ~/tcc/atomos-probelines -- python3 -I probelines-experiment.py 6 1 notrace slow
-vm-run.sh ~/tcc/atomos-probelines -- python3 -I probelines-experiment.py 8 2 notrace fast
+python3 -I probelines-experiment.py 8 3 trace
+python3 -I probelines-experiment.py 6 1 notrace slow
+python3 -I probelines-experiment.py 8 2 notrace fast
 ```
 
 The arguments: machines at once, rounds, `trace` or not, and `slow`, which
@@ -119,9 +120,9 @@ the line in QEMU that logs the refused byte is not named.
   harness's own reader receives the exact stream; keeping the log from it
   and dropping `logfile=` (with `wait=on`, so nothing is said before the
   reader is there) is roadmap M0.664.
-- To measure again, after a QEMU upgrade, say: the script below, through
-  `vm-run.sh` on a build VM as above; the log is fixed where its count of
-  doubled bytes is 0 at the same load and with a slowed reader.
+- To measure again, after a QEMU upgrade, say: the script below, on a
+  build VM as above; the log is fixed where its count of doubled bytes is
+  0 at the same load and with a slowed reader.
 
 ## 6. The script
 

@@ -24,27 +24,31 @@ passed. A lane's `ranked::` (7 machine tests) ran its tests in 210 s
 against 316 s (-34 %), 21 steps run and 147 served.** A layer holds no
 time of a file's, so the raw layer is the normal form: the guard
 compares digests.
-**Consequence:** the effect stage shares by default, and `vm-qemu.sh`
-shares once the coordinator installs `vm-qemu.sh.stepshare`; the lock
+**Consequence:** the effect stage shares by default, and a lane's QEMU
+run shares once the coordinator installs its sharing form; the lock
 stays; the guard `steps-compared` compares raw layers' digests, and its
 check reads its last run. What sharing saves of a part's minutes is not
 resolved by runs on shared hosts: a quiet host's three runs a side would
 resolve it, and none is to be had while the lanes run.
 
+The runs' whole outputs -- each part's and the guard's log (28 MB in all), the
+`ranked::` runs' logs, and a few comparisons and lost runs' logs -- are not in
+the repository: they name the build machines' account and its home. The rest of
+the raw numbers lies beside the record.
+
 ## Hardware
 
-Azure build VMs, each an AMD EPYC with 64 threads and 251.6 GiB of
-memory, Debian's 6.12 cloud kernel, `/srv/work` on local NVMe; five of
-them were restarted under a run on 2026-12-30 (Azure's eviction of a
-spot VM, as `vm-gate.sh` reads a restart under a run). Each run lost was run again from the start, as were one
-whose host (`atomos-build7`) could not make the run's directory, one
-whose host (`atomos-build12`) built no QEMU test program and said no
-reason in the part's log, one that waited for another's host and one
-that stopped because the tree was staged while it was copied. Every host was
-shared with other runs: the driver's half-minute looks counted other
-runs' machines beside the part's tests in the share the tables give. No
-host was warm for the tree's first run on it: each laid the sysroot and
-built OpenZFS's recipe first.
+Azure build VMs, each an AMD EPYC with 64 threads and 251.6 GiB of memory,
+Debian's 6.12 cloud kernel, `/srv/work` on local NVMe; five of them were
+restarted under a run on 2026-12-30 (Azure's eviction of a spot VM, as the gate
+reads a restart under a run). Each run lost was run again from the start, as
+were one whose host (`atomos-build7`) could not make the run's directory, one
+whose host (`atomos-build12`) built no QEMU test program and said no reason in
+the part's log, one that waited for another's host and one that stopped because
+the tree was staged while it was copied. Every host was shared with other runs:
+the driver's half-minute looks counted other runs' machines beside the part's
+tests in the share the tables give. No host was warm for the tree's first run on
+it: each laid the sysroot and built OpenZFS's recipe first.
 
 ## Method
 
@@ -57,16 +61,17 @@ test and in the guard's naming of its tree: nothing a part run does or
 costs. The tree that lands differs from both in this record, in
 documentation and in a list of the tests' literal durations. Each part
 three times a side, all at once from 01:07 CET, each run on a host of its
-own, through `vm-gate.sh`:
+own, from the root of a checkout of the tree:
 
 ```text
-systemd-run --user --unit=stepshare-m-final-on-p1-r1 ... vm-gate.sh ~/tcc/atomos-stepshare -- --part 1/2 effect
-systemd-run --user --unit=stepshare-m-final-off-p1-r1 --setenv=ATOMOS_TEST_STEPS_COMPARED=/srv/work/blocks/atomos-stepshare/target/steps-compared-final-off-p1-r1 ... vm-gate.sh ~/tcc/atomos-stepshare -- --part 1/2 --part 1/2 --part 1/2 --part 1/2 effect
+cargo xtask ci --part 1/2 effect
+ATOMOS_TEST_STEPS_COMPARED=$PWD/target/steps-compared-final-off-p1-r1 cargo xtask ci --part 1/2 --part 1/2 --part 1/2 --part 1/2 effect
 ```
 
-`vm-gate.sh` stops an older run of the same worktree and arguments, so
-the six runs of a part differ in how many times they name it -- once to
-six times; the driver reads the last, and runs the same part. A shared
+The tool that started the runs stopped an older run of the same tree and
+arguments, so the six runs of a part differ in how many times they name
+it -- once to six times; the driver reads the last, and runs the same
+part. A shared
 run shares as the effect stage does by default: the driver made
 `target/steps-shared/run-*`, named it in `ATOMOS_TEST_STEPS_SHARED` and
 said its counts as the job ended. An unshared run names a comparison, as
@@ -75,7 +80,7 @@ is held to the first kept under its key; its directory was read on its
 host after the run and removed by its name.
 
 **The guard** ran once, whole, as build22's unit runs it, from 01:17 CET
-on the final tree, through `vm-run.sh` on `atomos-build11` -- a host it
+on the final tree, on `atomos-build11` from a checkout of it -- a host it
 shared with part 1/2's third unshared run --, its machine's history a
 directory of its own, which its check read back:
 
@@ -94,12 +99,15 @@ under the third, the final tree's, which lets the key go once the result
 is found there (`run::from_the_cache`).
 
 The lane's QEMU run is `ranked::`, the module of atomos-cli's `qemu`
-target that builds most often (7 tests, 7 builds), run once through
-`vm-qemu.sh` and once through `vm-qemu.sh.stepshare`, at the same time
-on `atomos-build14` and `atomos-build7`, from 19:45 CET on 2026-12-29:
+target that builds most often (7 tests, 7 builds), run once unshared, as
+a lane's QEMU run then ran it, and once sharing, its run naming an empty
+directory of its own in `ATOMOS_TEST_STEPS_SHARED`, at the same time on
+`atomos-build14` and `atomos-build7`, from 19:45 CET on 2026-12-29, each
+[as a QEMU test is run](README.md#running-a-records-commands):
 
 ```text
-vm-qemu.sh ~/tcc/atomos-stepshare -- -p atomos-cli --features qemu --test qemu -- ranked::
+cargo test --locked -p atomos-cli --features qemu --test qemu -- ranked::
+ATOMOS_TEST_STEPS_SHARED=<an empty directory> cargo test --locked -p atomos-cli --features qemu --test qemu -- ranked::
 ```
 
 ## Results
@@ -152,8 +160,8 @@ Earlier trees, part 1/2:
 
 | Run | Tests | Their time | The whole run | Image steps run | Served |
 | --- | --- | --- | --- | ---: | ---: |
-| `ranked::`, `vm-qemu.sh` | 7 passed | 316.4 s | 1,601 s | (not counted) | 0 |
-| `ranked::`, `vm-qemu.sh.stepshare` | 7 passed | 210.4 s | 1,542 s | 21 | 147 |
+| `ranked::`, unshared | 7 passed | 316.4 s | 1,601 s | (not counted) | 0 |
+| `ranked::`, shared | 7 passed | 210.4 s | 1,542 s | 21 | 147 |
 
 Each unshared run kept 24 to 26 GiB of first results in its directory
 and wrote no difference; each noted as many later runs alike as it ran
@@ -183,11 +191,13 @@ of the host as of the share. The step counts are exact, and so is what
 is served. A quiet host's runs would say what sharing saves of the
 minutes; none is to be had while the lanes run.
 
-The raw numbers: `~/tcc/offload-logs/stepshare-measure/final-*`
-(each run's whole output, its arguments, start and end, and an unshared
-run's comparison as read on its host; the guard's in `final-guard/`;
-the runs a spot eviction or a host's setup lost, kept beside under their
-reason), rounds 1 to 3 in `{on,off}-p1-r{1,2}/` and `on-p1-r3/`, the
-comparisons of rounds 1 and 2 in
-`~/tcc/offload-logs/stepshare-evidence/off-p1-r{1,2}-comparison.log`,
-and the two `ranked::` runs in `~/tcc/offload-logs/stepshare-qemu/`.
+The raw numbers, beside this record in
+[0541-the-acceptance-tests-image-steps-shared-within-a-run/](0541-the-acceptance-tests-image-steps-shared-within-a-run/):
+`stepshare-measure/final-*` (each run's arguments, start and end, and an
+unshared run's comparison as read on its host; the guard's in
+`final-guard/`; the runs a spot eviction or a host's setup lost, kept
+beside under their reason), rounds 1 to 3 in `{on,off}-p1-r{1,2}/` and
+`on-p1-r3/`, the comparison of round 1 in
+`stepshare-evidence/off-p1-r1-comparison.log`, and the two `ranked::`
+runs' start, end and exit in `stepshare-qemu/` (`plain.*` unshared,
+`stepshare.*` shared).

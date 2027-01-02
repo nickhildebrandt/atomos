@@ -46,9 +46,10 @@ acceptance test gives it; the image's kernel, Debian's, as built.
 
 ## The command line
 
+From the block's tree, [as a QEMU test is run](README.md#running-a-records-commands):
+
 ```text
-~/tcc/atomos-coordination/vm-qemu.sh /home/nick/tcc/atomos-pid1scope -- \
-  -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s --exact
 ```
 

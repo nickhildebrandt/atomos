@@ -1,0 +1,31 @@
+npm warn Unknown env config "nodedir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> node-red@5.0.12 build
+> node scripts/build
+
+node:internal/modules/cjs/loader:1607
+  throw err;
+  ^
+
+Error: Cannot find module 'fast-glob'
+Require stack:
+- /var/tmp/ecosystemrecipes-lab/src/npm-node-red/scripts/build/jsonlint.js
+- /var/tmp/ecosystemrecipes-lab/src/npm-node-red/scripts/build/index.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+    at Module._load (node:internal/modules/cjs/loader:1370:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1713:12)
+    at require (node:internal/modules/helpers:332:16)
+    at Object.<anonymous> (/var/tmp/ecosystemrecipes-lab/src/npm-node-red/scripts/build/jsonlint.js:2:12)
+    at Module._compile (node:internal/modules/cjs/loader:1968:14) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/var/tmp/ecosystemrecipes-lab/src/npm-node-red/scripts/build/jsonlint.js',
+    '/var/tmp/ecosystemrecipes-lab/src/npm-node-red/scripts/build/index.js'
+  ]
+}
+
+Node.js v26.15.1

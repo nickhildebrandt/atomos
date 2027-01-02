@@ -50,11 +50,12 @@ prober on KVM.
 
 ## Method
 
-The test as the release tier runs it, through the coordination's
-`vm-qemu.sh` with `ATOMOS_TIER=release` added:
+The test as the release tier runs it, [as a QEMU test is
+run](README.md#running-a-records-commands), with `ATOMOS_TIER=release`
+added:
 
 ```
-cargo test -p atomos-cli --features qemu --test qemu -- --exact <the long run> --nocapture
+cargo test --locked -p atomos-cli --features qemu --test qemu -- --exact <the long run> --nocapture
 ```
 
 **The pace.** The router's wall clock, read once a minute of the host's

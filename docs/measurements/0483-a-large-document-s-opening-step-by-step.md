@@ -169,8 +169,9 @@ cargo test --locked --release -p atomos-text-editor --test window --no-run
 ATOMOS_MEASURE_0483=<kind>:<MiB> <binary> --ignored --exact the_opening_of_a_document_is_measured_step_by_step --nocapture
 ```
 
-through `vm-run.sh <worktree> -- bash -c <script>`, the tree without the
-bound copied beside the block and built into its own target directory.
+each as `bash -c <script>` from the root of a checkout of the block's tree
+on the VM (the scripts under Raw numbers), the tree without the bound
+copied beside the block and built into its own target directory.
 The instructions:
 
 ```
@@ -398,13 +399,16 @@ failure says where the read was.
 
 ## Raw numbers
 
-`~/tcc/offload-logs/largedocument/`: `probe1-test-phases.log` (the tests'
-phases), `before.log` and `after.log` (the first rounds), `final.log`
-(the first side-by-side run: the rows before), `final2.log` (the tree
-after and the tree without the bound, GNOME Text Editor beside the tree
-after; `final2-stopped.log` its first start, stopped), `callgrind.log`
-(the instructions), `upstream.log` (GNOME Text Editor beside the first
-tree after), `loaded5.log` and `idle2.log` (the tests' time, the tree
-before and the tree after), `loaded.log`, `loaded3.log`, `loaded4.log`
-and `idle.log` (the first tree after; `loaded2.log` its first version of
-the tests). The scripts in `scripts/` beside them.
+The logs, not in the repository, each named by its size and SHA-256
+digest in [logs.tsv](0483-a-large-document-s-opening-step-by-step/logs.tsv):
+`probe1-test-phases.log` (the tests' phases), `before.log` and
+`after.log` (the first rounds), `final.log` (the first side-by-side run:
+the rows before), `final2.log` (the tree after and the tree without the
+bound, GNOME Text Editor beside the tree after; `final2-stopped.log` its
+first start, stopped), `callgrind.log` (the instructions), `upstream.log`
+(GNOME Text Editor beside the first tree after), `loaded5.log` and
+`idle2.log` (the tests' time, the tree before and the tree after),
+`loaded.log`, `loaded3.log`, `loaded4.log` and `idle.log` (the first tree
+after; `loaded2.log` its first version of the tests). The scripts,
+[scripts/](0483-a-large-document-s-opening-step-by-step/scripts/), are the
+lab's as they ran, with the paths made the repository's.

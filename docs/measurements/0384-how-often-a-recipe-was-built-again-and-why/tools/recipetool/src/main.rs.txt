@@ -1,0 +1,34 @@
+// Measurement tool (scratch, never committed): each typed recipe's own key
+// (Recipe::key with a zero environment and an empty engine epoch, so that
+// only the recipe's data, its plan and the line move it) and a hash of its
+// plan text alone.
+use std::hash::{Hash, Hasher};
+
+use atomos_recipe::Inputs;
+use atomos_recipe::line::{BASE, recipes};
+use atomos_recipe::plan::plan;
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn main() {
+    for recipe in recipes().expect("recipes read") {
+        let key = recipe.key(
+            &BASE,
+            Inputs {
+                environment: &[0u8; 32],
+                epoch: &[],
+            },
+        );
+        let text = plan(&recipe, &BASE).to_string();
+        let mut hasher = std::hash::DefaultHasher::new();
+        text.hash(&mut hasher);
+        println!(
+            "RECIPE\t{}\t{}\t{:016x}",
+            recipe.name.as_str(),
+            &hex(&key)[..16],
+            hasher.finish()
+        );
+    }
+}

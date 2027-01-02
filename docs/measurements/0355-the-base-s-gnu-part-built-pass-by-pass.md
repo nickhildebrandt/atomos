@@ -106,7 +106,7 @@ the review of gnupart found (finding 8): `SOURCE_DATE_EPOCH` was
 Debian's `gcc`; and glibc's configure ran without `--target`. The second
 run below follows the golden of the fix round word for word. The raw
 logs of the first run were kept on the VM under
-`/srv/work/slots/lane93/gnupart` for the lane's review and then removed.
+`/srv/work/slots/<slot>/gnupart` for the lane's review and then removed.
 
 ## Results
 

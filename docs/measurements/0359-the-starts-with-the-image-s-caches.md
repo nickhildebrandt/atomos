@@ -35,8 +35,8 @@ the measurement's code alone added). The test is
   returned, counted in). Five seconds hold the start and its first frames
   and whatever the program does idle until then, alike both ways.
 - **The apps:** Files, the Text Editor and the Calculator; her
-  `~/.cache/fontconfig` taken out before each app's first start, so that
-  its first is a first of her session.
+  `$XDG_CACHE_HOME/fontconfig` taken out before each app's first start, so
+  that its first is a first of her session.
 - **fontconfig alone:** `fc-match sans` as `ada`, an empty cache directory
   of its own each time (`XDG_CACHE_HOME`), by the wall's clock.
 - Twenty starts of each, one after another.

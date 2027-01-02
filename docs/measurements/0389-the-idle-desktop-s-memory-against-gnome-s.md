@@ -48,8 +48,9 @@ is asked (roadmap M22.424).
   of atomos chose.
 - **Ours:** this tree (develop `46b25c9926` and this block), the QEMU test
   `desktop_session::a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine`,
-  through `vm-qemu.sh`: the desktop fixture's image, its person `ada`
-  logged in automatically at boot.
+  run [as a QEMU test is run](README.md#running-a-records-commands): the
+  desktop fixture's image, its person `ada` logged in automatically at
+  boot.
 - **GNOME's:** Debian's pinned cloud image (`ci/cloud-machine.sh`,
   `debian-13-genericcloud-amd64-20261209-2687`), then `task-gnome-desktop`
   3.81 -- what Debian's installer lays for its "GNOME" choice, recommends
@@ -112,10 +113,10 @@ The commands:
 ```sh
 # ours, five runs (the fifth after the review, with the readout's
 # fields in their places and a process named as a readout's line):
-vm-qemu.sh ~/tcc/atomos-idlememory -- -p atomos-cli --features qemu --test qemu -- \
+cargo test --locked -p atomos-cli --features qemu --test qemu -- \
   desktop_session::a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine \
   --exact --nocapture
-# GNOME's: on a build VM through vm-run.sh, in a checkout of develop, as
+# GNOME's: on a build VM, in a checkout of develop, as
 # bash: ci/cloud-machine.sh sourced, the pinned image checked by
 # debian_13_image (fetched from DEBIAN_13_IMAGE_URL where missing), then
 CLOUD_CPUS=2 CLOUD_MEMORY=3G CLOUD_DISK=40G \
@@ -129,8 +130,8 @@ echo "linux-base linux-base/removing-running-kernel boolean false" | sudo debcon
 sudo -E apt-get -q -y purge $(dpkg-query -W -f '${Package}\n' 'linux-image-*cloud*')
 sudo useradd -m -s /bin/bash ada
 echo ada:ada-lab | sudo chpasswd
-sudo install -d -o ada -g ada /home/ada/.config
-echo yes | sudo -u ada tee /home/ada/.config/gnome-initial-setup-done
+sudo -u ada -H sh -c 'install -d "$HOME/.config"'
+echo yes | sudo -u ada -H sh -c 'tee "$HOME/.config/gnome-initial-setup-done"'
 sudo sed -i 's/^\[daemon\]$/[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin=ada/' /etc/gdm3/daemon.conf
 sudo systemctl set-default graphical.target
 # each sample, three times: the machine rebooted, ada's shell found

@@ -74,8 +74,10 @@ this lane:
   a release build on atomos-build13 at a load of 0.80 a processor: the
   helper started eleven times with the launcher's environment and eleven
   times with it less `GLIBC_TUNABLES`, its `VmPeak` read from
-  `/proc/<pid>/status` once its frame was read. Log:
-  `~/tcc/offload-logs/paint-fix1-measure.log`.
+  `/proc/<pid>/status` once its frame was read. Its log,
+  `paint-fix1-measure.log`, 2,825 bytes, SHA-256
+  `c3208a4b3b6dd2d8e5580d818a982956f09a19a4db14a20831ae6ded10917643`, is
+  not in the repository: it names the measuring account.
 - **The helper's resize unoptimised in tests:** the same tests' budget
   test, `the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget`, on
   a quiet atomos-build8 (0.06 a processor), where it judges the absolute
@@ -87,8 +89,12 @@ this lane:
 - **The helper:** a worktree of develop c533a1e053 and this one, each
   built for release on atomos-build20 one after the other, `stat` of
   `target/release/atomos-picture-loader`, and `confined.rs`'s
-  `the_first_frame_measured` (ignored) in each. Logs:
-  `~/tcc/offload-logs/paint-measure1.log`, `paint-helper-ab.log`.
+  `the_first_frame_measured` (ignored) in each. Their logs, not in the
+  repository as they name the measuring account: `paint-measure1.log`,
+  16,513 bytes, SHA-256
+  `24e3729c49293dd8ec5ae591c7ed11df9f1d96c38f0d251205ee83cd184dd4a5`, and
+  `paint-helper-ab.log`, 15,234 bytes, SHA-256
+  `9bb053742b2685bbb1a9c7318e8fd06860a7e9f0f6f64b43d5267285117a98b1`.
 
 ## Consequences
 

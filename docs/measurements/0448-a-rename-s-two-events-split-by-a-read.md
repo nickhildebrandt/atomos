@@ -58,9 +58,9 @@ while.
   (`|| directory.renames_waited_out(),` in `dispatched` turned into
   `|| true,` by `sed`, and put back after the runs), on atomos-build8, a
   VM of the same size, kernel and file system.
-- **The command**, through `vm-run.sh`, in runs of 2026-12-27 01:12
-  (first round) and 01:45 and 01:48 (second): `cargo test --locked -q -p
-  atomos-event-loop --test watch
+- **The command**, on the build machine from the root of the tree, in
+  runs of 2026-12-27 01:12 (first round) and 01:45 and 01:48 (second):
+  `cargo test --locked -q -p atomos-event-loop --test watch
   a_rename_read_while_it_is_told_is_still_one_move`, twenty times with,
   then twenty times without, each run's exit code counted.
 
