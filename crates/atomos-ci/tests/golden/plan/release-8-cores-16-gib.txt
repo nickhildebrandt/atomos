@@ -1,7 +1,7 @@
 a whole run of the release tier, its times kept under release
 on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
 
-53 jobs, started in this order as they fit:
+54 jobs, started in this order as they fit:
    1  commit/messages           1 core, 512 MiB; the release tier runs it
                                 the block's commit messages, read with git, the driver's own program: cargo xtask __job commit/messages
    2  format/rustfmt            1 core, 512 MiB; the release tier runs it
@@ -94,19 +94,21 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
                                 the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- cargo xtask __job flakes/rounds
   46  effect/legacy             8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh effect
-  47  package/legacy            1 core, 8 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  47  effect/repeated           8 cores, 16 GiB, builds in target; the release tier runs it
+                                the release set built twice, the second time in a checkout of its own in changed surroundings, compared byte for byte, and each program asked its revision; outside the release tier only where the change reaches what the set is built from, the driver's own program: cargo xtask __job effect/repeated
+  48  package/legacy            1 core, 8 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh package
-  48  readme/legacy             1 core, 8 GiB, its tests beside no other job's; the release tier runs it
+  49  readme/legacy             1 core, 8 GiB, its tests beside no other job's; the release tier runs it
                                 bash ci/legacy.sh readme
-  49  bench/legacy              8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  50  bench/legacy              8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh bench
-  50  outstanding/requirements  1 core, 512 MiB; the release tier runs it
+  51  outstanding/requirements  1 core, 512 MiB; the release tier runs it
                                 stage 3's requirements from their one table, and the continuous jobs' crashes, survivors and last good runs from the index, the driver's own program: cargo xtask __job outstanding/requirements
-  51  measurements/legacy       8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  52  measurements/legacy       8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh measurements
-  52  mutation/mutants          6 cores, 12 GiB, its tests beside no other job's, builds in target/mutation-copies; the release tier runs it
+  53  mutation/mutants          6 cores, 12 GiB, its tests beside no other job's, builds in target/mutation-copies; the release tier runs it
                                 cargo mutants over the core -- its lines each commit of the block changed in stage 2, two commits side by side, a verdict the gate's record holds taken while its key holds, all of it in stage 3 -- each mutant given its crate's tests, the driver's own program: cargo xtask __job mutation/mutants
-  53  budgets/reserved          8 cores, 16 GiB, its tests beside no other job's, builds in target, alone, after every job before it; the release tier runs it
+  54  budgets/reserved          8 cores, 16 GiB, its tests beside no other job's, builds in target, alone, after every job before it; the release tier runs it
                                 every absolute budget of ci/budgets.tsv, one program at a time, the machine quiet and reserved for it, the driver's own program: cargo xtask __job budgets/reserved
 
 left out, not in the release tier:
