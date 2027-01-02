@@ -225,10 +225,6 @@ cargo xtask schedule install
 cargo xtask schedule run advisory-snapshot --checkout .
 ```
 
-On a new Debian 13 with Debian's `rustup`, `cargo xtask setup` installs what it
-can and still ends with an error today, since the list of tools lacks the
-package that `cargo` comes from. Stage 2 below then refuses to start.
-
 Then, for a change:
 
 ```sh
