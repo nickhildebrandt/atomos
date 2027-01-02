@@ -342,6 +342,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
+            "| atomos-preferences-model | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-program-manifest | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-programs | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
