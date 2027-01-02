@@ -336,12 +336,23 @@ Added for atomos:
   deterministic signature of "sample"; P-384's order and generator; RFC
   10073's ML-DSA-87 half, its seed's key and its signature under its
   context string alone (`ec`, `sign`).
-- From openssl pull request 2740 (commit `9c5f077`): `Signer::sign` and `Signer::sign_oneshot` check the
-  output buffer against the signature's length before OpenSSL writes it,
-  and its tests for HMAC and the one-shot form (`sign`; its Poly1305 test
-  is left out, as atomos makes no Poly1305 key). Its
-  change to `MdCtxRef::digest_sign_final` and `digest_sign` concerns
-  methods atomos does not call, which are not kept.
+- From openssl pull request 2740 (commit `9c5f077`): `Signer::sign` and
+  `Signer::sign_oneshot` check the output buffer against the length
+  OpenSSL says the signature needs before OpenSSL is asked to sign into
+  it, as upstream's `check_output_len` does. Its four tests of `sign` --
+  HMAC, CMAC and Poly1305 streamed, HMAC in one go -- are widened to every
+  kind of signing key the crate makes and the MAC keys `Id::from_raw`
+  reaches -- HMAC, Poly1305, SipHash, ECDSA on P-256 and P-384, RSA,
+  Ed25519, Ed448 and ML-DSA-87 -- each way it signs: the length needed is
+  the one its standard says, a buffer one byte short of it is the crate's
+  own refusal with nothing written, and one of that length is written no
+  further (`sign`); CMAC's has no counterpart, as the crate makes no CMAC
+  key. OpenSSL 3.5's providers refuse a buffer one byte short themselves,
+  each with its own error and no byte written past it (roadmap M0.790);
+  the check keeps the bound the crate's own and the refusal named. Its
+  change to `MdCtxRef::digest_sign_final` and `digest_sign`, the same
+  check, and their two tests concern methods atomos does not call, which
+  are not kept.
 - For Network Time Security (RFC 8915; the time service, roadmap M5.133,
   through `atomos-cryptography`'s `nts` and `tls::NtsClient`), taken from
   rust-openssl 0.10.83 and trimmed as the rest:
@@ -586,7 +597,7 @@ Added for atomos:
 
 ## Changes taken
 
-- `openssl` pull request 2740, commit `9c5f0774d476db2e4278259fa5688e6651752d1e` -> `src/raw/sign.rs` -- "Fix out-of-bounds write when signing into a short buffer", after 0.10.83 on upstream's main branch: `Signer::sign` and `Signer::sign_oneshot` ask the signature's length first and refuse a shorter buffer before OpenSSL writes it, with its tests for HMAC, Poly1305 and the one-shot form; its change to `MdCtxRef::digest_sign_final` and `digest_sign` concerns methods the crate does not keep (`## Not taken`: `openssl:src/md_ctx.rs`)
+- `openssl` pull request 2740, commit `9c5f0774d476db2e4278259fa5688e6651752d1e` -> `src/raw/sign.rs` -- "Fix out-of-bounds write when signing into a short buffer", after 0.10.83 on upstream's main branch: `Signer::sign` and `Signer::sign_oneshot` ask the signature's length first and refuse a shorter buffer before OpenSSL writes it (`check_output_length`, upstream's `check_output_len`, taken with the crate itself in c162c2e9e00), with its tests `hmac_sign_short_buffer`, `cmac_sign_short_buffer`, `poly1305_sign_short_buffer` and `hmac_sign_oneshot_short_buffer` widened to every kind of signing key the crate makes and the MAC keys `Id::from_raw` reaches (`a_buffer_short_of_the_signature_is_refused_by_the_crate_and_not_written`; CMAC's without counterpart, as the crate makes no CMAC key); its change to `MdCtxRef::digest_sign_final` and `digest_sign`, the same check, with its tests `digest_sign_final_short_buffer` and `digest_sign_short_buffer`, concerns methods the crate does not keep (`## Not taken`: `openssl:src/md_ctx.rs`), and its changelog's entry a file the crate does not follow; read file by file against upstream's diff
 
 ## Upstream tests
 

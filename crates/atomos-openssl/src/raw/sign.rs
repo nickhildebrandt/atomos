@@ -11,8 +11,12 @@
 //! FIPS 204's context string (`EVP_PKEY_CTX_set_params`).
 //!
 //! A signature is written only into a buffer at least as long as OpenSSL
-//! asks for: openssl pull request 2740's fix for MAC keys, whose providers
-//! do not all bound their writes by the length given.
+//! asks for, a shorter one refused as [`Refusal::ShortBuffer`] before
+//! OpenSSL is asked to sign into it: openssl pull request 2740's fix for
+//! the MAC keys, whose providers wrote past the length given in OpenSSL
+//! 1.1.1. OpenSSL 3.5's providers refuse a buffer one byte short
+//! themselves; the check keeps the bound the crate's own, whichever
+//! provider signs.
 //!
 //! # Examples
 //!
@@ -294,9 +298,10 @@ impl Signer<'_> {
         unsafe { signature_length(self.digest_context) }
     }
 
-    /// Refuses `buffer` if it is shorter than the signature may be: not
-    /// every provider bounds its writes by the length it is given (HMAC,
-    /// CMAC and Poly1305 did not in OpenSSL 1.1.1).
+    /// Refuses `buffer` if it is shorter than the signature may be, before
+    /// OpenSSL is asked to sign into it: the bound is the crate's own, not
+    /// each provider's (HMAC's, CMAC's and Poly1305's wrote past it in
+    /// OpenSSL 1.1.1).
     fn check_output_length(&self, buffer: &[u8]) -> Result<(), ErrorStack> {
         if buffer.len() < self.len()? {
             return Err(ErrorStack::refused(Refusal::ShortBuffer(
@@ -986,59 +991,272 @@ pub(crate) mod tests {
         assert_eq!(format!("{verifier:?}"), "Verifier { .. }");
     }
 
-    // The short buffers below are prefixes of longer ones, so that a write
-    // past the end of the output slice shows in the bytes after it instead
-    // of corrupting memory (openssl pull request 2740).
+    // The buffers below are prefixes of longer ones, so that a write past
+    // the end of the slice a signer is given shows in the bytes after it
+    // instead of corrupting memory (openssl pull request 2740).
 
-    /// Checks that a signer `new_signer` makes refuses buffers of no, one
-    /// and one byte too few, writes nothing past them, and still signs
-    /// into a buffer long enough.
-    fn check_sign_short_buffer(new_signer: impl Fn() -> Signer<'static>) {
-        let mut signer = new_signer();
-        signer.update(b"hello").expect("fed");
-        let expected = signer.sign_to_vec().expect("signed");
+    /// The byte a buffer holds before a signer is given it.
+    const UNWRITTEN: u8 = 0xaa;
 
-        for short in [0, 1, expected.len() - 1] {
-            let mut signer = new_signer();
-            signer.update(b"hello").expect("fed");
-            let mut buffer = vec![0xaa; expected.len()];
-            let refused = signer.sign(&mut buffer[..short]).expect_err("too short");
-            assert_eq!(
-                refused.errors()[0].data(),
-                Some("signature output buffer is too small")
-            );
-            assert!(buffer[short..].iter().all(|&byte| byte == 0xaa));
+    /// How many bytes follow the slice a signer is given, to show a write
+    /// past it.
+    const BEYOND: usize = 16;
 
-            assert_eq!(signer.sign(&mut buffer).expect("signed"), expected.len());
-            assert_eq!(buffer, expected);
+    /// The message the signature keys of the bound's test sign.
+    const MESSAGE: &[u8] = b"hello";
+
+    /// OpenSSL's `NID_poly1305` (`openssl/obj_mac.h`): a kind of MAC key
+    /// the crate names no [`Id`] for, reachable through `Id::from_raw`,
+    /// whose provider wrote past a short buffer in OpenSSL 1.1.1, as
+    /// openssl pull request 2740 says.
+    const POLY1305: Id = Id::from_raw(1061);
+
+    /// OpenSSL's `NID_siphash` (`openssl/obj_mac.h`): the other kind of MAC
+    /// key reachable so, signed through the same provider as Poly1305.
+    const SIPHASH: Id = Id::from_raw(1062);
+
+    /// The way a signer writes into a caller's buffer.
+    #[derive(Debug, Clone, Copy)]
+    enum Way {
+        /// After the data was fed in: `Signer::sign`, `EVP_DigestSignFinal`.
+        Stream,
+        /// In one go: `Signer::sign_oneshot`, `EVP_DigestSign`.
+        OneGo,
+    }
+
+    /// A key a signer can hold; the digest it signs over and the message
+    /// it signs; the length a buffer needs for its signature, as the
+    /// scheme's standard says; for a MAC's key, which no verifier checks,
+    /// the MAC's known answer in hexadecimal; and the ways it signs.
+    struct Signing {
+        name: &'static str,
+        key: PKey<Private>,
+        digest: Option<MessageDigest>,
+        message: &'static [u8],
+        maximum: usize,
+        answer: Option<&'static str>,
+        ways: &'static [Way],
+    }
+
+    impl Signing {
+        /// A signer of the key, the message fed in where it signs a stream.
+        fn signer(&self, way: Way) -> Signer<'static> {
+            let mut signer = match self.digest {
+                Some(digest) => Signer::new(digest, &self.key),
+                None => Signer::new_without_digest(&self.key),
+            }
+            .expect(self.name);
+            if let Way::Stream = way {
+                signer.update(self.message).expect(self.name);
+            }
+            signer
+        }
+
+        /// Signs the message by `signer`, `way`, into `buffer`, and
+        /// returns the signature's length.
+        fn signed_into(
+            &self,
+            signer: &mut Signer<'_>,
+            way: Way,
+            buffer: &mut [u8],
+        ) -> Result<usize, ErrorStack> {
+            match way {
+                Way::Stream => signer.sign(buffer),
+                Way::OneGo => signer.sign_oneshot(buffer, self.message),
+            }
+        }
+
+        /// Whether `signature` is the key's over the message: a MAC its
+        /// known answer, a signature as the key's verifier checks it.
+        fn holds(&self, signature: &[u8]) -> bool {
+            if let Some(answer) = self.answer {
+                return atomos_hexadecimal::encode(signature) == answer;
+            }
+            let mut verifier = match self.digest {
+                Some(digest) => Verifier::new(digest, &self.key),
+                None => Verifier::new_without_digest(&self.key),
+            }
+            .expect(self.name);
+            verifier
+                .verify_oneshot(signature, self.message)
+                .expect(self.name)
         }
     }
 
-    /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
-    #[test]
-    fn an_hmac_is_never_written_past_a_short_buffer() {
-        let key = PKey::hmac(b"secret").expect("HMAC");
-        check_sign_short_buffer(|| Signer::new(MessageDigest::sha512(), &key).expect("a signer"));
+    /// The key of `hexadecimal` of the kind `id`, from its raw bytes.
+    fn raw_key(hexadecimal: &str, id: Id) -> PKey<Private> {
+        let bytes = atomos_hexadecimal::decode::<Vec<u8>>(hexadecimal).expect("hex");
+        PKey::private_key_from_raw_bytes(&bytes, id).expect("a key")
     }
 
-    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
-    #[test]
-    fn an_hmac_in_one_go_is_never_written_past_a_short_buffer() {
-        let key = PKey::hmac(b"secret").expect("HMAC");
-        let mut signer = Signer::new(MessageDigest::sha512(), &key).expect("a signer");
-        let expected = signer.sign_oneshot_to_vec(b"hello").expect("signed");
+    /// Every kind of signing key the crate makes, and the MAC keys
+    /// `Id::from_raw` reaches, each with the digest atomos signs over and the
+    /// ways it signs: the MACs, ECDSA and RSA both ways; Ed25519 and Ed448,
+    /// which sign the message whole (RFC 8032), and ML-DSA-87, as
+    /// `atomos-cryptography` signs with it, in one go. The MACs' keys, messages
+    /// and answers are known answers: RFC 4231's test case 2, RFC 8439's
+    /// section 2.5.2, and the first 128-bit vector of the reference
+    /// implementation of [`SIPHASH`]'s MAC (Aumasson and Bernstein,
+    /// `vectors.h`). The lengths: a MAC's own; an ECDSA signature's DER of two
+    /// integers one byte longer than the order (SEC 1, section C.5); the
+    /// modulus (RFC 8017); RFC 8032's and FIPS 204's fixed lengths.
+    fn signings() -> Vec<Signing> {
+        let both: &[Way] = &[Way::Stream, Way::OneGo];
+        let one_go: &[Way] = &[Way::OneGo];
+        let p384 = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
+        let sha256 = Some(MessageDigest::sha256());
+        vec![
+            Signing {
+                name: "HMAC-SHA-512",
+                key: PKey::hmac(b"Jefe").expect("HMAC"),
+                digest: Some(MessageDigest::sha512()),
+                message: b"what do ya want for nothing?",
+                maximum: 64,
+                answer: Some(
+                    "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea250554\
+                     9758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737",
+                ),
+                ways: both,
+            },
+            Signing {
+                name: "Poly1305",
+                key: raw_key(
+                    "85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b",
+                    POLY1305,
+                ),
+                digest: None,
+                message: b"Cryptographic Forum Research Group",
+                maximum: 16,
+                answer: Some("a8061dc1305136c6c22b8baf0c0127a9"),
+                ways: both,
+            },
+            Signing {
+                name: "SipHash",
+                key: raw_key("000102030405060708090a0b0c0d0e0f", SIPHASH),
+                digest: None,
+                message: b"",
+                maximum: 16,
+                answer: Some("a3817f04ba25a8e66df67214c7550293"),
+                ways: both,
+            },
+            Signing {
+                name: "ECDSA P-256",
+                key: p256(),
+                digest: sha256,
+                message: MESSAGE,
+                maximum: 72,
+                answer: None,
+                ways: both,
+            },
+            Signing {
+                name: "ECDSA P-384",
+                key: PKey::generate_ec(&p384).expect("P-384"),
+                digest: Some(MessageDigest::sha384()),
+                message: MESSAGE,
+                maximum: 104,
+                answer: None,
+                ways: both,
+            },
+            Signing {
+                name: "RSA-2048 PKCS 1",
+                key: PKey::generate_rsa(2048).expect("RSA"),
+                digest: sha256,
+                message: MESSAGE,
+                maximum: 256,
+                answer: None,
+                ways: both,
+            },
+            Signing {
+                name: "Ed25519",
+                key: PKey::generate_ed25519().expect("Ed25519"),
+                digest: None,
+                message: MESSAGE,
+                maximum: 64,
+                answer: None,
+                ways: one_go,
+            },
+            Signing {
+                name: "Ed448",
+                key: PKey::private_key_from_raw_bytes(&[7; 57], Id::ED448).expect("Ed448"),
+                digest: None,
+                message: MESSAGE,
+                maximum: 114,
+                answer: None,
+                ways: one_go,
+            },
+            Signing {
+                name: "ML-DSA-87",
+                key: PKey::private_key_from_seed(KeyType::ML_DSA_87, &[7; 32]).expect("ML-DSA"),
+                digest: None,
+                message: MESSAGE,
+                maximum: 4627,
+                answer: None,
+                ways: one_go,
+            },
+        ]
+    }
 
-        for short in [0, 1, expected.len() - 1] {
-            let mut signer = Signer::new(MessageDigest::sha512(), &key).expect("a signer");
-            let mut buffer = vec![0xaa; expected.len()];
-            assert!(signer.sign_oneshot(&mut buffer[..short], b"hello").is_err());
-            assert!(buffer[short..].iter().all(|&byte| byte == 0xaa));
-
+    /// Checks that a signer of `signing` needs the length its standard
+    /// says; that it refuses, `way`, a buffer of none, one and one byte
+    /// fewer, as the crate's own refusal, with nothing of the buffer
+    /// written; and that the same signer then signs into a buffer of the
+    /// length needed, nothing past it written, a signature that holds.
+    fn check_bounded(signing: &Signing, way: Way) {
+        let case = format!("{} {way:?}", signing.name);
+        let mut signer = signing.signer(way);
+        let maximum = signing.maximum;
+        assert_eq!(
+            signer.len().expect(&case),
+            maximum,
+            "{case}: the length needed"
+        );
+        for short in [0, 1, maximum - 1] {
+            let mut buffer = vec![UNWRITTEN; maximum + BEYOND];
+            let refused = signing
+                .signed_into(&mut signer, way, &mut buffer[..short])
+                .expect_err(&case);
             assert_eq!(
-                signer.sign_oneshot(&mut buffer, b"hello").expect("signed"),
-                expected.len()
+                refused.refusal(),
+                Some(Refusal::ShortBuffer("signature output buffer is too small")),
+                "{case}: {short} bytes"
             );
-            assert_eq!(buffer, expected);
+            assert!(
+                buffer.iter().all(|&byte| byte == UNWRITTEN),
+                "{case}: written into a buffer of {short} bytes"
+            );
+        }
+        let mut buffer = vec![UNWRITTEN; maximum + BEYOND];
+        let length = signing
+            .signed_into(&mut signer, way, &mut buffer[..maximum])
+            .expect(&case);
+        assert!(
+            length <= maximum,
+            "{case}: {length} bytes said of {maximum}"
+        );
+        assert!(
+            buffer[maximum..].iter().all(|&byte| byte == UNWRITTEN),
+            "{case}: written past {maximum} bytes"
+        );
+        assert!(signing.holds(&buffer[..length]), "{case}: no signature");
+    }
+
+    /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary, partition. Oracle: specification.
+    ///
+    /// A buffer shorter than a signature needs is the crate's own refusal,
+    /// made before OpenSSL is asked to sign into it, and nothing of it is
+    /// written (openssl pull request 2740, an out-of-bounds write of the
+    /// MAC keys' providers); one of the length needed is signed into,
+    /// nothing past it written, and the signature holds. The partition:
+    /// every kind of signing key the crate makes and the MAC keys
+    /// `Id::from_raw` reaches, each way it signs; the boundary: the length
+    /// the scheme's standard says a buffer needs, one byte fewer, and the
+    /// empty and one-byte buffers.
+    #[test]
+    fn a_buffer_short_of_the_signature_is_refused_by_the_crate_and_not_written() {
+        for signing in signings() {
+            for &way in signing.ways {
+                check_bounded(&signing, way);
+            }
         }
     }
 
