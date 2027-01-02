@@ -454,7 +454,8 @@ atomos-text = { path = "../crates/atomos-text" }
 # the terminal writes: its parser, its decoder, its colours, its properties
 # and the whole terminal (`drive_terminal_parser`, `drive_terminal`,
 # `drive_utf8_decoder`, `read_terminal_colour`, `read_terminal_property`,
-# roadmap M22.722).
+# roadmap M22.722), and its history read back from any bytes
+# (`read_terminal_history`).
 atomos-terminal-emulator = { path = "../crates/atomos-terminal-emulator" }
 # An item's identifier as a person types it to `atomos status <item>`, read
 # against the one table of items (`read_status_item`, decision 0302), and a
@@ -4509,6 +4510,10 @@ path = "targets/drive_utf8_decoder.rs"
 [[bin]]
 name = "read_terminal_colour"
 path = "targets/read_terminal_colour.rs"
+
+[[bin]]
+name = "read_terminal_history"
+path = "targets/read_terminal_history.rs"
 
 [[bin]]
 name = "read_terminal_property"

@@ -42,6 +42,7 @@ pub mod modes;
 pub mod parser;
 pub mod ring;
 pub mod row;
+mod stream;
 pub mod tabstops;
 pub mod terminal;
 pub mod termprops;
