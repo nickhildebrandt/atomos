@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::net::sockopt::set_socket_send_buffer_size;
 use atomos_syscall::net::{SendFlags, sendmsg};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
@@ -28,7 +29,7 @@ use wayland_backend::protocol::{
 };
 
 use super::Display;
-use crate::bounds::{DESCRIPTORS, OUTGOING_BYTES};
+use crate::bounds::{DESCRIPTORS, OUTGOING_BYTES, OUTGOING_DESCRIPTORS};
 use crate::core::{
     IMPLEMENTATION, INVALID_METHOD, INVALID_OBJECT, NO_MEMORY, WL_REGISTRY_INTERFACE,
 };
@@ -321,21 +322,43 @@ pub(crate) struct Peer {
 impl Peer {
     /// A client of `display`.
     pub(crate) fn new<D>(display: &Display<D>) -> Self {
+        Self::recorded(display, None)
+    }
+
+    /// A client of `display` whose connection's socket holds no more than
+    /// `bytes` it sent and the client did not read (`SO_SNDBUF`, which the
+    /// kernel doubles and holds to its least).
+    pub(crate) fn with_send_buffer<D>(display: &Display<D>, bytes: usize) -> Self {
+        Self::recorded(display, Some(bytes))
+    }
+
+    /// A client of `display`, why it ends recorded, its connection's send
+    /// buffer `send_buffer` where one is given.
+    fn recorded<D>(display: &Display<D>, send_buffer: Option<usize>) -> Self {
         let ending = Arc::new(Ending::default());
         let data: Arc<dyn ClientData> = Arc::clone(&ending) as Arc<dyn ClientData>;
-        Self::of(display, ending, data)
+        Self::of(display, ending, data, send_buffer)
     }
 
     /// A client of `display` whose data is `data`, of which why it ends is
     /// not recorded.
     pub(crate) fn with_data<D>(display: &Display<D>, data: Arc<dyn ClientData>) -> Self {
-        Self::of(display, Arc::new(Ending::default()), data)
+        Self::of(display, Arc::new(Ending::default()), data, None)
     }
 
     /// A client of `display` whose data is `data`, why it ends recorded in
-    /// `ending` where that is its data.
-    fn of<D>(display: &Display<D>, ending: Arc<Ending>, data: Arc<dyn ClientData>) -> Self {
+    /// `ending` where that is its data, its connection's send buffer
+    /// `send_buffer` where one is given.
+    fn of<D>(
+        display: &Display<D>,
+        ending: Arc<Ending>,
+        data: Arc<dyn ClientData>,
+        send_buffer: Option<usize>,
+    ) -> Self {
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
+        if let Some(bytes) = send_buffer {
+            set_socket_send_buffer_size(&theirs, bytes).expect("the send buffer set");
+        }
         let id = display
             .handle()
             .insert_client(theirs, data)
@@ -2414,41 +2437,171 @@ fn the_display_and_its_handles_say_what_they_hold() {
     assert_eq!(format!("{role:?}"), "Served");
 }
 
-/// The variable under which this crate's tests run as the process that is
-/// out of descriptors.
-const OUT_OF_DESCRIPTORS: &str = "ATOMOS_WAYLAND_SERVER_TEST_OUT_OF_DESCRIPTORS";
+/// The variable that names the one test of this module a process runs as
+/// its own.
+const ALONE: &str = "ATOMOS_WAYLAND_SERVER_TEST_ALONE";
 
-/// Verifies: R22.33. Technique: error guessing. Oracle: specification (a
-/// display that cannot make its epoll instance is unmade; an event whose
-/// descriptor cannot be duplicated ends its client with `implementation`).
-#[test]
-fn a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send_to() {
-    if std::env::var_os(OUT_OF_DESCRIPTORS).is_some() {
-        out_of_descriptors();
-        return;
+/// Whether this process is the test `name`'s own, which then runs its
+/// body; where it is not, this test binary is run again for that test
+/// alone, and its pass asserted. A fault of the table of descriptors is
+/// the whole process's -- its limit, and what it holds -- so a test that
+/// makes one, or counts what the process holds, runs where no other test
+/// meets the fault or opens a descriptor the count sees.
+fn own_process(name: &str) -> bool {
+    if std::env::var_os(ALONE).is_some_and(|alone| alone == name) {
+        return true;
     }
-    // In a process of its own: the limit is the whole process's.
-    let out = atomos_testkit::run::Run::new(std::env::current_exe().expect("this test"))
-        .args([
-            "--exact",
-            "display::tests::a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send_to",
-            "--test-threads=1",
-        ])
-        .env(OUT_OF_DESCRIPTORS, "1")
-        .output()
+    let test = format!("display::tests::{name}");
+    let out = atomos_testkit::run::test_output(&test, ALONE, name, Timeout::Start)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stdout).contains("1 passed"),
-        "{out:?}"
-    );
+    assert!(said.contains("1 passed"), "{said}");
+    false
 }
 
-/// The out-of-descriptors test's own process: no descriptor may be opened
-/// while a display is made and a descriptor sent.
-fn out_of_descriptors() {
-    use atomos_syscall_process::limit::{Resource as Limited, Rlimit, getrlimit, setrlimit};
+/// How many descriptors the process holds: its table's entries, as the
+/// kernel lists them (`proc_pid_fd(5)`), the one the listing reads among
+/// them at every count alike.
+fn held_descriptors() -> usize {
+    std::fs::read_dir("/proc/self/fd")
+        .expect("the table of descriptors listed")
+        .count()
+}
 
+/// Verifies: R22.33 (what is queued for a client is bounded: the
+/// descriptors, `bounds::OUTGOING_DESCRIPTORS`). Technique: fault-injection
+/// -- a client that reads nothing, the send buffer of its connection's
+/// socket at the kernel's least (`SO_SNDBUF`), sent events that each carry
+/// a descriptor. Oracle: specification: once more than the bound wait, the
+/// client is ended without a word -- `backlogged`, its events' bytes far
+/// within their own bound -- and reads its end and no `wl_display.error`;
+/// every duplicate queued for it is closed with its connection, so that the
+/// process holds what it held, less the connection's socket.
+#[test]
+fn a_client_that_reads_nothing_is_ended_past_the_outgoing_bound_of_descriptors() {
+    if !own_process("a_client_that_reads_nothing_is_ended_past_the_outgoing_bound_of_descriptors") {
+        return;
+    }
+    // Each event waiting holds a duplicate of its descriptor.
+    atomos_testkit::descriptors::room_for(256);
+    let mut display = display();
+    let mut served = Served::new(Making::Make);
+    // The kernel holds the size asked at its least: the socket takes a few
+    // of the events' records, and the rest wait in the connection.
+    let mut deaf = Peer::with_send_buffer(&display, 1);
+    deaf.bind(3);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    let _bound = deaf.events();
+    let handle = display.handle().backend_handle();
+    let factory = handle
+        .object_for_protocol_id(&deaf.id, &TEST_FACTORY, 3)
+        .expect("the factory");
+    let file = File::open("/dev/null").expect("a descriptor");
+    let before = held_descriptors();
+    let mut events: usize = 0;
+    while deaf.reasons().is_empty() {
+        handle
+            .send_event(Message {
+                sender_id: factory.clone(),
+                opcode: HANDED,
+                args: [Argument::Fd(file.as_fd())].into_iter().collect(),
+            })
+            .expect("sent");
+        events += 1;
+        assert!(events <= 64 * OUTGOING_DESCRIPTORS, "never ended");
+    }
+    assert_eq!(deaf.reasons(), ["backlogged"]);
+    assert!(events > OUTGOING_DESCRIPTORS, "{events} events");
+    // Eight bytes an event, none past the bound of bytes: the descriptors
+    // ended it.
+    let unsent = handle.unsent(&deaf.id);
+    assert!(0 < unsent && unsent < OUTGOING_BYTES, "{unsent} bytes");
+    display.clean_up(&mut served, &());
+    let read = deaf.events();
+    assert!(
+        read.iter()
+            .all(|(sender, opcode, bytes)| (*sender, *opcode) == (3, HANDED) && bytes.is_empty()),
+        "{read:?}"
+    );
+    assert_eq!(Peer::error(&read), None);
+    assert!(deaf.ended_once_closed());
+    assert_eq!(held_descriptors(), before - 1);
+}
+
+/// Verifies: R22.33 (a receive the kernel cut is said, never served as
+/// whole). Technique: fault-injection -- the process's table of
+/// descriptors held full but for one (`atomos_testkit::descriptors::Full`),
+/// so that the kernel installs the first of the two descriptors a client
+/// sends beside a request and cuts the second (`MSG_CTRUNC`, `unix(7)`).
+/// Oracle: specification: that client is told `wl_display.error`
+/// `implementation` on its display, in the server's words, and ended, and
+/// no request of the receive is served; another client is served on; the
+/// descriptor the kernel installed is closed, so that the process holds
+/// what it held, less the ended connection's socket.
+#[test]
+fn descriptors_the_kernel_cut_from_a_full_table_end_their_client_with_implementation() {
+    if !own_process(
+        "descriptors_the_kernel_cut_from_a_full_table_end_their_client_with_implementation",
+    ) {
+        return;
+    }
+    let mut display = display();
+    let mut served = Served::new(Making::Make);
+    let mut cut = Peer::new(&display);
+    let mut other = Peer::new(&display);
+    let file = File::open("/dev/null").expect("a descriptor");
+    // A sync, with two descriptors beside it that it does not take, sent
+    // before the table is full: the kernel refuses to carry descriptors
+    // for a sender whose user has more in flight than its limit allows.
+    cut.send_raw(&Peer::request(1, 0, &[2]), &[file.as_fd(), file.as_fd()]);
+    let before = held_descriptors();
+    let mut full = atomos_testkit::descriptors::Full::held();
+    full.free();
+    display.dispatch_clients(&mut served).expect("dispatched");
+    drop(full);
+    let told = cut.events();
+    assert_eq!(told.len(), 1, "no sync answered: {told:?}");
+    assert_eq!(
+        Peer::error(&told),
+        Some((
+            1,
+            IMPLEMENTATION,
+            "wl_display#1: the kernel closed descriptors the client sent: the compositor's table \
+             of descriptors was full (MSG_CTRUNC)"
+                .to_owned()
+        ))
+    );
+    assert!(cut.ended_once_closed());
+    assert_eq!(cut.reasons(), [format!("error {IMPLEMENTATION}")]);
+    assert_eq!(display.handle().descriptors().held(&cut.id), 0);
+    other.send(1, 0, &[2]);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    let done = other.events();
+    assert!(
+        done.iter()
+            .any(|(sender, opcode, _)| (*sender, *opcode) == (2, 0)),
+        "{done:?}"
+    );
+    assert_eq!(held_descriptors(), before - 1);
+}
+
+/// Verifies: R22.33. Technique: fault-injection -- the process's table of
+/// descriptors held full (`atomos_testkit::descriptors::Full`) while a
+/// display is made and an event's descriptor duplicated. Oracle:
+/// specification: a display that cannot make its epoll instance is
+/// unmade; an event whose descriptor cannot be duplicated ends its client
+/// with `implementation`, said of the event, and is sent no more; the
+/// process holds what it held, less the ended connection's socket.
+#[test]
+fn a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send_to() {
+    if !own_process(
+        "a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send_to",
+    ) {
+        return;
+    }
     let mut display = display();
     let mut served = Served::new(Making::Make);
     let mut peer = Peer::new(&display);
@@ -2461,22 +2614,15 @@ fn out_of_descriptors() {
         .object_for_protocol_id(&peer.id, &TEST_FACTORY, 3)
         .expect("the factory");
     let file = File::open("/dev/null").expect("a descriptor");
-    let limit = getrlimit(Limited::Nofile).expect("read");
-    setrlimit(
-        Limited::Nofile,
-        Rlimit {
-            current: Some(0),
-            maximum: limit.maximum,
-        },
-    )
-    .expect("lowered");
+    let before = held_descriptors();
+    let full = atomos_testkit::descriptors::Full::held();
     let unmade = Display::<Served>::new(IDS);
     let sent = handle.send_event(Message {
         sender_id: factory,
         opcode: HANDED,
         args: [Argument::Fd(file.as_fd())].into_iter().collect(),
     });
-    setrlimit(Limited::Nofile, limit).expect("raised again");
+    drop(full);
     assert!(unmade.is_err());
     sent.expect("its client ended");
     assert_eq!(
@@ -2487,4 +2633,8 @@ fn out_of_descriptors() {
             "test_factory#3.handed: a descriptor of the event could not be duplicated".to_owned()
         ))
     );
+    display.clean_up(&mut served, &());
+    assert!(peer.ended_once_closed());
+    assert_eq!(peer.reasons(), [format!("error {IMPLEMENTATION}")]);
+    assert_eq!(held_descriptors(), before - 1);
 }

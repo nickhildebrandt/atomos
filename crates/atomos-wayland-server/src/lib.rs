@@ -82,7 +82,9 @@ mod resource;
 mod state;
 pub mod wire;
 
-pub use crate::core::{WL_CALLBACK_INTERFACE, WL_DISPLAY_INTERFACE, WL_REGISTRY_INTERFACE};
+pub use crate::core::{
+    DISPLAY_ERRORS, WL_CALLBACK_INTERFACE, WL_DISPLAY_INTERFACE, WL_REGISTRY_INTERFACE,
+};
 pub use dispatch::{DataInit, Dispatch, Make, New, Parsed, Permit, ResourceData, Served, Taken};
 pub use display::{Display, DisplayHandle, Unmade};
 pub use global::GlobalDispatch;
