@@ -274,7 +274,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use crate::shown::{self, Shown, ShownCell};
-    use crate::terminal::Terminal;
+    use crate::terminal::{Size, Terminal};
 
     /// Verifies: REQ-TERMINAL-14, REQ-TERMINAL-16. Technique: boundary.
     /// Oracle: VTE's drawing, which skips a fragment with no head before
@@ -284,7 +284,7 @@ mod tests {
     /// was written.
     #[test]
     fn a_continuation_of_nothing_is_an_empty_cell() {
-        let mut terminal = Terminal::new(4, 1, 0);
+        let mut terminal = Terminal::new(Size::new(4, 1).unwrap(), 0);
         terminal.feed("\u{4e2d}a".as_bytes());
         let row = terminal.state.find_row_data_writable(0);
         let Some(head) = row.and_then(|row| row.cells_mut().first_mut()) else {

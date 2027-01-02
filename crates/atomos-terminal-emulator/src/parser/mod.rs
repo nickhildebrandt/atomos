@@ -570,6 +570,14 @@ impl Parser {
         &self.sequence
     }
 
+    /// The bytes the string of a control string takes, at most
+    /// [`STRING_MAX`] characters' worth: all the parser holds beside
+    /// itself.
+    #[must_use]
+    pub fn held_bytes(&self) -> usize {
+        self.sequence.string.held_bytes()
+    }
+
     /// Back to the ground state, as CAN does.
     pub fn reset(&mut self) {
         self.state = State::Ground;

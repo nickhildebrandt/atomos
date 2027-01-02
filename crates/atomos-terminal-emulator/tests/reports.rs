@@ -6,7 +6,7 @@
 
 mod common;
 
-use atomos_terminal_emulator::terminal::{COLUMNS_MIN, Terminal};
+use atomos_terminal_emulator::terminal::{COLUMNS_MIN, Size, Terminal};
 use proptest::prelude::proptest;
 
 use common::{replies, standard};
@@ -80,18 +80,19 @@ fn decrqcra_replies_a_dummy_checksum_with_the_id() {
 #[test]
 fn decrqde_reports_the_screen_shown() {
     assert_eq!(replies(b"\x1b[\"v"), b"\x1b[24;80;1;1;1\"w");
-    let mut small = Terminal::new(COLUMNS_MIN, 1, 0);
+    let mut small = Terminal::new(Size::new(COLUMNS_MIN, 1).unwrap(), 0);
     small.feed(b"\x1b[\"v");
     assert_eq!(small.take_replies(), b"\x1b[1;2;1;1;1\"w");
     let mut resized = standard();
-    resized.resize(132, 50);
+    resized.resize(Size::new(132, 50).unwrap());
     resized.feed(b"\x1b[\"v");
     assert_eq!(resized.take_replies(), b"\x1b[50;132;1;1;1\"w");
 }
 
 /// Verifies: REQ-TERMINAL-3. Technique: partition. Oracle: VTE 0.80.1's
 /// vteseq.cc `DECRQM_DEC` and modes.py (unknown 0, set 1, reset 2, always
-/// set 3, always reset 4); modes 2026 and 2027 from the added modes.
+/// set 3, always reset 4); mode 2026 from the added modes, and mode 2027,
+/// which the terminal does not keep (D-20270101-2317), not known.
 #[test]
 fn decrqm_dec_reports_each_kind_of_mode() {
     assert_eq!(replies(b"\x1b[?7$p"), b"\x1b[?7;1$y");
@@ -103,7 +104,7 @@ fn decrqm_dec_reports_each_kind_of_mode() {
     assert_eq!(replies(b"\x1b[?$p"), b"\x1b[?;0$y");
     assert_eq!(replies(b"\x1b[?2026$p"), b"\x1b[?2026;2$y");
     assert_eq!(replies(b"\x1b[?2026h\x1b[?2026$p"), b"\x1b[?2026;1$y");
-    assert_eq!(replies(b"\x1b[?2027$p"), b"\x1b[?2027;2$y");
+    assert_eq!(replies(b"\x1b[?2027$p"), b"\x1b[?2027;0$y");
 }
 
 /// Verifies: REQ-TERMINAL-3. Technique: partition. Oracle: VTE 0.80.1's

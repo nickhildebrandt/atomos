@@ -4,7 +4,7 @@
 // hand.
 
 //! Follows `vte`: `src/modes.py`; generated from `data/vte/modes.py` and
-//! `data/added-modes.tsv`, modes 2026 and 2027 added.
+//! `data/added-modes.tsv`, mode 2026 added.
 //!
 //! The modes VTE knows: VTE's generated modes-ecma.hh and modes-dec.hh, a
 //! mode the terminal keeps one of a set's bits, the others fixed set or
@@ -166,8 +166,6 @@ pub enum PrivateMode {
     XtermReadlineBracketedPaste,
     /// `SYNCHRONISED_OUTPUT`, mode 2026.
     SynchronisedOutput,
-    /// `GRAPHEME_CLUSTERING`, mode 2027.
-    GraphemeClustering,
     /// `VTE_BIDI_BOX_MIRROR`, mode 2500.
     VteBidiBoxMirror,
     /// `VTE_BIDI_AUTO`, mode 2501.
@@ -177,7 +175,7 @@ pub enum PrivateMode {
 impl PrivateMode {
     /// Every mode kept, in the order of their numbers, which is the order
     /// of their bits.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 29] = [
         Self::DecApplicationCursorKeys,
         Self::Dec132Column,
         Self::DecReverseImage,
@@ -205,7 +203,6 @@ impl PrivateMode {
         Self::VteBidiSwapArrowKeys,
         Self::XtermReadlineBracketedPaste,
         Self::SynchronisedOutput,
-        Self::GraphemeClustering,
         Self::VteBidiBoxMirror,
         Self::VteBidiAuto,
     ];
@@ -241,7 +238,6 @@ impl PrivateMode {
             Self::VteBidiSwapArrowKeys => "VTE_BIDI_SWAP_ARROW_KEYS",
             Self::XtermReadlineBracketedPaste => "XTERM_READLINE_BRACKETED_PASTE",
             Self::SynchronisedOutput => "SYNCHRONISED_OUTPUT",
-            Self::GraphemeClustering => "GRAPHEME_CLUSTERING",
             Self::VteBidiBoxMirror => "VTE_BIDI_BOX_MIRROR",
             Self::VteBidiAuto => "VTE_BIDI_AUTO",
         }
@@ -278,7 +274,6 @@ impl PrivateMode {
             Self::VteBidiSwapArrowKeys => 1243,
             Self::XtermReadlineBracketedPaste => 2004,
             Self::SynchronisedOutput => 2026,
-            Self::GraphemeClustering => 2027,
             Self::VteBidiBoxMirror => 2500,
             Self::VteBidiAuto => 2501,
         }
@@ -315,9 +310,8 @@ impl PrivateMode {
             Self::VteBidiSwapArrowKeys => 24,
             Self::XtermReadlineBracketedPaste => 25,
             Self::SynchronisedOutput => 26,
-            Self::GraphemeClustering => 27,
-            Self::VteBidiBoxMirror => 28,
-            Self::VteBidiAuto => 29,
+            Self::VteBidiBoxMirror => 27,
+            Self::VteBidiAuto => 28,
         }
     }
 }
@@ -443,7 +437,6 @@ pub const fn private(number: i32) -> Lookup<PrivateMode> {
         2016 => Lookup::AlwaysSet,
         2017 => Lookup::AlwaysReset,
         2026 => Lookup::Kept(PrivateMode::SynchronisedOutput),
-        2027 => Lookup::Kept(PrivateMode::GraphemeClustering),
         2048 => Lookup::AlwaysReset,
         2500 => Lookup::Kept(PrivateMode::VteBidiBoxMirror),
         2501 => Lookup::Kept(PrivateMode::VteBidiAuto),

@@ -303,8 +303,7 @@ mod tests {
     /// Verifies: REQ-TERMINAL-4. Technique: exhaustive. Oracle: VTE 0.80.1's
     /// modes.py, counted (of SM and RM 2 kept, 6 fixed set and 25 fixed
     /// reset; of DECSET and DECRST 28 kept, 9 set and 95 reset, of which
-    /// mode 2026, which VTE does not keep, is kept here, and mode 2027
-    /// added).
+    /// mode 2026, which VTE does not keep, is kept here).
     #[test]
     fn every_mode_vte_names_is_known_with_its_kind() {
         /// How many numbers up to 10000 name a kept, a fixed set and a
@@ -322,25 +321,20 @@ mod tests {
             [kept, set, reset]
         }
         assert_eq!(count(ecma), [2, 6, 25]);
-        assert_eq!(count(private), [30, 9, 94]);
+        assert_eq!(count(private), [29, 9, 94]);
     }
 
     /// Verifies: REQ-TERMINAL-8. Technique: partition. Oracle: specification
-    /// (the departures table: synchronised output, mode 2026, and grapheme
-    /// clustering, mode 2027, kept beyond VTE 0.80.1, both reset at the
-    /// start).
+    /// (the departures table: synchronised output, mode 2026, kept beyond
+    /// VTE 0.80.1 and reset at the start; mode 2027 known to neither, as the
+    /// terminal counts one character at a time, D-20270101-2317).
     #[test]
-    fn synchronised_output_and_grapheme_clustering_are_kept_and_start_reset() {
+    fn synchronised_output_is_kept_and_starts_reset() {
         assert_eq!(private(2026), Lookup::Kept(PrivateMode::SynchronisedOutput));
-        assert_eq!(private(2027), Lookup::Kept(PrivateMode::GraphemeClustering));
+        assert_eq!(private(2027), Lookup::Unknown);
         let mut modes = PrivateModes::new();
-        for mode in [
-            PrivateMode::SynchronisedOutput,
-            PrivateMode::GraphemeClustering,
-        ] {
-            assert!(!modes.get(mode));
-            modes.set(mode, true);
-            assert!(modes.get(mode));
-        }
+        assert!(!modes.get(PrivateMode::SynchronisedOutput));
+        modes.set(PrivateMode::SynchronisedOutput, true);
+        assert!(modes.get(PrivateMode::SynchronisedOutput));
     }
 }

@@ -18,7 +18,7 @@ part, roadmap row M22.722 (the block termemulator1), and of its second
 part the history, the rows that leave the screen frozen into VTE's streams
 and read back (the block termfreeze); its requirements are the
 specification's [terminal page](../../specification/terminal.md),
-REQ-TERMINAL-1 to REQ-TERMINAL-8 and REQ-TERMINAL-18.
+REQ-TERMINAL-1 to REQ-TERMINAL-9, REQ-TERMINAL-18 and REQ-TERMINAL-21.
 
 The crate's `ATTRIBUTION.md` names each of VTE's files the crate follows,
 file by file, each unit of VTE's `src/` it did not take and why, VTE's
@@ -105,8 +105,9 @@ and the Console's window is its own port ([`console.md`](console.md)).
 
 ## 4. Settings
 
-None: no settings schema. The caller gives the size and the number of
-rows a screen keeps (`Terminal::new`).
+None: no settings schema. The caller gives the size, within its bounds
+(`Size`, departure 51), and the number of rows a screen keeps
+(`Terminal::new`).
 
 ## 5. Command line
 
@@ -145,17 +146,22 @@ UUID of `uuid-test.cc` (2 of 8; the crate makes no UUID). Beside them:
   - `drive_terminal_parser`: the parser, against the sequence builder
     (REQ-TERMINAL-1, REQ-TERMINAL-2);
   - `drive_terminal`: the whole emulator, its cursor, rows and replies
-    bounded, every reply 7-bit ASCII, and a view that draws only the
-    damage holding every row as shown (REQ-TERMINAL-2, REQ-TERMINAL-3,
-    REQ-TERMINAL-4, REQ-TERMINAL-14 to REQ-TERMINAL-16);
+    bounded, every reply 7-bit ASCII, a view that draws only the damage
+    holding every row as shown, and what it holds within
+    `HeldBytes::bound` of its cells and the bytes fed (REQ-TERMINAL-2,
+    REQ-TERMINAL-3, REQ-TERMINAL-4, REQ-TERMINAL-14 to REQ-TERMINAL-16,
+    REQ-TERMINAL-21);
   - `drive_terminal_operations`: the whole emulator driven as its
     daemon drives it, what a program writes between resizes, resets,
     changes of the history's length and of hyperlinks, and the end of
     the output: the cursor on the screen's rows, its column no further
     than the widest the screen has been (a narrower screen leaves it until
-    the next character, as VTE's `set_size` does without rewrapping), and
-    the replies bounded after every call (REQ-TERMINAL-2, REQ-TERMINAL-3,
-    REQ-TERMINAL-4);
+    the next character, as VTE's `set_size` does without rewrapping), the
+    replies bounded after every call, what it holds within
+    `HeldBytes::bound` of the largest the screen has been and the bytes
+    fed, and its rows right after a resize within `HeldBytes::rows_bound`
+    of the new size (REQ-TERMINAL-2, REQ-TERMINAL-3, REQ-TERMINAL-4,
+    REQ-TERMINAL-21);
   - `drive_utf8_decoder`: VTE's UTF-8 decoder (REQ-TERMINAL-1,
     REQ-TERMINAL-2);
   - `read_terminal_colour`: the colour syntax of xterm and XParseColor
@@ -216,13 +222,13 @@ One row a departure.
 | 1 | The licence | LGPL-3.0-or-later | GPL-3.0-or-later; VTE's code conveyed under the GPL with none of the LGPL's additional permissions, as the LGPL's section 2(b) and the GPL's section 7 allow (`ATTRIBUTION.md`, "Licence") | CONTRIBUTING §11, "The atomos Desktop's licence boundary": a port of GNOME is GPL-3.0-or-later, the `deps` stage refuses a member licensed anything but Apache-2.0 or GPL-3.0-or-later, and `LICENSES/` holds no text of the LGPL, version 3. The brief asked for LGPL-3.0-or-later; the coordinator's ruling of 2026-12-28 takes GPL-3.0-or-later and amends the brief. What links the emulator is conveyed under the GPL: in this block the fuzz targets' package alone (`Apache-2.0 AND GPL-3.0-or-later`), and once built the terminal's daemon and its view, programs of the Console. The `deps` stage computes each program that links it as conveyed under the GPL and refuses one that does not declare so (licence rule 3 of `atomos_ci::deps::licences`); a library under Apache-2.0 may link it, its own files staying Apache-2.0, as the owner's D-20261224-1329-2 decided (decision 0103, amendment of 2026-12-24). |
 | 2 | The colour reader | `color-parser.cc`, with code VTE copied from GTK and from Pango (Tk) | translated from `color-parser.cc` (`colour::parse`) | conveyed under the GPL, VTE's reader can be taken as it is, and gives VTE's colours for every text. The brief asked for one written new. |
 | 3 | The rows a screen keeps | the ring's writable rows, and the history beyond them in three streams in an unlinked temporary file, each block compressed with LZ4 and encrypted with AES-256-GCM (`ring.cc`, `vtestream-file.h`); a ring of the alternate screen has no streams | the writable rows, and the history in VTE's three streams, their blocks kept in the memory of the process that holds the emulator, neither compressed nor encrypted; a row's record and an attribute change written in a fixed byte order, little-endian; every ring has its streams, the alternate screen's rows never leaving its writable part | nothing goes to disk, and a key in the same memory would protect nothing: no other process reads the daemon's memory (the study rustterminal, section 3.4); the blocks' compression and their bound in bytes are the rest of the port's second part |
-| 4 | Finding a hyperlink's index, and collecting the pool | a linear search over the pool (`Ring::get_hyperlink_idx_no_update_current`, `ring.cc:203`), and a sweep of every writable cell at each OSC 8, two before a new hyperlink (`hyperlink_gc`) | a hash map for a known hyperlink, the free indices kept lowest first, and the pool collected once the hyperlinks given since the last collection reach the cells that collection swept, or on VTE's period | time bounded per byte (REQ-TERMINAL-2): an OSC 8 that ends a hyperlink sweeps nothing, and a sweep costs at most a cell for each new hyperlink read since the last one; a new hyperlink takes the lowest free index, as in VTE, but an index is freed at the next collection rather than at once, and a full pool refuses a new hyperlink until then |
+| 4 | Finding a hyperlink's index, and collecting the pool | a linear search over the pool (`Ring::get_hyperlink_idx_no_update_current`, `ring.cc:203`), and a sweep of every writable cell at each OSC 8, two before a new hyperlink (`hyperlink_gc`) | a hash map for a known hyperlink, the free indices kept lowest first, and the pool collected once the bytes of the hyperlinks given since the last collection reach the cells that collection swept -- so once their count does at the latest -- or on VTE's period | time bounded per byte (REQ-TERMINAL-2): an OSC 8 that ends a hyperlink sweeps nothing, and a sweep costs at most a cell for each byte of new hyperlinks read since the last one; memory bounded (REQ-TERMINAL-21): the texts no cell names stay within a byte a cell, where a count alone let twice the cells' worth of texts of 2,334 bytes live (codequality-r21-2); a new hyperlink takes the lowest free index, as in VTE, but an index is freed at the next collection rather than at once, and a full pool refuses a new hyperlink until then, counted in `HeldBytes::hyperlinks_refused` |
 | 5 | A resize | the rows rewrapped to the new width (`Ring::rewrap`, `ring.cc:1182`) | no rewrap | the reflow is the second part of the port (B3) |
-| 6 | A hyperlink's text no longer used | wiped, its bytes overwritten (`Ring::hyperlink_gc`, `ring.cc:161`) | cleared and dropped | the daemon's process is not dumpable, so no other process reads its memory (the study rustterminal); the wipe would guard nothing more |
+| 6 | A hyperlink's text, held and no longer used | one `GString` a slot, found by a search of the pool; a freed one wiped, its bytes overwritten, its room kept (`Ring::hyperlink_gc`, `ring.cc:161`) | one shared text a hyperlink (`Arc<str>`), which its slot and the map that finds it both hold; a freed one dropped, its memory given back, and the pool's slots and map shrunk once their room passes twice what they hold | memory bounded (REQ-TERMINAL-21): the map's key was a second copy of each text (codequality-r21-2); the daemon's process is not dumpable, so no other process reads its memory (the study rustterminal), and the wipe would guard nothing more |
 | 7 | A property's data in base64 | GLib's `g_base64_decode_step` and `g_base64_encode` (`termprops.hh:283` to `:330`) | `atomos_cryptography`'s base64, on OpenSSL | no GLib (D-20261224-1340); atomos's one base64 (Q-205) |
 | 8 | The sequences VTE leaves undone | compiled out of the library (`_VTE_NOQ`, `parser.hh:210` to `:213`) | parsed and dispatched to empty arms that keep VTE's comments | one dispatch for every command of the table, and the tests and the fuzz target reach every sequence |
 | 9 | Mode 2026, synchronised output | not known | kept, the view reading it to hold its frames while it is set | an addition (`data/added-modes.tsv`, after contour's specification; REQ-TERMINAL-8) |
-| 10 | Mode 2027, grapheme clustering | not known | kept; while it is set, a cell holds one extended grapheme cluster | an addition (`data/added-modes.tsv`, after contour's specification; REQ-TERMINAL-6, REQ-TERMINAL-8) |
+| 10 | Withdrawn: mode 2027, grapheme clustering | not known | not known either: DECRQM answers it not recognised, and a cell holds a character and its combining marks alone, each code point of its own width | the terminal counts one character at a time, as terminals do (D-20270101-2317); the addition kept until 2027-01-02 went with its table of clusters beyond a character's marks and its link to the segmenter |
 | 11 | The kitty keyboard protocol | not known | `CSI > u`, `CSI < u`, `CSI = u` and `CSI ? u`: its flags pushed, popped, set and reported | an addition (`data/added-sequences.tsv`, after kitty's documentation; REQ-TERMINAL-8) |
 | 12 | OSC 133's `D` | ignored (`vteseq.cc:1917`) | the exit status of the command it ends, read | an addition (REQ-TERMINAL-8): the result and the duration of a command (D-20261224-1340) |
 | 13 | What the library is | a GTK widget with its PTY, on GLib | no view, no PTY, no GLib and no toolkit: bytes in, the screens, replies and events out | D-20261224-1340: the core and the daemon free of them; the daemon holds the PTY, the view draws |
@@ -288,6 +294,12 @@ those.
 | 48 | The damage | rows as a range of absolute rows; a scroll at the screen's bottom draws everything again (`scroll_text_up`'s `invalidate_all`); the cursor's old and new rows drawn again when it moves (`process_incoming`), and its row when its colour changes (`set_color`) | how far the screen's rows scrolled up and the set of rows drawn anew, from the screen's top and bounded by its rows, following the screen's top (`shown::Damage`); the cursor, no part of a shown row, told by `Changes::cursor` alone, its showing (DECTCEM), its colours the view set and a resize among it, and given as `shown::ShownCursor`; every row drawn anew when DECRC, SCORC or mode 1048 restore another reverse video, and when hyperlinks are turned on, as VTE does only when they are turned off or DECSCNM is set | the view draws in another process: a line feed at the bottom is one scroll and one row, not a screen (REQ-TERMINAL-15; codequality-r21-4) |
 | 49 | The colours as drawn | resolved in the widget when it draws (`determine_colors`) | resolved by `Terminal::shown_row` as `determine_colors` and `rgb_from_index` resolve them: the screen's reverse video, a legacy colour as the palette's, the bold colour for bold text in the default foreground, `bold-is-bright` off (VTE's default; atomos has no setting for it, as GNOME's Console has none), faint text's foreground of the palette at two thirds, the cell's reverse video, a direct colour widened as VTE widens it, the underline's colour not set as the foreground as drawn; invisible left to the view as an attribute; selection and the cursor's cell are the view's; a cell of more than one column given as many columns as its continuations and the row give it, each continuation of its head's look, as VTE draws a head over the cells it covers | a view in another process holds no palette (REQ-TERMINAL-14) |
 | 50 | A hyperlink a view names | a cell's index into the pool, given again to another hyperlink after a collection | each index of the pool given with a serial number, and a shown cell naming `HyperlinkId` -- the serial number, the screen and the index -- which no other hyperlink gets; its URI by `Terminal::hyperlink` | an id a view keeps may outlive the index (REQ-TERMINAL-14) |
+| 51 | A terminal's size | whatever the widget is given, up to its own bounds | at least VTE's 2 columns and 1 row; refused past 65,534 columns, 2,560 rows or 2,764,800 cells, said with the bound and its reason (`Size::new`, `SizeRefused`) | memory and work bounded (REQ-TERMINAL-21, C-DEPTH-1's form): the cells are twice those of an 8K screen at the smallest cell (7,680 by 4,320 pixels at X.Org's 4 by 6 font), the rows twice those of such a screen stood on end, whose square bounds the row moves of one IL, DL, SU or SD; before, a size of 0xfffe by 0xfffe came from the view unchecked, and a three-byte `ESC # 8` filled 86 GB (codequality-r21-2; archreview-r192 R192-5) |
+| 52 | The writable part after a resize | only ever grows (`Ring::ensure_writable_room`, `ring.cc`) | shrunk back to its least room for the new rows, a screenful and two rows more rounded up to a power of two of at least 32, its oldest rows frozen into the history; where the resize left a screen's cursor above its top (the paragraph it edits kept whole), the rows from the cursor's on stay writable, counted beyond the screenful (`HeldBytes::rows_kept_beyond`) | memory bounded (REQ-TERMINAL-21): one tall screen held its rows for the terminal's life, outside the history's budget (codequality-r21-2); the rows of the line being edited stay writable rather than frozen and thawed again at its next write (review termheld finding 1) |
+| 53 | A narrower screen's rows | kept whole, drawn to the edge, rewrapped on the normal screen | cut at the new edge, a wide character cut in half mended, the room beyond given back, and the cursor and the saved cursor of each screen brought within the edge, their wrap pending forgotten, as xterm cuts and brings them (a cursor left beyond the edge would write its rows out to it again: EL fills the row up to the cursor before any clamp) | memory bounded by the screen the terminal has, not the widest it had (REQ-TERMINAL-21); 06-termrewrap, the port's second part, replaces the cut on the normal screen: it reflows the rows to the new edge (the review of termheld, finding 4, option (a)) |
+| 54 | The table of a character and its marks | one table for the process, never freed; past 100,000 clusters a mark is dropped for the process's life (`vteunistr.cc`) | a table each terminal, freed with it, emptied by RIS; full, the clusters no cell of either screen or of the row read from the history names, and none a named one extends, are collected, once as many marks were asked since the last collection as it swept cells; a mark dropped is counted (`HeldBytes::marks_refused`) | a session outlives its application (D-20261224-1333), so a bound for its life is one no reset reaches (archreview-r192 R192-5: 100,001 pairs, then `q` and two marks showed `q` alone); time bounded per byte (REQ-TERMINAL-2) |
+| 55 | DECSC and DECRC and the hyperlink | the rendition saved and restored with the hyperlink's index (`save_cursor`, `restore_cursor`) | the index not saved; DECRC keeps the hyperlink being written | the index saved could name another hyperlink, or one while hyperlinks are off, by the time it is restored (archreview-r192 R192-5 item 7); the hyperlink is no rendition, and OSC 8 alone opens and ends it |
+| 56 | What a terminal holds | not counted | one account, `Terminal::held_bytes`, of every store a program's output grows and what a full store refused, held to `HeldBytes::bound` of the screen's cells and the bytes fed by the fuzz targets | an addition (REQ-TERMINAL-21): the study rustterminal's Q6 (a), a fixed bound per terminal; the daemon's budget (06-termhistory) is set on the account with the history's blocks added |
 
 ## 10. Not in this block
 
@@ -311,8 +323,10 @@ The comparison with VTE has its open parts too (roadmap M22.731, M22.736):
   CONTRIBUTING §5d rule 45 makes measurements, run by hand; a cpu-gate of
   `ci/budgets.tsv` needs the emulator optimised in the test builds the
   budgets stage runs;
-- memory and time per byte as fuzz invariants, which need a count of what
-  the emulator holds;
+- time per byte as a fuzz invariant, which needs a count of the work the
+  emulator does (06-termwork); memory per byte is one since termheld:
+  `drive_terminal` and `drive_terminal_operations` hold
+  `Terminal::held_bytes` to `HeldBytes::bound` (REQ-TERMINAL-21);
 - the parser at VTE's own build's speed (REQ-TERMINAL-9, not met: 0.72 of
   VTE's at `-O3`, measurement 0511), M22.736.
 
@@ -334,6 +348,7 @@ D-20261224-1333 (adapted: faster, more stable, safer).
   row is thawed to be written, so that no cell written after names
   another's link (departure 42).
 - **D1** -- Mode 2026, synchronised output (departure 9).
-- **D2** -- Mode 2027, grapheme clustering (departure 10).
+- **D2** -- Withdrawn: mode 2027, grapheme clustering (departure 10;
+  D-20270101-2317).
 - **D3** -- The kitty keyboard protocol's flags (departure 11).
 - **D4** -- OSC 133's `D` with the command's exit status (departure 12).

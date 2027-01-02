@@ -7,7 +7,7 @@
 
 mod common;
 
-use atomos_terminal_emulator::terminal::{ALTERNATE, Event, NORMAL, Terminal};
+use atomos_terminal_emulator::terminal::{ALTERNATE, Event, NORMAL, Size, Terminal};
 use proptest::prelude::{any, proptest};
 
 use common::standard;
@@ -56,7 +56,7 @@ fn decslpp_asks_for_rows() {
     assert_eq!(events(b"\x1b[512t"), vec![]);
     assert_eq!(events(b"\x1b[65535t"), vec![]);
     assert_eq!(events(b"\x1b[t"), vec![]);
-    let mut wide = Terminal::new(600, 24, 0);
+    let mut wide = Terminal::new(Size::new(600, 24).unwrap(), 0);
     wide.feed(b"\x1b[30t");
     assert_eq!(wide.take_events(), vec![]);
 }
@@ -117,7 +117,7 @@ fn xterm_wm_reports_position_and_sizes() {
     assert_eq!(replies_with_cells(b"\x1b[14t"), b"\x1b[4;480;800t");
     assert_eq!(replies_with_cells(b"\x1b[18t"), b"\x1b[8;24;80t");
     assert_eq!(replies_with_cells(b"\x1b[19t"), b"\x1b[9;24;80t");
-    let mut big = Terminal::new(1000, 1000, 0);
+    let mut big = Terminal::new(Size::new(1000, 1000).unwrap(), 0);
     big.set_cell_size(65535, 65535);
     big.feed(b"\x1b[14t");
     assert_eq!(big.take_replies(), b"\x1b[4;65535;65535t");

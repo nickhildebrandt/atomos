@@ -544,8 +544,7 @@ impl State {
             // at once when it is set (`feed_focus_event_initial`); the
             // view, which knows the focus, does. DEC_TEXT_CURSOR: the
             // cursor is noted as changed after the function.
-            // SYNCHRONISED_OUTPUT and GRAPHEME_CLUSTERING are kept only:
-            // the view and the writing of characters read them.
+            // SYNCHRONISED_OUTPUT is kept only: the view reads it.
             _ => {}
         }
     }

@@ -7,14 +7,14 @@
 
 mod common;
 
-use atomos_terminal_emulator::terminal::{Event, Terminal};
+use atomos_terminal_emulator::terminal::{Event, Size, Terminal};
 use proptest::prelude::{prop, proptest};
 
 use common::{cursor, fed};
 
 /// A terminal of `columns` and `rows` and some history.
 fn sized(columns: u16, rows: u16) -> Terminal {
-    Terminal::new(columns, rows, 100)
+    Terminal::new(Size::new(columns, rows).unwrap(), 100)
 }
 
 /// The cursor of a terminal of 80 columns and 24 rows fed `input`.
@@ -508,7 +508,7 @@ proptest! {
             "A", "B", "C", "D", "E", "F", "G", "H", "I", "Z",
             "`", "d", "f", "a", "e", " d", "W", "g", "r", "x",
         ];
-        let mut terminal = Terminal::new(columns, rows, 10);
+        let mut terminal = Terminal::new(Size::new(columns, rows).unwrap(), 10);
         for (which, parameter) in moves {
             let final_bytes = FINALS.get(which).copied().unwrap_or("A");
             terminal.feed(format!("\x1b[{parameter}{final_bytes}").as_bytes());

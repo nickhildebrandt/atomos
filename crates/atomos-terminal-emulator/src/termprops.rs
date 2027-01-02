@@ -779,6 +779,37 @@ impl Properties {
         self.values.get(id.0)?.as_ref()
     }
 
+    /// The bytes the values take: a place for each property's value and
+    /// whether it changed, and what each value holds beside it -- a
+    /// string's, data's and a URI's text, and the URI read. The registry is
+    /// what the holder installed, no output of a program's.
+    #[must_use]
+    pub fn held_bytes(&self) -> usize {
+        let places = self
+            .values
+            .capacity()
+            .saturating_mul(size_of::<Option<Value>>())
+            .saturating_add(self.dirty.capacity());
+        self.values
+            .iter()
+            .flatten()
+            .map(|value| match value {
+                Value::String(text) => text.capacity(),
+                Value::Data(bytes) => bytes.capacity(),
+                Value::Uri(uri) => uri
+                    .text
+                    .capacity()
+                    .saturating_add(uri.reference.held_bytes()),
+                Value::Bool(_)
+                | Value::Int(_)
+                | Value::Uint(_)
+                | Value::Double(_)
+                | Value::Rgba(_)
+                | Value::Uuid(_) => 0,
+            })
+            .fold(places, usize::saturating_add)
+    }
+
     /// Whether the property `id` changed since the changes were last taken.
     #[must_use]
     pub fn is_dirty(&self, id: Id) -> bool {
@@ -1725,6 +1756,30 @@ mod tests {
         let mut properties = Properties::new(registry);
         assert!(properties.statement("vte.ext.test.flag=true").changed);
         assert_eq!(properties.value(id), Some(&Value::Bool(true)));
+    }
+
+    /// Verifies: REQ-TERMINAL-21. Technique: partition. Oracle: specification
+    /// -- what a value holds beside its place is counted by its kind: a
+    /// number nothing, a string, data and a URI their bytes.
+    #[test]
+    fn the_values_are_counted_by_what_they_hold() {
+        let mut registry = Registry::new();
+        let data = registry
+            .install("vte.ext.test.data", Kind::Data, Flags::NONE)
+            .expect("installs");
+        let mut properties = Properties::new(registry);
+        let places = properties.held_bytes();
+        assert!(places >= 14 * size_of::<Option<Value>>());
+        assert!(properties.set(Id::PROGRESS_HINT, Value::Int(1)));
+        assert_eq!(properties.held_bytes(), places);
+        assert!(properties.set(Id::CONTAINER_NAME, Value::String("a".repeat(100))));
+        assert!(properties.set(data, Value::Data(vec![0; 2048])));
+        assert_eq!(properties.held_bytes(), places + 100 + 2048);
+        assert!(properties.set_file_uri(Id::CURRENT_DIRECTORY, "file://host/home/a"));
+        let uri = "file://host/home/a".len() + "file".len() + "host".len() + "/home/a".len();
+        assert_eq!(properties.held_bytes(), places + 100 + 2048 + uri);
+        properties.reset_all();
+        assert_eq!(properties.held_bytes(), places);
     }
 
     /// Verifies: REQ-TERMINAL-4. Technique: state transition. Oracle: VTE

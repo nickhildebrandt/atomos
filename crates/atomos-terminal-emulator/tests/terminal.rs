@@ -12,9 +12,9 @@ use atomos_terminal_emulator::colour::Rgb;
 use atomos_terminal_emulator::modes::EcmaMode;
 use atomos_terminal_emulator::row::Row;
 use atomos_terminal_emulator::shown::ShownCell;
-use atomos_terminal_emulator::terminal::{ALTERNATE, Changes, NORMAL, Terminal};
+use atomos_terminal_emulator::terminal::{ALTERNATE, Changes, NORMAL, Size, Terminal};
 
-use common::{cursor, every_row, fed, replies, standard};
+use common::{cell_text, cursor, every_row, fed, replies, standard};
 
 /// Verifies: REQ-TERMINAL-4. Technique: state transition. Oracle: VTE
 /// 0.80.1's vte.cc (`insert_char` calling `apply_bidi_attributes` with
@@ -51,14 +51,6 @@ const BLUE: u32 = 516;
 /// The background colour of the cell at `row` and `col`, if written.
 fn back(terminal: &Terminal, row: i64, col: i64) -> Option<u32> {
     terminal.cell(row, col).map(|cell| cell.attr.back())
-}
-
-/// The characters of the cell at `row` and `column` as its row is shown,
-/// empty if not written.
-fn cell_text(terminal: &mut Terminal, row: u16, column: usize) -> String {
-    terminal
-        .shown_row(i64::from(row))
-        .map_or_else(String::new, |shown| shown.cell_text(column).to_owned())
 }
 
 /// Verifies: REQ-TERMINAL-1. Technique: partition. Oracle: VTE 0.80.1's
@@ -160,7 +152,7 @@ fn narrowed() -> Terminal {
     input.extend_from_slice(&[b'b'; 39]);
     let mut terminal = fed(&input);
     assert_eq!(terminal.row(0).map(Row::len), Some(80));
-    terminal.resize(40, 24);
+    terminal.resize(Size::new(40, 24).unwrap());
     terminal
 }
 
@@ -180,7 +172,7 @@ fn a_row_longer_than_the_screen_is_cut_when_written() {
     assert_eq!(terminal.text(0), format!("xy{} ", "a".repeat(37)));
     assert_eq!(terminal.row(0).map(Row::len), Some(40));
     let mut terminal = fed(&[b'a'; 80]);
-    terminal.resize(40, 24);
+    terminal.resize(Size::new(40, 24).unwrap());
     terminal.feed(b"\x1b[1;1Hxy");
     assert_eq!(terminal.text(0), format!("xy{}", "a".repeat(38)));
 }
@@ -359,18 +351,18 @@ fn a_reset_through_the_api_keeps_the_text_unless_full() {
 fn fewer_rows_drop_the_rows_below_the_cursor_first() {
     let lines: Vec<String> = (0..10).map(|line| line.to_string()).collect();
     let text = lines.join("\r\n");
-    let mut terminal = Terminal::new(80, 10, 0);
+    let mut terminal = Terminal::new(Size::new(80, 10).unwrap(), 0);
     terminal.feed(text.as_bytes());
     terminal.feed(b"\x1b[3;1H");
-    terminal.resize(80, 5);
+    terminal.resize(Size::new(80, 5).unwrap());
     assert_eq!(terminal.screen().ring.length(), 5);
     assert_eq!(terminal.text(0), "0");
     assert_eq!(terminal.text(4), "4");
     assert_eq!(cursor(&terminal), (2, 0));
     // The cursor on the last row: nothing below it, the top moves down.
-    let mut terminal = Terminal::new(80, 10, 0);
+    let mut terminal = Terminal::new(Size::new(80, 10).unwrap(), 0);
     terminal.feed(text.as_bytes());
-    terminal.resize(80, 5);
+    terminal.resize(Size::new(80, 5).unwrap());
     assert_eq!(terminal.text(0), "5");
     assert_eq!(terminal.text(4), "9");
     assert_eq!(cursor(&terminal), (4, 1));
@@ -381,10 +373,10 @@ fn fewer_rows_drop_the_rows_below_the_cursor_first() {
 /// to its paragraph and stay).
 #[test]
 fn fewer_rows_keep_the_cursors_paragraph() {
-    let mut terminal = Terminal::new(10, 6, 0);
+    let mut terminal = Terminal::new(Size::new(10, 6).unwrap(), 0);
     terminal.feed(&[b'a'; 25]);
     terminal.feed(b"\r\n3\r\n4\r\n5\x1b[1;1H");
-    terminal.resize(10, 3);
+    terminal.resize(Size::new(10, 3).unwrap());
     assert_eq!(terminal.screen().ring.length(), 3);
     assert_eq!(terminal.text(0), "a".repeat(10));
     assert_eq!(terminal.text(2), "a".repeat(5));
@@ -397,13 +389,13 @@ fn fewer_rows_keep_the_cursors_paragraph() {
 #[test]
 fn a_resize_fits_the_alternate_screen_and_a_same_size_draws_again() {
     let mut terminal = fed(b"\x1b[?1049halt");
-    terminal.resize(40, 10);
+    terminal.resize(Size::new(40, 10).unwrap());
     assert!(terminal.is_alternate_screen());
     assert_eq!((terminal.columns(), terminal.rows()), (40, 10));
     assert_eq!(terminal.text(0), "alt");
     terminal.take_damage();
     terminal.take_changes();
-    terminal.resize(40, 10);
+    terminal.resize(Size::new(40, 10).unwrap());
     assert!(every_row(&terminal.take_damage()));
     assert!(terminal.take_changes().contents);
     assert_eq!(terminal.text(0), "alt");

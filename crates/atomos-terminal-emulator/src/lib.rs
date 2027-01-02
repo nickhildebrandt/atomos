@@ -18,9 +18,9 @@
 //! holds it beside the PTY, and its view draws what it shows.
 //!
 //! ```
-//! use atomos_terminal_emulator::terminal::Terminal;
+//! use atomos_terminal_emulator::terminal::{Size, Terminal};
 //!
-//! let mut terminal = Terminal::new(80, 24, 1000);
+//! let mut terminal = Terminal::new(Size::new(80, 24)?, 1000);
 //! // Text, a move of the cursor, more text, and a question for its place.
 //! terminal.feed(b"hello\x1b[2;3Hworld\x1b[6n");
 //! assert_eq!(terminal.text(0), "hello");
@@ -31,6 +31,7 @@
 //! terminal.feed(b"\x1b]2;a title\x07\x1b[21t");
 //! assert_eq!(terminal.window_title(), "a title");
 //! assert_eq!(terminal.take_replies(), b"\x1b]l\x1b\\");
+//! # Ok::<(), atomos_terminal_emulator::terminal::SizeRefused>(())
 //! ```
 
 #![forbid(unsafe_code)]

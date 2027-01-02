@@ -121,6 +121,19 @@ impl fmt::Display for Host {
 }
 
 impl Authority {
+    /// The bytes its user information and its host's name take beside it.
+    #[must_use]
+    pub fn held_bytes(&self) -> usize {
+        let name = match &self.host {
+            Some(Host::Name(name)) => name.0.capacity(),
+            Some(Host::V4(_) | Host::V6(_)) | None => 0,
+        };
+        self.userinfo
+            .as_ref()
+            .map_or(0, String::capacity)
+            .saturating_add(name)
+    }
+
     /// `text` read as an authority, `[ userinfo "@" ] host [ ":" port ]`:
     /// a `host:port` a configuration or a `Host` field names.
     ///

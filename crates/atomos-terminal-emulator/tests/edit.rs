@@ -8,7 +8,7 @@
 mod common;
 
 use atomos_terminal_emulator::row::Row;
-use atomos_terminal_emulator::terminal::Terminal;
+use atomos_terminal_emulator::terminal::{Size, Terminal};
 use proptest::prelude::{prop, proptest};
 
 use common::cursor;
@@ -23,7 +23,7 @@ fn shown_text(terminal: &mut Terminal, row: u16, column: u16) -> Option<String> 
 
 /// A terminal of `columns` and `rows` fed `input`.
 fn fed_sized(columns: u16, rows: u16, input: &str) -> Terminal {
-    let mut terminal = Terminal::new(columns, rows, 100);
+    let mut terminal = Terminal::new(Size::new(columns, rows).unwrap(), 100);
     terminal.feed(input.as_bytes());
     terminal
 }
@@ -827,7 +827,7 @@ proptest! {
             " @", " A", "$z", "$x", "$v", "${", "'}",
             "'~", "r", "H", "E", "W",
         ];
-        let mut terminal = Terminal::new(columns, rows, 10);
+        let mut terminal = Terminal::new(Size::new(columns, rows).unwrap(), 10);
         for (which, parameters) in edits {
             let final_bytes = FINALS.get(which).copied().unwrap_or("@");
             let (question, final_bytes) = final_bytes

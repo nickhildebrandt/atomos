@@ -4329,7 +4329,6 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-lookup",
  "atomos-terminal-text",
- "atomos-text",
  "atomos-uri",
  "thiserror",
 ]

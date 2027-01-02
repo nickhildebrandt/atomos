@@ -279,6 +279,12 @@ impl Properties {
         self.store.registry()
     }
 
+    /// The bytes the properties' values take ([`termprops::Properties::held_bytes`]).
+    #[must_use]
+    pub fn held_bytes(&self) -> usize {
+        self.store.held_bytes()
+    }
+
     /// The value of the property `id`, if it has one.
     #[must_use]
     pub fn value(&self, id: Id) -> Option<&Value> {
@@ -896,11 +902,11 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use crate::terminal::Terminal;
+    use crate::terminal::{DEFAULT_SIZE, Terminal};
 
     /// A terminal of 80 columns and 24 rows that keeps hyperlinks.
     fn hyperlinked() -> Terminal {
-        let mut terminal = Terminal::new(80, 24, 100);
+        let mut terminal = Terminal::new(DEFAULT_SIZE, 100);
         terminal.set_allow_hyperlink(true);
         terminal
     }
@@ -921,7 +927,7 @@ mod tests {
     /// `;` kept; an empty one ends the link) and ring.cc's pool.
     #[test]
     fn osc_8_sets_hyperlinks_within_vtes_bounds() {
-        let mut terminal = Terminal::new(80, 24, 100);
+        let mut terminal = Terminal::new(DEFAULT_SIZE, 100);
         terminal.feed(b"\x1b]8;;http://a\x1b\\x");
         assert_eq!(hyperlink_at(&terminal, 0, 0), "");
         let mut terminal = hyperlinked();

@@ -8,7 +8,9 @@
 
 //! Follows `vte`: `src/cell.hh`, `src/ring.cc`, `src/ring.hh`,
 //! `src/vtedefines.hh`; translated into Rust with the history's streams in
-//! memory, a known hyperlink found by a hash map, and the frozen rows'
+//! memory, the writable rows shrunk back to a screenful on a resize, a
+//! known hyperlink found by a hash map, each hyperlink's text held once and
+//! its memory given back when it is collected, and the frozen rows'
 //! records and attributes written in a fixed byte order.
 //!
 //! The rows of a screen, numbered from the start of its history, and the
@@ -23,7 +25,8 @@
 //! the row read last; to be written, it leaves the streams again. Rows keep
 //! their absolute numbers, and the writable part always holds a screenful
 //! and one row more, as VTE's does, so that every function of the screen
-//! works on writable rows.
+//! works on writable rows; a resize to fewer rows shrinks it back to that,
+//! the oldest rows frozen into the streams.
 //!
 //! The streams stay in the memory of the daemon that holds the terminal,
 //! with no file and no cipher (the study rustterminal, section 3.4); they
@@ -31,9 +34,10 @@
 //! of once every 256 rows dropped (`TAIL_PERIOD`), and none once the ring's
 //! bound is lowered.
 
-use std::cmp::Ordering;
-use std::collections::{BTreeSet, VecDeque};
+use std::cmp::{Ordering, Reverse};
+use std::collections::{BinaryHeap, VecDeque};
 use std::mem;
+use std::sync::Arc;
 
 use atomos_lookup::Lookup;
 
@@ -77,6 +81,10 @@ const MAX_ROWS_FLOOR: u64 = 3;
 
 /// The rows a writable part holds at first: VTE's mask of 31, plus one.
 const WRITABLE_START: u64 = 32;
+
+/// The bytes of a shared text's header beside its bytes: its two counts of
+/// sharers (`Arc`'s strong and weak counts).
+const ARC_HEADER: usize = 2 * size_of::<usize>();
 
 /// How often, in rows dropped, the streams let go of the bytes of the rows
 /// dropped (VTE's 256 in `discard_one_row`).
@@ -234,11 +242,12 @@ struct Unreadable;
 
 /// The `id;uri` of the hyperlink of index `index` in the pool
 /// `hyperlinks`; empty for none.
-fn pool_text(hyperlinks: &[String], index: u32) -> &str {
+fn pool_text(hyperlinks: &[Option<Arc<str>>], index: u32) -> &str {
     usize::try_from(index)
         .ok()
         .and_then(|index| hyperlinks.get(index))
-        .map_or("", String::as_str)
+        .and_then(Option::as_deref)
+        .unwrap_or_default()
 }
 
 /// A screen's rows (VTE's `vte::base::Ring`).
@@ -260,6 +269,9 @@ pub struct Ring {
     /// The screen's visible rows, of which the writable part holds one
     /// more.
     visible_rows: u64,
+    /// The rows beyond a screenful the last shrink kept writable, for the
+    /// cursor standing above the screen's top.
+    kept_beyond: u64,
     /// A record for each frozen row, the row `n`'s at `n` times
     /// [`RECORD_SIZE`] (VTE's `m_row_stream`).
     row_stream: Stream,
@@ -284,17 +296,19 @@ pub struct Ring {
     /// The number of the row `cached_row` holds; none while it holds none
     /// (VTE's `m_cached_row_num`).
     cached_row_number: Option<u64>,
-    /// The pool: each hyperlink's `id;uri`, by index; index 0 is no
-    /// hyperlink, and an empty text a free index.
-    hyperlinks: Vec<String>,
+    /// The pool: each hyperlink's `id;uri`, by index, the one copy of its
+    /// text, which the index below shares; index 0 is no hyperlink, and
+    /// `None` a free index. It ends at the highest index in use.
+    hyperlinks: Vec<Option<Arc<str>>>,
     /// The serial number each index of the pool was last given with, so
     /// that a hyperlink shown keeps an id no other hyperlink gets
-    /// ([`crate::shown::HyperlinkId`]); 0 for index 0.
+    /// ([`crate::shown::HyperlinkId`]); 0 for index 0. As long as the pool:
+    /// an index given again past its end is given a new serial number.
     hyperlink_serials: Vec<u64>,
     /// The serial number last given; 0 before the first.
     hyperlink_serial: u64,
     /// The index of each hyperlink of the pool.
-    hyperlink_indices: Lookup<String, u32>,
+    hyperlink_indices: Lookup<Arc<str>, u32>,
     /// The highest index in use; 0 when none is.
     hyperlink_highest_used: u32,
     /// The index new cells are written with, never collected.
@@ -303,14 +317,20 @@ pub struct Ring {
     hyperlink_hover: u32,
     /// The changes counted towards the next collection.
     hyperlink_gc_counter: u64,
-    /// The free indices of the pool, each an empty text, lowest first.
-    hyperlink_free: BTreeSet<u32>,
-    /// The hyperlinks given an index since the last collection.
+    /// The free indices of the pool below the highest in use, lowest
+    /// first.
+    hyperlink_free: BinaryHeap<Reverse<u32>>,
+    /// The bytes of the hyperlinks given an index since the last
+    /// collection.
     hyperlink_given: u64,
     /// The cells the last collection swept.
     hyperlink_swept: u64,
     /// The collections so far.
     hyperlink_collections: u64,
+    /// The bytes of the texts the pool holds.
+    hyperlink_text_bytes: usize,
+    /// The new hyperlinks given no index because the pool was full.
+    hyperlinks_refused: u64,
 }
 
 impl Ring {
@@ -325,6 +345,7 @@ impl Ring {
             capacity: WRITABLE_START,
             rows: VecDeque::new(),
             visible_rows: 0,
+            kept_beyond: 0,
             row_stream: Stream::new(),
             text_stream: Stream::new(),
             attr_stream: Stream::new(),
@@ -334,7 +355,7 @@ impl Ring {
             thawing: Row::new(),
             cached_row: Row::new(),
             cached_row_number: None,
-            hyperlinks: vec![String::new()],
+            hyperlinks: vec![None],
             hyperlink_serials: vec![0],
             hyperlink_serial: 0,
             hyperlink_indices: Lookup::new(),
@@ -342,10 +363,12 @@ impl Ring {
             hyperlink_current: 0,
             hyperlink_hover: 0,
             hyperlink_gc_counter: 0,
-            hyperlink_free: BTreeSet::new(),
+            hyperlink_free: BinaryHeap::new(),
             hyperlink_given: 0,
             hyperlink_swept: 0,
             hyperlink_collections: 0,
+            hyperlink_text_bytes: 0,
+            hyperlinks_refused: 0,
         }
     }
 
@@ -733,9 +756,73 @@ impl Ring {
         self.ensure_writable(self.end.saturating_sub(rows.saturating_add(1)), clusters);
     }
 
+    /// Shrinks the writable part back to the least room the visible rows
+    /// and the rows from `keep_from` on ask, its oldest rows frozen into
+    /// the streams and its memory given back, where VTE's only ever grows:
+    /// a screen once tall holds no more writable rows than it needs now.
+    /// The caller has fitted the screen to its rows first, so that the rows
+    /// frozen are the history's, and keeps the rows from its cursor's on
+    /// where the cursor stands above the screen's top, which writing there
+    /// would otherwise thaw.
+    pub fn shrink_writable(&mut self, keep_from: u64, clusters: &Clusters) {
+        let kept = self.end.saturating_sub(keep_from);
+        self.kept_beyond = kept.saturating_sub(self.visible_rows);
+        let floor = Self::writable_floor(self.visible_rows.max(kept));
+        if self.capacity <= floor {
+            return;
+        }
+        self.capacity = floor;
+        while self.end - self.writable >= self.capacity {
+            self.freeze_one_row(clusters);
+        }
+        self.rows
+            .shrink_to(usize::try_from(self.capacity).unwrap_or(usize::MAX));
+    }
+
+    /// The least room of a writable part for `rows` visible rows: a
+    /// screenful and two rows more, a power of two, at least VTE's first.
+    fn writable_floor(rows: u64) -> u64 {
+        rows.saturating_add(2)
+            .checked_next_power_of_two()
+            .unwrap_or(u64::MAX)
+            .max(WRITABLE_START)
+    }
+
+    /// The rows beyond a screenful the last shrink kept writable, for the
+    /// cursor standing above the screen's top.
+    #[must_use]
+    pub const fn kept_beyond(&self) -> u64 {
+        self.kept_beyond
+    }
+
+    /// The writable rows, oldest first, to change.
+    pub(crate) fn writable_rows_mut(&mut self) -> impl Iterator<Item = &mut Row> {
+        self.rows.iter_mut()
+    }
+
+    /// The bytes the writable rows hold, each row's cells among them. The
+    /// history's streams, and the row read from them last, are not counted
+    /// (the brief of 06-termhistory counts them).
+    #[must_use]
+    pub fn rows_held_bytes(&self) -> usize {
+        self.rows.iter().map(Row::held_bytes).fold(
+            self.rows.capacity().saturating_mul(size_of::<Row>()),
+            usize::saturating_add,
+        )
+    }
+
     /// The writable rows, oldest first.
     pub fn writable_rows(&self) -> impl Iterator<Item = &Row> {
         self.rows.iter()
+    }
+
+    /// Every row whose cells the ring holds: the writable rows, the row
+    /// read from the history last while it stands for its row, and the row
+    /// being thawed -- each cell of which may name a cluster of the
+    /// terminal's table, which a collection of the table keeps.
+    pub(crate) fn rows_held(&self) -> impl Iterator<Item = &Row> {
+        let cached = self.cached_row_number.map(|_| &self.cached_row);
+        self.rows.iter().chain(cached).chain([&self.thawing])
     }
 
     /// The record of the frozen row `position` (VTE's `read_row_record`).
@@ -1061,6 +1148,43 @@ impl Ring {
         pool_text(&self.hyperlinks, index)
     }
 
+    /// The bytes of the texts of the hyperlinks the pool holds.
+    #[must_use]
+    pub const fn hyperlink_text_bytes(&self) -> usize {
+        self.hyperlink_text_bytes
+    }
+
+    /// How many new hyperlinks were given no index because the pool was
+    /// full.
+    #[must_use]
+    pub const fn hyperlinks_refused(&self) -> u64 {
+        self.hyperlinks_refused
+    }
+
+    /// The bytes the pool holds: its slots and their serial numbers, its
+    /// index, its free indices and each hyperlink's one text with its count
+    /// of sharers.
+    #[must_use]
+    pub fn hyperlinks_held_bytes(&self) -> usize {
+        let held = self.hyperlink_indices.len();
+        [
+            self.hyperlinks
+                .capacity()
+                .saturating_mul(size_of::<Option<Arc<str>>>()),
+            self.hyperlink_serials
+                .capacity()
+                .saturating_mul(size_of::<u64>()),
+            self.hyperlink_indices.held_bytes(),
+            self.hyperlink_free
+                .capacity()
+                .saturating_mul(size_of::<Reverse<u32>>()),
+            held.saturating_mul(ARC_HEADER),
+            self.hyperlink_text_bytes,
+        ]
+        .into_iter()
+        .fold(0, usize::saturating_add)
+    }
+
     /// Counts `increment` changes, and collects the pool once they reach
     /// VTE's period (VTE's `hyperlink_maybe_gc`).
     pub fn hyperlink_maybe_gc(&mut self, increment: u64) {
@@ -1082,10 +1206,12 @@ impl Ring {
     /// freed index kept for the next new hyperlink; the cells of a row
     /// being thawed count as writable, as VTE thaws into its writable
     /// array. VTE overwrites a freed text so that it does not linger in
-    /// memory; the daemon that holds the emulator can be read by no other
-    /// process (study rustterminal, section 3.4), and the text is only
-    /// emptied. The row read from the history is read again after it: its
-    /// last run names a hyperlink by its index, which may be given anew.
+    /// memory, and keeps its room; the daemon that holds the emulator can
+    /// be read by no other process (study rustterminal, section 3.4), and
+    /// the text's memory is given back, as the pool's and its index's room
+    /// beyond twice what they hold. The row read from the history is read
+    /// again after it: its last run names a hyperlink by its index, which
+    /// may be given anew.
     fn hyperlink_gc(&mut self) {
         self.cached_row_number = None;
         self.hyperlink_gc_counter = 0;
@@ -1118,17 +1244,34 @@ impl Ring {
         self.hyperlink_swept = swept;
         // The pool holds at most HYPERLINK_COUNT_MAX + 1 texts, so each
         // index is a u32; those past the highest used are free already.
-        for ((link, index), used) in self.hyperlinks.iter_mut().zip(0_u32..).zip(used).skip(1) {
-            if !used && !link.is_empty() {
-                self.hyperlink_indices.remove(link.as_str());
-                link.clear();
-                self.hyperlink_free.insert(index);
+        for ((slot, index), used) in self.hyperlinks.iter_mut().zip(0_u32..).zip(used).skip(1) {
+            if !used && let Some(link) = slot.take() {
+                self.hyperlink_indices.remove(&*link);
+                self.hyperlink_text_bytes -= link.len();
+                self.hyperlink_free.push(Reverse(index));
             }
         }
         while self.hyperlink_highest_used >= 1
             && self.hyperlink(self.hyperlink_highest_used).is_empty()
         {
             self.hyperlink_highest_used -= 1;
+        }
+        let highest = self.hyperlink_highest_used;
+        self.hyperlink_free
+            .retain(|&Reverse(index)| index < highest);
+        // The serial numbers end with the pool: an index past its end is
+        // given a new one when it is given again.
+        let slots = usize::try_from(highest).map_or(usize::MAX, |highest| highest + 1);
+        self.hyperlinks.truncate(slots);
+        self.hyperlink_serials.truncate(slots);
+        if self.hyperlinks.capacity() > slots.saturating_mul(2) {
+            self.hyperlinks.shrink_to(slots);
+            self.hyperlink_serials.shrink_to(slots);
+            self.hyperlink_free.shrink_to_fit();
+        }
+        let held = self.hyperlink_indices.len();
+        if self.hyperlink_indices.capacity() > held.saturating_mul(2) {
+            self.hyperlink_indices.shrink_to(held);
         }
     }
 
@@ -1137,10 +1280,13 @@ impl Ring {
     /// `get_hyperlink_idx_no_update_current`). A map finds a known one,
     /// where VTE searches the pool in order. VTE collects the pool before
     /// each new hyperlink, a sweep of every writable cell; here the pool is
-    /// collected once the hyperlinks given since the last collection reach
-    /// the cells it swept, so that a sweep costs at most as many cells as
-    /// new hyperlinks were read since, each its own bytes (REQ-TERMINAL-2).
-    /// A new hyperlink takes the lowest free index, as in VTE.
+    /// collected once the bytes of the hyperlinks given since the last
+    /// collection reach the cells it swept -- so once their count does at
+    /// the latest, a text being a byte at least -- so that a sweep costs at
+    /// most a cell for each byte of new hyperlinks read since the last one
+    /// (REQ-TERMINAL-2), and the texts of hyperlinks no cell names stay
+    /// within a byte a cell. A new hyperlink takes the lowest free index, as
+    /// in VTE, and a serial number of its own.
     fn hyperlink_index_of(&mut self, hyperlink: &str) -> u32 {
         if hyperlink.is_empty() {
             return 0;
@@ -1151,40 +1297,44 @@ impl Ring {
         if self.hyperlink_given >= self.hyperlink_swept.max(1) {
             self.hyperlink_gc();
         }
-        let index = if let Some(index) = self.hyperlink_free.pop_first() {
+        let text: Arc<str> = Arc::from(hyperlink);
+        let index = if let Some(Reverse(index)) = self.hyperlink_free.pop() {
             let serial = self.next_hyperlink_serial();
-            // A free index is one of the pool's, so its slots are found.
+            // A free index is below the highest in use, so its slots are
+            // found.
             let slot = usize::try_from(index).unwrap_or(usize::MAX);
             if let Some(link) = self.hyperlinks.get_mut(slot) {
-                link.push_str(hyperlink);
+                *link = Some(Arc::clone(&text));
             }
             self.hyperlink_serials
                 .get_mut(slot..=slot)
                 .unwrap_or_default()
                 .fill(serial);
-            self.hyperlink_highest_used = self.hyperlink_highest_used.max(index);
             index
         } else {
             if self.hyperlink_highest_used >= HYPERLINK_COUNT_MAX {
+                self.hyperlinks_refused = self.hyperlinks_refused.saturating_add(1);
                 return 0;
             }
             self.hyperlink_highest_used += 1;
-            self.hyperlinks.push(hyperlink.to_owned());
+            self.hyperlinks.push(Some(Arc::clone(&text)));
             let serial = self.next_hyperlink_serial();
             self.hyperlink_serials.push(serial);
             self.hyperlink_highest_used
         };
-        self.hyperlink_given += 1;
-        self.hyperlink_indices.insert(hyperlink.to_owned(), index);
+        let bytes = u64::try_from(text.len()).unwrap_or(u64::MAX);
+        self.hyperlink_given = self.hyperlink_given.saturating_add(bytes);
+        self.hyperlink_text_bytes += text.len();
+        self.hyperlink_indices.insert(text, index);
         index
     }
 
     /// The index of `hyperlink`, found or newly given, made the current one
     /// that new cells are written with, the previous current one released
     /// (VTE's `get_hyperlink_idx`). VTE collects the pool first, sweeping
-    /// every writable cell; here the pool is collected only once the
-    /// hyperlinks given since the last collection reach the cells it swept,
-    /// or on VTE's period ([`Ring::hyperlink_maybe_gc`]).
+    /// every writable cell; here the pool is collected only once the bytes
+    /// of the hyperlinks given since the last collection reach the cells it
+    /// swept, or on VTE's period ([`Ring::hyperlink_maybe_gc`]).
     pub(crate) fn hyperlink_index(&mut self, hyperlink: &str) -> u32 {
         self.hyperlink_current = 0;
         self.hyperlink_current = self.hyperlink_index_of(hyperlink);
@@ -1195,9 +1345,7 @@ impl Ring {
     /// `None` for no hyperlink or a free index.
     pub(crate) fn hyperlink_serial(&self, index: u32) -> Option<u64> {
         let slot = usize::try_from(index).ok()?;
-        if self.hyperlinks.get(slot).is_none_or(String::is_empty) {
-            return None;
-        }
+        self.hyperlinks.get(slot)?.as_ref()?;
         self.hyperlink_serials.get(slot).copied()
     }
 
@@ -1227,6 +1375,8 @@ impl Ring {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use proptest::prelude::{Strategy, any, prop_oneof, proptest};
     use proptest::{collection, option, prop_assert, prop_assert_eq};
 
@@ -1474,56 +1624,77 @@ mod tests {
         assert_eq!(small.length(), 0);
     }
 
+    /// A ring of one writable row of `cells` empty cells, two rows shown.
+    fn one_row(cells: usize, clusters: &mut Clusters) -> Ring {
+        let mut ring = Ring::new(10);
+        ring.set_visible_rows(2, clusters);
+        assert!(
+            ring.append(0, clusters)
+                .map(|row| row.fill(Cell::BASIC, cells))
+                .is_some()
+        );
+        ring
+    }
+
+    /// Writes into the cell `column` of the ring's first row the hyperlink
+    /// `index`.
+    fn name(ring: &mut Ring, clusters: &mut Clusters, column: usize, index: u32) {
+        let cell = ring
+            .index_writable(0, clusters)
+            .and_then(|row| row.get_mut(column));
+        assert!(cell.map(|cell| cell.attr.hyperlink = index).is_some());
+    }
+
     /// Verifies: REQ-TERMINAL-4. Technique: state-transition. Oracle: VTE
-    /// 0.80.1's ring.cc (`get_hyperlink_idx`, `hyperlink_gc`), collected
-    /// as departure 4 of the port page says: once the hyperlinks given
-    /// reach the cells last swept, or on VTE's period.
+    /// 0.80.1's ring.cc (`get_hyperlink_idx`, `hyperlink_gc`,
+    /// `get_hyperlink_at_position`), collected as departure 4 of the port
+    /// page says: once the bytes of the hyperlinks given reach the cells
+    /// last swept, or on VTE's period; a freed index given again, the
+    /// lowest first.
     #[test]
     fn a_hyperlink_keeps_its_index_while_a_cell_names_it_and_is_freed_after() {
         let mut clusters = Clusters::new();
-        let mut ring = Ring::new(10);
-        ring.set_visible_rows(2, &mut clusters);
-        ring.append(0, &mut clusters);
+        let mut ring = one_row(4, &mut clusters);
         assert_eq!(ring.hyperlink_index(""), 0);
-        let first = ring.hyperlink_index("1;https://example.org/");
-        assert_eq!(first, 1);
-        assert_eq!(ring.hyperlink(first), "1;https://example.org/");
-        let mut linked = Cell::BASIC;
-        linked.attr.hyperlink = first;
-        assert!(
-            ring.index_writable(0, &mut clusters)
-                .map(|row| row.fill(linked, 2))
-                .is_some()
-        );
+        let first = ring.hyperlink_index("1;u");
+        assert_eq!((first, ring.hyperlink(first)), (1, "1;u"));
+        name(&mut ring, &mut clusters, 0, first);
         assert_eq!(
-            ring.hyperlink_at(0, 1, &mut clusters).as_deref(),
-            Some("1;https://example.org/")
+            ring.hyperlink_at(0, 0, &mut clusters).as_deref(),
+            Some("1;u")
         );
-        assert_eq!(ring.hyperlink_at(0, 2, &mut clusters), None);
-        let second = ring.hyperlink_index("2;https://example.net/");
-        assert_eq!(second, 2);
-        assert_eq!(ring.hyperlink_index("1;https://example.org/"), first);
-        assert!(
-            ring.index_writable(0, &mut clusters)
-                .map(Row::clear)
-                .is_some()
-        );
-        ring.set_hyperlink_hover(0);
-        let third = ring.hyperlink_index("3;https://example.com/");
-        assert_eq!(third, 3, "no collection yet: a new index");
+        assert_eq!(ring.hyperlink_at(0, 1, &mut clusters), None);
+        assert_eq!(ring.hyperlink_at(0, 4, &mut clusters), None);
+        // Three bytes given reach the none swept: collected, the first kept.
+        let second = ring.hyperlink_index("2;u");
+        assert_eq!(ring.hyperlink_collections(), 1);
+        name(&mut ring, &mut clusters, 1, second);
+        // Three bytes do not reach the four cells swept: not collected.
+        let third = ring.hyperlink_index("3;u");
+        assert_eq!(ring.hyperlink_collections(), 1);
+        name(&mut ring, &mut clusters, 2, third);
+        assert_eq!((second, third), (2, 3));
+        assert_eq!(ring.hyperlink_index("2;u"), second, "a known one is found");
+        name(&mut ring, &mut clusters, 0, 0);
+        name(&mut ring, &mut clusters, 1, 0);
+        // The current one is kept, released, collected on VTE's period.
         ring.hyperlink_maybe_gc(1);
         ring.hyperlink_maybe_gc(HYPERLINK_GC_PERIOD);
-        assert_eq!(ring.hyperlink(9), "");
-        // The collection freed what no cell names; the current one stays.
         assert_eq!(
             [ring.hyperlink(1), ring.hyperlink(2), ring.hyperlink(3)],
-            ["", "", "3;https://example.com/"]
+            ["", "2;u", "3;u"]
         );
-        // A hovered index past the pool keeps nothing: the current one
-        // released and named by no cell is freed, and given again.
+        assert_eq!(ring.hyperlink_index(""), 0);
         ring.set_hyperlink_hover(50);
-        assert_eq!(ring.hyperlink_index("4;https://example.edu/"), 1);
-        assert_eq!(ring.hyperlink(1), "4;https://example.edu/");
+        ring.hyperlink_maybe_gc(HYPERLINK_GC_PERIOD);
+        assert_eq!(
+            [ring.hyperlink(1), ring.hyperlink(2), ring.hyperlink(3)],
+            ["", "", "3;u"],
+            "a hovered index past the pool keeps nothing"
+        );
+        assert_eq!(ring.hyperlink_index("4;u"), 1, "the lowest free index");
+        assert_eq!(ring.hyperlink_index("5;u"), 2);
+        assert_eq!(ring.hyperlink(9), "");
     }
 
     /// Verifies: REQ-TERMINAL-14. Technique: boundary. Oracle: specification
@@ -1544,10 +1715,11 @@ mod tests {
 
     /// Verifies: REQ-TERMINAL-2. Technique: boundary. Oracle: specification
     /// -- each byte's time is bounded: closing a hyperlink sweeps no cell,
-    /// and new hyperlinks sweep the cells at most once for as many of them
-    /// as there are cells (review of termemulator1, finding 2).
+    /// and new hyperlinks sweep the cells at most once for as many bytes of
+    /// them as there are cells (review of termemulator1, finding 2;
+    /// departure 4).
     #[test]
-    fn hyperlinks_sweep_the_cells_at_most_once_for_as_many_new_ones_as_cells() {
+    fn hyperlinks_sweep_the_cells_at_most_once_for_as_many_bytes_of_new_ones_as_cells() {
         let mut clusters = Clusters::new();
         let mut empty = Ring::new(3);
         empty.hyperlink_maybe_gc(HYPERLINK_GC_PERIOD);
@@ -1556,17 +1728,11 @@ mod tests {
             1,
             "the period collects an empty pool too"
         );
-        let mut ring = Ring::new(10);
-        ring.set_visible_rows(2, &mut clusters);
-        ring.append(0, &mut clusters);
+        let mut ring = one_row(1000, &mut clusters);
         let alive = ring.hyperlink_index("alive;https://example.org/");
-        let mut linked = Cell::BASIC;
-        linked.attr.hyperlink = alive;
-        assert!(
-            ring.index_writable(0, &mut clusters)
-                .map(|row| row.fill(linked, 1000))
-                .is_some()
-        );
+        for column in 0..1000 {
+            name(&mut ring, &mut clusters, column, alive);
+        }
         let before = ring.hyperlink_collections();
         for _ in 0..10_000 {
             assert_eq!(ring.hyperlink_index(""), 0);
@@ -1576,16 +1742,145 @@ mod tests {
             before,
             "a closing sweeps nothing"
         );
+        let mut bytes = 0;
         for number in 0..5_000 {
-            let index = ring.hyperlink_index(&format!("{number};https://example.org/"));
-            assert_ne!(index, 0);
+            let link = format!("{number};https://example.org/");
+            bytes += link.len();
+            assert_ne!(ring.hyperlink_index(&link), 0);
             assert_eq!(ring.hyperlink(alive), "alive;https://example.org/");
         }
-        let collections = ring.hyperlink_collections() - before;
+        let collections = usize::try_from(ring.hyperlink_collections() - before).unwrap();
         assert!(
-            (1..=6).contains(&collections),
-            "{collections} collections for 5000 new hyperlinks over 1000 cells"
+            collections >= 1 && (collections - 1) * 1000 <= bytes,
+            "{collections} collections for {bytes} bytes of hyperlinks over 1000 cells"
         );
+    }
+
+    /// Verifies: REQ-TERMINAL-21. Technique: boundary. Oracle: specification
+    /// (departures 4 and 6 of the port's page): each hyperlink's text is
+    /// held once, shared by its slot and its index; however many distinct
+    /// hyperlinks of the greatest length come, the texts held stay within
+    /// those the cells name, the current one and one more a cell's byte
+    /// beyond; and once no cell names them, their bytes are given back, the
+    /// pool and its serial numbers ending at the highest index in use.
+    #[test]
+    fn the_pool_holds_each_text_once_and_gives_back_what_no_cell_names() {
+        const LONGEST: usize = 250 + 1 + 2083;
+        let mut clusters = Clusters::new();
+        let mut ring = one_row(10, &mut clusters);
+        let link = |number: usize| format!("{number:0>250};{}", "u".repeat(2083));
+        for number in 0..1_000_usize {
+            assert_eq!(link(number).len(), LONGEST);
+            let index = ring.hyperlink_index(&link(number));
+            name(&mut ring, &mut clusters, number % 10, index);
+            let texts = ring.hyperlink_text_bytes();
+            assert!(texts <= (10 + 1 + 1) * LONGEST + 10, "{texts} bytes");
+            let slots = ring.hyperlinks.capacity();
+            assert!(
+                ring.hyperlinks_held_bytes() <= texts + slots * 100 + 1024,
+                "one copy of each text"
+            );
+        }
+        assert!(
+            !ring.hyperlink_indices.contains(link(0).as_str()),
+            "the first is long collected"
+        );
+        for column in 0..10 {
+            name(&mut ring, &mut clusters, column, 0);
+        }
+        assert_eq!(ring.hyperlink_index(""), 0);
+        let before = ring.hyperlinks_held_bytes();
+        ring.hyperlink_maybe_gc(HYPERLINK_GC_PERIOD);
+        assert_eq!(ring.hyperlink_text_bytes(), 0, "every text given back");
+        assert!(ring.hyperlinks_held_bytes() < before);
+        assert_eq!(ring.hyperlinks.len(), 1, "the pool ends at its highest");
+        assert_eq!(ring.hyperlink_serials.len(), 1, "and its serial numbers");
+    }
+
+    /// Verifies: REQ-TERMINAL-14, REQ-TERMINAL-21. Technique: state
+    /// transition. Oracle: specification -- an index the pool gave back at
+    /// its end, given again, takes a serial number of its own, so that the
+    /// id of the hyperlink it named names nothing.
+    #[test]
+    fn an_index_given_back_at_the_pool_s_end_takes_a_new_serial_number() {
+        let mut clusters = Clusters::new();
+        let mut ring = one_row(1, &mut clusters);
+        let first = ring.hyperlink_index("a;u");
+        let serial = ring.hyperlink_serial(first);
+        assert!(serial.is_some());
+        assert_eq!(ring.hyperlink_index(""), 0);
+        ring.hyperlink_maybe_gc(HYPERLINK_GC_PERIOD);
+        assert_eq!(ring.hyperlink_serial(first), None, "given back");
+        let again = ring.hyperlink_index("b;u");
+        assert_eq!(again, first, "the same index");
+        assert!(ring.hyperlink_serial(again) > serial);
+    }
+
+    /// Verifies: REQ-TERMINAL-18, REQ-TERMINAL-21. Technique: boundary.
+    /// Oracle: specification (departure 52 of the port's page): a writable
+    /// part grown for a tall screen shrinks back to a screenful and two
+    /// rows more, a power of two, its oldest rows frozen into the history,
+    /// which reads them back; one no larger than that is left as it is.
+    #[test]
+    fn the_writable_part_shrinks_back_to_a_smaller_screen() {
+        let mut clusters = Clusters::new();
+        let mut ring = Ring::new(10_000);
+        ring.set_visible_rows(500, &mut clusters);
+        for number in 0..600_u32 {
+            let written = char::from_u32(u32::from('a') + number % 26).unwrap_or('a');
+            if let Some(row) = ring.append(0, &mut clusters) {
+                row.append(cell(written));
+            }
+        }
+        assert_eq!(ring.writable_rows().count(), 511);
+        let grown = ring.rows_held_bytes();
+        ring.set_visible_rows(20, &mut clusters);
+        ring.shrink_writable(580, &clusters);
+        assert_eq!(ring.writable_rows().count(), 31);
+        assert_eq!(ring.writable(), 600 - 31);
+        assert_eq!(ring.length(), 600, "the frozen rows are still counted");
+        assert_eq!(ring.kept_beyond(), 0);
+        assert!(ring.rows_held_bytes() * 10 < grown);
+        // 568 % 26 is 22: the row frozen last reads back from the history.
+        assert_eq!(
+            ring.index(568, &mut clusters).map(Row::cells),
+            Some(&[cell('w')][..])
+        );
+        // A taller screen thaws the rows it takes in; a shrink to it leaves
+        // them.
+        ring.set_visible_rows(100, &mut clusters);
+        assert_eq!(ring.writable_rows().count(), 101);
+        ring.shrink_writable(500, &clusters);
+        assert_eq!(ring.writable_rows().count(), 101, "nothing to shrink");
+        for _ in 0..200 {
+            ring.append(0, &mut clusters);
+        }
+        assert_eq!(ring.writable_rows().count(), 127);
+    }
+
+    /// Verifies: REQ-TERMINAL-21. Technique: boundary. Oracle: specification
+    /// (departure 52 of the port's page, review termheld finding 1): the
+    /// rows from a cursor above the screen's top on stay writable through a
+    /// shrink, the room for them and two rows more a power of two, and are
+    /// counted beyond the screenful; none beyond is kept once the cursor is
+    /// on the screen.
+    #[test]
+    fn a_shrink_keeps_the_rows_from_a_cursor_above_the_screen() {
+        let mut clusters = Clusters::new();
+        let mut ring = Ring::new(10_000);
+        ring.set_visible_rows(500, &mut clusters);
+        for _ in 0..600 {
+            ring.append(0, &mut clusters);
+        }
+        ring.set_visible_rows(20, &mut clusters);
+        ring.shrink_writable(500, &clusters);
+        assert_eq!(ring.writable_rows().count(), 127, "room of 128");
+        assert!(ring.writable() <= 500, "the rows from 500 on kept");
+        assert_eq!(ring.kept_beyond(), 80);
+        // The cursor back on the screen: the rows beyond it given back.
+        ring.shrink_writable(580, &clusters);
+        assert_eq!(ring.writable_rows().count(), 31);
+        assert_eq!(ring.kept_beyond(), 0);
     }
 
     /// Verifies: REQ-TERMINAL-18. Technique: boundary. Oracle: VTE 0.80.1's
@@ -1656,16 +1951,11 @@ mod tests {
             position += 1;
         }
         ring.hyperlinks = (0..=HYPERLINK_COUNT_MAX)
-            .map(|index| {
-                if index == 0 {
-                    String::new()
-                } else {
-                    index.to_string()
-                }
-            })
+            .map(|index| (index != 0).then(|| Arc::from(index.to_string())))
             .collect();
         ring.hyperlink_highest_used = HYPERLINK_COUNT_MAX;
         assert_eq!(ring.hyperlink_index("new;https://example.org/"), 0);
+        assert_eq!(ring.hyperlinks_refused(), 1);
         assert_eq!(
             ring.hyperlink(HYPERLINK_COUNT_MAX),
             HYPERLINK_COUNT_MAX.to_string()

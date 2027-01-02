@@ -58,7 +58,10 @@ pub struct Saved {
     pub reverse_mode: bool,
     /// DECOM.
     pub origin_mode: bool,
-    /// The attributes new characters take.
+    /// The attributes new characters take, without a hyperlink: the
+    /// hyperlink is no rendition, and an index saved could name another
+    /// hyperlink by the time it is restored (departure 55 of the port's
+    /// page).
     pub defaults: Cell,
     /// The attributes erased cells take.
     pub colour_defaults: Cell,
@@ -836,8 +839,9 @@ impl State {
         }
     }
 
-    /// Restores what DECSC saved of the screen `which` (VTE's
-    /// `restore_cursor`).
+    /// Restores what DECSC saved of the screen `which`, the hyperlink being
+    /// written kept (VTE's `restore_cursor`, which restores the index it
+    /// saved; departure 55 of the port's page).
     pub(crate) fn restore_cursor(&mut self, which: usize) {
         let row_count = self.row_count;
         let screen = screen_at_mut(&mut self.screens, which);
@@ -854,18 +858,22 @@ impl State {
             .set(PrivateMode::DecReverseImage, saved.reverse_mode);
         self.modes_private
             .set(PrivateMode::DecOrigin, saved.origin_mode);
+        let hyperlink = self.defaults.attr.hyperlink;
         self.defaults = saved.defaults;
+        self.defaults.attr.hyperlink = hyperlink;
         self.colour_defaults = saved.colour_defaults;
         self.character_replacements = saved.character_replacements;
         self.character_replacement = saved.character_replacement;
     }
 
-    /// Saves the cursor and what goes with it on the screen `which` (VTE's
-    /// `save_cursor`).
+    /// Saves the cursor and what goes with it on the screen `which`, the
+    /// hyperlink being written not among it (VTE's `save_cursor`;
+    /// departure 55 of the port's page).
     pub(crate) fn save_cursor(&mut self, which: usize) {
         let reverse_mode = self.modes_private.get(PrivateMode::DecReverseImage);
         let origin_mode = self.modes_private.get(PrivateMode::DecOrigin);
-        let (defaults, colour_defaults) = (self.defaults, self.colour_defaults);
+        let (mut defaults, colour_defaults) = (self.defaults, self.colour_defaults);
+        defaults.attr.hyperlink = 0;
         let (character_replacements, character_replacement) =
             (self.character_replacements, self.character_replacement);
         let screen = screen_at_mut(&mut self.screens, which);
