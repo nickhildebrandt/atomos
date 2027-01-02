@@ -67,14 +67,61 @@
 //! [`Ticket`] taken as it is made, where its holder has fewer than the
 //! bound, and given back by the ticket's drop as the module lets the object
 //! go. A count is never raised or lowered apart from what it counts, nor
-//! found by a walk of all a client holds. A make past a bound ends its
-//! client in one way (`refuse`): with the protocol's own error where its
-//! XML names one, else `wl_display.no_memory`, told which bound it passed.
+//! found by a walk of all a client holds.
+//!
+//! **How a bound is said.** Every bound past which a client is ended is a
+//! [`Bound`]: its figure and what it bounds, the unit a [`Count`] wraps and
+//! the one a store whose own length is its count -- a surface's frame
+//! callbacks, a region's rectangles, a source's mime types -- names. A
+//! client past one is ended in one way, told "at most" the bound and of
+//! what (`Bound::refusal`): a make past it by `refuse`, with the
+//! protocol's own error where its XML names one, else
+//! `wl_display.no_memory`; any other request past it by `end`, with
+//! `wl_display.no_memory`. The bytes a client has the compositor keep
+//! ([`RETAINED_BYTES`]) end it with their own words
+//! ([`crate::retained::EXHAUSTED`]), the one bound not of a count.
 
 use atomos_wayland_protocols::role::ShellRole;
-use atomos_wayland_server::{ClientId, DataInit, Ledger, New, ObjectId, Resource, Taken, Ticket};
+use atomos_wayland_server::{
+    Client, ClientId, DataInit, DisplayHandle, Ledger, New, ObjectId, Resource, Taken, Ticket,
+};
 
-use crate::compositor::NO_MEMORY;
+use crate::compositor::{NO_MEMORY, exhausted};
+
+/// A bound of this module's on what one holder may have, and what it
+/// bounds: what a client past it is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bound {
+    most: usize,
+    kind: &'static str,
+}
+
+impl Bound {
+    /// At most `most` of `kind`, named in the plural with whose they are
+    /// ("text inputs of one client").
+    #[must_use]
+    pub const fn new(most: usize, kind: &'static str) -> Self {
+        Self { most, kind }
+    }
+
+    /// The most a holder may have.
+    #[must_use]
+    pub const fn most(self) -> usize {
+        self.most
+    }
+
+    /// Whether a holder of `held` may have one more.
+    #[must_use]
+    pub const fn admits(self, held: usize) -> bool {
+        held < self.most
+    }
+
+    /// What a holder past the bound is told: the bound, and of what.
+    #[must_use]
+    pub fn refusal(self) -> String {
+        format!("at most {} {}", self.most, self.kind)
+    }
+}
 
 /// How many objects of one kind each holder -- a client, or whoever the
 /// kind is counted for -- has, against one bound of this module's, and what
@@ -82,7 +129,7 @@ use crate::compositor::NO_MEMORY;
 #[derive(Debug, Clone)]
 pub struct Count<K = ClientId> {
     ledger: Ledger<K>,
-    kind: &'static str,
+    bound: Bound,
 }
 
 impl<K: Ord + Clone> Count<K> {
@@ -93,7 +140,7 @@ impl<K: Ord + Clone> Count<K> {
     pub fn new(bound: usize, kind: &'static str) -> Self {
         Self {
             ledger: Ledger::new(bound),
-            kind,
+            bound: Bound::new(bound, kind),
         }
     }
 
@@ -111,10 +158,10 @@ impl<K: Ord + Clone> Count<K> {
         self.ledger.take(holder)
     }
 
-    /// What a holder past the bound is told: the bound, and of what.
+    /// The bound, and of what.
     #[must_use]
-    pub fn refusal(&self) -> String {
-        format!("at most {} {}", self.ledger.bound(), self.kind)
+    pub const fn bound(&self) -> Bound {
+        self.bound
     }
 }
 
@@ -146,7 +193,7 @@ impl<R, K: Ord> std::ops::Deref for Counted<R, K> {
     }
 }
 
-/// How a client is ended whose make would take it past a [`Count`]'s bound.
+/// How a client is ended whose make would take it past a [`Bound`].
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Ending<'a> {
     /// The protocol's own error, where its XML names one: its code, posted
@@ -156,24 +203,30 @@ pub(crate) enum Ending<'a> {
     NoMemory,
 }
 
-/// The object `id` left unmade, as its client past `count`'s bound is
-/// ended: the one way every make past a count ends its client, told the
-/// bound it passed.
-pub(crate) fn refuse<I, D, K>(
+/// The object `id` left unmade, as its client past `bound` is ended: the
+/// one way every make past a bound ends its client, told the bound it
+/// passed.
+pub(crate) fn refuse<I, D>(
     data_init: &mut DataInit<'_, D>,
     id: New<I>,
-    count: &Count<K>,
+    bound: Bound,
     ending: Ending<'_>,
 ) -> Taken
 where
     I: Resource + 'static,
     D: 'static,
-    K: Ord + Clone,
 {
     match ending {
-        Ending::Protocol(object, code) => data_init.refuse_on(id, object, code, count.refusal()),
-        Ending::NoMemory => data_init.refuse_on_display(id, NO_MEMORY, count.refusal()),
+        Ending::Protocol(object, code) => data_init.refuse_on(id, object, code, bound.refusal()),
+        Ending::NoMemory => data_init.refuse_on_display(id, NO_MEMORY, bound.refusal()),
     }
+}
+
+/// `client` ended with `wl_display.no_memory`, as a request of its other
+/// than a make would take it past `bound`: the one way such a request ends
+/// its client, told the bound it passed.
+pub(crate) fn end(client: &Client, handle: &DisplayHandle, bound: Bound) {
+    exhausted(client, handle, &bound.refusal());
 }
 
 /// Damage rectangles one surface may gather before a commit; past it, the

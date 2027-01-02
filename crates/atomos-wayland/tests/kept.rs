@@ -15,10 +15,16 @@
 //!
 //! The client is taken near the bound by a charge the test holds on its
 //! behalf beside what the client keeps already, so that each value meets
-//! the bound at its own exact byte.
+//! the bound at its own exact byte: no test floods the whole bound with
+//! one kind of value over the wire, the rest of the bound charged
+//! beforehand in each, the one charge the values would be counted in.
 
 mod common;
 
+use std::time::Duration;
+
+use atomos_wayland::compositor::{self, Operation};
+use atomos_wayland::geometry::{Logical, Rectangle};
 use atomos_wayland::quota;
 use atomos_wayland::retained::{Charge, EXHAUSTED};
 use atomos_wayland::session_management::SESSION_MANAGEMENT_VERSION;
@@ -57,8 +63,10 @@ fn charged_all_but(world: &World, room: usize) -> Charge {
 /// Verifies: R22.33. Technique: boundary. Oracle: specification.
 /// Escape: ESC-131.
 ///
-/// The tags of a client's windows fill its bound to their byte, a tag in
-/// the place of another counting as itself alone; one byte more ends it.
+/// The tags of a client's windows fill what the test left of its bound,
+/// the rest of it charged beforehand, to their byte, a tag in the place of
+/// another counting as itself alone; one byte more ends it. The tags alone
+/// are not made to fill the whole bound: the charge is the one either way.
 #[test]
 fn a_window_s_tags_fill_the_bound_to_their_byte_and_one_more_ends_its_client() {
     let mut world = World::new();
@@ -85,9 +93,10 @@ fn a_window_s_tags_fill_the_bound_to_their_byte_and_one_more_ends_its_client() {
 /// Verifies: R22.33. Technique: boundary. Oracle: specification.
 /// Escape: ESC-131.
 ///
-/// A window's name in a session counts with its session's id; a name in
-/// the place of another, by `rename`, counts as itself alone; one byte
-/// more ends the client.
+/// A window's name in a session counts with its session's id, filling
+/// what the test left of the client's bound, the rest of it charged
+/// beforehand; a name in the place of another, by `rename`, counts as
+/// itself alone; one byte more ends the client.
 #[test]
 fn a_window_s_name_in_a_session_fills_the_bound_to_its_byte_and_one_more_ends_its_client() {
     let mut world = World::new();
@@ -118,8 +127,8 @@ fn a_window_s_name_in_a_session_fills_the_bound_to_its_byte_and_one_more_ends_it
 /// Verifies: R22.33. Technique: boundary. Oracle: specification.
 ///
 /// A session object keeps its session's id while it lives, one as many as
-/// its client makes objects: counted, the one that would take it past its
-/// bound ends it.
+/// its client makes objects: counted, the one that would take it past what
+/// the test left of its bound, the rest of it charged beforehand, ends it.
 #[test]
 fn a_session_object_s_id_counts_and_one_past_the_bound_ends_its_client() {
     let mut world = World::new();
@@ -192,7 +201,7 @@ fn the_damage_of_updates_that_wait_counts_and_one_rectangle_past_the_bound_ends_
     let surface = world.surface();
     let timer: WpCommitTimerV1 = timing.get_timer(&surface, &world.queue(), ());
     world.assert_served();
-    let damage = size_of::<atomos_wayland::compositor::Damage>();
+    let damage = size_of::<compositor::Damage>();
     let _others = charged_all_but(&world, 3 * damage);
     // Two updates timed ten seconds ahead wait, each with its damage.
     for update in 0..2 {
@@ -202,7 +211,7 @@ fn the_damage_of_updates_that_wait_counts_and_one_rectangle_past_the_bound_ends_
     }
     world.assert_served();
     let on_server: ServerSurface = world.on_server(&surface);
-    assert_eq!(atomos_wayland::compositor::waiting(&on_server).updates, 2);
+    assert_eq!(compositor::waiting(&on_server).updates, 2);
     surface.damage(2, 2, 1, 1);
     world.assert_served();
     surface.damage(3, 3, 1, 1);
@@ -232,7 +241,7 @@ fn a_cached_commit_claimed_by_a_waiting_update_counts_once_and_again_as_it_is_gi
     let _subsurface = world.subsurface(&child, &parent);
     let timer: WpCommitTimerV1 = timing.get_timer(&parent, &world.queue(), ());
     world.assert_served();
-    let damage = size_of::<atomos_wayland::compositor::Damage>();
+    let damage = size_of::<compositor::Damage>();
     let before = kept_bytes(&world);
     child.damage(0, 0, 1, 1);
     child.commit();
@@ -246,7 +255,7 @@ fn a_cached_commit_claimed_by_a_waiting_update_counts_once_and_again_as_it_is_gi
     parent.commit();
     world.assert_served();
     let on_server: ServerSurface = world.on_server(&parent);
-    assert_eq!(atomos_wayland::compositor::waiting(&on_server).updates, 1);
+    assert_eq!(compositor::waiting(&on_server).updates, 1);
     assert_eq!(kept_bytes(&world), before + damage, "claimed, counted once");
     timer.destroy();
     parent.destroy();
@@ -276,7 +285,7 @@ fn a_cache_made_an_update_by_set_desync_counts_what_it_claimed_once() {
     let _below = world.subsurface(&grandchild, &child);
     let timer: WpCommitTimerV1 = timing.get_timer(&child, &world.queue(), ());
     world.assert_served();
-    let damage = size_of::<atomos_wayland::compositor::Damage>();
+    let damage = size_of::<compositor::Damage>();
     let before = kept_bytes(&world);
     grandchild.damage(0, 0, 1, 1);
     grandchild.commit();
@@ -292,10 +301,60 @@ fn a_cache_made_an_update_by_set_desync_counts_what_it_claimed_once() {
     subsurface.set_desync();
     world.assert_served();
     let on_server: ServerSurface = world.on_server(&child);
-    assert_eq!(atomos_wayland::compositor::waiting(&on_server).updates, 1);
+    assert_eq!(compositor::waiting(&on_server).updates, 1);
     assert_eq!(
         kept_bytes(&world),
         before + 2 * damage,
         "one update, counted once"
+    );
+}
+
+/// Verifies: R22.33. Technique: state-transition. Oracle: specification
+/// (`quota::RETAINED_BYTES`: each copy a client has kept counted once).
+///
+/// A synchronised subsurface's cached region, claimed by its parent's
+/// update that waits, is counted as the subsurface's again once the
+/// compositor applies the update -- outside any request of the client's
+/// -- so that the parent's next request, which counts the parent alone,
+/// leaves it counted.
+#[test]
+fn a_claimed_commit_applied_by_the_compositor_counts_as_its_subsurface_s_again() {
+    let mut world = World::new();
+    let timing: WpCommitTimingManagerV1 = world.bind(1);
+    let parent = world.surface();
+    let child = world.surface();
+    let _subsurface = world.subsurface(&child, &parent);
+    let timer: WpCommitTimerV1 = timing.get_timer(&parent, &world.queue(), ());
+    world.assert_served();
+    let rectangle = size_of::<(Operation, Rectangle<Logical>)>();
+    let damage = size_of::<compositor::Damage>();
+    let before = kept_bytes(&world);
+    let region = world.region();
+    for x in 0..3 {
+        region.add(x, 0, 1, 1);
+    }
+    child.set_input_region(Some(&region));
+    region.destroy();
+    child.commit();
+    // Its pending copy let go of, the cache holds the one copy.
+    child.set_input_region(None);
+    world.assert_served();
+    assert_eq!(kept_bytes(&world), before + 3 * rectangle, "cached");
+    timer.set_timestamp(0, 10, 0);
+    parent.commit();
+    world.assert_served();
+    let on_server: ServerSurface = world.on_server(&parent);
+    assert_eq!(compositor::waiting(&on_server).updates, 1);
+    assert_eq!(kept_bytes(&world), before + 3 * rectangle, "claimed");
+    let left = compositor::release(&on_server, Duration::MAX, &mut world.server);
+    assert_eq!(left.updates, 0);
+    assert_eq!(kept_bytes(&world), before + 3 * rectangle, "applied");
+    // The parent's request counts the parent again, the region the child's.
+    parent.damage(0, 0, 1, 1);
+    world.assert_served();
+    assert_eq!(
+        kept_bytes(&world),
+        before + 3 * rectangle + damage,
+        "the parent counted again"
     );
 }

@@ -434,8 +434,13 @@ fn a_surface_past_its_bound_of_waiting_updates_ends_its_client() {
     assert_eq!(waiting(&world, &surface).updates, quota::CONTENT_UPDATES);
     world.assert_served();
     surface.commit();
-    let said = world.assert_refused("wl_display", 2);
-    assert!(said.contains("content updates"), "{said}");
+    assert_eq!(
+        world.assert_refused("wl_display", 2),
+        format!(
+            "at most {} content updates of one surface waiting for their constraints",
+            quota::CONTENT_UPDATES
+        )
+    );
 }
 
 /// Verifies: R22.62. Technique: state-transition. Oracle: specification.

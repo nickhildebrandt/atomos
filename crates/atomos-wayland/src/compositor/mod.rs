@@ -1015,7 +1015,7 @@ pub(crate) fn post_display_error(client: &ClientId, handle: &DisplayHandle, code
 /// first ([`CompositorHandler::commit`]). `client` committed it. The
 /// subsurfaces whose cached commits its update claimed: what they hold is
 /// to be counted again.
-pub(crate) fn commit<D: CompositorHandler>(
+pub(crate) fn commit<D: CompositorHandler + RetainedHandler>(
     surface: &WlSurface,
     client: &Client,
     handle: &DisplayHandle,
