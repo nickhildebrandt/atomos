@@ -91,7 +91,7 @@ pub struct Uses {
     pub sound: bool,
     /// A camera: a person's session.
     pub camera: bool,
-    /// Bluetooth: the category named (decision 0226).
+    /// Bluetooth: no configuration of atomos 1.0 uses it (decision 0406).
     pub bluetooth: bool,
 }
 
