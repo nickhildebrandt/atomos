@@ -41,6 +41,9 @@ reach() { client -o ProxyCommand=false "@ENDPOINT_ACCOUNT@@$1" "$2"; }"#;
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::policy::SSH;
+
+    use super::super::program;
     use super::super::tests::{
         MONDAY, Machine, TREE, backed_up, days_after, fetched, pulled, site, snapshotted, told,
     };
@@ -268,5 +271,56 @@ mod tests {
         std::fs::remove_file(machine.at().join("far/10.9.0.2.lost")).expect("removed");
         fetched(&machine, "newest");
         assert_eq!(whole(&machine), MORE.len() + 1, "the next fetch");
+    }
+
+    /// Verifies: REQ-SEC-253. Technique: differential. Oracle:
+    /// specification (the cryptography register's SSH rows), read by
+    /// the image's own OpenSSH.
+    ///
+    /// What every program of the backup's asks an endpoint for, as the
+    /// image's OpenSSH -- Debian's, pinned (decision 0077) -- reads the
+    /// options it reaches one with (`ssh -G`): the register's key
+    /// exchange, cipher and MAC, each whole, and the one kind of key a
+    /// machine makes as the only host key it takes.
+    #[test]
+    #[ignore = "an oracle: needs the pinned ssh, and the mechanism stage runs it"]
+    fn the_image_s_openssh_reads_the_client_s_options_as_the_register_s_lists() {
+        let reach = program(super::REACHED);
+        let words: Vec<&str> = reach.split_whitespace().collect();
+        let options: Vec<&str> = words
+            .windows(2)
+            .filter(|pair| pair[0] == "-o")
+            .map(|pair| pair[1])
+            .collect();
+        assert!(
+            options
+                .iter()
+                .any(|option| option.starts_with("KexAlgorithms=")),
+            "{reach}"
+        );
+        let read = atomos_testkit::run::pinned("ssh")
+            .args(["-G", "-F", "/dev/null"])
+            .args(options.iter().flat_map(|option| ["-o", option]))
+            .arg("atomos-backup@192.0.2.1")
+            .output()
+            .expect("unshare runs");
+        let said = String::from_utf8_lossy(&read.stdout);
+        assert!(
+            read.status.success(),
+            "{said}{}",
+            String::from_utf8_lossy(&read.stderr)
+        );
+        for (keyword, list) in [
+            ("kexalgorithms", SSH.key_exchange),
+            ("ciphers", SSH.ciphers),
+            ("macs", SSH.macs),
+            ("hostkeyalgorithms", SSH.key),
+        ] {
+            let line = format!("{keyword} {list}");
+            assert!(
+                said.lines().any(|read| read == line),
+                "{line:?} in:\n{said}"
+            );
+        }
     }
 }
