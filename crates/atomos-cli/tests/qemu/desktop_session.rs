@@ -115,21 +115,20 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // logo stays on the screen through the kernel -- no virtual console
     // takes it, the claim `desktop:screen/console` says so on the machine
     // -- until the compositor takes the screen with the same picture, its
-    // handover frame, and reveals the session through it; no picture
-    // between is black but at the mode set, which this card clears, until
-    // the flip of the compositor's first frame since, within the bound by
-    // QEMU's trace of its card's registers, from the clear to that flip. The
-    // screen is read as fast as QEMU answers, and the times and the
-    // compositor's cost are said for measurement 0187. Then its compositor
-    // is killed once, and comes back as its lock's record kept by systemd
-    // says (S3); ada, whose process it is, then tries every way to the
-    // record the compositor holds at 3 and to the session's seat (decision
-    // 0365). Its starts are bounded: one only slow still comes, one that
-    // never serves is given up to the consoles with systemd's word, and a
-    // crash at every start gives them the screen too -- no failure leaves
-    // the logo standing -- as does, started anew, a drawing unit that
-    // fails as a GPU's driver crashing in it would, the compositor never
-    // run.
+    // handover frame, and reveals the session through it; no picture between
+    // is black but at the mode set, which this card clears, until the flip
+    // of the compositor's first frame since, within the bound by QEMU's
+    // trace of its card's registers, from the clear to that flip. The screen
+    // is read as fast as QEMU answers, and the times and the compositor's
+    // cost are said for measurement 0187. Then its compositor is killed
+    // once, and comes back as its lock's record kept by systemd says (S3);
+    // ada, whose process it is, then tries every way to the record the
+    // compositor holds at 3 and to the session's seat (decision 0365). Its
+    // starts are bounded: one only slow still comes, one that never serves
+    // is given up to the consoles with systemd's word, and a crash at every
+    // start gives them the screen too -- no failure leaves the logo standing
+    // -- as does, started anew, a drawing unit that fails as a GPU's driver
+    // crashing in it would, the compositor never run.
     let at = workspace();
     let powered_on = a_desktop_machine(&at);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
@@ -156,18 +155,17 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
 #[test]
 fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     let _machines = qemu::declared(desktops(1, Display::VirtioVga));
-    // The same from power-on on a virtio GPU (`virtio-vga`), whose mode
-    // set scans out the compositor's own buffer and clears nothing: not one
+    // The same from power-on on a virtio GPU (`virtio-vga`), whose mode set
+    // scans out the compositor's own buffer and clears nothing: not one
     // picture between the firmware's logo and the session is black -- the
     // drawing unit, which opens the GPU's render node before the session,
     // holds it until the compositor has the card; stopped, the session
     // leaves its handover frame on the screen; and the drawing unit lets go
     // at the card's open, or at its stop once the session ended for good,
-    // when the console comes back. The
-    // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
-    // And the compositor started headless there names the GPU's render
-    // node, which a software rasteriser draws on, and tells its clients
-    // none (roadmap M22.467).
+    // when the console comes back. The laptop's i915, a real GPU's mode
+    // set, is stage 3's (decision 0269). And the compositor started
+    // headless there names the GPU's render node, which a software
+    // rasteriser draws on, and tells its clients none (roadmap M22.467).
     let at = workspace();
     let powered_on = a_desktop_machine_showing(&at, Display::VirtioVga);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
@@ -562,20 +560,19 @@ const BAR: &str = "(atomos-shell-panel.service)";
 #[test]
 fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured_rate() {
     // What wakes and draws at a desktop nobody touches, read from the
-    // kernel's trace (block restwakes): every app the session starts run
-    // and stopped, and once their ends have settled, held to its bounds: no
+    // kernel's trace (block restwakes): every app the session starts run and
+    // stopped, and once their ends have settled, held to its bounds: no
     // frame but the bar clock's at each turn of its minute, and nothing of
     // the session awake but the bar (AT_A_TURN) and the compositor, judged
     // by what woke it, that draw it, and a watched unit's one rest after
-    // work before the rest began -- the session manager's watchdog beat
-    // once a minute (M22.626) gone with its rest -- and the first two, each
-    // turn, as the trace's own control, which a trace that saw nothing
-    // would fail. The compositor rests unwatched longer than its watchdog's
-    // time, and systemd ends nothing of it: the same run of its unit before
-    // and after. Every watched unit of the desktop that runs, read from its
-    // module (its `watched_units`, which its golden case holds to every unit
-    // it writes with a watchdog, and counts), rests at the end (block
-    // watchdogatrest).
+    // work before the rest began -- the session manager's watchdog beat once
+    // a minute (M22.626) gone with its rest -- and the first two, each turn,
+    // as the trace's own control, which a trace that saw nothing would fail.
+    // The compositor rests unwatched longer than its watchdog's time, and
+    // systemd ends nothing of it: the same run of its unit before and after.
+    // Every watched unit of the desktop that runs, read from its module (its
+    // `watched_units`, which its golden case holds to every unit it writes
+    // with a watchdog, and counts), rests at the end (block watchdogatrest).
     use acceptance::desktop_wakeups::{
         COMPOSITOR, Class, a_watched_unit_s_rest, compositor_run, drops_said,
         every_watched_unit_rests, periods_said, rested, started_at_rest,
