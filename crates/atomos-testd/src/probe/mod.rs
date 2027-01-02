@@ -32,6 +32,7 @@ pub(crate) mod clock;
 mod connecting;
 pub(crate) mod crossing;
 mod dhcp;
+mod flowing;
 pub(crate) mod forged;
 mod hardware;
 mod layout;
@@ -1672,7 +1673,7 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
     // and afresh: what the machine broke, asked while it is broken, and
     // asked again once it is mended (docs/boot/testd.md, "Asked on its
     // line").
-    let mut rounds = 1;
+    let (mut rounds, mut flows) = (1, flowing::Flows::default());
     crate::asked::serve(None, |command| {
         let (id, when) = match command {
             crate::asked::Command::Round => {
@@ -1712,7 +1713,9 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
             }
             crate::asked::Command::Ask(id) => (id, tls::When::Now),
             crate::asked::Command::Beyond(id) => (id, tls::When::Beyond),
-            _ => return,
+            // Traffic running over a device's open tunnel, and which of it
+            // was answered (02-removedpeer); nothing of any other command.
+            other => return flows.answer(&prober, other, transcript),
         };
         transcript.say(&said_again(&prober, &claims, &id, when));
     });

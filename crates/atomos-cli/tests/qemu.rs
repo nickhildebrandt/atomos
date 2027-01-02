@@ -34,6 +34,10 @@ mod versioned;
 // machine (decision 0098).
 #[path = "qemu/pushed.rs"]
 mod pushed;
+// A device taken out of a VPN, refused once the router runs the version
+// `atomos publish` pushes it (02-removedpeer).
+#[path = "qemu/vpn_removed.rs"]
+mod vpn_removed;
 // A desktop's person's inhibitor, which holds the restart into a version
 // written until it is let go (M9.63).
 #[path = "qemu/restarted.rs"]

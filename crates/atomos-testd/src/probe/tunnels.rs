@@ -147,7 +147,7 @@ impl Prober {
 
     /// Where the prober stands as the device `name` of `network`, or why it
     /// does not.
-    fn stood_as(&self, network: &str, name: &str) -> Result<&Joined, String> {
+    pub(super) fn stood_as(&self, network: &str, name: &str) -> Result<&Joined, String> {
         self.joined
             .as_ref()
             .map_err(Clone::clone)?
@@ -383,7 +383,7 @@ fn handshake_made(shown: &str) -> Option<Answer> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::cell::{Cell, RefCell};
     use std::net::Ipv4Addr;
     use std::path::Path;
@@ -400,8 +400,8 @@ mod tests {
     use crate::probe::{Device, Joined};
 
     /// The sensor of the VPN the machine runs at 10.99.0.1, stood as in
-    /// `device0` through `join0`.
-    fn the_sensor() -> Joined {
+    /// `device0` through `join0`; the flows' tests' too.
+    pub(in crate::probe) fn the_sensor() -> Joined {
         Joined {
             namespace: "device0".to_owned(),
             interface: "join0".to_owned(),

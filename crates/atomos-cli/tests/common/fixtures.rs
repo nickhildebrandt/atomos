@@ -155,6 +155,13 @@ pub(crate) const FORMS: [Form; 23] = [
         given: None,
     },
     Form {
+        name: "the flipped machine, taking pushed versions, the router of a VPN's access",
+        fixture: "flipped",
+        machine: Some(("flipped.atomos.yaml", flipped_access)),
+        project: Some(flipped_project_with_access),
+        acknowledges: ACCESS_ACKNOWLEDGES,
+    },
+    Form {
         name: "the flipped machine with a desktop for ada",
         fixture: "flipped",
         machine: Some(("flipped.atomos.yaml", flipped_desktop_of_the_example)),
@@ -281,6 +288,19 @@ pub(crate) const SKEWED_BESIDE: Form = Form {
     given: None,
 };
 
+/// `machine` without its line of sleep: a machine that provides a network
+/// never sleeps, which follows and is not written (Q-518).
+fn awake(machine: &str) -> String {
+    machine
+        .lines()
+        .filter(|line| !line.starts_with("sleep: "))
+        .fold(String::new(), |mut awake, line| {
+            awake.push_str(line);
+            awake.push('\n');
+            awake
+        })
+}
+
 /// [`SKEWED_BESIDE`]'s machine: on `storage` and `public` by DHCP and on
 /// `lan`, which it serves, each on a card of its own, after its own
 /// networks; the resolvers it forwards to; its vault, which keeps the
@@ -290,14 +310,7 @@ pub(crate) const SKEWED_BESIDE: Form = Form {
 /// and its line of sleep taken out, as a machine that serves a
 /// network never sleeps (Q-518).
 pub(crate) fn skewed_beside_its_way_out(machine: &str) -> String {
-    let awake = machine
-        .lines()
-        .filter(|line| !line.starts_with("sleep: "))
-        .fold(String::new(), |mut awake, line| {
-            awake.push_str(line);
-            awake.push('\n');
-            awake
-        });
+    let awake = awake(machine);
     edited(
         &awake,
         "keyboard:",
@@ -334,14 +347,7 @@ pub(crate) fn skewed_project_beside(project: &str) -> String {
 /// on; and its line of sleep taken out, as a machine that provides a network
 /// never sleeps, which follows and is not written (Q-518).
 pub(crate) fn pooled_providing(machine: &str) -> String {
-    let awake = machine
-        .lines()
-        .filter(|line| !line.starts_with("sleep: "))
-        .fold(String::new(), |mut awake, line| {
-            awake.push_str(line);
-            awake.push('\n');
-            awake
-        });
+    let awake = awake(machine);
     edited(
         &awake,
         "    tagged: false\n",
@@ -869,6 +875,80 @@ pub(crate) fn flipped_sealed(fixture: &str) -> String {
 /// The flipped machine's project, declaring [`WIRED`]'s network.
 pub(crate) fn flipped_project_wired(project: &str) -> String {
     format!("{project}{}", WIRED.0)
+}
+
+/// What the flipped machine as the router of a VPN's access raises, and
+/// why its test builds it anyway: a router with no pool keeps its threat
+/// feeds' lists and its timers' records in memory.
+pub(crate) const ACCESS_ACKNOWLEDGES: &[Acknowledged] = &[Acknowledged {
+    warning: "state-in-memory",
+    because: "a test machine, started for its claims and thrown away with all it handed out",
+}];
+
+/// The devices the project of the flipped machine as the router of a VPN's
+/// access lets into `vpn` ([`flipped_project_with_access`]), each by its
+/// name and the one address it sends from: two, so that the access stays
+/// when one is taken out (`atomos vpn remove` takes a network's `vpn`
+/// block with its last device), each let in by the test world's own pair
+/// for it (Q-251), which the prober joins as.
+pub(crate) const ACCESS_DEVICES: [(&str, &str); 2] =
+    [("sensor-hall", "10.99.0.2"), ("sensor-yard", "10.99.0.3")];
+
+/// The network the flipped machine as the router of a VPN's access reaches
+/// the internet on, as its project declares it -- exposed, the world's wire
+/// -- and its attachment to it, a card in the slot after [`WIRED`]'s, and
+/// to the network of its own WireGuard makes, which it provides.
+const EXPOSED: (&str, &str) = (
+    "  - name: external\n    internet: exposed\n",
+    "  - network: external\n    socket: pci-0000:00:11.0\n    tagged: false\n  - network: vpn\n    \
+     role: provider\n",
+);
+
+/// The flipped machine as the router of a VPN's access, taking pushed
+/// versions: on [`WIRED`]'s network, where its receiver answers, and on
+/// [`EXPOSED`]'s, where the internet reaches it and the devices of its
+/// access join from, with [`VAULTED`]'s vault -- which holds the access's
+/// key and each device's preshared key (D-20261229-2152-20) -- and
+/// receiver, and the resolvers it forwards the names its access's devices
+/// ask to, as every machine that provides a network has; [`awake`].
+pub(crate) fn flipped_access(fixture: &str) -> String {
+    format!(
+        "{}{}{}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n{VAULTED}",
+        awake(fixture),
+        WIRED.1,
+        EXPOSED.1
+    )
+}
+
+/// The project of [`flipped_access`]: [`WIRED`]'s and [`EXPOSED`]'s
+/// networks, and `vpn`, a network of its own WireGuard makes, which lets in
+/// each of [`ACCESS_DEVICES`] by the public half of the test world's pair
+/// for it -- each device's own, whose private half the project never holds
+/// (D-20261229-2152-19) -- beside the instance's one name, which a machine
+/// that provides a network needs (Q-278) and where its access is reached,
+/// and the time servers and threat feeds a project on the internet writes
+/// (rules.md, D7), as recommended.
+pub(crate) fn flipped_project_with_access(project: &str) -> String {
+    use std::fmt::Write as _;
+
+    let mut peers = String::new();
+    for (name, address) in ACCESS_DEVICES {
+        let pair = atomos_cryptography::wireguard::Pair::the_test_world_s("vpn", name)
+            .expect("the test world's pair for the device");
+        let _ = write!(
+            peers,
+            "        - name: {name}\n          tunnel: split\n          address: {address}\n          \
+             key: {}\n",
+            pair.public()
+        );
+    }
+    format!(
+        "{project}domain: office.example.com\ntime:\n  servers: [{}]\nthreats:\n  - feed: feodo\n  \
+         - feed: drop\n{}{}  - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n{peers}",
+        atomos_config::choices::TIME_SERVERS.join(", "),
+        WIRED.0,
+        EXPOSED.0
+    )
 }
 
 /// The bucket numbered `number`, from 1, of the twelve the member's project

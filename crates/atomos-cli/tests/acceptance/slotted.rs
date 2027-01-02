@@ -6,10 +6,11 @@
 //! pool, as its version before and after an update builds it ([`KEEPING`],
 //! [`KEPT`]), the same machine with a person's home on a pool, before and
 //! after a newcomer is added ([`HOME_WRITTEN`], [`HOME_KEPT`]), the flipped
-//! machine with a desktop session ([`DESKTOP`]), and the one member of its
-//! site's cluster ([`MEMBER`]), each its fixture, the names its project
-//! gives it, and what a build of it that takes pushed versions carries
-//! beside the fixture's own lines.
+//! machine with a desktop session ([`DESKTOP`]), the one member of its
+//! site's cluster ([`MEMBER`]), and the flipped machine as the router of a
+//! VPN's access ([`ACCESS`]), each its fixture, the names its project gives
+//! it, and what a build of it that takes pushed versions carries beside the
+//! fixture's own lines.
 
 use crate::common::administrator::Acknowledged;
 use crate::common::fixtures;
@@ -35,6 +36,10 @@ pub(crate) struct Slotted {
     /// started with as much memory as the pooled machine, which OpenZFS
     /// asks more of the machine for.
     pub(crate) pooled: bool,
+    /// What its project's vault is given before its first build, the
+    /// project -- its file -- admitting the tests' administrator already:
+    /// what an operator keeps there that no build makes.
+    pub(crate) kept: fn(&std::ffi::OsStr),
 }
 
 impl Slotted {
@@ -75,6 +80,27 @@ pub(crate) const FLIPPED: Slotted = Slotted {
     wired: fixtures::flipped_project_wired,
     acknowledges: &[],
     pooled: false,
+    kept: |_| {},
+};
+
+/// [`FLIPPED`] as the router of a VPN's access, taking pushed versions
+/// ([`fixtures::flipped_access`]): on the wire of the world its access is
+/// reached from, letting in the devices of [`fixtures::ACCESS_DEVICES`],
+/// each device's preshared key kept in its project's vault as `atomos vpn
+/// add` keeps the one of a device let in already (decision 0066); what it
+/// keeps in memory acknowledged ([`fixtures::ACCESS_ACKNOWLEDGES`]).
+pub(crate) const ACCESS: Slotted = Slotted {
+    carried: |fixture, fitted| access_carried(&fixture, fitted),
+    wired: fixtures::flipped_project_with_access,
+    acknowledges: fixtures::ACCESS_ACKNOWLEDGES,
+    kept: |project| {
+        for (name, _) in fixtures::ACCESS_DEVICES {
+            let pair = atomos_cryptography::wireguard::Pair::the_test_world_s("vpn", name)
+                .expect("the test world's pair for the device");
+            super::vaulted::preshared_kept(project, (name, "vpn", pair.public()));
+        }
+    },
+    ..FLIPPED
 };
 
 /// [`FLIPPED`] taking pushed versions on a pool, its service `keeper`
@@ -140,6 +166,7 @@ pub(crate) const MEMBER: Slotted = Slotted {
     wired: str::to_owned,
     acknowledges: &[],
     pooled: false,
+    kept: |_| {},
 };
 
 /// The member's file as a build of it carries it: as it is, as it carries
@@ -162,6 +189,17 @@ fn flipped_carried(fixture: String, fitted: Fitted) -> String {
         (true, true) => fixtures::flipped_sealed(&fixture),
         (false, _) => fixture,
     }
+}
+
+/// The access's file as a build of it carries it: as one that takes pushed
+/// versions, its vault the one its hypervisor opens, which holds the
+/// access's keys.
+fn access_carried(fixture: &str, fitted: Fitted) -> String {
+    assert!(
+        fitted.pushed && !fitted.sealed,
+        "the access is built to take pushed versions, its vault the one its hypervisor opens"
+    );
+    fixtures::flipped_access(fixture)
 }
 
 /// The desktop's file as a build of it carries it: as one that takes

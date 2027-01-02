@@ -1599,6 +1599,9 @@ abandon leftctrl
 sample
 endured
 reloaded atomos-reloaded.lan.example.org
+flow vpn sensor-hall
+awaited vpn sensor-hall 40 60
+flowed vpn sensor-hall
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -1792,6 +1795,47 @@ provider is held to it, each device that joins from the internet sends to
 it — as a device that reaches the machine by its name must look the name up
 again (see [`wireguard`](../modules/wireguard.md#pitfalls)). It says
 `TESTD probed at external 203.0.113.3`, or after a tab why it could not.
+
+**`flow <network> <name>`**, to the prober, keeps traffic running over the
+open tunnel of a device it stands as (02-removedpeer): an echo through the
+device's tunnel to the machine's address on the network every second,
+`busybox ping`'s one a second, within the ten a second the machine answers
+one client -- the tunnel left as it is, never asked for a handshake, so that
+what the echoes meet is the tunnel the device holds open, whatever is done
+to the machine meanwhile: a version pushed and started, the device taken out
+of it. The device's own claim is not asked while it runs: its ask sets the
+device's peer anew, and an echo sent in between finds no peer and ends the
+ping. It says `TESTD probed flow vpn sensor-hall` once the ping is started,
+which sends its first echo at once and the n-th no sooner than n seconds
+after it, or after a tab why there is no flow.
+**`flowed <network> <name>`** ends it as a person ends ping, by an
+interrupt, and says how many echoes were sent and which of them were
+answered, by their numbers from nought, each run of them from its first to
+its last, or `-` for none:
+
+```
+TESTD probed flowed vpn sensor-hall 212 0-57,141-211
+```
+
+or after a tab why not: no flow of the device runs; the interrupt could
+not be sent; or the ping said no count -- it ended before it was stopped,
+or did not end within ten seconds of the interrupt and was killed -- with
+how it ended and what it complained of.
+
+**`awaited <network> <name> <from> <seconds>`**, while the flow runs,
+waits at most that many seconds for an answer to one of its echoes
+numbered `from` or later -- whether the device's open tunnel carries
+traffic again, the device's own next handshake made -- and says the
+first such number, or `-` where none came within them:
+
+```
+TESTD probed awaited vpn sensor-hall 40 43
+```
+
+or after a tab why not: no flow of the device runs, the seconds reach
+past what the clock can count, or the ping ended before such an echo
+was answered. The flow runs on; an answer it said before is not said
+again.
 
 **`gone dhcp`** and **`back dhcp`**, to the prober, take away the DHCP
 server of every network the machine joins by DHCP, and give it back as it

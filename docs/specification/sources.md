@@ -2318,6 +2318,7 @@ entered by the block that adds it.
 | M18.55 | - | in force | REQ-IMAGE-363 |
 | M18.64 | - | in force | REQ-IDENTITY-106 |
 | M18.68 | - | in force | REQ-IDENTITY-336 |
+| M18.69 | - | in force | REQ-NET-403 |
 | M19.1 | amended 2026-12-23 | in force | REQ-SIGN-37 |
 | M19.2 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-3, REQ-BUILD-92, REQ-BUILD-162, REQ-BUILD-322, REQ-BUILD-576, REQ-SIGN-33, REQ-SIGN-37, REQ-STORAGE-152, REQ-STORAGE-153, REQ-STORAGE-154 |
 | M19.3 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-164, REQ-BUILD-165, REQ-RELEASE-55, REQ-RELEASE-56, REQ-RELEASE-57, REQ-STORAGE-46, REQ-STORAGE-155 |

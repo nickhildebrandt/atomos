@@ -158,12 +158,14 @@ pub(crate) struct Started {
 
 /// How a machine is started: at the host's moment or the one given,
 /// with the boot loader's entry chosen where one is, asked on its line
-/// or not, and handed what beside the vault's passphrase.
+/// or not, handed what beside the vault's passphrase, and with a second
+/// card on the wire of the world where one is given.
 type StartedAs<'a> = (
     Option<&'a machine::Moment>,
     Option<&'a str>,
     bool,
     &'a [(&'a str, &'a str)],
+    Option<Network>,
 );
 
 impl Updated {
@@ -190,7 +192,7 @@ impl Updated {
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots -- claims a TPM the test gave a state of its own breaks.
     pub(crate) fn started_failing(&self, at: &Path, failing: &[&str]) -> Started {
-        self.started_as(at, failing, (None, None, false, &[]))
+        self.started_as(at, failing, (None, None, false, &[], None))
     }
 
     /// [`Updated::started`], the boot loader's entry `entry` chosen for this
@@ -198,7 +200,7 @@ impl Updated {
     /// `LoaderEntryOneShot`, which the menu sets for a choice of one start,
     /// and which systemd-boot takes away as it starts it.
     pub(crate) fn started_choosing(&self, at: &Path, entry: &str) -> Started {
-        self.started_as(at, &[], (None, Some(entry), false, &[]))
+        self.started_as(at, &[], (None, Some(entry), false, &[], None))
     }
 
     /// [`Updated::started`], with the line its daemon is asked on
@@ -206,20 +208,27 @@ impl Updated {
     /// and handed `handed` beside the vault's passphrase, each a
     /// credential's name and what it holds, as a hypervisor hands one.
     pub(crate) fn started_on_its_line(&self, at: &Path, handed: &[(&str, &str)]) -> Started {
-        self.started_as(at, &[], (None, None, true, handed))
+        self.started_as(at, &[], (None, None, true, handed, None))
+    }
+
+    /// [`Updated::started`], its second card, in the slot after its first's,
+    /// on `world`: the wire of the prober standing as the world the machine
+    /// reaches the internet on (`acceptance::prober::the_world`).
+    pub(crate) fn started_beside(&self, at: &Path, world: Network) -> Started {
+        self.started_as(at, &[], (None, None, false, &[], Some(world)))
     }
 
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots, its real-time clock starting at `clock`, where one is given,
     /// and at the host's moment otherwise; the boot loader's entry
     /// `chosen` chosen for it, where one is; with the line its daemon is
-    /// asked on where `line`, and handed `handed` beside the vault's
-    /// passphrase.
+    /// asked on where `line`, handed `handed` beside the vault's
+    /// passphrase, and its second card on `world`, where one is given.
     fn started_as(
         &self,
         at: &Path,
         failing: &[&str],
-        (clock, chosen, line, handed): StartedAs<'_>,
+        (clock, chosen, line, handed, world): StartedAs<'_>,
     ) -> Started {
         let (vault, own) = its_own(at, &self.slotted);
         let firmware = enrolled_firmware(&at.join("first/keys"), at);
@@ -262,7 +271,13 @@ impl Updated {
                             block: self.sector.block(),
                             ..booted_from(&self.disk)
                         }],
-                        cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
+                        cards: std::iter::once(card("52:54:00:00:06:01", Some(0x10), network))
+                            .chain(
+                                world
+                                    .clone()
+                                    .map(|world| card("52:54:00:00:06:02", Some(0x11), world)),
+                            )
+                            .collect(),
                         // Beside its passphrase, the image's key the
                         // stand-in for atomos Setup installs its vault with
                         // at the first start (D-20261224-0120).
@@ -686,6 +701,7 @@ fn version_built_braked(
             )
             .expect("the project, wired and braked");
             admitted(at.as_os_str());
+            (slotted.kept)(at.as_os_str());
             admitting(at, braking);
         }
     }
@@ -925,6 +941,16 @@ fn updated_from(
         installed: fitted,
         slotted: *slotted,
     }
+}
+
+/// [`updated`] of `slotted`, each version the same machine.
+pub(crate) fn updated_as(at: &Path, slotted: &Slotted) -> Updated {
+    updated_from(
+        at,
+        (Update::AsBuilt, [false, false]),
+        (&versions()[1], Size::Bytes512, Laying::ByTheTest),
+        [slotted, slotted],
+    )
 }
 
 /// Two builds of one machine in `at` as [`updated`] makes them, the update
@@ -2634,7 +2660,7 @@ impl Updated {
     /// [`Updated::started`], its real-time clock starting at `base`: a
     /// wall clock set forward, as root or a firmware would set it.
     pub(crate) fn started_clocked(&self, at: &Path, base: &machine::Moment) -> Started {
-        self.started_as(at, &[], (Some(base), None, false, &[]))
+        self.started_as(at, &[], (Some(base), None, false, &[], None))
     }
 
     /// `atomos publish --planned` of [`Updated::image`] to the machine

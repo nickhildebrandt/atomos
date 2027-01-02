@@ -246,9 +246,14 @@ PersistentKeepalive = 25
   <name> --network <network>` takes the entry out of the project's file and its preshared key
   out of the vault in one act (`-n` says what it would take out); the
   routers refuse the device once they run the version the next `atomos
-  publish` hands out. No version is marked security-critical yet: until the
-  mark and the register's revoke are built, the device is let in until that
-  version runs.
+  publish` hands out, its open tunnel ending with the version's restart
+  and not coming back (M18.69; refused within about 10 s of the version's
+  start on a test router, where the refusal's start is known to about
+  5 s,
+  [0611](../measurements/0611-a-device-taken-out-of-the-vpn-refused-once-the-pushed-version-starts.md)).
+  No version is marked security-critical yet: until the mark and the
+  register's revoke are built, the device is let in until that version
+  runs.
 
 Decided here and not offered:
 

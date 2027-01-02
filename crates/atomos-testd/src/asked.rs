@@ -145,6 +145,86 @@ pub(crate) enum Command {
     /// the daemon's own, killed while it is down, and how it ended said
     /// ([`crate::opening::abandon`]).
     Abandon(String),
+    /// `flow <network> <name>`: to the prober, an echo sent every second
+    /// through the tunnel of the device it stands as, `name` of `network`,
+    /// to the machine's address there, from now until `flowed` -- traffic
+    /// running over the device's open tunnel across what is done to the
+    /// machine meanwhile, the tunnel never asked for a handshake
+    /// (02-removedpeer; `crate::probe::flowing`).
+    Flow(Device),
+    /// `flowed <network> <name>`: that flow stopped, and which of its
+    /// echoes were answered.
+    Flowed(Device),
+    /// `awaited <network> <name> <from> <seconds>`: the first echo of that
+    /// flow numbered `from` or later that is answered, waited for as long
+    /// as the seconds say -- whether the device's tunnel carries traffic
+    /// again, the flow left running.
+    Awaited(Awaited),
+}
+
+/// A device the prober stands as, as a line names it: its network, then
+/// its name.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Device {
+    /// The network it joins.
+    pub(crate) network: String,
+    /// Its name there.
+    pub(crate) name: String,
+}
+
+impl Device {
+    /// The device `rest` names -- a network and a name, a space between,
+    /// neither empty nor holding a space -- where it names one.
+    fn named(rest: &str) -> Option<Self> {
+        let (network, name) = rest.split_once(' ')?;
+        let word = |word: &str| !word.is_empty() && !word.contains(char::is_whitespace);
+        (word(network) && word(name)).then(|| Self {
+            network: network.to_owned(),
+            name: name.to_owned(),
+        })
+    }
+}
+
+/// What `awaited` asks of a flow ([`Command::Awaited`]): the device it
+/// runs through, the number of the first echo an answer to which counts,
+/// and how many seconds an answer is waited for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Awaited {
+    /// The device the flow runs through.
+    pub(crate) device: Device,
+    /// The first echo's number that counts.
+    pub(crate) from: u32,
+    /// How many seconds an answer is waited for.
+    pub(crate) within: u64,
+}
+
+impl Awaited {
+    /// What `rest` asks -- a device ([`Device::named`]), a number and a
+    /// count of seconds, a space between each, and nothing else -- where it
+    /// asks it.
+    fn named(rest: &str) -> Option<Self> {
+        let mut words = rest.split(' ');
+        let (network, name, from, within) =
+            (words.next()?, words.next()?, words.next()?, words.next()?);
+        if words.next().is_some() {
+            return None;
+        }
+        Some(Self {
+            device: Device::named(&format!("{network} {name}"))?,
+            from: from.parse().ok()?,
+            within: within.parse().ok()?,
+        })
+    }
+}
+
+/// The command of a line of the flows' (02-removedpeer): `word` and what
+/// follows it, `rest`.
+fn flowing(word: &str, rest: &str) -> Option<Command> {
+    match word {
+        "flow" => Device::named(rest).map(Command::Flow),
+        "flowed" => Device::named(rest).map(Command::Flowed),
+        _ => Awaited::named(rest).map(Command::Awaited),
+    }
 }
 
 /// What a line asks of the leases the prober's DHCP servers hand
@@ -315,6 +395,9 @@ pub(crate) fn answered(
         | Command::Lookup(..)
         | Command::Woken(..)
         | Command::Step(_)
+        | Command::Flow(_)
+        | Command::Flowed(_)
+        | Command::Awaited(_)
         // Answered before: by the long run's sampling, and a lease's name
         // answered still once the resolver was reloaded, asked once the
         // prober holds it (decision 0076).
@@ -347,6 +430,27 @@ fn of_a_network(word: &str, rest: &str) -> Option<Command> {
     }
 }
 
+/// What `lookup`, with `rest` after it, asks: a destination alone, or a
+/// destination, the link a packet arrives on and its source -- `-` for a
+/// host of the link's own subnet.
+fn looked_up(rest: &str) -> Option<Command> {
+    match rest.split(' ').collect::<Vec<_>>()[..] {
+        [destination] => Some(Command::Lookup(destination.parse().ok()?, None)),
+        [destination, arriving, source] if !arriving.is_empty() => Some(Command::Lookup(
+            destination.parse().ok()?,
+            Some((
+                arriving.to_owned(),
+                if source == "-" {
+                    None
+                } else {
+                    Some(source.parse().ok()?)
+                },
+            )),
+        )),
+        _ => None,
+    }
+}
+
 /// What `line` asks for, if anything: a word, and an id after it where the
 /// word takes one.
 pub(crate) fn command(line: &str) -> Option<Command> {
@@ -372,21 +476,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
         Some((word @ ("unrule" | "unroute" | "rule" | "up-first" | "lost"), rest)) => {
             of_a_network(word, rest)
         }
-        Some(("lookup", rest)) => match rest.split(' ').collect::<Vec<_>>()[..] {
-            [destination] => Some(Command::Lookup(destination.parse().ok()?, None)),
-            [destination, arriving, source] if !arriving.is_empty() => Some(Command::Lookup(
-                destination.parse().ok()?,
-                Some((
-                    arriving.to_owned(),
-                    if source == "-" {
-                        None
-                    } else {
-                        Some(source.parse().ok()?)
-                    },
-                )),
-            )),
-            _ => None,
-        },
+        Some(("lookup", rest)) => looked_up(rest),
         Some(("woken", rest)) => {
             let (unit, seconds) = rest.split_once(' ')?;
             if !crate::woken::named(unit) {
@@ -416,6 +506,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 name: name.to_owned(),
             })
         }
+        Some((word @ ("flow" | "flowed" | "awaited"), rest)) => flowing(word, rest),
         Some(("air", "off")) => Some(Command::Aired(false)),
         Some(("air", "on")) => Some(Command::Aired(true)),
         Some((word @ ("gone" | "back"), service)) => {
@@ -621,7 +712,8 @@ fn hand_on<R: BufRead>(
 #[cfg(test)]
 mod tests {
     use super::{
-        Command, Leased, Line, ReadOut, Service, StepCommand, Stepping, command, deferred,
+        Awaited, Command, Device, Leased, Line, ReadOut, Service, StepCommand, Stepping, command,
+        deferred,
     };
 
     /// A port as the harness's end makes it: each read answers the next of
@@ -847,8 +939,17 @@ mod tests {
         );
     }
 
+    /// The sensor of the network `vpn`, as the flows' lines name it.
+    fn vpn_s_sensor() -> Device {
+        Device {
+            network: "vpn".to_owned(),
+            name: "sensor-hall".to_owned(),
+        }
+    }
+
     #[test]
     fn the_lines_the_specification_shows_are_read_as_what_it_says_they_ask() {
+        let sensor = vpn_s_sensor();
         assert_eq!(
             documented()
                 .iter()
@@ -937,8 +1038,63 @@ mod tests {
                 Some(Command::Reloaded(
                     "atomos-reloaded.lan.example.org".to_owned()
                 )),
+                Some(Command::Flow(sensor.clone())),
+                Some(Command::Awaited(Awaited {
+                    device: sensor.clone(),
+                    from: 40,
+                    within: 60,
+                })),
+                Some(Command::Flowed(sensor)),
             ]
         );
+    }
+
+    /// Technique: partition -- a network and a name, one of them missing or
+    /// empty, a third word, a tab in one; `awaited`'s number and seconds
+    /// missing, one too many, no number, past `u32`'s bound. Oracle:
+    /// docs/boot/testd.md ("Asked on its line"): `flow` and `flowed` each
+    /// name a device by its network and its name, a space between, and
+    /// nothing else; `awaited` the same device, then a number and seconds.
+    #[test]
+    fn a_flow_names_one_device_by_its_network_and_its_name() {
+        let sensor = vpn_s_sensor();
+        assert_eq!(
+            command("flow vpn sensor-hall\r"),
+            Some(Command::Flow(sensor.clone()))
+        );
+        assert_eq!(
+            command("flowed vpn sensor-hall"),
+            Some(Command::Flowed(sensor.clone()))
+        );
+        assert_eq!(
+            command("awaited vpn sensor-hall 0 4294967295\r"),
+            Some(Command::Awaited(Awaited {
+                device: sensor,
+                from: 0,
+                within: 4_294_967_295,
+            }))
+        );
+        for line in [
+            "flow",
+            "flowed",
+            "flow vpn",
+            "flow vpn ",
+            "flow  sensor-hall",
+            "flowed vpn sensor-hall again",
+            "flow vpn\tsensor-hall",
+            "flow vpn sensor\thall",
+            "awaited",
+            "awaited vpn sensor-hall",
+            "awaited vpn sensor-hall 12",
+            "awaited vpn sensor-hall 12 30 again",
+            "awaited vpn  12 30",
+            "awaited vpn sensor-hall -1 30",
+            "awaited vpn sensor-hall 4294967296 30",
+            "awaited vpn sensor-hall 12 thirty",
+            "awaited vpn sensor-hall 12\t30",
+        ] {
+            assert_eq!(command(line), None, "{line:?}");
+        }
     }
 
     /// A count asked is read by its reader and said as its line: a unit
