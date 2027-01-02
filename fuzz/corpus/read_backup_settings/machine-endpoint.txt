@@ -1,0 +1,7 @@
+Mmachine files
+sent data/srv
+sent data/atomos-journal
+sent data/atomos-timesync
+sent data/atomos-timers
+sent data/atomos-keyring
+admitted keeper own 10.9.0.2 4yqqeRXOubRJ0bpQ6ioouxpuAfkL2iRaLR2HaX0YomU=

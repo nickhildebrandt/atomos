@@ -757,6 +757,25 @@ impl<'a> DatasetHandle<'a> {
         (error == 0).then_some(listed).ok_or(error)
     }
 
+    /// The names of the datasets right below it, each as [`each_child`]
+    /// reads it, `zfs_iter_filesystems_v2()`; the library's error where
+    /// the listing failed.
+    pub(crate) fn children(&self) -> Result<Vec<String>, c_int> {
+        let mut named: Vec<String> = Vec::new();
+        // SAFETY: ZF-1, ZF-2, ZF-11: a live dataset, the callback of the
+        // generated type, and as its data the local `named`, which nothing
+        // else borrows until the call has returned; no flag (nought).
+        let error = unsafe {
+            ffi::zfs_iter_filesystems_v2(
+                self.as_ptr(),
+                0,
+                Some(each_child),
+                (&raw mut named).cast::<c_void>(),
+            )
+        };
+        (error == 0).then_some(named).ok_or(error)
+    }
+
     /// The grants `grants` added to the dataset's delegation,
     /// `zfs_set_fsacl()`.
     pub(crate) fn allow(&self, grants: &List) -> c_int {
@@ -806,8 +825,8 @@ impl<'a> DatasetHandle<'a> {
 }
 
 /// A snapshot as a listing reads it of the handle it is handed: its name,
-/// its GUID, the transaction group it was taken in, when, and its user
-/// properties.
+/// its GUID, the transaction group it was taken in, when, the bytes it
+/// refers to, and its user properties.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listed {
     /// Its name, `<dataset>@<short>`.
@@ -818,6 +837,8 @@ pub(crate) struct Listed {
     pub(crate) createtxg: u64,
     /// When, in seconds since the epoch.
     pub(crate) creation: u64,
+    /// The bytes it refers to, `referenced`.
+    pub(crate) referenced: u64,
     /// Its user properties, `zfs_get_user_props()`, packed; empty where
     /// the library answered none, which no reader takes for a list.
     pub(crate) properties: Vec<u8>,
@@ -841,12 +862,33 @@ unsafe extern "C" fn each_snapshot(handle: *mut ffi::zfs_handle_t, data: *mut c_
         guid: handle.number(ffi::ZFS_PROP_GUID),
         createtxg: handle.number(ffi::ZFS_PROP_CREATETXG),
         creation: handle.number(ffi::ZFS_PROP_CREATION),
+        referenced: handle.number(ffi::ZFS_PROP_REFERENCED),
         properties: handle.user_properties().unwrap_or_default(),
     };
     // SAFETY: ZF-11: `data` is the `Vec<Listed>` the listing lends for the
     // call, alive and borrowed by nothing else while it runs.
     let listed = unsafe { &mut *data.cast::<Vec<Listed>>() };
     listed.push(snapshot);
+    0
+}
+
+/// What `zfs_iter_filesystems_v2()` calls for each dataset right below the
+/// one it lists: its name read into the names `data` lends, its handle then
+/// closed. Always nought: the listing goes on.
+// SAFETY: ZF-11: called by `zfs_iter_filesystems_v2()` alone, with `data`
+// the names `DatasetHandle::children` lends for the call, and a handle the
+// library hands over, closed here once.
+unsafe extern "C" fn each_child(handle: *mut ffi::zfs_handle_t, data: *mut c_void) -> c_int {
+    let Some(handle) = NonNull::new(handle) else {
+        return 0;
+    };
+    // The handle is the callback's to close (`zfs_iter_filesystems_v2`,
+    // `libzfs_iter.c`): owned here, closed once when dropped (ZF-2).
+    let handle: DatasetHandle<'_> = DatasetHandle(handle, PhantomData);
+    // SAFETY: ZF-11: `data` is the `Vec<String>` the listing lends for the
+    // call, alive and borrowed by nothing else while it runs.
+    let named = unsafe { &mut *data.cast::<Vec<String>>() };
+    named.push(handle.name());
     0
 }
 
@@ -1265,7 +1307,8 @@ mod tests {
 
     use super::{
         Cleanup, DatasetHandle, FEATURES, Library, List, Listed, PoolHandle, Unread, answer,
-        copied, each_snapshot, ffi, history_answered, never_received, packed, refreshed, taken,
+        copied, each_child, each_snapshot, ffi, history_answered, never_received, packed,
+        refreshed, taken,
     };
 
     /// Requirement: §3, what C answers judged before it is used. Technique:
@@ -1464,10 +1507,11 @@ mod tests {
         assert_eq!(packed(std::ptr::null_mut()), Err(22));
     }
 
-    /// The callback of a listing touches its data only for a handle the
-    /// library hands it: for none (null) it answers nought -- the listing
-    /// goes on -- and leaves the listing's own list as it was. Its reading
-    /// of a handle into that list is held where pools are, by the listings
+    /// The callbacks of a listing -- of snapshots, of the datasets below
+    /// one -- touch their data only for a handle the library hands them:
+    /// for none (null) each answers nought -- the listing goes on -- and
+    /// leaves the listing's own list as it was. Their reading of a handle
+    /// into that list is held where pools are, by the listings
     /// of the tests on pools (`tests::pools_of_files`). Technique: partition. Oracle:
     /// specification.
     ///
@@ -1479,6 +1523,7 @@ mod tests {
             guid: 1,
             createtxg: 2,
             creation: 3,
+            referenced: 4,
             properties: Vec::new(),
         }];
         // SAFETY: ZF-11: the data is this local list, lent for the call.
@@ -1490,6 +1535,17 @@ mod tests {
         };
         assert_eq!(answered, 0);
         assert_eq!(listed.len(), 1);
+        let mut named = vec!["data/a".to_owned()];
+        // SAFETY: ZF-11: the data is this local list of names, lent for
+        // the call.
+        let answered = unsafe {
+            each_child(
+                std::ptr::null_mut(),
+                (&raw mut named).cast::<std::ffi::c_void>(),
+            )
+        };
+        assert_eq!(answered, 0);
+        assert_eq!(named, ["data/a"]);
     }
 
     /// A hold's cleanup descriptor is had only where `/dev/zfs` opens, and

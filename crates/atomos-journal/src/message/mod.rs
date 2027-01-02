@@ -38,6 +38,7 @@ use crate::entry::FieldName;
 pub mod access;
 pub mod archive_manager;
 pub mod backup;
+pub mod backup_endpoint;
 pub mod build;
 pub mod bus;
 pub mod calculator;
@@ -162,6 +163,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-backup",
         messages: backup::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-backup-endpoint",
+        messages: backup_endpoint::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

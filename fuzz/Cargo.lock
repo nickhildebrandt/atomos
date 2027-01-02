@@ -215,6 +215,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-backup-endpoint-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-backup-moment",
+ "atomos-brake",
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-pool-members",
+ "atomos-replication",
+ "atomos-setting-lines",
+ "atomos-vault",
+ "atomos-zfs-model",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-backup-moment"
 version = "0.1.0"
 dependencies = [
@@ -626,6 +642,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-backup-endpoint-interface",
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
@@ -671,7 +688,6 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-quantity-notation",
- "atomos-replication",
  "atomos-ruleset",
  "atomos-secret",
  "atomos-secret-patterns",
@@ -1448,6 +1464,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-attestation",
  "atomos-authority-model",
+ "atomos-backup-endpoint-interface",
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-bluetooth",

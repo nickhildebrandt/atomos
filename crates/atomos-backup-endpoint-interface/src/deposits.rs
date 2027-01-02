@@ -10,8 +10,8 @@ use std::str::FromStr;
 
 use atomos_vault::deposit::Deposit;
 
-use super::{Dataset, Listed, Mislisted, Unlisted, is_pool};
-use crate::schema::units::Malformed;
+use crate::list::{Listed, Mislisted, Unlisted};
+use crate::names::{Dataset, Malformed, is_pool};
 
 /// What a key deposited with the project's backup key opens on its machine
 /// ([`atomos_vault::deposit::Place`]): a pool, or a dataset with a key of
@@ -56,7 +56,7 @@ impl Listed {
     /// The deposit of the key that `opens` names, `words` the three after
     /// it, as [`Deposit::read`] reads them, and `signed` the machine's
     /// signature over it, which no deposit's line is without.
-    pub(super) fn deposit(opens: &str, words: &str, signed: &str) -> Result<Self, Unlisted> {
+    pub(crate) fn deposit(opens: &str, words: &str, signed: &str) -> Result<Self, Unlisted> {
         Ok(Self::Deposit {
             opens: opens
                 .parse()
@@ -72,7 +72,7 @@ impl Listed {
     /// Nothing where it is no deposit, or where no line of `kept` deposits
     /// what it opens; else refused as line `number`: a list holds one
     /// deposit of each pool and of each dataset with a key of its own.
-    pub(super) fn once_among(&self, kept: &[Self], number: usize) -> Result<(), Mislisted> {
+    pub(crate) fn once_among(&self, kept: &[Self], number: usize) -> Result<(), Mislisted> {
         let Self::Deposit { opens, .. } = self else {
             return Ok(());
         };
@@ -88,14 +88,13 @@ impl Listed {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+mod tests {
+    use atomos_backup_moment::keeping::NAMESPACE;
     use atomos_vault::deposit::{BackupKeys, Deposit};
 
     use super::Opens;
-    use crate::schema::backup::tests::{SIGNED, said};
-    use crate::schema::backup::{
-        List, Listed, Machine, Mislisted, NAMESPACE, Sender, Signature, Unlisted,
-    };
+    use crate::tests::{SIGNED, said};
+    use crate::{List, Listed, Machine, Mislisted, Sender, Signature, Unlisted};
 
     /// A deposit's share as its line carries it: the unpadded base64 of 32
     /// bytes.
@@ -232,7 +231,7 @@ pub(super) mod tests {
         for (refusal, said_as) in [
             (
                 Unlisted::Unshaped,
-                "not `<pool>/<dataset>@atomos-<moment> <guid> <signature|->`, \
+                "not `<pool>/<dataset>@atomos-<moment> <guid> <size> <signature|->`, \
                  `<pool>/<dataset>#atomos-<moment> <guid>`, \
                  `<volume>@atomos-<moment> <guid> <generation> <signature>`, \
                  `<volume>#atomos-<moment> <guid>` or \
@@ -272,7 +271,7 @@ pub(super) mod tests {
     /// sender, and a dataset's own beside the pool's reads.
     #[test]
     fn a_list_holds_one_deposit_of_each_pool_and_dataset_and_none_from_a_home() {
-        let snapshot = "data/files@atomos-20261215T020000Z 9216473215066402315 -\n";
+        let snapshot = "data/files@atomos-20261215T020000Z 9216473215066402315 4096 -\n";
         let deposit = format!("deposit data {} {SIGNED}\n", deposit_words());
         let again = format!("deposit data {} {SIGNED}\n", deposit_words());
         for sender in [Sender::Machine, Sender::Hub] {
@@ -319,14 +318,14 @@ pub(super) mod tests {
 
     /// Verifies: REQ-BACKUP-187. Technique: partition. Oracle: the
     /// snapshots' program's signed text (atomos-modules,
-    /// `backup/programs.rs`, SNAPSHOT: `printf '%s\n' "atomos-backup
+    /// `backup/programs/mod.rs`, SNAPSHOT: `printf '%s\n' "atomos-backup
     /// $machine $one $guid"`) for a dataset's snapshot, and the same with
-    /// [`REPLICATED`](crate::schema::backup::REPLICATED) first, and the
+    /// [`REPLICATED`](crate::REPLICATED) first, and the
     /// generation after it, for a volume's.
     #[test]
     fn a_snapshot_s_signature_is_over_its_machine_name_guid_and_generation() {
         let machine: Machine = "files".parse().expect("a machine");
-        let dataset = Listed::read("data/files@atomos-20261215T020000Z 9 -").expect("a line");
+        let dataset = Listed::read("data/files@atomos-20261215T020000Z 9 4096 -").expect("a line");
         assert_eq!(
             dataset.signed(&machine).as_deref(),
             Some("atomos-backup files data/files@atomos-20261215T020000Z 9\n")

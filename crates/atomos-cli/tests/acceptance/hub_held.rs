@@ -9,8 +9,9 @@
 //! its own -- until a person lets it age out; and a machine's part of the
 //! hub's tree, destroyed, is said and never made anew, its pull held.
 
+use atomos_backup_endpoint_interface::RECEIVED;
 use atomos_config::schema::backup::{
-    BROKEN_CHAIN, ENDPOINT_UNIT, KEPT_WHOLE, RECEIVED, RECEIVED_AT, THIN_UNIT, pull_unit,
+    BROKEN_CHAIN, ENDPOINT_UNIT, KEPT_WHOLE, RECEIVED_AT, THIN_UNIT, pull_unit,
 };
 use atomos_testkit::qemu::Workspace;
 

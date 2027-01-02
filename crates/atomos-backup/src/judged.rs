@@ -7,6 +7,7 @@
 
 use std::fmt;
 
+use atomos_backup_endpoint_interface::Signature;
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{MARKED_MOMENT, NAMESPACE, READ_WHOLE};
 use atomos_zfs_model::bookmarks::Marked;
@@ -291,14 +292,13 @@ pub(crate) fn signed_message(machine: &str, live: &str, moment: &str, guid: u64)
     format!("{} {guid}\n", marker_line(machine, live, moment))
 }
 
-/// `signed`, the one line of base64 a snapshot's property keeps,
-/// armoured as `ssh-keygen` writes a signature; none where it is no
-/// base64.
+/// `signed`, the one line of base64 a snapshot's property keeps, read by
+/// the backup's one reading of it ([`Signature`], coretech-r85 E-1) and
+/// armoured as `ssh-keygen` writes a signature; none where that reading
+/// refuses it -- no base64 written one way, or longer than a property
+/// holds.
 pub(crate) fn armoured(signed: &str) -> Option<String> {
-    let base64 = |byte: &u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=');
-    if signed.is_empty() || !signed.as_bytes().iter().all(base64) {
-        return None;
-    }
+    let signed = signed.parse::<Signature>().ok()?.to_string();
     let mut armoured = format!("{}\n", ARMOUR.0);
     for line in signed.as_bytes().chunks(ARMOUR_LINE) {
         armoured.push_str(&String::from_utf8_lossy(line));
@@ -673,23 +673,62 @@ mod tests {
     /// another alphabet, and none. Oracle: `ssh-keygen -Y sign`'s armour.
     #[test]
     fn a_kept_signature_is_armoured_as_ssh_keygen_writes_it() {
-        let signed = "A".repeat(75);
+        let signed = "A".repeat(76);
         assert_eq!(
             armoured(&signed),
             Some(format!(
                 "-----BEGIN SSH SIGNATURE-----\n{}\n{}\n-----END SSH SIGNATURE-----\n",
                 "A".repeat(70),
-                "A".repeat(5)
+                "A".repeat(6)
             ))
         );
         assert_eq!(
-            armoured("abc+/=="),
+            armoured("abc+/w=="),
             Some(
-                "-----BEGIN SSH SIGNATURE-----\nabc+/==\n-----END SSH SIGNATURE-----\n".to_owned()
+                "-----BEGIN SSH SIGNATURE-----\nabc+/w==\n-----END SSH SIGNATURE-----\n".to_owned()
             )
         );
         assert_eq!(armoured("-"), None);
         assert_eq!(armoured(""), None);
+        // Read by the one reading of the property (coretech-r85 E-1): a
+        // value wrongly padded, `=` where base64 ends no group, and one
+        // longer than a user property holds are refused.
+        assert_eq!(armoured("abc=defg"), None);
+        assert_eq!(armoured("abcde"), None);
+        assert_eq!(
+            armoured(&"A".repeat(atomos_backup_endpoint_interface::LONGEST_PROPERTY + 1)),
+            None
+        );
+    }
+
+    /// Verifies: REQ-BACKUP-125, REQ-BACKUP-187. Technique: round trip.
+    /// Oracle: reference implementation -- the vault's SSHSIG writer, whose
+    /// armour is `ssh-keygen -Y sign`'s: a genuine signature over a
+    /// snapshot's line, kept as the snapshot program keeps it (its armour's
+    /// first and last lines taken away, the rest joined), passes the one
+    /// reading of the property and is armoured again byte for byte as it
+    /// was written, and that armour verifies for the snapshot's line. Each
+    /// of several keys, each over a GUID of its own.
+    #[test]
+    fn a_genuine_signature_kept_as_the_snapshot_keeps_it_reads_and_verifies_again() {
+        use atomos_backup_moment::keeping::NAMESPACE;
+        use atomos_vault::administrator::{PrivateKey, Signature};
+
+        for guid in [1, 42, u64::MAX] {
+            let key = PrivateKey::generate().expect("a key");
+            let message = signed_message("files", "data/srv", "atomos-20261229T030000Z", guid);
+            let written = Signature::made(&key, NAMESPACE, message.as_bytes())
+                .expect("signed")
+                .to_string();
+            let lines: Vec<&str> = written.lines().collect();
+            let kept = lines[1..lines.len() - 1].concat();
+            let again = armoured(&kept).expect("read by the one reading");
+            assert_eq!(again, format!("{written}\n"));
+            Signature::read(&again)
+                .expect("read")
+                .verify(NAMESPACE, message.as_bytes())
+                .expect("verified");
+        }
     }
 
     /// Oracle: the claims' words (`MARKED_MOMENT`, `READ_WHOLE`).

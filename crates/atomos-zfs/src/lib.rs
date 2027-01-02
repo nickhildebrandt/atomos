@@ -1370,6 +1370,17 @@ mod tests {
                 Vec::<String>::new(),
                 "a dataset made here received nothing"
             );
+            // Sealed as a machine's raw stream leaves it, the source; the
+            // copy not, holding a property received besides its
+            // encryption's (`Dataset::sealed`, which a hub sends back of
+            // alone and the restore's check takes alone).
+            assert_eq!(
+                zfs.dataset(source.as_str())
+                    .and_then(|made| made.sealed())
+                    .ok(),
+                Some(true)
+            );
+            assert_eq!(received.sealed().ok(), Some(false));
             let sealed = [
                 (Property::Type, "filesystem"),
                 (Property::Encryption, "aes-256-gcm"),
@@ -1425,12 +1436,50 @@ mod tests {
             device.children.iter().flat_map(leaves).collect()
         }
 
+        /// Verifies: REQ-ZFS-13. Technique: scenario, partition. Oracle:
+        /// specification (`zfs_iter_filesystems_v2()` lists a dataset's
+        /// children, `libzfs_iter.c` of OpenZFS 2.4.5).
+        ///
+        /// What a hub's endpoint finds a machine's datasets and their
+        /// generations by: the datasets right below one, each by its whole
+        /// name, sorted by it -- one made after another listed before it --
+        /// a dataset deeper down and a snapshot not among them; none below
+        /// a dataset without children; a dataset that is not there refused
+        /// by the library, which says so.
+        #[test]
+        fn the_datasets_right_below_one_are_listed_by_name_and_nothing_deeper() {
+            let Some(zfs) = opened() else { return };
+            let lab = Lab::new(&zfs, "zchild", &["a"], false, None);
+            let parent = lab.made("parent", false);
+            let second = lab.made("parent/second", false);
+            let first = lab.made("parent/first", false);
+            let deeper = lab.made("parent/first/deeper", false);
+            let snapshot = first.snapshot("atomos-1").expect("a name");
+            zfs.snapshot(std::slice::from_ref(&snapshot), &[])
+                .expect("snapshotted");
+            assert_eq!(
+                zfs.children(&parent).expect("listed"),
+                [first.clone(), second]
+            );
+            assert_eq!(
+                zfs.children(&first).expect("listed"),
+                std::slice::from_ref(&deeper)
+            );
+            assert_eq!(
+                zfs.children(&deeper).expect("listed"),
+                Vec::<Dataset>::new()
+            );
+            let absent = zfs.children(&lab.dataset("absent"));
+            assert!(matches!(absent, Err(Error::Library { .. })), "{absent:?}");
+        }
+
         /// Verifies: REQ-ZFS-13, REQ-ZFS-15. Technique: scenario. Oracle: observation.
         ///
         /// The backup's chain on a real pool (roadmap M10.24, M19.56): an encrypted
         /// dataset snapshotted with a user property and bookmarked; its first
         /// snapshot sent raw whole, its second raw from the first's bookmark after
-        /// the sender destroyed that snapshot; both received without force; the
+        /// the sender destroyed that snapshot, the first's listed size near its
+        /// whole stream's; both received without force; the
         /// receiver's snapshots of the sender's GUIDs, its key never loaded,
         /// and the sender's own key opening it. The listing carries each
         /// snapshot's `atomos:generation`: the sender's, set with each
@@ -1456,6 +1505,16 @@ mod tests {
             lab.unmounted();
             assert_eq!(generations(&zfs, &source), [named("0.1"), named("0.2")]);
             let whole = lab.sent(&Stream::Whole(first.clone()), "whole");
+            // The bytes the first refers to: at least the 4 MiB written, and
+            // the size of its whole raw stream within a half of it either
+            // way -- the estimate a hub lists of a backup.
+            let referenced = zfs.snapshots(&source).expect("the snapshots")[0].referenced;
+            let streamed = std::fs::metadata(&whole).expect("the stream").len();
+            assert!(referenced >= 4 << 20, "{referenced}");
+            assert!(
+                streamed >= referenced / 2 && streamed <= referenced * 2,
+                "{streamed} streamed of {referenced} referenced"
+            );
             zfs.destroy_snapshot(&first)
                 .expect("the sender thins its first");
             let marked = zfs.bookmarks(&source).expect("the bookmarks");

@@ -115,6 +115,26 @@ impl Pin {
         Self::of(&key)
     }
 
+    /// The key `der` is, its `SubjectPublicKeyInfo` DER-encoded as
+    /// [`Pin::spki`] gives it: what a settings line carries in base64,
+    /// where a file of its own would carry the PEM.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where it is no public key OpenSSL reads;
+    /// [`Error::Unkeyed`] where it is not one of P-384.
+    pub fn of_spki(der: &[u8]) -> Result<Self, Error> {
+        let key = PKey::public_key_from_der(der).map_err(unmade)?;
+        Self::of(&key)
+    }
+
+    /// Its `SubjectPublicKeyInfo`, DER-encoded: what [`Pin::of_spki`]
+    /// reads back.
+    #[must_use]
+    pub fn spki(&self) -> &[u8] {
+        &self.spki
+    }
+
     /// The pin of `key`, which has to be a P-384 key.
     fn of<T: atomos_openssl::pkey::HasPublic>(key: &PKey<T>) -> Result<Self, Error> {
         if key.ec_curve() != Some(Nid::SECP384R1) {
@@ -1035,6 +1055,25 @@ pub(super) mod tests {
     pub(in crate::tls) fn pinned(name: &str, key: &SecretString) -> Certificate {
         let key = PrivateKey::read_pem(key.expose_secret().as_bytes()).expect("a key");
         super::super::server::certified(name, &key).expect("a certificate")
+    }
+
+    /// Verifies: REQ-BACKUP-210 -- a pin carried as its
+    /// `SubjectPublicKeyInfo` -- a line of settings in base64 -- is the very
+    /// pin its PEM is, and only a P-384 key's. Technique: partition.
+    /// Oracle: specification (RFC 5280's `SubjectPublicKeyInfo`, the pin's
+    /// one curve).
+    #[test]
+    fn a_pin_reads_back_from_its_der_as_from_its_pem_and_of_p_384_alone() {
+        let (receiver, _, public) = receiver();
+        let pin = Pin::read(&public).expect("a pin");
+        assert_eq!(&pin, receiver.pin());
+        let again = Pin::of_spki(pin.spki()).expect("read back");
+        assert_eq!(again, pin);
+        assert_eq!(again.fingerprint(), pin.fingerprint());
+        let ed25519 = atomos_openssl::pkey::PKey::generate_ed25519().expect("a key");
+        let other = ed25519.public_key_to_der().expect("der");
+        assert!(matches!(Pin::of_spki(&other), Err(Error::Unkeyed)));
+        assert!(matches!(Pin::of_spki(b"no key"), Err(Error::Unmade { .. })));
     }
 
     /// The digest the register names administrator `seed` by: its Ed25519

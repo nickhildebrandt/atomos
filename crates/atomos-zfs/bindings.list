@@ -571,6 +571,7 @@ zfs_get_user_props
 zfs_handle
 zfs_handle_t
 zfs_iter_f
+zfs_iter_filesystems_v2
 zfs_iter_snapshots_v2
 zfs_keyformat
 zfs_open

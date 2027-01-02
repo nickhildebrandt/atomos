@@ -2788,6 +2788,8 @@ can test.
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-backup` | The backup's programs in Rust (Q-454), over ZFS's own libraries (`atomos-zfs`) and never `zfs`: the check of what a restore fetched back from the hub -- each dataset judged alone, sealed, a filesystem, a snapshot this machine took and of the moment its marker names, and every block that holds data read with the pool's key, which checks each block's MAC, holes never read (SEEK_DATA, SEEK_HOLE), how far each read is said as it goes -- the directory of each dataset's moment marker, made once, immutable, beyond the reach of the account whose dataset holds it, and the marker written through it, never through a link |
 | `atomos-backup-moment` | The backup's moments, said one way for both sides (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, and the second of the Unix clock it is; and which datasets the backup snapshots on the machine, how often and for how long, as its own files say -- read once for the configuration's restore orders and lists and for Files's earlier versions; and the backup's other names both sides read, which the program on the machine reads without the configuration |
+| `atomos-backup-endpoint-interface` | What crosses the network between a machine and its backup hub (Q-454, M10.46): the scope a key may ask in, the request a client writes to the backup's endpoint, the endpoint's answer and its frames, and the list it gives -- a dataset's snapshots and bookmarks, a replicated volume's, the machine's signed deposits of its keys --, each one line of one grammar with one reader and one writer, for both sides; the port and the principal a connection is made for |
+| `atomos-backup-endpoint` | The backup's endpoint (Q-454) a hub pulls a machine's backups through and a machine fetches its own back through, over atomos's own mutual TLS (decision 0098's path) with no SSH server and no interpreter: one request read by the backup's one reader, answered in the scope the admitted key reaches, ZFS through its own libraries alone, a snapshot held while it is sent; and the one client of it. No image lays it yet: the machines' pull and fetch move onto it with their port to Rust |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-elf` | The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers, and of a Go program the build information the go command embeds in its own; and its variadic functions, by its own debugging information, the compiler of each and whether its prologue probes the stack in a loop (REQ-BUILD-795); pure, a leaf every crate may reach |
 | `atomos-recipe` | The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list's form, every foreign source whose libraries atomos's programs link, whose development files the build hosts hold or whose packages an example image carries, with what becomes of it, held to a line -- the format alone, and the line's one value of what every recipe shares, its baseline, its build profile and its layout, which describes the line, not a recipe; its recipes atomos-base-line holds |
@@ -3092,8 +3094,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-device-plugin`, `atomos-kubernetes`, `atomos-db`,
   `atomos-exchange-rates`, `atomos-installer`, `atomos-lease-names`,
   `atomos-lease-names-definition`, `atomos-setup`, `atomos-test-setup`,
-  `atomos-unbound-reload`, `atomos-instance-channel` and
-  `atomos-instance-listener` depend on nothing from the build side.
+  `atomos-unbound-reload`, `atomos-instance-channel`,
+  `atomos-instance-listener` and `atomos-backup-endpoint` depend on
+  nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-init-interface` depends on `atomos-layer-memory`, whose
@@ -5072,6 +5075,22 @@ inherited from the workspace, each by the crate it is:
   names -- its user properties, staging and marker -- which the modules
   write on the build side and `atomos-backup` reads on the machine, which
   links no configuration (§5 shipping).
+- `atomos-backup-endpoint-interface` depends on `atomos-backup-moment`,
+  whose moment a line names, `atomos-brake` and `atomos-dns`, whose
+  grammar of an operator's names a dataset follows, `atomos-pool-members`,
+  whose bound a pool's name is held to, `atomos-cryptography`, whose
+  base64 a signature and a key are written in, `atomos-replication`, whose
+  generations a copy's list names, `atomos-vault`, whose deposits a hub
+  lists, `atomos-zfs-model`, whose remainder of a cut send a copy's
+  `resume` asks, and `atomos-setting-lines`, the one form each side's
+  settings are written in (decision 0367). It holds the backup's whole
+  protocol grammar: the scope a key is admitted for, the request, the
+  list, the answer and its frames. Both sides read and write the backup's
+  lines (§5d rule 28): the configuration names a restore order's pools by
+  them, and the endpoint's program, `atomos-backup-endpoint`, serves and
+  asks by them on the machines, linking nothing of the configuration
+  (Q-454, decision 0098); a second reader would let a hub and a machine
+  disagree about what a line asks.
 - `atomos-kernel-modules` depends on `atomos-elf` alone, which finds a
   module's `.modinfo` among its sections. Both sides read the kernel's
   modules (§5d rule 28): PID 1 loads the drivers of the disks and its own

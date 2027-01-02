@@ -1,0 +1,72 @@
+[package]
+name = "atomos-backup-endpoint"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The backup's endpoint (Q-454) a hub pulls a machine's backups through and a machine fetches its own back through, over atomos's own mutual TLS (decision 0098's path) with no SSH server and no interpreter: one request read by the backup's one reader, answered in the scope the admitted key reaches, ZFS through its own libraries alone, a snapshot held while it is sent; and the one client of it. No image lays it yet: the machines' pull and fetch move onto it with their port to Rust"
+
+[package.metadata.atomos]
+# No image carries it until the machines' pull and fetch are ported onto
+# it (M10.46; the coordinator's ruling of 2027-01-01 about 14:38): built
+# and tested, laid nowhere.
+carried = false
+domain = "machine"
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Its command line read by its tree, and its help, version and refusals
+# answered as every program of atomos answers them (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
+# The lines both sides read and write -- the request, the answer, the list
+# -- and each side's settings, by the backup's one grammar (M10.46).
+atomos-backup-endpoint-interface = { workspace = true }
+# A moment of the backup's, the name every snapshot and bookmark of the
+# backup's has.
+atomos-backup-moment = { workspace = true }
+# The mutual TLS of decision 0098, both sides, and an Ed25519 key read to
+# issue a connection's certificate: the one cryptography crate (§4,
+# decision 0074).
+atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
+atomos-journal = { workspace = true }
+atomos-output = { workspace = true }
+# The certificate the endpoint shows over its key and the one a client
+# issues for a connection, by the profiles of decision 0346 -- as the
+# receiver of pushed versions makes them.
+atomos-pki = { workspace = true }
+# The machine's revocation source, made once in its `main`, which judges
+# every peer's key -- a client's issuer, the key an endpoint asked answers
+# with -- against the list and the register's table (decision 0415).
+atomos-revocation = { workspace = true }
+# The key the keyring hands the unit, read into memory that is wiped as it
+# goes (decision 0031).
+atomos-secret = { workspace = true }
+# A machine's share of the connections held by a lock let go by name on
+# drop, the one way atomos locks a file (§5d rule 42).
+atomos-syscall-process = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+# ZFS through its own libraries, the one crate that links them (decision
+# 0054, §3).
+atomos-zfs = { workspace = true }
+atomos-zfs-model = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A port of the loopback that refuses, held for as long as the test asks it
+# (§5d rule 37).
+atomos-testkit = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

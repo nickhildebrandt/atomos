@@ -15,15 +15,13 @@
 mod common;
 
 use std::fmt::Write as _;
-use std::ops::RangeInclusive;
 
 use atomos_backup_moment::Moment;
 use atomos_config::error::{Error, Invalid};
 use atomos_config::project;
-use atomos_config::schema::backup::{List, Listed, Mislisted, Order, Request, Scope, Sender};
+use atomos_config::schema::backup::Order;
 use atomos_config::schema::registry::{File, Shape};
 use atomos_config::schema::{Config, parse_mode};
-use atomos_replication::generation;
 use atomos_testkit::withheld::twin;
 use proptest::prelude::*;
 
@@ -414,7 +412,7 @@ proptest! {
     }
 }
 
-// --- the backup's request and list --------------------------------------
+// --- the backup's moments and restore orders --------------------------
 
 /// A name by the one grammar, `longest` characters at most: a lowercase
 /// letter, then lowercase letters, digits and hyphens, no hyphen last.
@@ -423,270 +421,12 @@ fn backup_name(longest: usize) -> impl Strategy<Value = String> {
         .expect("a name's expression")
 }
 
-/// A dataset as the machine names it, `<pool>/<dataset>`, from the grammar
-/// docs/modules/backup.md states: a pool's name of 32 characters at most and
-/// a dataset's of 63.
-fn backup_dataset() -> impl Strategy<Value = String> {
-    (backup_name(32), backup_name(63)).prop_map(|(pool, name)| format!("{pool}/{name}"))
-}
-
 /// A moment, `YYYYMMDDTHHMMSSZ`, of a second every month has, from 1970:
 /// the 1st to the 28th day, hours 00 to 23, minutes and seconds 00 to 59.
 const BACKUP_MOMENT: &str = "(19[7-9][0-9]|[2-9][0-9]{3})(0[1-9]|1[0-2])(0[1-9]|1[0-9]|2[0-8])T([01][0-9]|2[0-3])[0-5][0-9][0-5][0-9]Z";
 
-/// A signature as the snapshots' program joins it: base64 of some bytes.
-fn backup_signature() -> impl Strategy<Value = String> {
-    proptest::collection::vec(any::<u8>(), 1..=96)
-        .prop_map(|bytes| atomos_cryptography::base64::encode(&bytes))
-}
-
-/// A deposit's line, from the grammar docs/modules/backup.md states:
-/// `deposit`, a pool or `<pool>/<dataset>`, then the fingerprint
-/// (`SHA256:` and its digest), the share and the key, each the one unpadded
-/// base64 of its bytes, as its reader takes it -- of 32 bytes, 43 characters
-/// whose last carries 4 bits and leaves its lowest two zero; of 48 bytes, 64
-/// characters, the last any of the alphabet -- and the machine's signature,
-/// never `-`. Drawn from the grammar, not wrapped: a key wrapped per case
-/// would cost a key made and an X25519 agreement each.
-fn backup_deposit() -> impl Strategy<Value = String> {
-    const OF_32_BYTES: &str = "[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]";
-    (
-        prop_oneof![backup_name(32), backup_dataset()],
-        OF_32_BYTES,
-        OF_32_BYTES,
-        "[A-Za-z0-9+/]{64}",
-        backup_signature(),
-    )
-        .prop_map(|(opens, fingerprint, share, key, signature)| {
-            format!("deposit {opens} SHA256:{fingerprint} {share} {key} {signature}")
-        })
-}
-
-/// `lines` but for each deposit of a pool or dataset deposited on a line
-/// before: a list holds one deposit of each.
-fn one_deposit_each(lines: Vec<String>) -> Vec<String> {
-    let mut deposited = Vec::new();
-    lines
-        .into_iter()
-        .filter(|line| match line.split(' ').collect::<Vec<_>>()[..] {
-            ["deposit", opens, ..] if deposited.contains(&opens.to_owned()) => false,
-            ["deposit", opens, ..] => {
-                deposited.push(opens.to_owned());
-                true
-            }
-            _ => true,
-        })
-        .collect()
-}
-
-/// The lines of a list, from the grammar, as many as `lines` says: a
-/// deposit of each pool and dataset at most, and bookmarks where `bookmarks`
-/// says so ([`backup_listed`]).
-fn backup_lines(
-    bookmarks: bool,
-    lines: std::ops::Range<usize>,
-) -> impl Strategy<Value = Vec<String>> {
-    proptest::collection::vec(backup_listed(bookmarks), lines).prop_map(one_deposit_each)
-}
-
-/// A line of a list, from the grammar: a snapshot signed or not, a deposit,
-/// or -- from a machine alone -- a bookmark.
-fn backup_listed(bookmarks: bool) -> BoxedStrategy<String> {
-    let snapshot = (
-        backup_dataset(),
-        BACKUP_MOMENT,
-        1..=u64::MAX,
-        proptest::option::of(backup_signature()),
-    )
-        .prop_map(|(dataset, moment, guid, signature)| {
-            format!(
-                "{dataset}@atomos-{moment} {guid} {}",
-                signature.as_deref().unwrap_or("-")
-            )
-        });
-    let bookmark = (backup_dataset(), BACKUP_MOMENT, 1..=u64::MAX)
-        .prop_map(|(dataset, moment, guid)| format!("{dataset}#atomos-{moment} {guid}"));
-    if bookmarks {
-        prop_oneof![snapshot, backup_deposit(), bookmark].boxed()
-    } else {
-        prop_oneof![snapshot, backup_deposit()].boxed()
-    }
-}
-
-/// The in-site parts a generation is drawn from: every count of homes a
-/// site holds, up to its most (decision 0127 rule 2, as amended
-/// 2026-12-30: atomos's own bound, no longer Kubernetes' `int32`).
-const IN_SITE: RangeInclusive<u32> = 0..=generation::MOST_IN_SITE;
-
-/// A generation as decision 0127 rule 2 writes it: the site's token and the
-/// one in the site, canonical decimal, the latter within [`IN_SITE`].
-fn backup_generation() -> impl Strategy<Value = String> {
-    (any::<u32>(), IN_SITE).prop_map(|(site, in_site)| format!("{site}.{in_site}"))
-}
-
-/// Verifies: REQ-REPLICATION-11, REQ-BACKUP-7. Technique: boundary.
-/// Oracle: specification -- decision 0127 rule 2 as amended 2026-12-30:
-/// the lists' generations are drawn over every in-site part a site counts,
-/// from nought to its most, so that the half above Kubernetes' former
-/// `int32` is read too.
-#[test]
-fn the_drawn_generations_reach_the_most_a_site_counts() {
-    assert_eq!(
-        (*IN_SITE.start(), *IN_SITE.end()),
-        (0, generation::MOST_IN_SITE)
-    );
-}
-
-/// A line of a home's list of `volume`, from the grammar: a snapshot with
-/// its generation and signature, or a bookmark.
-fn backup_volume_listed(volume: &str) -> BoxedStrategy<String> {
-    let snapshot = (
-        Just(volume.to_owned()),
-        BACKUP_MOMENT,
-        1..=u64::MAX,
-        backup_generation(),
-        backup_signature(),
-    )
-        .prop_map(|(volume, moment, guid, generation, signature)| {
-            format!("{volume}@atomos-{moment} {guid} {generation} {signature}")
-        });
-    let bookmark = (Just(volume.to_owned()), BACKUP_MOMENT, 1..=u64::MAX)
-        .prop_map(|(volume, moment, guid)| format!("{volume}#atomos-{moment} {guid}"));
-    prop_oneof![snapshot, bookmark].boxed()
-}
-
-/// A request, from the grammar: `list`, `send` of a dataset's or a
-/// volume's snapshot, whole or from a GUID, or `resume` of the remainder
-/// of a send, whole or from a GUID.
-fn backup_request() -> impl Strategy<Value = String> {
-    prop_oneof![
-        Just("list".to_owned()),
-        (
-            prop_oneof![backup_dataset(), backup_name(63)],
-            BACKUP_MOMENT,
-            proptest::option::of(1..=u64::MAX)
-        )
-            .prop_map(|(named, moment, from)| match from {
-                Some(from) => format!("send {named} atomos-{moment} {from}"),
-                None => format!("send {named} atomos-{moment}"),
-            }),
-        (
-            backup_dataset(),
-            BACKUP_MOMENT,
-            1..=u64::MAX,
-            proptest::option::of(1..=u64::MAX),
-            any::<u64>(),
-            any::<u64>()
-        )
-            .prop_map(|(dataset, moment, to, from, object, offset)| {
-                let from = from.map_or_else(|| "-".to_owned(), |from| from.to_string());
-                format!("resume {dataset}@atomos-{moment} {to} {from} {object} {offset}")
-            }),
-    ]
-}
-
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-BACKUP-1, REQ-BACKUP-7, REQ-BACKUP-184, REQ-BACKUP-188.
-    /// Technique: property. Oracle: relation -- a request generated from the
-    /// grammar docs/modules/backup.md states reads, and is written again as
-    /// the very line.
-    #[test]
-    fn every_request_the_grammar_allows_reads_and_is_written_as_it_was(
-        line in backup_request(),
-    ) {
-        let request = Request::read(&line);
-        prop_assert!(request.is_ok(), "{line:?}: {request:?}");
-        prop_assert_eq!(request.map(|request| request.line()), Ok(line));
-    }
-
-    /// Verifies: REQ-BACKUP-6, REQ-BACKUP-7. Technique: property. Oracle:
-    /// relation -- a list of up to eight lines generated from the grammar,
-    /// a bookmark in a machine's alone and a deposit of each pool and dataset
-    /// at most in either, reads for its sender and is written again as the
-    /// very text, each line as its own line.
-    #[test]
-    fn every_list_the_grammar_allows_reads_and_is_written_as_it_was(
-        (sender, lines) in prop_oneof![
-            backup_lines(true, 0..8).prop_map(|lines| (Sender::Machine, lines)),
-            backup_lines(false, 0..8).prop_map(|lines| (Sender::Hub, lines)),
-            proptest::collection::vec(backup_volume_listed("forgejo"), 0..8)
-                .prop_map(|lines| (Sender::Home("forgejo".parse().expect("a volume")), lines)),
-        ],
-    ) {
-        let text: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();
-        let list = List::read(&text, &sender);
-        prop_assert!(list.is_ok(), "{text:?}: {list:?}");
-        let list = list.map_err(|refusal| TestCaseError::fail(atomos_error::said(&refusal)))?;
-        prop_assert_eq!(list.entries.len(), lines.len());
-        for (listed, line) in list.entries.iter().zip(&lines) {
-            prop_assert_eq!(&listed.line(), line);
-            prop_assert_eq!(&Listed::read(line), &Ok(listed.clone()));
-        }
-        prop_assert_eq!(list.text(), text);
-    }
-
-    /// Verifies: REQ-BACKUP-182, REQ-BACKUP-7. Technique: property. Oracle:
-    /// relation -- a scope generated from the grammar docs/modules/backup.md
-    /// states (`own`, `returned <machine>`, `copy <volume> [other-site]`,
-    /// `hub <volume>`) reads, and is written again as the very words.
-    #[test]
-    fn every_scope_the_grammar_allows_reads_and_is_written_as_it_was(
-        line in prop_oneof![
-            Just("own".to_owned()),
-            backup_name(63).prop_map(|machine| format!("returned {machine}")),
-            (backup_name(63), any::<bool>()).prop_map(|(volume, other)| {
-                if other { format!("copy {volume} other-site") } else { format!("copy {volume}") }
-            }),
-            backup_name(63).prop_map(|volume| format!("hub {volume}")),
-        ],
-    ) {
-        let scope = Scope::read(&line);
-        prop_assert!(scope.is_ok(), "{line:?}: {scope:?}");
-        prop_assert_eq!(scope.map(|scope| scope.line()), Ok(line));
-    }
-
-    /// Verifies: REQ-BACKUP-6. Technique: property. Oracle: invariant -- a
-    /// prefix of a list generated from the grammar that ends between two
-    /// lines is the list of the lines before it, and every other prefix is
-    /// refused as unended.
-    #[test]
-    fn a_list_cut_short_is_refused_unless_it_ends_between_two_lines(
-        lines in backup_lines(true, 1..4),
-        cut in any::<prop::sample::Index>(),
-    ) {
-        let text: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();
-        let at = cut.index(text.len());
-        let prefix = &text[..at];
-        let read = List::read(prefix, &Sender::Machine);
-        if prefix.is_empty() || prefix.ends_with('\n') {
-            let whole = prefix.matches('\n').count();
-            prop_assert_eq!(read.map(|list| list.entries.len()), Ok(whole));
-        } else {
-            prop_assert_eq!(read, Err(Mislisted::Unended));
-        }
-    }
-
-    /// Verifies: REQ-BACKUP-1, REQ-BACKUP-6. Technique: property, syntax.
-    /// Oracle: invariant -- a character of none of the grammar's alphabets
-    /// (no `!`, quote, semicolon, dollar, control character or character past
-    /// ASCII), put anywhere in a request or a list's line generated from the
-    /// grammar, makes it refused.
-    #[test]
-    fn a_line_with_a_byte_of_no_field_s_alphabet_is_refused_wherever_it_stands(
-        request in backup_request(),
-        listed in prop_oneof![backup_listed(true), backup_volume_listed("forgejo")],
-        foreign in prop::sample::select(vec!["!", "'", ";", "\t", "\0", "\u{e9}", "$"]),
-        at in any::<prop::sample::Index>(),
-    ) {
-        let mut request = request;
-        request.insert_str(at.index(request.len() + 1), foreign);
-        prop_assert!(Request::read(&request).is_err(), "{request:?}");
-        let mut listed = listed;
-        listed.insert_str(at.index(listed.len() + 1), foreign);
-        prop_assert!(Listed::read(&listed).is_err(), "{listed:?}");
-    }
-
     /// Verifies: REQ-BACKUP-9. Technique: metamorphic. Oracle: relation --
     /// two moments compare as their year, month, day, hour, minute and second
     /// do, in that order, so that the newest is the greatest.

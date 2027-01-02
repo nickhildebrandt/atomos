@@ -35,8 +35,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use atomos_backup_endpoint_interface::RECEIVED;
 use atomos_backup_moment::keeping::{LOCAL_KEEP_DAYS, SETTINGS};
-use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, THIN_UNIT, mark_unit};
+use atomos_config::schema::backup::{RECEIVED_AT, THIN_UNIT, mark_unit};
 use atomos_qemu::machine::{self, Moment};
 use atomos_testkit::qemu::{
     self, Machine, Machines, asked, bench, booted_from, card, credential, described, enclosing,

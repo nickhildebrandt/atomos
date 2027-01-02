@@ -10,6 +10,7 @@
 //! or destroy, and thinned. The vault, which opens at boot however it opens,
 //! gives the units their keys.
 
+use atomos_backup_endpoint_interface::RECEIVED;
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{
     ALLOWED_SIGNERS, DATASETS, MARKED_MOMENT, MOMENT, NAMESPACE, READ_WHOLE, SETTINGS, SIGNED,
@@ -23,9 +24,9 @@ use super::{
 use crate::schema::Config;
 use crate::schema::backup::{
     Backup, DATASETS_SENT, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, HEADROOM, Holding,
-    NOTHING_TO_FETCH, PORT, PULLED, RECEIVED, RECEIVED_AT, RECEIVES, SENDS, SNAPSHOT_ACCOUNT,
-    SNAPSHOTS, SNAPSHOTTED, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim,
-    release_unit, snapshot_unit,
+    NOTHING_TO_FETCH, PORT, PULLED, RECEIVED_AT, RECEIVES, SENDS, SNAPSHOT_ACCOUNT, SNAPSHOTS,
+    SNAPSHOTTED, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim, release_unit,
+    snapshot_unit,
 };
 use crate::schema::vault::KEYRING_UNIT;
 

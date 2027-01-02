@@ -22,7 +22,7 @@
 //!
 //! Checksums: none.
 
-use atomos_config::schema::backup::{List, Listed, Sender};
+use atomos_backup_endpoint_interface::{List, Listed, Sender};
 
 /// One run: the rest of the input read as the list the first byte's sender
 /// answers.

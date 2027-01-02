@@ -257,6 +257,10 @@ disallowed-methods = [
     # crates, a daemon inside an image answering its unit, a channel handed
     # to a child -- so that nothing prints around atomos-output. The print
     # macros are the lints print_stdout and print_stderr (Cargo.toml).
+    # D-20261231-1909, the owner's decision of 2026-12-31 (bep-1): the backup
+    # endpoint's client, crates/atomos-backup-endpoint/src/main.rs, hands what
+    # an endpoint gave to the backup's program that started it as a stream on
+    # its standard output, no text for a person.
     { path = "std::io::stdout", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
     { path = "std::io::stderr", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect (ci/technologies.tsv: journal logging)" },
     # §5d rule 27, decision 0256 as amended 2026-12-25: a program says a

@@ -84,6 +84,32 @@ pub const BACKUP: Program = Program {
     changes: &[],
 };
 
+/// `atomos-backup-endpoint`, built by `crates/atomos-backup-endpoint`.
+pub const BACKUP_ENDPOINT: Program = Program {
+    name: "atomos-backup-endpoint",
+    package: "atomos-backup-endpoint",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-backup-endpoint",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    recommends: &[],
+    command: None,
+    packages: &[],
+    opens: &[],
+    reach: Reach::BuiltOnly,
+    preview: None,
+    plane: false,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+    session: None,
+    acts: &[],
+    changes: &[],
+};
+
 /// `atomos-bus`, built by `crates/atomos-bus`.
 pub const BUS: Program = Program {
     name: "atomos-bus",
@@ -1805,6 +1831,7 @@ pub const PROGRAMS: &[Program] = &[
     ARCHIVE_MANAGER,
     ARCHIVE_READER,
     BACKUP,
+    BACKUP_ENDPOINT,
     BUS,
     BUS_LAUNCH,
     CALCULATOR,

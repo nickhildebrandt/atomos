@@ -70,6 +70,13 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`marker-directory-unmade`](#marker-directory-unmade) | `atomos-backup` | A dataset's moment marker has no directory |
 | [`marker-capability-kept`](#marker-capability-kept) | `atomos-backup` | The backup's marks were not made: a capability could not be lowered |
 | [`marker-unwritten`](#marker-unwritten) | `atomos-backup` | A dataset's moment marker could not be written |
+| [`backup-endpoint-failed`](#backup-endpoint-failed) | `atomos-backup-endpoint` | The backup's endpoint could not serve a connection |
+| [`backup-endpoint-connection-refused`](#backup-endpoint-connection-refused) | `atomos-backup-endpoint` | A connection to the backup's endpoint was refused |
+| [`backup-endpoint-request-refused`](#backup-endpoint-request-refused) | `atomos-backup-endpoint` | The backup's endpoint refused a request |
+| [`backup-endpoint-request-answered`](#backup-endpoint-request-answered) | `atomos-backup-endpoint` | The backup's endpoint answered a request |
+| [`backup-endpoint-send-cut-short`](#backup-endpoint-send-cut-short) | `atomos-backup-endpoint` | A send of the backup's endpoint ended before it was whole |
+| [`backup-endpoint-ask-failed`](#backup-endpoint-ask-failed) | `atomos-backup-endpoint` | A backup's endpoint could not be asked |
+| [`backup-endpoint-ask-refused`](#backup-endpoint-ask-refused) | `atomos-backup-endpoint` | A backup's endpoint refused what was asked |
 | [`bus-started-wrongly`](#bus-started-wrongly) | `atomos-bus-launch` | The bus's launcher or broker was started wrongly |
 | [`bus-processes-hidden`](#bus-processes-hidden) | `atomos-bus-launch` | The machine's processes are hidden from the bus's launcher |
 | [`bus-not-started`](#bus-not-started) | `atomos-bus-launch` | The bus could not be started |
@@ -1922,6 +1929,90 @@ As the pool's snapshot was about to be taken, the dataset's moment marker could 
 ### What to do
 
 Free room in the dataset; where the directory is not the backup's, its mark unit moves what stands there aside before the next snapshot.
+
+## backup-endpoint-failed
+
+**The backup's endpoint could not serve a connection.** · Said by `atomos-backup-endpoint` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=259dd6197f7a4339ad5d5488cea83ab6`
+
+### What it says
+
+The endpoint could not serve a connection for a fault of the machine's: its settings, its key, its connection, ZFS did not answer, or ZFS failed a send once it began -- an I/O error or a checksum of the pool's. The entry says which, and what was said. The hub's pull, or the machine's fetch, fails until it is mended.
+
+### What to do
+
+Where the settings or the key do not read, build the machine's image again; where ZFS did not answer, see `atomos doctor` for the pool.
+
+## backup-endpoint-connection-refused
+
+**A connection to the backup's endpoint was refused.** · Said by `atomos-backup-endpoint` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5026fdcc044541f99102f713f41282f2`
+
+### What it says
+
+A client reached the backup's endpoint and was refused before it was read: it showed no certificate a key the endpoint admits issued, for this machine, now -- or it came from an address other than the one its key is admitted from, or its machine's own share of the endpoint's connections was held whole by connections of its own. The entry says from where, and why.
+
+### What to do
+
+Nothing, where it was a stranger. Where it was the hub or a machine of the project: build both machines' images from the same project, and check that their clocks agree. Where its share was held, look at that machine: a pull or a fetch asks one connection at a time and a list beside it, and more at once is a machine that does what the project did not ask.
+
+## backup-endpoint-request-refused
+
+**The backup's endpoint refused a request.** · Said by `atomos-backup-endpoint` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=1cd68add6bfd4222a6752dff6dde4f25`
+
+### What it says
+
+A client the endpoint admits asked for what it does not answer: a line of no request, a dataset outside its scope, a snapshot or a bookmark it does not hold. The entry's text says who asked and what kind of request it refused; what was asked and the words it was refused in are its fields ATOMOS_BACKUP_ASKED and ATOMOS_BACKUP_REFUSAL.
+
+### What to do
+
+Nothing, where the next pull or fetch goes on. Where it is said again, the two machines are of different builds: build both images again.
+
+## backup-endpoint-request-answered
+
+**The backup's endpoint answered a request.** · Said by `atomos-backup-endpoint` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=5755756434e04d03bba29036686825ed`
+
+### What it says
+
+A client the endpoint admits was given what it asked for, whole: the list, or a snapshot's raw stream, held while it was sent and let go after. The entry says who asked; what it asked, a peer's words, is in its field ATOMOS_BACKUP_ASKED.
+
+### What to do
+
+Nothing.
+
+## backup-endpoint-send-cut-short
+
+**A send of the backup's endpoint ended before it was whole.** · Said by `atomos-backup-endpoint` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=fca161680fb143a08fcd7c33e8480089`
+
+### What it says
+
+The endpoint began a snapshot's raw stream, or a list, and it ended before it was whole: the client went, or the connection was cut. Its hold was let go. The entry says to whom, and what was said; what was asked, a peer's words, is in its field ATOMOS_BACKUP_ASKED. A send ZFS failed is said as the endpoint failing instead.
+
+### What to do
+
+Nothing, where the next pull or fetch goes on: it asks for the same step again. Where it is said again, see the network between the two machines.
+
+## backup-endpoint-ask-failed
+
+**A backup's endpoint could not be asked.** · Said by `atomos-backup-endpoint` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1aaa754c83464bf490b91381b212af02`
+
+### What it says
+
+A program of the backup's -- the hub's pull, or a machine's fetch -- could not ask the other machine's endpoint, or what it was given ended before it was whole: no settings or key of its own, no answer at the address, another key answered than the one the image names, a refusal in the handshake, or a connection cut. The entry says which machine, and what was said.
+
+### What to do
+
+Where the other machine is off or unreached, nothing: the next run asks again. Where another key answered, or the handshake was refused, build both machines' images from the same project.
+
+## backup-endpoint-ask-refused
+
+**A backup's endpoint refused what was asked.** · Said by `atomos-backup-endpoint` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2be1bb751e424f409e6b6f7492fcecca`
+
+### What it says
+
+The other machine's endpoint admitted a program of the backup's and refused its request. The entry's text says which machine; what was asked and the other machine's words are its fields ATOMOS_BACKUP_ASKED and ATOMOS_BACKUP_REFUSAL.
+
+### What to do
+
+Read its words: a dataset outside the scope, or a snapshot the other machine no longer holds, is taken up by the next run.
 
 ## bus-started-wrongly
 

@@ -10,9 +10,12 @@
 //!   encrypted dataset leaves as it lies on disk, still encrypted, its key
 //!   never loaded for it, and no stream of atomos's is ever decrypted on
 //!   its way.
-//! - **An incremental starts from a bookmark.** [`Stream::Incremental`]
-//!   takes a [`Bookmark`], which a sender keeps of every snapshot long
-//!   after the snapshot is thinned, never a snapshot.
+//! - **An incremental starts from a bookmark where the sender keeps one.**
+//!   [`Stream::Incremental`] takes a [`Bookmark`], which a sender keeps of
+//!   every snapshot it takes long after the snapshot is thinned.
+//!   [`Stream::FromSnapshot`] starts from a snapshot, for one the sender
+//!   keeps no bookmark of: a machine restored holds the snapshots it
+//!   received, and bookmarks only those it takes itself.
 //! - **A receive is never forced**: no receive rolls a dataset back or
 //!   destroys what it holds to take a stream; one over a dataset changed
 //!   since its newest snapshot is refused.
@@ -53,6 +56,15 @@ pub enum Stream {
         /// The snapshot it ends at.
         to: Snapshot,
     },
+    /// A snapshot from an earlier snapshot of its dataset's history, of
+    /// which the sender keeps no bookmark, and which the receiver holds as
+    /// a snapshot of the same GUID.
+    FromSnapshot {
+        /// The snapshot it starts from.
+        from: Snapshot,
+        /// The snapshot it ends at.
+        to: Snapshot,
+    },
 }
 
 impl Stream {
@@ -60,16 +72,20 @@ impl Stream {
     #[must_use]
     pub fn snapshot(&self) -> &Snapshot {
         match self {
-            Self::Whole(snapshot) | Self::Incremental { to: snapshot, .. } => snapshot,
+            Self::Whole(snapshot)
+            | Self::Incremental { to: snapshot, .. }
+            | Self::FromSnapshot { to: snapshot, .. } => snapshot,
         }
     }
 
-    /// The bookmark it starts from, where it is incremental.
+    /// The bookmark or snapshot it starts from, by its whole name, where it
+    /// is incremental.
     #[must_use]
-    pub fn start(&self) -> Option<&Bookmark> {
+    pub fn start(&self) -> Option<&str> {
         match self {
             Self::Whole(_) => None,
-            Self::Incremental { from, .. } => Some(from),
+            Self::Incremental { from, .. } => Some(from.as_str()),
+            Self::FromSnapshot { from, .. } => Some(from.as_str()),
         }
     }
 }
@@ -134,14 +150,15 @@ impl Zfs {
     ///
     /// # Errors
     ///
-    /// [`Error::Kernel`] -- `EXDEV` for a bookmark that is not of the
-    /// snapshot's history, `EPIPE` where `to` was closed;
+    /// [`Error::Kernel`] -- `EXDEV` for a bookmark or a snapshot to start
+    /// from that is not of the snapshot's earlier history, `EPIPE` where
+    /// `to` was closed;
     /// [`Error::Nul`].
     #[doc(alias = "lzc_send")]
     pub fn send(&self, send: &Stream, to: BorrowedFd<'_>) -> Result<(), Error> {
         let snapshot = c_string(send.snapshot().as_str())?;
         let start = send.start();
-        let from = start.map(|from| c_string(from.as_str())).transpose()?;
+        let from = start.map(c_string).transpose()?;
         let doing = match send.start() {
             Some(from) => format!("sending {} raw from {from}", send.snapshot()),
             None => format!("sending {} raw, whole", send.snapshot()),
@@ -358,8 +375,9 @@ mod tests {
 
     /// Verifies: REQ-ZFS-15. Technique: partition. Oracle: specification.
     ///
-    /// The two sends there are: whole, of a snapshot; incremental, from a
-    /// bookmark to a snapshot -- what each starts from and ends at.
+    /// The sends there are: whole, of a snapshot; incremental, from a
+    /// bookmark to a snapshot, or from a snapshot to a snapshot -- what each
+    /// starts from and ends at.
     #[test]
     fn a_send_is_whole_or_starts_from_a_bookmark() {
         let to = Snapshot::new("data/srv@atomos-2").expect("a snapshot");
@@ -372,7 +390,16 @@ mod tests {
         };
         assert_eq!(
             (incremental.snapshot(), incremental.start()),
-            (&to, Some(&from))
+            (&to, Some(from.as_str()))
+        );
+        let first = Snapshot::new("data/srv@atomos-1").expect("a snapshot");
+        let from_snapshot = Stream::FromSnapshot {
+            from: first.clone(),
+            to: to.clone(),
+        };
+        assert_eq!(
+            (from_snapshot.snapshot(), from_snapshot.start()),
+            (&to, Some(first.as_str()))
         );
     }
 
