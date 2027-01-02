@@ -1566,6 +1566,32 @@ pub const SYSTEM_SETTINGS: Program = Program {
     changes: &[],
 };
 
+/// `atomos-terminald`, built by `crates/atomos-terminald`.
+pub const TERMINALD: Program = Program {
+    name: "atomos-terminald",
+    package: "atomos-terminald",
+    role: Role::Helper,
+    path: "/usr/libexec/atomos/atomos-terminald",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    recommends: &[],
+    command: None,
+    packages: &[],
+    opens: &[],
+    reach: Reach::BuiltOnly,
+    preview: None,
+    plane: false,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+    session: None,
+    acts: &[],
+    changes: &[],
+};
+
 /// `atomos-test-setup`, built by `crates/atomos-test-setup`.
 pub const TEST_SETUP: Program = Program {
     name: "atomos-test-setup",
@@ -1862,6 +1888,7 @@ pub const PROGRAMS: &[Program] = &[
     SOUND_RECORDER,
     SYSTEM_MONITOR,
     SYSTEM_SETTINGS,
+    TERMINALD,
     TEST_SETUP,
     TESTD,
     TEXT_EDITOR,

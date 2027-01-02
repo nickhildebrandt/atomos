@@ -6362,6 +6362,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-terminald"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-monotonic",
+ "atomos-serving",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-terminal-emulator",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-handed"
 version = "0.1.0"
 dependencies = [

@@ -60,8 +60,20 @@ impl<Data: 'static> Service<Data> {
     /// [`Error::Loop`] where the loop or its signals' source cannot be made:
     /// another thread runs, among the causes.
     pub fn new(stop_on: &[Signal]) -> Result<Self, Error> {
+        Self::on(stop_on, EventLoop::new()?)
+    }
+
+    /// As [`new`](Self::new), on `event_loop`, a loop with no source yet:
+    /// one on a test's clock ([`EventLoop::on`]), which the test moves past
+    /// a timer of the service's to fire it in the next turn, with no time
+    /// passing (§5d rule 28).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Loop`] where the signals' source cannot be made: another
+    /// thread runs, among the causes, where `stop_on` is not empty.
+    pub fn on(stop_on: &[Signal], event_loop: EventLoop<Data>) -> Result<Self, Error> {
         let signals = Signals::new(stop_on)?;
-        let event_loop = EventLoop::new()?;
         let signalled = Rc::new(Cell::new(None));
         let stop = event_loop.stop();
         let heard = Rc::clone(&signalled);
@@ -161,7 +173,39 @@ fn watchdog_every(watchdog: Duration) -> Duration {
 mod tests {
     use std::time::Duration;
 
-    use super::watchdog_every;
+    use atomos_event_loop::{EventLoop, TimeoutAction, Timer};
+    use atomos_journal::notify::Told;
+
+    use super::{Ended, Service, watchdog_every};
+
+    /// Verifies: REQ-SERVING-7. Technique: state-transition. Oracle:
+    /// specification.
+    ///
+    /// A service on a loop its holder made serves that loop's sources --
+    /// a timer of it, due at once, stops the run in its first turn -- and
+    /// the manager hears it ready and stopping, as it does of a service on
+    /// a loop of its own.
+    #[test]
+    fn a_service_on_a_loop_it_was_given_serves_that_loop_s_sources() {
+        let mut service =
+            Service::<u32>::on(&[], EventLoop::new().expect("a loop")).expect("a service on it");
+        let stop = service.stop();
+        service
+            .handle()
+            .insert_source(Timer::from_duration(Duration::ZERO), move |_, fired| {
+                *fired += 1;
+                stop.stop();
+                TimeoutAction::Drop
+            })
+            .expect("inserted");
+        let mut told = Told::default();
+        let mut fired = 0;
+        let ended = service
+            .serve(&mut fired, &mut told, |_| None)
+            .expect("served");
+        assert_eq!((ended, fired), (Ended::Stopped, 1));
+        assert_eq!(told.states(), ["READY=1", "STOPPING=1"]);
+    }
 
     /// Verifies: REQ-SERVING-7. Technique: boundary. Oracle: specification.
     ///

@@ -97,6 +97,7 @@ pub mod shell;
 pub mod sound_recorder;
 pub mod system_monitor;
 pub mod system_settings;
+pub mod terminald;
 pub mod test_kit;
 pub mod test_setup;
 pub mod text_editor;
@@ -422,6 +423,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-system-settings",
         messages: system_settings::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-terminald",
+        messages: terminald::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

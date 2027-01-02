@@ -256,6 +256,7 @@ members = [
     "crates/atomos-terminal-text",
     "crates/atomos-terminal-input",
     "crates/atomos-terminal-emulator",
+    "crates/atomos-terminald",
     "crates/atomos-search",
     "crates/atomos-search-feed",
     "crates/atomos-search-feed-interface",
@@ -843,6 +844,7 @@ atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
 atomos-patterns = { path = "crates/atomos-patterns", version = "0.1.0" }
 atomos-search = { path = "crates/atomos-search", version = "0.1.0" }
 atomos-terminal-text = { path = "crates/atomos-terminal-text", version = "0.1.0" }
+atomos-terminal-emulator = { path = "crates/atomos-terminal-emulator", version = "0.1.0" }
 atomos-text = { path = "crates/atomos-text", version = "0.1.0" }
 atomos-search-feed-interface = { path = "crates/atomos-search-feed-interface", version = "0.1.0" }
 atomos-wake-interface = { path = "crates/atomos-wake-interface", version = "0.1.0" }

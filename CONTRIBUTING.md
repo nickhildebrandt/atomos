@@ -2878,6 +2878,7 @@ can test.
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
 | `atomos-console-model` | The Console's model, without a screen: GNOME Console's titles, working directories, links, process status, zoom, paste, search and command line ported, each read as the untrusted text it is, and the host service's interface named |
 | `atomos-console-host` | The Console's host service: the person's shell started outside the app's sandbox as a user service of their own, on a pseudo-terminal whose controlling side it passes to the Console over the session bus |
+| `atomos-terminald` | The terminal's daemon, one for each of the Console's terminals: holds its pseudo-terminal's controlling side, reads what the program writes into the terminal's emulator always, in slices, and answers the program's questions while no view is attached; a finished program's last screen kept for a day |
 | `atomos-console` | The Console of the atomos Desktop: GNOME Console ported to Rust on GTK 4, libadwaita and VTE |
 | `atomos-image-viewer-model` | The Image Viewer's model, without a screen: a picture's zoom, place and turns in the window and the pictures of its folder in order; a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, its metadata written on export through `atomos-metadata` |
 | `atomos-metadata` | A file's metadata, the one reader and writer of it (decision 0315): a lossless container layer that reads a JPEG, a PNG or a TIFF into regions and writes a plan of them with its inverse delta, the EXIF, XMP and IPTC models, the semantic view of properties and their classes, and the three operations that alone change metadata -- edit, transform and strip; and the allow-list of before 0315 until the image editor's save leaves it |
@@ -6493,6 +6494,11 @@ inherited from the workspace, each by the crate it is:
   nothing else of this project: no GLib and no toolkit, so that the
   terminal's daemon and its view both read it. A program that
   links a GPL crate among them is conveyed under the GPL (§11).
+  `atomos-terminald`, the terminal's daemon, depends on the emulator and
+  on the one serving core, `atomos-serving` on `atomos-event-loop`, which
+  its loop, its controlling side's reads and its hold's timer are, and on
+  nothing of the desktop's: no GLib and no toolkit, no bus of its own; the
+  view's protocol comes with it (06-terminald2).
 - `atomos-statistics` depends on nothing of this project, and of others
   on `thiserror`'s derive alone: a leaf every side of the table may
   reach, so that every measurement atomos judges is said in one

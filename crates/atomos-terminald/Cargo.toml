@@ -1,0 +1,68 @@
+[package]
+name = "atomos-terminald"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The terminal's daemon, one for each of the Console's terminals: holds its pseudo-terminal's controlling side, reads what the program writes into the terminal's emulator always, in slices, and answers the program's questions while no view is attached; a finished program's last screen kept for a day"
+
+[package.metadata.atomos]
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): started only by atomos-console-host,
+# through a unit of its own (06-terminald3, 06-terminald4), a helper; not
+# carried yet: no image lays it until the host starts it (06-terminald4).
+carried = false
+domain = "desktop/apps/console"
+role = "helper"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# The daemon as systemd starts it, its controlling side handed at
+# descriptor 3: a test binary of its own, as the descriptor is handed by
+# being inherited.
+[[test]]
+name = "program"
+
+[dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The loop the daemon waits on, its timer of the hold among its sources
+# (decision 0149).
+atomos-event-loop = { workspace = true }
+# The journal's one say and the daemon's messages of its catalogue (§5d
+# rule 27, decision 0256), and what the service manager is told.
+atomos-journal = { workspace = true }
+# The one serving core: the loop a stop signal ends, the controlling side
+# a source of it (the coretech-r2 addendum of 06-terminald,
+# D-20261226-2153).
+atomos-serving = { workspace = true }
+# The controlling side taken as systemd hands it (`sd_listen_fds(3)`),
+# told from every other descriptor by its number, and read without a wait
+# (decision 0125).
+atomos-syscall = { workspace = true }
+# The stop signals, and the error numbers a read of the terminal fails
+# with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The terminal's emulator, VTE translated (D-20261224-1333,
+# D-20261224-1340): what the program writes, carried out on a screen, and
+# the answers it owes the program.
+atomos-terminal-emulator = { workspace = true }
+# Which atomos made it, its one argument `--version` (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The one reading of now, and a clock only the tests move, which the
+# daemon's hold is reckoned on in its tests (§5d rule 28).
+atomos-monotonic = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35), the seeded stream a
+# property draws from, and the program run to its end.
+atomos-testkit = { workspace = true }
+# Any split of a program's output held to the emulator fed it whole (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
