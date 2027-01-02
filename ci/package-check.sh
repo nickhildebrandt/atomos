@@ -394,6 +394,14 @@ mkdir -p "$WORK/machine-in"
 cp "$package" "$REPO_ROOT/ci/package-machine.sh" "$WORK/machine-in/"
 cp -R "$REPO_ROOT/examples/ci" "$WORK/machine-in/ci"
 status=0
+# The archives an installed Debian 13 reads, its updates and its security
+# archive beside the release's: the package asks for the OpenSSL the security
+# archive holds (crates/atomos-cli/Cargo.toml).
+ARCHIVES=(
+    "deb http://deb.debian.org/debian trixie main"
+    "deb http://deb.debian.org/debian trixie-updates main"
+    "deb http://deb.debian.org/debian-security trixie-security main"
+)
 # mmdebstrap runs with no descriptor inherited past standard error. apt
 # hands its hooks a pipe by number, which dash's `cat >&N` refuses past 9
 # ("Bad fd number", mmdebstrap's status 25), and every descriptor this
@@ -412,7 +420,7 @@ done && exec timeout "$MACHINE_WITHIN" mmdebstrap --mode=unshare --variant=apt -
     --customize-hook='chroot "$1" sh /tmp/package/package-machine.sh remove' \
     --customize-hook='chroot "$1" apt-get install -y --no-install-recommends lintian' \
     --customize-hook='chroot "$1" sh -c "lintian --display-info --fail-on error,warning /tmp/package/atomos_*_amd64.deb; echo lintian: \$?"' \
-    trixie /dev/null http://deb.debian.org/debian) >"$machine" 2>&1 || status=$?
+    trixie /dev/null "${ARCHIVES[@]}") >"$machine" 2>&1 || status=$?
 grep -E '^(version|link|completion|validated|refused|removed|found|left behind|breaker|lintian): |^[EWI]: atomos' "$machine" \
     | sed 's/^/  machine: /' || true
 if [ "$status" -ne 0 ]; then
