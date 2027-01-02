@@ -1604,10 +1604,15 @@ mod tests {
                                  shell: /bin/bash\n  - name: metrics\n    service: true\n\
                                  desktop:\n  users: [ada]\n";
 
-    /// The virtual machine `source` writes, of a project on `home.arpa`.
+    /// The virtual machine `source` writes, of a project on `home.arpa`:
+    /// on [`GATEWAY_BLOCKS`] where it provides a network.
     fn a_vm(source: &str) -> crate::schema::Config {
-        crate::recommended::on("domain: home.arpa\n", &format!("target: vm\n{source}"))
-            .expect("the case reads")
+        let blocks = if source.contains("role: provider") {
+            GATEWAY_BLOCKS
+        } else {
+            "domain: home.arpa\n"
+        };
+        crate::recommended::on(blocks, &format!("target: vm\n{source}")).expect("the case reads")
     }
 
     /// The `acknowledge:` list that answers `warning` as its refusal says
@@ -1628,7 +1633,7 @@ mod tests {
     /// Verifies: REQ-CONFIG-730. Technique: decision-table. Oracle: specification.
     /// What a machine without a pool keeps in memory holds its build until the machine has a pool
     /// or the configuration acknowledges it, a desktop's people's homes among it: (a desktop or
-    /// none) x (a pool or none) x (a place a pool is declared for -- Bluetooth's bonds -- or
+    /// none) x (a pool or none) x (a place a pool is declared for -- a provider's threat feeds -- or
     /// none) x (acknowledged or not), every rule of it judged whole, held to D-20261229-1348 ("a
     /// person's home therefore lies on a pool"), Q-114 (a configuration without a pool is
     /// stateless, "which says so") and decision 0094 ("In memory, by design": `state-in-memory`
@@ -1643,7 +1648,8 @@ mod tests {
         // A pool with a dataset at the homes, as a person's home lies on one.
         let pool = "pools:\n  - name: data\n    disks: 1\n    capacity: 8GiB\n    datasets:\n      \
                     - name: home\n        path: /home\n";
-        let paired = "hardware: [bluetooth, audio]\n";
+        // A place a pool is declared for: a provider's threat feeds.
+        let paired = GATEWAY;
         // The machine of a rule, its acknowledgement left out: a desktop, a
         // pool, a place a pool is declared for.
         let written = |rule: &[usize]| {
@@ -1668,7 +1674,7 @@ mod tests {
             },
             Condition {
                 name: "place a pool is declared for",
-                levels: &["none", "Bluetooth's bonds"],
+                levels: &["none", "a provider's threat feeds"],
             },
             Condition {
                 name: "acknowledged",
@@ -1749,18 +1755,18 @@ mod tests {
 
     /// Verifies: REQ-CONFIG-730. Technique: partition. Oracle: specification. A home is said beside
     /// the places a pool is declared for, once, and the finding's facts change with it: a machine
-    /// whose Bluetooth keeps its bonds, given a desktop, held to decision 0094 (the facts are what
+    /// that provides a network and keeps its threat feeds, given a desktop, held to decision 0094 (the facts are what
     /// holds the build, sorted; the text names every place lost, in the model's order, the homes
     /// after them and the person records after the homes, never without them) and
     /// D-20261229-1348.
     #[test]
     fn a_home_is_named_beside_the_places_a_pool_is_declared_for() {
-        let paired = "hardware: [bluetooth, audio]\n";
+        let paired = GATEWAY;
         let at_a_desk = format!(
             "{paired}users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
              desktop:\n  users: [ada]\n"
         );
-        let config = |source: &str| crate::recommended::on("", source).expect("the case reads");
+        let config = |source: &str| a_vm(source);
         let facts = |config: &crate::schema::Config| {
             super::state_in_memory(config)
                 .and_then(|warning| warning.facts.map(String::from))
@@ -1768,7 +1774,7 @@ mod tests {
         };
         assert_eq!(
             facts(&config(paired)),
-            "in memory: BlueZ's bonds, the keys of every paired device"
+            format!("in memory: {}", crate::state::FEEDS.holds)
         );
         // The person records are said with the homes, and only with them.
         let unpeopled = super::state_in_memory(&config(paired))
@@ -1778,7 +1784,7 @@ mod tests {
         let desk = config(&at_a_desk);
         assert_eq!(
             facts(&desk),
-            "in memory: BlueZ's bonds, the keys of every paired device, the home of ada"
+            format!("in memory: the home of ada, {}", crate::state::FEEDS.holds)
         );
         let text = super::state_in_memory(&desk).expect("raised").text;
         assert_eq!(text.matches("the home of ada (").count(), 1, "{text}");
@@ -1787,7 +1793,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{what} in {text}"))
         };
         assert!(
-            at("BlueZ's bonds, the keys of every paired device (") < at("the timers' records (")
+            at(&format!("{} (", crate::state::FEEDS.holds)) < at("the timers' records (")
                 && at("the timers' records (") < at("the home of ada (")
                 && at("the home of ada (") < at("every person's record ("),
             "{text}"
