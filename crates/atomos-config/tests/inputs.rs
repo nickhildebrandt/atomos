@@ -645,9 +645,12 @@ fn a_link_copied_as_a_link_that_leads_out_of_the_project_is_refused() {
     );
 
     std::os::unix::fs::symlink("../../../z", ws.path().join("site/p/q/b")).expect("link");
+    // Counted: a climb written out reads as one of this crate's own
+    // directory, which at some place of the crate names the repository.
+    let climb = "../".repeat(3);
     for (link, target) in [
         ("site/p/q/passwd", "/etc/passwd"),
-        ("site/p/up", "../../.."),
+        ("site/p/up", climb.as_str()),
         // The review's chain: `b` leads to `z`, inside, and `a`'s `..`s
         // climb from there, out.
         ("site/p/q/a", "b/../../.."),
