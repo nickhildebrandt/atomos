@@ -2640,7 +2640,7 @@ entered by the block that adds it.
 | M22.762 | - | in force | REQ-OBSERVE-392 |
 | M22.774 | - | in force | REQ-PERM-292 |
 | M24.46 | amended 2026-12-29 | in force | REQ-JQ-1, REQ-JQ-2, REQ-JQ-3, REQ-JQ-4, REQ-JQ-5, REQ-JQ-6, REQ-JQ-7, REQ-JQ-8, REQ-JQ-9 |
-| M24.47 | amended 2026-12-29 | in force | REQ-SHELL-2, REQ-SHELL-191 |
+| M24.47 | amended 2026-12-29 | in force | REQ-SHELL-2, REQ-SHELL-191, REQ-SHELL-362, REQ-SHELL-363, REQ-SHELL-388, REQ-SHELL-395, REQ-SHELL-453, REQ-SHELL-455 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
 | M3.383 | - | in force | REQ-LOGIN-178, REQ-LOGIN-179 |
 | M22.770 | - | in force | R23.19 |

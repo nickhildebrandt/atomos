@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-// Implementation of the cd builtin.
+//! The `cd` builtin: changes the current directory to the one named, found
+//! along `CDPATH`, or to `$HOME` (`doc_src/cmds/cd.rst`).
+
+use std::sync::Arc;
+
+use atomos_aosh_widestring::str2wcstring;
+use nix::{errno::Errno, unistd::fchdir};
 
 use super::prelude::*;
 use crate::{
@@ -11,37 +17,27 @@ use crate::{
     path::path_apply_cdpath,
     wutil::{normalize_path, wreadlink, wrealpath},
 };
-use atomos_aosh_widestring::str2wcstring;
-use nix::{errno::Errno, unistd::fchdir};
-use std::sync::Arc;
 
-// Return whether a cd path is relative to the current directory.
+/// Whether a path given to `cd` names a place relative to the current
+/// directory itself (`.`, `..`, or below either).
 fn is_relative_cd_path(path: &wstr) -> bool {
     path == "." || path == ".." || path.starts_with("./") || path.starts_with("../")
 }
 
-// Attempt to chdir to a given directory.
-// If deref_symlink is set, also resolve symlinks in the new PWD before setting the variable.
-// If successful, update the parser's variables and return a builtin status code of SUCCESS.
-// On failure, return an error.
-// The fd is stashed in the parser for eventual support for thread-backed subshells
-// with distinct CWDs.
+/// Changes to `dir`, by opening it and `fchdir` to the descriptor, which the
+/// parser keeps; then sets `PWD`, with symbolic links resolved where
+/// `deref_symlink` is set.
 fn try_chdir(parser: &mut Parser, dir: &wstr, deref_symlink: bool) -> Result<(), Errno> {
-    let norm_dir = normalize_path(dir, true);
-    // Try opening the directory and invoking fchdir().
-    let fd = wopen_dir(&norm_dir, BEST_O_SEARCH)?;
+    let normalised = normalize_path(dir, true);
+    let fd = wopen_dir(&normalised, BEST_O_SEARCH)?;
     fchdir(&fd)?;
 
-    // We successfully changed directories.
     // Stash the fd for the cwd in the parser so it stays open.
-    // Eventually fish will support distinct CWDs for different parsers in different threads.
     parser.libdata_mut().cwd_fd = Some(Arc::new(fd));
 
-    let mut new_pwd = norm_dir;
-    if deref_symlink {
-        if let Ok(real_dir) = wrealpath(&new_pwd) {
-            new_pwd = real_dir;
-        }
+    let mut new_pwd = normalised;
+    if deref_symlink && let Ok(real_dir) = wrealpath(&new_pwd) {
+        new_pwd = real_dir;
     }
 
     parser.set_var_and_fire(
@@ -52,73 +48,51 @@ fn try_chdir(parser: &mut Parser, dir: &wstr, deref_symlink: bool) -> Result<(),
     Ok(())
 }
 
-// An error returned when trying to cd to one of many candidate directories.
-struct TryCdError {
-    // The "best" error.
+/// Why none of the candidate directories could be changed to: the most
+/// telling failure, and the broken symbolic link met where the failure is
+/// one.
+struct Unreached {
     error: Errno,
-    // If the error is a broken symlink, the path to the symlink and what it was trying to point to.
+    /// The link and what it points to.
     broken_symlink: Option<(WString, WString)>,
 }
 
-// Attempt to cd to each of the candidate directories in turn.
-// If any succeeds, update the parser's environment variables, stash the fd, and return a builtin status code of SUCCESS.
-// If all fail, return the "best" error, along with information about a broken symlink if relevant.
+/// Changes to the first of `dirs` that can be changed to. A directory that
+/// does not exist, or is no directory, passes to the next; any other failure
+/// ends the search, as that directory is most likely the one meant. Where
+/// none could be changed to, the most telling failure: no directory at all
+/// (`ENOENT`) tells least.
 fn try_cd_to_dirs(
     parser: &mut Parser,
     dirs: &[WString],
     deref_symlink: bool,
-) -> Result<Success, TryCdError> {
-    assert!(!dirs.is_empty(), "dirs should not be empty");
-    // Because we may have multiple candidate directories, we have to be choosy about
-    // which error to report.
-    let mut best_errno: Option<Errno> = None;
-
-    // If the error is a broken symlink, keep track of that here.
-    // This is a tuple of the path to the symlink, and what the symlink was trying to point to.
-    // Note if broken_symlink is set, so is best_errno; however it may not be ENOENT.
+) -> Result<(), Unreached> {
+    let mut best = Errno::ENOENT;
+    // Where the failure is a broken symbolic link: the first one met, the
+    // link and what it points to.
     let mut broken_symlink: Option<(WString, WString)> = None;
 
     for dir in dirs {
-        let norm_dir = normalize_path(dir, true);
-        // Try opening the directory and invoking fchdir().
-        // If this succeeds then we're done!
-        let res = try_chdir(parser, &norm_dir, deref_symlink);
-        let Err(err) = res else {
-            return Ok(SUCCESS);
+        let normalised = normalize_path(dir, true);
+        let Err(error) = try_chdir(parser, &normalised, deref_symlink) else {
+            return Ok(());
         };
-
-        // We got an error.
-        // Some errors we skip and only report if nothing worked.
-        // ENOENT in particular is very low priority
-        // - if in another directory there was a *file* by the correct name
-        // we prefer *that* error because it's more specific
-        if err == Errno::ENOENT {
-            // If this is the first broken symlink, record it.
-            if broken_symlink.is_none() {
-                if let Some(symlink_dest) = wreadlink(&norm_dir) {
-                    broken_symlink = Some((norm_dir, symlink_dest));
+        match error {
+            Errno::ENOENT => {
+                if broken_symlink.is_none() {
+                    broken_symlink =
+                        wreadlink(&normalised).map(|destination| (normalised, destination));
                 }
             }
-            if best_errno.is_none() {
-                best_errno = Some(err);
+            Errno::ENOTDIR => best = error,
+            _ => {
+                best = error;
+                break;
             }
-            continue;
-        } else if err == Errno::ENOTDIR {
-            best_errno = Some(err);
-            continue;
         }
-        // Hard error - stop the search.
-        // This most likely indicates that the user tried to cd into a directory that exists, but the cd failed.
-        // We don't keep trying further directories in CDPATH: this directory is probably what the user intended and
-        // an error is better than a worse directory choice.
-        best_errno = Some(err);
-        break;
     }
-
-    // We failed to cd to any of the directories. Return the best error, which must exist.
-    let error = best_errno.expect("best_errno should be set");
-    Err(TryCdError {
-        error,
+    Err(Unreached {
+        error: best,
         broken_symlink,
     })
 }
@@ -132,17 +106,67 @@ const LONG_OPTIONS: &[WOption] = &[
     wopt(L!("dereference"), ArgType::NoArgument, 'P'),
 ];
 
-// The cd builtin. Changes the current directory to the one specified or to $HOME if none is
-// specified. The directory can be relative to any directory in the CDPATH variable.
-pub fn cd(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> BuiltinResult {
-    const DIR_DOES_NOT_EXIST: &wstr = L!("The directory '%s' does not exist");
+/// `path` with a slash at its end.
+fn with_slash(mut path: WString) -> WString {
+    if !path.ends_with('/') {
+        path.push('/');
+    }
+    path
+}
 
+/// Says why `cd` to `directory_named` failed, with the stack trace where the Shell
+/// is not interactive.
+fn report(
+    parser: &Parser,
+    streams: &mut IoStreams,
+    cmd: &wstr,
+    directory_named: &wstr,
+    unreached: &Unreached,
+) {
+    let error = unreached.error;
+    let mut refusal = if error == Errno::ENOTDIR {
+        error_format!("'%s' is not a directory", directory_named)
+    } else if let Some((symlink, symlink_dest)) = &unreached.broken_symlink {
+        error_format!(
+            "'%s' is a broken symbolic link to '%s'",
+            symlink,
+            symlink_dest
+        )
+    } else if error == Errno::ELOOP {
+        error_format!("Too many levels of symbolic links: '%s'", directory_named)
+    } else if error == Errno::ENOENT {
+        error_format!("The directory '%s' does not exist", directory_named)
+    } else if error == Errno::EACCES || error == Errno::EPERM {
+        error_format!("Permission denied: '%s'", directory_named)
+    } else {
+        Error::new(str2wcstring(error.to_string()))
+            .cmd(L!("cd"))
+            .finish(streams);
+        error_format!(
+            "Unknown error trying to locate directory '%s'",
+            directory_named
+        )
+    };
+    if !parser.is_interactive() {
+        refusal = refusal.stacktrace(parser);
+    }
+    refusal.cmd(cmd).finish(streams);
+}
+
+/// Runs `cd`: changes the current directory to the one its argument names,
+/// relative to the current one or to one of `CDPATH`, or to `$HOME`.
+///
+/// # Errors
+///
+/// `STATUS_INVALID_ARGS` for an unknown option or more than one argument;
+/// `STATUS_CMD_ERROR` where there is no home, the name is empty, or no
+/// candidate directory could be changed to.
+pub fn cd(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> BuiltinResult {
     let Some(&cmd) = args.first() else {
+        // Called with no arguments at all, not even its own name.
         return Err(STATUS_INVALID_ARGS);
     };
 
-    // Validate arguments.
-    let argc = args.len();
     let mut deref_symlink = false;
     let mut w = WGetopter::new(SHORT_OPTIONS, LONG_OPTIONS, args);
     while let Some(opt) = w.next_opt() {
@@ -154,19 +178,20 @@ pub fn cd(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> B
                 return Ok(SUCCESS);
             }
             ';' => {
-                builtin_unexpected_argument(parser, streams, cmd, args[w.wopt_index - 1], false);
+                builtin_unexpected_argument(parser, streams, cmd, w.argv[w.wopt_index - 1], false);
                 return Err(STATUS_INVALID_ARGS);
             }
-            '?' => {
-                builtin_unknown_option(parser, streams, cmd, args[w.wopt_index - 1], false);
+            // No option takes an argument: every other answer of the reader
+            // is an option `cd` does not know.
+            _ => {
+                builtin_unknown_option(parser, streams, cmd, w.argv[w.wopt_index - 1], false);
                 return Err(STATUS_INVALID_ARGS);
             }
-            _ => panic!("unexpected option {}", opt),
         }
     }
 
     let optind = w.wopt_index;
-    let non_option_argc = argc - optind;
+    let non_option_argc = w.argv.len() - optind;
     if non_option_argc > 1 {
         error_format!(Error::UNEXP_ARG_COUNT, 1, non_option_argc)
             .cmd(cmd)
@@ -175,51 +200,41 @@ pub fn cd(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> B
     }
 
     let vars = parser.vars();
-    let tmpstr;
-
-    let dir_in: &wstr = if non_option_argc == 1 {
+    let home;
+    let directory_named: &wstr = if non_option_argc == 1 {
         args[optind]
+    } else if let Some(value) = vars.get_unless_empty(L!("HOME")) {
+        home = value.as_string();
+        &home
     } else {
-        match vars.get_unless_empty(L!("HOME")) {
-            Some(v) => {
-                tmpstr = v.as_string();
-                &tmpstr
-            }
-            None => {
-                error_text!("Could not find home directory")
-                    .cmd(cmd)
-                    .finish(streams);
-                return Err(STATUS_CMD_ERROR);
-            }
-        }
+        error_text!("Could not find home directory")
+            .cmd(cmd)
+            .finish(streams);
+        return Err(STATUS_CMD_ERROR);
     };
 
     // Stop `cd ""` from crashing
-    if dir_in.is_empty() {
-        let mut err = error_format!("Empty directory '%s' does not exist", dir_in).cmd(cmd);
+    if directory_named.is_empty() {
+        let mut refusal =
+            error_format!("Empty directory '%s' does not exist", directory_named).cmd(cmd);
         if !parser.is_interactive() {
-            err = err.stacktrace(parser);
+            refusal = refusal.stacktrace(parser);
         }
-        err.finish(streams);
+        refusal.finish(streams);
         return Err(STATUS_CMD_ERROR);
     }
 
     // If given -P, deref PWD before applying any CDPATH.
     let mut pwd = vars.get_pwd_slash();
-    if deref_symlink {
-        if let Ok(mut real_pwd) = wrealpath(&pwd) {
-            if !real_pwd.ends_with('/') {
-                real_pwd.push('/');
-            }
-            pwd = real_pwd;
-        }
+    if deref_symlink && let Ok(real_pwd) = wrealpath(&pwd) {
+        pwd = with_slash(real_pwd);
     }
 
     // Walk over candidate directories, respecting CDPATH.
-    let dirs = path_apply_cdpath(dir_in, &pwd, vars);
-    let mut err = match try_cd_to_dirs(parser, &dirs, deref_symlink) {
-        Ok(res) => return Ok(res), // Success
-        Err(err) => err,
+    let dirs = path_apply_cdpath(directory_named, &pwd, vars);
+    let mut unreached = match try_cd_to_dirs(parser, &dirs, deref_symlink) {
+        Ok(()) => return Ok(SUCCESS),
+        Err(unreached) => unreached,
     };
 
     // cd failed, so try falling back to a "real" PWD as distinct from our virtual one.
@@ -227,54 +242,326 @@ pub fn cd(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> B
     // actual cwd via realpath("."). We only do this for arguments that explicitly refer to the
     // current directory; absolute paths and bare relative names are reported as
     // ordinary errors. zsh's `cd_try_chdir` has an equivalent fallback.
-    if err.error == Errno::ENOENT && is_relative_cd_path(dir_in) {
-        if let Ok(mut real_pwd) = wrealpath(L!(".")) {
-            if !real_pwd.ends_with('/') {
-                real_pwd.push('/');
-            }
-            if real_pwd != pwd {
-                let dirs = path_apply_cdpath(dir_in, &real_pwd, parser.vars());
-                // If the real PWD is different, then any new errors are likely to be better,
-                // so overwrite the old error.
-                err = match try_cd_to_dirs(parser, &dirs, deref_symlink) {
-                    Ok(res) => return Ok(res), // Success
-                    Err(err) => err,
-                };
-            }
+    if unreached.error == Errno::ENOENT
+        && is_relative_cd_path(directory_named)
+        && let Ok(real_pwd) = wrealpath(L!(".")).map(with_slash)
+        && real_pwd != pwd
+    {
+        let dirs = path_apply_cdpath(directory_named, &real_pwd, parser.vars());
+        // If the real PWD is different, then any new errors are likely to be better,
+        // so overwrite the old error.
+        unreached = match try_cd_to_dirs(parser, &dirs, deref_symlink) {
+            Ok(()) => return Ok(SUCCESS),
+            Err(unreached) => unreached,
+        };
+    }
+
+    report(parser, streams, cmd, directory_named, &unreached);
+    Err(STATUS_CMD_ERROR)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+    use std::path::{Path, PathBuf};
+
+    use atomos_aosh_tempfile::TempDir;
+
+    use crate::builtins::tests::{Children, Ran, Shell};
+
+    /// A directory of the test's own, its path resolved (the system's
+    /// temporary directory may be reached through a link), with `sub/`,
+    /// `file` and `base/x/` in it.
+    fn place() -> (TempDir, PathBuf) {
+        let directory = atomos_aosh_tempfile::new_dir().expect("a temporary directory");
+        let root = directory.path().canonicalize().expect("its real path");
+        std::fs::create_dir_all(root.join("sub")).expect("sub");
+        std::fs::create_dir_all(root.join("base/x")).expect("base/x");
+        std::fs::write(root.join("file"), "").expect("file");
+        (directory, root)
+    }
+
+    /// Runs `script` in a Shell that starts in `root` and goes back to where
+    /// the tests run after it.
+    fn in_place(shell: &mut Shell, root: &Path, script: &str) -> Ran {
+        let back = std::env::current_dir().expect("the current directory");
+        let ran = shell.ran(&format!("builtin cd '{}'; {script}", root.display()));
+        let returned = shell.ran(&format!("builtin cd '{}'", back.display()));
+        assert_eq!(returned.status, 0, "{}", returned.errors);
+        ran
+    }
+
+    mod changing {
+        use super::{Children, Shell, in_place, place, symlink};
+
+        /// Verifies: REQ-SHELL-212. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_directory_absolute_or_relative_becomes_the_current_one_and_pwd() {
+            let (_directory, root) = place();
+            let root_text = root.display().to_string();
+            let ran = in_place(
+                &mut Shell::new(),
+                &root,
+                &format!(
+                    "cd sub; echo $PWD; pwd; cd ..; echo $PWD; cd ./sub/../base; echo $PWD; \
+                     cd '{root_text}/sub'; echo $PWD; builtin realpath ."
+                ),
+            );
+            assert_eq!(
+                ran.output,
+                format!(
+                    "{root_text}/sub\n{root_text}/sub\n{root_text}\n{root_text}/base\n\
+                     {root_text}/sub\n{root_text}/sub\n"
+                )
+            );
+            assert_eq!(ran.status, 0);
+        }
+
+        /// Verifies: REQ-SHELL-212. Technique: partition. Oracle: specification.
+        #[test]
+        fn without_an_argument_home_becomes_the_current_directory() {
+            let (_directory, root) = place();
+            let root_text = root.display().to_string();
+            let ran = in_place(
+                &mut Shell::new(),
+                &root,
+                &format!("set -lx HOME '{root_text}/base'; cd sub; cd; echo $PWD"),
+            );
+            assert_eq!(ran.output, format!("{root_text}/base\n"));
+        }
+
+        /// Verifies: REQ-SHELL-212. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_bare_name_is_found_along_cdpath_before_the_current_directory() {
+            let (_directory, root) = place();
+            let root_text = root.display().to_string();
+            std::fs::create_dir_all(root.join("x")).expect("x");
+            std::fs::create_dir_all(root.join("files")).expect("files");
+            std::fs::write(root.join("files/x"), "").expect("files/x");
+            let ran = in_place(
+                &mut Shell::new(),
+                &root,
+                &format!(
+                    "set -lx CDPATH base; cd x; echo $PWD; cd '{root_text}'; \
+                     set CDPATH '{root_text}/files'; cd x; echo $PWD"
+                ),
+            );
+            assert_eq!(ran.output, format!("{root_text}/base/x\n{root_text}/x\n"));
+        }
+
+        /// Verifies: REQ-SHELL-212. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn links_are_kept_by_default_and_resolved_with_dereference() {
+            let (_directory, root) = place();
+            let root_text = root.display().to_string();
+            std::fs::create_dir_all(root.join("real/subdir")).expect("real/subdir");
+            symlink(root.join("real"), root.join("link")).expect("link");
+            let ran = in_place(
+                &mut Shell::new(),
+                &root,
+                "cd link; echo $PWD; cd -P link 2>/dev/null; cd -P ../link; echo $PWD; \
+                 cd ../link/subdir; cd -L ..; echo $PWD; cd subdir; cd -P ..; echo $PWD; \
+                 cd --no-dereference ../link; echo $PWD; cd --dereference .; echo $PWD",
+            );
+            assert_eq!(
+                ran.output,
+                format!(
+                    "{root_text}/link\n{root_text}/real\n{root_text}/link\n{root_text}/real\n\
+                     {root_text}/link\n{root_text}/real\n"
+                )
+            );
+        }
+
+        /// Verifies: REQ-SHELL-212. Technique: boundary. Oracle: specification.
+        #[test]
+        fn the_root_directory_is_entered_with_dereference_as_it_is() {
+            let (_directory, root) = place();
+            let ran = in_place(&mut Shell::new(), &root, "cd /; cd -P .; echo $PWD");
+            assert_eq!(ran.output, "/\n");
+        }
+
+        /// Verifies: REQ-SHELL-214. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn a_moved_current_directory_is_left_relative_to_where_it_now_is() {
+            let (_directory, root) = place();
+            let root_text = root.display().to_string();
+            // The move is made by another process (`mv`), whose end the
+            // Shell's own handlers hear.
+            let mut children = Children::new();
+            let back = std::env::current_dir().expect("the current directory");
+            let ran = children.shell.ran(&format!(
+                "cd '{root_text}/sub'; command mv ../sub ../moved; cd ./none 2>/dev/null; \
+                 echo $status; cd .; echo $PWD; cd ./; echo $PWD"
+            ));
+            let returned = children.shell.ran(&format!("cd '{}'", back.display()));
+            assert_eq!(
+                ran.output,
+                format!("1\n{root_text}/moved\n{root_text}/moved\n")
+            );
+            assert_eq!(returned.status, 0);
+            children.done();
         }
     }
 
-    // Report any error.
-    let TryCdError {
-        error: errno,
-        broken_symlink,
-    } = err;
+    mod refusals {
+        use std::os::unix::fs::PermissionsExt as _;
 
-    let mut err = if errno == Errno::ENOTDIR {
-        error_format!("'%s' is not a directory", dir_in)
-    } else if let Some((symlink, symlink_dest)) = &broken_symlink {
-        error_format!(
-            "'%s' is a broken symbolic link to '%s'",
-            symlink,
-            symlink_dest
-        )
-    } else if errno == Errno::ELOOP {
-        error_format!("Too many levels of symbolic links: '%s'", dir_in)
-    } else if errno == Errno::ENOENT {
-        error_format!(DIR_DOES_NOT_EXIST, dir_in)
-    } else if errno == Errno::EACCES || errno == Errno::EPERM {
-        error_format!("Permission denied: '%s'", dir_in)
-    } else {
-        Error::new(str2wcstring(errno.to_string()))
-            .cmd(L!("cd"))
-            .finish(streams);
-        error_format!("Unknown error trying to locate directory '%s'", dir_in)
-    };
+        use super::{Shell, in_place, place, symlink};
 
-    if !parser.is_interactive() {
-        err = err.stacktrace(parser);
+        /// Verifies: REQ-SHELL-213. Technique: partition. Oracle: specification.
+        #[test]
+        fn each_reason_a_directory_cannot_be_entered_is_said() {
+            let (_directory, root) = place();
+            let root_text = root.display().to_string();
+            symlink(root.join("nowhere"), root.join("broken")).expect("broken");
+            symlink(root.join("loop"), root.join("loop")).expect("loop");
+            let long = "a".repeat(300);
+            for (script, said) in [
+                (
+                    "cd none",
+                    "cd: The directory 'none' does not exist\n".to_owned(),
+                ),
+                ("cd file", "cd: 'file' is not a directory\n".to_owned()),
+                (
+                    "cd broken",
+                    format!(
+                        "cd: '{root_text}/broken' is a broken symbolic link to '{root_text}/nowhere'\n"
+                    ),
+                ),
+                (
+                    "cd loop",
+                    "cd: Too many levels of symbolic links: 'loop'\n".to_owned(),
+                ),
+                (
+                    &format!("cd {long}") as &str,
+                    format!(
+                        "cd: ENAMETOOLONG: File name too long\ncd: Unknown error trying to locate directory '{long}'\n"
+                    ),
+                ),
+            ] {
+                let ran = in_place(
+                    &mut Shell::new(),
+                    &root,
+                    &format!("{script}; echo $status; echo $PWD"),
+                );
+                assert_eq!(ran.output, format!("1\n{root_text}\n"), "{script}");
+                assert!(ran.errors.starts_with(&said), "{script}: {}", ran.errors);
+            }
+        }
+
+        /// Verifies: REQ-SHELL-213. Technique: partition. Oracle: specification.
+        #[test]
+        fn of_two_broken_links_along_cdpath_the_first_is_said() {
+            let (_directory, root) = place();
+            let root_text = root.display().to_string();
+            for side in ["a", "b"] {
+                std::fs::create_dir_all(root.join(side)).expect("a side");
+                symlink(root.join("nowhere"), root.join(side).join("x")).expect("x");
+            }
+            let ran = in_place(
+                &mut Shell::new(),
+                &root,
+                &format!("set -lx CDPATH '{root_text}/a' '{root_text}/b'; cd x; echo $status"),
+            );
+            assert_eq!(ran.output, "1\n");
+            assert!(
+                ran.errors.starts_with(&format!(
+                    "cd: '{root_text}/a/x' is a broken symbolic link to '{root_text}/nowhere'\n"
+                )),
+                "{}",
+                ran.errors
+            );
+        }
+
+        /// Verifies: REQ-SHELL-213. Technique: partition. Oracle: specification.
+        #[test]
+        fn refusals_of_an_interactive_shell_carry_no_trace() {
+            let (_directory, root) = place();
+            let mut shell = Shell::new();
+            let _interactive = shell
+                .parser()
+                .push_scope(|scope| scope.is_interactive = true);
+            let ran = in_place(&mut shell, &root, "cd none; cd ''");
+            assert_eq!(
+                ran.errors,
+                "cd: The directory 'none' does not exist\n\
+                 cd: Empty directory '' does not exist\n"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-213. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_directory_without_search_permission_is_refused_but_to_root() {
+            let (_directory, root) = place();
+            let closed = root.join("closed");
+            std::fs::create_dir(&closed).expect("closed");
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
+                .expect("mode");
+            let ran = in_place(&mut Shell::new(), &root, "cd closed; echo $status");
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
+                .expect("mode");
+            // Root passes by search permissions.
+            let refused = !nix::unistd::geteuid().is_root();
+            assert_eq!(ran.output, if refused { "1\n" } else { "0\n" });
+            assert_eq!(
+                ran.errors.starts_with("cd: Permission denied: 'closed'\n"),
+                refused,
+                "{}",
+                ran.errors
+            );
+        }
+
+        /// Verifies: REQ-SHELL-213. Technique: partition. Oracle: specification.
+        #[test]
+        fn an_empty_name_no_home_or_two_names_are_refused() {
+            let (_directory, root) = place();
+            for (script, status, said) in [
+                ("cd ''", 1, "cd: Empty directory '' does not exist\n"),
+                ("set -l HOME; cd", 1, "cd: Could not find home directory\n"),
+                (
+                    "set -lx HOME ''; cd",
+                    1,
+                    "cd: Could not find home directory\n",
+                ),
+                ("cd sub base", 2, "cd: expected 1 arguments; got 2\n"),
+            ] {
+                let ran = in_place(&mut Shell::new(), &root, &format!("{script}; echo $status"));
+                assert_eq!(ran.output, format!("{status}\n"), "{script}");
+                assert!(ran.errors.starts_with(said), "{script}: {}", ran.errors);
+            }
+        }
+
+        /// Verifies: REQ-SHELL-223, REQ-SHELL-425. Technique: partition. Oracle: specification.
+        #[test]
+        fn help_is_printed_by_the_help_function_and_unknown_options_are_refused() {
+            let (_directory, root) = place();
+            let ran = in_place(
+                &mut Shell::new(),
+                &root,
+                "function __fish_print_help; echo help for $argv; end; \
+                 cd -h; echo $status; cd --bogus; echo $status; cd --help=x; echo $status; functions -e __fish_print_help",
+            );
+            assert_eq!(ran.output, "help for cd\n0\n2\n2\n");
+            assert!(
+                ran.errors.starts_with("cd: --bogus: unknown option\n"),
+                "{}",
+                ran.errors
+            );
+            assert!(
+                ran.errors
+                    .contains("cd: --help=x: option does not take an argument\n")
+            );
+        }
     }
-    err.cmd(cmd).finish(streams);
 
-    Err(STATUS_CMD_ERROR)
+    /// Verifies: REQ-SHELL-425. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_call_without_even_its_own_name_is_refused_with_status_2() {
+        let (output, errors, status) = crate::builtins::tests::at_a_terminal(
+            &mut crate::builtins::tests::Shell::new(),
+            super::cd,
+            &[],
+        );
+        assert_eq!((output.as_str(), errors.as_str(), status), ("", "", 2));
+    }
 }

@@ -1,288 +1,328 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-use std::{cmp::Ordering, sync::LazyLock};
+//! The `ulimit` builtin: reads and sets the resource limits of the Shell
+//! and of what it starts (`doc_src/cmds/ulimit.rst`). Each limit is one of
+//! the kernel's resources as nix names them, so no number is ever taken for
+//! a resource the kernel does not know.
 
-use atomos_aosh_widestring::str2wcstring;
-use libc::{RLIM_INFINITY, c_uint, rlim_t};
-use nix::errno::Errno;
-use nix::sys::resource::Resource as ResourceEnum;
+use std::cmp::Ordering;
 
-use crate::{builtins::Error, error_format, error_text, wutil::perror_nix};
 use atomos_aosh_fallback::{fish_wcswidth, wcscasecmp};
+use atomos_aosh_widestring::str2wcstring;
+use libc::{RLIM_INFINITY, rlim_t};
+use nix::errno::Errno;
+use nix::sys::resource::Resource;
 
 use super::prelude::*;
+use crate::{builtins::Error, error_format, error_text, wutil::perror_nix};
 
-const BUILTIN_ULIMIT_UNLIMITED: &wstr = L!("unlimited");
+/// The word that stands for no limit, read and written.
+const UNLIMITED: &wstr = L!("unlimited");
 
-pub mod limits {
-    /// Note these are uints on Linux - we use -1 as a sentinel so cast to int.
-    mod common {
-        use libc;
-        pub const CORE: libc::c_int = libc::RLIMIT_CORE as _;
-        pub const DATA: libc::c_int = libc::RLIMIT_DATA as _;
-        pub const FSIZE: libc::c_int = libc::RLIMIT_FSIZE as _;
-        pub const MEMLOCK: libc::c_int = libc::RLIMIT_MEMLOCK as _;
-        pub const NOFILE: libc::c_int = libc::RLIMIT_NOFILE as _;
-        pub const STACK: libc::c_int = libc::RLIMIT_STACK as _;
-        pub const CPU: libc::c_int = libc::RLIMIT_CPU as _;
-        pub const NPROC: libc::c_int = libc::RLIMIT_NPROC as _;
-    }
-    pub use self::common::*;
-
-    pub const SIGPENDING: libc::c_int = libc::RLIMIT_SIGPENDING as _;
-    pub const MSGQUEUE: libc::c_int = libc::RLIMIT_MSGQUEUE as _;
-    pub const RTPRIO: libc::c_int = libc::RLIMIT_RTPRIO as _;
-    pub const RTTIME: libc::c_int = libc::RLIMIT_RTTIME as _;
-    pub const RSS: libc::c_int = libc::RLIMIT_RSS as _;
-    pub const AS: libc::c_int = libc::RLIMIT_AS as _;
-    pub const NICE: libc::c_int = libc::RLIMIT_NICE as _;
-
-    // Limits Linux does not have.
-    pub const SBSIZE: libc::c_int = -1;
-    pub const KQUEUES: libc::c_int = -1;
-    pub const SWAP: libc::c_int = -1;
-    pub const NPTS: libc::c_int = -1;
-    pub const NTHR: libc::c_int = -1;
+/// A resource limit `ulimit` reads and sets: the switch that names it, what
+/// it limits, the kernel's resource, and the factor its values are said in
+/// (1024 for a size said in kB, 1 for a count or a time).
+struct Limit {
+    switch: char,
+    description: &'static wstr,
+    resource: Resource,
+    multiplier: rlim_t,
 }
 
-fn convert_resource(resource: c_uint) -> ResourceEnum {
-    let resource: i32 = resource.try_into().unwrap();
+/// The limits Linux has, in the order `ulimit --all` lists them. The
+/// switches of the limits it lacks (`-b`, `-w`, `-K`, `-P`, `-T`) name
+/// none of them.
+const LIMITS: [Limit; 15] = [
+    Limit {
+        switch: 'c',
+        description: L!("Maximum size of core files created"),
+        resource: Resource::RLIMIT_CORE,
+        multiplier: 1024,
+    },
+    Limit {
+        switch: 'd',
+        description: L!("Maximum size of a process's data segment"),
+        resource: Resource::RLIMIT_DATA,
+        multiplier: 1024,
+    },
+    Limit {
+        switch: 'e',
+        description: L!("Control of maximum nice priority"),
+        resource: Resource::RLIMIT_NICE,
+        multiplier: 1,
+    },
+    Limit {
+        switch: 'f',
+        description: L!("Maximum size of files created by the shell"),
+        resource: Resource::RLIMIT_FSIZE,
+        multiplier: 1024,
+    },
+    Limit {
+        switch: 'i',
+        description: L!("Maximum number of pending signals"),
+        resource: Resource::RLIMIT_SIGPENDING,
+        multiplier: 1,
+    },
+    Limit {
+        switch: 'l',
+        description: L!("Maximum size that may be locked into memory"),
+        resource: Resource::RLIMIT_MEMLOCK,
+        multiplier: 1024,
+    },
+    Limit {
+        switch: 'm',
+        description: L!("Maximum resident set size"),
+        resource: Resource::RLIMIT_RSS,
+        multiplier: 1024,
+    },
+    Limit {
+        switch: 'n',
+        description: L!("Maximum number of open file descriptors"),
+        resource: Resource::RLIMIT_NOFILE,
+        multiplier: 1,
+    },
+    Limit {
+        switch: 'q',
+        description: L!("Maximum bytes in POSIX message queues"),
+        resource: Resource::RLIMIT_MSGQUEUE,
+        multiplier: 1024,
+    },
+    Limit {
+        switch: 'r',
+        description: L!("Maximum realtime scheduling priority"),
+        resource: Resource::RLIMIT_RTPRIO,
+        multiplier: 1,
+    },
+    Limit {
+        switch: 's',
+        description: L!("Maximum stack size"),
+        resource: Resource::RLIMIT_STACK,
+        multiplier: 1024,
+    },
+    Limit {
+        switch: 't',
+        description: L!("Maximum amount of CPU time in seconds"),
+        resource: Resource::RLIMIT_CPU,
+        multiplier: 1,
+    },
+    Limit {
+        switch: 'u',
+        description: L!("Maximum number of processes available to current user"),
+        resource: Resource::RLIMIT_NPROC,
+        multiplier: 1,
+    },
+    Limit {
+        switch: 'v',
+        description: L!("Maximum amount of virtual memory available to each process"),
+        resource: Resource::RLIMIT_AS,
+        multiplier: 1024,
+    },
+    Limit {
+        switch: 'y',
+        description: L!("Maximum contiguous realtime CPU time"),
+        resource: Resource::RLIMIT_RTTIME,
+        multiplier: 1,
+    },
+];
 
-    // SAFETY: Resource is #[repr(i32)] so this is sound
-    unsafe { std::mem::transmute(resource) }
+/// The limit a switch names, or none where Linux lacks it.
+fn limit_of(switch: char) -> Option<&'static Limit> {
+    LIMITS.iter().find(|limit| limit.switch == switch)
 }
 
-/// Calls getrlimit.
-fn getrlimit(resource: c_uint) -> Option<(rlim_t, rlim_t)> {
-    nix::sys::resource::getrlimit(convert_resource(resource))
-        .map_err(|e| perror_nix("getrlimit", e))
+/// How `ulimit` reads and writes a limit: the kernel's calls, or a test's
+/// stand-ins where it injects a fault.
+#[derive(Clone, Copy)]
+struct Calls {
+    read: fn(Resource) -> Result<(rlim_t, rlim_t), Errno>,
+    write: fn(Resource, rlim_t, rlim_t) -> Result<(), Errno>,
+}
+
+/// getrlimit(2) and setrlimit(2), as nix makes them.
+const KERNEL: Calls = Calls {
+    read: nix::sys::resource::getrlimit,
+    write: nix::sys::resource::setrlimit,
+};
+
+/// The soft and the hard value of `limit`, or none where the kernel did
+/// not say them (the failure said on standard error).
+fn read(calls: Calls, limit: &Limit) -> Option<(rlim_t, rlim_t)> {
+    (calls.read)(limit.resource)
+        .map_err(|error| perror_nix("getrlimit", error))
         .ok()
 }
 
-fn setrlimit(resource: c_uint, rlim_cur: rlim_t, rlim_max: rlim_t) -> Result<(), Errno> {
-    nix::sys::resource::setrlimit(convert_resource(resource), rlim_cur, rlim_max)
+/// The hard value of `limit` where `hard` is set, else its soft value.
+fn current(calls: Calls, limit: &Limit, hard: bool) -> Option<rlim_t> {
+    let (soft_value, hard_value) = read(calls, limit)?;
+    Some(if hard { hard_value } else { soft_value })
 }
 
-/// Print the value of the specified resource limit.
-fn print(resource: c_uint, hard: bool, streams: &mut IoStreams) {
-    let Some(l) = get(resource, hard) else {
-        streams.out.appendln(L!("error"));
-        return;
-    };
-
-    if l == RLIM_INFINITY {
-        streams.out.appendln(BUILTIN_ULIMIT_UNLIMITED);
+/// A value of `limit` as it is said: `unlimited`, or the number in the
+/// limit's unit.
+fn value_in_unit(limit: &Limit, value: rlim_t) -> WString {
+    if value == RLIM_INFINITY {
+        UNLIMITED.to_owned()
     } else {
-        streams
-            .out
-            .appendln(&sprintf!("%u", l / get_multiplier(resource)));
+        sprintf!("%u", value / limit.multiplier)
     }
 }
 
-/// Print values of all resource limits.
-fn print_all(hard: bool, streams: &mut IoStreams) {
-    let mut w = 0;
+/// Prints the value of one limit, or `error` where it cannot be read.
+fn print(calls: Calls, limit: &Limit, hard: bool, streams: &mut IoStreams) {
+    let text = current(calls, limit, hard).map_or_else(
+        || L!("error").to_owned(),
+        |value| value_in_unit(limit, value),
+    );
+    streams.out.appendln(&text);
+}
 
-    for resource in RESOURCE_ARR.iter() {
-        w = w.max(fish_wcswidth(resource.desc).unwrap_or_default());
+/// The unit a limit's line of `ulimit --all` names before its switch.
+fn unit(limit: &Limit) -> &'static str {
+    if limit.resource == Resource::RLIMIT_CPU {
+        "(seconds, "
+    } else if limit.multiplier == 1 {
+        "("
+    } else {
+        "(kB, "
     }
-    for resource in RESOURCE_ARR.iter() {
-        let Some((rlim_cur, rlim_max)) = getrlimit(resource.resource) else {
-            continue;
-        };
-        let l = if hard { rlim_max } else { rlim_cur };
+}
 
-        let unit = if resource.resource == limits::CPU as c_uint {
-            "(seconds, "
-        } else if get_multiplier(resource.resource) == 1 {
-            "("
-        } else {
-            "(kB, "
+/// Prints every limit the kernel says, a line each: its description, its
+/// unit and switch, and its value.
+fn print_all(calls: Calls, hard: bool, streams: &mut IoStreams) {
+    let width = LIMITS
+        .iter()
+        .map(|limit| fish_wcswidth(limit.description).unwrap_or_default())
+        .max()
+        .unwrap_or_default();
+    for limit in &LIMITS {
+        let Some(value) = current(calls, limit, hard) else {
+            continue;
         };
         streams.out.append(&sprintf!(
             "%-*s %10s-%c) ",
-            w,
-            resource.desc,
-            unit,
-            resource.switch_char,
+            width,
+            limit.description,
+            unit(limit),
+            limit.switch,
         ));
-
-        if l == RLIM_INFINITY {
-            streams.out.appendln(BUILTIN_ULIMIT_UNLIMITED);
-        } else {
-            streams
-                .out
-                .appendln(&sprintf!("%u", l / get_multiplier(resource.resource)));
-        }
+        streams.out.appendln(&value_in_unit(limit, value));
     }
 }
 
-/// Returns the description for the specified resource limit.
-fn get_desc(what: c_uint) -> &'static wstr {
-    for resource in RESOURCE_ARR.iter() {
-        if resource.resource == what {
-            return resource.desc;
-        }
-    }
-    unreachable!()
-}
-
-/// Set the new value of the specified resource limit. This function does _not_ multiply the limit
-/// value by the multiplier constant used by the commandline ulimit.
-fn set_limit(
-    resource: c_uint,
+/// Which of a limit's two values a change sets.
+#[derive(Clone, Copy)]
+struct Sides {
     hard: bool,
     soft: bool,
+}
+
+/// Sets `limit` to `value` (in the kernel's units, the factor already
+/// applied), its hard value, its soft one or both; a soft value above the
+/// hard one is set to the hard one.
+fn set(
+    calls: Calls,
+    limit: &Limit,
+    sides: Sides,
     value: rlim_t,
     streams: &mut IoStreams,
 ) -> BuiltinResult {
-    let cmd = L!("ulimit");
-
-    let Some((mut rlim_cur, mut rlim_max)) = getrlimit(resource) else {
+    let Some((mut soft_value, mut hard_value)) = read(calls, limit) else {
         return Err(STATUS_CMD_ERROR);
     };
-    if hard {
-        rlim_max = value;
+    if sides.hard {
+        hard_value = value;
     }
-    if soft {
-        rlim_cur = value;
-
+    if sides.soft {
+        soft_value = value;
         // Do not attempt to set the soft limit higher than the hard limit.
-        if (value > rlim_max || value == RLIM_INFINITY) && rlim_max != RLIM_INFINITY {
-            rlim_cur = rlim_max;
+        if (value > hard_value || value == RLIM_INFINITY) && hard_value != RLIM_INFINITY {
+            soft_value = hard_value;
         }
     }
-
-    if let Err(errno) = setrlimit(resource, rlim_cur, rlim_max) {
-        if errno == Errno::EPERM {
+    match (calls.write)(limit.resource, soft_value, hard_value) {
+        Ok(()) => Ok(SUCCESS),
+        Err(Errno::EPERM) => {
             error_format!(
                 "Permission denied when changing resource of type '%s'",
-                get_desc(resource)
+                limit.description
             )
-            .cmd(cmd)
+            .cmd(L!("ulimit"))
             .finish(streams);
-        } else {
-            Error::new(str2wcstring(errno.desc()))
-                .cmd(cmd)
+            Err(STATUS_CMD_ERROR)
+        }
+        Err(error) => {
+            Error::new(str2wcstring(error.desc()))
+                .cmd(L!("ulimit"))
                 .finish(streams);
-        }
-
-        Err(STATUS_CMD_ERROR)
-    } else {
-        Ok(SUCCESS)
-    }
-}
-
-/// Get the implicit multiplication factor for the specified resource limit.
-fn get_multiplier(what: c_uint) -> rlim_t {
-    for resource in RESOURCE_ARR.iter() {
-        if resource.resource == what {
-            return resource.multiplier as rlim_t;
+            Err(STATUS_CMD_ERROR)
         }
     }
-    unreachable!()
 }
 
-fn get(resource: c_uint, hard: bool) -> Option<rlim_t> {
-    let (rlim_cur, rlim_max) = getrlimit(resource)?;
-
-    Some(if hard { rlim_max } else { rlim_cur })
-}
-
-#[derive(Debug, Clone, Copy)]
+/// What `ulimit`'s options asked.
 struct Options {
-    what: c_int,
+    /// The limit chosen, or none where its switch names a limit Linux lacks.
+    what: Option<&'static Limit>,
     report_all: bool,
-    hard: bool,
-    soft: bool,
+    sides: Sides,
 }
 
-impl Default for Options {
-    fn default() -> Self {
-        Options {
-            what: limits::FSIZE,
-            report_all: false,
+const SHORT_OPTIONS: &wstr = L!("HSabcdefilmnqrstuvwyKPTh");
+
+const LONG_OPTIONS: &[WOption] = &[
+    wopt(L!("all"), ArgType::NoArgument, 'a'),
+    wopt(L!("hard"), ArgType::NoArgument, 'H'),
+    wopt(L!("soft"), ArgType::NoArgument, 'S'),
+    wopt(L!("socket-buffers"), ArgType::NoArgument, 'b'),
+    wopt(L!("core-size"), ArgType::NoArgument, 'c'),
+    wopt(L!("data-size"), ArgType::NoArgument, 'd'),
+    wopt(L!("nice"), ArgType::NoArgument, 'e'),
+    wopt(L!("file-size"), ArgType::NoArgument, 'f'),
+    wopt(L!("pending-signals"), ArgType::NoArgument, 'i'),
+    wopt(L!("lock-size"), ArgType::NoArgument, 'l'),
+    wopt(L!("resident-set-size"), ArgType::NoArgument, 'm'),
+    wopt(L!("file-descriptor-count"), ArgType::NoArgument, 'n'),
+    wopt(L!("queue-size"), ArgType::NoArgument, 'q'),
+    wopt(L!("realtime-priority"), ArgType::NoArgument, 'r'),
+    wopt(L!("stack-size"), ArgType::NoArgument, 's'),
+    wopt(L!("cpu-time"), ArgType::NoArgument, 't'),
+    wopt(L!("process-count"), ArgType::NoArgument, 'u'),
+    wopt(L!("virtual-memory-size"), ArgType::NoArgument, 'v'),
+    wopt(L!("swap-size"), ArgType::NoArgument, 'w'),
+    wopt(L!("realtime-maxtime"), ArgType::NoArgument, 'y'),
+    wopt(L!("kernel-queues"), ArgType::NoArgument, 'K'),
+    wopt(L!("ptys"), ArgType::NoArgument, 'P'),
+    wopt(L!("threads"), ArgType::NoArgument, 'T'),
+    wopt(L!("help"), ArgType::NoArgument, 'h'),
+];
+
+/// Reads `ulimit`'s options: the options, and the index of the first
+/// operand; `Ok(None)` where help was asked and printed.
+fn options(
+    cmd: &wstr,
+    parser: &mut Parser,
+    streams: &mut IoStreams,
+    args: &mut [&wstr],
+) -> Result<Option<(Options, usize)>, ErrorCode> {
+    let mut opts = Options {
+        what: limit_of('f'),
+        report_all: false,
+        sides: Sides {
             hard: false,
             soft: false,
-        }
-    }
-}
-
-pub fn ulimit(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> BuiltinResult {
-    let cmd = args[0];
-
-    const SHORT_OPTS: &wstr = L!("HSabcdefilmnqrstuvwyKPTh");
-
-    const LONG_OPTS: &[WOption] = &[
-        wopt(L!("all"), ArgType::NoArgument, 'a'),
-        wopt(L!("hard"), ArgType::NoArgument, 'H'),
-        wopt(L!("soft"), ArgType::NoArgument, 'S'),
-        wopt(L!("socket-buffers"), ArgType::NoArgument, 'b'),
-        wopt(L!("core-size"), ArgType::NoArgument, 'c'),
-        wopt(L!("data-size"), ArgType::NoArgument, 'd'),
-        wopt(L!("nice"), ArgType::NoArgument, 'e'),
-        wopt(L!("file-size"), ArgType::NoArgument, 'f'),
-        wopt(L!("pending-signals"), ArgType::NoArgument, 'i'),
-        wopt(L!("lock-size"), ArgType::NoArgument, 'l'),
-        wopt(L!("resident-set-size"), ArgType::NoArgument, 'm'),
-        wopt(L!("file-descriptor-count"), ArgType::NoArgument, 'n'),
-        wopt(L!("queue-size"), ArgType::NoArgument, 'q'),
-        wopt(L!("realtime-priority"), ArgType::NoArgument, 'r'),
-        wopt(L!("stack-size"), ArgType::NoArgument, 's'),
-        wopt(L!("cpu-time"), ArgType::NoArgument, 't'),
-        wopt(L!("process-count"), ArgType::NoArgument, 'u'),
-        wopt(L!("virtual-memory-size"), ArgType::NoArgument, 'v'),
-        wopt(L!("swap-size"), ArgType::NoArgument, 'w'),
-        wopt(L!("realtime-maxtime"), ArgType::NoArgument, 'y'),
-        wopt(L!("kernel-queues"), ArgType::NoArgument, 'K'),
-        wopt(L!("ptys"), ArgType::NoArgument, 'P'),
-        wopt(L!("threads"), ArgType::NoArgument, 'T'),
-        wopt(L!("help"), ArgType::NoArgument, 'h'),
-    ];
-
-    let mut opts = Options::default();
-
-    let mut w = WGetopter::new(SHORT_OPTS, LONG_OPTS, args);
-
-    while let Some(c) = w.next_opt() {
-        match c {
+        },
+    };
+    let mut w = WGetopter::new(SHORT_OPTIONS, LONG_OPTIONS, args);
+    while let Some(switch) = w.next_opt() {
+        match switch {
             'a' => opts.report_all = true,
-            'H' => opts.hard = true,
-            'S' => opts.soft = true,
-            'b' => opts.what = limits::SBSIZE,
-            'c' => opts.what = limits::CORE,
-            'd' => opts.what = limits::DATA,
-            'e' => opts.what = limits::NICE,
-            'f' => opts.what = limits::FSIZE,
-            'i' => opts.what = limits::SIGPENDING,
-            'l' => opts.what = limits::MEMLOCK,
-            'm' => opts.what = limits::RSS,
-            'n' => opts.what = limits::NOFILE,
-            'q' => opts.what = limits::MSGQUEUE,
-            'r' => opts.what = limits::RTPRIO,
-            's' => opts.what = limits::STACK,
-            't' => opts.what = limits::CPU,
-            'u' => opts.what = limits::NPROC,
-            'v' => opts.what = limits::AS,
-            'w' => opts.what = limits::SWAP,
-            'y' => opts.what = limits::RTTIME,
-            'K' => opts.what = limits::KQUEUES,
-            'P' => opts.what = limits::NPTS,
-            'T' => opts.what = limits::NTHR,
+            'H' => opts.sides.hard = true,
+            'S' => opts.sides.soft = true,
             'h' => {
                 builtin_print_help(parser, streams, cmd);
-                return Ok(SUCCESS);
-            }
-            ':' => {
-                builtin_missing_argument(
-                    parser,
-                    streams,
-                    cmd,
-                    None,
-                    w.argv[w.wopt_index - 1],
-                    true,
-                );
-                return Err(STATUS_INVALID_ARGS);
+                return Ok(None);
             }
             ';' => {
                 builtin_unexpected_argument(parser, streams, cmd, w.argv[w.wopt_index - 1], true);
@@ -292,218 +332,552 @@ pub fn ulimit(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
                 builtin_unknown_option(parser, streams, cmd, w.argv[w.wopt_index - 1], true);
                 return Err(STATUS_INVALID_ARGS);
             }
-            _ => {
-                panic!("unexpected retval from WGetopter");
-            }
+            // No option takes an argument, so the reader gives nothing but
+            // the switches above and those of SHORT_OPTIONS that name a
+            // limit, available on Linux or not.
+            resource_switch => opts.what = limit_of(resource_switch),
         }
     }
+    Ok(Some((opts, w.wopt_index)))
+}
 
-    if opts.report_all {
-        print_all(opts.hard, streams);
+/// The value `word` asks for `limit`, in the kernel's units: `unlimited`,
+/// the current `hard` or `soft` value, or a number in the limit's unit;
+/// `Err` where it cannot be read (the refusal of a word said here).
+fn new_value(
+    calls: Calls,
+    limit: &Limit,
+    word: &wstr,
+    parser: &Parser,
+    streams: &mut IoStreams,
+) -> Result<rlim_t, ErrorCode> {
+    if wcscasecmp(word, UNLIMITED) == Ordering::Equal {
+        return Ok(RLIM_INFINITY);
     }
-
-    if opts.what == -1 {
-        error_text!("Resource limit not available on this operating system")
-            .cmd(cmd)
-            .full_trailer(parser)
-            .finish(streams);
-        return Err(STATUS_INVALID_ARGS);
+    if wcscasecmp(word, L!("hard")) == Ordering::Equal {
+        return current(calls, limit, true).ok_or(STATUS_CMD_ERROR);
     }
-
-    let what: c_uint = opts.what.try_into().unwrap();
-
-    let argc = w.argv.len();
-    let arg_count = argc - w.wopt_index;
-    if arg_count == 0 {
-        print(what, opts.hard, streams);
-        return Ok(SUCCESS);
-    } else if arg_count != 1 {
-        error_text!(Error::TOO_MANY_ARGUMENTS)
-            .cmd(cmd)
-            .full_trailer(parser)
-            .finish(streams);
-        return Err(STATUS_INVALID_ARGS);
+    if wcscasecmp(word, L!("soft")) == Ordering::Equal {
+        return current(calls, limit, false).ok_or(STATUS_CMD_ERROR);
     }
-
-    let mut hard = opts.hard;
-    let mut soft = opts.soft;
-    if !hard && !soft {
-        // Set both hard and soft limits if neither was specified.
-        hard = true;
-        soft = true;
-    }
-    const BUILTIN_ULIMIT_INVALID: &wstr = L!("Invalid limit '%s'");
-
-    let new_limit: rlim_t = if wcscasecmp(w.argv[w.wopt_index], L!("unlimited")) == Ordering::Equal
-    {
-        RLIM_INFINITY
-    } else if wcscasecmp(w.argv[w.wopt_index], L!("hard")) == Ordering::Equal {
-        match get(what, true) {
-            Some(limit) => limit,
-            None => return Err(STATUS_CMD_ERROR),
-        }
-    } else if wcscasecmp(w.argv[w.wopt_index], L!("soft")) == Ordering::Equal {
-        match get(what, soft) {
-            Some(limit) => limit,
-            None => return Err(STATUS_CMD_ERROR),
-        }
-    } else if let Ok(limit) = fish_wcstol(w.argv[w.wopt_index]) {
-        let Some(x) = get_multiplier(what).checked_mul(limit as rlim_t) else {
-            error_format!(BUILTIN_ULIMIT_INVALID, w.argv[w.wopt_index])
-                .cmd(cmd)
+    fish_wcstol(word)
+        .ok()
+        .and_then(|number| rlim_t::try_from(number).ok())
+        .and_then(|number| number.checked_mul(limit.multiplier))
+        .ok_or_else(|| {
+            error_format!("Invalid limit '%s'", word)
+                .cmd(L!("ulimit"))
                 .full_trailer(parser)
                 .finish(streams);
-            return Err(STATUS_INVALID_ARGS);
-        };
-        x
-    } else {
-        error_format!(BUILTIN_ULIMIT_INVALID, w.argv[w.wopt_index])
+            STATUS_INVALID_ARGS
+        })
+}
+
+/// Runs `ulimit`: prints a limit, every limit, or sets one.
+///
+/// # Errors
+///
+/// `STATUS_INVALID_ARGS` for an unknown option, a limit Linux lacks, more
+/// than one value or a value that is no limit; `STATUS_CMD_ERROR` where the
+/// kernel refused to read or to set the limit.
+pub fn ulimit(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> BuiltinResult {
+    run(KERNEL, parser, streams, args)
+}
+
+/// `ulimit` over the calls that read and write a limit.
+fn run(
+    calls: Calls,
+    parser: &mut Parser,
+    streams: &mut IoStreams,
+    args: &mut [&wstr],
+) -> BuiltinResult {
+    let Some(&cmd) = args.first() else {
+        // Called with no arguments at all, not even its own name.
+        return Err(STATUS_INVALID_ARGS);
+    };
+    let Some((opts, optind)) = options(cmd, parser, streams, args)? else {
+        return Ok(SUCCESS);
+    };
+
+    if opts.report_all {
+        print_all(calls, opts.sides.hard, streams);
+    }
+
+    let Some(limit) = opts.what else {
+        error_text!("Resource limit not available on this operating system")
             .cmd(cmd)
             .full_trailer(parser)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
     };
 
-    set_limit(what, hard, soft, new_limit, streams)
+    let operands = &args[optind..];
+    let [word] = operands else {
+        if operands.is_empty() {
+            print(calls, limit, opts.sides.hard, streams);
+            return Ok(SUCCESS);
+        }
+        error_text!(Error::TOO_MANY_ARGUMENTS)
+            .cmd(cmd)
+            .full_trailer(parser)
+            .finish(streams);
+        return Err(STATUS_INVALID_ARGS);
+    };
+
+    // Neither -H nor -S sets both.
+    let sides = if opts.sides.hard || opts.sides.soft {
+        opts.sides
+    } else {
+        Sides {
+            hard: true,
+            soft: true,
+        }
+    };
+    let value = new_value(calls, limit, word, parser, streams)?;
+    set(calls, limit, sides, value, streams)
 }
 
-/// Struct describing a resource limit.
-struct Resource {
-    resource: c_uint,    // resource ID
-    desc: &'static wstr, // description of resource
-    switch_char: char,   // switch used on commandline to specify resource
-    multiplier: c_uint,  // the implicit multiplier used when setting getting values
-}
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
 
-impl Resource {
-    fn new(
-        resource: c_uint,
-        desc: &'static wstr,
-        switch_char: char,
-        multiplier: c_uint,
-    ) -> Resource {
-        Resource {
-            resource,
-            desc,
-            switch_char,
-            multiplier,
+    use libc::{RLIM_INFINITY, rlim_t};
+    use nix::errno::Errno;
+    use nix::sys::resource::Resource;
+
+    use super::{Calls, KERNEL, run};
+    use crate::builtins::tests::{Shell, at_a_terminal, ran};
+
+    /// The soft and the hard value of a limit as the kernel shows them in
+    /// `/proc/self/limits`, by the line's name: a channel `ulimit` does not
+    /// read. `None` stands for `unlimited`.
+    fn shown(name: &str) -> (Option<u64>, Option<u64>) {
+        let limits = std::fs::read_to_string("/proc/self/limits").expect("the process's limits");
+        let line = limits
+            .lines()
+            .find(|line| line.starts_with(name))
+            .expect("the limit's line");
+        let mut values = line[name.len()..]
+            .split_whitespace()
+            .map(|word| word.parse().ok());
+        (values.next().flatten(), values.next().flatten())
+    }
+
+    /// A value as `ulimit` says it, by the documentation: `unlimited`, or
+    /// the number in the limit's unit.
+    fn in_unit(value: Option<u64>, unit: u64) -> String {
+        value.map_or_else(
+            || "unlimited".to_owned(),
+            |value| (value / unit).to_string(),
+        )
+    }
+
+    thread_local! {
+        static WRITTEN: Cell<Option<(Resource, rlim_t, rlim_t)>> = const { Cell::new(None) };
+    }
+
+    /// A kernel whose every limit is 100 kB soft and 200 kB hard.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the signature of getrlimit, which this kernel stands in for"
+    )]
+    fn read_known(_: Resource) -> Result<(rlim_t, rlim_t), Errno> {
+        Ok((100 * 1024, 200 * 1024))
+    }
+
+    /// A kernel that cannot say a limit.
+    fn read_refused(_: Resource) -> Result<(rlim_t, rlim_t), Errno> {
+        Err(Errno::EIO)
+    }
+
+    /// A kernel that takes every change, which the test reads back.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the signature of setrlimit, which this kernel stands in for"
+    )]
+    fn write_kept(resource: Resource, soft: rlim_t, hard: rlim_t) -> Result<(), Errno> {
+        WRITTEN.set(Some((resource, soft, hard)));
+        Ok(())
+    }
+
+    /// A kernel that refuses a change as not permitted.
+    fn write_denied(_: Resource, _: rlim_t, _: rlim_t) -> Result<(), Errno> {
+        Err(Errno::EPERM)
+    }
+
+    const KNOWN: Calls = Calls {
+        read: read_known,
+        write: write_kept,
+    };
+
+    /// Runs `ulimit` with `args` over `calls`: its output, its errors and
+    /// its status.
+    fn ulimit_over(calls: Calls, args: &[&str]) -> (String, String, i32) {
+        at_a_terminal(
+            &mut Shell::new(),
+            |parser, streams, argv| run(calls, parser, streams, argv),
+            args,
+        )
+    }
+
+    mod reading {
+        use super::{Shell, in_unit, shown};
+
+        /// Verifies: REQ-SHELL-202. Technique: partition. Oracle: reference.
+        #[test]
+        fn a_limit_is_printed_soft_by_default_and_hard_with_the_hard_switch() {
+            let mut shell = Shell::new();
+            let (soft, hard) = shown("Max open files");
+            let ran =
+                shell.ran("ulimit -n; ulimit -S -n; ulimit -H -n; ulimit --file-descriptor-count");
+            let expected = [soft, soft, hard, soft]
+                .map(|value| in_unit(value, 1) + "\n")
+                .concat();
+            assert_eq!((ran.output, ran.status), (expected, 0));
+        }
+
+        /// Verifies: REQ-SHELL-202. Technique: partition. Oracle: reference.
+        #[test]
+        fn sizes_are_said_in_kilobytes_and_the_file_size_is_the_default() {
+            let mut shell = Shell::new();
+            let (stack, _) = shown("Max stack size");
+            let (file_size, _) = shown("Max file size");
+            let ran = shell.ran("ulimit -s; ulimit");
+            assert_eq!(
+                ran.output,
+                format!("{}\n{}\n", in_unit(stack, 1024), in_unit(file_size, 1024))
+            );
         }
     }
-}
 
-/// Array of resource_t structs, describing all known resource types.
-static RESOURCE_ARR: LazyLock<Box<[Resource]>> = LazyLock::new(|| {
-    let resources_info = [
-        (
-            limits::SBSIZE,
-            L!("Maximum size of socket buffers"),
-            'b',
-            1024,
-        ),
-        (
-            limits::CORE,
-            L!("Maximum size of core files created"),
-            'c',
-            1024,
-        ),
-        (
-            limits::DATA,
-            L!("Maximum size of a process’s data segment"),
-            'd',
-            1024,
-        ),
-        (limits::NICE, L!("Control of maximum nice priority"), 'e', 1),
-        (
-            limits::FSIZE,
-            L!("Maximum size of files created by the shell"),
-            'f',
-            1024,
-        ),
-        (
-            limits::SIGPENDING,
-            L!("Maximum number of pending signals"),
-            'i',
-            1,
-        ),
-        (
-            limits::MEMLOCK,
-            L!("Maximum size that may be locked into memory"),
-            'l',
-            1024,
-        ),
-        (limits::RSS, L!("Maximum resident set size"), 'm', 1024),
-        (
-            limits::NOFILE,
-            L!("Maximum number of open file descriptors"),
-            'n',
-            1,
-        ),
-        (
-            limits::MSGQUEUE,
-            L!("Maximum bytes in POSIX message queues"),
-            'q',
-            1024,
-        ),
-        (
-            limits::RTPRIO,
-            L!("Maximum realtime scheduling priority"),
-            'r',
-            1,
-        ),
-        (limits::STACK, L!("Maximum stack size"), 's', 1024),
-        (
-            limits::CPU,
-            L!("Maximum amount of CPU time in seconds"),
-            't',
-            1,
-        ),
-        (
-            limits::NPROC,
-            L!("Maximum number of processes available to current user"),
-            'u',
-            1,
-        ),
-        (
-            limits::AS,
-            L!("Maximum amount of virtual memory available to each process"),
-            'v',
-            1024,
-        ),
-        (limits::SWAP, L!("Maximum swap space"), 'w', 1024),
-        (
-            limits::RTTIME,
-            L!("Maximum contiguous realtime CPU time"),
-            'y',
-            1,
-        ),
-        (limits::KQUEUES, L!("Maximum number of kqueues"), 'K', 1),
-        (
-            limits::NPTS,
-            L!("Maximum number of pseudo-terminals"),
-            'P',
-            1,
-        ),
-        (
-            limits::NTHR,
-            L!("Maximum number of simultaneous threads"),
-            'T',
-            1,
-        ),
-    ];
+    mod listing {
+        use super::{Shell, in_unit, shown};
 
-    let unknown = -1;
+        /// Verifies: REQ-SHELL-205. Technique: partition. Oracle: reference.
+        #[test]
+        fn every_limit_linux_has_is_listed_with_its_unit_and_switch() {
+            let mut shell = Shell::new();
+            let ran = shell.ran("ulimit --all");
+            let lines: Vec<&str> = ran.output.lines().collect();
+            // The limits, then the default limit, the file size, as without --all.
+            assert_eq!(lines.len(), 16, "{}", ran.output);
+            let switches: String = lines[..15]
+                .iter()
+                .map(|line| {
+                    line.split('-')
+                        .next_back()
+                        .expect("a switch")
+                        .chars()
+                        .next()
+                        .expect("a letter")
+                })
+                .collect();
+            assert_eq!(switches, "cdefilmnqrstuvy");
+            let (soft, _) = shown("Max open files");
+            let files = lines
+                .iter()
+                .find(|line| line.contains("(-n) "))
+                .expect("the -n line");
+            assert!(
+                files.starts_with("Maximum number of open file descriptors"),
+                "{files}"
+            );
+            assert!(
+                files.ends_with(&format!("(-n) {}", in_unit(soft, 1))),
+                "{files}"
+            );
+            assert!(ran.output.contains("(seconds, -t) "), "{}", ran.output);
+            assert!(ran.output.contains("(kB, -c) "), "{}", ran.output);
+            assert!(
+                ran.output
+                    .contains("Maximum size of a process's data segment")
+            );
+        }
 
-    let mut resources = Vec::new();
-    for resource in resources_info {
-        let (resource, desc, switch_char, multiplier) = resource;
-        if resource != unknown {
-            resources.push(Resource::new(
-                resource as c_uint,
-                desc,
-                switch_char,
-                multiplier,
-            ));
+        /// Verifies: REQ-SHELL-205. Technique: partition. Oracle: reference.
+        #[test]
+        fn the_list_with_the_hard_switch_shows_hard_values_then_the_chosen_limit() {
+            let mut shell = Shell::new();
+            let (_, hard) = shown("Max open files");
+            let ran = shell.ran("ulimit -a -H -n");
+            let lines: Vec<&str> = ran.output.lines().collect();
+            assert_eq!(lines.len(), 16, "{}", ran.output);
+            assert!(
+                lines[7].ends_with(&format!("(-n) {}", in_unit(hard, 1))),
+                "{}",
+                lines[7]
+            );
+            assert_eq!(lines[15], in_unit(hard, 1));
         }
     }
-    resources.into_boxed_slice()
-});
+
+    mod setting {
+        use nix::sys::resource::Resource;
+
+        use super::{KNOWN, RLIM_INFINITY, Shell, WRITTEN, in_unit, shown, ulimit_over};
+
+        /// Verifies: REQ-SHELL-203. Technique: boundary. Oracle: reference.
+        #[test]
+        fn a_soft_limit_set_is_the_one_the_kernel_shows_and_is_set_back() {
+            let mut shell = Shell::new();
+            let (soft, hard) = shown("Max open files");
+            let soft = soft.expect("a bounded soft limit of descriptors");
+            let lower = soft - 1;
+            let ran = shell.ran(&format!("ulimit -S -n {lower}; ulimit -n; ulimit -H -n"));
+            let shown_then = shown("Max open files");
+            let back = shell.ran(&format!("ulimit -S -n {soft}; ulimit -n"));
+            assert_eq!(
+                (ran.output, ran.status),
+                (format!("{lower}\n{}\n", in_unit(hard, 1)), 0)
+            );
+            assert_eq!(shown_then, (Some(lower), hard));
+            assert_eq!(back.output, format!("{soft}\n"));
+        }
+
+        /// Verifies: REQ-SHELL-203. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn neither_switch_sets_both_values_and_each_switch_its_own() {
+            for (args, expected) in [
+                (&["ulimit", "-n", "50"][..], (50, 50)),
+                (&["ulimit", "-S", "-n", "50"][..], (50, 200 * 1024)),
+                (&["ulimit", "-H", "-n", "150000"][..], (100 * 1024, 150_000)),
+                (&["ulimit", "-S", "-H", "-n", "50"][..], (50, 50)),
+            ] {
+                WRITTEN.set(None);
+                let (_, errors, status) = ulimit_over(KNOWN, args);
+                assert_eq!((errors.as_str(), status), ("", 0), "{args:?}");
+                assert_eq!(
+                    WRITTEN.get(),
+                    Some((Resource::RLIMIT_NOFILE, expected.0, expected.1)),
+                    "{args:?}"
+                );
+            }
+        }
+
+        /// Verifies: REQ-SHELL-203. Technique: boundary. Oracle: specification.
+        #[test]
+        fn a_soft_value_above_the_hard_one_is_set_to_the_hard_one() {
+            for (args, expected) in [
+                (
+                    &["ulimit", "-S", "-n", "300000"][..],
+                    (200 * 1024, 200 * 1024),
+                ),
+                (&["ulimit", "-S", "-n", "204800"][..], (204_800, 200 * 1024)),
+                (
+                    &["ulimit", "-S", "-n", "unlimited"][..],
+                    (200 * 1024, 200 * 1024),
+                ),
+            ] {
+                WRITTEN.set(None);
+                ulimit_over(KNOWN, args);
+                assert_eq!(
+                    WRITTEN.get(),
+                    Some((Resource::RLIMIT_NOFILE, expected.0, expected.1)),
+                    "{args:?}"
+                );
+            }
+        }
+
+        /// Verifies: REQ-SHELL-203. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_value_is_a_number_in_the_unit_or_unlimited_hard_or_soft_in_any_case() {
+            for (args, expected) in [
+                (
+                    &["ulimit", "-c", "3"][..],
+                    (Resource::RLIMIT_CORE, 3 * 1024, 3 * 1024),
+                ),
+                (&["ulimit", "-t", "3"][..], (Resource::RLIMIT_CPU, 3, 3)),
+                (
+                    &["ulimit", "-H", "-v", "UNLIMITED"][..],
+                    (Resource::RLIMIT_AS, 100 * 1024, RLIM_INFINITY),
+                ),
+                (
+                    &["ulimit", "-S", "-f", "Hard"][..],
+                    (Resource::RLIMIT_FSIZE, 200 * 1024, 200 * 1024),
+                ),
+                (
+                    &["ulimit", "-H", "-d", "soft"][..],
+                    (Resource::RLIMIT_DATA, 100 * 1024, 100 * 1024),
+                ),
+                (
+                    &["ulimit", "-e", "soft"][..],
+                    (Resource::RLIMIT_NICE, 100 * 1024, 100 * 1024),
+                ),
+            ] {
+                WRITTEN.set(None);
+                let (_, errors, status) = ulimit_over(KNOWN, args);
+                assert_eq!((errors.as_str(), status), ("", 0), "{args:?}");
+                assert_eq!(WRITTEN.get(), Some(expected), "{args:?}");
+            }
+        }
+
+        /// Verifies: REQ-SHELL-203. Technique: partition. Oracle: specification.
+        #[test]
+        fn every_switch_names_its_resource() {
+            for (switch, resource) in [
+                ("-c", Resource::RLIMIT_CORE),
+                ("-d", Resource::RLIMIT_DATA),
+                ("-e", Resource::RLIMIT_NICE),
+                ("-f", Resource::RLIMIT_FSIZE),
+                ("-i", Resource::RLIMIT_SIGPENDING),
+                ("-l", Resource::RLIMIT_MEMLOCK),
+                ("-m", Resource::RLIMIT_RSS),
+                ("-n", Resource::RLIMIT_NOFILE),
+                ("-q", Resource::RLIMIT_MSGQUEUE),
+                ("-r", Resource::RLIMIT_RTPRIO),
+                ("-s", Resource::RLIMIT_STACK),
+                ("-t", Resource::RLIMIT_CPU),
+                ("-u", Resource::RLIMIT_NPROC),
+                ("-v", Resource::RLIMIT_AS),
+                ("-y", Resource::RLIMIT_RTTIME),
+            ] {
+                WRITTEN.set(None);
+                ulimit_over(KNOWN, &["ulimit", switch, "unlimited"]);
+                assert_eq!(
+                    WRITTEN.get().map(|(written, _, _)| written),
+                    Some(resource),
+                    "{switch}"
+                );
+            }
+        }
+    }
+
+    mod refusals {
+        use super::{
+            Calls, KNOWN, Shell, WRITTEN, ran, read_known, read_refused, shown, ulimit_over,
+            write_denied, write_kept,
+        };
+
+        /// Verifies: REQ-SHELL-204. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_word_that_is_no_limit_is_refused_and_nothing_is_set() {
+            for word in ["abc", "4352353252352352334", "-5", "1.5"] {
+                WRITTEN.set(None);
+                let (_, errors, status) = ulimit_over(KNOWN, &["ulimit", "-c", "--", word]);
+                assert_eq!(status, 2, "{word}");
+                assert!(
+                    errors.starts_with(&format!("ulimit: Invalid limit '{word}'\n")),
+                    "{errors}"
+                );
+                assert!(errors.contains("(Type 'help ulimit' for related documentation)"));
+                assert_eq!(WRITTEN.get(), None, "{word}");
+            }
+        }
+
+        /// Verifies: REQ-SHELL-204. Technique: partition. Oracle: specification.
+        #[test]
+        fn more_than_one_value_is_refused() {
+            let ran = ran("ulimit --core-size 0 1 2");
+            assert_eq!(ran.status, 2);
+            assert!(
+                ran.errors.starts_with("ulimit: too many arguments\n"),
+                "{}",
+                ran.errors
+            );
+        }
+
+        /// Verifies: REQ-SHELL-204. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_limit_linux_lacks_is_refused_for_every_such_switch() {
+            for switch in ["-b", "-w", "-K", "-P", "-T", "--threads"] {
+                let ran = ran(&format!("ulimit {switch} 1024"));
+                assert_eq!(ran.status, 2, "{switch}");
+                assert!(
+                    ran.errors.starts_with(
+                        "ulimit: Resource limit not available on this operating system\n"
+                    ),
+                    "{}",
+                    ran.errors
+                );
+            }
+        }
+
+        /// Verifies: REQ-SHELL-412. Technique: fault-injection. Oracle: observation.
+        #[test]
+        fn a_hard_value_below_the_soft_one_is_refused_by_the_kernel_and_said() {
+            let mut shell = Shell::new();
+            let before = shown("Max open files");
+            let soft = before.0.expect("a bounded soft limit of descriptors");
+            let ran = shell.ran(&format!("ulimit -H -n {}", soft - 1));
+            assert_eq!(ran.status, 1);
+            assert_eq!(ran.errors, "ulimit: Invalid argument\n");
+            assert_eq!(shown("Max open files"), before);
+        }
+
+        /// Verifies: REQ-SHELL-412. Technique: fault-injection. Oracle: observation.
+        #[test]
+        fn a_change_the_kernel_does_not_permit_is_said_with_the_limit_s_description() {
+            let denied = Calls {
+                read: read_known,
+                write: write_denied,
+            };
+            let (_, errors, status) = ulimit_over(denied, &["ulimit", "-n", "5"]);
+            assert_eq!(
+                (errors.as_str(), status),
+                (
+                    "ulimit: Permission denied when changing resource of type \
+                     'Maximum number of open file descriptors'\n",
+                    1
+                )
+            );
+        }
+
+        /// Verifies: REQ-SHELL-413. Technique: fault-injection. Oracle: observation.
+        #[test]
+        fn a_limit_the_kernel_cannot_say_is_printed_as_error_and_not_set() {
+            let unread = Calls {
+                read: read_refused,
+                write: write_kept,
+            };
+            WRITTEN.set(None);
+            for (args, expected) in [
+                (&["ulimit", "-n"][..], ("error\n", 0)),
+                (&["ulimit", "-a"][..], ("error\n", 0)),
+                (&["ulimit", "-n", "5"][..], ("", 1)),
+                (&["ulimit", "-n", "hard"][..], ("", 1)),
+                (&["ulimit", "-n", "soft"][..], ("", 1)),
+            ] {
+                let (output, _, status) = ulimit_over(unread, args);
+                assert_eq!((output.as_str(), status), expected, "{args:?}");
+            }
+            assert_eq!(WRITTEN.get(), None);
+        }
+    }
+
+    mod options {
+        use super::{KERNEL, ran, ulimit_over};
+
+        /// Verifies: REQ-SHELL-223, REQ-SHELL-425. Technique: partition. Oracle: specification.
+        #[test]
+        fn help_is_printed_by_the_help_function_and_unknown_options_are_refused() {
+            let ran = ran("function __fish_print_help; echo help for $argv; end; \
+                 ulimit -h; echo $status; ulimit --bogus; echo $status; \
+                 ulimit --all=yes; echo $status; functions -e __fish_print_help");
+            assert_eq!(ran.output, "help for ulimit\n0\n2\n2\n");
+            assert!(
+                ran.errors.starts_with("ulimit: --bogus: unknown option\n"),
+                "{}",
+                ran.errors
+            );
+            assert!(
+                ran.errors
+                    .contains("ulimit: --all=yes: option does not take an argument\n"),
+                "{}",
+                ran.errors
+            );
+            let (_, _, status) = ulimit_over(KERNEL, &["ulimit", "-x"]);
+            assert_eq!(status, 2);
+        }
+    }
+
+    /// Verifies: REQ-SHELL-425. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_call_without_even_its_own_name_is_refused_with_status_2() {
+        let (output, errors, status) = crate::builtins::tests::at_a_terminal(
+            &mut crate::builtins::tests::Shell::new(),
+            super::ulimit,
+            &[],
+        );
+        assert_eq!((output.as_str(), errors.as_str(), status), ("", "", 2));
+    }
+}
