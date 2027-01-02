@@ -282,22 +282,23 @@ fn reaped_all() -> bool {
     }
 }
 
-/// Whether this driver was started by the reaper `told` names, and hears
-/// its end: the parent's death signal set, and the parent still the
+/// The reaper `told` names, where it started this driver and the driver
+/// hears its end: the parent's death signal set, and the parent still the
 /// reaper after it was -- where the reaper had ended before, the driver
-/// would hear nothing.
+/// would hear nothing. Its ID is the run's own beside the driver's: a
+/// sweep keeps away from neither ([`crate::sweep::users`]).
 ///
 /// # Errors
 ///
 /// Why it does not.
-pub fn bound(told: &str) -> Result<(), Error> {
+pub fn bound(told: &str) -> Result<u32, Error> {
     let reaper: u32 = told.parse().map_err(|_| Error::Told(told.to_owned()))?;
     process::set_parent_process_death_signal(Some(Signal::TERM)).map_err(Error::Unheard)?;
     let parent = std::os::unix::process::parent_id();
     if parent != reaper {
         return Err(Error::Gone(reaper));
     }
-    Ok(())
+    Ok(reaper)
 }
 
 #[cfg(test)]
@@ -333,8 +334,10 @@ mod tests {
             refused("many"),
             Err("ATOMOS_CI_REAPER=many names no process".to_owned())
         );
-        // The test's parent is no reaper of this ID.
+        // The test's parent is the reaper of its own ID, which is the
+        // run's own beside the driver's, and no reaper of another.
         let parent = std::os::unix::process::parent_id();
+        assert_eq!(refused(&parent.to_string()), Ok(parent));
         let other = parent.wrapping_add(1).to_string();
         assert_eq!(
             refused(&other),

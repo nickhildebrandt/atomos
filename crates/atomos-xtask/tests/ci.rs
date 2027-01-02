@@ -583,12 +583,17 @@ impl Fixture {
     /// gave ([`atomos_testkit::bus::GIVEN`]): the driver closes its jobs'
     /// buses itself. A test names a variable of its own over it.
     fn command(&self, arguments: &[&str]) -> Run {
+        self.command_of(std::path::Path::new(PROGRAM), arguments)
+    }
+
+    /// [`Self::command`], of the driver's `program` where it lies.
+    fn command_of(&self, program: &std::path::Path, arguments: &[&str]) -> Run {
         let [(home, rustup), (compiler, rustc)] = self.toolchain();
         std::env::vars_os()
             .map(|(name, _)| name)
             .filter(|name| name.as_encoded_bytes().starts_with(b"ATOMOS_"))
             .fold(
-                Run::new(PROGRAM).env_remove(atomos_testkit::bus::GIVEN),
+                Run::new(program).env_remove(atomos_testkit::bus::GIVEN),
                 Run::env_remove,
             )
             .args(arguments)
@@ -1035,6 +1040,60 @@ fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
         "{said:?}"
     );
     assert_eq!(fixture.kept(), [row("feature", "ok", "contract")]);
+}
+
+/// Verifies: REQ-CI-34. Technique: partition -- a named run of a stage
+/// that builds, its reaper and driver the program cargo built into the
+/// build directory swept, as `cargo xtask test` runs them. Oracle:
+/// specification (CONTRIBUTING §10, the sweep; decision 0200, the reaper):
+/// the run's own two processes keep no sweep from the directory, and a run
+/// of named stages sweeps where one of them builds, before its first job
+/// and after its last, saying what each sweep took.
+#[test]
+fn a_named_run_whose_own_program_lies_in_the_target_sweeps_it_as_it_starts_and_ends() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.audited();
+    // The driver where `cargo xtask` runs it from: built into the target
+    // directory's tooling profile, which the sweep sweeps.
+    let tooling = fixture.root().join("target/tooling");
+    std::fs::create_dir_all(&tooling).expect("made");
+    let program = tooling.join("atomos-xtask");
+    // Written by a process of its own, never copied through a descriptor of
+    // this one (\u{a7}5d rule 36): a fork of another test's thread would hold
+    // the copy open for writing, and the driver would be started busy.
+    let driver = std::fs::read(PROGRAM).expect("the driver read");
+    atomos_testkit::executable::write(&program, driver, 0o755);
+    let said = Said::from(
+        fixture
+            .command_of(&program, &["test", "contract"])
+            .current_dir(fixture.root())
+            .output()
+            .expect("the driver ran"),
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let all = said.all();
+    assert!(!all.contains("not swept"), "{all}");
+    // The driver's notes and its jobs' lines, in the order it said them.
+    let lines: Vec<&str> = said.errors.lines().collect();
+    let at = |wanted: &dyn Fn(&str) -> bool| -> Vec<usize> {
+        (0..lines.len())
+            .filter(|index| wanted(lines[*index]))
+            .collect()
+    };
+    let swept =
+        at(&|line| line.contains("target: ") && line.ends_with(", after removing 0\u{a0}B"));
+    let took = at(&|line| line.contains("the sweep took "));
+    // The run's directory, said once the first sweep is done and before any
+    // job starts.
+    let opened = at(&|line| line.contains(atomos_ci::run::SAID));
+    assert!(
+        matches!(
+            (swept.as_slice(), took.as_slice(), opened.as_slice()),
+            ([first, last], [first_took, last_took], [run])
+                if first < first_took && first_took < run && run < last && last < last_took
+        ),
+        "{all}"
+    );
 }
 
 #[test]
@@ -2371,7 +2430,9 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
         let mut reaper = command.spawn().expect("the driver started");
         // The sweep or the hold tries the lock the test holds, each try an
         // opening of it: the first, taken without waiting, found it held;
-        // the second is a try of its wait.
+        // the second is a try of its wait -- or, in the named run, whose
+        // stage builds and so sweeps first, the hold's first try after the
+        // sweep's found the run lock held.
         assert!(
             tries.reached(2, Timeout::Start.duration()),
             "{held}: the driver did not try the lock twice within Timeout::Start"
