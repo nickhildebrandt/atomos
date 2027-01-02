@@ -58,6 +58,7 @@ mod request;
 
 use std::net::IpAddr;
 
+use atomos_dns::name::HostName;
 use atomos_openssl::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
 use atomos_openssl::bn::{BigNum, MsbOption};
 use atomos_openssl::nid::Nid;
@@ -888,11 +889,15 @@ pub enum Serial {
     Fixed(u32),
 }
 
-/// One name of a certificate's `subjectAltName` (RFC 5280, 4.2.1.6).
+/// One name of a certificate's `subjectAltName` (RFC 5280, 4.2.1.6), as a
+/// certificate or a certification request carries it: a host's name read
+/// by DNS's one rule, so that no `dNSName` written is empty or out of the
+/// preferred name syntax; an address; or a URI, which the writer reads as
+/// an absolute URI before it writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlternativeName<'a> {
     /// A `dNSName`.
-    Dns(&'a str),
+    Dns(&'a HostName),
     /// An `iPAddress`, of either family.
     Address(IpAddr),
     /// A `uniformResourceIdentifier`: a SPIFFE ID, or an admission's
@@ -970,8 +975,10 @@ mod issuer {
 ///
 /// [`Refused`] for a signing key of no [`Kind`], a root whose subject key
 /// is not its own key's public half, an authority whose certificate is not
-/// its key's, an unnamed subject without an alternative name, and where
-/// OpenSSL would not make or sign it.
+/// its key's, an unnamed subject without an alternative name, an
+/// alternative URI that is no absolute URI, and where OpenSSL would not
+/// make or sign it. A DNS name is a host's name already read
+/// ([`AlternativeName::Dns`]), refused before it reaches here.
 ///
 /// [`Kind`]: crate::key::Kind
 pub fn issue(
@@ -1117,8 +1124,8 @@ fn serial(serial: Serial) -> Result<BigNum, Refused> {
 }
 
 /// The `subjectAltName` of `names`, in their order: critical where the
-/// subject is `unnamed` (RFC 5280, 4.2.1.6). A DNS name or a URI holding a
-/// NUL or a byte past 0x7F, which no `IA5String` does, is refused.
+/// subject is `unnamed` (RFC 5280, 4.2.1.6). Each DNS name is a host's name
+/// already read; a URI that is no absolute URI is refused ([`absolute`]).
 fn alternative_names(
     names: &[AlternativeName<'_>],
     unnamed: bool,
@@ -1129,12 +1136,37 @@ fn alternative_names(
     }
     for name in names {
         match name {
-            AlternativeName::Dns(dns) => extension.dns(dns),
+            AlternativeName::Dns(host) => extension.dns(host.as_str()),
             AlternativeName::Address(address) => extension.ip(&address.to_string()),
-            AlternativeName::Uri(uri) => extension.uri(uri),
+            AlternativeName::Uri(uri) => extension.uri(absolute(uri)?),
         };
     }
     Ok(extension.build()?)
+}
+
+/// `uri`, where it is a URI a `uniformResourceIdentifier` may hold: read by
+/// RFC 3986's grammar ([`atomos_uri::Reference`]) and absolute, a scheme
+/// and something after it, as RFC 5280, 4.2.1.6 asks -- never empty, never
+/// a reference relative to another.
+///
+/// # Errors
+///
+/// [`Refused`], naming the URI and why, for any other text, as a
+/// certificate's writer and a request's reader refuse it.
+fn absolute(uri: &str) -> Result<&str, Refused> {
+    let why = match atomos_uri::Reference::read(uri) {
+        Err(unread) => unread.to_string(),
+        Ok(read) => match read.scheme() {
+            None => "a reference relative to another, with no scheme".to_owned(),
+            Some(scheme) if uri.len() == scheme.len() + 1 => "nothing after its scheme".to_owned(),
+            Some(_) => return Ok(uri),
+        },
+    };
+    Err(Refused::name(
+        "an alternative URI that is no absolute URI of RFC 3986 (RFC 5280, 4.2.1.6)",
+        uri,
+        why,
+    ))
 }
 
 /// Names under `domain`, and no others, URIs of its host alone, and no
@@ -1311,6 +1343,7 @@ fn verified(
 pub(crate) mod tests {
     use std::path::Path;
 
+    use atomos_dns::name::HostName;
     use atomos_openssl::asn1::{Asn1Object, Asn1OctetString};
     use atomos_openssl::x509::{X509Builder, X509Extension};
 
@@ -1361,18 +1394,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// `names` as a certificate carries them: an address of either family
-    /// as an `iPAddress`, anything else a `dNSName`.
-    fn alternative<'a>(names: &[&'a str]) -> Vec<AlternativeName<'a>> {
-        names
-            .iter()
-            .map(|name| {
-                name.parse()
-                    .map_or(AlternativeName::Dns(name), AlternativeName::Address)
-            })
-            .collect()
-    }
-
     /// A root of `kind`, signed by itself, permitting `example.test` below
     /// it, and its key.
     fn rooted(kind: Kind) -> (Certificate, PrivateKey) {
@@ -1395,13 +1416,31 @@ pub(crate) mod tests {
         std::fs::write(path.join(name), certificate.pem().expect("PEM")).expect("written");
     }
 
-    /// A server's leaf under `names`, Ed25519, issued by `middle`.
+    /// A server's leaf under `names`, Ed25519, issued by `middle`: each
+    /// host's name a `dNSName`, then each address of either family an
+    /// `iPAddress`, in their order.
     fn served(names: &[&str], middle: &Certificate, middle_key: &PrivateKey) -> Certificate {
         let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
+        let (addresses, hosts): (Vec<&str>, Vec<&str>) = names
+            .iter()
+            .partition(|name| name.parse::<std::net::IpAddr>().is_ok());
+        let hosts: Vec<HostName> = hosts
+            .iter()
+            .map(|name| HostName::read(name).expect("a host's name"))
+            .collect();
+        let alternative: Vec<AlternativeName<'_>> = hosts
+            .iter()
+            .map(AlternativeName::Dns)
+            .chain(
+                addresses
+                    .iter()
+                    .map(|address| AlternativeName::Address(address.parse().expect("an address"))),
+            )
+            .collect();
         issue(
             &Request {
                 usage: Some(ExtendedKeyUsage::Server),
-                names: &alternative(names),
+                names: &alternative,
                 ..request(names[0], Role::Leaf)
             },
             &key.public().expect("public"),
@@ -1638,9 +1677,10 @@ pub(crate) mod tests {
         );
         // A name outside the subtree the root permits.
         let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
+        let elsewhere = HostName::read("b.elsewhere.test").expect("a host's name");
         let outside = issue(
             &Request {
-                names: &[AlternativeName::Dns("b.elsewhere.test")],
+                names: &[AlternativeName::Dns(&elsewhere)],
                 ..request("b.elsewhere.test", Role::Leaf)
             },
             &key.public().expect("public"),

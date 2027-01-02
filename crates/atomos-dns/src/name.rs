@@ -372,6 +372,59 @@ pub fn host(text: &str) -> Result<Name, Error> {
     Name::from_labels(text.split('.'))
 }
 
+/// A host name with the text it was read from, as [`host`] reads one: what
+/// a certificate's `dNSName` and a certification request's hold, which RFC
+/// 5280 section 4.2.1.6 asks in the preferred name syntax (RFC 1034 section
+/// 3.5, as RFC 1123 section 2.1 amends it) and never empty. A writer that
+/// takes a name of this type cannot write an empty name, nor one that
+/// breaks that syntax.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct HostName {
+    text: String,
+    name: Name,
+}
+
+impl HostName {
+    /// `text` read as a host name by [`host`]'s rules, its case kept as
+    /// written.
+    ///
+    /// # Errors
+    ///
+    /// As [`host`]: the first rule `text` breaks, and where.
+    pub fn read(text: &str) -> Result<Self, Error> {
+        Ok(Self {
+            name: host(text)?,
+            text: text.to_owned(),
+        })
+    }
+
+    /// The name as it was written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// The domain name it is.
+    #[must_use]
+    pub const fn name(&self) -> &Name {
+        &self.name
+    }
+}
+
+impl fmt::Display for HostName {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.text)
+    }
+}
+
+/// By its text alone, `HostName("example.org")`: the name it holds is
+/// that text read.
+impl fmt::Debug for HostName {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("HostName").field(&self.text).finish()
+    }
+}
+
 /// How many labels `text` has where it is a host name, by [`host`]'s rules
 /// in its order; the first rule it breaks where it is none. [`host`] without
 /// the name it makes: a check allocates nothing, as a configuration's
@@ -653,7 +706,8 @@ pub fn read(input: &[u8], at: usize, origin: usize) -> Result<(Name, usize), Err
 mod tests {
     use std::net::Ipv4Addr;
 
-    use super::{LONGEST_HOST, Labels, Name, host, is_host_name, is_ldh_name};
+    use super::{HostName, LONGEST_HOST, Labels, Name, host, is_host_name, is_ldh_name};
+    use crate::{Error, Fault};
 
     /// Verifies: REQ-TIME-51. Technique: boundary. Oracle: specification.
     ///
@@ -771,6 +825,33 @@ mod tests {
             assert!(!is_ldh_name(refused), "{refused:?}");
         }
         assert!(is_ldh_name(&longest) && !is_ldh_name(&format!("{longest}a")));
+    }
+
+    /// Verifies: REQ-CRYPTO-294. Technique: partition. Oracle: relation.
+    ///
+    /// A host name keeps the text `host` reads -- a name, an IDNA name --
+    /// and refuses what `host` refuses, by the same fault at the same byte:
+    /// an empty name, one out of the preferred name syntax, an address and
+    /// a final dot (RFC 5280 section 4.2.1.6: a dNSName in that syntax,
+    /// never empty).
+    #[test]
+    fn a_host_name_keeps_the_text_host_reads_and_refuses_what_host_refuses() {
+        for taken in ["Time-1.Example", "xn--bcher-kva.example", "printer"] {
+            let read = HostName::read(taken).expect("a host name");
+            assert_eq!(read.as_str(), taken);
+            assert_eq!(read.to_string(), taken);
+            assert_eq!(format!("{read:?}"), format!("HostName({taken:?})"));
+            assert_eq!(Some(read.name()), host(taken).ok().as_ref());
+        }
+        for (refused, fault) in [
+            ("", Error::new(0, Fault::EmptyLabel)),
+            ("bad name_", Error::new(3, Fault::HostCharacter)),
+            ("192.0.2.1", Error::new(8, Fault::NumberAsTopLabel)),
+            ("a.", Error::new(2, Fault::EmptyLabel)),
+        ] {
+            assert_eq!(HostName::read(refused), Err(fault), "{refused:?}");
+            assert_eq!(host(refused).err(), Some(fault), "{refused:?}");
+        }
     }
 
     #[test]

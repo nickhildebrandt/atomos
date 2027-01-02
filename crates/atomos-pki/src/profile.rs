@@ -3,12 +3,13 @@
 //! The certificate profiles (decision 0346): what each certificate atomos
 //! makes says, chosen by what it is for.
 //!
-//! atomos makes certificates for ten purposes, and each is a [`Profile`]:
-//! the project's root and its intermediates, a machine's leaf, a
-//! workload's X.509-SVID, an administrator's admission to one connection,
+//! atomos makes certificates for eleven purposes, and each is a
+//! [`Profile`]: the project's root and its intermediates, a machine's leaf,
+//! a workload's X.509-SVID, an administrator's admission to one connection,
 //! a receiver's pinned certificate, a Secure Boot signer, a cluster's
-//! authority, and the test world's authority and server. [`issue`] turns a profile into a request
-//! of `atomos-cryptography`'s one encoder ([`certificate::issue`]), the one
+//! authority and a user of its API server, and the test world's authority
+//! and server. [`issue`] turns a profile into a request of
+//! `atomos-cryptography`'s one encoder ([`certificate::issue`]), the one
 //! caller it has outside its own crate (ci/owners.tsv): no other code says
 //! which key usage, extended key usage, names, constraints or lifetime a
 //! certificate carries, so that a certificate of a purpose is made one way.
@@ -31,6 +32,10 @@
 //!   past its root, a leaf never past its intermediate.
 //! - **An admission** lives an hour at the most
 //!   ([`admission::LONGEST`]), which is what a receiver takes.
+//! - **Every DNS name** a profile certifies is a host's name, read by DNS's
+//!   one rule ([`HostName`]) before anything is signed -- the one form of a
+//!   DNS name the encoder takes -- so that no certificate names an empty
+//!   name or one out of the preferred name syntax (RFC 5280, 4.2.1.6).
 //!
 //! [`admission::LONGEST`]: atomos_cryptography::tls::admission::LONGEST
 
@@ -186,11 +191,14 @@ pub enum Profile<'a> {
         name: &'a str,
     },
     /// A server of the test world: as the Web PKI issues one, for names and
-    /// addresses alike.
+    /// addresses alike -- or for none, its host named in its common name
+    /// alone, which a test shows to a client that holds it to its
+    /// alternative names.
     WorldServer {
         /// Its subject's common name.
         name: &'a str,
-        /// Its names: an address of either family, or a DNS name.
+        /// Its names, in their order: each an address of either family, or
+        /// a host's name.
         names: &'a [&'a str],
     },
 }
@@ -206,7 +214,8 @@ pub enum Unissued {
         /// The issuer it is signed by.
         wanted: &'static str,
     },
-    /// A name of a leaf is no host's name.
+    /// A name of a leaf, a receiver or a server of the test world is no
+    /// host's name, nor an address where the profile takes one.
     #[error("{name:?} is no name {profile} is issued for: {why}")]
     Name {
         /// The profile, as said.
@@ -252,7 +261,9 @@ pub enum Unissued {
         /// The kind, as the register names it.
         kind: &'static str,
     },
-    /// A leaf names nothing.
+    /// A profile that names its subject is given no name: a machine's
+    /// certificate none, an admission's principal or a cluster's user an
+    /// empty one.
     #[error("{profile} names no one")]
     Nameless {
         /// The profile, as said.
@@ -357,9 +368,10 @@ pub fn root_until(from: i64) -> i64 {
 /// # Errors
 ///
 /// [`Unissued`] where `issuer` is not the kind the profile is signed by, a
-/// name is no host's name or outside the project domain, a workload's ID
-/// is of another trust domain, the lifetime is not the profile's, or the
-/// cryptography refuses.
+/// profile that names its subject is given no name, a name is no host's
+/// name -- nor an address, where the profile takes one -- or outside the
+/// project domain, a workload's ID is of another trust domain, the lifetime
+/// is not the profile's, or the cryptography refuses.
 pub fn issue(
     profile: &Profile<'_>,
     subject_key: &PublicKey,
@@ -373,6 +385,7 @@ pub fn issue(
     named(profile)?;
     let addresses: Vec<AlternativeName<'_>>;
     let hosts: Vec<HostName>;
+    let served: Vec<Served>;
     let single: [AlternativeName<'_>; 1];
     let mut request = Request {
         subject: None,
@@ -408,7 +421,7 @@ pub fn issue(
             hosts = hosts_within(said, domain, names)?;
             addresses = hosts
                 .iter()
-                .map(|host| AlternativeName::Dns(host.as_str()))
+                .map(|host| AlternativeName::Dns(host.host()))
                 .collect();
             request.usage = Some(usage.extended());
             request.names = &addresses;
@@ -430,7 +443,7 @@ pub fn issue(
                 name: name.to_owned(),
                 why,
             })?];
-            single = [AlternativeName::Dns(hosts[0].as_str())];
+            single = [AlternativeName::Dns(hosts[0].host())];
             request.subject = Some(hosts[0].as_str());
             request.names = &single;
         }
@@ -449,13 +462,8 @@ pub fn issue(
             request.role = Role::Authority { path_length: 0 };
         }
         Profile::WorldServer { name, names } => {
-            addresses = names
-                .iter()
-                .map(|name| {
-                    name.parse::<IpAddr>()
-                        .map_or(AlternativeName::Dns(name), AlternativeName::Address)
-                })
-                .collect();
+            served = served_as(said, names)?;
+            addresses = served.iter().map(Served::alternative).collect();
             request.subject = Some(name);
             request.usage = Some(ExtendedKeyUsage::Server);
             request.names = &addresses;
@@ -585,6 +593,42 @@ fn hosts_within(
         }
     }
     Ok(hosts)
+}
+
+/// A name a server of the test world is certified for, read.
+enum Served {
+    /// An address of either family.
+    Address(IpAddr),
+    /// A host's name.
+    Host(HostName),
+}
+
+impl Served {
+    /// The alternative name the encoder writes it as.
+    const fn alternative(&self) -> AlternativeName<'_> {
+        match self {
+            Self::Address(address) => AlternativeName::Address(*address),
+            Self::Host(host) => AlternativeName::Dns(host.host()),
+        }
+    }
+}
+
+/// `names`, a server of the test world's, each read as an address or a
+/// host's name, in their order.
+fn served_as(profile: &'static str, names: &[&str]) -> Result<Vec<Served>, Unissued> {
+    names
+        .iter()
+        .map(|name| match name.parse::<IpAddr>() {
+            Ok(address) => Ok(Served::Address(address)),
+            Err(_) => HostName::read(name)
+                .map(Served::Host)
+                .map_err(|why| Unissued::Name {
+                    profile,
+                    name: (*name).to_owned(),
+                    why,
+                }),
+        })
+        .collect()
 }
 
 /// Whether `from` to `until` is a lifetime `profile` allows, issued by

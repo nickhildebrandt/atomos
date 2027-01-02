@@ -4936,9 +4936,12 @@ inherited from the workspace, each by the crate it is:
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
   rule 39), `atomos-hexadecimal`, a leaf in which it writes digests and
-  fingerprints, and `atomos-openssl`, OpenSSL's binding, which depends on
-  nothing of this project and which no other crate may depend on (decision
-  0261). Every crate but
+  fingerprints, `atomos-dns` and `atomos-uri`, the leaves whose one rules
+  of a host's name and of a URI a certificate's and a certification
+  request's alternative names are read by (RFC 5280, 4.2.1.6), and
+  `atomos-openssl`, OpenSSL's binding, which depends on nothing of this
+  project and which no other crate may depend on (decision 0261). Every
+  crate but
   `atomos-init` and `atomos-init-interface`, which PID 1 links, may reach
   it in its build -- PID 1 stays free of OpenSSL -- and it
   reaches into none: the policy cannot inherit what it governs. Its one

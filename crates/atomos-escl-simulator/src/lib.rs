@@ -1571,7 +1571,7 @@ mod tests {
         // RFC 5280's ub-common-name of 64 characters, which OpenSSL holds
         // a certificate's to: `Uncertified`, naming the name, and nothing
         // presented in its place.
-        let long = "s".repeat(65);
+        let long = format!("{}.test", "s".repeat(60));
         let refused = Scanner::start_tls(Device::lide_400(), Faults::default(), &long);
         let Err(refusal) = refused else {
             panic!("certified a name of 65 characters");

@@ -214,3 +214,8 @@ mediainfo
 # images into (roadmap M15.27, decision 0371 point 1): inspected and copied
 # out of the archive, each blob held to its digest by another reader.
 skopeo
+# GnuTLS's certtool: an implementation of X.509 apart from the OpenSSL
+# atomos binds, which reads every certificate and certification request the
+# certificate profiles' names go into and verifies their chains (RFC 5280,
+# 4.2.1.6; RFC 2986).
+gnutls-bin

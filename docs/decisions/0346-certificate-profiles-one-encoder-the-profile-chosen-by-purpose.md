@@ -171,6 +171,35 @@ code beside the profiles says what a cluster's authority carries. The
 clusters' authorities lived ten years from their making before, past the
 policy row's last day, as the project's root did.
 
+## Every alternative name read before it is written (2027-01-02)
+
+*Amended 2027-01-02 (pkinames; findings norms-r45-2, norms-r45-3 and
+norms-r59):* the test world's server profile wrote any text it was given
+as a `dNSName`, an empty one and `bad name_` among them, which RFC 5280
+(4.2.1.6) forbids and GnuTLS's `certtool` refuses to read, and the
+certification request's writer shared the encoder's form of a name. Now
+the encoder's and the request's `AlternativeName::Dns` holds a host's
+name read by DNS's one rule (`atomos_dns::name::HostName`, decision
+[0271](0271-dns-s-wire-format-read-once.md)), so that neither a
+certificate nor a request can carry an empty or unreadable `dNSName`;
+an alternative URI is held to be an absolute URI of RFC 3986, and a
+request asking for another name is refused as it is read
+(REQ-CRYPTO-294). Every profile reads its names so: item 5's host's name
+is that rule's -- its last label no number as `inet_aton(3)` reads one,
+`0x7f` among them -- and the test world's server reads each name as an
+address or a host's name and refuses any other. The
+list of x509-limbo's divergences gives each reason for every chain the
+verifier judges: the project's, the test world's and Mozilla's
+content-signature chain, whose trust rests on the one root its caller
+names and the checks beside it, and it names the admission's leaf where
+that departs. GnuTLS's `certtool` is an oracle beside OpenSSL's for every
+name the profiles write. The matcher's Kani harness,
+`the_matcher_is_the_subtree_rule`, now reaches its names through DNS's
+one rule, not the profile's own label check it was last run over: it
+waits for its run on the router's VM (Q-642), while the stages'
+exhaustive enumeration of the matcher, the property and the differential
+against OpenSSL's constraint check judge the matcher as it is now.
+
 ## Alternatives not taken
 
 - **The encoder in `atomos-pki`**: it would link OpenSSL, which 0261

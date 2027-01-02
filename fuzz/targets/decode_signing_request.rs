@@ -9,8 +9,9 @@
 //! to OpenSSL's decoder in atomos-openssl's binding. The reading ends in a
 //! request or a refusal by name, never in a panic; what reads is asked
 //! everything an issuer asks of it -- its subject, its names, its key --
-//! names something, its common name is text, and its DER is the input,
-//! which reads as itself again.
+//! names something, its common name is text, each DNS name a host's name
+//! and each URI an absolute URI, and its DER is the input, which reads as
+//! itself again.
 //! The input is read admitting every extension a request may ask for, and
 //! again admitting its alternative names alone, which reads no request the
 //! first did not.
@@ -55,11 +56,16 @@ fn exercise(data: &[u8]) {
         );
     }
     for name in &names {
-        if let AlternativeName::Dns(text) | AlternativeName::Uri(text) = name {
-            assert!(
-                text.bytes().all(|byte| (1..0x80).contains(&byte)),
-                "a name read is an IA5String's: {text:?}"
-            );
+        match name {
+            AlternativeName::Dns(host) => assert!(
+                atomos_dns::name::is_host_name(host.as_str()),
+                "a DNS name read is a host's name: {host:?}"
+            ),
+            AlternativeName::Uri(uri) => assert!(
+                atomos_uri::Reference::read(uri).is_ok_and(|read| read.scheme().is_some()),
+                "a URI read is an absolute URI: {uri:?}"
+            ),
+            AlternativeName::Address(_) => {}
         }
     }
     let _ = request.public_key().der();

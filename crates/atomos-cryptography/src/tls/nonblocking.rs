@@ -207,8 +207,8 @@ impl Acceptor {
     /// # Errors
     ///
     /// [`Error::Unmade`] where OpenSSL would not make the key, the
-    /// certificate or the server, or a protocol's name is empty or longer
-    /// than 255 bytes.
+    /// certificate or the server, `name` is no host's name by DNS's one
+    /// rule, or a protocol's name is empty or longer than 255 bytes.
     pub fn self_certified(name: &str, protocols: &[&[u8]]) -> Result<Self, Error> {
         let key = PrivateKey::made(KeyKind::TestServer).map_err(|why| Error::Unmade { why })?;
         let own = server::certified(name, &key).map_err(|why| Error::Unmade { why })?;

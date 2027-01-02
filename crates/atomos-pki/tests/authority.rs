@@ -6,7 +6,10 @@
 //! an intermediate alone, names under the instance's domain and no others,
 //! and the lifetimes Q-162 and the policy give them.
 
-use std::path::{Path, PathBuf};
+mod common;
+
+use std::ffi::OsStr;
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::certificate::{
@@ -19,6 +22,8 @@ use atomos_cryptography::policy::keys::KeyKind;
 use atomos_pki::authority::{Cluster, ClusterFile, Issued, PairAuthority, Root, TOKEN_BYTES};
 use atomos_pki::domain::ProjectDomain;
 use atomos_pki::profile::{self, BACKDATING, Usage};
+
+use common::Scratch;
 
 /// How many days a root lives at the most: the policy's (Q-162, Q-201).
 const ROOT_DAYS: i64 = INTERNAL_CERTIFICATES.root_days;
@@ -271,44 +276,17 @@ fn the_root_and_its_intermediate_say_when_they_begin_and_end_as_their_certificat
 
 // --- what OpenSSL makes of it ----------------------------------------------
 
-/// A directory of its own, gone again afterwards.
-struct Scratch(tempfile::TempDir);
-
-impl Scratch {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-authority-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a scratch directory"),
-        )
-    }
-
-    fn file(&self, name: &str, contents: &str) -> PathBuf {
-        let path = self.0.path().join(name);
-        std::fs::write(&path, contents).expect("written");
-        path
-    }
-}
-
 /// What `openssl` says, and whether it was content: Debian's OpenSSL, the
 /// library and its command as an image installs them, pinned (decision
 /// 0077) -- what the machines that are handed the certificates verify them
 /// with.
 fn openssl(arguments: &[&str], files: &[&Path]) -> (bool, String) {
-    let out = atomos_testkit::run::pinned("openssl")
-        .args(arguments)
-        .args(files)
-        .output()
-        .expect("unshare runs");
-    (
-        out.status.success(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
-    )
+    let words: Vec<&OsStr> = arguments
+        .iter()
+        .map(OsStr::new)
+        .chain(files.iter().map(|file| file.as_os_str()))
+        .collect();
+    common::pinned("openssl", &words)
 }
 
 /// A server's leaf for `name`, signed by the intermediate `by` -- as a
@@ -332,6 +310,7 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
         PrivateKey::read_pem(by.key().expose_secret().as_bytes()).expect("the intermediate's key");
     let issuer = Certificate::read_pem(by.certificate().as_bytes()).expect("its certificate");
     let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
+    let host = atomos_dns::name::HostName::read(name).expect("a host's name");
     let request = Request {
         subject: Some(name),
         serial: Serial::Random,
@@ -340,10 +319,10 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
         role: Role::Leaf,
         usage: Some(ExtendedKeyUsage::Server),
         names: &address.map_or_else(
-            || vec![AlternativeName::Dns(name)],
+            || vec![AlternativeName::Dns(&host)],
             |address| {
                 vec![
-                    AlternativeName::Dns(name),
+                    AlternativeName::Dns(&host),
                     AlternativeName::Address(address.parse().expect("an address")),
                 ]
             },
@@ -372,7 +351,7 @@ fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
     let root = Root::read(made().entry().expect("written").expose_secret()).expect("read");
     let servers = root.issuing(SystemTime::now()).expect("issued");
     let scratch = Scratch::new("chain");
-    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let root_file = scratch.file("root.pem", root.certificate().expect("its certificate"));
     let intermediate = scratch.file("servers.pem", servers.certificate());
     let (ok, said) = openssl(&["verify", "-CAfile"], &[&root_file, &intermediate]);
     assert!(ok, "{said}");
@@ -415,10 +394,10 @@ fn openssl_holds_the_servers_to_the_domain() {
     let at = since_1970(now);
     let servers = root.issuing(now).expect("issued");
     let scratch = Scratch::new("names");
-    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let root_file = scratch.file("root.pem", root.certificate().expect("its certificate"));
     let by = scratch.file("servers.pem", servers.certificate());
     let verify = |file: &str, name: &str, address: Option<&str>| {
-        let leaf = scratch.file(file, &leaf(&servers, name, address, at));
+        let leaf = scratch.file(file, leaf(&servers, name, address, at));
         openssl(
             &[
                 "verify",
@@ -801,7 +780,7 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
     let root = made();
     let servers = root.issuing(SystemTime::now()).expect("issued");
     let scratch = Scratch::new("server");
-    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let root_file = scratch.file("root.pem", root.certificate().expect("its certificate"));
     let names = ["gw.office.example.com", "gw.lan.office.example.com"];
     let server = servers
         .server(&names, SystemTime::now(), i64::MAX)
@@ -859,7 +838,7 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
     let at = since_1970(SystemTime::now());
     let outside_leaf = scratch.file(
         "outside.pem",
-        &self::leaf(&servers, "gw.example.net", None, at),
+        self::leaf(&servers, "gw.example.net", None, at),
     );
     let (ok, said) = openssl(
         &[
@@ -1002,7 +981,7 @@ fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() 
     let scratch = Scratch::new("pair");
     let anchor = scratch.file(
         "pair.pem",
-        &authority.certificate().expect("its certificate"),
+        authority.certificate().expect("its certificate"),
     );
     let split = |chain: &str| {
         let end = chain.find("-----END CERTIFICATE-----").expect("one") + 26;
@@ -1046,7 +1025,7 @@ fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() 
         "{said}"
     );
     // Nor is a server's of the project's CA a client: it names no such use.
-    let root = scratch.file("root.pem", &project.certificate().expect("its certificate"));
+    let root = scratch.file("root.pem", project.certificate().expect("its certificate"));
     let (ok, said) = openssl(
         &["verify", "-purpose", "sslclient", "-CAfile"],
         &[&root, Path::new("-untrusted"), &by, &stranger],
@@ -1066,13 +1045,13 @@ fn openssl_verifies_a_client_for_its_purpose_and_not_for_a_server_s() {
         .client("gw.office.example.com", SystemTime::now())
         .expect("issued");
     let scratch = Scratch::new("client");
-    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let root_file = scratch.file("root.pem", root.certificate().expect("its certificate"));
     let by = scratch.file("clients.pem", clients.certificate());
     let (leaf, _) = client
         .certificate()
         .split_once("-----END CERTIFICATE-----\n")
         .expect("a leaf first");
-    let leaf = scratch.file("leaf.pem", &format!("{leaf}-----END CERTIFICATE-----\n"));
+    let leaf = scratch.file("leaf.pem", format!("{leaf}-----END CERTIFICATE-----\n"));
     let verify = |purpose: &str| {
         openssl(
             &["verify", "-purpose", purpose, "-CAfile"],
@@ -1582,9 +1561,9 @@ fn openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone() {
     ] {
         let certificate_file = scratch.file(
             &certificate.word().replace('/', "-"),
-            &held(&made, certificate),
+            held(&made, certificate),
         );
-        let key_file = scratch.file(&key.word().replace('/', "-"), &held(&made, key));
+        let key_file = scratch.file(&key.word().replace('/', "-"), held(&made, key));
         let (ok, said) = openssl(
             &["verify", "-CAfile"],
             &[&certificate_file, &certificate_file],
@@ -1603,7 +1582,7 @@ fn openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone() {
         let (_, of_key) = openssl(&["pkey", "-pubout", "-in"], &[&key_file]);
         assert_eq!(of_certificate, of_key, "{}", key.word());
     }
-    let service = scratch.file("service.key", &held(&made, ClusterFile::ServiceKey));
+    let service = scratch.file("service.key", held(&made, ClusterFile::ServiceKey));
     let (ok, text) = openssl(&["pkey", "-noout", "-text", "-in"], &[&service]);
     assert!(ok && text.contains("NIST CURVE: P-384"), "{text}");
 }

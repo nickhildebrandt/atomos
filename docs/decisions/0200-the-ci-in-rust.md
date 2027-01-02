@@ -106,7 +106,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`; `thiserror` |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
 | `atomos-checksum` | the CRCs and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs, the flakes' seed and the synthetic project's fingerprint are hashed by (amendments of 2026-12-26 and 2026-12-29) | nothing |
-| `atomos-cryptography` | the one SHA-256 of atomos's own code, OpenSSL's, which a release's sums, the secrets stage's findings and the sources the driver fetches are digested by (amendment of 2026-12-29); its JOSE read and written by atomos's one JSON, a refusal placed by the one place type, its members by serde (amendment of 2026-12-31, roadmap M6.7), and by serde too `.pcrsig`'s one type in `tpm_policy`, the TPM's policies reckoned without a TPM (block sealermoment) | `atomos-error`, `atomos-hexadecimal`, `atomos-json`, `atomos-openssl`, `atomos-secret`, `atomos-syscall-process`, `atomos-text-location`; `serde`, `thiserror`, `tss-esapi` |
+| `atomos-cryptography` | the one SHA-256 of atomos's own code, OpenSSL's, which a release's sums, the secrets stage's findings and the sources the driver fetches are digested by (amendment of 2026-12-29); its JOSE read and written by atomos's one JSON, a refusal placed by the one place type, its members by serde (amendment of 2026-12-31, roadmap M6.7), and by serde too `.pcrsig`'s one type in `tpm_policy`, the TPM's policies reckoned without a TPM (block sealermoment) | `atomos-dns`, `atomos-error`, `atomos-hexadecimal`, `atomos-json`, `atomos-openssl`, `atomos-secret`, `atomos-syscall-process`, `atomos-text-location`, `atomos-uri`; `serde`, `thiserror`, `tss-esapi` |
 | `atomos-tree-digest` | the one content digest of a tree (roadmap M15.77), by which C-ORIGIN-1 holds a record's line of upstream's bytes to the files below it (amendment of 2026-12-30, CONTRIBUTING §5d rule 47) | `atomos-cryptography` |
 | `atomos-openssl` | the one binding to OpenSSL, rust-openssl adopted, beneath `atomos-cryptography` alone ([decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)) | `atomos-foreign`, `atomos-secret`; `bitflags`, `libc`, `thiserror` |
 | `atomos-foreign` | what every binding of a C library shares, in safe Rust alone ([decision 0422](0422-one-standard-for-binding-a-c-library.md) section 5): a callback's body contained, a foreign call's failure, a text across the border; beneath `atomos-openssl` here | `thiserror` |
@@ -1689,3 +1689,14 @@ reach a terminal or a journal through them. The reader links that form's
 crate, `atomos-terminal-text`, which the driver linked already through
 `atomos-output`: a leaf of no dependency, so that nothing more is built or
 linked than before.
+
+## Amendment of 2027-01-02: a certificate's names read by the one host rule and the one URI reader (roadmap M18.3, block pkinames)
+
+`atomos-cryptography`'s encoder of certificates and certification requests
+takes a DNS name only as `atomos_dns::name::HostName`, a host's name read
+by DNS's one rule ([decision 0271](0271-dns-s-wire-format-read-once.md)),
+and holds a URI to RFC 3986's grammar by `atomos-uri`'s one reader, so
+that no certificate and no request carries a name RFC 5280 section
+4.2.1.6 refuses. The driver links both through `atomos-cryptography`
+now; it linked each already by another crate, and each has its row above,
+so that nothing more is built or linked than before.

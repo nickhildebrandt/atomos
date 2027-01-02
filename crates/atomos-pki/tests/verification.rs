@@ -25,6 +25,12 @@ use proptest::strategy::ValueTree as _;
 /// 2026-12-22 00:00:00 UTC.
 const NOW: i64 = 1_797_897_600;
 
+/// `name` read as a host's name by DNS's one rule, its case kept: the one
+/// form of a DNS name the encoder writes.
+fn dns(name: &str) -> atomos_dns::name::HostName {
+    atomos_dns::name::HostName::read(name).expect("a host's name")
+}
+
 /// A chain of the project's: its root and an intermediate for `usage`,
 /// with the intermediate's key.
 #[expect(
@@ -214,7 +220,7 @@ fn a_chain_the_profiles_issued_verifies_for_its_handshake_and_its_name() {
     // both.
     let forged = chain.forged(
         ExtendedKeyUsage::ServerAndClient,
-        &[AlternativeName::Dns("gw.office.example.com")],
+        &[AlternativeName::Dns(&dns("gw.office.example.com"))],
     );
     let refused = chain
         .verified(&forged, Usage::Peering, Subject::Any)
@@ -237,7 +243,7 @@ fn a_leaf_outside_the_domain_verifies_nowhere_with_or_without_the_root_s_constra
     let chain = Chain::new("office.example.com", Usage::Serving);
     let forged = chain.forged(
         ExtendedKeyUsage::Server,
-        &[AlternativeName::Dns("bank.example.net")],
+        &[AlternativeName::Dns(&dns("bank.example.net"))],
     );
     let refused = chain
         .verified(&forged, Usage::Serving, Subject::Any)
@@ -273,7 +279,7 @@ fn a_leaf_outside_the_domain_verifies_nowhere_with_or_without_the_root_s_constra
         let forged = chain.forged(
             ExtendedKeyUsage::Server,
             &[
-                AlternativeName::Dns("gw.office.example.com"),
+                AlternativeName::Dns(&dns("gw.office.example.com")),
                 AlternativeName::Address(address.parse().expect("an address")),
             ],
         );
@@ -334,7 +340,7 @@ fn a_host_s_leaf_names_host_names_alone_never_a_common_name_an_address_or_a_uri(
     let beside = ours.forged(
         ExtendedKeyUsage::Server,
         &[
-            AlternativeName::Dns("gw.office.example.com"),
+            AlternativeName::Dns(&dns("gw.office.example.com")),
             AlternativeName::Uri("spiffe://office.example.com/workload/web"),
         ],
     );
@@ -426,7 +432,7 @@ fn a_workload_s_leaf_verifies_for_its_one_spiffe_id_alone() {
         ExtendedKeyUsage::ServerAndClient,
         &[
             AlternativeName::Uri(id.as_str()),
-            AlternativeName::Dns("web.office.example.com"),
+            AlternativeName::Dns(&dns("web.office.example.com")),
         ],
     );
     let refused = chain
@@ -586,7 +592,10 @@ fn the_matcher_and_openssl_s_constraint_agree_on_every_name_tried() {
         });
     }
     for name in &names {
-        let forged = chain.forged(ExtendedKeyUsage::Server, &[AlternativeName::Dns(name)]);
+        let forged = chain.forged(
+            ExtendedKeyUsage::Server,
+            &[AlternativeName::Dns(&dns(name))],
+        );
         let openssl = certificate::verify(
             &forged,
             std::slice::from_ref(&chain.middle),

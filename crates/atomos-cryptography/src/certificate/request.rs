@@ -10,12 +10,13 @@
 
 use std::net::IpAddr;
 
+use atomos_dns::name::HostName;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::Id;
 use atomos_openssl::x509::request::X509Req;
 use atomos_openssl::x509::{GeneralNameRef, X509AlgorithmRef, X509NameRef};
 
-use super::{AlternativeName, alternative_names, common_named};
+use super::{AlternativeName, absolute, alternative_names, common_named};
 use crate::Refused;
 use crate::der::{self, Arcs};
 use crate::key::{Kind, PublicKey};
@@ -105,8 +106,8 @@ impl RequestedExtension {
 /// One alternative name a request asks for, as it was read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Named {
-    /// A `dNSName`.
-    Dns(String),
+    /// A `dNSName`, a host's name.
+    Dns(HostName),
     /// An `iPAddress`.
     Address(IpAddr),
     /// A `uniformResourceIdentifier`.
@@ -155,12 +156,13 @@ impl SigningRequest {
     /// # Errors
     ///
     /// The callback's error; and, as `E`, [`Refused`] for a key of a kind
-    /// the policy does not name that is no TPM's P-256 key, a DNS name or a
-    /// URI holding a NUL or a byte past 0x7F, a common name empty or holding
-    /// a control character, a request of no subject and no name -- each
-    /// before `sign` is called -- a signature `key` does not verify -- `sign`
-    /// signed with another key, or in another scheme -- and where OpenSSL
-    /// would not write a part.
+    /// the policy does not name that is no TPM's P-256 key, a URI that is no
+    /// absolute URI, a common name empty or holding a control character, a
+    /// request of no subject and no name -- each before `sign` is called --
+    /// a signature `key` does not verify -- `sign` signed with another key,
+    /// or in another scheme -- and where OpenSSL would not write a part. A
+    /// DNS name is a host's name already read ([`AlternativeName::Dns`]), so
+    /// none is written empty or out of the preferred name syntax.
     pub fn signed<E: From<Refused>>(
         subject: Option<&str>,
         names: &[AlternativeName<'_>],
@@ -193,8 +195,9 @@ impl SigningRequest {
     /// name or nothing, the name text of no control character and not
     /// empty, no attribute but one `extensionRequest` of one value, no
     /// extension it asks for but those `admitted` names, each alternative
-    /// name a DNS name, an address of either family or a URI, and something
-    /// named: a subject's common name, or an alternative name.
+    /// name a host's name by DNS's one rule, an address of either family or
+    /// an absolute URI -- what the writer writes -- and something named: a
+    /// subject's common name, or an alternative name.
     ///
     /// # Errors
     ///
@@ -280,7 +283,7 @@ impl SigningRequest {
         self.names
             .iter()
             .map(|name| match name {
-                Named::Dns(dns) => AlternativeName::Dns(dns),
+                Named::Dns(host) => AlternativeName::Dns(host),
                 Named::Address(address) => AlternativeName::Address(*address),
                 Named::Uri(uri) => AlternativeName::Uri(uri),
             })
@@ -387,13 +390,22 @@ fn judged(key: &PublicKey, algorithm: &X509AlgorithmRef) -> Result<(), Refused> 
     }
 }
 
-/// `name`, one of a request's alternative names, as it is handed out.
+/// `name`, one of a request's alternative names, as it is handed out: a
+/// DNS name read as a host's name, a URI held to be absolute, as the
+/// writer holds them.
 fn named(name: &GeneralNameRef) -> Result<Named, Refused> {
     if let Some(dns) = name.dnsname()? {
-        return Ok(Named::Dns(dns.to_owned()));
+        return HostName::read(dns).map(Named::Dns).map_err(|why| {
+            Refused::name(
+                "an alternative DNS name that is no host's name by DNS's one rule (RFC 5280, \
+                 4.2.1.6)",
+                dns,
+                why,
+            )
+        });
     }
     if let Some(uri) = name.uri()? {
-        return Ok(Named::Uri(uri.to_owned()));
+        return Ok(Named::Uri(absolute(uri)?.to_owned()));
     }
     match name.ipaddress() {
         Some(&[a, b, c, d]) => Ok(Named::Address(IpAddr::from([a, b, c, d]))),
@@ -414,6 +426,8 @@ fn named(name: &GeneralNameRef) -> Result<Named, Refused> {
     reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
 )]
 mod tests {
+    use atomos_dns::name::HostName;
+
     use super::{EXTENSION_REQUEST, RequestedExtension, Scheme, SigningRequest};
     use crate::certificate::{AlternativeName, common_named};
     use crate::der::{self, Arcs};
@@ -508,8 +522,9 @@ mod tests {
     fn a_request_written_here_is_one_openssl_verifies_and_reads_back_as_written() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path();
+        let node = HostName::read("node.example.test").expect("a host's name");
         let names = [
-            AlternativeName::Dns("node.example.test"),
+            AlternativeName::Dns(&node),
             AlternativeName::Address("192.0.2.7".parse().expect("an address")),
             AlternativeName::Address("2001:db8::7".parse().expect("an address")),
             AlternativeName::Uri("spiffe://example.test/node"),
@@ -587,25 +602,36 @@ mod tests {
         check(&request, &public);
         assert_eq!(
             format!("{request:?}"),
-            "SigningRequest { subject: Some(\"node.example.test\"), names: [Dns(\"node.example.test\"), \
-             Address(192.0.2.7), Address(2001:db8::7), Uri(\"spiffe://example.test/node\")], .. }"
+            "SigningRequest { subject: Some(\"node.example.test\"), names: \
+             [Dns(HostName(\"node.example.test\")), Address(192.0.2.7), Address(2001:db8::7), \
+             Uri(\"spiffe://example.test/node\")], .. }"
         );
     }
 
-    /// Verifies: REQ-CRYPTO-290. Technique: partition, fault-injection.
-    /// Oracle: specification (RFC 2986, 4.2: the signature is the
-    /// subject's key's).
+    /// Verifies: REQ-CRYPTO-290, REQ-CRYPTO-294. Technique: partition,
+    /// fault-injection. Oracle: specification (RFC 2986, 4.2: the signature
+    /// is the subject's key's; RFC 5280, 4.2.1.6).
     ///
     /// Breakers of the writer: a signer that signs with another key than
     /// the request's, or fails; a key of a kind no request is signed by; a
     /// request of no name, a common name empty or of a control character,
-    /// and a name no `IA5String` holds, each refused before it is signed.
+    /// and a URI that is no absolute URI -- empty, relative, or holding a
+    /// byte RFC 3986's grammar has none of -- each refused before it is
+    /// signed. A DNS name is a host's name already read, the one form the
+    /// writer takes.
     #[test]
     fn a_request_whose_signer_is_not_its_key_or_names_nothing_is_never_written() {
         let key = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
         let other = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
         let public = key.public().expect("public");
-        let names = [AlternativeName::Dns("a.example.test")];
+        let host = HostName::read("a.example.test").expect("a host's name");
+        let names = [AlternativeName::Dns(&host)];
+        // A request for `bad name_` or for an empty name cannot be written:
+        // `AlternativeName::Dns` takes a host's name already read, and
+        // `atomos_dns::name::HostName::read` refuses both (its test
+        // `a_host_name_keeps_the_text_host_reads_and_refuses_what_host_refuses`).
+        // A request that asks for either is refused as it is read:
+        // `a_request_whose_names_or_form_its_reader_does_not_take_is_refused`.
         let signatures = std::cell::Cell::new(0);
         let unsigned = |subject, names: &[AlternativeName<'_>], signer: &PrivateKey| {
             atomos_error::said(
@@ -633,14 +659,24 @@ mod tests {
                 "{subject:?}"
             );
         }
-        for name in [
-            AlternativeName::Dns("a\0b.example.test"),
-            AlternativeName::Dns("caf\u{e9}.example.test"),
-            AlternativeName::Uri("spiffe://example.test/\u{e9}"),
+        for (uri, why) in [
+            ("spiffe://example.test/\u{e9}", "at byte 22"),
+            ("spiffe://a\0b", "at byte 10"),
+            ("", "a reference relative to another, with no scheme"),
+            (
+                "example.test/node",
+                "a reference relative to another, with no scheme",
+            ),
+            ("update gw", "at byte 6"),
+            ("update:", "nothing after its scheme"),
         ] {
+            let said = unsigned(None, &[AlternativeName::Uri(uri)], &key);
             assert!(
-                unsigned(None, &[name], &key).contains("NUL or a byte past 0x7F"),
-                "{name:?}"
+                said.starts_with(&format!(
+                    "an alternative URI that is no absolute URI of RFC 3986 (RFC 5280, 4.2.1.6) \
+                     {uri:?}: "
+                )) && said.ends_with(why),
+                "{uri:?}: {said}"
             );
         }
         assert_eq!(signatures.get(), 0);
@@ -693,7 +729,8 @@ mod tests {
         let read = assembled(0, Some("a"), &[&names], &public, &key);
         let request =
             SigningRequest::read_der(&read, &[RequestedExtension::AlternativeNames]).expect("read");
-        assert_eq!(request.names(), [AlternativeName::Dns("a.example.test")]);
+        let host = HostName::read("a.example.test").expect("a host's name");
+        assert_eq!(request.names(), [AlternativeName::Dns(&host)]);
         let refused = |der: &[u8]| refused_request(der, &EVERY_EXTENSION);
         assert_eq!(
             refused(&assembled(0, Some("a"), &[], &public, &other)),
@@ -756,15 +793,18 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CRYPTO-290, REQ-CRYPTO-291. Technique: syntax,
-    /// partition. Oracle: specification (RFC 5280, 4.2 and 4.2.1.6; X.690,
-    /// 10.1).
+    /// Verifies: REQ-CRYPTO-290, REQ-CRYPTO-291, REQ-CRYPTO-294. Technique:
+    /// syntax, partition. Oracle: specification (RFC 5280, 4.2 and 4.2.1.6;
+    /// X.690, 10.1).
     ///
     /// Breakers of the reader's names and form, each a request written
     /// field by field: an extension no reader admits; an alternative name
     /// of another form, an address of five bytes, a DNS name or a URI no
-    /// `IA5String` holds; the names asked twice; a subject and names of
-    /// none; and a request whose outer structure is BER.
+    /// `IA5String` holds; a DNS name that is no host's name -- empty, or
+    /// out of the preferred name syntax -- and a URI that is no absolute
+    /// URI, which the writer writes neither of; the names asked twice; a
+    /// subject and names of none; and a request whose outer structure is
+    /// BER.
     #[test]
     fn a_request_whose_names_or_form_its_reader_does_not_take_is_refused() {
         let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
@@ -804,6 +844,26 @@ mod tests {
             (
                 der::tagged(0x86, b"spiffe://a\0b"),
                 "a URI holding a NUL or a byte past 0x7F",
+            ),
+            (
+                der::tagged(0x82, b"bad name_"),
+                "an alternative DNS name that is no host's name by DNS's one rule (RFC 5280, \
+                 4.2.1.6) \"bad name_\": a character no host name has at byte 3",
+            ),
+            (
+                der::tagged(0x82, b""),
+                "an alternative DNS name that is no host's name by DNS's one rule (RFC 5280, \
+                 4.2.1.6) \"\": an empty label at byte 0",
+            ),
+            (
+                der::tagged(0x86, b""),
+                "an alternative URI that is no absolute URI of RFC 3986 (RFC 5280, 4.2.1.6) \
+                 \"\": a reference relative to another, with no scheme",
+            ),
+            (
+                der::tagged(0x86, b"example.test/node"),
+                "an alternative URI that is no absolute URI of RFC 3986 (RFC 5280, 4.2.1.6) \
+                 \"example.test/node\": a reference relative to another, with no scheme",
             ),
         ] {
             let attribute = extension_request(&[&requested_names(&[&name])]);
@@ -976,15 +1036,18 @@ mod tests {
         #[test]
         fn a_request_reads_back_with_the_subject_names_and_key_it_was_written_with(
             subject in proptest::option::of("[a-z0-9]{1,12}(\\.[a-z0-9]{1,12}){0,2}"),
-            dns in proptest::collection::vec("[a-z0-9]{1,12}(\\.[a-z0-9]{1,12}){0,2}", 0..3),
+            dns in proptest::collection::vec("([a-z0-9]{1,12}\\.){0,2}[a-z][a-z0-9]{0,11}", 0..3),
             v4 in proptest::collection::vec(proptest::prelude::any::<[u8; 4]>(), 0..2),
             v6 in proptest::collection::vec(proptest::prelude::any::<[u8; 16]>(), 0..2),
             uris in proptest::collection::vec("spiffe://[a-z]{1,8}\\.test/[a-z0-9]{1,8}", 0..2),
             kind in 0..4_usize,
         ) {
             let key = keys()[kind].clone();
-            let mut names: Vec<AlternativeName<'_>> =
-                dns.iter().map(|name| AlternativeName::Dns(name)).collect();
+            let hosts: Vec<HostName> = dns
+                .iter()
+                .map(|name| HostName::read(name).expect("a host's name"))
+                .collect();
+            let mut names: Vec<AlternativeName<'_>> = hosts.iter().map(AlternativeName::Dns).collect();
             names.extend(v4.iter().map(|octets| AlternativeName::Address((*octets).into())));
             names.extend(v6.iter().map(|octets| AlternativeName::Address((*octets).into())));
             names.extend(uris.iter().map(|uri| AlternativeName::Uri(uri)));

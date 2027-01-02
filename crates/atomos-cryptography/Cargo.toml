@@ -39,6 +39,10 @@ name = "approved_servers"
 required-features = ["network"]
 
 [dependencies]
+# A certificate's and a certification request's DNS names are host names
+# read by DNS's one rule (decision 0271), so that no empty or unreadable
+# `dNSName` is written or read (RFC 5280, 4.2.1.6).
+atomos-dns = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A device's key and certificate written in hex as browsers and devices
@@ -69,6 +73,9 @@ atomos-syscall-process = { workspace = true }
 # The place a refusal of a JOSE object's JSON names, in the one place type
 # every reader of a text format names (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
+# A certificate's and a certification request's alternative URIs read by the
+# one reader of RFC 3986 and held to be absolute (RFC 5280, 4.2.1.6).
+atomos-uri = { workspace = true }
 # JOSE's members, and `.pcrsig`'s one type (`tpm_policy::pcrsig`), which
 # the image's build writes and the machine reads, its members named and
 # ordered as systemd-measure writes them: read and written through serde's

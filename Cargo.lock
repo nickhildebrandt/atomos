@@ -1460,6 +1460,7 @@ dependencies = [
 name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
+ "atomos-dns",
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-json",
@@ -1470,6 +1471,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-text-location",
+ "atomos-uri",
  "jiff",
  "proptest",
  "serde",

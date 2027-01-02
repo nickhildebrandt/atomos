@@ -28,6 +28,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::sync::Arc;
 
+use atomos_dns::name::HostName;
 use atomos_openssl::error::ErrorStack;
 use atomos_openssl::pkey::{PKey, PKeyRef, Private};
 use atomos_openssl::ssl::{
@@ -89,8 +90,8 @@ impl Server {
     /// # Errors
     ///
     /// [`Error::Unmade`] where OpenSSL would not make the key, the
-    /// certificate or the server -- a `name` with a NUL in it, which no
-    /// certificate can name, among them.
+    /// certificate or the server, and for a `name` that is no host's name
+    /// by DNS's one rule, which no certificate of atomos's names.
     pub fn self_certified(name: &str) -> Result<Self, Error> {
         Self::self_certified_speaking(name, None)
     }
@@ -327,8 +328,12 @@ pub(super) fn sites_of(certificate: &X509Ref) -> Result<Vec<String>, ErrorStack>
 /// `name` its subject's common name and its one DNS name, a leaf, valid
 /// from [`BEGUN`] before now to [`VALID`] after it. A world's server, not
 /// one of a project's: the one encoder makes it here, below `atomos-pki`'s
-/// profiles, which this crate cannot reach (decision 0346).
+/// profiles, which this crate cannot reach (decision 0346). `name` is read
+/// as a host's name by DNS's one rule, as every DNS name a certificate
+/// carries is.
 pub(super) fn certified(name: &str, key: &PrivateKey) -> Result<Certificate, Refused> {
+    let host = HostName::read(name)
+        .map_err(|why| Refused::name("a server's name that is no host's name", name, why))?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {
@@ -346,7 +351,7 @@ pub(super) fn certified(name: &str, key: &PrivateKey) -> Result<Certificate, Ref
             until: now.saturating_add(VALID),
             role: Role::Leaf,
             usage: None,
-            names: &[AlternativeName::Dns(name)],
+            names: &[AlternativeName::Dns(&host)],
             permitted: None,
         },
         &key.public()?,
@@ -906,14 +911,24 @@ pub(in crate::tls) mod tests {
     #[test]
     fn a_name_no_certificate_can_hold_makes_no_server() {
         // A common name is 64 characters at the most (RFC 5280's
-        // ub-common-name).
-        let refused = Server::self_certified(&"a".repeat(65))
-            .map(|_| ())
-            .expect_err("refused");
-        assert!(
-            matches!(refused, Error::Unmade { .. }),
-            "{}",
-            atomos_error::said(&refused)
+        // ub-common-name), and a DNS name is a host's name: a name of 65
+        // characters, and one out of the preferred name syntax, each
+        // refused.
+        for name in [format!("{}.test", "a".repeat(60)), "bad name_".to_owned()] {
+            let refused = Server::self_certified(&name)
+                .map(|_| ())
+                .expect_err("refused");
+            assert!(
+                matches!(refused, Error::Unmade { .. }),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+        let refused = Server::self_certified("").map(|_| ()).expect_err("refused");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "OpenSSL's TLS client: a server's name that is no host's name \"\": an empty label \
+             at byte 0"
         );
     }
 

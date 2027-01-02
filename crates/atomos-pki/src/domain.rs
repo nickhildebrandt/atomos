@@ -5,14 +5,14 @@
 //! Every project that manages networks or issues certificates has exactly
 //! one domain: a machine is `<name>.<network>.<domain>`, the CA's name
 //! constraints permit that domain's subtree alone, and the SPIFFE trust
-//! domain is the same name. [`ProjectDomain`] is that name, held to the form
-//! a host's name takes -- labels of letters, digits and hyphens (RFC 1123,
-//! 2.1), each one to 63 bytes, neither beginning nor ending with a hyphen,
-//! the last never of digits alone, so that no name reads as an address
-//! (RFC 1123, 2.1; RFC 3696, 2), the whole 253 bytes at most written as
-//! text -- in lower case, as DNS
-//! compares names (RFC 4343), and an [`atomos_dns`] name beneath (decision
-//! 0271).
+//! domain is the same name. [`ProjectDomain`] is that name, and
+//! [`HostName`] every name a profile certifies: each read by DNS's one rule
+//! of a host's name ([`atomos_dns::name::HostName`]) -- labels of letters,
+//! digits and hyphens (RFC 1123, 2.1), each one to 63 bytes, neither
+//! beginning nor ending with a hyphen, the last never a number, so that no
+//! name reads as an address (RFC 1123, 2.1; RFC 3696, 2), the whole 253
+//! bytes at most written as text -- a final dot or none, and put in lower
+//! case, as DNS compares names (RFC 4343; decision 0271).
 //!
 //! [`ProjectDomain::permits`] is the constraint's matcher (RFC 5280,
 //! 4.2.1.10, a `dNSName` subtree): a name is permitted where it is the
@@ -24,14 +24,7 @@
 
 use std::fmt;
 
-use atomos_dns::name::Name;
-
-/// The longest a label is (RFC 1035, 2.3.4).
-const LABEL: usize = 63;
-
-/// The longest a name is written as text, without its final dot (RFC 1035,
-/// 2.3.4: 255 bytes on the wire).
-const NAME: usize = 253;
+use atomos_dns::Fault;
 
 /// Why a text is no domain's or no host's name.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -49,11 +42,12 @@ pub enum Unnamed {
         /// The label, as written.
         label: String,
     },
-    /// The last label is of digits alone: the name would read as an
+    /// The last label is a number as `inet_aton(3)` reads one -- digits
+    /// alone, or `0x` and hexadecimal digits: the name would read as an
     /// address, `192.0.2.1` among them.
     #[error(
-        "{label:?} is of digits alone, and a host's name ends in a label that is not, so that \
-         it never reads as an address (RFC 1123, 2.1)"
+        "{label:?} is a number, and a host's name ends in a label that is none, so that it \
+         never reads as an address (RFC 1123, 2.1)"
     )]
     Numeric {
         /// The last label.
@@ -68,79 +62,85 @@ pub enum Unnamed {
 }
 
 /// A host's name, in lower case: what a certificate of the project's names
-/// a machine or a service by.
+/// a machine or a service by. It is `atomos_dns::name::HostName` -- the
+/// one rule's name, which keeps the case it was given -- read after a final
+/// dot is dropped and the text lowered, so that two spellings of one name
+/// are one.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HostName {
-    text: String,
-    name: Name,
+    host: atomos_dns::name::HostName,
 }
 
 impl HostName {
-    /// `text` as a host's name, a final dot or none, held to RFC 1123's
-    /// form and put in lower case.
+    /// `text` as a host's name, a final dot or none, read by DNS's one rule
+    /// ([`atomos_dns::name::host`]) and put in lower case.
     ///
     /// # Errors
     ///
-    /// [`Unnamed`] saying what the text is not.
+    /// [`Unnamed`] saying what the text is not: the first rule it breaks,
+    /// in that rule's order.
     pub fn read(text: &str) -> Result<Self, Unnamed> {
         let text = text.strip_suffix('.').unwrap_or(text);
         if text.is_empty() {
             return Err(Unnamed::Empty);
         }
-        if text.len() > NAME {
-            return Err(Unnamed::Long { length: text.len() });
-        }
-        if let Some(label) = text.split('.').find(|label| !is_label(label.as_bytes())) {
-            return Err(Unnamed::Label {
-                label: label.to_owned(),
-            });
-        }
-        if let Some(last) = text
-            .rsplit('.')
-            .next()
-            .filter(|last| last.bytes().all(|byte| byte.is_ascii_digit()))
-        {
-            return Err(Unnamed::Numeric {
-                label: last.to_owned(),
-            });
-        }
-        let text = text.to_ascii_lowercase();
-        // Every label is one, and the whole 253 bytes at the most: the DNS
-        // name's own bounds hold.
-        let name =
-            Name::from_labels(text.split('.')).map_err(|_| Unnamed::Long { length: text.len() })?;
-        Ok(Self { text, name })
+        let host = atomos_dns::name::HostName::read(&text.to_ascii_lowercase())
+            .map_err(|refused| unnamed(text, refused))?;
+        Ok(Self { host })
     }
 
     /// The name as text, in lower case, without a final dot.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        &self.text
+        self.host.as_str()
+    }
+
+    /// The host name it is, as DNS reads it: what a certificate's
+    /// alternative name holds.
+    #[must_use]
+    pub const fn host(&self) -> &atomos_dns::name::HostName {
+        &self.host
     }
 
     /// Whether it is `other` or a name below it: label by label, without
     /// regard to case.
     #[must_use]
     pub fn is_within(&self, other: &Self) -> bool {
-        self.name.is_within(&other.name)
+        self.host.name().is_within(other.host.name())
     }
 }
 
 impl fmt::Display for HostName {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.text)
+        formatter.write_str(self.as_str())
     }
 }
 
-/// Whether `label` is one label of letters, digits and hyphens, neither
-/// beginning nor ending with a hyphen, one to 63 bytes long.
-fn is_label(label: &[u8]) -> bool {
-    (1..=LABEL).contains(&label.len())
-        && label
-            .iter()
-            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
-        && label.first() != Some(&b'-')
-        && label.last() != Some(&b'-')
+/// What DNS's rule `refused` of `text`, said by the label it broke: the
+/// whole name's length, its last label a number, or the label that holds
+/// the byte the rule was broken at -- every other rule a host's name is
+/// held to is a label's.
+fn unnamed(text: &str, refused: atomos_dns::Error) -> Unnamed {
+    match refused.fault {
+        Fault::NameTooLong => Unnamed::Long { length: text.len() },
+        Fault::NumberAsTopLabel => Unnamed::Numeric {
+            label: text.rsplit('.').next().unwrap_or(text).to_owned(),
+        },
+        _ => {
+            let mut begins = 0;
+            let label = text
+                .split('.')
+                .find(|label| {
+                    let holds = refused.at <= begins + label.len();
+                    begins += label.len() + 1;
+                    holds
+                })
+                .unwrap_or(text);
+            Unnamed::Label {
+                label: label.to_owned(),
+            }
+        }
+    }
 }
 
 /// The project's one domain (Q-365): the subtree its CA vouches for names
@@ -254,12 +254,10 @@ mod tests {
         let domain = ProjectDomain::read("Example.ORG.").expect("a domain");
         assert_eq!(domain.as_str(), "example.org");
         assert_eq!(domain.to_string(), "example.org");
-        assert_eq!(
-            HostName::read("Gw.Example.Org.")
-                .expect("a name")
-                .to_string(),
-            "gw.example.org"
-        );
+        let host = HostName::read("Gw.Example.Org.").expect("a name");
+        assert_eq!(host.to_string(), "gw.example.org");
+        // The name DNS's one rule read, as a certificate writes it.
+        assert_eq!(host.host().as_str(), "gw.example.org");
         assert!(ProjectDomain::read("localhost").is_ok());
         assert!(HostName::read("4chan.example.org").is_ok());
         assert!(HostName::read("1.example.2a").is_ok());
@@ -308,6 +306,18 @@ mod tests {
                 "192.0.2.1",
                 Unnamed::Numeric {
                     label: "1".to_owned(),
+                },
+            ),
+            (
+                "Example.0x7F",
+                Unnamed::Numeric {
+                    label: "0x7F".to_owned(),
+                },
+            ),
+            (
+                "bad name_",
+                Unnamed::Label {
+                    label: "bad name_".to_owned(),
                 },
             ),
         ] {

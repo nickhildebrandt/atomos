@@ -780,6 +780,7 @@ dependencies = [
 name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
+ "atomos-dns",
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-json",
@@ -787,6 +788,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall-process",
  "atomos-text-location",
+ "atomos-uri",
  "serde",
  "thiserror",
  "tss-esapi",

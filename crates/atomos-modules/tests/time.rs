@@ -537,7 +537,7 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
 #[test]
 fn a_client_of_the_project_s_resolvers_asks_its_servers_names_of_them_over_tls() {
     let root =
-        atomos_cryptography::tls::Server::self_certified("Office Test Root").expect("a root");
+        atomos_cryptography::tls::Server::self_certified("root.office.test").expect("a root");
     let mut desk = common::the_router_s_neighbour();
     desk.trust.as_mut().expect("the project's trust").root = Some(root.certificate().to_owned());
     let resolvers: Vec<ResolverOverTls> = desk

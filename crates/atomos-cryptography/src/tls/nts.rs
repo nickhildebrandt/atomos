@@ -794,8 +794,8 @@ impl NtsServer {
     /// # Errors
     ///
     /// [`Error::Unmade`] where OpenSSL would not make the key or the
-    /// certificate -- a `name` with a NUL in it, which no certificate can
-    /// name, among them.
+    /// certificate, and for a `name` that is no host's name by DNS's one
+    /// rule, which no certificate of atomos's names.
     pub fn self_certified(name: &str) -> Result<(String, SecretString), Error> {
         let made = || -> Result<_, Refused> {
             let key = PrivateKey::made(KeyKind::TestServer)?;
@@ -2281,7 +2281,7 @@ pub(crate) mod tests {
         stream.close();
         assert!(heard(&listening).is_ok());
         // A common name is 64 characters at most (RFC 5280, ub-common-name).
-        let error = NtsServer::self_certified(&"a".repeat(65))
+        let error = NtsServer::self_certified(&format!("{}.test", "a".repeat(60)))
             .map(drop)
             .expect_err("no such name");
         assert!(matches!(error, Error::Unmade { .. }));

@@ -114,6 +114,21 @@ enum Said {
     /// This crate, by the policy, before any call: a key of a kind it does
     /// not name, a key of another kind than an operation takes.
     Policy(&'static str),
+    /// This crate, refusing a name it was handed or read -- an alternative
+    /// name of a certificate or a request, a server's name -- boxed, so
+    /// that a refusal stays as small as OpenSSL's stack makes it.
+    Name(Box<Named>),
+}
+
+/// A name refused: in `words`, with the name and why.
+#[derive(Debug)]
+struct Named {
+    /// What the name is not.
+    words: &'static str,
+    /// The name, as it was handed or read.
+    name: String,
+    /// The rule it breaks.
+    why: String,
 }
 
 impl std::fmt::Display for Said {
@@ -121,6 +136,10 @@ impl std::fmt::Display for Said {
         match self {
             Self::Library(stack) => stack.fmt(formatter),
             Self::Policy(words) => formatter.write_str(words),
+            Self::Name(named) => {
+                let Named { words, name, why } = &**named;
+                write!(formatter, "{words} {name:?}: {why}")
+            }
         }
     }
 }
@@ -130,6 +149,17 @@ impl Refused {
     /// allow, said before OpenSSL is asked.
     pub(crate) fn policy(words: &'static str) -> Self {
         Self(Said::Policy(words))
+    }
+
+    /// A refusal of `name`, in `words` -- what the name is not -- and
+    /// `why`, the rule it breaks: the name said as a Rust string literal
+    /// says it, so that a control character a peer wrote is shown escaped.
+    pub(crate) fn name(words: &'static str, name: &str, why: impl std::fmt::Display) -> Self {
+        Self(Said::Name(Box::new(Named {
+            words,
+            name: name.to_owned(),
+            why: why.to_string(),
+        })))
     }
 }
 
@@ -151,6 +181,16 @@ mod tests {
         assert_ne!(words, "");
         let error = Refused::from(stack);
         assert_eq!(error.to_string(), words);
+        assert!(std::error::Error::source(&error).is_none());
+    }
+
+    #[test]
+    fn a_refusal_of_a_name_says_its_words_the_name_escaped_and_why() {
+        let error = Refused::name("a name that is no host's name", "a\nb", "a character");
+        assert_eq!(
+            error.to_string(),
+            "a name that is no host's name \"a\\nb\": a character"
+        );
         assert!(std::error::Error::source(&error).is_none());
     }
 

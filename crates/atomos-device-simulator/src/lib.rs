@@ -1879,7 +1879,7 @@ mod tests {
         .expect("a device");
         let (presented, fingerprint) = (device.certificate().to_owned(), device.fingerprint());
         assert!(device.is_tls());
-        device.name = "s".repeat(65);
+        device.name = format!("{}.test", "s".repeat(60));
         let refused = device.presenting_another();
         let Err(Unstarted::Uncertified { name, .. }) = refused else {
             panic!("certified a name of 65 characters: {refused:?}");
