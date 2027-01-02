@@ -46,6 +46,49 @@ pub struct Installed {
     pub icon: gio::Icon,
 }
 
+/// An app installed as a worker finds it, off the main thread: data alone,
+/// no object (the rulebook, R12.5) -- its icon serialised, made an icon
+/// again on the main thread ([`Installed::from`]).
+#[derive(Debug, Clone)]
+pub struct Found {
+    /// Its identifier and name.
+    pub app: App,
+    /// Its icon, serialised; `None` for an entry that names none.
+    pub icon: Option<glib::Variant>,
+}
+
+impl Found {
+    /// The app of a desktop entry, as [`Installed::of`] takes it, where it
+    /// is D-Bus activatable; `None` for another.
+    #[must_use]
+    pub fn of(info: &gio::AppInfo) -> Option<Self> {
+        atomos_activation::activatable(info)?;
+        Some(Self {
+            app: App {
+                id: info.id()?.into(),
+                name: info.name().into(),
+            },
+            icon: info.icon().and_then(|icon| icon.serialize()),
+        })
+    }
+}
+
+impl From<Found> for Installed {
+    /// The app found, its icon made again: the generic one where it named
+    /// none, or one that cannot be made again, as [`icon_of`] gives.
+    fn from(found: Found) -> Self {
+        let icon = found
+            .icon
+            .as_ref()
+            .and_then(gio::Icon::deserialize)
+            .unwrap_or_else(|| icon_of(None));
+        Self {
+            app: found.app,
+            icon,
+        }
+    }
+}
+
 impl Installed {
     /// The app of a desktop entry, where it is D-Bus activatable; `None`
     /// for another, which the shell neither offers nor starts

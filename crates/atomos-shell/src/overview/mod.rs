@@ -21,16 +21,22 @@
 //! window at the window's final place, it stood still while the window
 //! flew there (the owner, 2026-12-24 14:50).
 //!
-//! It is shown as the component starts and stays shown: the compositor
-//! hides it while the overview is left, and answers its frames meanwhile,
-//! so that it is drawn whole before the overview first opens and kept so
-//! ([`Overview::hold_ready`]) -- in gnome-shell the overview's actors are
-//! the shell's own, made as it starts. It has the keyboard while the
+//! It is shown once the apps installed are read, off the main thread, as
+//! the component starts, and stays shown: the compositor hides it while
+//! the overview is left, and answers its frames meanwhile, so that it is
+//! drawn whole, its dock with its apps, before the overview first opens
+//! and kept so ([`Overview::hold_ready`]) -- in gnome-shell the overview's
+//! actors are the shell's own, made as it starts. Where the apps are not
+//! in within their bound, it is shown without them, its dock saying it
+//! awaits them, and a press on the dash meanwhile goes to its app once
+//! they are in ([`Overview::await_apps`]). It has the keyboard while the
 //! overview shows: what is typed goes into the search at once, as in
 //! gnome-shell, and Escape is the window's wherever the keyboard is in it
 //! (`Overview::escape`, the window's own).
 
 mod imp;
+
+use std::cell::Cell;
 
 use atomos_gettext::filled;
 use atomos_journal::Priority;
@@ -56,6 +62,11 @@ use crate::state::State;
 /// The space between the dash and a launch that failed, said above it, in
 /// logical pixels.
 pub const LAUNCH_FAILURE_SPACING: i32 = 12;
+
+/// How many frames a press kept while the apps were awaited waits for the
+/// dock to lay them out once they are in: two seconds at 60 frames a
+/// second.
+const KEPT_PRESS_FRAMES: u32 = 120;
 
 /// The action Escape runs, bound on the window: the overview's one rule of
 /// Escape, wherever the keyboard is in it ([`Overview::escape`]).
@@ -203,6 +214,99 @@ impl Overview {
         self.present();
     }
 
+    /// The apps installed are awaited: the dock says so by its own state
+    /// -- its spinner, and busy to a screen reader -- for as long as it
+    /// is shown without them, and a press on the dash meanwhile is kept
+    /// for them ([`Overview::keep_press`]).
+    pub fn await_apps(&self) {
+        self.imp().apps_awaited.set(true);
+        self.dock_awaits(true);
+    }
+
+    /// The apps installed are in: the dock shows them, and a press kept
+    /// while they were awaited goes to the app now under its point, once
+    /// the dock has laid them out ([`Overview::hand_kept_press`]).
+    pub fn apps_in(&self) {
+        if !self.imp().apps_awaited.replace(false) {
+            return;
+        }
+        self.dock_awaits(false);
+        if let Some(point) = self.imp().kept.take() {
+            self.hand_kept_press(point);
+        }
+    }
+
+    /// The dock's own state of apps awaited, or not.
+    fn dock_awaits(&self, awaited: bool) {
+        let imp = self.imp();
+        imp.dock_awaiting.set_visible(awaited);
+        imp.dock_awaiting.set_spinning(awaited);
+        imp.dock
+            .update_state(&[gtk::accessible::State::Busy(awaited)]);
+    }
+
+    /// A press on the dash at `point` in the window: kept, the last one,
+    /// while the apps installed are awaited, so that it is not lost but
+    /// goes to the app under it once they are in; whether it was kept.
+    /// Leaving the overview drops it.
+    #[must_use]
+    pub fn keep_press(&self, point: (f64, f64)) -> bool {
+        let imp = self.imp();
+        if !imp.apps_awaited.get() {
+            return false;
+        }
+        imp.kept.set(Some(point));
+        true
+    }
+
+    /// The press kept at `point` handed to the dock's app under it, as a
+    /// click there activates it, in the first frame whose dock has laid out
+    /// a row for each of its apps -- at most [`KEPT_PRESS_FRAMES`] frames
+    /// on --; a point on no app of the dock opens nothing.
+    fn hand_kept_press(&self, (x, y): (f64, f64)) {
+        let frames = Cell::new(0_u32);
+        let _ = self.add_tick_callback(move |overview, _| {
+            frames.set(frames.get() + 1);
+            let Some(rows) = overview.dock_rows() else {
+                return if frames.get() < KEPT_PRESS_FRAMES {
+                    glib::ControlFlow::Continue
+                } else {
+                    glib::ControlFlow::Break
+                };
+            };
+            let under = rows.iter().position(|row| {
+                let (left, top) = (f64::from(row.x()), f64::from(row.y()));
+                (left..left + f64::from(row.width())).contains(&x)
+                    && (top..top + f64::from(row.height())).contains(&y)
+            });
+            if let Some(position) = under.and_then(|position| u32::try_from(position).ok()) {
+                let _ =
+                    overview.activate_action("overview.activate-app", Some(&position.to_variant()));
+            }
+            glib::ControlFlow::Break
+        });
+    }
+
+    /// Where in the window the dock's rows lie, in its apps' order, once it
+    /// has laid out a row for each of them; `None` before. The list keeps
+    /// its rows among its children in its items' order.
+    fn dock_rows(&self) -> Option<Vec<gtk::graphene::Rect>> {
+        let dock = self.dock();
+        let mut rows = Vec::new();
+        let mut child = dock.first_child();
+        while let Some(widget) = child {
+            if widget.css_name() == "row" {
+                let bounds = widget.compute_bounds(self)?;
+                if bounds.width() <= 0.0 {
+                    return None;
+                }
+                rows.push(bounds);
+            }
+            child = widget.next_sibling();
+        }
+        (u32::try_from(rows.len()).ok()? == self.state().dock().n_items()).then_some(rows)
+    }
+
     /// Opens or leaves. Left, the window stays shown, hidden by the
     /// compositor, and is made what the next opening shows: its search
     /// cleared and focused, and a launch's failure said in the overview
@@ -212,7 +316,8 @@ impl Overview {
     fn shown(&self, shown: bool) {
         if shown {
             // Held ready, it is shown already; a window that was not -- a
-            // test's -- is shown now.
+            // test's, or the component's opened while it still awaits the
+            // apps, its dock saying so -- is shown now.
             if !self.is_visible() {
                 self.prepare();
                 self.present();
@@ -220,6 +325,7 @@ impl Overview {
             self.focus_search();
         } else {
             self.imp().entered.take();
+            self.imp().kept.take();
             self.carry_failure();
             self.prepare();
         }
