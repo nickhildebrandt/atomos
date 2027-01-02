@@ -8,7 +8,8 @@
 //! the base and `HEAD`, oldest first, and the change not yet committed --
 //! the working tree against `HEAD`, made a commit of its own for the run
 //! ([`units`]). Each unit's change is the core's lines it changed against
-//! its parent alone, so that a fold of seventeen blocks is seventeen
+//! its parent alone -- a file that moved within the core against the file
+//! it was --, so that a fold of seventeen blocks is seventeen
 //! changes, each judged within the stage's bound by itself, never one
 //! change of all of them; and its mutants are built and tested at the
 //! unit's own tree.
@@ -376,7 +377,11 @@ pub fn worktree(
 }
 
 /// The change `unit` made of the core's `paths`, as `git diff` writes it
-/// with `arguments` before the paths, in the checkout at `root`.
+/// with `arguments` before the paths, in the checkout at `root`. A file
+/// that was of the core at the unit's parent and moved within it is read
+/// against the file it was ([`moved`]): its change is the lines the unit
+/// wrote, not the whole of it. A file that is of the core only since it
+/// moved is new to it, and all of it is its change.
 ///
 /// # Errors
 ///
@@ -388,11 +393,69 @@ pub fn change(
     paths: &[&str],
     arguments: &[&str],
 ) -> Result<String, Error> {
-    let mut words = vec!["diff", "--no-ext-diff", "--no-color", "--no-renames"];
+    let moved = moved(root, environment, unit, paths)?;
+    let mut words = vec!["diff", "--no-ext-diff", "--no-color"];
+    if moved.is_empty() {
+        words.push("--no-renames");
+    } else {
+        words.extend(RENAMES);
+    }
     words.extend_from_slice(arguments);
     words.extend([unit.parent.as_str(), unit.commit.as_str(), "--"]);
     words.extend_from_slice(paths);
+    words.extend(moved.iter().map(String::as_str));
     git(root, environment, &words, None)
+}
+
+/// Git told to pair a file taken away with the added one it went to,
+/// however many there are: at least half of its lines the same, Git's own
+/// measure, said so that no configuration of a person's moves it.
+const RENAMES: [&str; 2] = ["--find-renames=50%", "-l0"];
+
+/// The files `unit` moved within the core, each by the path it had: of the
+/// core by the list its parent holds, gone from `paths`, and paired by Git
+/// with a file of `paths`. None where the parent holds no list, or one out
+/// of its form: every file is then read whole, the stricter way.
+///
+/// # Errors
+///
+/// Git could not be asked, or refused the comparison.
+fn moved(
+    root: &Path,
+    environment: &[(String, String)],
+    unit: &Unit,
+    paths: &[&str],
+) -> Result<Vec<String>, Error> {
+    let list = format!("{}:{}", unit.parent, super::CORE);
+    let before = match git(root, environment, &["show", &list], None) {
+        Ok(text) => text,
+        Err(Error::Refused { .. }) => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let now: BTreeSet<&str> = paths.iter().copied().collect();
+    let gone: BTreeSet<&str> = super::core(&before)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|path| !now.contains(path))
+        .collect();
+    if gone.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut words = vec!["diff", "--name-status", "-z", "--diff-filter=R"];
+    words.extend(RENAMES);
+    words.extend([unit.parent.as_str(), unit.commit.as_str(), "--"]);
+    words.extend_from_slice(paths);
+    words.extend(gone.iter().copied());
+    let said = git(root, environment, &words, None)?;
+    // A record a pair: how alike they are, the old path, the new one.
+    let fields: Vec<&str> = said.split_terminator('\0').collect();
+    Ok(fields
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|[_, was, is]| gone.contains(was) && now.contains(is))
+        .map(|[_, was, _]| (*was).to_owned())
+        .collect())
 }
 
 /// The files a diff written with `-U0 --no-prefix` changed, and the lines
@@ -794,7 +857,7 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Changed, Closure, Error, UNCOMMITTED, Undecided, Unit, Unread, climbing, closures,
+        Changed, Closure, Error, UNCOMMITTED, Undecided, Unit, Unread, change, climbing, closures,
         deciding_trees, judging, key, key_text, logged, pinned, selected, units,
     };
     use crate::deps::metadata;
@@ -1272,6 +1335,113 @@ mod tests {
             key(root, &[], "no-such-revision", &trees, &changed),
             Err(Error::Refused { .. })
         ));
+    }
+
+    /// Verifies: REQ-CI-265. Technique: equivalence partitioning of a
+    /// commit that moves files -- of the core before and after, unchanged
+    /// and with one line written; of the core only since it moved; moved
+    /// beyond half of its lines; no list, and one out of its form, at its
+    /// parent; and a commit that moves none. Oracle: the move of the
+    /// repository into its domains' folders (roadmap M3.82) writes no line
+    /// of the core but the paths it names, so its mutants are those
+    /// lines'; what was never of the core was never judged.
+    #[test]
+    fn a_file_moved_within_the_core_is_changed_where_its_lines_are() {
+        let text = |last: &str| {
+            let lines: Vec<String> = (0..20).map(|line| format!("fn f{line}() {{}}\n")).collect();
+            lines.concat() + last
+        };
+        let (kept, other) = (text("// a\n"), text("// b\n"));
+        let core = |paths: &[&str]| {
+            let rows: Vec<String> = (paths.iter())
+                .map(|path| format!("{path}\tit decides\n"))
+                .collect();
+            format!("path\twhy\n{}", rows.concat())
+        };
+        let now = [
+            "crates/x/a.rs",
+            "crates/x/b.rs",
+            "crates/x/c.rs",
+            "crates/x/d.rs",
+        ];
+        // What the unit of a move changed, its parent's list `list`.
+        let moved = |list: Option<String>| {
+            let directory = tempfile::tempdir().expect("a directory");
+            let root = directory.path();
+            git(root, &["init", "-q"]);
+            let mut files = vec![
+                ("crates/a.rs", kept.as_str()),
+                ("crates/b.rs", other.as_str()),
+                ("crates/c.rs", "fn only() {}\n"),
+                ("crates/d.rs", "fn one() {}\nfn two() {}\n"),
+            ];
+            if let Some(list) = &list {
+                files.push((super::super::CORE, list));
+            }
+            let parent = committed(root, &files, "the base");
+            git(root, &["rm", "-rq", "crates"]);
+            let written = other.replace("fn f7()", "fn g7()");
+            let commit = committed(
+                root,
+                &[
+                    (now[0], &kept),
+                    (now[1], &written),
+                    (now[2], "fn only() {}\n"),
+                    (now[3], "fn three() {}\nfn four() {}\nfn five() {}\n"),
+                    (super::super::CORE, &core(&now)),
+                ],
+                "the move",
+            );
+            let unit = Unit {
+                commit: commit.clone(),
+                parent,
+                said: String::new(),
+            };
+            // A commit that moves nothing reads as it did.
+            let still = committed(root, &[(now[0], &written)], "one line");
+            let after = Unit {
+                commit: still,
+                parent: commit,
+                said: String::new(),
+            };
+            let read = |unit: &Unit| {
+                let diff = change(root, &[], unit, &now, &["-U0", "--no-prefix"]).expect("a diff");
+                selected(&diff)
+                    .expect("its form")
+                    .into_iter()
+                    .map(|changed| (changed.path, changed.lines))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                read(&after),
+                [(now[0].to_owned(), vec![(8, 1), (21, 1)])],
+                "a commit that moves nothing"
+            );
+            read(&unit)
+        };
+        let whole = |path: &str, lines: u64| (path.to_owned(), vec![(1, lines)]);
+        // c.rs was not of the core; d.rs was, and is another file now.
+        let listed = core(&["crates/a.rs", "crates/b.rs", "crates/d.rs"]);
+        assert_eq!(
+            moved(Some(listed)),
+            [
+                (now[1].to_owned(), vec![(8, 1)]),
+                whole(now[2], 1),
+                whole(now[3], 3),
+            ]
+        );
+        let each = [
+            whole(now[0], 21),
+            whole(now[1], 21),
+            whole(now[2], 1),
+            whole(now[3], 3),
+        ];
+        assert_eq!(moved(None), each, "no list at the parent");
+        assert_eq!(
+            moved(Some("nothing\n".to_owned())),
+            each,
+            "a list out of its form"
+        );
     }
 
     /// Verifies: REQ-CI-265. Technique: state transitions of a block --
