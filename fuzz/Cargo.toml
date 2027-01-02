@@ -664,6 +664,9 @@ atomos-qemu = { path = "../crates/atomos-qemu" }
 atomos-time = { path = "../crates/atomos-time" }
 # The time service's status record (`read_time_status`), decision 0207.
 atomos-time-record = { path = "../crates/atomos-time-record" }
+# The one reader of a date-time another writes, RFC 3339's form and RFC
+# 9557's suffix (`read_timestamp`), roadmap M3.422.
+atomos-timestamp = { path = "../crates/atomos-timestamp" }
 # The base line: the line a fuzzed recipe is planned and keyed in
 # (`read_recipe`), and the recipes a fuzzed toolchain is held to
 # (`read_toolchain`).
@@ -3450,6 +3453,10 @@ path = "targets/read_json_typed_bytes.rs"
 [[bin]]
 name = "read_canonical_json"
 path = "targets/read_canonical_json.rs"
+
+[[bin]]
+name = "read_timestamp"
+path = "targets/read_timestamp.rs"
 
 [[bin]]
 name = "decode_certificate"

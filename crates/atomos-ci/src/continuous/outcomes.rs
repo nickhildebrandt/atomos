@@ -80,7 +80,8 @@ pub fn read(text: &str) -> Result<Summary, Misread> {
     })?;
     let ended = outcomes
         .end_time
-        .and_then(|ended| ended.parse::<Timestamp>().ok());
+        .and_then(|ended| atomos_timestamp::read(&ended).ok())
+        .map(atomos_timestamp::DateTime::timestamp);
     let baseline = outcomes
         .outcomes
         .into_iter()

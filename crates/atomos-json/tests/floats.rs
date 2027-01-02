@@ -4,7 +4,8 @@
 //! number's text read by `atomos_json::from_str` as an `f64` and as an
 //! `f32` gives the float Rust's own `str::parse` gives, the correctly
 //! rounded one, or is refused as out of range exactly where that float is
-//! infinite. The texts are chosen to take each path of the parts: an
+//! infinite, and as nearer zero than a float holds exactly where it is zero
+//! and the text writes a number other than zero. The texts are chosen to take each path of the parts: an
 //! exact value, a halfway point between two floats -- the hardest case of
 //! correct rounding, which the fast and the moderate paths hand on to the
 //! comparison of big integers -- above and below one, a text longer than
@@ -17,6 +18,10 @@
 //! and a sweep of every text in a family that carries through every limb
 //! of the big integer. Oracle: `str::parse::<f64>` and `str::parse::<f32>`
 //! of the standard library, correctly rounded by IEEE 754's rule.
+
+mod common;
+
+use common::names_other_than_zero;
 
 /// The exact decimal value of `numerator` times two to `exponent`: its
 /// significant digits and the power of ten they are scaled by, from the
@@ -62,21 +67,23 @@ fn exact_text(numerator: u64, exponent: i32) -> String {
 }
 
 /// Asserts that `text` reads as the `f64` Rust's parser gives, or is
-/// refused as out of range where that is infinite.
+/// refused as out of range where that is infinite, or as nearer zero than
+/// a float holds where that is zero and the text writes no zero.
 fn assert_reads_as_f64_parses(text: &str) {
     let expected: f64 = text
         .parse()
         .unwrap_or_else(|error| panic!("{text} is no float: {}", atomos_error::said(&error)));
     match atomos_json::from_str::<f64>(text) {
         Ok(read) => assert_eq!(read.to_bits(), expected.to_bits(), "{text}"),
+        Err(error) if expected.is_infinite() => assert!(
+            atomos_error::said(&error).starts_with("number out of range"),
+            "{text}: {}",
+            atomos_error::said(&error)
+        ),
         Err(error) => {
+            assert!(expected == 0.0 && names_other_than_zero(text), "{text}");
             assert!(
-                expected.is_infinite(),
-                "{text}: {}",
-                atomos_error::said(&error)
-            );
-            assert!(
-                atomos_error::said(&error).starts_with("number out of range"),
+                atomos_error::said(&error).starts_with("number nearer zero than a float holds"),
                 "{text}: {}",
                 atomos_error::said(&error)
             );
@@ -85,21 +92,23 @@ fn assert_reads_as_f64_parses(text: &str) {
 }
 
 /// Asserts that `text` reads as the `f32` Rust's parser gives, or is
-/// refused as out of range where that is infinite.
+/// refused as out of range where that is infinite, or as nearer zero than
+/// a float holds where that is zero and the text writes no zero.
 fn assert_reads_as_f32_parses(text: &str) {
     let expected: f32 = text
         .parse()
         .unwrap_or_else(|error| panic!("{text} is no float: {}", atomos_error::said(&error)));
     match atomos_json::from_str::<f32>(text) {
         Ok(read) => assert_eq!(read.to_bits(), expected.to_bits(), "{text}"),
+        Err(error) if expected.is_infinite() => assert!(
+            atomos_error::said(&error).starts_with("number out of range"),
+            "{text}: {}",
+            atomos_error::said(&error)
+        ),
         Err(error) => {
+            assert!(expected == 0.0 && names_other_than_zero(text), "{text}");
             assert!(
-                expected.is_infinite(),
-                "{text}: {}",
-                atomos_error::said(&error)
-            );
-            assert!(
-                atomos_error::said(&error).starts_with("number out of range"),
+                atomos_error::said(&error).starts_with("number nearer zero than a float holds"),
                 "{text}: {}",
                 atomos_error::said(&error)
             );
@@ -227,10 +236,7 @@ fn a_subnormal_at_a_halfway_point_reads_rounded_to_even() {
     for (numerator, exponent) in [(1, -1075), (3, -1075), (5, -1075)] {
         assert_reads_as_f64_parses(&exact_text(numerator, exponent));
     }
-    assert_eq!(
-        atomos_json::from_str::<f64>(&exact_text(1, -1075)).ok(),
-        Some(0.0)
-    );
+    assert!(atomos_json::from_str::<f64>(&exact_text(1, -1075)).is_err());
     assert_eq!(
         atomos_json::from_str::<f64>(&exact_text(3, -1075)).ok(),
         Some(1e-323)
@@ -251,22 +257,19 @@ fn a_subnormal_at_a_halfway_point_reads_rounded_to_even() {
 }
 
 /// A value far below the least subnormal, yet within the powers of ten the
-/// moderate path multiplies by (down to 10^-350), reads as zero of its
-/// sign: more than 65 bits would fall below the float's last, which is an
-/// underflow, decided without the big integers.
+/// moderate path multiplies by (down to 10^-350), is refused as nearer
+/// zero than a float holds: more than 65 bits would fall below the float's
+/// last, which is an underflow, decided without the big integers, and
+/// never read as zero (REQ-FORMAT-312).
 #[test]
-fn a_value_far_below_the_least_subnormal_reads_as_zero() {
+fn a_value_far_below_the_least_subnormal_is_refused() {
     for text in ["1e-340", "-1e-340", "9.99e-345", "123456789e-349"] {
         assert_reads_as_f64_parses(text);
+        assert!(atomos_json::from_str::<f64>(text).is_err(), "{text}");
     }
-    assert_eq!(
-        atomos_json::from_str::<f64>("-1e-340")
-            .ok()
-            .map(f64::to_bits),
-        Some((-0.0_f64).to_bits())
-    );
     for text in ["1e-60", "-1e-60"] {
         assert_reads_as_f32_parses(text);
+        assert!(atomos_json::from_str::<f32>(text).is_err(), "{text}");
     }
 }
 

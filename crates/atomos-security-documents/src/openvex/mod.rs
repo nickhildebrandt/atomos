@@ -327,9 +327,10 @@ pub enum Error {
     /// Its version is below the first.
     #[error("its version is {0}, and OpenVEX counts a document's versions from 1")]
     Version(u64),
-    /// A moment it names is none RFC 3339 writes.
-    #[error("its moment `{0}` is none RFC 3339 writes")]
-    Moment(String),
+    /// A moment it names is none RFC 3339 writes, or one whose RFC 9557
+    /// suffix refuses it.
+    #[error("its moment `{0}` names no moment")]
+    Moment(String, #[source] atomos_timestamp::Refusal),
     /// It holds no statement.
     #[error("it holds no statement, and OpenVEX 0.2.0 requires one at least")]
     Statementless,
@@ -413,9 +414,10 @@ pub enum Refusal {
         #[source]
         error: Unwritten,
     },
-    /// A moment it names is none RFC 3339 writes.
-    #[error("its moment `{0}` is none RFC 3339 writes")]
-    Moment(String),
+    /// A moment it names is none RFC 3339 writes, or one whose RFC 9557
+    /// suffix refuses it.
+    #[error("its moment `{0}` names no moment")]
+    Moment(String, #[source] atomos_timestamp::Refusal),
 }
 
 /// The OpenVEX document `input` holds, bounded, read as a third party's.
@@ -459,10 +461,10 @@ fn within(input: &[u8], bounds: Bounds) -> Result<Document, Error> {
     let timestamp = document
         .timestamp
         .ok_or(Error::Missing("timestamp"))
-        .and_then(|text| moment(&text).ok_or(Error::Moment(text)))?;
+        .and_then(|text| moment(&text).map_err(|refusal| Error::Moment(text, refusal)))?;
     let last_updated = document
         .last_updated
-        .map(|text| moment(&text).ok_or(Error::Moment(text)))
+        .map(|text| moment(&text).map_err(|refusal| Error::Moment(text, refusal)))
         .transpose()?;
     let version = match document.version {
         None => return Err(Error::Missing("version")),
@@ -504,11 +506,10 @@ fn within(input: &[u8], bounds: Bounds) -> Result<Document, Error> {
 }
 
 /// The moment `text` names, as RFC 3339 writes one at any offset and to any
-/// fraction of a second, where it names one.
-fn moment(text: &str) -> Option<SystemTime> {
-    text.parse::<jiff::Timestamp>()
-        .ok()
-        .and_then(|moment| SystemTime::try_from(moment).ok())
+/// fraction of a second, RFC 9557's suffix after it acted on, read by the
+/// one reader of a date-time another writes (roadmap M3.422).
+fn moment(text: &str) -> Result<SystemTime, atomos_timestamp::Refusal> {
+    atomos_timestamp::read(text).map(atomos_timestamp::DateTime::system_time)
 }
 
 /// The statement `written`, its moment the document's `timestamp` where it
@@ -610,7 +611,7 @@ fn stated(written: form::Statement, timestamp: SystemTime) -> Result<Statement, 
 
 /// The moment a statement's `text` names, where it names one.
 fn stated_moment(text: Option<String>) -> Result<Option<SystemTime>, Refusal> {
-    text.map(|text| moment(&text).ok_or(Refusal::Moment(text)))
+    text.map(|text| moment(&text).map_err(|refusal| Refusal::Moment(text, refusal)))
         .transpose()
 }
 
@@ -721,7 +722,8 @@ mod tests {
     use proptest::prelude::{any, proptest};
 
     use super::{
-        Algorithm, Bounds, CONTEXTS, Document, Error, Place, Refusal, STATUSES, read, within,
+        Algorithm, Bounds, CONTEXTS, Document, Error, Place, Refusal, STATUSES, moment, read,
+        within,
     };
     use crate::evidence::{Authorship, Digest, Writer};
     use crate::statement::{Justification, Status};
@@ -759,9 +761,14 @@ mod tests {
         }
     }
 
+    /// Why the one reader of a date-time refuses `text`.
+    fn unread(text: &str) -> atomos_timestamp::Refusal {
+        atomos_timestamp::read(text).expect_err("no moment")
+    }
+
     /// The moment RFC 3339's `text` names.
     fn at(text: &str) -> SystemTime {
-        SystemTime::try_from(text.parse::<jiff::Timestamp>().expect("a moment")).expect("in range")
+        moment(text).expect("a moment")
     }
 
     #[test]
@@ -973,18 +980,41 @@ mod tests {
         late["timestamp"] = json!("yesterday");
         assert_eq!(
             read_value(&late).err(),
-            Some(Error::Moment("yesterday".to_owned()))
+            Some(Error::Moment("yesterday".to_owned(), unread("yesterday")))
         );
         let mut updated_late = document(&json!({}));
         updated_late["last_updated"] = json!("2026-12-24");
         assert_eq!(
             read_value(&updated_late).err(),
-            Some(Error::Moment("2026-12-24".to_owned()))
+            Some(Error::Moment("2026-12-24".to_owned(), unread("2026-12-24")))
         );
         assert_eq!(
             refusal(&document(&json!({"timestamp": "soon"}))),
-            Some(Refusal::Moment("soon".to_owned()))
+            Some(Refusal::Moment("soon".to_owned(), unread("soon")))
         );
+    }
+
+    #[test]
+    fn a_document_dated_the_end_of_9999_is_read_as_that_moment() {
+        // Requirement: a document whose timestamp is the end of 9999, which
+        // producers write for "never", is read as that moment, and its
+        // statements with it, where jiff's own parser refused it and the
+        // VEX went unread (REQ-FORMAT-310; decision 0107's amendment of
+        // 2027-01-01). Technique: boundary, the last second RFC 3339
+        // writes. Oracle: specification, RFC 3339 section 5.6:
+        // 253,402,300,799 seconds after 1970.
+        let mut value = document(&json!({}));
+        value["timestamp"] = json!("9999-12-31T23:59:59Z");
+        let read = read_value(&value).expect("a document of 9999");
+        let since = read.statements[0]
+            .moment
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970");
+        assert_eq!(
+            (since.as_secs(), since.subsec_nanos()),
+            (253_402_300_799, 0)
+        );
+        assert_eq!(read.origin.moment, Some(read.statements[0].moment));
     }
 
     #[test]

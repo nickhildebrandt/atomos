@@ -878,8 +878,11 @@ mod ser;
 /// # Errors
 ///
 /// This conversion can fail if `T`'s implementation of `Serialize` decides to
-/// fail, if `T` contains a map with non-string keys, or if it nests arrays
-/// and objects 128 deep, which the reader refuses.
+/// fail, if `T` contains a map with non-string keys, if it nests arrays
+/// and objects 128 deep, which the reader refuses, or if it holds a NaN or
+/// an infinity, which JSON has no text of (RFC 8259 section 6): refused at
+/// its place, as the writer refuses it, where `serde_json` makes it `null`,
+/// which reads back as no number.
 ///
 /// ```
 /// use std::collections::BTreeMap;
@@ -899,6 +902,17 @@ where
     T: Serialize,
 {
     value.serialize(Serializer::new(Form::Value))
+}
+
+/// `value` made a `Value` as [`json!`](crate::json) makes one: as
+/// [`to_value`] does, but a NaN or an infinity made `null`, as `serde_json`
+/// makes it, since `json!` has no way to say an error but to end the
+/// program. The crate's own path, documented in its `ATTRIBUTION.md`.
+pub(crate) fn to_value_lenient<T>(value: T) -> Result<Value, Error>
+where
+    T: Serialize,
+{
+    value.serialize(Serializer::new(Form::Lenient))
 }
 
 /// Interpret a `atomos_json::Value` as an instance of type `T`.

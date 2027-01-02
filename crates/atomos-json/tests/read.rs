@@ -177,8 +177,8 @@ fn an_unsigned_integer_reads_as_a_u64() {
     ]);
 }
 
-/// Every writing of a negative zero, and a negative number too small to
-/// be other than zero, reads as a float whose sign is negative.
+/// Every writing of a negative zero, with an exponent of any size, reads as
+/// a float whose sign is negative.
 #[test]
 fn a_negative_zero_reads_with_its_sign() {
     for text in [
@@ -186,8 +186,8 @@ fn a_negative_zero_reads_with_its_sign() {
         "-0.0",
         "-0e2",
         "-0.0e2",
-        "-1e-400",
-        "-1e-4000000000000000000000000000000000000000000000000",
+        "-0e-400",
+        "-0.000e-4000000000000000000000000000000000000000000000000",
     ] {
         assert!(from_str::<f32>(text).unwrap().is_sign_negative(), "{text}");
         assert!(from_str::<f64>(text).unwrap().is_sign_negative(), "{text}");
@@ -251,7 +251,6 @@ fn a_decimal_text_reads_as_the_nearest_f64() {
         ("0.00e00", 0.0),
         ("0.00e+00", 0.0),
         ("0.00e-00", 0.0),
-        ("3.5E-2147483647", 0.0),
         ("0.0100000000000000000001", 0.01),
         (below_least.as_str(), (i64::MIN as f64) - 1.0),
         (above_largest.as_str(), (u64::MAX as f64) + 1.0),
@@ -260,7 +259,6 @@ fn a_decimal_text_reads_as_the_nearest_f64() {
             "0.0000000000000000000000000000000000000000000000000123e50",
             1.23,
         ),
-        ("100e-777777777777777777777777777", 0.0),
         (
             "1010101010101010101010101010101010101010",
             10101010101010101010e20,
@@ -915,26 +913,108 @@ fn a_read_after_a_refusal_of_nesting_has_its_whole_depth() {
 }
 
 /// A number whose fraction and written exponent together lie below the
-/// least `i32` reads as zero of its sign, on the short path and on the
-/// long one: each path bounds the sum once, in the function that makes
-/// the float, towards the least exponent (the breakers of M3.333: a bound
-/// towards the greatest read these as out of range).
+/// least `i32` is refused as nearer zero than a float holds, on the short
+/// path and on the long one: each path bounds the sum once, in the
+/// function that makes the float, towards the least exponent (the breakers
+/// of M3.333: a bound towards the greatest read these as out of range);
+/// and a zero written so reads as zero of its sign. Verifies:
+/// REQ-FORMAT-312.
 #[test]
-fn an_exponent_below_the_least_i32_reads_as_zero() {
+fn an_exponent_below_the_least_i32_is_refused_as_an_underflow() {
     // Technique: boundary values, the sum one below `i32::MIN` on the
     // short path and three below on the long one, the fraction's three
     // leading zeros its shift.
     // Oracle: the value, 10^-2147483649 and less, below the least
-    // subnormal.
+    // subnormal; a zero's own digits.
+    for (text, column) in [
+        ("0.01e-2147483647", 16),
+        ("-0.01e-2147483647", 17),
+        ("0.00012345678901234567890123e-2147483647", 40),
+        ("-0.00012345678901234567890123e-2147483647", 41),
+    ] {
+        assert_eq!(
+            from_str::<f64>(text).unwrap_err().to_string(),
+            format!(
+                "number nearer zero than a float holds, which would read as zero at line 1 \
+                 column {column}"
+            ),
+            "{text}"
+        );
+    }
     for (text, zero) in [
-        ("0.01e-2147483647", 0.0_f64),
-        ("-0.01e-2147483647", -0.0),
-        ("0.00012345678901234567890123e-2147483647", 0.0),
-        ("-0.00012345678901234567890123e-2147483647", -0.0),
+        ("0.00e-2147483647", 0.0_f64),
+        ("-0.00e-2147483647", -0.0),
+        ("0.000000000000000000000000000e-2147483647", 0.0),
     ] {
         let read: f64 = from_str(text).unwrap();
         assert_eq!(read.to_bits(), zero.to_bits(), "{text}");
     }
+}
+
+/// A number other than zero nearer zero than the least float other than
+/// zero is refused at its end, as one past the greatest is -- never read
+/// as zero -- on every path a number is read by: with an exponent that
+/// fits, with one past an `i32`, with more digits than 64 bits hold, as an
+/// `f64`, an `f32` and a `Value`; the least subnormal and the numbers that
+/// round up to it are read. Verifies: REQ-FORMAT-312. Technique: boundary
+/// (half the least subnormal, just above it), partition (each path, each
+/// width, each sign). Oracle: IEEE 754 (2019) section 7.5, the nearest
+/// double of each text, and REQ-NUM-3's rule.
+#[test]
+fn a_number_nearer_zero_than_a_float_holds_is_refused() {
+    let long = format!("1{}e-400", "0".repeat(30));
+    let long_fraction = format!("0.{}1e-300", "0".repeat(40));
+    for (text, column) in [
+        ("1e-400", 6),
+        ("-1e-400", 7),
+        ("2e-324", 6),
+        ("2.4703282292062327e-324", 23),
+        ("1e-99999999999999999999", 23),
+        (long.as_str(), long.len()),
+        (long_fraction.as_str(), long_fraction.len()),
+    ] {
+        let words = format!(
+            "number nearer zero than a float holds, which would read as zero at line 1 column \
+             {column}"
+        );
+        assert_eq!(
+            from_str::<f64>(text).unwrap_err().to_string(),
+            words,
+            "{text}"
+        );
+        assert_eq!(
+            from_str::<Value>(text).unwrap_err().to_string(),
+            words,
+            "{text}"
+        );
+        assert_eq!(
+            from_str::<Value>(text).unwrap_err().fault(),
+            "it is no JSON"
+        );
+    }
+    for text in ["1e-46", "-7e-46"] {
+        assert!(
+            from_str::<f32>(text)
+                .unwrap_err()
+                .to_string()
+                .starts_with("number nearer zero than a float holds"),
+            "{text}"
+        );
+        assert!(from_str::<f64>(text).unwrap() != 0.0, "{text}");
+    }
+    for (text, least) in [
+        ("5e-324", 5e-324_f64),
+        ("2.4703282292062328e-324", 5e-324),
+        ("3e-324", 5e-324),
+        ("-4.9406564584124654e-324", -5e-324),
+    ] {
+        assert_eq!(
+            from_str::<f64>(text).unwrap().to_bits(),
+            least.to_bits(),
+            "{text}"
+        );
+    }
+    assert_eq!(from_str::<f32>("1e-45").unwrap(), 1e-45_f32);
 }
 
 /// A string without an escape reads borrowed from the text, from a string

@@ -8,14 +8,13 @@
 
 use std::fmt::{self, Display};
 use std::io;
-use std::num::FpCategory;
 use std::str;
 
 use atomos_text_location::Location;
 use serde::ser::{self, Impossible, Serialize};
 
 use crate::de::NESTING;
-use crate::error::{Error, ErrorCode};
+use crate::error::{Error, ErrorCode, NonFinite, Step};
 
 /// A structure for serializing Rust values into JSON.
 pub(crate) struct Serializer<W, F = CompactFormatter> {
@@ -224,32 +223,27 @@ where
             .map_err(Error::io)
     }
 
+    /// A NaN or an infinity refused, which JSON has no text of and
+    /// `serde_json` wrote as `null`, a text that reads back as no number.
     #[inline]
     fn serialize_f32(self, value: f32) -> Result<(), Error> {
-        match value.classify() {
-            FpCategory::Nan | FpCategory::Infinite => self
-                .formatter
-                .write_null(&mut self.writer)
-                .map_err(Error::io),
-            _ => self
-                .formatter
-                .write_f32(&mut self.writer, value)
-                .map_err(Error::io),
+        if let Some(float) = NonFinite::of(f64::from(value)) {
+            return Err(Error::not_finite(float));
         }
+        self.formatter
+            .write_f32(&mut self.writer, value)
+            .map_err(Error::io)
     }
 
+    /// A NaN or an infinity refused, as [`Self::serialize_f32`] refuses it.
     #[inline]
     fn serialize_f64(self, value: f64) -> Result<(), Error> {
-        match value.classify() {
-            FpCategory::Nan | FpCategory::Infinite => self
-                .formatter
-                .write_null(&mut self.writer)
-                .map_err(Error::io),
-            _ => self
-                .formatter
-                .write_f64(&mut self.writer, value)
-                .map_err(Error::io),
+        if let Some(float) = NonFinite::of(value) {
+            return Err(Error::not_finite(float));
         }
+        self.formatter
+            .write_f64(&mut self.writer, value)
+            .map_err(Error::io)
     }
 
     #[inline]
@@ -337,7 +331,9 @@ where
             .formatter
             .begin_object_value(&mut self.writer)
             .map_err(Error::io))?;
-        value.serialize(&mut *self)?;
+        value
+            .serialize(&mut *self)
+            .map_err(|error| error.within(Step::Field(variant)))?;
         (self
             .formatter
             .end_object_value(&mut self.writer)
@@ -366,11 +362,15 @@ where
             Ok(Compound::Map {
                 ser: self,
                 state: State::Empty,
+                written: 0,
+                variant: None,
             })
         } else {
             Ok(Compound::Map {
                 ser: self,
                 state: State::First,
+                written: 0,
+                variant: None,
             })
         }
     }
@@ -412,6 +412,7 @@ where
             .begin_object_value(&mut self.writer)
             .map_err(Error::io))?;
         self.serialize_seq(Some(len))
+            .map(|compound| compound.of_variant(variant))
     }
 
     #[inline]
@@ -422,11 +423,15 @@ where
             Ok(Compound::Map {
                 ser: self,
                 state: State::Empty,
+                written: 0,
+                variant: None,
             })
         } else {
             Ok(Compound::Map {
                 ser: self,
                 state: State::First,
+                written: 0,
+                variant: None,
             })
         }
     }
@@ -463,6 +468,7 @@ where
             .begin_object_value(&mut self.writer)
             .map_err(Error::io))?;
         self.serialize_map(Some(len))
+            .map(|compound| compound.of_variant(variant))
     }
 
     fn collect_str<T>(self, value: &T) -> Result<(), Error>
@@ -535,7 +541,67 @@ pub(crate) enum Compound<'a, W: 'a, F: 'a> {
     Map {
         ser: &'a mut Serializer<W, F>,
         state: State,
+        /// How many elements an array has had written: the index of the
+        /// next, which names its place where a value in it is refused.
+        written: usize,
+        /// The variant of an enum whose fields it writes, the step
+        /// outward from them where a value among them is refused.
+        variant: Option<&'static str>,
     },
+}
+
+impl<W, F> Compound<'_, W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    /// The compound as the fields of the enum's `variant`.
+    fn of_variant(self, variant: &'static str) -> Self {
+        match self {
+            Compound::Map {
+                ser,
+                state,
+                written,
+                ..
+            } => Compound::Map {
+                ser,
+                state,
+                written,
+                variant: Some(variant),
+            },
+        }
+    }
+
+    /// `value` written as a member's value, a value refused in it placed
+    /// at `step`.
+    fn member_value<T>(&mut self, value: &T, step: Step) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        match self {
+            Compound::Map { ser, .. } => {
+                (ser.formatter
+                    .begin_object_value(&mut ser.writer)
+                    .map_err(Error::io))?;
+                value
+                    .serialize(&mut **ser)
+                    .map_err(|error| error.within(step))?;
+                ser.formatter
+                    .end_object_value(&mut ser.writer)
+                    .map_err(Error::io)
+            }
+        }
+    }
+
+    /// A value refused among the fields of an enum's variant placed at
+    /// the variant too.
+    fn of_its_variant(&self, error: Error) -> Error {
+        match self {
+            Compound::Map { variant, .. } => variant
+                .iter()
+                .fold(error, |error, variant| error.within(Step::Field(variant))),
+        }
+    }
 }
 
 impl<W, F> ser::SerializeSeq for Compound<'_, W, F>
@@ -552,12 +618,20 @@ where
         T: ?Sized + Serialize,
     {
         match self {
-            Compound::Map { ser, state } => {
+            Compound::Map {
+                ser,
+                state,
+                written,
+                ..
+            } => {
                 (ser.formatter
                     .begin_array_value(&mut ser.writer, *state == State::First)
                     .map_err(Error::io))?;
                 *state = State::Rest;
-                value.serialize(&mut **ser)?;
+                value
+                    .serialize(&mut **ser)
+                    .map_err(|error| error.within(Step::Element(*written)))?;
+                *written += 1;
                 ser.formatter
                     .end_array_value(&mut ser.writer)
                     .map_err(Error::io)
@@ -568,7 +642,7 @@ where
     #[inline]
     fn end(self) -> Result<(), Error> {
         match self {
-            Compound::Map { ser, state } => match state {
+            Compound::Map { ser, state, .. } => match state {
                 State::Empty => Ok(()),
                 _ => ser.close_array(),
             },
@@ -634,12 +708,13 @@ where
         T: ?Sized + Serialize,
     {
         ser::SerializeSeq::serialize_element(self, value)
+            .map_err(|error| self.of_its_variant(error))
     }
 
     #[inline]
     fn end(self) -> Result<(), Error> {
         match self {
-            Compound::Map { ser, state } => {
+            Compound::Map { ser, state, .. } => {
                 match state {
                     State::Empty => {}
                     _ => ser.close_array()?,
@@ -667,7 +742,7 @@ where
         T: ?Sized + Serialize,
     {
         match self {
-            Compound::Map { ser, state } => {
+            Compound::Map { ser, state, .. } => {
                 (ser.formatter
                     .begin_object_key(&mut ser.writer, *state == State::First)
                     .map_err(Error::io))?;
@@ -687,23 +762,13 @@ where
     where
         T: ?Sized + Serialize,
     {
-        match self {
-            Compound::Map { ser, .. } => {
-                (ser.formatter
-                    .begin_object_value(&mut ser.writer)
-                    .map_err(Error::io))?;
-                value.serialize(&mut **ser)?;
-                ser.formatter
-                    .end_object_value(&mut ser.writer)
-                    .map_err(Error::io)
-            }
-        }
+        self.member_value(value, Step::Member)
     }
 
     #[inline]
     fn end(self) -> Result<(), Error> {
         match self {
-            Compound::Map { ser, state } => match state {
+            Compound::Map { ser, state, .. } => match state {
                 State::Empty => Ok(()),
                 _ => ser.close_object(),
             },
@@ -724,9 +789,8 @@ where
     where
         T: ?Sized + Serialize,
     {
-        match self {
-            Compound::Map { .. } => ser::SerializeMap::serialize_entry(self, key, value),
-        }
+        ser::SerializeMap::serialize_key(self, key)?;
+        self.member_value(value, Step::Field(key))
     }
 
     #[inline]
@@ -750,15 +814,14 @@ where
     where
         T: ?Sized + Serialize,
     {
-        match *self {
-            Compound::Map { .. } => ser::SerializeStruct::serialize_field(self, key, value),
-        }
+        ser::SerializeStruct::serialize_field(self, key, value)
+            .map_err(|error| self.of_its_variant(error))
     }
 
     #[inline]
     fn end(self) -> Result<(), Error> {
         match self {
-            Compound::Map { ser, state } => {
+            Compound::Map { ser, state, .. } => {
                 match state {
                     State::Empty => {}
                     _ => ser.close_object()?,

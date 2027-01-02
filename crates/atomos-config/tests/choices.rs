@@ -383,7 +383,9 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
          organisation=<organisation>",
         "atomos.project.yaml: `title` is not written",
         "atomos.project.yaml: `language` is not written",
-        "  | language: en  # the organisation's language, a BCP 47 tag: its documents'",
+        "  | language: en  # the organisation's language, a language tag of RFC 5646's form \
+         `language[-Script][-REGION]`, each subtag one the IANA Language Subtag Registry holds, \
+         and neither a subtag nor a tag it deprecates: its documents'",
         "  = every choice is written where it applies (rules.md, D7); en is recommended: the \
          language the release document's first page is written in",
         "atomos.project.yaml: `sites` is not written",

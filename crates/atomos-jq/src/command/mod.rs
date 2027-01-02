@@ -2103,6 +2103,18 @@ mod tests {
         fn the_library_s_and_the_values_paths_answer_as_jq_answers() {
             holds(include_str!("../../data/tests/library-and-values.test"));
         }
+
+        /// Verifies: REQ-JQ-1, REQ-FORMAT-308, REQ-FORMAT-309. Technique:
+        /// partition (jq's own form, a leap second in and out of its place,
+        /// RFC 3339's other forms, forms it lacks, RFC 9557's suffix
+        /// elective and critical). Oracle: reference (jq 1.7.1, Debian's,
+        /// where RFC 3339 reads the instant jq reads; atomos-timestamp's
+        /// refusals, RFC 3339 sections 5.6 and 5.7 and RFC 9557 section 3,
+        /// elsewhere: the 24 inputs of the lane norms-r70's capture).
+        #[test]
+        fn fromdateiso8601_answers_as_jq_where_rfc_3339_reads_alike() {
+            holds(include_str!("../../data/tests/dates.test"));
+        }
     }
 
     proptest! {

@@ -67,6 +67,7 @@ dependencies = [
  "atomos-http",
  "atomos-json",
  "atomos-text-location",
+ "atomos-timestamp",
  "jiff",
  "serde",
  "thiserror",
@@ -462,6 +463,7 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-test-world",
  "atomos-text-location",
+ "atomos-timestamp",
  "atomos-toolchain-file",
  "atomos-tsv",
  "atomos-unit-file",
@@ -727,6 +729,7 @@ dependencies = [
  "atomos-programs",
  "atomos-roadmap",
  "atomos-secret-patterns",
+ "atomos-timestamp",
  "atomos-toolchain-file",
  "atomos-tree-digest",
  "atomos-tsv",
@@ -1694,6 +1697,7 @@ dependencies = [
  "atomos-text-location",
  "atomos-time",
  "atomos-time-record",
+ "atomos-timestamp",
  "atomos-toolchain-file",
  "atomos-tpm",
  "atomos-trash",
@@ -2190,6 +2194,7 @@ dependencies = [
  "atomos-json",
  "atomos-lookup",
  "atomos-text-location",
+ "atomos-timestamp",
  "atomos-uri",
  "atomos-version",
  "jiff",
@@ -3611,6 +3616,7 @@ dependencies = [
  "atomos-output",
  "atomos-security-documents",
  "atomos-syscall-process",
+ "atomos-timestamp",
  "atomos-uri",
  "jiff",
  "serde",
@@ -3776,8 +3782,8 @@ dependencies = [
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-json",
+ "atomos-timestamp",
  "atomos-uri",
- "jiff",
  "serde",
  "thiserror",
 ]
@@ -4294,6 +4300,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-timestamp"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-toolchain-file"
 version = "0.1.0"
 dependencies = [
@@ -4534,6 +4548,7 @@ dependencies = [
  "atomos-output",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-timestamp",
  "atomos-tsv",
  "jiff",
  "serde",

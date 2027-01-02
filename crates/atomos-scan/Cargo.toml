@@ -86,11 +86,15 @@ atomos-security-documents = { workspace = true }
 # The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
 # roadmap M3.403): a kept listing of Chrome's releases read to its bound.
 atomos-syscall-process = { workspace = true }
+# The moment a feed's content is of, as each publisher writes it: RFC 3339
+# at any offset and to any fraction of a second, read by the one reader of
+# a date-time another writes (roadmap M3.422).
+atomos-timestamp = { workspace = true }
 # A crate's registry address read by the one reader of URI references (RFC
 # 3986), crates.io's known by every spelling of it.
 atomos-uri = { workspace = true }
-# The moment a feed's content is of, as each publisher writes it: RFC 3339
-# at any offset and to any fraction of a second, and HTTP's date.
+# The day a fetch was taken on and a browser's release dates, on atomos's
+# one calendar (decision 0107).
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }

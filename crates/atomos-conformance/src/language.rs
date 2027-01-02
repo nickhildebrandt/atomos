@@ -55,11 +55,15 @@ const ALLOWED: [&str; 2] = [
 /// give in each language of the territory (decision 0321); Unicode's
 /// normalization test of the tree's one database, byte for byte as Unicode
 /// releases it and pinned by its SHA-256 (decision 0397), whose comments
-/// show each form in the characters it is of; and the goldens of Pango's
+/// show each form in the characters it is of; the IANA Language Subtag
+/// Registry the one predicate of a language tag holds a tag to, byte for
+/// byte as IANA publishes it and pinned by its File-Date and SHA-256
+/// (roadmap M3.422), whose descriptions name each language in the letters
+/// its name is spelled with; and the goldens of Pango's
 /// positions, which hold every catalogue's translations as they are laid
 /// out (roadmap M22.462), and their fixed corpus, the translations as they
 /// were written once, their invisible characters escaped in both.
-const PATTERNS: [&str; 9] = [
+const PATTERNS: [&str; 10] = [
     "atomos-*/po/*.po",
     "atomos-*/tests/fixtures/translation/*.po",
     "atomos-*/ATTRIBUTION.md",
@@ -67,6 +71,7 @@ const PATTERNS: [&str; 9] = [
     "atomos-s3/model/*.json",
     "atomos-trusted-list/tests/fixtures/lists/*.xml",
     "atomos-terminal-text/data/character-database/NormalizationTest.txt",
+    "atomos-doc-model/data/language-subtag-registry",
     "atomos-desktop-testkit/tests/golden/positions/*.txt",
     "atomos-desktop-testkit/tests/fixtures/positions/*.txt",
 ];
@@ -326,6 +331,11 @@ pub(crate) const RULE: Rule = Rule {
                  A\u{300}; ) LATIN CAPITAL LETTER A WITH GRAVE\n",
             ),
             (
+                "crates/atomos-doc-model/data/language-subtag-registry",
+                "Type: language\nSubtag: bm\nDescription: Bambara\nDescription: \
+                 Bamanankan\nDescription: \u{181}amanan\n",
+            ),
+            (
                 "crates/atomos-desktop-testkit/tests/golden/positions/de.txt",
                 "S gel\u{f6}scht\n",
             ),
@@ -435,6 +445,8 @@ mod tests {
                     "atomos-terminal-text/data/character-database/NormalizationTest.txt",
                     true,
                 ),
+                ("atomos-doc-model/data/language-subtag-registry", true),
+                ("atomos-doc-model/data/sources.tsv", false),
                 (
                     "atomos-terminal-text/data/character-database/Scripts.txt",
                     false,

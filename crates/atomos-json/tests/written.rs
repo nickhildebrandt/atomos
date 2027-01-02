@@ -190,7 +190,9 @@ fn a_number_comes_as_a_double_only_where_the_double_holds_it() {
 }
 
 /// A reader that does not ask reads every number as before: the double
-/// nearest it, or the refusal of one no double is near.
+/// nearest it, or the refusal of one no double is near -- past the
+/// greatest, or other than zero and nearer zero than the least, which the
+/// reader that asks is handed as written by the same predicate.
 #[test]
 fn a_reader_that_does_not_ask_reads_as_before() {
     assert_eq!(
@@ -201,13 +203,19 @@ fn a_reader_that_does_not_ask_reads_as_before() {
         plain("1.000000000000000000001").unwrap(),
         Handed::Double(1.0)
     );
-    let refused = plain("1e400").unwrap_err();
-    assert_eq!(refused.fault(), "it is no JSON");
-    assert!(
-        atomos_error::said(&refused).starts_with("number out of range"),
-        "{}",
-        atomos_error::said(&refused)
-    );
+    for (text, words) in [
+        ("1e400", "number out of range"),
+        ("1e-400", "number nearer zero than a float holds"),
+        ("-2e-324", "number nearer zero than a float holds"),
+    ] {
+        let refused = plain(text).unwrap_err();
+        assert_eq!(refused.fault(), "it is no JSON", "{text}");
+        assert!(
+            atomos_error::said(&refused).starts_with(words),
+            "{text}: {}",
+            atomos_error::said(&refused)
+        );
+    }
 }
 
 /// After a number come as written the input goes on: in a list, and in a

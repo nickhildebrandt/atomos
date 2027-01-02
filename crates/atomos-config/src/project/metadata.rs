@@ -252,33 +252,38 @@ fn turns_direction(letter: char) -> bool {
     matches!(letter, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
-/// The project's `language` a well-formed tag of BCP 47 (RFC 5646) in the
-/// forms a language is written for a document: `language[-Script][-REGION]`.
+/// The project's `language` a language tag of RFC 5646 in the forms a
+/// language is written for a document, `language[-Script][-REGION]`, each
+/// subtag one the IANA Language Subtag Registry holds, and neither a
+/// subtag nor a tag it deprecates, in the case RFC 5646 recommends.
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] at the value, naming RFC 5646.
+/// [`Error::Invalid`] at the value, saying why by the model's refusal --
+/// the form, the subtag the registry lacks, or the tag to write where the
+/// tag is deprecated or in another case.
 fn language_tag(path: &str, language: &Spanned<String>) -> Result<(), Error> {
     // The model's one predicate of a tag, which the release document holds
     // its language to.
-    if atomos_doc_model::is_language_tag(&language.value) {
+    let Err(refusal) = atomos_doc_model::language_tag(&language.value) else {
         return Ok(());
-    }
+    };
+    let problem = refusal.to_string();
     Err(refused(
         path,
         at(language),
         "language",
-        (
-            "not a language tag of BCP 47",
-            "a tag of RFC 5646, language[-Script][-REGION]: two or three small letters, then \
-             where it says more a script of a capital and three small letters, then a region of \
-             two capitals or three digits -- en, de-DE, sr-Latn-RS, es-419",
-        ),
+        (&problem, LANGUAGE_TAG),
         format!("{:?}", language.value),
         "write the language the organisation's documents are in, as RFC 5646 tags it: `en`, `de` \
          -- not a POSIX locale such as `de_DE.UTF-8`, which is a machine's `locale`",
     ))
 }
+
+/// What the project's `language` takes, as its refusal and its help say it.
+const LANGUAGE_TAG: &str = "a language tag of RFC 5646's form `language[-Script][-REGION]`, each \
+                            subtag one the IANA Language Subtag Registry holds, and neither a \
+                            subtag nor a tag it deprecates: en, de-DE, sr-Latn-RS, es-419";
 
 /// Whether `text` is a telephone number as ITU-T E.164 writes it for a
 /// person: `+`, then [`PHONE_DIGITS_FEWEST`] to [`PHONE_DIGITS_MOST`]
@@ -413,11 +418,26 @@ mod tests {
         }
         let (field, line, _) = refused("language: de_DE.UTF-8\n");
         assert_eq!((field.as_str(), line), ("language", 2));
-        let said = match project("language: de_DE.UTF-8\n") {
+        let said = |metadata: &str| match project(metadata) {
             Err(error) => atomos_error::said(&error),
             Ok(_) => panic!("taken"),
         };
-        assert!(said.contains("RFC 5646"), "{said}");
+        assert!(said("language: de_DE.UTF-8\n").contains("RFC 5646"));
+        // Verifies: REQ-DOCUMENT-22. A tag written in another case is told
+        // the tag to write, one the registry lacks or deprecates which
+        // subtag, or which tag where the whole tag is deprecated (the
+        // model's own tests hold every record of the registry).
+        for (metadata, says) in [
+            ("language: EN\n", "write `en`"),
+            ("language: en-de\n", "write `en-DE`"),
+            ("language: xx\n", "`xx` is no language subtag"),
+            ("language: iw\n", "write `he`"),
+            ("language: sgn-BR\n", "write `bzs`"),
+        ] {
+            let (field, line, problem) = refused(metadata);
+            assert_eq!((field.as_str(), line), ("language", 2), "{metadata}");
+            assert!(problem.contains(says), "{metadata}: {problem}");
+        }
     }
 
     /// Verifies: REQ-DOCUMENT-6. Technique: boundary, partition. Oracle: specification.

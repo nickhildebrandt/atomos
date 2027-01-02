@@ -45,8 +45,10 @@ pub struct Project {
     /// (Q-504).
     #[serde(default)]
     pub title: Option<Spanned<String>>,
-    /// The organisation's language, a BCP 47 tag (RFC 5646): the language of
-    /// the release document's first page (Q-504).
+    /// The organisation's language, a language tag of RFC 5646's form
+    /// `language[-Script][-REGION]`, each subtag one the IANA Language Subtag
+    /// Registry holds, and neither a subtag nor a tag it deprecates: the
+    /// language of the release document's first page (Q-504).
     #[serde(default)]
     pub language: Option<Spanned<String>>,
     /// Whom to reach in an emergency, each by the duty they hold, never by a
@@ -401,8 +403,10 @@ impl Described for Project {
                         "choice-not-written: in every project but a lone machine's; `en` is \
                             recommended, the language a reader anywhere is likeliest to read",
                     ),
-                    "The organisation's language, a BCP 47 tag (RFC 5646): the language of the \
-                        release document's first page (Q-504).",
+                    "The organisation's language, a language tag of RFC 5646's form \
+                        `language[-Script][-REGION]`, each subtag one the IANA Language Subtag \
+                        Registry holds, and neither a subtag nor a tag it deprecates: the \
+                        language of the release document's first page.",
                 )
                 .recommending(crate::choices::recommended_language),
                 Field::of(

@@ -40,7 +40,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::element::{
     Applicability, Definitions, Element, List, Listing, Text, choice, enumeration, record,
 };
-use crate::scalar::{Count, Language, Level, Sha512};
+use crate::language::Language;
+use crate::scalar::{Count, Level, Sha512};
 
 /// The identifier of the schema the model is an instance of, written in
 /// its member `schema` (decision 0314 §4).
@@ -156,7 +157,10 @@ pub struct Control {
     pub title: Text,
     /// The project's name, as its configuration declares it.
     pub project: Text,
-    /// The organisation's language, a BCP 47 tag: the first page's.
+    /// The organisation's language, a language tag of RFC 5646's form
+    /// `language[-Script][-REGION]`, each subtag one the IANA Language
+    /// Subtag Registry holds, and neither a subtag nor a tag it deprecates:
+    /// the first page's.
     pub language: Language,
 }
 

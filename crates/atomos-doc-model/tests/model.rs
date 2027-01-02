@@ -38,10 +38,21 @@ fn counts() -> impl Strategy<Value = Count> {
         .prop_map(|count| Count::new(Integer::new(count).expect("in range")).expect("0 or more"))
 }
 
-/// A language tag of each form the model takes.
+/// A language tag of each form the model takes, of subtags the registry
+/// holds.
 fn languages() -> impl Strategy<Value = Language> {
-    "[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?"
-        .prop_map(|tag| Language::new(tag).expect("a language tag"))
+    proptest::sample::select(
+        &[
+            "en",
+            "de",
+            "yue",
+            "ar-Arab",
+            "de-DE",
+            "es-419",
+            "sr-Latn-RS",
+        ][..],
+    )
+    .prop_map(|tag| Language::new(tag).expect("a language tag"))
 }
 
 /// A SHA-512 digest.
@@ -491,7 +502,9 @@ fn page() -> String {
          - **Only what is built.** A part whose source atomos does not build yet is not in the \
          model, and nothing in the model names it.\n\
          - **Only the values a field's kind admits.** A count is 0 or more, a claim's level 1 to \
-         4, a language a tag of BCP 47 and a digest 128 hexadecimal digits in small letters.\n\
+         4, a language a language tag of RFC 5646's form `language[-Script][-REGION]`, each \
+         subtag one the IANA Language Subtag Registry holds, and neither a subtag nor a tag it \
+         deprecates, and a digest 128 hexadecimal digits in small letters.\n\
          - **Pseudonymous.** The model names no administrator, account or acknowledgement's \
          reason. An administrator is `Admin #n`, and a claim that names an account names it as \
          `account-<n>`, its place among the machine's accounts. An acknowledgement says who \
@@ -1201,16 +1214,35 @@ proptest! {
 
     /// Verifies: REQ-DOCUMENT-22, REQ-DOCUMENT-3. Technique: property, differential. Oracle: reference.
     /// A text of the letters, digits and marks a tag or a locale is
-    /// written with is a language for the reader exactly where the
-    /// schema's checker takes it.
+    /// written with is a language for the reader exactly where the one
+    /// predicate takes it, and only where the schema's checker takes it:
+    /// the schema says the form and the case, the reader the registry's
+    /// subtags besides, so that a tag the schema takes is refused by the
+    /// reader only for a subtag the registry lacks or deprecates.
     #[test]
-    fn the_reader_and_the_schema_take_the_same_language_tags(tag in "[a-zA-Z0-9_.@-]{0,12}") {
+    fn the_reader_takes_the_language_tags_the_schema_and_the_registry_take(
+        tag in "[a-zA-Z0-9_.@-]{0,12}",
+    ) {
         let mut model: atomos_json::Value =
             atomos_json::from_str(&every_variant().canonical().expect("canonical")).expect("JSON");
         *at(&mut model, "/design/control/language") = tag.clone().into();
         let violations = checker().violations(&model).expect("within the budget");
         let read = atomos_doc_model::read(&canonical_bytes(&atomos_json::to_vec(&model).expect("JSON")));
-        proptest::prop_assert_eq!(read.is_ok(), violations.is_empty(), "{:?} {:?}", tag, violations);
-        proptest::prop_assert_eq!(read.is_ok(), atomos_doc_model::is_language_tag(&tag));
+        let judged = atomos_doc_model::language_tag(&tag);
+        proptest::prop_assert_eq!(read.is_ok(), judged.is_ok(), "{:?}", tag);
+        proptest::prop_assert!(read.is_err() || violations.is_empty(), "{:?} {:?}", tag, violations);
+        proptest::prop_assert!(
+            !violations.is_empty()
+                || !matches!(
+                    judged,
+                    Err(
+                        atomos_doc_model::NotALanguage::Form
+                            | atomos_doc_model::NotALanguage::Case { .. }
+                    )
+                ),
+            "{:?} {:?}",
+            tag,
+            judged
+        );
     }
 }

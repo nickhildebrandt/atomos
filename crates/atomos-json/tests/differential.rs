@@ -22,6 +22,8 @@ mod common;
 use atomos_json::{Map, Number, Value};
 use proptest::prelude::*;
 
+use common::names_other_than_zero;
+
 /// The characters a generated string is made of: those JSON escapes
 /// shortly and by `\u`, the solidus, the delete character, letters, and
 /// characters beyond ASCII -- the line and paragraph separators, the last
@@ -319,15 +321,26 @@ proptest! {
 
     /// A number's text, well formed or not, is accepted by atomos-json
     /// exactly where `serde_json` accepts it, as the same value, and as an
-    /// `f64` the same float to the bit.
+    /// `f64` the same float to the bit -- but a number other than zero
+    /// that `serde_json` reads as zero, which atomos-json refuses
+    /// (REQ-FORMAT-312).
     #[test]
     fn a_number_text_is_read_as_serde_json_reads_it(text in number()) {
-        prop_assert_eq!(ours(text.as_bytes()), theirs(text.as_bytes()), "{}", text);
+        let other = names_other_than_zero(&text);
+        let their_value = theirs(text.as_bytes())
+            .filter(|value| !(other && matches!(value.as_str(), "0.0" | "-0.0")));
+        prop_assert_eq!(ours(text.as_bytes()), their_value, "{}", text);
         let our_float = atomos_json::from_str::<f64>(&text).ok().map(f64::to_bits);
-        let their_float = serde_json::from_str::<f64>(&text).ok().map(f64::to_bits);
+        let their_float = serde_json::from_str::<f64>(&text)
+            .ok()
+            .filter(|float| !(other && *float == 0.0))
+            .map(f64::to_bits);
         prop_assert_eq!(our_float, their_float, "{}", text);
         let our_float = atomos_json::from_str::<f32>(&text).ok().map(f32::to_bits);
-        let their_float = serde_json::from_str::<f32>(&text).ok().map(f32::to_bits);
+        let their_float = serde_json::from_str::<f32>(&text)
+            .ok()
+            .filter(|float| !(other && *float == 0.0))
+            .map(f32::to_bits);
         prop_assert_eq!(our_float, their_float, "{}", text);
     }
 

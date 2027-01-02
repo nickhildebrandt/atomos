@@ -83,9 +83,9 @@ where
     /// be handed to the visitor as it was written, rather than as the
     /// double nearest it or a refusal where no double is near it: an
     /// integer beyond 64 bits, a fraction with more digits than a double
-    /// keeps, `1e400`. A double holds a number where the shortest text
-    /// that reads back to it is that number: `0.1` and `1e2` are read as
-    /// doubles still, `1.000000000000000000001` is not.
+    /// keeps, `1e400`, `1e-400`. A double holds a number where the shortest
+    /// text that reads back to it is that number: `0.1` and `1e2` are read
+    /// as doubles still, `1.000000000000000000001` is not.
     ///
     /// Such a number comes to [`Visitor::visit_newtype_struct`] (JSON has
     /// no newtype of its own, so nothing else comes there), with a
@@ -139,7 +139,7 @@ impl<'a> Deserializer<read::StrRead<'a>> {
 /// writes it, is that number, whatever the zeros and the exponent either is
 /// written with. `0.1`, `1e2` and `-0` are held; `1.000000000000000000001`,
 /// `18446744073709551616` (2^64, which a double holds, written back as
-/// `1.8446744073709552e19`) and `1e-400` (read as 0) are not.
+/// `1.8446744073709552e19`) and `1e-400` (nearest 0) are not.
 fn holds(double: f64, text: &[u8]) -> bool {
     let mut buffer = zmij::Buffer::new();
     Decimal::of(buffer.format_finite(double).as_bytes()) == Decimal::of(text)
@@ -241,8 +241,8 @@ fn significand_overflows(value: u64, digit: u64) -> bool {
 
 /// A number's exponent, kept in an `i64` while it is read, as the parser
 /// hands it to `lexical`: saturating at `i32::MIN` and `i32::MAX`, where a
-/// value underflows to zero or overflows to a refusal as the number's own
-/// does.
+/// value other than zero is nearer zero or farther from it than a float
+/// holds, and is refused as the number's own is.
 ///
 /// A fraction's count of digits, negated, is the exponent the digits give;
 /// a written exponent is added to it in the `i64`, and the sum saturated
@@ -866,6 +866,8 @@ impl<'de, R: Read<'de>> Deserializer<R> {
 
         if f.is_infinite() {
             Err(self.error(ErrorCode::NumberOutOfRange))
+        } else if f == 0.0 && significand != 0 {
+            Err(self.error(ErrorCode::NumberUnderflows))
         } else {
             Ok(if positive { f } else { -f })
         }
@@ -1071,6 +1073,8 @@ impl<'de, R: Read<'de>> Deserializer<R> {
 
         if f.is_infinite() {
             Err(self.error(ErrorCode::NumberOutOfRange))
+        } else if f == 0.0 && self.scratch.iter().any(|&digit| digit != b'0') {
+            Err(self.error(ErrorCode::NumberUnderflows))
         } else {
             Ok(if positive { f } else { -f })
         }

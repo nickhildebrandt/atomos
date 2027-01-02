@@ -926,7 +926,7 @@ keys:
     not: [appliance, signage]
 
   - word: language
-    sense: The organisation's language, a tag of BCP 47 such as `en`, `de-DE` or `sr-Latn-RS`, which the first page of the project's release document is written in; not a machine's `locale`, a POSIX locale.
+    sense: The organisation's language, a language tag of RFC 5646's form `language[-Script][-REGION]` such as `en`, `de-DE` or `sr-Latn-RS`, each subtag one the IANA Language Subtag Registry holds, and neither a subtag nor a tag it deprecates, which the first page of the project's release document is written in; not a machine's `locale`, a POSIX locale.
     form: singular
     shape: value
     source: standard

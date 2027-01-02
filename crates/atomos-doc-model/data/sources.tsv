@@ -1,0 +1,11 @@
+# The IANA Language Subtag Registry (RFC 5646 section 3), which the one predicate of a language
+# tag holds a tag's subtags to (src/language.rs; REQ-DOCUMENT-22, REQ-DOCUMENT-26; roadmap
+# M3.422): fetched by hand from where the second column says on 2027-01-01, held byte for byte
+# as IANA published it, the registry's own File-Date in the third column, its SHA-256 as fetched
+# in the fourth -- IANA publishes no digest of it, so the fourth is the one the fetch recorded.
+# tests/subtags.rs holds the file to its File-Date and its SHA-256, and src/subtags.rs to what
+# the file makes (`cargo xtask build golden --package atomos-doc-model --test subtags`). A newer
+# registry is its row's File-Date and digest changed by hand with the file fetched again, then
+# that command.
+# Tab-separated: the file, where IANA publishes it, its File-Date, its SHA-256.
+language-subtag-registry	https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry	2026-12-29	725edc4c3278c978f4c7085df22c765f9afa5d6a251c47cfb919fa2e15bb90c8

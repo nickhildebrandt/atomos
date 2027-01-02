@@ -148,7 +148,11 @@ the template, and through serde into typed values for everything else.**
   one spelling for each value (Q-525).
 - A number past what its field holds is refused, never read as an
   infinity, and the template refuses to print a number that is no finite
-  one.
+  one. *Noted 2027-01-01 (roadmap M3.422; the coordinator's ruling std-1
+  (a), finding norms-r14-8):* a number other than zero nearer zero than
+  the least its type holds other than zero is refused as well, never read
+  as zero -- REQ-NUM-3's rule for every reader, REQ-FORMAT-312 -- and a
+  zero written with any exponent reads as zero.
 - The template's values nest at most 32 deep, half the reader's 64, which
   leaves the other half to the configuration around them.
 - `fuzz/` feeds the reader through `read_yaml`, the editor's and the

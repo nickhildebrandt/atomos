@@ -14,7 +14,7 @@ use atomos_text_location::Location;
 use serde::ser::{self, Impossible, Serialize};
 
 use crate::de::NESTING;
-use crate::error::{Error, ErrorCode};
+use crate::error::{Error, ErrorCode, NonFinite, Step};
 use crate::map::Map;
 use crate::value::Value;
 
@@ -61,8 +61,14 @@ pub(crate) struct Serializer {
 /// what canonical JSON holds once.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Form {
-    /// As `serde_json` makes it: a NaN or an infinity `null`, and of a
-    /// member a `Serialize` writes twice the last.
+    /// [`json!`](crate::json)'s alone, as `serde_json` makes it: a NaN or an
+    /// infinity `null`, and of a member a `Serialize` writes twice the last
+    /// -- `json!` has no way to say an error but to end the program.
+    Lenient,
+    /// [`to_value`](crate::to_value)'s: a NaN or an infinity refused at its
+    /// place, as the writer refuses it, which JSON has no text of (RFC 8259
+    /// section 6) and whose `null` would read back as no number; of a member
+    /// a `Serialize` writes twice the last.
     Value,
     /// Canonical JSON's: a NaN or an infinity refused, which it has no
     /// text of (RFC 8785 §3.2.2.3), and a member written twice refused,
@@ -90,7 +96,7 @@ impl Serializer {
     #[inline]
     fn may_open(self) -> Result<(), Error> {
         let levels = match self.form {
-            Form::Value => usize::from(NESTING - 1),
+            Form::Lenient | Form::Value => usize::from(NESTING - 1),
             Form::Canonical => crate::canonical::DEPTH,
         };
         if usize::from(self.depth) >= levels {
@@ -126,13 +132,14 @@ impl Serializer {
     /// The float written, or refused where it is not finite and the
     /// serializer refuses it.
     fn float(self, float: f64, value: Value) -> Result<Value, Error> {
-        if self.form == Form::Canonical && !float.is_finite() {
-            return Err(serde::ser::Error::custom(format_args!(
+        match (self.form, NonFinite::of(float)) {
+            (Form::Canonical, Some(_)) => Err(serde::ser::Error::custom(format_args!(
                 "{float} is no number JSON writes, so canonical JSON holds no text of it \
                  (RFC 8785 3.2.2.3)"
-            )));
+            ))),
+            (Form::Value, Some(float)) => Err(Error::not_finite(float)),
+            (_, _) => Ok(value),
         }
-        Ok(value)
     }
 }
 
@@ -297,7 +304,10 @@ impl serde::Serializer for Serializer {
         T: ?Sized + Serialize,
     {
         let mut values = Map::new();
-        values.insert(String::from(variant), value.serialize(self.deeper()?)?);
+        let value = value
+            .serialize(self.deeper()?)
+            .map_err(|error| error.within(Step::Field(variant)))?;
+        values.insert(String::from(variant), value);
         Ok(Value::Object(values))
     }
 
@@ -343,7 +353,7 @@ impl serde::Serializer for Serializer {
         // An object of the variant's name, and in it an array.
         Ok(SerializeTupleVariant {
             serializer: self.deeper()?.deeper()?,
-            name: String::from(variant),
+            name: variant,
             vec: Vec::with_capacity(len),
         })
     }
@@ -374,7 +384,7 @@ impl serde::Serializer for Serializer {
         // An object of the variant's name, and in it an object.
         Ok(SerializeStructVariant {
             serializer: self.deeper()?.deeper()?,
-            name: String::from(variant),
+            name: variant,
             map: Map::new(),
         })
     }
@@ -396,7 +406,7 @@ pub(crate) struct SerializeVec {
 /// A tuple variant being serialised into a `Value`: an object of its name and its array.
 pub(crate) struct SerializeTupleVariant {
     serializer: Serializer,
-    name: String,
+    name: &'static str,
     vec: Vec<Value>,
 }
 
@@ -412,7 +422,7 @@ pub(crate) enum SerializeMap {
 /// A struct variant being serialised into a `Value`: an object of its name and its fields.
 pub(crate) struct SerializeStructVariant {
     serializer: Serializer,
-    name: String,
+    name: &'static str,
     map: Map<String, Value>,
 }
 
@@ -424,7 +434,10 @@ impl serde::ser::SerializeSeq for SerializeVec {
     where
         T: ?Sized + Serialize,
     {
-        self.vec.push(value.serialize(self.serializer)?);
+        let element = value
+            .serialize(self.serializer)
+            .map_err(|error| error.within(Step::Element(self.vec.len())))?;
+        self.vec.push(element);
         Ok(())
     }
 
@@ -473,14 +486,19 @@ impl serde::ser::SerializeTupleVariant for SerializeTupleVariant {
     where
         T: ?Sized + Serialize,
     {
-        self.vec.push(value.serialize(self.serializer)?);
+        let element = value.serialize(self.serializer).map_err(|error| {
+            error
+                .within(Step::Element(self.vec.len()))
+                .within(Step::Field(self.name))
+        })?;
+        self.vec.push(element);
         Ok(())
     }
 
     fn end(self) -> Result<Value, Error> {
         let mut object = Map::new();
 
-        object.insert(self.name, Value::Array(self.vec));
+        object.insert(String::from(self.name), Value::Array(self.vec));
 
         Ok(Value::Object(object))
     }
@@ -519,7 +537,9 @@ impl serde::ser::SerializeMap for SerializeMap {
                         "serialize_value called before serialize_key",
                     ));
                 };
-                let value = value.serialize(*serializer)?;
+                let value = value
+                    .serialize(*serializer)
+                    .map_err(|error| error.within(Step::Member))?;
                 serializer.member(map, key, value)
             }
         }
@@ -753,7 +773,14 @@ impl serde::ser::SerializeStruct for SerializeMap {
         T: ?Sized + Serialize,
     {
         match self {
-            SerializeMap::Map { .. } => serde::ser::SerializeMap::serialize_entry(self, key, value),
+            SerializeMap::Map {
+                serializer, map, ..
+            } => {
+                let value = value
+                    .serialize(*serializer)
+                    .map_err(|error| error.within(Step::Field(key)))?;
+                serializer.member(map, String::from(key), value)
+            }
         }
     }
 
@@ -772,7 +799,11 @@ impl serde::ser::SerializeStructVariant for SerializeStructVariant {
     where
         T: ?Sized + Serialize,
     {
-        let value = value.serialize(self.serializer)?;
+        let value = value.serialize(self.serializer).map_err(|error| {
+            error
+                .within(Step::Field(key))
+                .within(Step::Field(self.name))
+        })?;
         self.serializer
             .member(&mut self.map, String::from(key), value)
     }
@@ -780,7 +811,7 @@ impl serde::ser::SerializeStructVariant for SerializeStructVariant {
     fn end(self) -> Result<Value, Error> {
         let mut object = Map::new();
 
-        object.insert(self.name, Value::Object(self.map));
+        object.insert(String::from(self.name), Value::Object(self.map));
 
         Ok(Value::Object(object))
     }

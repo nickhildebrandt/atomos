@@ -432,19 +432,23 @@ pub(crate) mod instant {
         }
     }
 
-    /// An instant RFC 3339 writes; another text refused by its kind,
-    /// never by what it says, which jiff's own refusal quotes (C-SECRET-1).
+    /// An instant RFC 3339 writes, read by the one reader of a date-time
+    /// another writes (roadmap M3.422) and held at jiff's last instant past
+    /// it; another text refused by its kind, never by the reader's refusal,
+    /// which says where in it (C-SECRET-1).
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Option<Timestamp>, D::Error> {
         Option::<String>::deserialize(deserializer)?
             .map(|text| {
-                text.parse().map_err(|_| {
-                    serde::de::Error::invalid_value(
-                        serde::de::Unexpected::Str(&text),
-                        &"an instant RFC 3339 writes",
-                    )
-                })
+                atomos_timestamp::read(&text)
+                    .map(atomos_timestamp::DateTime::timestamp)
+                    .map_err(|_| {
+                        serde::de::Error::invalid_value(
+                            serde::de::Unexpected::Str(&text),
+                            &"an instant RFC 3339 writes",
+                        )
+                    })
             })
             .transpose()
     }
@@ -546,6 +550,28 @@ mod tests {
         )
         .expect_err("no instant");
         assert_eq!(refused.at.column(), 45);
+    }
+
+    /// An order whose `expires` is the end of 9999, which producers write
+    /// for "never", is read, held at jiff's last instant, where jiff's own
+    /// parser refused it and the order went unread. Verifies:
+    /// REQ-FORMAT-310. Technique: boundary (the last second RFC 3339
+    /// writes). Oracle: specification (RFC 3339 section 5.6, decision
+    /// 0107's amendment of 2027-01-01).
+    #[test]
+    fn an_order_that_expires_at_the_end_of_9999_is_read_as_jiff_s_last_instant() {
+        let order: Order = read(
+            "an order",
+            r#"{
+              "status": "pending",
+              "expires": "9999-12-31T23:59:59Z",
+              "identifiers": [{ "type": "dns", "value": "example.org" }],
+              "authorizations": [],
+              "finalize": "https://example.com/acme/order/TOlocE8rfgo/finalize"
+            }"#,
+        )
+        .expect("an order of the end of 9999");
+        assert_eq!(order.expires, Some(jiff::Timestamp::MAX));
     }
 
     /// Verifies: REQ-ACME-10. Technique: partition. Oracle: specification.

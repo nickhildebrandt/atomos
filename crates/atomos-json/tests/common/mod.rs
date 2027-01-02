@@ -230,6 +230,17 @@ where
     }
 }
 
+/// Whether a number's `text` writes a number other than zero: a digit
+/// other than nought before its exponent -- one the reader refuses where
+/// its nearest float is zero (REQ-FORMAT-312).
+pub(crate) fn names_other_than_zero(text: &str) -> bool {
+    text.split(['e', 'E'])
+        .next()
+        .unwrap_or_default()
+        .bytes()
+        .any(|byte| matches!(byte, b'1'..=b'9'))
+}
+
 /// The levels of arrays and objects `value` nests, the deepest of them.
 pub(crate) fn levels(value: &Value) -> usize {
     match value {

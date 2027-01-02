@@ -60,7 +60,7 @@ is reached by naming the network it reaches into (Q-336).
 | --- | --- | --- |
 | `name` | string | **The project's**: the machine's entry in `atomos.project.yaml`, never its file. Identifies the build and is its host name, and is written into the image's identity — so renaming re-runs that step and every one after it |
 | `description` | string | For a human reader: the machine's name for a person ([identity](../modules/identity.md)) |
-| `organisation`, `title`, `language` | strings | **The project's**, written in every project a person wrote (Q-504, [decision 0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)): the organisation the project is of, as it names itself, and the project's title -- facts only the project knows, each one line, which `atomos validate` asks for -- and the organisation's language, a tag of BCP 47 (RFC 5646), `en` recommended, never a machine's `locale`: what the release document of every version says on its first page ([below](#whose-the-project-is)) |
+| `organisation`, `title`, `language` | strings | **The project's**, written in every project a person wrote (Q-504, [decision 0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)): the organisation the project is of, as it names itself, and the project's title -- facts only the project knows, each one line, which `atomos validate` asks for -- and the organisation's language, a language tag of RFC 5646's form `language[-Script][-REGION]`, each subtag one the IANA Language Subtag Registry holds, and neither a subtag nor a tag it deprecates, `en` recommended, never a machine's `locale`: what the release document of every version says on its first page ([below](#whose-the-project-is)) |
 | `emergency_contacts` | list | **The project's**: whom to reach in an emergency, each by its `duty` -- never a person's name (Q-489) -- with a `phone` as ITU-T E.164 writes it, a `mail`, or both. Optional; the release document names them ([below](#whose-the-project-is)) |
 | `variables` | list | Values looked up once, before anything is built: a list of entries, each a `name` and one of `value`, `file` or `command`, each usable in the project's or machine's file as `${name}` ([below](#one-thing-a-configuration-may-look-up)) |
 | `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block, and each a choice ([decision 0100](../decisions/0100-no-implicit-choices.md)): the console's keyboard layout, written on every machine -- `us` the recommendation, which `atomos init` writes --; the locale, written on every machine -- `C.UTF-8` recommended, the same on every machine and in every log, a person's language where a desktop session is configured --; and `sleep`, written on a machine that provides nothing and refused on one that provides something, which never sleeps: `allowed`, the recommendation, or `never`, the lid, the keys and idling ignored ([sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
@@ -464,12 +464,17 @@ Each is one line of 256 characters at most, the bound the Management API
 holds a display name to.
 
 `language` is the organisation's, the language of the release document's
-first page: a tag of BCP 47 (RFC 5646) of the forms `en`, `de-DE`,
-`sr-Latn-RS` and `es-419` -- a language of two or three small letters, a
-script of a capital and three small letters, a region of two capitals or
-three digits. A choice, `en` recommended, which `atomos init` writes. It is
-no machine's `locale`, a POSIX locale such as `de_DE.UTF-8` that sets what
-the machine's console and programs say.
+first page: a language tag of RFC 5646's form
+`language[-Script][-REGION]` -- `en`, `de-DE`, `sr-Latn-RS`, `es-419`: a
+language of two or three small letters, a script of a capital and three
+small letters, a region of two capitals or three digits -- each subtag one
+the IANA Language Subtag Registry holds, and neither a subtag nor a tag it
+deprecates, as the tree pins the registry. A tag is read without regard to
+case, as RFC 5646 says it carries none, and `EN` is told to be written
+`en`; a deprecated subtag or tag is told the one the registry names in its
+place (`iw`, `he`; `sgn-BR`, `bzs`). A choice, `en` recommended, which
+`atomos init` writes. It is no machine's `locale`, a POSIX locale such as
+`de_DE.UTF-8` that sets what the machine's console and programs say.
 
 `emergency_contacts` are optional: whom to reach in an emergency, each by
 the duty they hold -- a service desk, an on-call rota -- and never by a

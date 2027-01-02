@@ -327,17 +327,18 @@ mod ser;
 mod styled;
 mod value;
 
-/// The value [`json!`] makes of an expression: its serialisation, or the
-/// end of the program where it is no JSON -- a map whose keys are not
-/// strings, or a value whose serialisation fails -- saying the error with
-/// every cause (CONTRIBUTING §5d rule 39). Public because `json!` expands
+/// The value [`json!`] makes of an expression: its serialisation, a NaN or
+/// an infinity `null` as `serde_json` makes it, or the end of the program
+/// where it is no JSON -- a map whose keys are not strings, or a value
+/// whose serialisation fails -- saying the error with every cause
+/// (CONTRIBUTING §5d rule 39). Public because `json!` expands
 /// in its caller's crate; called by nothing else. The refusal's branch is
 /// here, not in the expansion, so that no caller holds a line no run of
 /// it reaches.
 #[doc(hidden)]
 #[track_caller]
 pub fn json_value<T: serde::Serialize>(value: T) -> Value {
-    match to_value(value) {
+    match value::to_value_lenient(value) {
         Ok(value) => value,
         Err(error) => panic!(
             "json! takes a value that serialises to JSON: {}",

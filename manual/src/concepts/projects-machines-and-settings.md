@@ -138,9 +138,12 @@ asks for them rather than assuming them:
   release begins with them. The configuration editor writes them, quoted
   where they must be. Without the options they are written as comments,
   which `atomos validate` asks for until you write them, and the summary
-  names them as the next thing to do. The project's language, a BCP 47 tag,
-  is written as atomos recommends it: `en`. A project that does not say
-  whose it is has no release document: `atomos doc show`, which prints
+  names them as the next thing to do. The project's language, a language
+  tag of RFC 5646's form `language[-Script][-REGION]`, each subtag one the
+  IANA Language Subtag Registry holds, and neither a subtag nor a tag it
+  deprecates, is written as atomos recommends it: `en`. A project that
+  does not say whose it is has no release document: `atomos doc show`,
+  which prints
   [the document's model](../reference/release-document.md), refuses it as
   `atomos validate` does.
 

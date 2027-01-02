@@ -634,7 +634,8 @@ fn a_value_with_no_canonical_text_is_refused_when_written() {
 /// (RFC 8785 §3.2.2.3: NaN and the infinities have no text, and writing one
 /// is an error). A float JSON has no number for is refused wherever it
 /// stands -- alone, in an array, a tuple, a map, an option and each kind of
-/// variant -- where `atomos_json::to_value` writes it as `null`.
+/// variant -- as `atomos_json::to_value` refuses it, with the writer's
+/// words.
 #[test]
 fn a_nan_or_an_infinity_is_refused_when_written() {
     #[derive(serde::Serialize)]
@@ -649,14 +650,23 @@ fn a_nan_or_an_infinity_is_refused_when_written() {
             Err(Error::Json(refused)) if refused.to_string().contains("RFC 8785 3.2.2.3")
         )
     }
-    for float in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+    for (float, named) in [
+        (f64::NAN, "NaN"),
+        (f64::INFINITY, "infinity"),
+        (f64::NEG_INFINITY, "negative infinity"),
+    ] {
         assert!(refused(&float), "{float}");
         assert!(refused(&vec![float]), "{float}");
         assert!(refused(&(1, Some(float))), "{float}");
         assert!(refused(&BTreeMap::from([("a", float)])), "{float}");
         assert!(refused(&Shape::Newtype(float)), "{float}");
         assert!(refused(&Shape::Tuple(1, float)), "{float}");
-        assert_eq!(atomos_json::to_value(float).ok(), Some(Value::Null));
+        assert_eq!(
+            atomos_json::to_value(float).map_err(|refused| atomos_error::said(&refused)),
+            Err(format!(
+                "{named} is no number JSON writes (RFC 8259 6), at the value itself"
+            ))
+        );
     }
     for float in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         assert!(refused(&Shape::Record { size: float }), "{float}");

@@ -50,8 +50,8 @@ const COUNTS: (usize, usize, usize) = (95, 188, 35);
 const FREE: [(&str, bool, &str); 35] = [
     (
         "i_number_double_huge_neg_exp.json",
-        true,
-        "a float that small reads as zero",
+        false,
+        "a number other than zero too near zero for a float is refused, never read as zero",
     ),
     (
         "i_number_huge_exp.json",
@@ -80,8 +80,8 @@ const FREE: [(&str, bool, &str); 35] = [
     ),
     (
         "i_number_real_underflow.json",
-        true,
-        "a float that small reads as zero",
+        false,
+        "a number other than zero too near zero for a float is refused, never read as zero",
     ),
     (
         "i_number_too_big_neg_int.json",
@@ -371,8 +371,18 @@ fn every_free_text_has_its_recorded_outcome() {
     assert!(departed.is_empty(), "departed: {departed:#?}");
 }
 
+/// The files whose number other than zero is nearer zero than a float
+/// holds, which `serde_json` reads as zero and the reader refuses
+/// (REQ-FORMAT-312).
+const UNDERFLOWING: [&str; 2] = [
+    "i_number_double_huge_neg_exp.json",
+    "i_number_real_underflow.json",
+];
+
 /// On every file of the suite the reader and the unchanged `serde_json`
-/// 1.0.158 agree: both accept it as the same value, or both refuse it.
+/// 1.0.158 agree: both accept it as the same value, or both refuse it --
+/// but for a number other than zero nearer zero than a float holds, which
+/// the reader refuses where `serde_json` reads zero.
 #[test]
 fn the_reader_agrees_with_serde_json_on_every_file() {
     let mut disagreed = Vec::new();
@@ -381,6 +391,11 @@ fn the_reader_agrees_with_serde_json_on_every_file() {
         let theirs = serde_json::from_slice::<serde_json::Value>(&bytes)
             .ok()
             .map(|value| serde_json::to_string(&value).unwrap());
+        if UNDERFLOWING.contains(&name.as_str()) {
+            assert_eq!(ours, None, "{name}");
+            assert!(theirs.is_some_and(|zero| zero.contains("0.0")), "{name}");
+            continue;
+        }
         if ours != theirs {
             disagreed.push(format!("{name}: {ours:?} and {theirs:?}"));
         }

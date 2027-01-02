@@ -177,15 +177,18 @@ impl<'de> Deserialize<'de> for Window {
             start: String,
             end: String,
         }
-        // An instant refused is said by its kind, never by the text read,
-        // which jiff's own refusal quotes (C-SECRET-1).
+        // An instant read by the one reader of a date-time another writes
+        // (roadmap M3.422), held at jiff's last instant past it; one refused
+        // is said by its kind, never by the reader's refusal (C-SECRET-1).
         let instant = |text: &str| {
-            text.parse().map_err(|_| {
-                serde::de::Error::invalid_value(
-                    serde::de::Unexpected::Str(text),
-                    &"an instant RFC 3339 writes",
-                )
-            })
+            atomos_timestamp::read(text)
+                .map(atomos_timestamp::DateTime::timestamp)
+                .map_err(|_| {
+                    serde::de::Error::invalid_value(
+                        serde::de::Unexpected::Str(text),
+                        &"an instant RFC 3339 writes",
+                    )
+                })
         };
         let written = Written::deserialize(deserializer)?;
         let start = instant(&written.start)?;

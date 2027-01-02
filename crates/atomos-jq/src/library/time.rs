@@ -14,7 +14,10 @@
 //!
 //! A number of seconds that is no integer within the range of `i64`, or a
 //! second of a broken down time that is none of a minute's, is refused as
-//! no time, where jaq-std cast it to an integer, NaN to 0.
+//! no time, where jaq-std cast it to an integer, NaN to 0. A date-time
+//! `fromdateiso8601` reads is read by atomos's one reader of a date-time
+//! another writes, `atomos-timestamp`, where jaq-std read it by jiff's
+//! parser.
 
 use jiff::civil::DateTime;
 use jiff::fmt::strtime;
@@ -99,14 +102,36 @@ fn datetime_to_array<V: ValT>(dt: DateTime) -> [V; 8] {
     ]
 }
 
-/// Parse an ISO 8601 timestamp string to a number holding the equivalent UNIX timestamp
-/// (seconds elapsed since 1970/01/01).
-///
-/// Actually, this parses RFC 3339; see
-/// <https://ijmacd.github.io/rfc3339-iso8601/> for differences.
-/// jq also only parses a very restricted subset of ISO 8601.
+/// The instant the date-time `s` names, in seconds since 1970-01-01, read
+/// by atomos's one reader of a date-time another writes, `atomos-timestamp`
+/// (roadmap M3.422): RFC 3339's form, and RFC 9557's suffix after it. An
+/// integer, or where the text writes a fraction a float to the
+/// microsecond, the digits after it dropped. A leap second, `:60`, is the
+/// next second, as jq 1.7.1 answers and atomos-feeds' STIX reader reads
+/// it, whatever fraction it is written with: the reader holds it at the
+/// last nanosecond of the second before, where jiff's parser read its
+/// second as `:59`. Any other text is refused in the reader's words, at its
+/// place -- where jiff's parser took forms RFC 3339 lacks (`+24:00`, a
+/// time without seconds, the basic form `20270102T000000Z`, a year of six
+/// digits) and a critical time zone whose offset is not the one written.
 pub(crate) fn from_iso8601<V: ValT>(s: &str) -> ValR<V> {
-    timestamp_to_epoch(s.parse().map_err(Error::str)?, s.contains('.'))
+    let read = atomos_timestamp::read(s).map_err(Error::str)?;
+    // The reader took RFC 3339's form, whose parts before the second have
+    // a fixed width: the second is the text's bytes 17 and 18, and a
+    // fraction's point, where one is written, byte 19.
+    let (seconds, nanosecond) = if s.get(17..19) == Some("60") {
+        (read.seconds() + 1, 0)
+    } else {
+        (read.seconds(), read.nanosecond())
+    };
+    if s.as_bytes().get(19) == Some(&b'.') {
+        // Within 10,000 years of 1970 either way, the microseconds fit 64
+        // bits.
+        let microseconds = seconds * 1_000_000 + i64::from(nanosecond / 1_000);
+        Ok(V::from(float_of(microseconds) / 1e6))
+    } else {
+        isize::try_from(seconds).map(V::from).map_err(Error::str)
+    }
 }
 
 /// Format a number as an ISO 8601 timestamp string.

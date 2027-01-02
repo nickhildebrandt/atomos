@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The date-times `fromdateiso8601` reads, by atomos's one reader of a
+# date-time another writes, atomos-timestamp (roadmap M3.422): the 24
+# inputs run on jq 1.7.1, Debian's (its `--version` there `jq-1.7`), and
+# on this command before it read by that reader, on atomos-build12 on
+# 2027-01-01 (the lane norms-r70's capture lead-run1.log). Each output is
+# jq 1.7.1's where RFC 3339 reads the instant jq reads; every other is the
+# reader's, a refusal in its own words and at its place, and
+# ATTRIBUTION.md's list of differences gives each reason. Each comment
+# says jq 1.7.1's answer.
+
+# jq 1.7.1: 1798848000 -- its own form, read alike
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00Z"
+1798848000
+
+# jq 1.7.1: 1483228800 -- a leap second, the next second, as jq answers
+try fromdateiso8601 catch .
+"2016-12-31T23:59:60Z"
+1483228800
+
+# jq 1.7.1: -62167219200 -- the year 0, read alike
+try fromdateiso8601 catch .
+"0000-01-01T00:00:00Z"
+-62167219200
+
+# jq 1.7.1: refused -- `t` and `z` read as `T` and `Z` (RFC 3339 5.6, its NOTE)
+try fromdateiso8601 catch .
+"2027-01-02t00:00:00z"
+1798848000
+
+# jq 1.7.1: refused -- an offset, read (RFC 3339 5.6)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00+01:00"
+1798844400
+
+# jq 1.7.1: refused -- the offset of an unknown local time, UTC (RFC 3339 4.3)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00-00:00"
+1798848000
+
+# jq 1.7.1: refused -- a fraction, read to the microsecond
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00.5Z"
+1798848000.5
+
+# jq 1.7.1: refused -- a fraction, read to the microsecond, the digits after it dropped
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00.123456789Z"
+1798848000.123456
+
+# jq 1.7.1: refused -- an elective time zone, passed over (RFC 9557 3.3)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00Z[Europe/Berlin]"
+1798848000
+
+# jq 1.7.1: refused -- an elective time zone, passed over (RFC 9557 3.3)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00+01:00[Europe/Berlin]"
+1798844400
+
+# jq 1.7.1: refused -- an elective tag, passed over (RFC 9557 3.3)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00Z[foo=bar]"
+1798848000
+
+# jq 1.7.1: refused -- an elective calendar, passed over (RFC 9557 3.3)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00Z[u-ca=hebrew]"
+1798848000
+
+# jq 1.7.1: refused -- a space for `T`, refused alike
+try fromdateiso8601 catch .
+"2027-01-02 00:00:00Z"
+"not a date-time of RFC 3339 or RFC 9557: expected `T`, at character 11"
+
+# jq 1.7.1: 1798934400 -- a leap second outside a month's last minute (RFC 3339 5.7)
+try fromdateiso8601 catch .
+"2027-01-02T23:59:60Z"
+"not a date-time of RFC 3339 or RFC 9557: a leap second, :60, outside the last minute of a month's last day in UTC, at character 18"
+
+# jq 1.7.1: refused -- a time without seconds, refused alike (RFC 3339 5.6)
+try fromdateiso8601 catch .
+"2027-01-02T00:00Z"
+"not a date-time of RFC 3339 or RFC 9557: expected `:`, at character 17"
+
+# jq 1.7.1: refused -- no offset, refused alike (RFC 3339 5.6)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00"
+"not a date-time of RFC 3339 or RFC 9557: expected an offset, `Z` or `+` or `-`, at character 20"
+
+# jq 1.7.1: refused -- ISO 8601's basic form, refused alike (RFC 3339 5.6)
+try fromdateiso8601 catch .
+"20270102T000000Z"
+"not a date-time of RFC 3339 or RFC 9557: expected `-`, at character 5"
+
+# jq 1.7.1: refused -- the hour 24, refused alike (RFC 3339 5.6)
+try fromdateiso8601 catch .
+"2027-01-02T24:00:00Z"
+"not a date-time of RFC 3339 or RFC 9557: expected an hour, 00 to 23, at character 12"
+
+# jq 1.7.1: 1803859200 -- a day its month does not have (RFC 3339 5.7)
+try fromdateiso8601 catch .
+"2027-02-29T00:00:00Z"
+"not a date-time of RFC 3339 or RFC 9557: a day its month does not have, at character 9"
+
+# jq 1.7.1: refused -- an offset of 24 hours, refused alike (RFC 3339 5.6)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00+24:00"
+"not a date-time of RFC 3339 or RFC 9557: expected an offset's hour, 00 to 23, at character 21"
+
+# jq 1.7.1: refused -- a critical time zone whose offset is not the one written, refused alike (RFC 9557 3.4)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00+02:00[!Europe/Berlin]"
+"not a date-time of RFC 3339 or RFC 9557: a critical time zone whose offset at the instant, +01:00, is not the offset written, +02:00 (RFC 9557 3.4), at character 28"
+
+# jq 1.7.1: refused -- a critical tag of a key atomos does not act on, refused alike (RFC 9557 3.3)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00Z[!foo=bar]"
+"not a date-time of RFC 3339 or RFC 9557: a critical suffix tag whose key atomos does not act on (RFC 9557 3.3), at character 21"
+
+# jq 1.7.1: refused -- a critical calendar atomos does not present, refused alike (RFC 9557 5)
+try fromdateiso8601 catch .
+"2027-01-02T00:00:00Z[!u-ca=hebrew]"
+"not a date-time of RFC 3339 or RFC 9557: a critical calendar other than the Gregorian, which atomos does not present (RFC 9557 5), at character 21"
+
+# jq 1.7.1: refused -- a year of six digits, refused alike (RFC 3339 5.6)
+try fromdateiso8601 catch .
+"+002027-01-02T00:00:00Z"
+"not a date-time of RFC 3339 or RFC 9557: expected a year of four digits, at character 1"

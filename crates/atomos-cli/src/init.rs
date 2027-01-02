@@ -675,10 +675,12 @@ fn project_file(name: &str, facts: &Facts) -> Result<String, Error> {
          \n\
          # The organisation the project is of, as it names itself, and the\n\
          # project's title: what the document of every release says first, and\n\
-         # facts only you know. The language it is written in, a BCP 47 tag.\n\
+         # facts only you know; and the language it is written in.\n\
          {organisation}\
          {title}\
-         language: {LANGUAGE}\n\
+         language: {LANGUAGE}  # a language tag of RFC 5646's form \
+         `language[-Script][-REGION]`, each subtag one the IANA Language Subtag Registry \
+         holds, and neither a subtag nor a tag it deprecates\n\
          \n\
          # The one name the machines answer to, inside and out.\n\
          # domain: example.com\n\
@@ -1427,7 +1429,19 @@ mod tests {
             written.contains("\n# organisation: ") && written.contains("\n# title: "),
             "{written}"
         );
-        assert!(written.contains("\nlanguage: en\n"), "{written}");
+        // The language said in the words the field's help says it in, the
+        // form the one predicate takes and the deprecated subtags it
+        // refuses, never "a BCP 47 tag", which takes more than the field
+        // does.
+        assert!(
+            written.contains(
+                "\nlanguage: en  # a language tag of RFC 5646's form \
+                 `language[-Script][-REGION]`, each subtag one the IANA Language Subtag Registry \
+                 holds, and neither a subtag nor a tag it deprecates\n"
+            ),
+            "{written}"
+        );
+        assert!(!written.contains("BCP 47"), "{written}");
         let project = atomos_config::project::read("atomos.project.yaml", &written)
             .expect("the project reads");
         let machine = atomos_config::project::image("office.atomos.yaml", &image_file("office"))

@@ -56,7 +56,6 @@
 mod link;
 
 use std::borrow::Cow;
-use std::time::SystemTime;
 
 use atomos_cyclonedx_form::{
     self as form, Algorithm, Analysis, ExternalReference, Hash, Kind, Property, Ranged, State,
@@ -442,9 +441,10 @@ pub enum Error {
     /// It names a version of the specification not read.
     #[error("its specVersion is `{0}`, none of the 1.4 to 1.7 read")]
     Version(String),
-    /// Its moment is none RFC 3339 writes.
-    #[error("its timestamp `{0}` is no moment as RFC 3339 writes one")]
-    Moment(String),
+    /// Its moment is none RFC 3339 writes, or one whose RFC 9557 suffix
+    /// refuses it.
+    #[error("its timestamp `{0}` names no moment")]
+    Moment(String, #[source] atomos_timestamp::Refusal),
     /// It nests components, their ancestors or services deeper than read.
     #[error("it nests components, their ancestors or services deeper than {limit}")]
     Deep {
@@ -622,10 +622,9 @@ impl Unattributed {
         let moment = metadata
             .timestamp
             .map(|text| {
-                text.parse::<jiff::Timestamp>()
-                    .ok()
-                    .and_then(|moment| SystemTime::try_from(moment).ok())
-                    .ok_or(Error::Moment(text))
+                atomos_timestamp::read(&text)
+                    .map(atomos_timestamp::DateTime::system_time)
+                    .map_err(|refusal| Error::Moment(text, refusal))
             })
             .transpose()?;
         let mut components = Vec::with_capacity(self.components);
@@ -960,8 +959,6 @@ mod tests {
     // document read with atomos's namespace stripped and its references held
     // to it.
 
-    use std::time::SystemTime;
-
     use atomos_cyclonedx_form::{self as form, Ranged, Response};
     use atomos_json::{Value, json};
     use proptest::prelude::{any, proptest};
@@ -1094,10 +1091,9 @@ mod tests {
         assert_eq!(bill.origin.sha256, Digest::of(BILL.as_bytes()));
         assert_eq!(
             bill.origin.moment,
-            "2026-12-22T10:00:00Z"
-                .parse::<jiff::Timestamp>()
+            atomos_timestamp::read("2026-12-22T10:00:00Z")
                 .ok()
-                .and_then(|moment| SystemTime::try_from(moment).ok())
+                .map(atomos_timestamp::DateTime::system_time)
         );
         assert_eq!(bill.components.len(), 3);
         assert_eq!(bill.components[0].purl, None, "a file has no package URL");
@@ -1349,14 +1345,39 @@ mod tests {
         )
         .expect_err("no purl");
         assert_eq!(tooling.to_string(), "the package URL of `dpkg`");
-        let undated = BILL.replace("2026-12-22T10:00:00Z", "yesterday");
+        for unread in ["yesterday", "2026-12-22T10:00:00+02:00[!Europe/Berlin]"] {
+            let undated = BILL.replace("2026-12-22T10:00:00Z", unread);
+            let refusal = atomos_timestamp::read(unread).expect_err("no moment");
+            assert_eq!(
+                attributed(undated.as_bytes(), Writer::Atomos),
+                Err(Error::Moment(unread.to_owned(), refusal))
+            );
+        }
+        let refusal = atomos_timestamp::read("yesterday").expect_err("no moment");
         assert_eq!(
-            attributed(undated.as_bytes(), Writer::Atomos),
-            Err(Error::Moment("yesterday".to_owned()))
+            atomos_error::said(&Error::Moment("yesterday".to_owned(), refusal)),
+            "its timestamp `yesterday` names no moment: not a date-time of RFC 3339 or RFC \
+             9557: expected a year of four digits, at character 1"
         );
+    }
+
+    #[test]
+    fn a_bill_dated_the_end_of_9999_is_read_as_that_moment() {
+        // Requirement: a bill whose timestamp is the end of 9999, which
+        // producers write for "never", is read as that moment, where jiff's
+        // own parser refused it and the bill went unread (REQ-FORMAT-310;
+        // decision 0107's amendment of 2027-01-01). Technique: boundary,
+        // the last second RFC 3339 writes. Oracle: specification, RFC 3339
+        // section 5.6: 253,402,300,799 seconds after 1970.
+        let never = BILL.replace("2026-12-22T10:00:00Z", "9999-12-31T23:59:59Z");
+        let bill = attributed(never.as_bytes(), Writer::Atomos).expect("a bill of 9999");
+        let since = bill
+            .origin
+            .moment
+            .and_then(|moment| moment.duration_since(std::time::UNIX_EPOCH).ok());
         assert_eq!(
-            Error::Moment("yesterday".to_owned()).to_string(),
-            "its timestamp `yesterday` is no moment as RFC 3339 writes one"
+            since.map(|since| (since.as_secs(), since.subsec_nanos())),
+            Some((253_402_300_799, 0))
         );
     }
 

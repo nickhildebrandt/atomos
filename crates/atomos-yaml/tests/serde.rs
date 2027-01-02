@@ -166,6 +166,11 @@ fn a_whole_number_is_refused_by_what_was_written_instead() {
     );
 }
 
+/// A number with a fraction reads as JSON writes it, and one the type
+/// cannot hold -- past its greatest, or other than zero and nearer zero
+/// than its least -- is refused. Verifies: REQ-FORMAT-312. Technique:
+/// boundary (the least subnormal, half of it). Oracle: IEEE 754 (2019)
+/// section 7.5, each text's nearest float.
 #[test]
 fn a_number_with_a_fraction_reads_as_json_writes_it() {
     for (text, read) in [
@@ -186,6 +191,21 @@ fn a_number_with_a_fraction_reads_as_json_writes_it() {
     assert_eq!(refusal_of::<f64>("1e400"), past);
     assert_eq!(refusal_of::<f32>("-1e39"), past);
     assert_eq!(refusal_of::<atomos_json::Value>("1e400"), past);
+    // A number other than zero nearer zero than the type holds would read
+    // as zero, which is not the number written either: refused as well
+    // (REQ-FORMAT-312), where a zero written with any exponent reads as
+    // zero and the least subnormal reads as itself.
+    let nearer = "line 1, column 1: expected a number here, and found a number nearer zero than a \
+                  float holds, which would read as zero";
+    for text in ["1e-400", "-1e-400", "2e-324", "0.0000001e-320"] {
+        assert_eq!(refusal_of::<f64>(text), nearer, "{text}");
+        assert_eq!(refusal_of::<atomos_json::Value>(text), nearer, "{text}");
+    }
+    assert_eq!(refusal_of::<f32>("1e-46"), nearer);
+    assert_eq!(value_of::<f64>("1e-46").to_bits(), 1e-46_f64.to_bits());
+    assert_eq!(value_of::<f64>("5e-324").to_bits(), 5e-324_f64.to_bits());
+    assert_eq!(value_of::<f64>("0e-400").to_bits(), 0.0_f64.to_bits());
+    assert_eq!(value_of::<f64>("-0.0e-400").to_bits(), (-0.0_f64).to_bits());
     for (text, found) in [
         (
             ".5",

@@ -187,17 +187,26 @@ impl<'n, 'a> Reader<'n, 'a> {
     }
 
     /// The node's text read as a number of type `T`: refused past the
-    /// largest the type holds, where it would read as infinity, which no
-    /// number written is.
+    /// largest the type holds, where it would read as infinity, and a
+    /// number other than zero nearer zero than the least the type holds
+    /// other than zero, where it would read as zero -- neither is the
+    /// number written (REQ-NUM-3's rule, REQ-FORMAT-312).
     fn float<T: Float>(&self) -> Result<T, Error> {
         match self.plain() {
             Some(text) if matches!(resolution(text), Resolution::Integer | Resolution::Float) => {
-                text.parse().ok().filter(T::is_finite).ok_or_else(|| {
+                let refused = |seen| {
                     self.refuse(Kind::Mismatch {
                         expected: Expected::Number,
-                        found: Found::Shaped(Seen::OutOfRange),
+                        found: Found::Shaped(seen),
                     })
-                })
+                };
+                match text.parse::<T>().ok().filter(T::is_finite) {
+                    None => Err(refused(Seen::OutOfRange)),
+                    Some(number) if number.is_zero() && writes_other_than_zero(text) => {
+                        Err(refused(Seen::NearerZero))
+                    }
+                    Some(number) => Ok(number),
+                }
             }
             _ => Err(self.mismatch(Expected::Number)),
         }
@@ -311,11 +320,18 @@ fn is_number(text: &str) -> bool {
 trait Float: FromStr {
     /// Whether the number is neither infinite nor not a number.
     fn is_finite(&self) -> bool;
+
+    /// Whether the number is zero of either sign.
+    fn is_zero(&self) -> bool;
 }
 
 impl Float for f32 {
     fn is_finite(&self) -> bool {
         f32::is_finite(*self)
+    }
+
+    fn is_zero(&self) -> bool {
+        *self == 0.0
     }
 }
 
@@ -323,6 +339,20 @@ impl Float for f64 {
     fn is_finite(&self) -> bool {
         f64::is_finite(*self)
     }
+
+    fn is_zero(&self) -> bool {
+        *self == 0.0
+    }
+}
+
+/// Whether a number's `text`, in JSON's grammar, writes a number other
+/// than zero: a digit other than nought before its exponent.
+fn writes_other_than_zero(text: &str) -> bool {
+    text.split(['e', 'E'])
+        .next()
+        .unwrap_or_default()
+        .bytes()
+        .any(|byte| matches!(byte, b'1'..=b'9'))
 }
 
 /// The deserializer methods of one integer type each: read as that type,

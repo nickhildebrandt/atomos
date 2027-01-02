@@ -1406,6 +1406,16 @@ const INSTANCES: &[(&str, &str, bool)] = &[
         false,
     ),
     (
+        r#"{"type": "string", "format": "date-time"}"#,
+        r#""2026-12-25 10:00:00+01""#,
+        false,
+    ),
+    (
+        r#"{"type": "string", "format": "date-time"}"#,
+        r#""2026-12-25T10:00:00Z[Europe/Berlin]""#,
+        false,
+    ),
+    (
         r#"{"type": "string", "format": "date"}"#,
         r#""2026-12-25""#,
         true,

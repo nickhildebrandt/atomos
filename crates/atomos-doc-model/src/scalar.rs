@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The values of the model narrower than a text or an integer: a count, a
-//! level of protection, a language tag and a SHA-512 digest. Each is a
+//! level of protection and a SHA-512 digest (a language tag is
+//! [`crate::language`]'s). Each is a
 //! type that holds no other value -- the wrong state impossible by
 //! construction -- read by the model's reader as strictly, and its schema
 //! says the same bound, so that the reader and the schema refuse alike.
@@ -135,115 +136,6 @@ impl Element for Level {
     }
 }
 
-/// The schema's pattern of a [`Language`]: [`is_language_tag`] as
-/// ECMA-262 reads a pattern.
-pub const LANGUAGE_PATTERN: &str = "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$";
-
-/// The language a document is written in, a tag of BCP 47 in the forms
-/// [`is_language_tag`] takes.
-///
-/// ```compile_fail
-/// // A language is made by its constructor alone, which refuses a locale.
-/// let locale = atomos_doc_model::Language("de_DE.UTF-8".to_owned());
-/// ```
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Language(String);
-
-/// A text that is no language tag [`is_language_tag`] takes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("not a language tag of BCP 47 (RFC 5646): language[-Script][-REGION]")]
-pub struct NotALanguage;
-
-impl Language {
-    /// `tag`, where it is a language tag.
-    ///
-    /// # Errors
-    ///
-    /// [`NotALanguage`] where it is none.
-    pub fn new(tag: impl Into<String>) -> Result<Self, NotALanguage> {
-        let tag = tag.into();
-        if is_language_tag(&tag) {
-            Ok(Self(tag))
-        } else {
-            Err(NotALanguage)
-        }
-    }
-
-    /// The tag.
-    #[must_use]
-    pub fn as_text(&self) -> &str {
-        &self.0
-    }
-}
-
-impl Serialize for Language {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for Language {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
-    }
-}
-
-impl Element for Language {
-    fn schema(_: &mut Definitions) -> Value {
-        object(vec![
-            ("type", Value::from("string")),
-            ("pattern", Value::from(LANGUAGE_PATTERN)),
-        ])
-    }
-}
-
-/// Whether `tag` is a language tag of BCP 47 (RFC 5646, section 2.1) of
-/// the forms `language`, `language-Script`, `language-REGION` and
-/// `language-Script-REGION`: a language of two or three letters, in small
-/// letters; a script of four letters, a capital first (ISO 15924); a region
-/// of two capitals (ISO 3166-1) or three digits (UN M.49) -- in the case
-/// RFC 5646 recommends each written in. Extended languages, variants,
-/// extensions and private use are not taken: no organisation's language
-/// needs them, and a tag is compared as it is written. The one predicate
-/// of a language: the project's `language` is held to it (Q-504), and the
-/// model holds no other.
-#[must_use]
-pub fn is_language_tag(tag: &str) -> bool {
-    let mut subtags = tag.split('-');
-    let language = subtags.next().unwrap_or_default();
-    if !(2..=3).contains(&language.len()) || !language.bytes().all(|byte| byte.is_ascii_lowercase())
-    {
-        return false;
-    }
-    let rest: Vec<&str> = subtags.collect();
-    let rest = match rest.as_slice() {
-        [script, after @ ..] if is_script(script) => after,
-        all => all,
-    };
-    match rest {
-        [] => true,
-        [region] => is_region(region),
-        _ => false,
-    }
-}
-
-/// Whether `subtag` is a script subtag as RFC 5646 recommends it written:
-/// four letters, a capital and three small ones, `Latn`.
-fn is_script(subtag: &str) -> bool {
-    let bytes = subtag.as_bytes();
-    bytes.len() == 4
-        && bytes[0].is_ascii_uppercase()
-        && bytes[1..].iter().all(u8::is_ascii_lowercase)
-}
-
-/// Whether `subtag` is a region subtag as RFC 5646 recommends it written:
-/// two capitals, `DE`, or three digits, `419`.
-fn is_region(subtag: &str) -> bool {
-    let bytes = subtag.as_bytes();
-    (bytes.len() == 2 && bytes.iter().all(u8::is_ascii_uppercase))
-        || (bytes.len() == 3 && bytes.iter().all(u8::is_ascii_digit))
-}
-
 /// The schema's pattern of a [`Sha512`].
 pub const SHA512_PATTERN: &str = "^[0-9a-f]{128}$";
 
@@ -309,7 +201,7 @@ impl Element for Sha512 {
 mod tests {
     use atomos_json::canonical::{self, Integer};
 
-    use super::{Count, Language, Level, Sha512, is_language_tag};
+    use super::{Count, Level, Sha512};
 
     /// `input` read as a `T`, or the refusal said.
     fn read<T: serde::de::DeserializeOwned>(input: &str) -> Result<T, String> {
@@ -344,70 +236,6 @@ mod tests {
         }
         let count = canonical::to_string(&Count::from(12_u32)).expect("written");
         assert_eq!(count, "12");
-    }
-
-    /// Verifies: REQ-DOCUMENT-22. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_language_is_a_tag_of_bcp_47_and_a_locale_is_refused() {
-        // As RFC 5646, section 2.1, writes them: a language alone of two
-        // and of three letters, with a script, a region of letters or of
-        // digits, both; and each part one letter short, one over, in the
-        // wrong case, out of order, or another form of tag.
-        for tag in [
-            "en",
-            "de",
-            "gsw",
-            "de-DE",
-            "sr-Latn",
-            "sr-Latn-RS",
-            "es-419",
-            "zh-Hant",
-            "zh-Hant-TW",
-        ] {
-            assert!(is_language_tag(tag), "{tag}");
-            assert_eq!(
-                Language::new(tag).map(|tag| tag.as_text().to_owned()),
-                Ok(tag.to_owned())
-            );
-            let written = canonical::to_string(&Language::new(tag).expect("a tag")).expect("JSON");
-            assert_eq!(written, format!("\"{tag}\""));
-            assert_eq!(
-                read::<Language>(&written).map(|read| read.0),
-                Ok(tag.to_owned())
-            );
-        }
-        for wrong in [
-            "",
-            "e",
-            "engl",
-            "EN",
-            "en-",
-            "-en",
-            "en-de",
-            "en-D",
-            "en-DEU",
-            "en-41",
-            "en-4190",
-            "sr-latn",
-            "sr-LATN",
-            "sr-Lat",
-            "sr-RS-Latn",
-            "de-DE-1996",
-            "en-GB-oxendict",
-            "x-private",
-            "de_DE",
-            "de_DE.UTF-8",
-            "en-Latn-",
-            "en-DE-DE",
-            "english",
-        ] {
-            assert!(Language::new(wrong).is_err(), "{wrong}");
-        }
-        assert!(read::<Language>("1").is_err());
-        assert_eq!(
-            read::<Language>("\"de_DE\"").map(|read| read.0),
-            Err("not a language tag of BCP 47 (RFC 5646): language[-Script][-REGION]".to_owned())
-        );
     }
 
     /// Verifies: REQ-DOCUMENT-22. Technique: boundary. Oracle: specification.

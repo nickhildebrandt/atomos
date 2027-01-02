@@ -80,7 +80,7 @@ impl Error {
     #[must_use]
     pub fn classify(&self) -> Category {
         match self.inner.code {
-            ErrorCode::Message(_) => Category::Data,
+            ErrorCode::Message(_) | ErrorCode::FloatMustBeFinite { .. } => Category::Data,
             ErrorCode::Io(_) => Category::Io,
             ErrorCode::EofWhileParsingList
             | ErrorCode::EofWhileParsingObject
@@ -95,6 +95,7 @@ impl Error {
             | ErrorCode::InvalidEscape
             | ErrorCode::InvalidNumber
             | ErrorCode::NumberOutOfRange
+            | ErrorCode::NumberUnderflows
             | ErrorCode::InvalidUnicodeCodePoint
             | ErrorCode::ControlCharacterWhileParsingString
             | ErrorCode::KeyMustBeAString
@@ -256,6 +257,12 @@ pub(crate) enum ErrorCode {
     /// Number is bigger than the maximum value of its type.
     NumberOutOfRange,
 
+    /// A number other than zero nearer zero than the least float of its
+    /// type other than zero, which reads as zero: refused, as one past the
+    /// greatest is, where `serde_json` read it as zero (REQ-NUM-3's rule,
+    /// CONTRIBUTING §6a).
+    NumberUnderflows,
+
     /// Invalid unicode code point.
     InvalidUnicodeCodePoint,
 
@@ -270,6 +277,17 @@ pub(crate) enum ErrorCode {
 
     /// Object key is a non-finite float value.
     FloatKeyMustBeFinite,
+
+    /// A value is a NaN or an infinity, which JSON has no text of (RFC
+    /// 8259 section 6): refused by the writer and by `to_value` where
+    /// `serde_json` made `null`, which reads back as no number
+    /// (CONTRIBUTING §6a), at the place in the value it was written at.
+    FloatMustBeFinite {
+        /// What it is.
+        float: NonFinite,
+        /// Where in the value, the innermost step first.
+        within: Vec<Step>,
+    },
 
     /// Lone leading surrogate in hex escape.
     LoneLeadingSurrogateInHexEscape,
@@ -316,10 +334,14 @@ impl Error {
     }
 
     /// Whether it refuses a number that no double is near, its magnitude
-    /// beyond the largest finite one: the number a reader that asks for
-    /// numbers as written hands on as its text instead.
+    /// beyond the largest finite one or, the number other than zero, below
+    /// the least other than zero: the number a reader that asks for numbers
+    /// as written hands on as its text instead, `1e400` and `1e-400` alike.
     pub(crate) fn is_out_of_range(&self) -> bool {
-        matches!(self.inner.code, ErrorCode::NumberOutOfRange)
+        matches!(
+            self.inner.code,
+            ErrorCode::NumberOutOfRange | ErrorCode::NumberUnderflows
+        )
     }
 
     /// The error, refused inside a string of a stream, placed at `at`,
@@ -329,6 +351,30 @@ impl Error {
     pub(crate) fn placed_again(mut self, at: Location) -> Self {
         if self.inner.at.is_known() {
             self.inner.at = at;
+        }
+        self
+    }
+
+    /// A float JSON has no text of, refused by a writer at the value itself;
+    /// each compound it lies in adds its step ([`Self::within`]).
+    #[cold]
+    pub(crate) fn not_finite(float: NonFinite) -> Self {
+        Error::syntax(
+            ErrorCode::FloatMustBeFinite {
+                float,
+                within: Vec::new(),
+            },
+            Location::UNKNOWN,
+        )
+    }
+
+    /// The error with `step` the next outward step of the place a
+    /// refused float lies at, as the compound that holds it passes it on;
+    /// any other error as it is.
+    #[cold]
+    pub(crate) fn within(mut self, step: Step) -> Self {
+        if let ErrorCode::FloatMustBeFinite { within, .. } = &mut self.inner.code {
+            within.push(step);
         }
         self
     }
@@ -343,6 +389,76 @@ impl Error {
             self
         } else {
             f(self.inner.code)
+        }
+    }
+}
+
+/// A float JSON has no text of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NonFinite {
+    /// Not a number.
+    NaN,
+    /// Positive infinity.
+    Infinity,
+    /// Negative infinity.
+    NegativeInfinity,
+}
+
+impl NonFinite {
+    /// What `float` is, where it is not finite.
+    pub(crate) fn of(float: f64) -> Option<Self> {
+        if float.is_nan() {
+            Some(Self::NaN)
+        } else if float == f64::INFINITY {
+            Some(Self::Infinity)
+        } else if float == f64::NEG_INFINITY {
+            Some(Self::NegativeInfinity)
+        } else {
+            None
+        }
+    }
+}
+
+impl Display for NonFinite {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(match self {
+            Self::NaN => "NaN",
+            Self::Infinity => "infinity",
+            Self::NegativeInfinity => "negative infinity",
+        })
+    }
+}
+
+/// A step into a value being written, as a refusal of what it holds names
+/// its place: written as a step of a JSON Pointer (RFC 6901), a member
+/// of a map without its key, which is data the writer was handed and may
+/// be a secret (C-SECRET-1), where a field's name is the program's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Step {
+    /// A struct's field, by its name.
+    Field(&'static str),
+    /// An element of an array, by its index from 0.
+    Element(usize),
+    /// A member of a map.
+    Member,
+}
+
+impl Display for Step {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Field(name) => {
+                f.write_str("/")?;
+                for letter in name.chars() {
+                    match letter {
+                        '~' => f.write_str("~0")?,
+                        '/' => f.write_str("~1")?,
+                        other => fmt::Write::write_char(f, other)?,
+                    }
+                }
+                Ok(())
+            }
+            Self::Element(index) => write!(f, "/{index}"),
+            Self::Member => f.write_str("/(a member of a map)"),
         }
     }
 }
@@ -365,6 +481,9 @@ impl Display for ErrorCode {
             ErrorCode::InvalidEscape => f.write_str("invalid escape"),
             ErrorCode::InvalidNumber => f.write_str("invalid number"),
             ErrorCode::NumberOutOfRange => f.write_str("number out of range"),
+            ErrorCode::NumberUnderflows => {
+                f.write_str("number nearer zero than a float holds, which would read as zero")
+            }
             ErrorCode::InvalidUnicodeCodePoint => f.write_str("invalid unicode code point"),
             ErrorCode::ControlCharacterWhileParsingString => {
                 f.write_str("control character (\\u0000-\\u001F) found while parsing a string")
@@ -375,6 +494,16 @@ impl Display for ErrorCode {
             }
             ErrorCode::FloatKeyMustBeFinite => {
                 f.write_str("float key must be finite (got NaN or +/-inf)")
+            }
+            ErrorCode::FloatMustBeFinite { float, within } => {
+                write!(f, "{float} is no number JSON writes (RFC 8259 6), at ")?;
+                if within.is_empty() {
+                    return f.write_str("the value itself");
+                }
+                for step in within.iter().rev() {
+                    Display::fmt(step, f)?;
+                }
+                Ok(())
             }
             ErrorCode::LoneLeadingSurrogateInHexEscape => {
                 f.write_str("lone leading surrogate in hex escape")

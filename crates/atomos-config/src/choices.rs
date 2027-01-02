@@ -1137,9 +1137,9 @@ pub const ORGANISATION: &str = "<organisation>";
 pub const TITLE: &str = "<title>";
 
 /// The language atomos recommends for a project's release document, and
-/// `atomos init` writes: English, `en` as BCP 47 tags it (RFC 5646), the
-/// language a reader anywhere is likeliest to read -- an organisation that
-/// writes in another writes its own.
+/// `atomos init` writes: English, `en` as RFC 5646 tags it, the language a
+/// reader anywhere is likeliest to read -- an organisation that writes in
+/// another writes its own.
 pub const LANGUAGE: &str = "en";
 
 /// The project's metadata (Q-504, decision 0314): its `organisation` and
@@ -1204,15 +1204,19 @@ fn metadata(project: &Project, path: &str, missing: &mut Vec<Missing>) {
             "language",
             (
                 format!(
-                    "language: {LANGUAGE}  # the organisation's language, a BCP 47 tag: its \
+                    "language: {LANGUAGE}  # the organisation's language, a language tag of RFC \
+                     5646's form `language[-Script][-REGION]`, each subtag one the IANA Language \
+                     Subtag Registry holds, and neither a subtag nor a tag it deprecates: its \
                      documents'"
                 ),
                 LANGUAGE,
             ),
             true,
-            "the language the release document's first page is written in, a tag of BCP 47 \
-             (RFC 5646): English, which a reader anywhere is likeliest to read; an organisation \
-             that writes in another writes its own, `de` (Q-504, decision 0314)",
+            "the language the release document's first page is written in, a language tag of RFC \
+             5646's form `language[-Script][-REGION]`, each subtag one the IANA Language Subtag \
+             Registry holds, and neither a subtag nor a tag it deprecates: English, which a reader \
+             anywhere is likeliest to read; an organisation that writes in another writes its own, \
+             `de` (Q-504, decision 0314)",
             Fill::Language(LANGUAGE.to_owned()),
         ));
     }

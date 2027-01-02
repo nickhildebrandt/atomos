@@ -840,10 +840,18 @@ fn made<T: Serialize>(value: &T) -> [String; 4] {
 }
 
 /// Every type serde serializes is made a `Value` and written as text as
-/// `serde_json` makes and writes it, with the expected forms below.
+/// `serde_json` makes and writes it, with the expected forms below -- but a
+/// float that is not finite, which is refused as a value and as text, where
+/// `serde_json` makes and writes `null` (REQ-FORMAT-311).
 #[test]
 fn every_serialised_type_is_made_a_value_as_serde_json_makes_it() {
-    let cases: [([String; 4], &str); 22] = [
+    let [value, text, their_value, their_text] = made(&f32::NAN);
+    assert_eq!([their_value, their_text], ["null", "null"]);
+    assert_eq!(
+        [value, text],
+        ["NaN is no number JSON writes (RFC 8259 6), at the value itself"; 2]
+    );
+    let cases: [([String; 4], &str); 21] = [
         (made(&true), "true"),
         (made(&-1_i8), "-1"),
         (made(&-1_i16), "-1"),
@@ -854,7 +862,6 @@ fn every_serialised_type_is_made_a_value_as_serde_json_makes_it() {
         (made(&(i128::from(i64::MIN) - 1)), "number out of range"),
         (made(&u128::from(u64::MAX)), "18446744073709551615"),
         (made(&1.5_f32), "1.5"),
-        (made(&f32::NAN), "null"),
         (made(&'c'), "\"c\""),
         (made(&ModelBytes(vec![1, 2])), "[1,2]"),
         (made(&ModelUnit), "null"),

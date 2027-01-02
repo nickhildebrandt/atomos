@@ -83,6 +83,10 @@ atomos-roadmap = { workspace = true }
 # field by (§5d rule 48): the one list of them, a leaf on regex, which the
 # crate links already.
 atomos-secret-patterns = { workspace = true }
+# A value of an interface's schema whose format is `date-time`, held to RFC
+# 3339's own grammar by the one reader of a date-time another writes
+# (roadmap M3.422): a leaf on jiff and thiserror.
+atomos-timestamp = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`, read by the workspace's one
 # reader of it, from which the tree's pins are derived and held (C-PINS-1,
 # §2): a leaf on atomos-cargo, which the crate links already.

@@ -5,7 +5,8 @@ review of M0.129: built, a detail of the implementation); before: proposed (the 
 Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME desktop
 is rewritten in Rust); amended 2026-12-25 (below: atomos's one time home,
 roadmap M3.239), its acceptance of the amendment asked of the owner as
-[Q-700](../QUESTIONS.md) · **Paragraphs:** §3, §4, §5a ·
+[Q-700](../QUESTIONS.md); amended 2027-01-01 (below: an instant another
+writes, read once, roadmap M3.422) · **Paragraphs:** §3, §4, §5a ·
 [porting specification](../desktop/ports/clocks.md)
 
 ## Context
@@ -186,3 +187,52 @@ no copy of the algorithm it holds the code to.
   (GLib's `ymd`, the sound recorder's and the text editor's ages) makes it
   a jiff `Date` where it uses it and subtracts; no function of atomos's
   stands between it and jiff.
+
+## Amendment of 2027-01-01: an instant another writes, read once
+
+By 2027-01-01 eight crates read a date-time another program writes by
+jiff's own parser of RFC 3339 (finding norms-r14-8; the coordinator's
+ruling std-1 (a) of 2026-12-30): the scanner's feeds, the CycloneDX and
+OpenVEX readers, the ACME client's instants and renewal window, the
+watch's crates.io `pubtime`, the CI's cargo-mutants `end_time`, the
+repository's rules' `date-time` format and jq's `fromdateiso8601`.
+jiff's parser takes forms RFC 3339's grammar does not -- a space for `T`,
+an offset of the hour alone (`+01`), without its colon or of 24 hours, a
+leap second in any minute -- and refuses the end of 9999, which
+producers write for "never" (`9999-12-31T23:59:59Z`), being past jiff's
+last instant.
+
+**One reader of a date-time another writes, `atomos-timestamp`**: a leaf
+on jiff and thiserror, which reads RFC 3339's date-time (section 5.6) by
+its grammar and RFC 9557's suffix after it, and hands the fields to jiff's
+calendar, as the amendment of 2026-12-25 has every reader of a format
+do. The eight read through it; jq keeps jq 1.7.1's answer for every
+date-time jq reads, a leap second the next second, and its other
+differences from jq are its `ATTRIBUTION.md`'s.
+
+- **Dates counted as dates:** the instant is the written date and time's
+  span since 1970-01-01T00:00 on jiff's civil calendar, less the offset, so the end of
+  9999 reads as it is written, as seconds and as a `SystemTime`; where a
+  caller asks for jiff's `Timestamp`, an instant past jiff's last is held
+  at it, as the amendment of 2026-12-25 holds one, and a day past jiff's
+  last date at that date.
+- **A fraction past the nanosecond** is truncated, the instant being the
+  last nanosecond at or before the one written; RFC 3339 bounds no
+  fraction.
+- **A leap second** is taken only in the last minute of a month's last
+  day in UTC (RFC 3339 section 5.7) and read as the last nanosecond of the
+  second before it, so that it orders between its neighbours.
+- **RFC 9557's critical flag is acted on** (sections 3.3 and 3.4): an
+  elective time zone or tag is passed over, the offset deciding the
+  instant; a critical time zone is looked up in the machine's tz database
+  (this decision's `tz-system`) and refused where it is not there or its
+  offset at the instant, to the nearest minute, is not the offset written
+  (RFC 3339 writes an offset to the minute alone, and a zone's local mean
+  time has seconds), `Z` and `-00:00` writing none; a critical calendar other than the Gregorian, a critical
+  key atomos does not act on, a key written again with another value, and
+  an experimental key are refused. A program whose confinement hides the
+  tz database refuses a critical zone as one it does not hold.
+- **What stays on jiff's parser:** a reader of what atomos itself writes
+  -- the Clocks' records, the CI's snapshot stamp and sanitizer record --
+  and the recipe's moment, taken only where jiff writes it back the same;
+  and a date alone, RFC 3339's `full-date`.

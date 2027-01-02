@@ -27,10 +27,10 @@ organisation: Example Reference Organisation
 # `organisation`, a fact with no default.
 title: Every field of the configuration
 
-# The organisation's language, a tag of BCP 47 (RFC 5646) -- `en`, `de-DE`,
-# `sr-Latn-RS`, `es-419` -- the language of the release document's first
-# page; not a machine's `locale`. A choice, written in every project; `en`
-# is recommended.
+# The language of the release document's first page, a language tag of RFC 5646's form
+# `language[-Script][-REGION]`, each subtag one the IANA Language Subtag Registry
+# holds, and neither a subtag nor a tag it deprecates: `en`, `de-DE`, `sr-Latn-RS`,
+# `es-419`. Not a machine's `locale`; a choice in every project, `en` recommended.
 language: en
 
 # Whom to reach in an emergency, each by the duty they hold and never by a

@@ -242,8 +242,9 @@ fn a_128_bit_integer_refused_by_its_type_is_placed() {
 
 /// A number is refused where its grammar breaks: a decimal point or an
 /// exponent without digits, an exponent past any float's of a long
-/// significand; and an exponent past any float's reads as zero where its
-/// significand is zero or the exponent negative.
+/// significand either way, the number then nearer zero than a float holds
+/// where the exponent is negative (REQ-FORMAT-312); and an exponent past
+/// any float's reads as zero where its significand is zero.
 #[test]
 fn a_number_is_refused_where_its_grammar_breaks() {
     let long = "1234567890123456789012";
@@ -266,11 +267,20 @@ fn a_number_is_refused_where_its_grammar_breaks() {
         &format!("{long}e99999999999999999999"),
         "number out of range at line 1 column 33",
     );
+    // Where `serde_json` reads zero, the one departure from it here.
+    let underflowing = format!("{long}e-99999999999999999999");
+    assert_eq!(
+        from_str::<f64>(&underflowing).map_err(|refused| atomos_error::said(&refused)),
+        Err(
+            "number nearer zero than a float holds, which would read as zero at line 1 column 44"
+                .to_owned()
+        )
+    );
+    assert_eq!(serde_json::from_str::<f64>(&underflowing).ok(), Some(0.0));
     for (text, read) in [
-        (format!("{long}e-99999999999999999999"), 0.0_f64),
         (
             "0.0000000000000000000000e99999999999999999999".to_owned(),
-            0.0,
+            0.0_f64,
         ),
         (format!("{long}e2"), 1.234_567_890_123_456_8e23),
         (format!("-{long}.5E+1"), -1.234_567_890_123_456_8e22),

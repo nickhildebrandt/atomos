@@ -170,6 +170,10 @@ atomos-test-world = { workspace = true }
 # (`bench::instructions::read`). A leaf the driver links already, through
 # atomos-json.
 atomos-text-location = { workspace = true }
+# When a run of cargo-mutants ended (`end_time`), read by the one reader of
+# a date-time another writes (roadmap M3.422): a leaf on jiff and
+# thiserror.
+atomos-timestamp = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
 # a refresh of the adopted code run under, by the one reader of the pin.

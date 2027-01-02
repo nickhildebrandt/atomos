@@ -194,7 +194,7 @@ fn is_of(value: &Json, kind: Type) -> bool {
 /// the others are annotations here.
 fn has_form(text: &str, format: Format) -> bool {
     match format {
-        Format::DateTime => text.parse::<jiff::Timestamp>().is_ok() && text.contains('T'),
+        Format::DateTime => atomos_timestamp::read(text).is_ok_and(|read| !read.has_suffix()),
         Format::Date => text.len() == 10 && text.parse::<jiff::civil::Date>().is_ok(),
         Format::Uuid => is_uuid(&text.to_ascii_lowercase()),
         Format::Uri => text.split_once(':').is_some_and(|(scheme, _)| {

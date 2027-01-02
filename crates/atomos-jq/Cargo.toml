@@ -83,6 +83,10 @@ atomos-json = { workspace = true }
 atomos-lookup = { workspace = true }
 # Where an error of a filter stands, as a line and a column (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
+# `fromdateiso8601` and `fromdate`: a date-time read by the one reader of
+# a date-time another writes, RFC 3339's form and RFC 9557's suffix
+# (roadmap M3.422).
+atomos-timestamp = { workspace = true }
 # @uri, by the one percent-encoding of atomos (RFC 3986 section 2.1).
 atomos-uri = { workspace = true }
 # `jq --version`: the commit it was built from (decision 0068).

@@ -9,7 +9,6 @@
 //! valid ones, each held to its hash by the `SHA256SUMS` beside them.
 
 use std::path::Path;
-use std::time::SystemTime;
 
 use atomos_security_documents::cyclonedx::{self, Document, Error, Target};
 use atomos_security_documents::evidence::{Digest, Reference, Writer};
@@ -148,11 +147,9 @@ fn the_examples_of_metadata_services_and_dependencies_are_read_as_they_say() {
     assert_eq!(
         timestamp.origin.moment,
         Some(
-            "2020-04-13T20:20:39Z"
-                .parse::<jiff::Timestamp>()
-                .ok()
-                .and_then(|moment| SystemTime::try_from(moment).ok())
+            atomos_timestamp::read("2020-04-13T20:20:39Z")
                 .expect("a moment")
+                .system_time()
         )
     );
     let author = read("valid-metadata-author-1.7.json").expect("the example");

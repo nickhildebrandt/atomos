@@ -6,7 +6,7 @@ license = "MIT OR Apache-2.0"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "JSON read and written through serde, adopted from serde_json (roadmap M3.104): a value and its map, the macro that builds one, every reader and writer the workspace calls -- a float read to the double nearest it -- and RFC 8785's canonical form, of strings and integers within I-JSON's exact range, read back exactly; atomos's one JSON"
+description = "JSON read and written through serde, adopted from serde_json (roadmap M3.104): a value and its map, the macro that builds one, every reader and writer the workspace calls -- a float read to the double nearest it, a number no double is near, past the greatest or nearer zero than the least, refused or, where the reader is asked for it, handed on as written -- and RFC 8785's canonical form, of strings and integers within I-JSON's exact range, read back exactly; atomos's one JSON"
 
 [package.metadata.atomos]
 domain = "foundation"

@@ -68,7 +68,9 @@ fn read_fixture(name: &str) -> Result<Document, Error> {
 
 /// The moment RFC 3339's `text` names.
 fn at(text: &str) -> SystemTime {
-    SystemTime::try_from(text.parse::<jiff::Timestamp>().expect("a moment")).expect("in range")
+    atomos_timestamp::read(text)
+        .expect("a moment")
+        .system_time()
 }
 
 #[test]

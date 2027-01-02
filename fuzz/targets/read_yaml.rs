@@ -471,17 +471,31 @@ fn scalar_value(text: &str, at: usize) -> Result<Json, (usize, Kind)> {
             }
         }
         // JSON's grammar of a number is a grammar Rust's reads; past f64's
-        // range it is an infinity, which the reader refuses.
+        // range it is an infinity, and a number other than zero -- a digit
+        // other than nought before its exponent -- nearer zero than f64
+        // holds reads as zero, both of which the reader refuses
+        // (REQ-FORMAT-312).
         Resolution::Float => {
             let number = text
                 .parse::<f64>()
                 .expect("a number in JSON's grammar reads");
-            if !number.is_finite() {
+            let other_than_zero = text
+                .split(['e', 'E'])
+                .next()
+                .is_some_and(|written| written.bytes().any(|byte| matches!(byte, b'1'..=b'9')));
+            let refused = if !number.is_finite() {
+                Some(Shape::OutOfRange)
+            } else if number == 0.0 && other_than_zero {
+                Some(Shape::NearerZero)
+            } else {
+                None
+            };
+            if let Some(shape) = refused {
                 return Err((
                     at,
                     Kind::Mismatch {
                         expected: Expected::Number,
-                        found: Found::Shaped(Shape::OutOfRange),
+                        found: Found::Shaped(shape),
                     },
                 ));
             }

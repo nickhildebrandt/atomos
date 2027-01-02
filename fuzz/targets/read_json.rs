@@ -149,6 +149,12 @@ type Shape = (bool, char, String, Vec<i64>, Option<f64>, ());
 /// either way.
 const TURNED_DIGITS: usize = 18;
 
+/// The noughts a number may begin with and still be turned: of fewer than
+/// 300, it is at least 1e-300, no float nearer zero than a float holds
+/// either way, which the reader refuses (REQ-FORMAT-312) -- a number of
+/// more, turned, may cross the least subnormal's half.
+const NOUGHTS_KEPT: usize = 300;
+
 /// `byte` turned to another of its kind: a letter by 13, a digit from 1 to
 /// 9 by 4 among them, a nought kept, so that no number gains a leading
 /// nought; any other byte kept.
@@ -162,9 +168,10 @@ fn turned(byte: u8) -> u8 {
 }
 
 /// `data`'s twin: each letter and digit of its strings turned, an escape
-/// kept whole, and each digit of a number without an exponent and of at
-/// most [`TURNED_DIGITS`] before its point -- the same document, or the
-/// same fault at the same place, but for what its values hold.
+/// kept whole, and each digit of a number without an exponent, of at most
+/// [`TURNED_DIGITS`] before its point and beginning with fewer than
+/// [`NOUGHTS_KEPT`] noughts -- the same document, or the same fault at the
+/// same place, but for what its values hold.
 fn twin(data: &[u8]) -> Vec<u8> {
     let mut twin = data.to_vec();
     let mut index = 0;
@@ -193,7 +200,15 @@ fn twin(data: &[u8]) -> Vec<u8> {
                 .take_while(|&&byte| byte != b'.')
                 .filter(|byte| byte.is_ascii_digit())
                 .count();
-            if whole <= TURNED_DIGITS && !number.iter().any(|byte| matches!(byte, b'e' | b'E')) {
+            let noughts = number
+                .iter()
+                .take_while(|&&byte| matches!(byte, b'-' | b'0' | b'.'))
+                .filter(|&&byte| byte == b'0')
+                .count();
+            if whole <= TURNED_DIGITS
+                && noughts < NOUGHTS_KEPT
+                && !number.iter().any(|byte| matches!(byte, b'e' | b'E'))
+            {
                 turn(&mut twin, index..index + length);
             }
             index += length;

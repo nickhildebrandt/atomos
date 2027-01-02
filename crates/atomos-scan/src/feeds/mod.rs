@@ -318,13 +318,16 @@ pub struct Kept {
 /// The moment an RFC 3339 date-time names, at any offset and to any
 /// fraction of a second: OSV's `2026-12-20T18:00:07.062642614Z`, CISA's
 /// `2026-12-18T19:46:51.5617Z`, NVD's `2026-12-20T12:00:07-05:00`. Read by
-/// jiff, which takes RFC 9557's extension of it as well -- a time zone
+/// atomos-timestamp, the one reader of a date-time another writes (roadmap
+/// M3.422), which takes RFC 9557's suffix after it as well -- a time zone
 /// named in brackets after the offset -- the offset still deciding the
-/// moment. None for anything else, a date-time of no offset among it.
+/// moment, a critical suffix acted on. None for anything else, a date-time
+/// of no offset among it.
 #[must_use]
 pub fn instant(text: &str) -> Option<SystemTime> {
-    let timestamp: jiff::Timestamp = text.trim().parse().ok()?;
-    SystemTime::try_from(timestamp).ok()
+    atomos_timestamp::read(text.trim())
+        .ok()
+        .map(atomos_timestamp::DateTime::system_time)
 }
 
 /// How far past this machine's clock the moment a feed's content says it
@@ -425,9 +428,18 @@ mod tests {
             "2026-12-20",
             "2026-12-20T18:00:07",
             "2026-13-01T00:00:00Z",
+            "2026-12-20 18:00:07Z",
+            "2026-12-20T20:00:07+02:00[!Europe/Berlin]",
         ] {
             assert_eq!(instant(unread), None, "{unread:?}");
         }
+        // The end of 9999, which a publisher writes for "never", as written.
+        assert_eq!(
+            instant("9999-12-31T23:59:59Z")
+                .and_then(|never| never.duration_since(UNIX_EPOCH).ok())
+                .map(|span| span.as_secs()),
+            Some(253_402_300_799)
+        );
         for unread in [
             "",
             "2026-12-20T18:00:07Z",

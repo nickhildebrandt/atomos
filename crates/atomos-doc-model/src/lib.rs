@@ -23,7 +23,9 @@
 //!   plan the approvers sign will carry (Q-358) once roadmap M9.16 builds
 //!   that plan.
 //! - [`Count`], [`Level`], [`Language`] and [`Sha512`]: the values narrower
-//!   than a text or an integer, each holding only what its kind admits.
+//!   than a text or an integer, each holding only what its kind admits; a
+//!   language tag held to the IANA Language Subtag Registry the crate pins
+//!   in `data/` ([`language_tag`]).
 //!
 //! It is pure: no file, no process, no clock. Its collectors -- each a
 //! function from a source to its part -- are the command line's, which
@@ -74,7 +76,9 @@
 
 mod document;
 mod element;
+mod language;
 mod scalar;
+mod subtags;
 
 use atomos_json::canonical;
 
@@ -86,10 +90,8 @@ pub use document::{
     SoftwareInventory, SystemContext, TestEvidence, Tier,
 };
 pub use element::{Applicability, Definitions, Element, Empty, List, Listing, Text};
-pub use scalar::{
-    Count, LANGUAGE_PATTERN, Language, Level, Negative, NotADigest, NotALanguage, SHA512_PATTERN,
-    Sha512, is_language_tag,
-};
+pub use language::{LANGUAGE_PATTERN, Language, NotALanguage, SubtagKind, language_tag};
+pub use scalar::{Count, Level, Negative, NotADigest, SHA512_PATTERN, Sha512};
 
 /// The identifier of the JSON Schema dialect the schema is written in.
 pub const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";

@@ -1269,7 +1269,7 @@
           "x-atomos-absent": "none is assumed: `atomos validate` refuses a project without it, but a lone machine's, all at once with the line to copy and nothing recommended -- a fact only the project knows (Q-504, decision 0314)"
         },
         "language": {
-          "description": "The organisation's language, a BCP 47 tag (RFC 5646): the language of the release document's first page (Q-504).",
+          "description": "The organisation's language, a language tag of RFC 5646's form `language[-Script][-REGION]`, each subtag one the IANA Language Subtag Registry holds, and neither a subtag nor a tag it deprecates: the language of the release document's first page.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "choice",

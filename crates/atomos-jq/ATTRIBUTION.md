@@ -197,6 +197,34 @@ otherwise than jq 1.7.1, or does not yet what it does:
 - an error at run time says the file it was read from, not its line;
   messages are jaq's and atomos's wording, not jq's;
 - `@base64d` decodes as OpenSSL does, white space within accepted;
+- `fromdateiso8601` and `fromdate` read a date-time by atomos's one
+  reader of a date-time another writes, `atomos-timestamp` (roadmap
+  M3.422), where jq 1.7.1 reads its one form, `%Y-%m-%dT%H:%M:%SZ`, alone:
+  each date-time of that form is answered as jq answers it, a leap
+  second's `:60` the next second, as in jq (`data/tests/dates.test`, the
+  24 inputs run on both). Where they differ, each for its reason:
+  - RFC 3339's other forms are read where jq refuses them -- `t` and `z`
+    for `T` and `Z`, an offset (`+01:00`, `-00:00`), a fraction, read to
+    the microsecond (`fromdate` reads one, below) -- and RFC 9557's
+    elective suffix after them is passed over: atomos reads an instant
+    another writes by RFC 3339's grammar wherever it reads one
+    (REQ-FORMAT-308), and the offset written decides the instant, as RFC
+    9557 section 3.3 has it;
+  - a day its month does not have, the 29th of February of a common
+    year, is refused, where jq reads the day after it, the first of March:
+    RFC 3339 section 5.7 has no such date, and a date read as another is a
+    value misread;
+  - a leap second outside the last minute of a month's last day in UTC, a
+    `:60` on the second day of a month, is refused, where jq reads the next
+    second: RFC 3339 section 5.7 places a leap second there alone;
+  - a critical suffix atomos does not act on, or one the text contradicts
+    (`[!foo=bar]`, `[!u-ca=hebrew]`, `+02:00[!Europe/Berlin]` in January),
+    is refused, as jq refuses every suffix: RFC 9557 sections 3.3 and 3.4
+    ask a reader to refuse it;
+  - a refusal says the reader's words and the character it stands at
+    (``expected `T`, at character 11``), where jq says the date does not
+    match its format: one refusal of a date-time throughout atomos, which
+    names its place (CONTRIBUTING §6);
 - found against jq 1.7.1 (Debian's, the cases of `data/tests/language.test`
   and `library-and-values.test`), jaq's answers kept: `implode` refuses a
   number that is not an integer and takes a negative one as a byte;
@@ -356,7 +384,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `jaq-std:src/input.rs` -> `src/library/input.rs` -- `input` and `inputs`; `input` with no input left raises an error: jq raises one, where jaq's gives nothing
 - `jaq-std:src/lib.rs` -> `src/library/mod.rs` -- the library's natives; `@uri` and `@base64` by atomos's own encoders: atomos-uri and atomos-cryptography are atomos's one way to each
 - `jaq-std:src/math.rs` -> `src/library/math.rs` -- the math functions by the standard library and exact arithmetic, no `libm`: no decision names `libm`, and the standard library computes them
-- `jaq-std:src/time.rs` -> `src/library/time.rs` -- dates and times by `jiff` 1: the workspace's one `jiff`, where jaq-std builds on 0.2
+- `jaq-std:src/time.rs` -> `src/library/time.rs` -- dates and times by `jiff` 1, and the date-time `fromdateiso8601` reads by `atomos-timestamp`, where jaq-std read it by jiff's parser: the workspace's one `jiff`, where jaq-std builds on 0.2, and its one reader of a date-time another writes (roadmap M3.422), which holds a date-time to RFC 3339's grammar where jiff's parser took forms it lacks
 - own -> `src/lib.rs` -- the crate's root
 - own -> `src/main.rs` -- the program: the process's streams and environment handed to the run
 - own -> `src/value/map.rs` -- an object's members in their order, found by their names' hash

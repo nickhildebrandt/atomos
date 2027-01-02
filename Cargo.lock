@@ -89,6 +89,7 @@ dependencies = [
  "atomos-secret",
  "atomos-testkit",
  "atomos-text-location",
+ "atomos-timestamp",
  "jiff",
  "proptest",
  "serde",
@@ -776,6 +777,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
+ "atomos-timestamp",
  "atomos-toolchain-file",
  "atomos-tsv",
  "atomos-unit-file",
@@ -1350,6 +1352,7 @@ dependencies = [
  "atomos-roadmap",
  "atomos-secret-patterns",
  "atomos-testkit",
+ "atomos-timestamp",
  "atomos-toolchain-file",
  "atomos-tree-digest",
  "atomos-tsv",
@@ -1783,6 +1786,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-error",
+ "atomos-hexadecimal",
  "atomos-json",
  "atomos-testkit",
  "proptest",
@@ -3210,6 +3214,7 @@ dependencies = [
  "atomos-lookup",
  "atomos-testkit",
  "atomos-text-location",
+ "atomos-timestamp",
  "atomos-uri",
  "atomos-version",
  "jiff",
@@ -5487,6 +5492,7 @@ dependencies = [
  "atomos-security-documents",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-timestamp",
  "atomos-uri",
  "jiff",
  "proptest",
@@ -5725,8 +5731,8 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-json",
  "atomos-testkit",
+ "atomos-timestamp",
  "atomos-uri",
- "jiff",
  "proptest",
  "serde",
  "thiserror",
@@ -6737,6 +6743,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-timestamp"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "jiff",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-toolchain-file"
 version = "0.1.0"
 dependencies = [
@@ -7114,6 +7131,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
+ "atomos-timestamp",
  "atomos-tsv",
  "jiff",
  "proptest",

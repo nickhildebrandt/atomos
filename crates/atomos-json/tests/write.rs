@@ -79,20 +79,112 @@ fn a_float_is_written_as_its_shortest_round_trip_text() {
 }
 
 /// Converting a NaN or an infinity of either width and sign to a `Value`
-/// gives `null`, which JSON has in their place.
+/// is refused at its place with the writer's own error, where `serde_json`
+/// makes it `null`, which reads back as no number: `to_value` and the
+/// writer say the same of every value. `json!` alone, which has no way to
+/// say an error but to end the program, makes it `null` as `serde_json`
+/// does (ATTRIBUTION.md). Verifies: REQ-FORMAT-311. Technique: partition
+/// (each kind of float that is not finite, each kind of compound around
+/// it, and `json!`'s own path), round trip. Oracle: the writer's refusal
+/// of the same value, RFC 8259 section 6.
 #[test]
-fn a_float_that_is_not_finite_converts_to_null() {
-    for value in [
-        to_value(f64::NAN.copysign(1.0)),
-        to_value(f64::NAN.copysign(-1.0)),
-        to_value(f64::INFINITY),
-        to_value(f64::NEG_INFINITY),
-        to_value(f32::NAN.copysign(1.0)),
-        to_value(f32::NAN.copysign(-1.0)),
-        to_value(f32::INFINITY),
-        to_value(f32::NEG_INFINITY),
+fn a_float_that_is_not_finite_is_refused_as_a_value_at_its_place() {
+    use erased::Either as _;
+
+    #[derive(Serialize)]
+    struct Reading {
+        ratio: f64,
+    }
+    #[derive(Serialize)]
+    enum Measured {
+        Alone(f32),
+        Pair(f64, f64),
+        Named { ratio: f64 },
+    }
+    for (refusals, said) in [
+        (
+            f64::NAN.copysign(-1.0).refusals(),
+            "NaN is no number JSON writes (RFC 8259 6), at the value itself",
+        ),
+        (
+            f32::INFINITY.refusals(),
+            "infinity is no number JSON writes (RFC 8259 6), at the value itself",
+        ),
+        (
+            f64::NEG_INFINITY.refusals(),
+            "negative infinity is no number JSON writes (RFC 8259 6), at the value itself",
+        ),
+        (
+            vec![1.5, f64::NAN].refusals(),
+            "NaN is no number JSON writes (RFC 8259 6), at /1",
+        ),
+        (
+            vec![Reading {
+                ratio: f64::INFINITY,
+            }]
+            .refusals(),
+            "infinity is no number JSON writes (RFC 8259 6), at /0/ratio",
+        ),
+        (
+            treemap!("a secret key" => f64::NAN).refusals(),
+            "NaN is no number JSON writes (RFC 8259 6), at /(a member of a map)",
+        ),
+        (
+            Measured::Alone(f32::NAN).refusals(),
+            "NaN is no number JSON writes (RFC 8259 6), at /Alone",
+        ),
+        (
+            Measured::Pair(1.0, f64::NEG_INFINITY).refusals(),
+            "negative infinity is no number JSON writes (RFC 8259 6), at /Pair/1",
+        ),
+        (
+            Measured::Named { ratio: f64::NAN }.refusals(),
+            "NaN is no number JSON writes (RFC 8259 6), at /Named/ratio",
+        ),
     ] {
-        assert!(value.unwrap().is_null());
+        assert_eq!(refusals, [said, said], "to_value and to_string");
+    }
+    // The round trip a `null` broke: made a value, written, read back.
+    let refused = to_value(Reading { ratio: f64::NAN })
+        .and_then(|value| to_string(&value))
+        .unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "NaN is no number JSON writes (RFC 8259 6), at /ratio"
+    );
+    assert_eq!(
+        refused.fault(),
+        "a value is not what the document holds there"
+    );
+    // `json!`'s own path: `null`, as `serde_json` makes it.
+    let made = json!({ "ratio": f64::NAN, "all": [f32::INFINITY] });
+    assert_eq!(to_string(&made).unwrap(), r#"{"all":[null],"ratio":null}"#);
+}
+
+/// What `to_value` and `to_string` refuse a value for, said.
+mod erased {
+    use serde::Serialize;
+
+    /// A value either way of making JSON takes.
+    pub(crate) trait Either {
+        /// The words `to_value`'s refusal and `to_string`'s say, or
+        /// `"made"` and `"written"` where they take it.
+        fn refusals(&self) -> [String; 2];
+    }
+
+    impl<T: Serialize> Either for T {
+        fn refusals(&self) -> [String; 2] {
+            [
+                atomos_json::to_value(self).map_or_else(
+                    |refused| atomos_error::said(&refused),
+                    |_| "made".to_owned(),
+                ),
+                atomos_json::to_string(self).map_or_else(
+                    |refused| atomos_error::said(&refused),
+                    |_| "written".to_owned(),
+                ),
+            ]
+        }
     }
 }
 
@@ -946,25 +1038,114 @@ fn every_writer_writes_the_same_bytes() {
     assert_eq!(written, to_string_pretty(&value).unwrap().into_bytes());
 }
 
-/// Writing a NaN or an infinity of either width and sign gives `null`, as
-/// `serde_json` writes it, directly and inside a sequence.
+/// Writing a NaN or an infinity of either width and sign is refused, where
+/// `serde_json` writes `null`, a text that reads back as no number: by
+/// every writer, at the value's own place -- a JSON Pointer's steps
+/// through arrays, struct fields and enum variants, a map's member named
+/// without its key. Verifies: REQ-FORMAT-311. Technique: partition (each
+/// kind of float that is not finite, each kind of compound around it),
+/// boundary (the value alone, the last element). Oracle: RFC 8259
+/// section 6, which has no text of them, and RFC 6901's steps.
 #[test]
-fn a_float_that_is_not_finite_is_written_as_null() {
-    for text in [
-        to_string(&f64::NAN),
-        to_string(&f64::INFINITY),
-        to_string(&f64::NEG_INFINITY),
-        to_string(&f32::NAN),
-        to_string(&f32::INFINITY),
-        to_string(&f32::NEG_INFINITY),
-    ] {
-        assert_eq!(text.unwrap(), "null");
+fn a_float_that_is_not_finite_is_refused_at_its_place() {
+    #[derive(Serialize)]
+    struct Reading {
+        name: &'static str,
+        ratio: f64,
     }
-    let floats = [1.5, f64::NAN, f64::NEG_INFINITY];
-    assert_eq!(to_string(&floats).unwrap(), "[1.5,null,null]");
+    #[derive(Serialize)]
+    enum Measured {
+        Alone(f32),
+        Pair(f64, f64),
+        Named { ratio: f64 },
+    }
+    for (text, words) in [
+        (
+            to_string(&f64::NAN),
+            "NaN is no number JSON writes (RFC 8259 6), at the value itself",
+        ),
+        (
+            to_string(&f64::INFINITY),
+            "infinity is no number JSON writes (RFC 8259 6), at the value itself",
+        ),
+        (
+            to_string(&f64::NEG_INFINITY),
+            "negative infinity is no number JSON writes (RFC 8259 6), at the value itself",
+        ),
+        (
+            to_string(&f32::NAN),
+            "NaN is no number JSON writes (RFC 8259 6), at the value itself",
+        ),
+        (
+            to_string(&f32::INFINITY),
+            "infinity is no number JSON writes (RFC 8259 6), at the value itself",
+        ),
+        (
+            to_string(&f32::NEG_INFINITY),
+            "negative infinity is no number JSON writes (RFC 8259 6), at the value itself",
+        ),
+        (
+            to_string(&[1.5, 2.5, f64::NAN]),
+            "NaN is no number JSON writes (RFC 8259 6), at /2",
+        ),
+        (
+            to_string(&vec![Reading {
+                name: "a",
+                ratio: f64::INFINITY,
+            }]),
+            "infinity is no number JSON writes (RFC 8259 6), at /0/ratio",
+        ),
+        (
+            to_string(&treemap!("a secret key" => f64::NAN)),
+            "NaN is no number JSON writes (RFC 8259 6), at /(a member of a map)",
+        ),
+        (
+            to_string(&Measured::Alone(f32::NAN)),
+            "NaN is no number JSON writes (RFC 8259 6), at /Alone",
+        ),
+        (
+            to_string(&Measured::Pair(1.0, f64::NEG_INFINITY)),
+            "negative infinity is no number JSON writes (RFC 8259 6), at /Pair/1",
+        ),
+        (
+            to_string_pretty(&Measured::Named { ratio: f64::NAN }),
+            "NaN is no number JSON writes (RFC 8259 6), at /Named/ratio",
+        ),
+    ] {
+        let refused = text.unwrap_err();
+        assert_eq!(refused.to_string(), words);
+        assert_eq!(
+            refused.fault(),
+            "a value is not what the document holds there"
+        );
+        assert!(!refused.to_string().contains("secret"));
+    }
+    let mut written = Vec::new();
+    let refused = atomos_json::to_writer(&mut written, &[f64::NAN]).unwrap_err();
     assert_eq!(
-        to_string(&floats).unwrap(),
-        serde_json::to_string(&floats).unwrap()
+        refused.to_string(),
+        "NaN is no number JSON writes (RFC 8259 6), at /0"
+    );
+}
+
+/// A field's name is written as a step of a JSON Pointer, its `~` and `/`
+/// escaped as RFC 6901 section 3 escapes them. Verifies: REQ-FORMAT-311.
+/// Technique: partition (each escaped character and none). Oracle: RFC
+/// 6901 section 3.
+#[test]
+fn a_refused_float_s_place_escapes_a_field_s_name_as_a_pointer_does() {
+    struct Odd;
+    impl Serialize for Odd {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            use serde::ser::SerializeStruct;
+            let mut fields = serializer.serialize_struct("Odd", 1)?;
+            fields.serialize_field("a~b/c", &f64::NAN)?;
+            fields.end()
+        }
+    }
+    assert_eq!(
+        to_string(&Odd).unwrap_err().to_string(),
+        "NaN is no number JSON writes (RFC 8259 6), at /a~0b~1c"
     );
 }
 

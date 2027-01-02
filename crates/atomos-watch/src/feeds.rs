@@ -7,7 +7,6 @@
 //! lists them in the forms the watch asks for ([`TAG_FORMAT`],
 //! [`COMMIT_FORMAT`]).
 
-use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::Deserialize;
 
@@ -134,13 +133,9 @@ pub fn index(name: &str, bytes: &[u8]) -> Result<Vec<Entry>, Unreadable> {
         }
         let published = match read.pubtime {
             Some(moment) => Some(
-                jiff::tz::Offset::UTC
-                    .to_datetime(
-                        moment
-                            .parse::<Timestamp>()
-                            .map_err(|_| Unreadable::Day { line: number + 1 })?,
-                    )
-                    .date(),
+                atomos_timestamp::read(&moment)
+                    .map_err(|_| Unreadable::Day { line: number + 1 })?
+                    .utc_date(),
             ),
             None => None,
         };

@@ -37,7 +37,11 @@ atomos-json = { workspace = true }
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
 # The instants an order, an authorization and a renewal window are bounded
-# by, written as RFC 3339 writes them.
+# by, as RFC 3339 writes them, read by the one reader of a date-time another
+# writes (roadmap M3.422).
+atomos-timestamp = { workspace = true }
+# Those instants counted and compared, on atomos's one time home (decision
+# 0107).
 jiff = { workspace = true }
 # The JSON objects of RFC 8555, as atomos reads JSON everywhere.
 serde = { features = ["derive"], workspace = true }

@@ -758,6 +758,8 @@ pub enum Shape {
     Boolean,
     /// A number past the field's bounds.
     OutOfRange,
+    /// A number other than zero nearer zero than the field's type holds.
+    NearerZero,
 }
 
 impl fmt::Display for Shape {
@@ -770,6 +772,7 @@ impl fmt::Display for Shape {
             Self::Number => "a number",
             Self::Boolean => "true or false",
             Self::OutOfRange => "a number past those bounds",
+            Self::NearerZero => "a number nearer zero than a float holds, which would read as zero",
         })
     }
 }
