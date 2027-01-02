@@ -14,15 +14,14 @@ what of fish was taken and cut, and why.
 
 ## Licence
 
-fish is free software. Its `COPYING`, kept word for word in the
-`atomos-aosh` crate, says: "Most of fish is licensed under the GNU General
-Public License version 2, and you can redistribute it and/or modify it
-under the terms of the GNU GPL as published by the Free Software
-Foundation. fish also includes software licensed under the Python Software
-Foundation License version 2, the MIT license, and the GNU Library General
-Public License version 2." Its full licensing information,
-`doc_src/license.rst`, is kept word for word beside it, with the text of the
-GNU General Public License, version 2.
+fish is free software. Its `COPYING` says: "Most of fish is licensed
+under the GNU General Public License version 2, and you can redistribute it
+and/or modify it under the terms of the GNU GPL as published by the Free
+Software Foundation. fish also includes software licensed under the Python
+Software Foundation License version 2, the MIT license, and the GNU Library
+General Public License version 2." The text of the GNU General Public
+License, version 2, is kept word for word in the repository's
+`LICENSES/GPL-2.0-only.txt`.
 
 This crate is conveyed under the GNU General Public License, version 2
 only (`GPL-2.0-only`), as fish is (decision D-20261223-0426: the atomos
