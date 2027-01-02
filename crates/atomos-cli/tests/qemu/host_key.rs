@@ -25,7 +25,7 @@ use crate::acceptance::building::{
 };
 use crate::acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, machine_own,
-    with_ssh_forwarded,
+    started_in_the_agent_s_runtime_directory, with_ssh_forwarded,
 };
 use crate::acceptance::login::a_machine_to_log_in_to;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -358,6 +358,13 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
         let signed = host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration());
         assert_eq!(signed, key, "not signed with the same key after: {act}");
     }
+    // Its runtime directory, kept across those restarts, runs nothing put
+    // there: its own `/run` is mounted `noexec`.
+    let started = started_in_the_agent_s_runtime_directory(port, &root);
+    assert!(
+        started.lines().any(|line| line == "ran 126"),
+        "a program put in the agent's runtime directory was not refused:\n{started}"
+    );
     crate::acceptance::connection::ended_before_its_claims(&machine, port);
     let again = machine.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 20);
