@@ -124,6 +124,14 @@ impl Complex {
     /// the precision (measurement 0233); the hyperbolic tangent's likewise
     /// with the real part. A caller that takes operands from a person
     /// bounds the part first, as the Calculator does.
+    ///
+    /// MPC 1.3.1's wrong values for a large imaginary part, which MPC 1.4.0
+    /// mended, were sought and not met with the part from 2 to `2^16`, at 2
+    /// to 8,192 bits: every call correctly rounded (measurement 0605). By
+    /// MPC's sources they lie only beyond: with the part from about `2^60.47`
+    /// to `2^61.47`, where MPC's division of the sine by the cosine
+    /// overflows, the imaginary part is infinite where `+-1` is right, and
+    /// the accuracy above does not hold there.
     #[must_use]
     pub fn tangent(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::Tangent, precision)
@@ -206,6 +214,12 @@ impl Complex {
     /// `tanh z`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
     /// rounds it.
+    ///
+    /// MPC computes it as `-i tan(iz)`: its time and, on MPC 1.3.1, its wrong
+    /// values are [`Complex::tangent`]'s, with the operand's real part in
+    /// place of its imaginary one: with that part from about `2^60.47` to
+    /// `2^61.47`, the result's real part is infinite where `+-1` is right
+    /// (measurement 0605).
     #[must_use]
     pub fn hyperbolic_tangent(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::HyperbolicTangent, precision)
