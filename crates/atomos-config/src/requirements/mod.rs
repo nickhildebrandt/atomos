@@ -1410,8 +1410,8 @@ fn sockets(config: &Config) -> Vec<&str> {
 /// session is; and each hardware category it names -- until roadmap M3.51
 /// derives the categories, they are what decides (M3.51 as changed
 /// 2026-12-20): Wi-Fi by its category, which a wireless network joined
-/// needs (the coherence of networks), and Bluetooth only by its category,
-/// which a session does not derive (decision 0226). The categories read
+/// needs (the coherence of networks); Bluetooth never, as atomos 1.0 has
+/// none (decision 0406, which took its category out). The categories read
 /// are those the drivers module carries drivers for; once M3.51's
 /// derivation of them lands (M24.15), this is a call of it, never a second
 /// derivation beside it.
@@ -1429,7 +1429,7 @@ pub fn uses(config: &Config) -> Uses {
                 .any(|named| named.value.is_graphics()),
         sound: session || named(Hardware::Audio),
         camera: session,
-        bluetooth: named(Hardware::Bluetooth),
+        bluetooth: false,
     }
 }
 

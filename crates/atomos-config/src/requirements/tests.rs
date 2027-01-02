@@ -1100,8 +1100,8 @@ fn a_processor_s_flaws_unread_are_warned_of_and_never_held() {
 /// Requirement: M8.46 (Q-466; the study hardwarefitness §4.2) -- the
 /// functions a configuration uses are derived from what it contains: a
 /// person's session uses a screen, sound and a camera, a kiosk a screen,
-/// each hardware category its own; Bluetooth only by its category
-/// (decision 0226); nothing else. Technique: equivalence partitioning
+/// each hardware category its own; Bluetooth never (decision 0406);
+/// nothing else. Technique: equivalence partitioning
 /// over what a configuration contains. Oracle: §4.2's "Used where"
 /// column.
 #[test]
@@ -1139,13 +1139,6 @@ fn what_a_configuration_uses_is_derived_from_what_it_contains() {
             "audio",
             Uses {
                 sound: true,
-                ..Uses::NONE
-            },
-        ),
-        (
-            "bluetooth",
-            Uses {
-                bluetooth: true,
                 ..Uses::NONE
             },
         ),
