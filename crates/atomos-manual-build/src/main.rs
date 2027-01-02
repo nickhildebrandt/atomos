@@ -892,6 +892,10 @@ fn target_of(program: &Path, stated: Option<&Path>) -> Result<PathBuf, manual::E
 /// with `download`, or by its hash with `files`; the PDF corpus's tasks on
 /// `lab`; the oracles pinned and laid out with the image's `own` files
 /// beside their packages.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm a task, each a call or two, read best whole"
+)]
 fn run(
     task: &WorkspaceTask,
     (source, target): (&Path, &Path),
