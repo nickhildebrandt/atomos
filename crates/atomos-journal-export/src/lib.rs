@@ -95,6 +95,27 @@ pub struct Field {
 }
 
 impl Field {
+    /// The field `name` of `value`, framed as `journalctl --output=export`
+    /// of systemd 257 frames one (`utf8_is_printable_newline` with no line's
+    /// end): as text where its value is UTF-8 of no control character but
+    /// the tab -- a line's end is one -- and no noncharacter (U+FDD0 to
+    /// U+FDEF, and the last two of each plane), else as binary.
+    #[must_use]
+    pub fn new(name: &[u8], value: &[u8]) -> Self {
+        let printable = |character: char| {
+            let code = u32::from(character);
+            (character == '\t' || !character.is_control())
+                && !(0xfdd0..=0xfdef).contains(&code)
+                && code & 0xfffe != 0xfffe
+        };
+        let text = std::str::from_utf8(value).is_ok_and(|text| text.chars().all(printable));
+        Self {
+            name: name.to_vec(),
+            value: value.to_vec(),
+            binary: !text,
+        }
+    }
+
     /// The bytes the format frames the field in: its name, `=` or a line's
     /// end and the eight bytes of a binary value's length, its value and
     /// its line's end.
@@ -411,6 +432,35 @@ pub fn as_forwarded(entry: &Exported) -> Vec<u8> {
     framed
 }
 
+/// `entry` written as `journalctl --output=export` writes an entry: each
+/// of its fields in its order, its address among them where it holds one,
+/// as text or binary as it is ([`Field::new`]), and an empty line -- what
+/// [`entries`] reads back, and `systemd-journal-remote` takes in again.
+///
+/// ```
+/// use atomos_journal_export::{Exported, Field, as_exported, entries};
+///
+/// let entry = Exported {
+///     fields: vec![
+///         Field::new(b"__REALTIME_TIMESTAMP", b"9"),
+///         Field::new(b"MESSAGE", b"two\nlines"),
+///     ],
+/// };
+/// let written = as_exported(&entry);
+/// assert!(written.starts_with(b"__REALTIME_TIMESTAMP=9\nMESSAGE\n\x09\0\0\0\0\0\0\0"));
+/// assert_eq!(entries(&written), [entry]);
+/// ```
+#[must_use]
+pub fn as_exported(entry: &Exported) -> Vec<u8> {
+    let mut framed =
+        Vec::with_capacity(entry.fields.iter().map(Field::framed_length).sum::<usize>() + 1);
+    for field in &entry.fields {
+        frame(field, &mut framed);
+    }
+    framed.push(b'\n');
+    framed
+}
+
 /// Whether `one` and `other` are the same entry of a journal, whichever
 /// form each was read from: the same time and time since the boot, and
 /// the same fields of what was said, as many of each -- journald forwards
@@ -471,7 +521,9 @@ pub fn between(journal: &[u8], after: Option<&Exported>, first: &Exported) -> Op
 pub(crate) mod tests {
     use proptest::prelude::*;
 
-    use super::{Exported, Field, as_forwarded, between, entries, forwarded, same_entry};
+    use super::{
+        Exported, Field, as_exported, as_forwarded, between, entries, forwarded, same_entry,
+    };
 
     /// The entries of `export`, `journalctl --output=export`'s form, as
     /// [`as_text`] gives them.
@@ -914,6 +966,8 @@ pub(crate) mod tests {
         ) {
             let export = exported(&said);
             prop_assert_eq!(&entries(&export), &said);
+            let written: Vec<u8> = said.iter().flat_map(as_exported).collect();
+            prop_assert_eq!(&written, &export);
             prop_assert_eq!(&forwarded(&export), &said);
             let (from, to) = (from.index(export.len() + 1), to.index(export.len() + 1));
             let mut cut = export[..from.min(to)].to_vec();
@@ -921,6 +975,61 @@ pub(crate) mod tests {
             prop_assert!(whole_fields_of(&cut, &entries(&cut)));
             prop_assert!(whole_fields_of(&cut, &forwarded(&cut)));
         }
+    }
+
+    /// An entry is written as journalctl's export writes it: each field in
+    /// its order, a printable value -- a tab among it -- as a line, and a
+    /// value with a line's end, another control character, a noncharacter
+    /// or bytes that are no UTF-8 by its length;
+    /// and read back as it was written.
+    ///
+    /// Verifies: decision 0263 (tier 4's journal, amended 2026-12-31).
+    /// Technique: equivalence classes of a value. Oracle: systemd's
+    /// `JOURNAL_EXPORT_FORMATS.md`.
+    #[test]
+    fn an_entry_is_exported_each_value_as_a_line_or_by_its_length() {
+        let entry = Exported {
+            fields: [
+                ("__REALTIME_TIMESTAMP", &b"1767000008501513"[..]),
+                ("__MONOTONIC_TIMESTAMP", b"8501513"),
+                ("_BOOT_ID", b"abab"),
+                ("MESSAGE", b"two\nlines"),
+                ("SYSLOG_IDENTIFIER", b"kernel"),
+                ("BLOB", &[0xff, 0x00]),
+                ("COLOURED", b"\x1b[1m"),
+                ("TABBED", b"a\tb"),
+                ("UNCHARACTERED", b"a\xef\xbf\xbe"),
+                ("EMPTY", b""),
+                ("PRIORITY", b"6"),
+            ]
+            .iter()
+            .map(|(name, value)| Field::new(name.as_bytes(), value))
+            .collect(),
+        };
+        let mut wanted =
+            b"__REALTIME_TIMESTAMP=1767000008501513\n__MONOTONIC_TIMESTAMP=8501513\n_BOOT_ID=abab\n"
+                .to_vec();
+        wanted.extend(b"MESSAGE\n");
+        wanted.extend(9_u64.to_le_bytes());
+        wanted.extend(b"two\nlines\n");
+        wanted.extend(b"SYSLOG_IDENTIFIER=kernel\n");
+        wanted.extend(b"BLOB\n");
+        wanted.extend(2_u64.to_le_bytes());
+        wanted.extend([0xff, 0x00, b'\n']);
+        wanted.extend(b"COLOURED\n");
+        wanted.extend(4_u64.to_le_bytes());
+        wanted.extend(b"\x1b[1m\n");
+        wanted.extend(b"TABBED=a\tb\n");
+        wanted.extend(b"UNCHARACTERED\n");
+        wanted.extend(4_u64.to_le_bytes());
+        wanted.extend(b"a\xef\xbf\xbe\n");
+        wanted.extend(b"EMPTY=\nPRIORITY=6\n\n");
+        let written = as_exported(&entry);
+        assert_eq!(
+            written.escape_ascii().to_string(),
+            wanted.escape_ascii().to_string()
+        );
+        assert_eq!(entries(&written), [entry]);
     }
 
     /// A boot's journal as journalctl writes it: three entries, the second

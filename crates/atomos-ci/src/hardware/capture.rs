@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_output::Output;
-use atomos_task_grammar::hardware::{FRAMES, GESTURES, SUSPEND};
+use atomos_task_grammar::hardware::{DISCHARGE, FRAMES, GESTURES, SUSPEND};
 
 use super::record::{Row, Verdict};
 use super::remote::{CONNECT, Remote};
@@ -39,7 +39,7 @@ fn takes(topic: &str, option: &str) -> bool {
         (topic, option),
         (FRAMES, "--cycles" | "--samples")
             | (SUSPEND, "--cycles" | "--seconds")
-            | (GESTURES, "--seconds")
+            | (GESTURES | DISCHARGE, "--seconds")
     )
 }
 
@@ -426,6 +426,7 @@ mod tests {
         for (line, cycles, seconds) in [
             ("suspend --cycles 2 --seconds 60", Some(2), Some(60)),
             ("gestures --seconds 240", None, Some(240)),
+            ("discharge --seconds 1800", None, Some(1800)),
         ] {
             assert!(
                 matches!(
@@ -446,6 +447,8 @@ mod tests {
             ("kms", "--seconds"),
             ("suspend", "--samples"),
             ("gestures", "--cycles"),
+            ("discharge", "--samples"),
+            ("journal", "--seconds"),
         ] {
             assert_eq!(
                 shown(&format!("--host m --harness /p {option} 30 {topic}")),
@@ -459,7 +462,7 @@ mod tests {
             }
             .to_string(),
             "the topic power takes no --samples (frames takes --samples and --cycles, suspend \
-             --cycles and --seconds, gestures --seconds, the other topics none)"
+             --cycles and --seconds, gestures and discharge --seconds, the other topics none)"
         );
         // The last one given counts, as in every GNU program.
         for option in ["--known-hosts", "--harness", "--trend", "--archive"] {

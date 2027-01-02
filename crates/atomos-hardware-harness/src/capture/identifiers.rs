@@ -10,8 +10,8 @@
 //!
 //! | Kind | Read from |
 //! | --- | --- |
-//! | DMI serials, product UUID | `/sys/class/dmi/id/{product,board,chassis}_serial`, the asset tags, `product_uuid` |
-//! | MACs | `/sys/class/net/*/address`, `/sys/class/ieee80211/*/{macaddress,addresses}`, a Bluetooth adapter's `identity` in debugfs, each with its EUI-64; the neighbours' in `/proc/net/arp`, the router's among them |
+//! | DMI serials, product UUID | `/sys/class/dmi/id/{product,board,chassis}_serial`, the asset tags, `product_uuid`; every serial number and asset tag of the firmware's SMBIOS table (`/sys/firmware/dmi/tables/DMI`): the system's, the board's, the chassis', each processor's, memory module's, battery's and power supply's |
+//! | MACs | `/sys/class/net/*/address`, `/sys/class/ieee80211/*/{macaddress,addresses}`, a Bluetooth adapter's `identity` in debugfs; each link's permanent address (`IFLA_PERM_ADDRESS`), which a randomised or bonded one hides, and the neighbours' of both IP families, the router's among them -- the last two from the kernel's route family ([`Network`]); each with its EUI-64; the interface identifier of each IPv6 link-local address, the machine's own (`/proc/net/if_inet6`) and its neighbours', which stable privacy addressing makes of no MAC |
 //! | disk serials, WWNs | `/sys/class/block/*/{device/serial,device/wwid,wwid,eui,nguid}`, `device/vpd_pg80`, `/sys/class/nvme/*/serial`, udev's `ID_SERIAL_SHORT`, `ID_WWN` |
 //! | partition and file system UUIDs | udev's `ID_PART_TABLE_UUID`, `ID_PART_ENTRY_UUID`, `ID_FS_UUID`, `ID_FS_UUID_SUB`; `/dev/disk/by-partuuid` and `by-uuid`; a namespace's `uuid` |
 //! | machine and boot ids | `/etc/machine-id`, `/proc/sys/kernel/random/boot_id` |
@@ -20,14 +20,16 @@
 //! | people | `/etc/passwd`'s and userdb's people (UID 1000 to 60513, decision 0122): user name, real name and its words; `/home`'s directories |
 //! | Wi-Fi | `wpa_supplicant`'s networks and every access point its scans found (SSID and BSSID), over the system bus |
 //! | batteries, USB, displays, input | `power_supply/*/serial_number`, `/sys/bus/usb/devices/*/serial`, each connector's EDID ([`atomos_hardware::edid`]), `input/*/uniq` |
-//! | global IPv6 addresses | `/proc/net/if_inet6`, scope global |
+//! | global IPv6 addresses | `/proc/net/if_inet6`, scope global; the neighbours' global addresses |
+//! | the processor's inventory number | each processor's `topology/ppin`, where the kernel reads Intel's PPIN |
+//! | saved connections | NetworkManager's connection profiles (`/etc`, `/run` and `/usr/lib/NetworkManager/system-connections`): each one's name and UUID, its Wi-Fi network's name, the access points it has seen and the hardware addresses it binds or clones |
 //!
 //! A source that is not there holds nothing. One that is there and cannot
 //! be read is [`Unread`]: the check would not know what to look for, so the
 //! capture writes nothing.
 
 use std::io::{Read, Write};
-use std::net::Ipv6Addr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::path::Path;
 use std::time::Duration;
 
@@ -38,8 +40,11 @@ use atomos_dbus::specified::{NAME_HAS_NO_OWNER, SERVICE_UNKNOWN};
 use atomos_dbus::value::Value as BusValue;
 use atomos_hardware::edid;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_netlink::Heard;
+use atomos_netlink::route::{KernelLink, KernelNeighbour, LinkMessage, RouteNetlinkMessage};
+use atomos_node::isolation::kernel::{self, Error as KernelError};
 
-use super::privacy::{Identifier, Kind, Value};
+use super::privacy::{self, Identifier, Kind, SHORTEST, Value};
 use crate::machine::Machine;
 use crate::tpm::identity::{self, STORAGE_ROOT_KEY};
 use crate::tpm::{DEVICE, Error as TpmError};
@@ -71,6 +76,100 @@ pub(super) const ANSWER: Duration = Duration::from_secs(2);
 
 /// What the bus says where no program holds a name.
 pub(super) const NOBODY: [ReverseDomainName; 2] = [SERVICE_UNKNOWN, NAME_HAS_NO_OWNER];
+
+/// Where the machine lists the netlink sockets of its network namespace:
+/// where it is there, the kernel speaks the route family, and its links
+/// and neighbours are asked of it ([`network`]); a machine a test lays out
+/// has none, and its test hands the gathering a network of its own.
+pub const NETLINK: &str = "/proc/net/netlink";
+
+/// What the kernel's route family is named by where it was not read.
+pub const ROUTE_FAMILY: &str = "the kernel's links and neighbours (route netlink)";
+
+/// The firmware's SMBIOS table, as the kernel hands it over.
+pub const SMBIOS_TABLE: &str = "/sys/firmware/dmi/tables/DMI";
+
+/// The fields of the SMBIOS structures that name a serial number or an
+/// asset tag, by type and offset (DMTF DSP0134 3.7.0): the system's serial
+/// (7.2), the board's and the chassis' serials and asset tags (7.3, 7.4),
+/// a processor's (7.5), a memory module's (7.18), a portable battery's
+/// serial (7.23) and a power supply's serial and asset tag (7.40).
+pub const SMBIOS_SERIALS: [(u8, usize); 12] = [
+    (1, 0x07),
+    (2, 0x07),
+    (2, 0x08),
+    (3, 0x07),
+    (3, 0x08),
+    (4, 0x20),
+    (4, 0x21),
+    (17, 0x18),
+    (17, 0x19),
+    (22, 0x07),
+    (39, 0x08),
+    (39, 0x09),
+];
+
+/// The type of the structure that names the system (DSP0134 7.2).
+pub const SYSTEM: u8 = 1;
+
+/// Where the system's structure holds its UUID, its first three fields
+/// least significant byte first (DSP0134 7.2.1, from 2.6 on).
+pub const SYSTEM_UUID: usize = 0x08;
+
+/// Where the processors are, each `cpu<n>`.
+pub const PROCESSORS: &str = "/sys/devices/system/cpu";
+
+/// Where NetworkManager keeps the connections it is given: by an
+/// administrator, at run time, and by the image.
+pub const CONNECTIONS: [&str; 3] = [
+    "/etc/NetworkManager/system-connections",
+    "/run/NetworkManager/system-connections",
+    "/usr/lib/NetworkManager/system-connections",
+];
+
+/// The keys of a connection profile that hold a hardware address, by
+/// group: the address a link is bound to and the one it is given instead.
+const PROFILE_ADDRESSES: [(&str, &str); 4] = [
+    ("ethernet", "mac-address"),
+    ("ethernet", "cloned-mac-address"),
+    ("wifi", "mac-address"),
+    ("wifi", "cloned-mac-address"),
+];
+
+/// What the kernel's route family says of the machine's network: every
+/// link -- its permanent hardware address among what it says -- and every
+/// neighbour of either IP family.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Network {
+    /// The links.
+    pub links: Vec<KernelLink>,
+    /// The neighbours.
+    pub neighbours: Vec<KernelNeighbour>,
+}
+
+/// The machine's network as the kernel's route family says it now: its
+/// links and its neighbour table, each dumped by atomos-node's dump of a
+/// table (`RTM_GETLINK`, `RTM_GETNEIGH`).
+///
+/// # Errors
+///
+/// What the kernel refused, or an answer it did not end.
+pub fn network() -> Result<Network, KernelError> {
+    let links = kernel::dumped(
+        || RouteNetlinkMessage::GetLink(LinkMessage::default()),
+        ("asking for the links", "reading the links"),
+        |answer, datagram, found: &mut Vec<KernelLink>| {
+            let heard = answer.read(datagram, |message| {
+                found.extend(atomos_netlink::route::link_in(&message));
+            })?;
+            Ok(heard != Heard::Continues)
+        },
+    )?;
+    Ok(Network {
+        links,
+        neighbours: kernel::neighbours()?,
+    })
+}
 
 /// A source that is there and was not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +218,58 @@ impl Gathered {
             self.found(kind, Value::Bytes(bytes));
         }
         self.found(kind, value);
+    }
+
+    /// A hardware address, and where it is a MAC, the EUI-64 IPv6 makes of
+    /// it, as bytes and as an interface identifier's text.
+    fn hardware(&mut self, value: Value) {
+        if let Value::Bytes(mac) = &value
+            && let Ok(mac) = <[u8; 6]>::try_from(mac.as_slice())
+        {
+            let eui = eui64(mac);
+            self.found(Kind::Mac, Value::Bytes(eui.to_vec()));
+            self.found(Kind::Mac, Value::Text(interface_identifier(eui)));
+        }
+        self.found(Kind::Mac, value);
+    }
+
+    /// A saved connection's name, but where it names nothing of the
+    /// machine's own: a link's name among `links` -- a profile named for
+    /// the interface it binds -- or the name NetworkManager gives a wired
+    /// connection by itself ([`WIRED_BY_ITSELF`] and its number).
+    ///
+    /// A name of fewer than [`SHORTEST`] bytes is left out too: a profile
+    /// the configuration writes is named for its network's role (`lan`,
+    /// `wan`, `vpn`), the same on every machine of a project, and so few
+    /// bytes could not be told apart from any others.
+    fn connection(&mut self, name: &str, links: &[String]) {
+        let by_itself = name
+            .strip_prefix(WIRED_BY_ITSELF)
+            .is_some_and(|number| number.parse::<u32>().is_ok());
+        let short = name.trim().len() < SHORTEST;
+        if !by_itself && !short && !links.iter().any(|link| link == name) {
+            self.found(Kind::Connection, text(name));
+        }
+    }
+
+    /// An IPv6 address: a link-local one by its interface identifier alone
+    /// -- its prefix, `fe80::/64`, is every link's --, any other but the
+    /// loopback whole, with its network prefix. An interface identifier
+    /// whose upper half is nought is one a person or a vendor numbered
+    /// (`fe80::1`, a household router's) and is left out: no EUI-64 is (its
+    /// `ff:fe` is there), a random one is by a chance of 2^-32, and its
+    /// bytes, a small number's, are in every binary file.
+    fn address(&mut self, address: &Ipv6Addr, link_local: bool) {
+        let [_, _, _, _, _, _, _, _, interface @ ..] = address.octets();
+        if link_local {
+            if interface[..4] == [0; 4] {
+                return;
+            }
+            self.found(Kind::Mac, Value::Bytes(interface.to_vec()));
+            self.found(Kind::Mac, Value::Text(interface_identifier(interface)));
+        } else if !address.is_loopback() {
+            self.found(Kind::GlobalAddress, Value::Address(*address));
+        }
     }
 
     /// `source` of `kind` not read, for `why`.
@@ -195,16 +346,19 @@ impl Gathered {
 /// Every identifier of `machine`.
 #[must_use]
 pub fn gathered(machine: &Machine) -> Gathered {
-    gathered_through(machine, crate::tpm::open)
+    gathered_through(machine, crate::tpm::open, network)
 }
 
-/// Every identifier of `machine`, its TPM's device opened by `open`: the
-/// kernel's resource manager on a machine, a test's TPM in a test.
+/// Every identifier of `machine`, its TPM's device opened by `open` and its
+/// network asked by `asked` where the machine speaks netlink
+/// ([`NETLINK`]): the kernel's resource manager and route family on a
+/// machine, a test's TPM and network in a test.
 pub fn gathered_through<D: Read + Write>(
     machine: &Machine,
     open: impl FnOnce(&Path) -> Result<D, std::io::Error>,
+    asked: impl FnOnce() -> Result<Network, KernelError>,
 ) -> Gathered {
-    gathered_within(machine, open, ANSWER)
+    gathered_within(machine, open, asked, ANSWER)
 }
 
 /// [`gathered_through`], the bus and the supplicant given `patience` for
@@ -214,11 +368,19 @@ pub fn gathered_through<D: Read + Write>(
 fn gathered_within<D: Read + Write>(
     machine: &Machine,
     open: impl FnOnce(&Path) -> Result<D, std::io::Error>,
+    asked: impl FnOnce() -> Result<Network, KernelError>,
     patience: Duration,
 ) -> Gathered {
     let mut gathered = Gathered::default();
     firmware(machine, &mut gathered);
+    smbios(machine, &mut gathered);
     addresses(machine, &mut gathered);
+    if machine.path(NETLINK).exists() {
+        match asked() {
+            Ok(network) => neighbourhood(&network, &mut gathered),
+            Err(error) => gathered.unread(Kind::Mac, ROUTE_FAMILY, atomos_error::said(&error)),
+        }
+    }
     disks(machine, &mut gathered);
     gathered.file(machine, Kind::MachineId, "/etc/machine-id", identifier);
     gathered.file(
@@ -231,7 +393,9 @@ fn gathered_within<D: Read + Write>(
     names(machine, &mut gathered);
     people(machine, &mut gathered);
     wifi(machine, &mut gathered, patience);
+    connections(machine, &mut gathered);
     devices(machine, &mut gathered);
+    processors(machine, &mut gathered);
     gathered
 }
 
@@ -348,15 +512,6 @@ fn addresses(machine: &Machine, gathered: &mut Gathered) {
         }
         sources.push(source);
     }
-    // The neighbours the kernel knows -- the router's own among them --
-    // each by its hardware address, the fourth column.
-    if let Some(table) = gathered.text(machine, Kind::Mac, "/proc/net/arp") {
-        for line in table.lines().skip(1) {
-            if let Some(address) = line.split_whitespace().nth(3) {
-                gathered.found(Kind::Mac, identifier(address));
-            }
-        }
-    }
     for source in sources {
         let Some(text) = gathered.text(machine, Kind::Mac, &source) else {
             continue;
@@ -365,27 +520,211 @@ fn addresses(machine: &Machine, gathered: &mut Gathered) {
             let Some(word) = line.split_whitespace().next() else {
                 continue;
             };
-            let value = identifier(word);
-            if let Value::Bytes(mac) = &value
-                && let Ok(mac) = <[u8; 6]>::try_from(mac.as_slice())
-            {
-                let eui = eui64(mac);
-                gathered.found(Kind::Mac, Value::Bytes(eui.to_vec()));
-                gathered.found(Kind::Mac, Value::Text(interface_identifier(eui)));
-            }
-            gathered.found(Kind::Mac, value);
+            gathered.hardware(identifier(word));
         }
     }
+    // The machine's own addresses: each global one whole, and the interface
+    // identifier of each link-local one (scope 0x20), which stable privacy
+    // addressing (RFC 7217) makes of a secret rather than of the MAC.
     if let Some(text) = gathered.text(machine, Kind::GlobalAddress, "/proc/net/if_inet6") {
         for line in text.lines() {
             let fields: Vec<&str> = line.split_whitespace().collect();
-            if let [address, _, _, "00", ..] = fields.as_slice()
+            if let [address, _, _, scope @ ("00" | "20"), ..] = fields.as_slice()
                 && let Ok(octets) = atomos_hexadecimal::decode_either_case::<[u8; 16]>(address)
             {
-                gathered.found(Kind::GlobalAddress, Value::Address(Ipv6Addr::from(octets)));
+                gathered.address(&Ipv6Addr::from(octets), *scope == "20");
             }
         }
     }
+}
+
+/// What the kernel's route family says that tells the machine apart: each
+/// link's permanent hardware address, and each neighbour's hardware
+/// address and IPv6 address -- an IPv4 neighbour's address is one of a
+/// household's private network's, every household's alike.
+fn neighbourhood(network: &Network, gathered: &mut Gathered) {
+    for link in &network.links {
+        if let Some(permanent) = &link.permanent_address {
+            gathered.hardware(Value::Bytes(permanent.clone()));
+        }
+    }
+    // A multicast group's entry is every machine's: its address and the
+    // hardware address made of it (`33:33:...`) name nobody.
+    for neighbour in &network.neighbours {
+        if neighbour.address.is_multicast() {
+            continue;
+        }
+        if let Some(hardware) = &neighbour.link_layer {
+            gathered.hardware(Value::Bytes(hardware.clone()));
+        }
+        if let IpAddr::V6(address) = neighbour.address {
+            gathered.address(&address, link_local(&address));
+        }
+    }
+}
+
+/// Whether `address` is link-local, `fe80::/10`.
+const fn link_local(address: &Ipv6Addr) -> bool {
+    address.segments()[0] & 0xffc0 == 0xfe80
+}
+
+/// The serial numbers and asset tags of the firmware's SMBIOS table
+/// ([`SMBIOS_SERIALS`]), beyond the four the kernel shows in
+/// `/sys/class/dmi/id`: those of the processors, the memory modules, the
+/// batteries and the power supplies, which a raw table holds and a
+/// capture of it would carry; and the system's UUID (7.2, offset 8), which
+/// the kernel shows as `product_uuid` too.
+///
+/// A string a field points past -- dmidecode's `<BAD INDEX>` -- is no
+/// string, and a serial of fewer than [`SHORTEST`] bytes (`0`) is a
+/// firmware's filler: neither has bytes to search for, and neither refuses
+/// the check.
+fn smbios(machine: &Machine, gathered: &mut Gathered) {
+    let Some(table) = gathered.bytes(machine, Kind::DmiSerial, SMBIOS_TABLE) else {
+        return;
+    };
+    match atomos_hardware::smbios::structures(&table) {
+        Ok(structures) => {
+            for structure in &structures {
+                for (kind, at) in SMBIOS_SERIALS {
+                    if structure.kind != kind {
+                        continue;
+                    }
+                    if let Ok(Some(serial)) = structure.string(at)
+                        && serial.trim_ascii().len() >= SHORTEST
+                    {
+                        gathered.found(Kind::DmiSerial, text(&String::from_utf8_lossy(serial)));
+                    }
+                }
+                if structure.kind == SYSTEM
+                    && let Some(uuid) = structure.formatted.get(SYSTEM_UUID..SYSTEM_UUID + 16)
+                    && let Ok(uuid) = <[u8; 16]>::try_from(uuid)
+                {
+                    gathered.found(Kind::ProductUuid, Value::Uuid(privacy::guid(&uuid)));
+                }
+            }
+        }
+        Err(error) => gathered.unread(Kind::DmiSerial, SMBIOS_TABLE, atomos_error::said(&error)),
+    }
+}
+
+/// Each processor's protected inventory number, where the kernel reads it
+/// (`topology/ppin`, root's alone, `0x` and hexadecimal): one number a
+/// package, the same for each of its processors.
+fn processors(machine: &Machine, gathered: &mut Gathered) {
+    for processor in gathered.names(machine, Kind::Ppin, PROCESSORS) {
+        let numbered = processor.strip_prefix("cpu").is_some_and(|number| {
+            !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())
+        });
+        if !numbered {
+            continue;
+        }
+        let path = format!("{PROCESSORS}/{processor}/topology/ppin");
+        let Some(written) = gathered.text(machine, Kind::Ppin, &path) else {
+            continue;
+        };
+        let written = written.trim();
+        match written
+            .strip_prefix("0x")
+            .and_then(|digits| u64::from_str_radix(digits, 16).ok())
+        {
+            Some(number) => gathered.found(Kind::Ppin, Value::Number(number)),
+            None => gathered.unread(
+                Kind::Ppin,
+                &path,
+                "it holds no number written as the kernel writes one, 0x and hexadecimal"
+                    .to_owned(),
+            ),
+        }
+    }
+}
+
+/// Every connection NetworkManager is given ([`CONNECTIONS`]): its name
+/// and UUID, its Wi-Fi network's name and the access points it has seen,
+/// and the hardware addresses it binds or clones. A profile's file is
+/// often named for its connection, so one not read is said by its number
+/// among its directory's files, as a userdb record is.
+fn connections(machine: &Machine, gathered: &mut Gathered) {
+    let links = gathered.names(machine, Kind::Mac, "/sys/class/net");
+    for directory in CONNECTIONS {
+        let files = gathered.names(machine, Kind::Connection, directory);
+        let count = files.len();
+        for (number, file) in files.iter().enumerate() {
+            let path = format!("{directory}/{file}");
+            let shown = format!("{directory}, connection {} of {count}", number + 1);
+            let stem = file.strip_suffix(".nmconnection").unwrap_or(file);
+            gathered.connection(stem, &links);
+            let Some(bytes) = gathered.bytes_shown(machine, Kind::Connection, &path, &shown) else {
+                continue;
+            };
+            match atomos_desktop_entry::keyfile::read(&String::from_utf8_lossy(&bytes)) {
+                Ok(profile) => profile_identifiers(&profile, gathered, &shown, &links),
+                Err(error) => gathered.unread(Kind::Connection, &shown, atomos_error::said(&error)),
+            }
+        }
+    }
+}
+
+/// What one connection `profile` holds that identifies a network or the
+/// machine; a value its reader refuses is said unread as `shown`.
+fn profile_identifiers(
+    profile: &atomos_desktop_entry::keyfile::KeyFile,
+    gathered: &mut Gathered,
+    shown: &str,
+    links: &[String],
+) {
+    let mut value = |group: &str, key: &str| match profile.string(group, key) {
+        Ok(value) => value,
+        Err(error) => {
+            gathered.unread(Kind::Connection, shown, atomos_error::said(&error));
+            None
+        }
+    };
+    let name = value("connection", "id");
+    let uuid = value("connection", "uuid");
+    let ssid = value("wifi", "ssid");
+    let seen = value("wifi", "seen-bssids");
+    let addresses: Vec<String> = PROFILE_ADDRESSES
+        .iter()
+        .filter_map(|(group, key)| value(group, key))
+        .collect();
+    if let Some(name) = name {
+        gathered.connection(&name, links);
+    }
+    if let Some(uuid) = uuid {
+        gathered.found(Kind::Connection, identifier(&uuid));
+    }
+    if let Some(ssid) = ssid {
+        gathered.found(Kind::Ssid, profile_ssid(&ssid));
+    }
+    // An address's keyword -- `random`, `stable`, `permanent` -- is
+    // NetworkManager's, the same everywhere: only bytes are an address.
+    for bssid in seen.iter().flat_map(|seen| seen.split(';')) {
+        if let bytes @ Value::Bytes(_) = identifier(bssid) {
+            gathered.found(Kind::Bssid, bytes);
+        }
+    }
+    for address in addresses {
+        if let bytes @ Value::Bytes(_) = identifier(&address) {
+            gathered.hardware(bytes);
+        }
+    }
+}
+
+/// The name NetworkManager gives a wired connection it makes by itself,
+/// before its number: the same on every machine, so no identifier.
+pub const WIRED_BY_ITSELF: &str = "Wired connection ";
+
+/// A Wi-Fi network's name as a connection profile holds it, `written` as
+/// its string reads: its bytes where it is a list of them -- `78;121;61;`,
+/// NetworkManager's form for a name that is no text --, else its text.
+fn profile_ssid(written: &str) -> Value {
+    let listed: Option<Vec<u8>> = written.strip_suffix(';').and_then(|list| {
+        list.split(';')
+            .map(|byte| byte.trim().parse().ok())
+            .collect()
+    });
+    listed.map_or_else(|| text(written), |bytes| network_name(&bytes))
 }
 
 /// The EUI-64 of a MAC, as IPv6's SLAAC makes an interface identifier of
@@ -913,6 +1252,446 @@ mod tests {
         assert_eq!(found.unread[0].source, "/sys/class/input");
     }
 
+    /// A network that never answers: a test's machine speaks no netlink
+    /// ([`super::NETLINK`]) and is never asked it, and a gathering that
+    /// asked would say its source unread.
+    fn unasked() -> Result<super::Network, super::KernelError> {
+        Err(super::KernelError::Unended)
+    }
+
+    /// A link the kernel says, named `name`, with the permanent address
+    /// `permanent` where it has one.
+    fn link(name: &str, permanent: Option<&[u8]>) -> atomos_netlink::route::KernelLink {
+        use atomos_netlink::route::link_attribute;
+        let mut writer = atomos_netlink::attributes::Writer::new();
+        writer.string(link_attribute::NAME, name);
+        if let Some(permanent) = permanent {
+            writer.put(link_attribute::PERMANENT_ADDRESS, permanent);
+        }
+        let message = atomos_netlink::route::LinkMessage {
+            attributes: writer.bytes().expect("short").into_vec(),
+            ..atomos_netlink::route::LinkMessage::default()
+        };
+        atomos_netlink::route::link(&message).expect("a link")
+    }
+
+    /// A neighbour at `address`, with the hardware address `hardware`
+    /// where it is resolved.
+    fn neighbour(
+        address: &str,
+        hardware: Option<Vec<u8>>,
+    ) -> atomos_netlink::route::KernelNeighbour {
+        atomos_netlink::route::KernelNeighbour {
+            link: 2,
+            address: address.parse().expect("an address"),
+            link_layer: hardware,
+            state: atomos_netlink::route::NeighbourState::Reachable,
+        }
+    }
+
+    #[test]
+    fn each_link_s_permanent_address_and_each_neighbour_are_gathered_where_the_machine_speaks_netlink()
+     {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                (super::NETLINK, b"sk Eth Pid Groups\n"),
+                ("/sys/class/net/wlp0s20f3/address", b"02:11:22:33:44:55\n"),
+            ],
+        );
+        let network = super::Network {
+            links: vec![
+                link("lo", None),
+                // A radio whose address is randomised: its own stays its
+                // permanent address.
+                link("wlp0s20f3", Some(&[0x3c, 0x52, 0x82, 0x0a, 0xbc, 0xde])),
+            ],
+            neighbours: vec![
+                neighbour(
+                    "192.168.1.1",
+                    Some(vec![0x44, 0x4e, 0x6d, 0xaa, 0xbb, 0xcc]),
+                ),
+                neighbour("192.168.1.7", None),
+                neighbour(
+                    "2a02:8070:a28e:4f00::1",
+                    Some(vec![0x44, 0x4e, 0x6d, 0xaa, 0xbb, 0xcc]),
+                ),
+                neighbour(
+                    "fe80::1c2d:3e4f:5061:7283",
+                    Some(vec![0x52, 0x54, 0, 0x12, 0x34, 0x56]),
+                ),
+                neighbour("ff02::1", Some(vec![0x33, 0x33, 0, 0, 0, 1])),
+                // A router numbered by hand: its interface identifier, a
+                // small number's bytes, names nothing.
+                neighbour("fe80::1", None),
+            ],
+        };
+        let found = gathered_within(&machine, crate::tpm::open, || Ok(network), PATIENCE);
+        assert_eq!(found.unread, Vec::new());
+        let has_value = |kind: Kind, value: Value| {
+            found
+                .identifiers
+                .contains(&Identifier::new(kind, value).expect("an identifier"))
+        };
+        for mac in [
+            "3c:52:82:0a:bc:de",
+            "02:11:22:33:44:55",
+            "44:4e:6d:aa:bb:cc",
+            "52:54:00:12:34:56",
+        ] {
+            assert!(has_value(Kind::Mac, identifier(mac)), "{mac}");
+        }
+        // The permanent address's EUI-64, which a link-local address made
+        // before the randomisation holds.
+        assert!(has_value(
+            Kind::Mac,
+            Value::Text("3e52:82ff:fe0a:bcde".to_owned())
+        ));
+        assert!(has_value(
+            Kind::GlobalAddress,
+            Value::Address("2a02:8070:a28e:4f00::1".parse().expect("an address"))
+        ));
+        assert!(has_value(
+            Kind::Mac,
+            Value::Text("1c2d:3e4f:5061:7283".to_owned())
+        ));
+        // A multicast group is every machine's, and no IPv4 address is
+        // gathered: a household's private network is every household's.
+        assert!(!found.identifiers.iter().any(|identifier| matches!(
+            identifier.value(),
+            Value::Address(address) if address.is_multicast()
+        ) || identifier.value()
+            == &Value::Bytes(vec![0x33, 0x33, 0, 0, 0, 1])));
+        assert!(!found.identifiers.iter().any(|identifier| matches!(
+            identifier.value(),
+            Value::Bytes(bytes) if bytes.len() == 8 && bytes[..4] == [0; 4]
+        )));
+        // The breakers: a neighbour's address, as `ip neigh` writes it, and
+        // a radio's permanent address, as `ip link` does.
+        let check = Check::of(&found.identifiers).expect("searchable");
+        assert_eq!(
+            check
+                .found(b"fe80::1c2d:3e4f:5061:7283 dev wlp0s20f3 lladdr 00:00:00:00:00:01")
+                .map(|finding| finding.kind),
+            Some(Kind::Mac)
+        );
+        assert_eq!(
+            check
+                .found(b"link/ether 02:00:00:00:00:01 permaddr 3c:52:82:0a:bc:de")
+                .map(|finding| finding.kind),
+            Some(Kind::Mac)
+        );
+        assert_eq!(check.found(b"lladdr fe80::1 router"), None);
+        // The route family refusing: nothing is known of the network, and
+        // the capture is invalid.
+        let found = gathered_within(
+            &machine,
+            crate::tpm::open,
+            || Err(super::KernelError::Unended),
+            PATIENCE,
+        );
+        assert_eq!(found.unread.len(), 1, "{:?}", found.unread);
+        assert_eq!(found.unread[0].kind, Kind::Mac);
+        assert_eq!(found.unread[0].source, super::ROUTE_FAMILY);
+        assert_eq!(
+            found.unread[0].why,
+            "the kernel's answer to a dump stopped before its end"
+        );
+    }
+
+    #[test]
+    fn the_kernel_s_route_family_says_the_links_and_neighbours_of_the_machine_the_test_runs_on() {
+        // Dumping either table is every process's: the loopback is in the
+        // namespace of any process.
+        let network = super::network().expect("the route family answers");
+        assert!(
+            network.links.iter().any(|link| link.name == "lo"),
+            "{:?}",
+            network.links
+        );
+    }
+
+    /// A structure of a test's SMBIOS table: its type, its formatted area
+    /// after its header, its strings.
+    type Laid<'a> = (u8, &'a [u8], &'a [&'a [u8]]);
+
+    /// A table of SMBIOS structures.
+    fn smbios_table(structures: &[Laid<'_>]) -> Vec<u8> {
+        let mut table = Vec::new();
+        for (kind, formatted, strings) in structures {
+            table.extend([
+                *kind,
+                u8::try_from(4 + formatted.len()).expect("short"),
+                0,
+                0,
+            ]);
+            table.extend(*formatted);
+            for text in *strings {
+                table.extend(*text);
+                table.push(0);
+            }
+            if strings.is_empty() {
+                table.push(0);
+            }
+            table.push(0);
+        }
+        table
+    }
+
+    #[test]
+    fn every_serial_and_asset_tag_of_the_smbios_table_is_gathered() {
+        let directory = tempfile::tempdir().expect("a directory");
+        // A processor's serial and asset tag at 0x20 and 0x21, a memory
+        // module's at 0x18 and 0x19, a battery's at 0x07, the system's UUID
+        // at 0x08; a vendor's structure and the system's product name are
+        // no serial, nor a placeholder, a filler all of one character, a
+        // serial too short to search for, or a string the structure lacks.
+        let mut system = vec![1_u8, 2, 0, 0];
+        system.extend([
+            0x44, 0x45, 0x4c, 0x4c, 0x42, 0x00, 0x10, 0x35, 0x80, 0x51, 0xb4, 0xc0, 0x4f, 0x4e,
+            0x31, 0x32,
+        ]);
+        let mut processor = vec![0_u8; 0x1e];
+        processor[0x1c] = 1;
+        processor[0x1d] = 2;
+        let mut module = vec![0_u8; 0x16];
+        module[0x14] = 1;
+        module[0x15] = 2;
+        let mut soldered = module.clone();
+        soldered[0x15] = 9;
+        let table = smbios_table(&[
+            (1, &system, &[b"HP", b"EliteBook 650"]),
+            (
+                4,
+                &processor,
+                &[b"PSN-0042-ABCD", b"To Be Filled By O.E.M."],
+            ),
+            (17, &module, &[b"8A1B2C3D", b"9876543210"]),
+            (17, &soldered, &[b"00000000"]),
+            (22, &[0, 0, 0, 1], &[b"BAT-7788-XY"]),
+            (39, &[0, 0, 0, 0, 1], &[b"0"]),
+            (0xdd, &[1], &[b"a vendor's own"]),
+            (127, &[], &[]),
+        ]);
+        let machine = laid_out(directory.path(), &[(super::SMBIOS_TABLE, &table)]);
+        for serial in ["PSN-0042-ABCD", "8A1B2C3D", "BAT-7788-XY"] {
+            assert!(
+                has(&machine, Kind::DmiSerial, Value::Text(serial.to_owned())),
+                "{serial}"
+            );
+        }
+        let uuid: [u8; 16] =
+            atomos_hexadecimal::decode_either_case("4c4c4544004235108051b4c04f4e3132")
+                .expect("a UUID");
+        assert!(has(&machine, Kind::ProductUuid, Value::Uuid(uuid)));
+        for not in [
+            "HP",
+            "EliteBook 650",
+            "a vendor's own",
+            "9876543210",
+            "00000000",
+            "0",
+        ] {
+            assert!(!has_any(&machine, not), "{not}");
+        }
+        assert_eq!(gathered(&machine).identifiers.len(), 4);
+        assert_eq!(gathered(&machine).unread, Vec::new());
+        // A table that does not read: what to look for is not known.
+        let broken = laid_out(directory.path(), &[(super::SMBIOS_TABLE, &table[..3])]);
+        let unread = gathered(&broken).unread;
+        assert_eq!(unread.len(), 1, "{unread:?}");
+        assert_eq!(unread[0].kind, Kind::DmiSerial);
+        assert_eq!(unread[0].source, super::SMBIOS_TABLE);
+        let past = smbios_table(&[(2, &[0, 0, 0, 9], &[b"BOARD-1234"])]);
+        let past = laid_out(directory.path(), &[(super::SMBIOS_TABLE, &past)]);
+        let held = gathered(&past);
+        assert_eq!(held.unread, Vec::new());
+        assert_eq!(held.identifiers, Vec::new());
+    }
+
+    #[test]
+    fn the_processor_s_inventory_number_is_gathered_once_for_its_processors() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                (
+                    "/sys/devices/system/cpu/cpu0/topology/ppin",
+                    b"0x1a2b3c4d5e6f7081\n",
+                ),
+                (
+                    "/sys/devices/system/cpu/cpu11/topology/ppin",
+                    b"0x1a2b3c4d5e6f7081\n",
+                ),
+                ("/sys/devices/system/cpu/cpu1/topology/core_id", b"1\n"),
+                ("/sys/devices/system/cpu/possible", b"0-11\n"),
+                ("/sys/devices/system/cpu/cpu/x", b""),
+            ],
+        );
+        let found = gathered(&machine);
+        let numbers: Vec<&Identifier> = found
+            .identifiers
+            .iter()
+            .filter(|identifier| identifier.kind() == Kind::Ppin)
+            .collect();
+        assert_eq!(
+            numbers,
+            [&Identifier::new(Kind::Ppin, Value::Number(0x1a2b_3c4d_5e6f_7081)).expect("one")]
+        );
+        assert_eq!(found.unread, Vec::new());
+        let check = Check::of(&found.identifiers).expect("searchable");
+        assert_eq!(
+            check
+                .found(b"ppin=0x1A2B3C4D5E6F7081")
+                .map(|finding| finding.kind),
+            Some(Kind::Ppin)
+        );
+        let garbled = laid_out(
+            directory.path(),
+            &[("/sys/devices/system/cpu/cpu2/topology/ppin", b"1a2b\n")],
+        );
+        let unread = gathered(&garbled).unread;
+        assert_eq!(unread.len(), 1, "{unread:?}");
+        assert_eq!(
+            unread[0].source,
+            "/sys/devices/system/cpu/cpu2/topology/ppin"
+        );
+    }
+
+    /// A machine with NetworkManager's profiles laid out in `directory`.
+    fn profiles(directory: &std::path::Path) -> Machine {
+        laid_out(
+            directory,
+            &[
+                ("/sys/class/net/enp0s31f6/address", b"00:00:00:00:00:00\n"),
+                (
+                    "/etc/NetworkManager/system-connections/Ada at home.nmconnection",
+                    b"[connection]\nid=Ada at home\nuuid=0b5f1c3e-2d4a-4b6c-8e9f-a1b2c3d4e5f6\ntype=wifi\n\n[wifi]\nssid=Lovelace\\sNet\nseen-bssids=44:4E:6D:01:02:03;44:4E:6D:01:02:04;\nmac-address=3C:52:82:0A:BC:DE\n",
+                ),
+                (
+                    "/run/NetworkManager/system-connections/hidden",
+                    b"[connection]\nid=hidden\n[wifi]\nssid=72;101;105;100;105;255;\ncloned-mac-address=random\n",
+                ),
+                // A profile named for the link it binds, and one
+                // NetworkManager made by itself: neither name is the
+                // machine's.
+                (
+                    "/usr/lib/NetworkManager/system-connections/enp0s31f6.nmconnection",
+                    b"[connection]\nid=enp0s31f6\n",
+                ),
+                (
+                    "/etc/NetworkManager/system-connections/Wired connection 1.nmconnection",
+                    b"[connection]\nid=Wired connection 1\n",
+                ),
+                // A profile the configuration writes, named for its
+                // network's role: too short to search for, and every
+                // machine's of the project.
+                (
+                    "/etc/NetworkManager/system-connections/lan.nmconnection",
+                    b"[connection]\nid=lan\n",
+                ),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_saved_connection_s_name_uuid_network_and_addresses_are_gathered() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = profiles(directory.path());
+        let found = gathered(&machine);
+        assert_eq!(found.unread, Vec::new());
+        let has_value = |kind: Kind, value: Value| {
+            found
+                .identifiers
+                .contains(&Identifier::new(kind, value).expect("an identifier"))
+        };
+        assert!(has_value(
+            Kind::Connection,
+            Value::Text("Ada at home".to_owned())
+        ));
+        assert!(has_value(
+            Kind::Connection,
+            Value::Text("hidden".to_owned())
+        ));
+        assert!(has_value(
+            Kind::Connection,
+            identifier("0b5f1c3e-2d4a-4b6c-8e9f-a1b2c3d4e5f6")
+        ));
+        assert!(has_value(
+            Kind::Ssid,
+            Value::Text("Lovelace Net".to_owned())
+        ));
+        assert!(has_value(Kind::Ssid, Value::Bytes(b"Heidi\xff".to_vec())));
+        assert!(has_value(Kind::Bssid, identifier("44:4e:6d:01:02:04")));
+        assert!(has_value(Kind::Mac, identifier("3c:52:82:0a:bc:de")));
+        for not in ["enp0s31f6", "Wired connection 1", "random", "lan"] {
+            assert!(!has_any(&machine, not), "{not}");
+        }
+        // The breakers: the connection's and the network's names as
+        // NetworkManager and the supplicant log them.
+        let check = Check::of(&found.identifiers).expect("searchable");
+        assert_eq!(
+            check
+                .found(b"device (wlp0s20f3): Activation: starting connection 'Ada at home'")
+                .map(|finding| finding.kind),
+            Some(Kind::Connection)
+        );
+        assert_eq!(
+            check
+                .found(b"wlp0s20f3: SME: Trying to authenticate with SSID='Lovelace Net'")
+                .map(|finding| finding.kind),
+            Some(Kind::Ssid)
+        );
+    }
+
+    #[test]
+    fn a_saved_connection_that_does_not_read_is_said_by_its_number() {
+        let directory = tempfile::tempdir().expect("a directory");
+        profiles(directory.path());
+        // A profile that does not read, one that is no file, and one whose
+        // value holds an escape a key file refuses, are said by their
+        // number, never their names.
+        let broken = laid_out(
+            directory.path(),
+            &[
+                (
+                    "/etc/NetworkManager/system-connections/Ada at home.nmconnection",
+                    b"no group\n",
+                ),
+                (
+                    "/etc/NetworkManager/system-connections/zz-office.nmconnection/held",
+                    b"",
+                ),
+                (
+                    "/run/NetworkManager/system-connections/hidden",
+                    b"[connection]\nid=bad\\q\n",
+                ),
+            ],
+        );
+        let unread = gathered(&broken).unread;
+        assert_eq!(
+            unread
+                .iter()
+                .map(|unread| (unread.kind, unread.source.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    Kind::Connection,
+                    "/etc/NetworkManager/system-connections, connection 1 of 4"
+                ),
+                (
+                    Kind::Connection,
+                    "/etc/NetworkManager/system-connections, connection 4 of 4"
+                ),
+                (
+                    Kind::Connection,
+                    "/run/NetworkManager/system-connections, connection 1 of 1"
+                ),
+            ]
+        );
+    }
+
     fn has(machine: &Machine, kind: Kind, value: Value) -> bool {
         let identifier = Identifier::new(kind, value).expect("an identifier");
         gathered(machine).identifiers.contains(&identifier)
@@ -1105,19 +1884,23 @@ mod tests {
         for (index, byte) in public[length - 256..].iter_mut().enumerate() {
             *byte = u8::try_from(index).expect("a byte");
         }
-        let found = super::gathered_through(&machine, |path| {
-            assert_eq!(path, machine.path(crate::tpm::DEVICE));
-            Ok(Scripted {
-                // The ECC key refused with TPM_RC_CURVE: the chip has no
-                // P-256, and the RSA key is the one gathered.
-                responses: vec![
-                    created_primary(0x8000_0000, &public),
-                    response(0, &[]),
-                    response(0x2e6, &[]),
-                ],
-                written: Vec::new(),
-            })
-        });
+        let found = super::gathered_through(
+            &machine,
+            |path| {
+                assert_eq!(path, machine.path(crate::tpm::DEVICE));
+                Ok(Scripted {
+                    // The ECC key refused with TPM_RC_CURVE: the chip has no
+                    // P-256, and the RSA key is the one gathered.
+                    responses: vec![
+                        created_primary(0x8000_0000, &public),
+                        response(0, &[]),
+                        response(0x2e6, &[]),
+                    ],
+                    written: Vec::new(),
+                })
+            },
+            unasked,
+        );
         assert_eq!(found.unread, Vec::new());
         assert_eq!(
             found.identifiers,
@@ -1287,10 +2070,6 @@ mod tests {
                 ),
                 ("/sys/class/net/wwan0/type", b"519\n"),
                 (
-                    "/proc/net/arp",
-                    b"IP address       HW type     Flags       HW address            Mask     Device\n192.168.1.1      0x1         0x2         44:4e:6d:aa:bb:cc     *        wlp0s20f3\nincomplete\n",
-                ),
-                (
                     "/proc/net/if_inet6",
                     b"2a028070a28e4f001c2d3e4f50617283 02 40 00 00 wlp0s20f3\nfe80000000000000a8bbccfffeddeeff 02 40 20 80 wlp0s20f3\n00000000000000000000000000000001 01 80 10 80 lo\n",
                 ),
@@ -1313,7 +2092,15 @@ mod tests {
         };
         assert!(has_value(Kind::Mac, identifier("3c:52:82:0a:bc:de")));
         assert!(has_value(Kind::Mac, identifier("3c:52:82:0a:bc:df")));
-        assert!(has_value(Kind::Mac, identifier("44:4e:6d:aa:bb:cc")));
+        // A link-local address's interface identifier, whatever made it.
+        assert!(has_value(
+            Kind::Mac,
+            Value::Bytes(vec![0xa8, 0xbb, 0xcc, 0xff, 0xfe, 0xdd, 0xee, 0xff])
+        ));
+        assert!(has_value(
+            Kind::Mac,
+            Value::Text("a8bb:ccff:fedd:eeff".to_owned())
+        ));
         assert!(has_value(
             Kind::Mac,
             Value::Text("3e52:82ff:fe0a:bcde".to_owned())
@@ -1348,14 +2135,9 @@ mod tests {
             1
         );
         assert!(has_value(Kind::DisplaySerial, Value::Number(0x1234_5678)));
-        assert!(has_value(
-            Kind::DisplaySerial,
-            Value::Text("CN0ABC1234".to_owned())
-        ));
-        assert!(has_value(
-            Kind::DisplaySerial,
-            Value::Text("HD0TEXT0001".to_owned())
-        ));
+        for text in ["CN0ABC1234", "HD0TEXT0001"] {
+            assert!(has_value(Kind::DisplaySerial, Value::Text(text.to_owned())));
+        }
         assert_eq!(
             found
                 .identifiers
@@ -1505,7 +2287,7 @@ mod tests {
         std::fs::create_dir_all(machine.path("/run/dbus")).expect("laid out");
         std::os::unix::fs::symlink(bus.path(), machine.path(BUS)).expect("linked");
         let answering = supplicant(&bus, answer, questions);
-        let found = gathered_within(&machine, crate::tpm::open, PATIENCE);
+        let found = gathered_within(&machine, crate::tpm::open, unasked, PATIENCE);
         answering.join().expect("answered");
         found
     }

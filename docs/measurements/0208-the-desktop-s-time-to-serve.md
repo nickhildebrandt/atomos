@@ -249,6 +249,48 @@ release lane's. The test says every boot, then each kind's spread of every
 boot and of the boots on a quiet host. A compositor that never serves fails
 it at the desktop test's liveness bound.
 
+## 6. On the test laptop (2027-01-02)
+
+Added 2027-01-02 (roadmap M22.795 item 5, readings B7-61 and B3-629): two
+boots of the test laptop -- the HP EliteBook 650 G10, 32 GiB, image
+20261230t0048z, Secure Boot on -- each after a `hardware reboot`, read
+from the hardware harness's `capture boot` and `capture journal` of each
+(QA's runs r1 and r2 of 2027-01-02 09:35 and 09:38, the harness of pin
+778857e0a9e1), the kernel's own stamps (microseconds since its start)
+and systemd's:
+
+| Boot | Firmware | Loader | Kernel | Userspace | `graphical.target` in userspace | Memory cleared (`mem auto-init`) | `atomos-ssh-host-key-open.service` | `TPM_RC_PCR_CHANGED` |
+|---|---|---|---|---|---|---|---|---|
+| r1 | 14.618 s | 1.169 s | 4.594 s | 27.143 s | 24.454 s | 1.657 s | 21.859 s | 8 |
+| r2 | 16.706 s | 1.168 s | 4.495 s | 29.338 s | 26.613 s | 1.662 s | 24.176 s | 9 |
+
+- **The clearing of memory `init_on_free=1` costs** (M0.207): from "mem
+  auto-init: clearing system memory may take some time..." to the
+  kernel's "Memory:" line, 1.657 s and 1.662 s for 32,226,440 KiB made
+  available -- some 20 GB/s, within 0.3 % boot to boot. B7-61 asks five
+  boots; these are two of them, and three are open.
+- **The SSH host key's opener** (M8.41, B3-629): on real hardware the
+  TPM policy session fails with `TPM_RC_PCR_CHANGED` (0x128) 8 and 9
+  times, about 2.35 s apart, while the boot's own measurements extend the
+  PCRs, before it opens the key once they stop -- 21.9 s and 24.2 s, the
+  longest unit of the boot and on `graphical.target`'s critical chain:
+  `sysinit.target` waits for it (reached 27.2 s and 29.3 s after the kernel started), so
+  nearly all of userspace's time before the desktop is this wait, where
+  the guests of section 3 lost a second. The key was opened in both boots
+  (the agent that holds it started), the seal skipped, as its condition
+  says, and PCR 12 read all noughts in both. Two boots of the two the
+  reading asks; what the opener should do -- bind the session after the
+  boot's measurements, or retry at once -- is the seal's owner's (M8.41),
+  not this measurement's.
+- **Persistent timers** (B4-437): `fstrim.timer` and
+  `atomos-time-retain-journal.timer` are persistent and start after
+  `time-sync.target` (31.7 s and 33.8 s after the kernel started, in r1
+  and r2),
+  `systemd-tmpfiles-clean.timer` is not; neither `fstrim.service` ran in
+  either boot. The image has no pool, so the records dataset they are to
+  be ordered against does not exist on it: that half is open until an
+  image with a pool boots on the laptop.
+
 ## Raw numbers
 
 Each boot: the machine, how it was started, the time from the kernel's

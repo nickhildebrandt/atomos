@@ -14,3 +14,9 @@ capture	wifi
 capture	bluetooth
 capture	devices
 capture	kdf
+capture	smbios
+capture	acpi
+capture	boot
+capture	journal
+capture	discharge	--seconds	30
+capture	kept

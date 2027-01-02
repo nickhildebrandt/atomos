@@ -27,30 +27,42 @@
 //! keys, the words it composes as it runs -- and the harness's own program
 //! ([`PROGRAM`]), the one definition every word it writes from its source
 //! is built into, beside its libraries' texts and its code. Found in
-//! either, it is a name the harness may write, and it ends the capture
-//! there, saying what to do.
+//! either, it is a common word that any program may write and names nobody
+//! (`laptop`): it is left out of the search, and the record says so
+//! (decision 0263, amended 2026-12-31). No other kind of identifier is
+//! ever left out.
 //!
 //! The topics, each a module: [`firmware`], [`display`], [`frames`],
 //! [`input`] and [`power`] (tier 1), [`kms`] and [`suspend`] (tier 2), and
 //! [`gestures`] (tier 3, a person at the machine); [`tpm`], [`variables`],
 //! [`sound`], [`camera`], [`wifi`], [`bluetooth`] and [`devices`] (tier 2's
-//! #13 to #19, 2026-12-23); [`kdf`], M19.28's key derivation timed.
+//! #13 to #19, 2026-12-23); [`kdf`], M19.28's key derivation timed; and
+//! tier 4 (#2, #3, #20, #21, 2026-12-31): [`smbios`], [`acpi`], [`boot`]
+//! and [`journal`], with tier 3's [`discharge`] (#11), the series on
+//! battery; and [`kept`], files made on the machine by other means, held
+//! to the check before they are archived.
 
+pub mod acpi;
 pub mod archive;
 pub mod bluetooth;
+pub mod boot;
 pub mod camera;
 pub mod devices;
+pub mod discharge;
 pub mod display;
 pub mod firmware;
 pub mod frames;
 pub mod gestures;
 pub mod identifiers;
 pub mod input;
+pub mod journal;
 pub mod kdf;
+pub mod kept;
 pub mod kms;
 pub mod power;
 pub mod privacy;
 pub mod recording;
+pub mod smbios;
 pub mod sound;
 pub mod suspend;
 pub mod timeline;
@@ -111,11 +123,23 @@ pub enum Topic {
     Devices,
     /// Argon2id's time.
     Kdf,
+    /// The firmware's SMBIOS table.
+    Smbios,
+    /// The firmware's ACPI tables, the product key's left out.
+    Acpi,
+    /// The boot's timing: the firmware's, the kernel's and systemd's.
+    Boot,
+    /// One whole boot's journal.
+    Journal,
+    /// What the machine draws on battery, a series.
+    Discharge,
+    /// Files laid on the machine to be held to the check.
+    Kept,
 }
 
 impl Topic {
     /// Every topic, in the order `list` says them.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 22] = [
         Self::Firmware,
         Self::Display,
         Self::Frames,
@@ -132,6 +156,12 @@ impl Topic {
         Self::Bluetooth,
         Self::Devices,
         Self::Kdf,
+        Self::Smbios,
+        Self::Acpi,
+        Self::Boot,
+        Self::Journal,
+        Self::Discharge,
+        Self::Kept,
     ];
 
     /// The word the topic is asked by.
@@ -154,6 +184,12 @@ impl Topic {
             Self::Bluetooth => "bluetooth",
             Self::Devices => "devices",
             Self::Kdf => "kdf",
+            Self::Smbios => "smbios",
+            Self::Acpi => "acpi",
+            Self::Boot => "boot",
+            Self::Journal => "journal",
+            Self::Discharge => "discharge",
+            Self::Kept => "kept",
         }
     }
 
@@ -205,8 +241,10 @@ pub struct Captured {
 pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Record {
     let path = machine.path(&topic.archive());
     let gathered = identifiers::gathered(machine);
-    let record = recorded(topic, machine, settings, &gathered);
-    let holding = Check::searchable(&gathered.identifiers);
+    let foreseen = foreseen(machine, &gathered.identifiers, &opening(topic, &gathered));
+    let searched = searched(&gathered, &foreseen);
+    let record = recorded(topic, machine, settings, (&gathered, &searched), &foreseen);
+    let holding = Check::searchable(&searched.identifiers);
     let Some(finding) = holding.found(record.line().as_bytes()) else {
         return record;
     };
@@ -236,25 +274,53 @@ pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Record {
 const NAMED_BY_NO_WORD: &str =
     "; name the machine by a name that is no word (decision 0263), then capture again";
 
-/// `topic` captured on `machine` with `settings` and what was `gathered`
-/// of it: its record before it is held to the check.
-fn recorded(
-    topic: Topic,
-    machine: &Machine,
-    settings: &Settings,
-    gathered: &identifiers::Gathered,
-) -> Record {
-    let mut record = Record {
+/// The record of a capture of `topic` as it stands before anything is
+/// measured: its claim and keys, and what was `gathered`.
+fn opening(topic: Topic, gathered: &identifiers::Gathered) -> Record {
+    Record {
         claim: topic.claim(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict: Verdict::Invalid,
         measures: Vec::new(),
-        evidence: Vec::new(),
-    };
+        evidence: vec![gathered_said(&gathered.identifiers)],
+    }
+}
+
+/// What was `gathered` but each host name `foreseen` as a common word: the
+/// identifiers a capture searches for (decision 0263, amended 2026-12-31).
+fn searched(gathered: &identifiers::Gathered, foreseen: &Foreseen) -> identifiers::Gathered {
+    identifiers::Gathered {
+        identifiers: gathered
+            .identifiers
+            .iter()
+            .filter(|identifier| {
+                !foreseen
+                    .common
+                    .iter()
+                    .any(|(common, _)| common == *identifier)
+            })
+            .cloned()
+            .collect(),
+        unread: gathered.unread.clone(),
+    }
+}
+
+/// `topic` captured on `machine` with `settings`, what was gathered of it
+/// and what of that is searched for, and its host names `foreseen`: its
+/// record before it is held to the check.
+fn recorded(
+    topic: Topic,
+    machine: &Machine,
+    settings: &Settings,
+    (gathered, searched): (&identifiers::Gathered, &identifiers::Gathered),
+    foreseen: &Foreseen,
+) -> Record {
+    let mut record = opening(topic, gathered);
+    record.evidence.clear();
     // An archive left by an earlier run is never taken for this one's.
     let path = machine.path(&topic.archive());
     let _ = std::fs::remove_file(&path);
-    let check = match checked(gathered) {
+    let check = match checked(searched) {
         Ok(check) => check,
         Err((verdict, evidence)) => {
             record.verdict = verdict;
@@ -263,21 +329,25 @@ fn recorded(
         }
     };
     record.evidence.push(gathered_said(&gathered.identifiers));
-    match foreseen(machine, &gathered.identifiers, &record) {
-        Foreseen::Clear => {}
-        Foreseen::Unread(error) => record.evidence.push(format!(
+    if let Some(error) = &foreseen.unread {
+        record.evidence.push(format!(
             "the harness's own program was not read from {PROGRAM} ({}): a host name of the machine that is one of its words is found at the end alone",
-            atomos_error::said(&error)
-        )),
-        Foreseen::Named(finding) => {
-            record.verdict = Verdict::Failed;
-            record.evidence.push(format!(
-                "a {} of the machine occurs in the harness's own program or in this capture's record, as {}, so what it captures may be refused{NAMED_BY_NO_WORD}; nothing was measured",
-                finding.kind.word(),
-                finding.form.word()
-            ));
-            return record;
-        }
+            atomos_error::said(error)
+        ));
+    }
+    // A host name that is a word of the harness's own names nobody: it is
+    // not searched, and said. Every other identifier is searched.
+    let mut forms: Vec<&str> = foreseen
+        .common
+        .iter()
+        .map(|(_, finding)| finding.form.word())
+        .collect();
+    forms.dedup();
+    if !forms.is_empty() {
+        record.evidence.push(format!(
+            "the host name is a common word, not searched: it occurs as a word in the harness's own program or in this capture's record, as {}",
+            forms.join(" and ")
+        ));
     }
     // A topic that acts in the person's session is held to its guards
     // once the check is known to pass the record, and before it acts:
@@ -287,24 +357,7 @@ fn recorded(
     if let Some(refused) = guard::refusal(&topic.claim(), machine, acts, acts) {
         return refused;
     }
-    let captured = match topic {
-        Topic::Firmware => firmware::captured(machine),
-        Topic::Display => display::captured(machine),
-        Topic::Frames => frames::captured(machine, settings),
-        Topic::Input => input::captured(machine),
-        Topic::Power => power::captured(machine),
-        Topic::Kms => kms::captured(machine),
-        Topic::Suspend => suspend::captured(machine, settings),
-        Topic::Gestures => gestures::captured(machine, settings),
-        Topic::Tpm => tpm::captured(machine, &check),
-        Topic::Variables => variables::captured(machine, &check),
-        Topic::Sound => sound::captured(machine),
-        Topic::Camera => camera::captured(machine),
-        Topic::Wifi => wifi::captured(machine, &check),
-        Topic::Bluetooth => bluetooth::captured(machine),
-        Topic::Devices => devices::captured(machine),
-        Topic::Kdf => kdf::captured(machine),
-    };
+    let captured = captured_of(topic, machine, settings, &check);
     record.evidence.extend(captured.evidence.iter().cloned());
     if let Some(unmet) = captured.unmet {
         record.verdict = Verdict::Unmet;
@@ -345,6 +398,35 @@ fn recorded(
         }
     }
     record
+}
+
+/// What `topic` reads of `machine` with `settings`, `check` handed to a
+/// topic whose source holds identifiers by its nature and is scrubbed.
+fn captured_of(topic: Topic, machine: &Machine, settings: &Settings, check: &Check) -> Captured {
+    match topic {
+        Topic::Firmware => firmware::captured(machine),
+        Topic::Display => display::captured(machine),
+        Topic::Frames => frames::captured(machine, settings),
+        Topic::Input => input::captured(machine),
+        Topic::Power => power::captured(machine),
+        Topic::Kms => kms::captured(machine),
+        Topic::Suspend => suspend::captured(machine, settings),
+        Topic::Gestures => gestures::captured(machine, settings),
+        Topic::Tpm => tpm::captured(machine, check),
+        Topic::Variables => variables::captured(machine, check),
+        Topic::Sound => sound::captured(machine),
+        Topic::Camera => camera::captured(machine),
+        Topic::Wifi => wifi::captured(machine, check),
+        Topic::Bluetooth => bluetooth::captured(machine),
+        Topic::Devices => devices::captured(machine),
+        Topic::Kdf => kdf::captured(machine),
+        Topic::Smbios => smbios::captured(machine, check),
+        Topic::Acpi => acpi::captured(machine),
+        Topic::Boot => boot::captured(machine, check),
+        Topic::Journal => journal::captured(machine, check),
+        Topic::Discharge => discharge::captured(machine, settings),
+        Topic::Kept => kept::captured(machine),
+    }
 }
 
 /// What a capture that `passed` measures: the archive's bytes and
@@ -397,15 +479,14 @@ fn checked(gathered: &identifiers::Gathered) -> Result<Check, (Verdict, Vec<Stri
 
 /// What is known, before anything is measured, of the machine's host names
 /// in the capture's record and in the harness's own program.
-#[derive(Debug)]
-enum Foreseen {
-    /// No host name occurs in either.
-    Clear,
-    /// A host name occurs in one: where, and as what.
-    Named(Finding),
-    /// No host name occurs in the record so far, and the program was not
-    /// read.
-    Unread(std::io::Error),
+#[derive(Debug, Default)]
+struct Foreseen {
+    /// Each host name that occurs in one, and where and as what: a common
+    /// word, which names nobody and is not searched.
+    common: Vec<(privacy::Identifier, Finding)>,
+    /// Why the program was not read, where it was not: a host name not in
+    /// the record is searched then, and found at the end alone.
+    unread: Option<std::io::Error>,
 }
 
 /// Each host name among `identifiers` looked for, as the check looks for
@@ -414,28 +495,94 @@ enum Foreseen {
 /// gathered -- which holds the words the harness composes as it runs, and
 /// in the harness's own program ([`PROGRAM`]) on `machine`, which holds
 /// every word it writes from its source, and more besides: its libraries'
-/// texts, its paths, its code. So a name found there is one the harness
-/// may write, not one it surely does. It can only end a capture early:
-/// what is written is held to the check whatever it finds.
+/// texts, its paths, its code. A name found there is one any program may
+/// write -- `laptop`, `touch` -- and so names nobody: it is not searched.
+/// Host names alone are judged so; no other kind of identifier is.
 fn foreseen(machine: &Machine, identifiers: &[privacy::Identifier], record: &Record) -> Foreseen {
-    let names: Vec<privacy::Identifier> = identifiers
+    let names: Vec<(&privacy::Identifier, &str)> = identifiers
         .iter()
         .filter(|identifier| identifier.kind() == Kind::HostName)
-        .cloned()
+        .filter_map(|identifier| match identifier.value() {
+            privacy::Value::Text(name) => Some((identifier, name.trim())),
+            _ => None,
+        })
         .collect();
+    let mut foreseen = Foreseen::default();
     if names.is_empty() {
-        return Foreseen::Clear;
+        return foreseen;
     }
-    let check = Check::searchable(&names);
-    if let Some(finding) = check.found(record.line().as_bytes()) {
-        return Foreseen::Named(finding);
+    // A person's name is never a common word, whatever the program holds.
+    let people: Vec<String> = identifiers
+        .iter()
+        .filter(|identifier| identifier.kind() == Kind::UserName)
+        .filter_map(|identifier| match identifier.value() {
+            privacy::Value::Text(name) => Some(name.trim().to_ascii_lowercase()),
+            _ => None,
+        })
+        .filter(|name| !name.is_empty())
+        .collect();
+    let line = record.line().into_bytes();
+    let program = match std::fs::read(machine.path(PROGRAM)) {
+        Ok(program) => Some(program),
+        Err(error) => {
+            foreseen.unread = Some(error);
+            None
+        }
+    };
+    for (identifier, name) in names {
+        let folded = name.to_ascii_lowercase();
+        if folded.len() < privacy::SHORTEST
+            || people
+                .iter()
+                .any(|person| folded.contains(person.as_str()) || person.contains(&folded))
+        {
+            continue;
+        }
+        let found = as_word(&line, &folded).or_else(|| {
+            program
+                .as_deref()
+                .and_then(|program| as_word(program, &folded))
+        });
+        if let Some(form) = found {
+            let finding = Finding {
+                kind: Kind::HostName,
+                form,
+                offset: 0,
+            };
+            foreseen.common.push((identifier.clone(), finding));
+        }
     }
-    match std::fs::read(machine.path(PROGRAM)) {
-        Ok(program) => check
-            .found(&program)
-            .map_or(Foreseen::Clear, Foreseen::Named),
-        Err(error) => Foreseen::Unread(error),
+    foreseen
+}
+
+/// How `bytes` hold `name` -- small letters, as the check folds them -- as
+/// a whole word, no letter or digit on either side: as text, or as UTF-16LE
+/// as a Windows program's would; none where they hold it only inside a
+/// longer word, or not at all.
+fn as_word(bytes: &[u8], name: &str) -> Option<privacy::Form> {
+    let folded = bytes.to_ascii_lowercase();
+    let wide: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let apart = |byte: Option<&u8>| !byte.is_some_and(u8::is_ascii_alphanumeric);
+    let text = memchr::memmem::find_iter(&folded, name.as_bytes()).any(|at| {
+        apart(at.checked_sub(1).and_then(|before| folded.get(before)))
+            && apart(folded.get(at + name.len()))
+    });
+    if text {
+        return Some(privacy::Form::Text);
     }
+    // A UTF-16 unit beside it is a letter where its low byte is one and
+    // its high byte nought.
+    let unit_apart = |low: Option<&u8>, high: Option<&u8>| high != Some(&0) || apart(low);
+    memchr::memmem::find_iter(&folded, &wide)
+        .any(|at| {
+            let before = at.checked_sub(2);
+            let after = at + wide.len();
+            unit_apart(
+                before.and_then(|before| folded.get(before)),
+                before.and_then(|before| folded.get(before + 1)),
+            ) && unit_apart(folded.get(after), folded.get(after + 1))
+        })
+        .then_some(privacy::Form::Utf16)
 }
 
 /// What the check passed of an archive.
@@ -874,6 +1021,43 @@ mod tests {
     }
 
     #[test]
+    fn a_memory_module_s_serial_in_the_smbios_table_refuses_the_archive() {
+        let mut table = vec![17, 0x1a, 0, 0];
+        table.extend([0; 0x14]);
+        table.extend([1, 0]);
+        table.extend(b"8A1B2C3D\0\0");
+        refused(
+            &[(identifiers::SMBIOS_TABLE, &table)],
+            b"Serial Number: 8A1B2C3D",
+            Kind::DmiSerial,
+        );
+    }
+
+    #[test]
+    fn the_processor_s_inventory_number_refuses_the_archive() {
+        refused(
+            &[(
+                "/sys/devices/system/cpu/cpu0/topology/ppin",
+                b"0x1a2b3c4d5e6f7081\n",
+            )],
+            &0x1a2b_3c4d_5e6f_7081_u64.to_le_bytes(),
+            Kind::Ppin,
+        );
+    }
+
+    #[test]
+    fn a_saved_connection_s_name_refuses_the_archive() {
+        refused(
+            &[(
+                "/etc/NetworkManager/system-connections/Ada at home.nmconnection",
+                b"[connection]\nid=Ada at home\n",
+            )],
+            b"connection 'ada at home' activated",
+            Kind::Connection,
+        );
+    }
+
+    #[test]
     fn a_topic_s_words_and_places_are_its_own() {
         let words: Vec<&str> = Topic::ALL.iter().map(|topic| topic.word()).collect();
         assert_eq!(
@@ -894,7 +1078,13 @@ mod tests {
                 "wifi",
                 "bluetooth",
                 "devices",
-                "kdf"
+                "kdf",
+                "smbios",
+                "acpi",
+                "boot",
+                "journal",
+                "discharge",
+                "kept"
             ]
         );
         for topic in Topic::ALL {
@@ -995,6 +1185,35 @@ mod tests {
             .find(|measure| measure.name == name)
             .map(|measure| measure.value)
             .expect("measured")
+    }
+
+    #[test]
+    fn a_file_laid_to_be_kept_that_holds_an_identifier_is_withheld_and_named() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                ("/sys/class/dmi/id/product_serial", b"5CD3401ABC\n"),
+                (
+                    "/run/atomos-hardware-harness-kept/power_supply.txt",
+                    b"POWER_SUPPLY_CAPACITY=50\n",
+                ),
+                (
+                    "/run/atomos-hardware-harness-kept/wakeup.txt",
+                    b"serial 5CD3401ABC\n",
+                ),
+            ],
+        );
+        let record = run(Topic::Kept, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        let said = &record.evidence[record.evidence.len() - 2..];
+        assert_eq!(
+            said,
+            [
+                "member kept/wakeup.txt is withheld: a DMI serial of the machine occurs in it at byte 7, as text",
+                "1 members, no identifier of the machine in any of them, written to /run/atomos-hardware-harness/capture-kept.tar",
+            ]
+        );
     }
 
     #[test]
@@ -1144,57 +1363,121 @@ mod tests {
         laid_out(directory, &files)
     }
 
-    /// The record of a capture ended before its first measurement because
-    /// the host name occurs in the harness's program or record, as `form`.
-    fn ended_before_measuring(machine: &Machine, form: Form) {
+    /// The record of a capture whose host name occurs in the harness's
+    /// program or record, as `form`: a common word, left out of the search
+    /// and said, and the capture made.
+    fn captured_with_its_name_unsearched(machine: &Machine, form: Form) {
         let record = run(Topic::Power, machine, &Settings::default());
-        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
         assert_eq!(
-            record.evidence,
+            record.evidence[..2],
             [
                 "1 identifiers of the machine gathered and searched for: 1 host name".to_owned(),
                 format!(
-                    "a host name of the machine occurs in the harness's own program or in this capture's record, as {}, so what it captures may be refused; name the machine by a name that is no word (decision 0263), then capture again; nothing was measured",
+                    "the host name is a common word, not searched: it occurs as a word in the harness's own program or in this capture's record, as {}",
                     form.word()
                 ),
             ]
         );
-        assert_eq!(record.measures, Vec::new());
-        assert!(!machine.path(&Topic::Power.archive()).exists());
+        assert!(machine.path(&Topic::Power.archive()).exists());
     }
 
     #[test]
-    fn a_machine_named_as_a_word_of_the_harness_s_ends_before_anything_is_measured() {
+    fn a_machine_named_as_a_word_of_the_harness_s_is_captured_its_name_not_searched() {
         let directory = tempfile::tempdir().expect("a directory");
         let program = b"\x7fELF..\0the laptop's own touchscreen\0..";
-        ended_before_measuring(
+        captured_with_its_name_unsearched(
             &named(directory.path(), b"Laptop", Some(program)),
             Form::Text,
         );
-        // Inside a longer word of it, too: the check finds a name within a
-        // word, and so the program's word would be found at the end.
+        // Inside a longer word of it alone, it is no word of the program's:
+        // searched, as any name.
         let directory = tempfile::tempdir().expect("a directory");
-        ended_before_measuring(
-            &named(directory.path(), b"touch", Some(program)),
-            Form::Text,
+        let machine = named(directory.path(), b"touch", Some(program));
+        let record = run(Topic::Power, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        assert!(
+            !record
+                .evidence
+                .iter()
+                .any(|said| said.contains("common word")),
+            "{record:?}"
         );
+        // A person's account named so is never a common word.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                ("/proc/sys/kernel/hostname", b"laptop\n"),
+                (PROGRAM, &program[..]),
+                (
+                    "/etc/passwd",
+                    b"laptop:x:1000:1000:Laptop User:/home/laptop:/bin/bash\n",
+                ),
+                ("/sys/class/thermal/thermal_zone0/type", b"x86_pkg_temp\n"),
+            ],
+        );
+        let foreseen = super::foreseen(
+            &machine,
+            &identifiers::gathered(&machine).identifiers,
+            &super::opening(Topic::Power, &identifiers::gathered(&machine)),
+        );
+        assert!(foreseen.common.is_empty(), "{foreseen:?}");
         // And as a Windows program's text would hold it.
         let directory = tempfile::tempdir().expect("a directory");
-        ended_before_measuring(
+        captured_with_its_name_unsearched(
             &named(directory.path(), b"frames", Some(b"\0f\0r\0a\0m\0e\0s\0\0")),
             Form::Utf16,
         );
     }
 
     #[test]
-    fn a_machine_named_as_a_word_its_capture_composes_ends_before_anything_is_measured() {
+    fn a_machine_named_as_no_word_is_searched_and_a_serial_in_the_program_still_is() {
+        // A real name, which no program holds: a member that holds it is
+        // withheld.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                ("/proc/sys/kernel/hostname", b"nick-tp14\n"),
+                (PROGRAM, b"\x7fELF none of the machine"),
+                ("/sys/class/thermal/thermal_zone0/type", b"nick-tp14\n"),
+                ("/sys/class/thermal/thermal_zone1/type", b"x86_pkg_temp\n"),
+            ],
+        );
+        let record = run(Topic::Power, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        assert_eq!(measure(&record, "withheld-members"), 1);
+        assert!(
+            !record
+                .evidence
+                .iter()
+                .any(|said| said.contains("common word")),
+            "{record:?}"
+        );
+        // The breaker of the leaving-out widened past host names: a serial
+        // the harness's program happens to hold is searched all the same.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                ("/sys/class/dmi/id/product_serial", b"5CD3401ABC\n"),
+                (PROGRAM, b"\x7fELF..5CD3401ABC.."),
+                ("/sys/class/thermal/thermal_zone0/type", b"5CD3401ABC\n"),
+                ("/sys/class/thermal/thermal_zone1/type", b"x86_pkg_temp\n"),
+            ],
+        );
+        let record = run(Topic::Power, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        assert_eq!(measure(&record, "withheld-members"), 1);
+    }
+
+    #[test]
+    fn a_machine_named_as_a_word_its_capture_composes_is_captured_its_name_not_searched() {
         // A word the harness composes as it runs, which its program holds
         // only in pieces, is a word of the capture's record before anything
         // is measured: its claim. So is a key of its records. Found there,
-        // the capture ends before it measures; and since the record holds
-        // the name, all it can say is that its evidence is withheld, with
-        // what to do -- `failed`, where the frames measured on a machine
-        // without a display would be `unmet`.
+        // the name is a common word, and the capture goes on without it.
         for name in ["capture-frames", "requirements"] {
             let host = Identifier::new(Kind::HostName, Value::Text(name.to_owned()))
                 .expect("an identifier");
@@ -1208,20 +1491,16 @@ mod tests {
             let directory = tempfile::tempdir().expect("a directory");
             let machine = named(directory.path(), name.as_bytes(), Some(b"\x7fELF"));
             let foreseen = super::foreseen(&machine, &[host], &record);
-            assert!(
-                matches!(foreseen, super::Foreseen::Named(finding) if finding.form == Form::Text),
-                "{name}: {foreseen:?}"
-            );
-            let record = run(Topic::Frames, &machine, &Settings::default());
-            assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
-            assert_eq!(
-                record.evidence,
-                [
-                    "the capture's own record held a host name of the machine, as text: its evidence is withheld, and no archive is left; name the machine by a name that is no word (decision 0263), then capture again"
-                ]
-            );
-            assert!(!machine.path(&Topic::Frames.archive()).exists());
+            assert_eq!(foreseen.common.len(), 1, "{name}: {foreseen:?}");
+            assert_eq!(foreseen.common[0].1.form, Form::Text);
+            assert!(foreseen.unread.is_none());
         }
+        // A key of every record: the capture is made, the name unsearched.
+        let directory = tempfile::tempdir().expect("a directory");
+        captured_with_its_name_unsearched(
+            &named(directory.path(), b"requirements", Some(b"\x7fELF")),
+            Form::Text,
+        );
     }
 
     #[test]
@@ -1242,7 +1521,7 @@ mod tests {
         std::fs::create_dir_all(link.parent().expect("a parent")).expect("laid out");
         std::os::unix::fs::symlink(std::env::current_exe().expect("the program"), &link)
             .expect("linked");
-        ended_before_measuring(&machine, Form::Text);
+        captured_with_its_name_unsearched(&machine, Form::Text);
     }
 
     #[test]

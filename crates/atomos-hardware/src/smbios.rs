@@ -6,10 +6,16 @@
 //! formatted area, then the strings it names by number, each ended by a
 //! nought, the set ended by a second one (6.1.3).
 //!
+//! And the firmware's whole table, as the kernel hands it over in
+//! `/sys/firmware/dmi/tables/DMI`, split into its structures
+//! ([`structures`]): each one's type, handle, place, formatted area and
+//! strings (6.1.2, 6.1.3), up to the End-of-Table structure (7.45) or the table's
+//! end -- what a reader of any other type's fields reads them from.
+//!
 //! Only the firmware writes these bytes and only root reads them (mode
 //! 0400), but a reader that trusted them would be one no test could break:
-//! [`read`] takes any bytes, and the fuzz target `read_hardware_parts`
-//! holds it to that.
+//! [`read`] and [`structures`] take any bytes, and the fuzz target
+//! `read_hardware_parts` holds them to that.
 
 /// The structure's type: a Memory Device.
 pub const MEMORY_DEVICE: u8 = 17;
@@ -62,6 +68,10 @@ pub enum Error {
     /// shorter than SMBIOS 2.1's or longer than the bytes there are.
     #[error("the structure is no Memory Device of type 17 within its bytes")]
     Header,
+    /// A structure of the table whose header or formatted area runs past
+    /// the table's end, or whose formatted area is shorter than its header.
+    #[error("a structure's header or formatted area runs past the table's end")]
+    Cut,
     /// The strings after the formatted area are not ended by a second
     /// nought, or there are bytes after it.
     #[error("the structure's strings are not ended by two noughts")]
@@ -74,6 +84,125 @@ pub enum Error {
         /// How many it has.
         count: usize,
     },
+}
+
+/// The type of the structure that ends the table: End-of-Table (7.45).
+pub const END_OF_TABLE: u8 = 127;
+
+/// The bytes of a structure's header: its type, its formatted area's
+/// length and its handle (6.1.2).
+const HEADER: usize = 4;
+
+/// One structure of the firmware's table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Structure<'a> {
+    /// Its type: 1 the system, 17 a memory device, 128 and on a vendor's.
+    pub kind: u8,
+    /// Its handle, by which other structures name it.
+    pub handle: u16,
+    /// Where in the table it begins: its formatted area's first byte.
+    pub at: usize,
+    /// Its formatted area, its header among it: a field at offset `n` of
+    /// DSP0134's tables is its byte `n`.
+    pub formatted: &'a [u8],
+    /// Its strings, the first named by the number 1.
+    pub strings: Vec<&'a [u8]>,
+}
+
+impl Structure<'_> {
+    /// The string the field at `at` names: none where the field is not in
+    /// the formatted area or names none (0).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Index`] where it names a string the structure does not
+    /// have.
+    pub fn string(&self, at: usize) -> Result<Option<&[u8]>, Error> {
+        match self.formatted.get(at) {
+            None | Some(0) => Ok(None),
+            Some(index) => self
+                .strings
+                .get(usize::from(*index) - 1)
+                .copied()
+                .map(Some)
+                .ok_or(Error::Index {
+                    index: *index,
+                    count: self.strings.len(),
+                }),
+        }
+    }
+    /// Where in the table the string the field at `at` names stands, its
+    /// bytes without the nought that ends it: none where the field is not in
+    /// the formatted area or names none (0).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Index`] where it names a string the structure does not
+    /// have.
+    pub fn place(&self, at: usize) -> Result<Option<std::ops::Range<usize>>, Error> {
+        let Some(text) = self.string(at)? else {
+            return Ok(None);
+        };
+        let before = self
+            .formatted
+            .get(at)
+            .map_or(0, |index| usize::from(*index) - 1);
+        let start = self.at
+            + self.formatted.len()
+            + self
+                .strings
+                .iter()
+                .take(before)
+                .map(|string| string.len() + 1)
+                .sum::<usize>();
+        Ok(Some(start..start + text.len()))
+    }
+}
+
+/// Every structure of the firmware's `table`, in its order, up to and with
+/// the End-of-Table structure or to its last byte: what follows an
+/// End-of-Table is no structure (7.45), and is not read.
+///
+/// # Errors
+///
+/// [`Error::Cut`] where a structure's header or formatted area runs
+/// past the table, [`Error::Strings`] where its strings are not ended by
+/// a second nought within it.
+pub fn structures(table: &[u8]) -> Result<Vec<Structure<'_>>, Error> {
+    let mut found = Vec::new();
+    let mut rest = table;
+    // Noughts alone after a structure are a table's padding, as a firmware
+    // without End-of-Table pads to the size its entry point says: no
+    // structure is shorter than its header.
+    while rest.iter().any(|byte| *byte != 0) {
+        let [kind, length, low, high, ..] = *rest else {
+            return Err(Error::Cut);
+        };
+        let length = usize::from(length);
+        if length < HEADER || length > rest.len() {
+            return Err(Error::Cut);
+        }
+        let (formatted, after) = rest.split_at(length);
+        // The string set ends at the first two noughts: no string is empty
+        // (6.1.3), so none holds them.
+        let end = after
+            .windows(2)
+            .position(|pair| pair == [0, 0])
+            .ok_or(Error::Strings)?;
+        let (strings, next) = after.split_at(end + 2);
+        found.push(Structure {
+            kind,
+            handle: u16::from_le_bytes([low, high]),
+            at: table.len() - rest.len(),
+            formatted,
+            strings: set(strings)?,
+        });
+        if kind == END_OF_TABLE {
+            break;
+        }
+        rest = next;
+    }
+    Ok(found)
 }
 
 /// The memory device `raw` describes.
@@ -354,6 +483,105 @@ pub(crate) mod tests {
         );
     }
 
+    /// A structure of `kind` and `handle` with `formatted` after its
+    /// header, then `strings`.
+    fn laid(kind: u8, handle: u16, formatted: &[u8], strings: &[&[u8]]) -> Vec<u8> {
+        let mut raw = vec![kind, u8::try_from(4 + formatted.len()).expect("short")];
+        raw.extend(handle.to_le_bytes());
+        raw.extend(formatted);
+        for text in strings {
+            raw.extend_from_slice(text);
+            raw.push(0);
+        }
+        if strings.is_empty() {
+            raw.push(0);
+        }
+        raw.push(0);
+        raw
+    }
+
+    /// Requirement: M17.3, 0263 -- the firmware's whole table is read
+    /// structure by structure, each field's string by its number.
+    /// Technique: equivalence partitioning (strings or none, a table ended
+    /// by End-of-Table or by its bytes) and boundary values of the header.
+    /// Oracle: DSP0134 3.7.0, 6.1.2, 6.1.3 and 7.45.
+    #[test]
+    fn the_table_is_split_into_its_structures_up_to_its_end() {
+        let system = laid(
+            1,
+            0x0001,
+            &[1, 2, 0, 3],
+            &[b"HP", b"EliteBook", b"SN-TEST-1"],
+        );
+        let end = laid(super::END_OF_TABLE, 0xfeff, &[], &[]);
+        let mut table = system.clone();
+        table.extend(module());
+        table.extend(&end);
+        table.extend(b"after the end");
+        let found = super::structures(&table).expect("a table");
+        assert_eq!(
+            found
+                .iter()
+                .map(|structure| (structure.kind, structure.handle, structure.at))
+                .collect::<Vec<_>>(),
+            [
+                (1, 0x0001, 0),
+                (17, 0, system.len()),
+                (
+                    127,
+                    0xfeff,
+                    table.len() - end.len() - b"after the end".len()
+                )
+            ]
+        );
+        assert_eq!(found[0].formatted, &system[..8]);
+        assert_eq!(found[0].string(0x07), Ok(Some(&b"SN-TEST-1"[..])));
+        let place = found[0].place(0x07).expect("a string").expect("named");
+        assert_eq!(&table[place], b"SN-TEST-1");
+        let place = found[1].place(0x18).expect("a string").expect("named");
+        assert_eq!(&table[place], b"4A2B9C01");
+        assert_eq!(found[0].place(0x06), Ok(None));
+        assert_eq!(found[0].place(0x40), Ok(None));
+        assert_eq!(found[0].string(0x06), Ok(None));
+        assert_eq!(found[0].string(0x40), Ok(None));
+        assert_eq!(found[1].string(0x18), Ok(Some(&b"4A2B9C01"[..])));
+        assert_eq!(found[2].strings, Vec::<&[u8]>::new());
+        assert_eq!(
+            found[0].string(0x05).map(|text| text.map(<[u8]>::to_vec)),
+            Ok(Some(b"EliteBook".to_vec()))
+        );
+        let past = laid(2, 2, &[0, 0, 0, 4], &[b"a"]);
+        assert_eq!(
+            super::structures(&past).expect("a table")[0].string(0x07),
+            Err(Error::Index { index: 4, count: 1 })
+        );
+        // A table without End-of-Table ends with its bytes, or with the
+        // noughts it is padded with.
+        assert_eq!(super::structures(&system).expect("a table").len(), 1);
+        let mut padded = system.clone();
+        padded.extend([0_u8; 9]);
+        assert_eq!(super::structures(&padded).expect("a table").len(), 1);
+        assert_eq!(super::structures(&[]), Ok(Vec::new()));
+        // A header cut short, an area shorter than its header or past the
+        // table, strings not ended, an empty string.
+        assert_eq!(super::structures(&system[..3]), Err(Error::Cut));
+        let mut short = system.clone();
+        short[1] = 3;
+        assert_eq!(super::structures(&short), Err(Error::Cut));
+        assert_eq!(super::structures(&system[..7]), Err(Error::Cut));
+        assert_eq!(
+            Error::Cut.to_string(),
+            "a structure's header or formatted area runs past the table's end"
+        );
+        assert_eq!(
+            super::structures(&system[..system.len() - 1]),
+            Err(Error::Strings)
+        );
+        let mut empty = laid(1, 1, &[], &[b"a"]);
+        empty.splice(4..4, [0_u8]);
+        assert_eq!(super::structures(&empty), Err(Error::Strings));
+    }
+
     /// Requirement: M17.3 -- a module's type is recorded by the name the
     /// standard gives it. Technique: boundary values of Table 76's ranges.
     /// Oracle: DSP0134 3.7.0, Table 76.
@@ -373,5 +601,40 @@ pub(crate) mod tests {
                 .iter()
                 .all(|(_, word)| !word.is_empty() && !word.contains(' '))
         );
+    }
+
+    /// The test laptop's table, as `capture smbios` took it on 2026-12-31
+    /// and laid as `tests/fixtures/machines/README.md` says.
+    const LAPTOP: &[u8] =
+        include_bytes!("../tests/fixtures/machines/laptop/sys/firmware/dmi/tables/DMI");
+
+    /// Verifies: M17.3 and M22.795 item 4 -- the test laptop's own SMBIOS
+    /// table, the fixture QEMU's `-smbios` and the firmware inventory read,
+    /// splits into its structures whole, and holds nothing of the one
+    /// machine where the standard puts it: every serial and asset tag
+    /// noughts, the system's UUID and the battery's numbers of the Smart
+    /// Battery Data Specification nought. Technique: a real machine's
+    /// table. Oracle: dmidecode's reading of the captured table, counted by
+    /// hand (53 structures, two memory devices, one battery), and DSP0134
+    /// 3.7.0's offsets.
+    #[test]
+    fn the_test_laptop_s_table_splits_whole_and_holds_no_identifier() {
+        let found = super::structures(LAPTOP).expect("a table");
+        assert_eq!(found.len(), 53);
+        assert_eq!(found.last().map(|structure| structure.kind), Some(127));
+        let of = |kind: u8| found.iter().filter(move |structure| structure.kind == kind);
+        assert_eq!(of(17).count(), 2);
+        assert_eq!(of(22).count(), 1);
+        let serials = [(1, 0x07), (2, 0x07), (3, 0x07), (4, 0x20), (17, 0x18)];
+        for (kind, at) in serials {
+            for structure in of(kind) {
+                let serial = structure.string(at).expect("a string").expect("named");
+                assert!(serial.iter().all(|byte| *byte == b'0'), "{kind} {at:#x}");
+            }
+        }
+        let system = of(1).next().expect("the system");
+        assert_eq!(system.formatted[0x08..0x18], [0; 16]);
+        let battery = of(22).next().expect("the battery");
+        assert_eq!(battery.formatted[0x10..0x14], [0; 4]);
     }
 }

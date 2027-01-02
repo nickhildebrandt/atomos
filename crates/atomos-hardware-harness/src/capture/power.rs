@@ -19,9 +19,10 @@
 //! - RAPL's power zones and their limits (`/sys/class/powercap`);
 //! - the backlights.
 //!
-//! A power supply's `uevent` is kept without its serial number's line, and
-//! its `serial_number` file not at all: the privacy check knows a
-//! battery's serial, and the capture never holds it.
+//! A power supply's `uevent` is kept without the lines of its serial
+//! number and of the date of its make, and its `serial_number` file not
+//! at all: the privacy check knows a battery's serial, and the date's
+//! numbers are too short to search for; the capture never holds either.
 
 use super::Captured;
 use super::archive::Archive;
@@ -66,8 +67,16 @@ pub const CONTROL: [&str; 5] = [
     "charge_type",
 ];
 
-/// A power supply's `uevent` line that says its serial number.
-const SERIAL_LINE: &str = "POWER_SUPPLY_SERIAL_NUMBER=";
+/// A power supply's `uevent` lines that identify the one battery, left
+/// out by their names: its serial number, and the date of its make
+/// (`Documentation/ABI/testing/sysfs-class-power`), whose numbers are far
+/// too short for the privacy check to search for.
+const WITHHELD_LINES: [&str; 4] = [
+    "POWER_SUPPLY_SERIAL_NUMBER=",
+    "POWER_SUPPLY_MANUFACTURE_YEAR=",
+    "POWER_SUPPLY_MANUFACTURE_MONTH=",
+    "POWER_SUPPLY_MANUFACTURE_DAY=",
+];
 
 /// The power and thermal files captured.
 #[must_use]
@@ -99,7 +108,7 @@ pub fn captured(machine: &Machine) -> Captured {
         if let Ok(uevent) = machine.text(&path) {
             let mut kept = String::new();
             for line in uevent.lines() {
-                if !line.starts_with(SERIAL_LINE) {
+                if !WITHHELD_LINES.iter().any(|name| line.starts_with(name)) {
                     kept.push_str(line);
                     kept.push('\n');
                 }
@@ -215,7 +224,7 @@ mod tests {
             ),
             (
                 "/sys/class/power_supply/BAT0/uevent",
-                "POWER_SUPPLY_NAME=BAT0\nPOWER_SUPPLY_SERIAL_NUMBER=41167 2023/05/04\nPOWER_SUPPLY_ENERGY_FULL=51000000\n",
+                "POWER_SUPPLY_NAME=BAT0\nPOWER_SUPPLY_SERIAL_NUMBER=41167 2023/05/04\nPOWER_SUPPLY_MANUFACTURE_YEAR=2023\nPOWER_SUPPLY_MANUFACTURE_MONTH=5\nPOWER_SUPPLY_MANUFACTURE_DAY=4\nPOWER_SUPPLY_ENERGY_FULL=51000000\n",
             ),
             (
                 "/sys/class/power_supply/BAT0/serial_number",

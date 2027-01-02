@@ -160,6 +160,17 @@ pub fn captured(machine: &Machine) -> Captured {
 ///
 /// Where the log cannot be opened or read.
 pub fn kernel_log(machine: &Machine) -> Result<String, std::io::Error> {
+    Ok(records(&kernel_records(machine)?))
+}
+
+/// The kernel's log from its start, its records as it writes them --
+/// each its header, `;` and its text, the lines that continue it after --:
+/// `/dev/kmsg` read without waiting to its end.
+///
+/// # Errors
+///
+/// Where it cannot be opened or read.
+pub fn kernel_records(machine: &Machine) -> Result<String, std::io::Error> {
     let path = machine.path(KERNEL_LOG);
     let descriptor =
         atomos_syscall::fs::open(&path, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty())?;
@@ -169,7 +180,7 @@ pub fn kernel_log(machine: &Machine) -> Result<String, std::io::Error> {
     while let Some(length) = step(log.read(&mut record))? {
         bytes.extend_from_slice(&record[..length]);
     }
-    Ok(records(&String::from_utf8_lossy(&bytes)))
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// What one read of `/dev/kmsg` that returned `read` leaves to do: the

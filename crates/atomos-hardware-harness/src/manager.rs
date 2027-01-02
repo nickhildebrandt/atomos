@@ -488,26 +488,21 @@ pub(crate) mod tests {
     /// The unit's object the played manager names.
     const OBJECT: &str = "/org/freedesktop/systemd1/unit/app_2dx_2eservice";
 
-    /// The person's manager played on `machine`'s socket of the person
-    /// 1000: each call it was made kept, by its member, and answered as
-    /// `played` says, until its connection ends.
-    pub(crate) fn played(machine: &Machine, played: Played) -> JoinHandle<Vec<String>> {
-        played_for(machine, 1000, played)
-    }
-
-    /// [`played`], of the person `uid`.
+    /// A manager of systemd's played on `socket`, peer to peer: each call
+    /// it is made kept, by its member, and answered by `answered` -- its
+    /// messages, and whether its connection ends after them --, until its
+    /// connection ends. The one server a test of the harness plays a
+    /// manager by.
     #[expect(
         clippy::disallowed_methods,
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
-    pub(crate) fn played_for(
-        machine: &Machine,
-        uid: u32,
-        played: Played,
+    pub(crate) fn serving(
+        socket: &Path,
+        answered: impl Fn(&Message, &str) -> (Vec<Message>, bool) + Send + 'static,
     ) -> JoinHandle<Vec<String>> {
-        let socket = machine.path(&private(uid));
         std::fs::create_dir_all(socket.parent().expect("a parent")).expect("laid out");
-        let listener = UnixListener::bind(&socket).expect("bound");
+        let listener = UnixListener::bind(socket).expect("bound");
         std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("connected");
             let mut connection =
@@ -516,17 +511,36 @@ pub(crate) mod tests {
             let mut members = Vec::new();
             while let Ok(Some(call)) = connection.receive(ANSWER) {
                 let member = call.member().map_or_default(ToString::to_string);
-                members.push(member.clone());
-                let answered = answers(&call, &member, played);
-                let job = answered.len() > 1;
-                for message in answered {
+                let (messages, ends) = answered(&call, &member);
+                members.push(member);
+                for message in messages {
                     connection.send(&message, ANSWER).expect("sent");
                 }
-                if job && played == Played::Closing {
+                if ends {
                     break;
                 }
             }
             members
+        })
+    }
+
+    /// The person's manager played on `machine`'s socket of the person
+    /// 1000: each call it was made kept, by its member, and answered as
+    /// `played` says, until its connection ends.
+    pub(crate) fn played(machine: &Machine, played: Played) -> JoinHandle<Vec<String>> {
+        played_for(machine, 1000, played)
+    }
+
+    /// [`played`], of the person `uid`.
+    pub(crate) fn played_for(
+        machine: &Machine,
+        uid: u32,
+        played: Played,
+    ) -> JoinHandle<Vec<String>> {
+        serving(&machine.path(&private(uid)), move |call, member| {
+            let answered = answers(call, member, played);
+            let ends = answered.len() > 1 && played == Played::Closing;
+            (answered, ends)
         })
     }
 

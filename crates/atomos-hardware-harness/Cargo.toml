@@ -109,6 +109,11 @@ atomos-image = { workspace = true }
 # native protocol written by its one writer; and the compositor's entry
 # that it took a device known by its catalogue's message and fields.
 atomos-journal = { workspace = true }
+# One boot's journal written in journald's export format by the format's
+# one writer, for the `journal` capture (decision 0263, amended
+# 2026-12-31), and a claim's entry, read back from its datagram as the one
+# entry it holds by the one reader of its framing (roadmap M7.114).
+atomos-journal-export = { workspace = true }
 atomos-json = { workspace = true }
 # The desktop's one order of names (decision 0205), which the shell's dock
 # orders every app by (D-20261224-1450-2): the claims that open apps find
@@ -124,6 +129,11 @@ atomos-mounts = { workspace = true }
 # wpa_supplicant's names, each held to its namespace as the program is
 # compiled (decision 0319).
 atomos-namespace = { workspace = true }
+# The kernel's route family read by the one reading of netlink (decision
+# 0312): each link's permanent hardware address and the neighbour table,
+# both of the privacy check's identifiers, dumped through atomos-node's
+# dump of a table, which already brings it into the program.
+atomos-netlink = { workspace = true }
 # The journal's files, read by the one reader of their format, the
 # shipper's (decision 0095): the compositor's lines of how it draws, for
 # the `renderer` claim, and whether it serves DMA-BUF buffers, for
@@ -192,9 +202,6 @@ thiserror = { workspace = true }
 # A capture's archive read back as GNU tar would read it: atomos's own
 # reader (decision 0135).
 atomos-archive-read = { workspace = true }
-# A claim's entry, read back from its datagram as the one entry it holds by
-# the one reader of its framing (roadmap M7.114).
-atomos-journal-export = { workspace = true }
 # The crashes of a power cut, injected at each step of the writers' one
 # replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

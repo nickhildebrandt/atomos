@@ -844,6 +844,12 @@ mod tests {
                 None,
                 Some(120),
             ),
+            (
+                "capture discharge --seconds 600",
+                crate::capture::Topic::Discharge,
+                None,
+                Some(600),
+            ),
         ] {
             assert_eq!(
                 read(line),

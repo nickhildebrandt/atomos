@@ -17,13 +17,18 @@
 //! | [`Value::Address`]: a global IPv6 address | its sixteen bytes and its text, and its 64-bit network prefix -- a household's -- as bytes and as text |
 //! | [`Value::Key`]: a public key's modulus or point | every piece of [`PIECE`] bytes at every [`PIECE_STEP`], as bytes and as hexadecimal |
 //!
+//! Every text form with a dash in it is searched too as systemd writes it in
+//! a unit's name, each dash escaped as `\x2d`
+//! (`dev-disk-by\x2dpartuuid-9c1e2d3f\x2d01.device`, systemd.unit(5)).
+//!
 //! Hexadecimal and text are searched without regard to case, in a copy of
 //! the archive with ASCII's capitals made small; bytes in the archive as it
 //! is. A value with no pattern of [`SHORTEST`] bytes or more -- a host
 //! named `pc` -- cannot be told apart from other bytes and refuses the
 //! capture ([`Unsearchable`]); a value that is no identifier at all -- all
-//! of one byte, as a loopback's MAC or an unset UUID, or a firmware's
-//! placeholder, `To be filled by O.E.M.` -- is left out
+//! of one byte, as a loopback's MAC or an unset UUID, text all of one
+//! character, or a firmware's placeholder, `To be filled by O.E.M.` -- is
+//! left out
 //! ([`Identifier::new`]).
 
 use std::fmt::Write as _;
@@ -54,7 +59,7 @@ pub const PIECE_STEP: usize = 8;
 /// What firmware writes where it has no value: SMBIOS's unset strings, as
 /// vendors fill them in, compared without regard to case or the spaces
 /// around them. None is an identifier.
-pub const PLACEHOLDERS: [&str; 17] = [
+pub const PLACEHOLDERS: [&str; 26] = [
     "default string",
     "to be filled by o.e.m.",
     "not specified",
@@ -70,6 +75,15 @@ pub const PLACEHOLDERS: [&str; 17] = [
     "no asset information",
     "no asset tag",
     "0123456789",
+    "9876543210",
+    "sernum0",
+    "sernum1",
+    "sernum2",
+    "sernum3",
+    "assettagnum0",
+    "assettagnum1",
+    "assettagnum2",
+    "assettagnum3",
     "03000200-0400-0500-0006-000700080009",
     "localhost",
 ];
@@ -116,11 +130,17 @@ pub enum Kind {
     InputUniq,
     /// A global IPv6 address, and the network prefix it is in.
     GlobalAddress,
+    /// The processor's protected inventory number (Intel's PPIN), the one
+    /// number its package is known by in a vendor's records.
+    Ppin,
+    /// A network connection saved on the machine: its name, which a person
+    /// gives or the network's own is, and its UUID.
+    Connection,
 }
 
 impl Kind {
     /// Every kind, in the order the record says them.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::DmiSerial,
         Self::ProductUuid,
         Self::Mac,
@@ -140,6 +160,8 @@ impl Kind {
         Self::DisplaySerial,
         Self::InputUniq,
         Self::GlobalAddress,
+        Self::Ppin,
+        Self::Connection,
     ];
 
     /// The words the record says it with.
@@ -165,6 +187,8 @@ impl Kind {
             Self::DisplaySerial => "display serial",
             Self::InputUniq => "unique id of an input device",
             Self::GlobalAddress => "global IPv6 address",
+            Self::Ppin => "processor inventory number",
+            Self::Connection => "saved connection",
         }
     }
 }
@@ -202,7 +226,11 @@ impl Identifier {
         let meaningful = match &value {
             Value::Text(text) => {
                 let trimmed = text.trim();
+                // All of one character, as a soldered memory module's
+                // `00000000`, is a filler; one too short to search for is
+                // left to refuse the check.
                 !trimmed.is_empty()
+                    && (trimmed.len() < SHORTEST || varied(trimmed.as_bytes()))
                     && !PLACEHOLDERS
                         .iter()
                         .any(|placeholder| trimmed.eq_ignore_ascii_case(placeholder))
@@ -244,6 +272,14 @@ impl Identifier {
             patterns.push(Pattern::folded(self.kind, form, written.as_bytes()));
             if form.wide() {
                 patterns.push(Pattern::folded(self.kind, Form::Utf16, &utf16(&written)));
+            }
+            if written.contains('-') {
+                let escaped = written.replace('-', ESCAPED_DASH);
+                patterns.push(Pattern::folded(
+                    self.kind,
+                    Form::Escaped,
+                    escaped.as_bytes(),
+                ));
             }
         };
         let mut raw = Vec::new();
@@ -310,6 +346,10 @@ impl Identifier {
     }
 }
 
+/// A dash as systemd escapes it in a unit's name (systemd.unit(5),
+/// "String Escaping for Inclusion in Unit Names").
+pub const ESCAPED_DASH: &str = "\\x2d";
+
 /// How many bytes a program stores `number` in: four where it fits, as an
 /// EDID's serial, else eight.
 fn width(number: u64) -> usize {
@@ -346,8 +386,10 @@ fn uuid_text(bytes: &[u8; 16]) -> String {
 }
 
 /// A UUID's bytes in a GUID's mixed order, as GPT, SMBIOS 2.6 and UEFI
-/// store it: its first three fields little-endian.
-fn guid(bytes: &[u8; 16]) -> [u8; 16] {
+/// store it: its first three fields little-endian. Its own inverse: a
+/// GUID's stored bytes made so are the UUID's in network order.
+#[must_use]
+pub fn guid(bytes: &[u8; 16]) -> [u8; 16] {
     let mut mixed = *bytes;
     mixed[..4].reverse();
     mixed[4..6].reverse();
@@ -413,6 +455,8 @@ pub enum Form {
     Guid,
     /// As a piece of its bytes.
     Piece,
+    /// As text in a unit's name, each dash escaped ([`ESCAPED_DASH`]).
+    Escaped,
 }
 
 impl Form {
@@ -434,6 +478,7 @@ impl Form {
             Self::Reversed => "raw bytes, reversed",
             Self::Guid => "a GUID's raw bytes",
             Self::Piece => "a piece of its raw bytes",
+            Self::Escaped => "text escaped in a unit's name",
         }
     }
 
@@ -673,7 +718,22 @@ impl Pattern {
         // bytes is searched as it is, whatever its bytes happen to read as.
         let text = self.folded;
         let mut changed = false;
-        if text {
+        if self.form == Form::Escaped {
+            // The escapes stay, so that the name still reads as a unit's:
+            // `\x2d` is the dash between two of the identifier's parts.
+            let mut at = 0;
+            while at < place.len() {
+                if place[at..].starts_with(ESCAPED_DASH.as_bytes()) {
+                    at += ESCAPED_DASH.len();
+                    continue;
+                }
+                if place[at].is_ascii_alphanumeric() && place[at] != b'0' {
+                    place[at] = b'0';
+                    changed = true;
+                }
+                at += 1;
+            }
+        } else if text {
             for character in place.chunks_mut(if wide { 2 } else { 1 }) {
                 let ascii = character[1..].iter().all(|byte| *byte == 0);
                 let left = ascii
@@ -888,6 +948,60 @@ mod tests {
     }
 
     #[test]
+    fn a_dashed_form_is_found_as_a_unit_s_name_escapes_it_and_scrubbed_with_its_escapes_kept() {
+        let partition = identifier(
+            Kind::PartitionUuid,
+            Value::Bytes(vec![0x9c, 0x1e, 0x2d, 0x3f, 0x01]),
+        );
+        assert_eq!(
+            written(&partition.patterns(), Form::Escaped),
+            [
+                "9c1e2d3f\\x2d01",
+                "9c1e2d\\x2d3f01",
+                "9c1e\\x2d2d3f01",
+                "9c\\x2d1e2d3f01",
+                "9c\\x2d1e\\x2d2d\\x2d3f\\x2d01",
+            ]
+        );
+        let unit = b"dev-disk-by\\x2dpartuuid-9C1E2D3F\\x2d01.device";
+        let check = Check::of(&[partition]).expect("searchable");
+        assert_eq!(
+            check.found(unit),
+            Some(Finding {
+                kind: Kind::PartitionUuid,
+                form: Form::Escaped,
+                offset: 24
+            })
+        );
+        let (scrubbed, taken) = check.scrubbed(unit);
+        assert_eq!(
+            scrubbed,
+            b"dev-disk-by\\x2dpartuuid-00000000\\x2d00.device".to_vec()
+        );
+        assert_eq!(taken.len(), 1);
+        // A UUID's every dash escaped, as a file system's device unit has
+        // it; and one already all noughts and escapes is written over by
+        // nought bytes, as other text is.
+        let uuid = identifier(
+            Kind::FilesystemUuid,
+            Value::Uuid([
+                0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66,
+                0x77, 0x88,
+            ]),
+        );
+        assert_eq!(
+            written(&uuid.patterns(), Form::Escaped),
+            ["12345678\\x2d9abc\\x2ddef0\\x2d1122\\x2d334455667788"]
+        );
+        let noughts = identifier(Kind::DiskSerial, Value::Text("00-00-00".to_owned()));
+        let check = Check::of(&[noughts]).expect("searchable");
+        assert_eq!(
+            check.scrubbed(b"<00\\x2d00\\x2d00>").0,
+            b"<\0\0\0\0\0\0\0\0\0\0\0\0\0\0>".to_vec()
+        );
+    }
+
+    #[test]
     fn a_number_is_found_by_its_bytes_and_by_digits_long_enough_to_tell_apart() {
         let serial = identifier(Kind::DisplaySerial, Value::Number(0x0102_0304));
         let patterns = serial.patterns();
@@ -1037,6 +1151,7 @@ mod tests {
             Form::Reversed,
             Form::Guid,
             Form::Piece,
+            Form::Escaped,
         ];
         let mut words: Vec<&str> = forms.iter().map(|form| form.word()).collect();
         words.sort_unstable();

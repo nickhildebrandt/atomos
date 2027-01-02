@@ -220,7 +220,10 @@ pub static MACHINE_SHOW: Command = Command {
                   latency claim's motions) and --cycles (each animation's and each app \
                   step's runs), suspend \
                   --cycles and --seconds, gestures the --seconds recorded while a person at the \
-                  machine follows the script said before it starts; the other topics none. \
+                  machine follows the script said before it starts, discharge the --seconds of \
+                  RAPL's and the batteries' series on battery, ten samples a second; the other \
+                  topics none. kept holds the files laid in /run/atomos-hardware-harness-kept to \
+                  the privacy check, each whole. \
                   frames starts the person's apps anew, and is refused (2) on a machine \
                   without the mark /var/lib/atomos-hardware-harness/test-machine.",
     flags: &[
@@ -312,7 +315,7 @@ pub const CLAIMS: [&str; 45] = [
 pub const APPS: [&str; 2] = ["files", "weather"];
 
 /// The topics the harness captures, by the words it takes them by.
-pub const TOPICS: [&str; 16] = [
+pub const TOPICS: [&str; 22] = [
     "firmware",
     "display",
     FRAMES,
@@ -329,6 +332,12 @@ pub const TOPICS: [&str; 16] = [
     "bluetooth",
     "devices",
     "kdf",
+    "smbios",
+    "acpi",
+    "boot",
+    "journal",
+    DISCHARGE,
+    "kept",
 ];
 
 /// The topic that runs the latency and animation claims, and so takes
@@ -342,6 +351,10 @@ pub const SUSPEND: &str = "suspend";
 /// The topic a person at the machine follows a script for, and that takes
 /// the `--seconds` it records.
 pub const GESTURES: &str = "gestures";
+
+/// The topic that records what the machine draws on battery for the
+/// `--seconds` it takes.
+pub const DISCHARGE: &str = "discharge";
 
 /// A topic the harness captures, by its word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

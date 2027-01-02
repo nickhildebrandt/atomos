@@ -2313,9 +2313,12 @@ identifier of the machine in; it is pulled into the private archive as a file
 of mode 0600 and taken away on the machine. frames takes --samples (each
 latency claim's motions) and --cycles (each animation's and each app step's
 runs), suspend --cycles and --seconds, gestures the --seconds recorded while a
-person at the machine follows the script said before it starts; the other
-topics none. frames starts the person's apps anew, and is refused (2) on a
-machine without the mark /var/lib/atomos-hardware-harness/test-machine.
+person at the machine follows the script said before it starts, discharge the
+--seconds of RAPL's and the batteries' series on battery, ten samples a second;
+the other topics none. kept holds the files laid in
+/run/atomos-hardware-harness-kept to the privacy check, each whole. frames
+starts the person's apps anew, and is refused (2) on a machine without the mark
+/var/lib/atomos-hardware-harness/test-machine.
 
       --host=DESTINATION      the machine under test, as SSH names it:
                               USER@HOST
@@ -2345,7 +2348,8 @@ Operands:
                               is 'firmware', 'display', 'frames', 'input',
                               'power', 'kms', 'suspend', 'gestures', 'tpm',
                               'variables', 'sound', 'camera', 'wifi',
-                              'bluetooth', 'devices', or 'kdf'
+                              'bluetooth', 'devices', 'kdf', 'smbios', 'acpi',
+                              'boot', 'journal', 'discharge', or 'kept'
 
 Exit status:
   0  if what was asked was done and holds

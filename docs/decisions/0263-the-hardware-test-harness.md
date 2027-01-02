@@ -1687,3 +1687,127 @@ not shipped: these claims play through the harness's own virtual devices,
 whose keys and fingers are let go on every way out, and scroll as a
 touchpad does. Until labagent moves them with the rest into atomos-testd
 (decision 0414), they stand here.
+
+## Amended 2026-12-31: tier 4's topics, the series on battery, and the identifiers widened first
+
+The decemberplan's tier 4 (#2, #3, #20, #21) and tier 3's #11, and a
+topic that holds files made on the machine by other means to the check
+(the coordinator's ruling of 2026-12-31 on the battery run), on the
+same claim kind, the same check and the same two tiers (block
+laptopcapture3, roadmap [M22.795](../planning/roadmap.md)); like every
+capture of this decision, they move into atomos-testd with the rest
+([decision 0414](0414-one-system-for-testing-measuring-and-debugging.md))
+and are built here because the test laptop goes on 2027-01-02, before
+that move:
+
+| Topic | What it records | For |
+| --- | --- | --- |
+| `smbios` | the firmware's SMBIOS table whole (`/sys/firmware/dmi/tables/DMI`) and its entry point, the table scrubbed through the check -- the system's UUID and every serial and asset tag the check gathers from it, lengths kept so that it still splits into its structures (`atomos_hardware::smbios::structures`), and every field the standard says identifies the machine written over by its place whatever its length -- each serial and asset tag the check gathers, the system's UUID, a portable battery's date of make (7.23, 06h) and its serial number and date in the Smart Battery Data Specification's form (10h, 12h, a word each, too short to search for) -- a table that does not split is not kept; a vendor's own structure (type 128 and on) kept as written | QEMU's `-smbios file=` with the machine's structures; M17.3's firmware inventory fixture |
+| `acpi` | every table of `/sys/firmware/acpi/tables`, its `data` and its `dynamic`, whole and held to the check -- a table's checksum covers its every byte, so one that holds an identifier is withheld alone, never written over; **MSDM left out by name**: a file named `MSDM` (or `MSDM` and a number) is never opened, and a table whose own signature is `MSDM` under another name is not kept | the machine described offline: its devices, flags and low-power states |
+| `boot` | what `systemd-analyze` says of the boot -- `time`, `blame` and the `critical-chain` of the default target, of every persistent timer and of `atomos-fstrim.timer` -- computed as it computes them from the system manager's own timestamps, asked as root on its private socket (`ListUnits`, each unit's four activation timestamps and `After`, each timer's `Persistent`), every unit's raw times beside; the kernel's log from its first record to `mem_init`'s `Memory:` line and its `mem auto-init:` line, `/proc/cmdline` and `/proc/meminfo`; every member scrubbed, since a device unit's name holds a partition's UUID | the persistent timers' order after the records' dataset (decision 0094's note); `init_on_free=1`'s cost on real hardware (measurement 0208) |
+| `journal` | one whole boot's journal -- every entry of this boot from both places journald keeps it, read by the journal's one reader -- in systemd's journal export format, written by the format's one writer, atomos-journal-export's, scrubbed (a journal holds host and user names, addresses, the machine's and the boot's ids), its journal's sequence id (`__SEQNUM_ID`, which journald carries from file to file across boots) written over with noughts, at most 64 MiB of whole entries | the seal's, the opener's and the keyring's lines of a real boot (roadmap B3-629, B7-25) |
+| `discharge` | for `--seconds` (60 by default), ten samples a second timed from the first by the boot's monotonic clock, which no step of the wall clock bends, each RAPL counter and each battery's energy or charge, power or current, voltage, capacity and status, a line each, each RAPL counter's range said so that a wrap is undone offline; unmet on mains -- unplugging it is a person's act | the battery case's offline replay (M22.73) and SP-20's baseline |
+| `kept` | the files laid as root directly in `/run/atomos-hardware-harness-kept` -- made on the machine by other means: a run's snapshots and counts, a guard's journal, a capture taken by hand --, each a member as it is, kept or withheld whole by the check and never scrubbed by hand, the record naming each one withheld and the kind found in it; unmet where none is laid | the battery run's kept files (the coordinator's ruling of 2026-12-31 on the run of 2027-01-01), each through the check before it is archived or committed |
+
+**A host name that is a common word is not searched** (the coordinator's
+ruling of 2026-12-31, after the test laptop -- named `laptop` -- refused
+its first `smbios` and `acpi` runs before measuring): a host name that
+occurs as a whole word -- no letter or digit beside it, as text or as
+UTF-16 -- in the harness's own program or in the capture's record before
+anything is measured is a word any program writes, and identifies
+nobody; one found only inside a longer word, one shorter than the
+check's shortest pattern, or one that is or holds a person's account
+name, is not. It is left out of the search, and the record says "the host name
+is a common word, not searched", with the form it was found in, never
+the name. Until then such a name ended the capture, and the machine was
+to be renamed. Every other identifier -- serials, UUIDs, MACs, the
+people's names, the machine id, network names -- is searched as before,
+even where the program holds it, and a host name that is no word
+(`nick-tp14`) is searched and refuses what holds it. The tests are in
+`capture::tests`: a common name is captured with the note, a name inside
+a longer word and a person's are searched, a real name is withheld, and a
+serial the program holds is still withheld. `capture kept` says the files
+laid by their number and count, never their names, and reads regular
+files alone, of 64 MiB at most.
+
+**The check widened before any of them** (findings B4-228 and the tier-4
+note of 2026-12-23): it now gathers each link's permanent hardware
+address (`IFLA_PERM_ADDRESS`, which a randomised or bonded address hides)
+and the neighbours of both IP families with their hardware addresses and
+IPv6 addresses -- both from the kernel's route family, read by the one
+reading of netlink (decision 0312), in place of `/proc/net/arp`, which
+named the IPv4 neighbours alone; the interface identifier of each IPv6
+link-local address, the machine's own and its neighbours', which stable
+privacy addressing (RFC 7217) makes of no MAC; every serial number and
+asset tag of the SMBIOS table -- the processors', the memory modules', the
+batteries', the power supplies' --, which `/sys/class/dmi/id` does not
+show, and the system's UUID as the table holds it; the processor's protected inventory number (`topology/ppin`, a kind
+of its own); and NetworkManager's saved connections -- each one's name and
+UUID (a kind of its own), its Wi-Fi network's name, the access points it
+has seen and the addresses it binds or clones, read by the one reader of
+key files -- but a name that is a link's own or the one NetworkManager
+gives a wired connection by itself, which name nothing of the machine. A
+profile not read is said by its number among its directory's, since its
+file is named for its connection. And it searches one form more: every
+text form with a dash as systemd escapes it in a unit's name
+(`dev-disk-by\x2dpartuuid-9c1e2d3f\x2d01.device`), its scrub keeping the
+escapes so that the name still reads. Each kind and the form have their
+breakers in `capture::tests` and `capture::privacy::tests`, the route
+family's through a network of the test's own in
+`capture::identifiers::tests`.
+
+**What these do not catch.** A vendor's SMBIOS structure or an ACPI table
+holding an identifier the check does not gather from anywhere else; a
+journal line holding one in a form the table does not list. A raw
+pattern of four bytes or more that happened to straddle an export
+field's length would be written over with it; none of the forms the
+check searches is that short and that likely. A portable battery whose
+serial SMBIOS holds only as Smart Battery Data's two-byte number (type
+22, offset 0x10) is not searched: two bytes are found by chance in any
+table. The test laptop's is such a battery -- the kernel shows its
+serial as that number and the battery's date, and the first `smbios`
+capture of 2026-12-31 kept the word, found by hand as item 4's fixture
+was read (2027-01-02). So, by the coordinator's word of that day, every
+identifier a table can carry that no search finds is written over by its
+place, the whole set derived from the standards: of SMBIOS (DSP0134
+3.7.0), every serial number and asset tag of the system, board, chassis,
+processors, memory modules, batteries and power supplies whatever its
+length, the system's UUID, a battery's date of make (7.23, 06h) and its
+SBDS serial number and date (10h, 12h, a word each) -- `capture smbios`,
+which keeps no table that does not split into its structures; of an
+EDID (E-EDID 1.4), the serial number, each serial-number descriptor and
+the week of make -- the year, a model's, kept, as is a week that says
+the year is the model's -- by the one reader's scrub (`capture
+display`), which keeps no EDID with a DisplayID extension, whose own
+product block carries a serial and a date; of a battery in the kernel's
+power class, its serial number and date of make (`serial_number`,
+`manufacture_year`, `_month`, `_day`), whose `uevent` lines `capture
+power` leaves out by name. And of the TPM's two logs (`capture tpm`),
+every digest of an event whose data held an identifier -- the firmware's
+GPT event and a boot entry's device path, systemd's machine id and file
+systems, a record of systemd's judged by the string it measured alone --,
+every digest of a firmware event over tables its data only points to
+(`EV_EFI_HANDOFF_TABLES`, `_TABLES2`, `EV_TABLE_OF_DEVICES`: SMBIOS's
+among them, with its serials), and every PCR such an event extended, in
+every bank: PCR 15,
+which systemd extends by the machine id and the root file system's UUID,
+is the same on every boot of the one machine, and so names it. Each is
+written over with noughts by its place, the events found by the logs'
+one readers; the record keeps whether the PCR was nought and how many
+extends the logs gave it, and a log that held an identifier and does
+not read is not kept, every PCR then written over. This ends the
+coordinator's acceptance of 2026-12-23, which kept those digests in the
+private archive. Not written over: the digests of the kernel's
+command line and initrd the stub measures by a tag alone (PCRs 9 and
+11), since atomos's command line is its signed UKI's, the same on every
+machine of an image. A Management Controller Host Interface
+(SMBIOS type 42, 7.43), whose protocol records may carry a Redfish
+service's UUID, is not written over by place: no machine the harness
+has met has one, and its records are a protocol's own. ACPI's tables
+carry no such field by the standard: MSDM's product key is left out by its name, and what a
+vendor's AML or an OEM string (SMBIOS type 11) holds stays what the
+search finds or does not. A link-local neighbour whose interface identifier's upper half is
+nought (`fe80::1`, a router numbered by hand) is no identifier, and a
+saved connection's name or an SMBIOS serial of fewer than four bytes --
+`lan`, a firmware's `0` -- is left out, as text all of one character
+(`00000000`) is: none of them names one machine.

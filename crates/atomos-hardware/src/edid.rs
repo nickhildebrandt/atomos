@@ -59,6 +59,14 @@ const PRODUCT: Range<usize> = 10..12;
 /// Where the serial number is.
 const SERIAL: Range<usize> = 12..16;
 
+/// The base block's week of the display's make (E-EDID 1.4, 3.4.4): 1 to
+/// 54, 0 where it is not said, `0xff` where the year after it is the
+/// model's and no date of make.
+const WEEK: usize = 16;
+
+/// What the week says where the year is the model's.
+const MODEL_YEAR: u8 = 0xff;
+
 /// Where the screen's size across and down is, in whole centimetres.
 const CENTIMETRES: Range<usize> = 21..23;
 
@@ -298,9 +306,11 @@ impl Edid {
     }
 
     /// The EDID with what identifies the one display taken out: its serial
-    /// number nought, each serial-number descriptor's text `0`, the base
-    /// block's checksum made again; every other byte, of the base block
-    /// and of each extension block, as it was.
+    /// number nought, the week of its make nought -- not said -- where it
+    /// gives one (its year, which a model's many displays share, kept),
+    /// each serial-number descriptor's text `0`, the base block's checksum
+    /// made again; every other byte, of the base block and of each
+    /// extension block, as it was.
     ///
     /// # Errors
     ///
@@ -320,6 +330,9 @@ impl Edid {
         }
         let mut bytes = self.bytes.clone();
         bytes[SERIAL].fill(0);
+        if bytes[WEEK] != MODEL_YEAR {
+            bytes[WEEK] = 0;
+        }
         for descriptor in bytes[DESCRIPTORS].as_chunks_mut::<DESCRIPTOR>().0 {
             if is_display_descriptor(descriptor, SERIAL_TAG) {
                 let text = &mut descriptor[TEXT];
@@ -439,7 +452,7 @@ fn text(field: &[u8]) -> Option<String> {
 mod tests {
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
-    use super::{BLOCK, DISPLAY_ID, Edid, Error, HEADER, Timing, read, text};
+    use super::{BLOCK, DISPLAY_ID, Edid, Error, HEADER, MODEL_YEAR, Timing, WEEK, read, text};
 
     // The base block of the test laptop's panel, an AU Optronics one of an
     // HP EliteBook 650 G10, as `capture display` took it from
@@ -924,9 +937,15 @@ mod tests {
         assert_eq!(facts, what(&read(&panel(1, 0)).expect("an EDID")));
     }
 
+    /// Verifies: R22.41 and decision 0263 (amended 2026-12-31: a date of
+    /// make written over by its place). Technique: partition. Oracle:
+    /// specification (E-EDID 1.4, 3.4.3 and 3.4.4).
     #[test]
     fn a_scrub_takes_out_the_serial_and_its_texts_and_keeps_everything_else() {
         let mut bytes = panel(0x1234_5678, 1);
+        // Made in week 23 of 2021.
+        bytes[WEEK..WEEK + 2].copy_from_slice(&[23, 31]);
+        let mut bytes = checksummed(bytes);
         // A CTA-861 extension, kept as it is.
         bytes[BLOCK..BLOCK + 3].copy_from_slice(&[0x02, 0x03, 0x04]);
         let edid = read(&bytes).expect("an EDID");
@@ -938,6 +957,7 @@ mod tests {
         assert_eq!(kept(&again), kept(&edid));
         assert_eq!(scrubbed.as_bytes()[BLOCK..], bytes[BLOCK..]);
         let written = scrubbed.as_bytes();
+        assert_eq!(written[WEEK..WEEK + 2], [0, 31]);
         assert!(!written.windows(11).any(|window| window == b"XQZ-SN-0042"));
         assert!(
             !written
@@ -946,6 +966,14 @@ mod tests {
         );
         // A second scrub finds nothing more to take out.
         assert_eq!(scrubbed.scrubbed(), Ok(scrubbed.clone()));
+        // A model's year is no date of make: its week is kept.
+        let mut model = panel(0, 0);
+        model[WEEK..WEEK + 2].copy_from_slice(&[MODEL_YEAR, 31]);
+        let model = read(&checksummed(model)).expect("an EDID");
+        assert_eq!(
+            model.scrubbed().expect("scrubbed").as_bytes()[WEEK..WEEK + 2],
+            [MODEL_YEAR, 31]
+        );
     }
 
     #[test]

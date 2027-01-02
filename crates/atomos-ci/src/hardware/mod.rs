@@ -499,9 +499,10 @@ pub enum Error {
     #[error("--app is taken by typed-at-once and clicked-at-once alone, not by {0}")]
     AppUntaken(&'static str),
     /// A number a topic does not take: `frames` and `suspend` take the
-    /// numbers of the claims they run, `gestures` the seconds it records.
+    /// numbers of the claims they run, `gestures` and `discharge` the
+    /// seconds they record.
     #[error(
-        "the topic {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other topics none)"
+        "the topic {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures and discharge --seconds, the other topics none)"
     )]
     Untaken {
         /// The topic.

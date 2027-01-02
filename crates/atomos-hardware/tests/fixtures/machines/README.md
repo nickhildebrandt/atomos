@@ -39,7 +39,36 @@ disk's `device`, `sys/class/tpm/tpm<n>`) are plain directories here.
   i5-1345U): the processor's flaws and the firmware's maker and product,
   taken from QA's read-only capture as root of 2026-12-24 01:42 UTC
   (`hardwarefitness-laptop-capture.txt`), byte for byte but the line's end
-  the capture's `path:value` form dropped.
+  the capture's `path:value` form dropped. Beside them, the files `Parts::of`
+  reads, taken from the hardware harness's captures as root of 2026-12-22
+  and 2026-12-23 (`capture firmware`, `devices`, `variables`, `tpm`,
+  `power`, and `AC/type` from `kdf`), read only, each already scrubbed by
+  the harness's privacy check before it left the laptop: the firmware's
+  names, 22 PCI functions (their drivers from the capture's `pci.tsv`, laid
+  as `links.tsv` rows at the kernel's depth for each), the USB devices
+  (the mouse and the USB SSD, plugged, by their `removable` alone), the
+  processor's microcode, a TPM 2.0 (its driver's link was not captured),
+  the battery `BAT0`, four ESRT entries, and the PK, KEK, db and dbx with
+  Secure Boot off and out of setup mode. And the firmware's SMBIOS table
+  whole (`sys/firmware/dmi/tables/DMI`, 53 structures, and its 31-byte
+  `_SM_` entry point, SMBIOS 3.4), from `capture smbios` of 2026-12-31
+  14:41 (`20261231T134107Z-smbios.tar`, the harness of the lane's pin
+  778857e0a9e1): the QEMU `-smbios file=` fixture of roadmap M22.795 item
+  4, and its two Memory Devices laid as the kernel's dmi-sysfs hands each
+  over (`sys/firmware/dmi/entries/17-0/raw`, `17-1/raw`, each structure
+  with its strings, byte for byte as in the table), the memory modules
+  the inventory reads. The capture had written its serials over by the
+  privacy check's search; before the files were laid, every field the
+  harness now writes over by its place (decision 0263, amended
+  2026-12-31, "What these do not catch") was written over the same way --
+  the battery's serial number and date of make in the Smart Battery Data
+  Specification's form, words the search had missed, and the serials and
+  asset tags too short to search for (`0`s for a string, noughts for a
+  number) -- and each structure read by hand. What stays is the model's:
+  its names, SKU, family, firmware version and date, HP's OEM strings of
+  the model's build (type 11), the processor's CPUID signature, the
+  modules' maker and part number, the battery's maker and model. No disk: no capture holds a disk's `size`, without which the
+  reader marks a disk unread.
 
 The build VM's processor's flaws were read on 2026-12-24 on atomos-build10,
 an Azure VM of the same kind, by the lane's own user (`grep -r -H ''` over
@@ -88,6 +117,25 @@ size.
 After the capture both trees were searched (`grep -rI`, and `strings` over
 the binary files) for MAC-shaped and UUID-shaped values and for any run of
 eight or more letters and digits; none is a serial, a UUID or an address.
+
+The laptop's captures hold no identifier to mask: the harness's privacy
+check left out its `product_serial`, `product_uuid`, `board_serial`,
+`chassis_serial`, both asset tags and the battery's serial, and its USB
+devices have no `serial` there, so these files are absent from `laptop/`,
+not masked. Its tree was searched as above: its only UUID-shaped values
+are the four ESRT classes (the firmware's, one per kind of device), its
+PK is HP's (`HP UEFI Secure Boot PK 2017`), and its longest runs are PCI
+classes, ESRT versions and model words.
+
+Two kinds of the laptop's files were not captured as files but as the
+kernel's other spelling of the same value, and are written here as the
+kernel writes the file: the battery's `type`, `present`, `manufacturer`,
+`model_name`, `technology` and `energy_full_design`, each its
+`POWER_SUPPLY_<NAME>=` value in the captured `BAT0/uevent` and a newline
+(the kernel writes the uevent from the file's own text, its newline cut:
+`drivers/power/supply/power_supply_sysfs.c`); and `cpu0/topology/
+physical_package_id`, the `physical id` of the captured `cpuinfo` and a
+newline (both `topology_physical_package_id()`, `%d`).
 
 ## What could not be read
 

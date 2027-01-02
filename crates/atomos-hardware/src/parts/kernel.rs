@@ -1824,6 +1824,223 @@ mod tests {
         );
     }
 
+    /// The test laptop's parts, read from its fixture with no warning, and
+    /// its record read back the same.
+    fn laptop() -> Parts {
+        let machine = captured("laptop");
+        let reading = Parts::of(machine.path(), &processor(), sha256)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(reading.warnings.is_empty(), "{:?}", reading.warnings);
+        let laptop = reading.parts;
+        assert_eq!(crate::parts::read(&laptop.lines()), Ok(laptop.clone()));
+        laptop
+    }
+
+    /// Requirement: M17.3 -- the test laptop's own kernel files, the
+    /// firmware inventory's first physical client machine, read as what it
+    /// is. Technique: the files of the harness's captures of 2026-12-22/23
+    /// (`firmware`, `devices`, `variables`, `tpm`, `power`), masked and
+    /// laid as `tests/fixtures/machines/README.md` says; no disk, which no
+    /// capture holds yet. Oracle: the laptop as the
+    /// captures and the `laptopcapture1` and `laptopcapture2b` reports say it -- an HP `EliteBook`
+    /// 650 G10, 22 PCI functions (`pci.tsv`'s drivers), four fixed USB
+    /// devices and a plugged mouse and SSD (`removable`), Secure Boot off
+    /// out of setup mode, four ESRT entries, a TPM 2.0, HP's battery --
+    /// and the databases' signature lists as counted apart from this
+    /// crate (a plain `EFI_SIGNATURE_LIST` walk over the captured variables,
+    /// their certificates' SHA-256 against Microsoft's published ones).
+    #[test]
+    fn the_test_laptop_is_read_as_it_is() {
+        let laptop = laptop();
+        let count = |kind| laptop.iter().filter(|part| part.kind == kind).count();
+        let value = |kind, key: &str, field| {
+            laptop
+                .part(kind, key)
+                .unwrap_or_else(|| panic!("{kind} {key}"))
+                .value(field)
+        };
+        // The machine, its firmware and Secure Boot's state.
+        assert_eq!(value(Kind::System, "system", Field::Vendor), Some("HP"));
+        assert_eq!(
+            value(Kind::System, "system", Field::Product),
+            Some("HP\\x20EliteBook\\x20650\\x2015.6\\x20inch\\x20G10\\x20Notebook\\x20PC")
+        );
+        assert_eq!(
+            value(Kind::System, "system", Field::BiosVersion),
+            Some("V75\\x20Ver.\\x2001.13.02")
+        );
+        assert_eq!(value(Kind::System, "system", Field::Serial), None);
+        assert_eq!(
+            value(Kind::System, "system", Field::SecureBoot),
+            Some("off")
+        );
+        // One package; the microcode its first processor runs.
+        assert_eq!(count(Kind::Processor), 1);
+        assert_eq!(
+            value(Kind::Processor, "0", Field::Microcode),
+            Some("0x6134")
+        );
+        // Every PCI function its own, the NVMe controller behind its port.
+        assert_eq!(count(Kind::Pci), 22);
+        assert_eq!(
+            value(Kind::Pci, "0000:02:00.0", Field::Vendor),
+            Some("144d")
+        );
+        assert_eq!(
+            value(Kind::Pci, "0000:02:00.0", Field::Driver),
+            Some("nvme")
+        );
+        assert_eq!(
+            value(Kind::Pci, "0000:00:02.0", Field::Driver),
+            Some("i915")
+        );
+        assert_eq!(value(Kind::Pci, "0000:00:08.0", Field::Driver), None);
+        // The camera, the Bluetooth radio, the smart card reader and the
+        // touchpad; the mouse (3-6) and the SSD (4-1) plugged in, none.
+        assert_eq!(
+            laptop
+                .iter()
+                .filter(|part| part.kind == Kind::Usb)
+                .map(|part| part.key)
+                .collect::<Vec<_>>(),
+            ["3-1", "3-10", "3-5", "3-7"]
+        );
+        assert_eq!(
+            value(Kind::Usb, "3-1", Field::Model),
+            Some("HP\\x20HD\\x20Camera")
+        );
+        assert_eq!(value(Kind::Usb, "3-10", Field::Vendor), Some("8087"));
+        // The battery, its serial taken out by the capture.
+        assert_eq!(count(Kind::Battery), 1);
+        assert_eq!(
+            value(Kind::Battery, "BAT0", Field::Manufacturer),
+            Some("Hewlett-Packard")
+        );
+        assert_eq!(value(Kind::Battery, "BAT0", Field::Model), Some("Primary"));
+        assert_eq!(
+            value(Kind::Battery, "BAT0", Field::Technology),
+            Some("Li-ion")
+        );
+        assert_eq!(
+            value(Kind::Battery, "BAT0", Field::DesignEnergy),
+            Some("51310000")
+        );
+        assert_eq!(value(Kind::Battery, "BAT0", Field::Serial), None);
+        // A TPM 2.0; its driver's link no capture holds.
+        assert_eq!(count(Kind::Tpm), 1);
+        assert_eq!(value(Kind::Tpm, "tpm0", Field::Version), Some("2"));
+    }
+
+    /// Requirement: M17.3 -- the test laptop's firmware as the inventory
+    /// reads it. Technique and oracle: as
+    /// `the_test_laptop_is_read_as_it_is`'s.
+    #[test]
+    fn the_test_laptop_s_firmware_is_read_as_it_is() {
+        let laptop = laptop();
+        let count = |kind| laptop.iter().filter(|part| part.kind == kind).count();
+        let value = |kind, key: &str, field| {
+            laptop
+                .part(kind, key)
+                .unwrap_or_else(|| panic!("{kind} {key}"))
+                .value(field)
+        };
+        // The ESRT: the system firmware and three devices'.
+        let esrt: Vec<(&str, Option<&str>, Option<&str>)> = laptop
+            .iter()
+            .filter(|part| part.kind == Kind::Firmware)
+            .map(|part| {
+                (
+                    part.key,
+                    part.value(Field::Type),
+                    part.value(Field::Version),
+                )
+            })
+            .collect();
+        assert_eq!(
+            esrt,
+            [
+                (
+                    "25562ed9-dfd2-4f7c-89c5-ac264189dd9c",
+                    Some("system"),
+                    Some("17629696")
+                ),
+                (
+                    "bae9716c-e96d-6083-96e2-a86da2ac80f6",
+                    Some("device"),
+                    Some("404094976")
+                ),
+                (
+                    "c7865010-71ac-4bdb-93d2-7fa2e5676a32",
+                    Some("device"),
+                    Some("1044")
+                ),
+                (
+                    "ca1146a5-1403-4385-9661-619f4e9eefbb",
+                    Some("device"),
+                    Some("372375552")
+                ),
+            ]
+        );
+        // HP's PK, Microsoft's 2011 and 2023 authorities in KEK and db.
+        let database = |name: &str| {
+            [Field::Entries, Field::Certificates, Field::Microsoft]
+                .map(|field| value(Kind::SignatureDatabase, name, field))
+        };
+        assert_eq!(database("PK")[..2], [Some("1"), Some("1")]);
+        assert_eq!(database("KEK"), [Some("3"), Some("3"), Some("2011,2023")]);
+        assert_eq!(database("db"), [Some("6"), Some("6"), Some("2011,2023")]);
+        assert_eq!(database("dbx")[..2], [Some("486"), Some("0")]);
+        // No disk: no capture holds the disks' sizes.
+        assert_eq!(count(Kind::Disk), 0);
+    }
+
+    /// Requirement: M17.3 and M22.795 item 4 -- the test laptop's memory
+    /// modules, read from its SMBIOS table's Memory Devices as `capture
+    /// smbios` took them on 2026-12-31, each laid as the kernel's
+    /// dmi-sysfs hands it over (`entries/17-<n>/raw`). Technique: a real
+    /// machine's structures. Oracle: dmidecode's reading of the captured
+    /// table by hand -- two 16 GiB DDR4 SODIMMs of Micron at 3200 MT/s,
+    /// `8ATF2G64HZ-3G2FA`, their serials written over by the capture.
+    #[test]
+    fn the_test_laptop_s_memory_is_read_as_its_smbios_table_says() {
+        let laptop = laptop();
+        let modules: Vec<Vec<Option<&str>>> = laptop
+            .iter()
+            .filter(|part| part.kind == Kind::Memory)
+            .map(|part| {
+                [
+                    Field::Bank,
+                    Field::Bytes,
+                    Field::Type,
+                    Field::Speed,
+                    Field::Manufacturer,
+                    Field::Serial,
+                    Field::Part,
+                ]
+                .map(|field| part.value(field))
+                .to_vec()
+            })
+            .collect();
+        let module = |bank| {
+            vec![
+                Some(bank),
+                Some("17179869184"),
+                Some("DDR4"),
+                Some("3200"),
+                Some("Micron"),
+                Some("00000000"),
+                Some("8ATF2G64HZ-3G2FA"),
+            ]
+        };
+        assert_eq!(
+            modules,
+            [
+                module("Controller0ChannelADimm0"),
+                module("Controller1ChannelADimm0")
+            ]
+        );
+    }
+
     /// Requirement: M17.3 -- the machine the test runs on is read whole,
     /// each part a file of which its account may not read marked unread
     /// and warned of. Technique: a real machine's kernel (the build VM's,

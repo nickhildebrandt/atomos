@@ -620,9 +620,39 @@ pub static BLUETOOTH: Command = captured(Topic::Bluetooth, "Capture the Bluetoot
 pub static DEVICES: Command = captured(Topic::Devices, "Capture the PCI and USB trees");
 /// `capture kdf`.
 pub static KDF: Command = captured(Topic::Kdf, "Capture Argon2id's time");
+/// `capture smbios`.
+pub static SMBIOS: Command = captured(
+    Topic::Smbios,
+    "Capture the firmware's SMBIOS table, scrubbed",
+);
+/// `capture acpi`.
+pub static ACPI: Command = captured(
+    Topic::Acpi,
+    "Capture the firmware's ACPI tables, MSDM left out",
+);
+/// `capture boot`.
+pub static BOOT: Command = captured(
+    Topic::Boot,
+    "Capture the boot's timing and the kernel's log to mem_init's end",
+);
+/// `capture journal`.
+pub static JOURNAL: Command = captured(Topic::Journal, "Capture one whole boot's journal");
+/// `capture discharge`.
+pub static DISCHARGE: Command = Command {
+    flags: &TIMED,
+    ..captured(
+        Topic::Discharge,
+        "Capture what the machine draws on battery, ten samples a second",
+    )
+};
+/// `capture kept`.
+pub static KEPT: Command = captured(
+    Topic::Kept,
+    "Hold the files laid in /run/atomos-hardware-harness-kept to the check",
+);
 
 /// The topics' commands, in the order of [`Topic::ALL`].
-pub static TOPICS: [&Command; 16] = [
+pub static TOPICS: [&Command; 22] = [
     &FIRMWARE,
     &DISPLAY,
     &FRAMES,
@@ -639,6 +669,12 @@ pub static TOPICS: [&Command; 16] = [
     &BLUETOOTH,
     &DEVICES,
     &KDF,
+    &SMBIOS,
+    &ACPI,
+    &BOOT,
+    &JOURNAL,
+    &DISCHARGE,
+    &KEPT,
 ];
 
 /// `capture`: what the machine's hardware is, by topic.
