@@ -45,7 +45,8 @@ use crate::raw;
 ///
 /// A group's number is a network namespace's: every socket of that
 /// namespace that joins it with the same mode shares the frames of the
-/// card the first was bound to.
+/// card the first was bound to. Called outside this crate by
+/// atomos-intrusion-detection's test `capture`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Fanout {
     group: u16,
@@ -61,15 +62,11 @@ impl Fanout {
     /// fragments, as the kernel joins them, and nothing of a datagram it
     /// gives up -- since Linux 4.19 one whose fragments overlap --, so a
     /// reader joining them by its target's policy would see neither.
+    /// Called outside this crate by atomos-intrusion-detection's test
+    /// `capture`.
     #[must_use]
     pub const fn by_flow(group: u16) -> Self {
         Self { group }
-    }
-
-    /// Its group's number.
-    #[must_use]
-    pub const fn group(self) -> u16 {
-        self.group
     }
 
     /// The option's value: the group's number in its low 16 bits, the mode
@@ -81,7 +78,8 @@ impl Fanout {
 
 /// `setsockopt(PACKET_FANOUT)`: the packet socket joins `fanout`'s group,
 /// from then on handed only its share of the card's frames. A socket joins
-/// one group for its life; it must be bound to its card first.
+/// one group for its life; it must be bound to its card first. Called
+/// outside this crate by atomos-intrusion-detection's test `capture`.
 ///
 /// # Errors
 ///
@@ -156,7 +154,10 @@ pub fn packet_statistics(socket: impl AsFd) -> Result<Statistics, Errno> {
         libc::PACKET_STATISTICS,
         &mut bytes,
     )?;
-    Statistics::read(&bytes[..written]).ok_or(Errno::INVAL)
+    bytes
+        .get(..written)
+        .and_then(Statistics::read)
+        .ok_or(Errno::INVAL)
 }
 
 /// An IEEE 802.1Q tag the card or the kernel took off a frame: its
@@ -233,7 +234,7 @@ pub enum PacketType {
 impl PacketType {
     /// The type the kernel numbers `number`.
     #[must_use]
-    pub const fn of(number: u8) -> Self {
+    pub(crate) const fn of(number: u8) -> Self {
         match number {
             libc::PACKET_HOST => Self::Host,
             libc::PACKET_BROADCAST => Self::Broadcast,

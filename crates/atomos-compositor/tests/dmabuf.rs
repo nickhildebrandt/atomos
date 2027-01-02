@@ -31,7 +31,6 @@ use atomos_graphics::{Colour, Size};
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_DMABUF_SERVED};
 use atomos_monotonic::Now;
-use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_wayland::geometry::{Point, Rectangle};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     self, Flags, ZwpLinuxBufferParamsV1,
@@ -135,27 +134,11 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Shared {
 
 /// One page of memory and a DMA-BUF of it made by `/dev/udmabuf` -- which
 /// the test machines give the group `kvm` the tests run in -- every pixel
-/// `pixel` (ARGB8888, as DRM counts it: its bytes blue, green, red, alpha).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
-)]
+/// `pixel` (ARGB8888, as DRM counts it: its bytes blue, green, red, alpha):
+/// the test kit's, as a client without a GPU of its own makes one.
 fn shared_page(pixel: u32) -> (File, OwnedFd) {
-    let pages = File::from(
-        atomos_syscall::fs::memfd_create("atomos-compositor-dmabuf", MemfdFlags::ALLOW_SEALING)
-            .expect("a memfd"),
-    );
-    pages.set_len(4096).expect("a page");
-    paint(&pages, pixel);
-    atomos_syscall::fs::fcntl_add_seals(&pages, SealFlags::SHRINK).expect("sealed");
-    let device = File::options()
-        .read(true)
-        .write(true)
-        .open("/dev/udmabuf")
-        .expect("/dev/udmabuf, which the test machines have");
-    let exported =
-        atomos_syscall::dmabuf::udmabuf_create(&device, &pages, 0, 4096).expect("a DMA-BUF");
-    (pages, exported)
+    let page = atomos_testkit::dmabuf::shared(&pixel.to_le_bytes().repeat(1024));
+    (page.memory, page.buffer)
 }
 
 /// Every pixel of `pages` made `pixel`.

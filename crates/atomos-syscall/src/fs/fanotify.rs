@@ -36,7 +36,7 @@ use atomos_syscall_process::process::Pid;
 use bitflags::bitflags;
 
 use super::{FileHandle, OFlags};
-use crate::malformed::Malformed;
+use crate::malformed::{Malformed, field, offset};
 use crate::raw;
 
 bitflags! {
@@ -223,6 +223,7 @@ const METADATA_LENGTH_AT: usize = 6;
 const MASK_AT: usize = 8;
 const FD_AT: usize = 16;
 const PID_AT: usize = 20;
+const PID_END: usize = PID_AT + 4;
 
 /// `struct fanotify_event_info_header`: its length, where its `info_type`
 /// and its `len` are.
@@ -234,6 +235,7 @@ const INFO_LENGTH_AT: usize = 2;
 /// a `struct file_handle` -- `handle_bytes`, `handle_type`, then the
 /// handle's bytes, `f_handle`.
 const FSID_AT: usize = 4;
+const FSID_SECOND_AT: usize = FSID_AT + 4;
 const HANDLE_AT: usize = 12;
 const HANDLE_BYTES_AT: usize = HANDLE_AT;
 const HANDLE_TYPE_AT: usize = HANDLE_AT + 4;
@@ -242,55 +244,26 @@ const HANDLE_TYPE_AT: usize = HANDLE_AT + 4;
 /// bytes.
 const IDENTIFIER: usize = HANDLE_AT + 8;
 
-/// The bytes of a native-endian integer at `at`, which the caller has
-/// checked lie in `bytes`.
-fn native<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
-    let mut read = [0; N];
-    read.copy_from_slice(&bytes[at..at + N]);
-    read
-}
-
 /// `bytes`, events as a read of a fanotify descriptor returns them, with
 /// each event's process cleared to 0: what a group made with privilege
 /// tells of who did a thing, which whoever it passes the events on to may
 /// not learn -- as the kernel tells a group made without it of others'
-/// acts.
+/// acts. The bytes are walked as [`read`] walks them, so what it refuses
+/// is refused here too.
 ///
 /// # Errors
 ///
-/// [`Malformed`] where an event is cut off, or says a length shorter than
-/// its metadata; the events before it are cleared.
+/// [`Malformed`] where [`read`] refuses the bytes; none of their
+/// processes is then cleared.
 pub fn without_pids(bytes: &mut [u8]) -> Result<(), Malformed> {
-    let mut at = 0;
-    while at < bytes.len() {
-        let said = event_length(bytes, at)?;
-        bytes[at + PID_AT..at + PID_AT + 4].fill(0);
-        at += said;
+    for (at, _) in walked(bytes)? {
+        bytes
+            .get_mut(at..)
+            .and_then(|event| event.get_mut(PID_AT..PID_END))
+            .into_iter()
+            .for_each(|process| process.fill(0));
     }
     Ok(())
-}
-
-/// The length the event at `at` of `bytes` says, which its metadata and
-/// the bytes left hold.
-fn event_length(bytes: &[u8], at: usize) -> Result<usize, Malformed> {
-    let rest = bytes.get(at..).unwrap_or_default();
-    let left = rest.len();
-    let Some(metadata) = rest.first_chunk::<METADATA>() else {
-        return Err(Malformed::Header {
-            at,
-            header: METADATA,
-            left,
-        });
-    };
-    let said = usize::try_from(u32::from_ne_bytes(native(metadata, EVENT_LENGTH_AT)))
-        .unwrap_or(usize::MAX);
-    if said > left {
-        return Err(Malformed::Cut { at, said, left });
-    }
-    if said < METADATA {
-        return Err(Malformed::Record { at, length: said });
-    }
-    Ok(said)
 }
 
 /// The events in `bytes`, as a read of a fanotify descriptor returns them:
@@ -303,16 +276,40 @@ fn event_length(bytes: &[u8], at: usize) -> Result<usize, Malformed> {
 /// metadata or a metadata length that is none, is of another metadata
 /// version, carries a descriptor, or holds a record that runs past it.
 pub fn read(bytes: &[u8]) -> Result<Vec<Event>, Malformed> {
+    Ok(walked(bytes)?.into_iter().map(|(_, event)| event).collect())
+}
+
+/// The events in `bytes`, each with where it starts: the one walk of a
+/// read's bytes, which [`read`] and [`without_pids`] take.
+fn walked(bytes: &[u8]) -> Result<Vec<(usize, Event)>, Malformed> {
     let mut events = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        let said = event_length(bytes, at)?;
-        let event = &bytes[at..at + said];
-        let metadata = usize::from(u16::from_ne_bytes(native(event, METADATA_LENGTH_AT)));
-        if metadata < METADATA || metadata > said {
-            return Err(Malformed::Record { at, length: said });
-        }
-        let version = event[VERSION_AT];
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        let at = offset(bytes, rest);
+        let left = rest.len();
+        let Some(metadata) = rest.first_chunk::<METADATA>() else {
+            return Err(Malformed::Header {
+                at,
+                header: METADATA,
+                left,
+            });
+        };
+        let said = usize::try_from(u32::from_ne_bytes(field::<EVENT_LENGTH_AT, 4, METADATA>(
+            metadata,
+        )))
+        .unwrap_or(usize::MAX);
+        let Some((event, after)) = rest.split_at_checked(said) else {
+            return Err(Malformed::Cut { at, said, left });
+        };
+        let metadata_length =
+            usize::from(u16::from_ne_bytes(
+                field::<METADATA_LENGTH_AT, 2, METADATA>(metadata),
+            ));
+        let records = event
+            .get(metadata_length..)
+            .filter(|_| said >= METADATA && metadata_length >= METADATA)
+            .ok_or(Malformed::Record { at, length: said })?;
+        let [version] = field::<VERSION_AT, 1, METADATA>(metadata);
         if version != VERSION {
             return Err(Malformed::Version {
                 at,
@@ -320,53 +317,63 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Event>, Malformed> {
                 expected: VERSION,
             });
         }
-        let descriptor = i32::from_ne_bytes(native(event, FD_AT));
+        let descriptor = i32::from_ne_bytes(field::<FD_AT, 4, METADATA>(metadata));
         if descriptor != libc::FAN_NOFD {
             return Err(Malformed::Descriptor { at, descriptor });
         }
-        let mask = EventFlags::from_bits_retain(u64::from_ne_bytes(native(event, MASK_AT)));
-        let process = Pid::from_raw(i32::from_ne_bytes(native(event, PID_AT)));
-        let identifiers = identifiers(bytes, at + metadata, at + said)?;
-        events.push(Event {
-            mask,
-            process,
-            identifiers,
-        });
-        at += said;
+        let mask = EventFlags::from_bits_retain(u64::from_ne_bytes(field::<MASK_AT, 8, METADATA>(
+            metadata,
+        )));
+        let process = Pid::from_raw(i32::from_ne_bytes(field::<PID_AT, 4, METADATA>(metadata)));
+        let identifiers = identifiers(bytes, records)?;
+        events.push((
+            at,
+            Event {
+                mask,
+                process,
+                identifiers,
+            },
+        ));
+        rest = after;
     }
     Ok(events)
 }
 
-/// The identifying records between `start` and `end` of `bytes`.
-fn identifiers(bytes: &[u8], start: usize, end: usize) -> Result<Vec<Identifier>, Malformed> {
+/// The identifying records `records`, an event's after its metadata, of
+/// the bytes `whole` a read returned.
+fn identifiers(whole: &[u8], records: &[u8]) -> Result<Vec<Identifier>, Malformed> {
     let mut identifiers = Vec::new();
-    let mut at = start;
-    while at < end {
-        let left = end - at;
-        if left < INFO_HEADER {
+    let mut rest = records;
+    while !rest.is_empty() {
+        let at = offset(whole, rest);
+        let left = rest.len();
+        let Some(header) = rest.first_chunk::<INFO_HEADER>() else {
             return Err(Malformed::Header {
                 at,
                 header: INFO_HEADER,
                 left,
             });
-        }
-        let length = usize::from(u16::from_ne_bytes(native(bytes, at + INFO_LENGTH_AT)));
-        if length < INFO_HEADER || length > left {
-            return Err(Malformed::Record { at, length });
-        }
-        let record = &bytes[at..at + length];
-        if record[INFO_TYPE_AT] == libc::FAN_EVENT_INFO_TYPE_PIDFD {
+        };
+        let length = usize::from(u16::from_ne_bytes(field::<INFO_LENGTH_AT, 2, INFO_HEADER>(
+            header,
+        )));
+        let (record, after) = rest
+            .split_at_checked(length)
+            .filter(|_| length >= INFO_HEADER)
+            .ok_or(Malformed::Record { at, length })?;
+        let [kind] = field::<INFO_TYPE_AT, 1, INFO_HEADER>(header);
+        if kind == libc::FAN_EVENT_INFO_TYPE_PIDFD {
             // A process's descriptor the kernel opened for the reader, which
             // no group made here asks for (`FAN_REPORT_PIDFD`): refused as
             // the event's own descriptor is.
             let descriptor = record
-                .get(INFO_HEADER..INFO_HEADER + 4)
-                .and_then(|bytes| bytes.try_into().ok())
-                .map(i32::from_ne_bytes)
+                .get(INFO_HEADER..)
+                .and_then(<[u8]>::first_chunk::<4>)
+                .map(|bytes| i32::from_ne_bytes(*bytes))
                 .ok_or(Malformed::Record { at, length })?;
             return Err(Malformed::Descriptor { at, descriptor });
         }
-        let identified = match record[INFO_TYPE_AT] {
+        let identified = match kind {
             libc::FAN_EVENT_INFO_TYPE_FID => Some(Identified::File),
             libc::FAN_EVENT_INFO_TYPE_DFID => Some(Identified::Directory),
             libc::FAN_EVENT_INFO_TYPE_DFID_NAME => Some(Identified::Entry),
@@ -378,7 +385,7 @@ fn identifiers(bytes: &[u8], start: usize, end: usize) -> Result<Vec<Identifier>
             identifiers
                 .push(identifier(record, identified).ok_or(Malformed::Record { at, length })?);
         }
-        at += length;
+        rest = after;
     }
     Ok(identifiers)
 }
@@ -386,25 +393,27 @@ fn identifiers(bytes: &[u8], start: usize, end: usize) -> Result<Vec<Identifier>
 /// The identifier a record of a known kind holds; none where it is shorter
 /// than what it says, or a name has no NUL.
 fn identifier(record: &[u8], identified: Identified) -> Option<Identifier> {
-    if record.len() < IDENTIFIER {
-        return None;
-    }
+    let (fixed, rest) = record.split_first_chunk::<IDENTIFIER>()?;
     let filesystem = [
-        i32::from_ne_bytes(native(record, FSID_AT)),
-        i32::from_ne_bytes(native(record, FSID_AT + 4)),
+        i32::from_ne_bytes(field::<FSID_AT, 4, IDENTIFIER>(fixed)),
+        i32::from_ne_bytes(field::<FSID_SECOND_AT, 4, IDENTIFIER>(fixed)),
     ];
-    let handle_length =
-        usize::try_from(u32::from_ne_bytes(native(record, HANDLE_BYTES_AT))).ok()?;
-    let kind = i32::from_ne_bytes(native(record, HANDLE_TYPE_AT));
-    let handle_end = IDENTIFIER.checked_add(handle_length)?;
-    let handle = FileHandle::new(kind, record.get(IDENTIFIER..handle_end)?)?;
+    let handle_length = usize::try_from(u32::from_ne_bytes(
+        field::<HANDLE_BYTES_AT, 4, IDENTIFIER>(fixed),
+    ))
+    .ok()?;
+    let kind = i32::from_ne_bytes(field::<HANDLE_TYPE_AT, 4, IDENTIFIER>(fixed));
+    let (handle, after) = rest.split_at_checked(handle_length)?;
+    let handle = FileHandle::new(kind, handle)?;
     let name = match identified {
         Identified::File | Identified::Directory => None,
-        Identified::Entry | Identified::OldEntry | Identified::NewEntry => {
-            let rest = &record[handle_end..];
-            let end = rest.iter().position(|&byte| byte == 0)?;
-            Some(rest[..end].to_vec())
-        }
+        Identified::Entry | Identified::OldEntry | Identified::NewEntry => Some(
+            after
+                .split(|&byte| byte == 0)
+                .next()
+                .filter(|name| name.len() < after.len())?
+                .to_vec(),
+        ),
     };
     Some(Identifier {
         identified,
@@ -852,7 +861,7 @@ mod tests {
         assert_eq!(renamed[0].identified, Identified::OldEntry);
         assert_eq!(renamed[0].name.as_deref(), Some(&b"a"[..]));
         assert_eq!(renamed[0].handle.bytes(), b"one!");
-        assert_eq!(renamed[0].handle.kind(), 1);
+        assert_eq!(renamed[0].handle.kind, 1);
         assert_eq!(renamed[0].filesystem, [7, 9]);
         assert_eq!(renamed[1].identified, Identified::NewEntry);
         assert_eq!(renamed[1].name.as_deref(), Some(&b"bc"[..]));
@@ -948,6 +957,36 @@ mod tests {
             })
         );
         assert_eq!(super::without_pids(&mut []), Ok(()));
+    }
+
+    /// Technique: partition (each way [`super::read`] refuses an event
+    /// that a walk of the lengths alone passed: a metadata length past the
+    /// event, another version, an information record of no length).
+    /// Oracle: specification -- fanotify(7)'s `struct
+    /// fanotify_event_metadata` and `struct fanotify_event_info_header` --
+    /// and the relation that processes are cleared in bytes read as events
+    /// alone, refused with the reader's own refusal.
+    ///
+    /// Verifies: REQ-SYSCALL-92
+    #[test]
+    fn processes_are_cleared_only_in_bytes_read_as_events() {
+        let whole = entry_event();
+        let mut metadata_past = whole.clone();
+        let past = u16::try_from(whole.len() + 1).expect("a short event");
+        metadata_past[METADATA_LENGTH_AT..METADATA_LENGTH_AT + 2]
+            .copy_from_slice(&past.to_ne_bytes());
+        let mut versioned = whole.clone();
+        versioned[VERSION_AT] = 2;
+        let mut empty_record = whole.clone();
+        empty_record[METADATA + INFO_LENGTH_AT..METADATA + INFO_LENGTH_AT + 2]
+            .copy_from_slice(&0_u16.to_ne_bytes());
+        for mut malformed in [metadata_past, versioned, empty_record] {
+            malformed[PID_AT..PID_AT + 4].copy_from_slice(&1234_i32.to_ne_bytes());
+            let refused = super::read(&malformed).expect_err("refused");
+            let mut cleared = malformed.clone();
+            assert_eq!(super::without_pids(&mut cleared), Err(refused));
+            assert_eq!(cleared, malformed, "nothing cleared");
+        }
     }
 
     /// An event of one entry's record, as the kernel writes one.

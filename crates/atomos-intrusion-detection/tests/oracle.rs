@@ -256,8 +256,8 @@ fn heard(socket: &OwnedFd, servers: &mut Servers, now: Moment) -> Vec<Change> {
     let mut frame = vec![0_u8; 65_536];
     loop {
         match net::recvfrom(socket, &mut frame, RecvFlags::empty()) {
-            Ok((length, _, from)) => {
-                let packet = read(&frame[..length], None);
+            Ok((came, from)) => {
+                let packet = read(&frame[..came.length], None);
                 changes.extend(servers.observe(NetworkId(0), &packet, direction(from), now));
             }
             Err(Errno::AGAIN) => return changes,

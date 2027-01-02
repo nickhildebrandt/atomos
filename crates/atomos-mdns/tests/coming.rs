@@ -112,7 +112,9 @@ fn a_card_that_comes_up_while_a_browse_runs_is_asked_once_it_transmits() {
             Ok(1),
             "no query left the card asked at the start once it was announced"
         );
-        let (size, _) = net::recv(&frames, &mut frame, RecvFlags::empty()).expect("a frame");
+        let size = net::recv(&frames, &mut frame, RecvFlags::empty())
+            .expect("a frame")
+            .length;
         if a_query_from(&frame[..size], Ipv4Addr::new(10, 0, 0, 1)) {
             break;
         }
@@ -129,7 +131,9 @@ fn a_card_that_comes_up_while_a_browse_runs_is_asked_once_it_transmits() {
             Ok(1),
             "no query ever left the card that came up"
         );
-        let (size, _) = net::recv(&frames, &mut frame, RecvFlags::empty()).expect("a frame");
+        let size = net::recv(&frames, &mut frame, RecvFlags::empty())
+            .expect("a frame")
+            .length;
         if a_query_from(&frame[..size], LATE) {
             break;
         }

@@ -173,21 +173,6 @@ pub fn mount_move(source: impl Argument, target: impl Argument) -> Result<(), Er
     })
 }
 
-/// `mount(2)` with `MS_REMOUNT`: the file system mounted at `target` given
-/// the options `data` in place of its own -- a tmpfs's `size=` and
-/// `nr_inodes=` -- its mount's flags cleared.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::INVAL`] for a tmpfs given less room
-/// than it holds already, [`Errno::PERM`] without `CAP_SYS_ADMIN` over its
-/// namespace.
-pub fn mount_remount(target: impl Argument, data: impl Argument) -> Result<(), Errno> {
-    target.with_c_str(|target| {
-        data.with_c_str(|data| raw::mount::mount(None, target, None, libc::MS_REMOUNT, Some(data)))
-    })
-}
-
 /// `mount(2)` changing a mount's propagation.
 ///
 /// # Errors
@@ -307,7 +292,9 @@ pub fn fsmount(context: impl AsFd, attributes: MountAttributes) -> Result<OwnedF
 /// directory. An absolute `target` is looked up from the root and
 /// `directory` is not consulted, as the call does with every `*at` name.
 /// A `directory` opened in another mount namespace's tree than the
-/// caller's is refused, as the call refuses a target there.
+/// caller's is refused, as the call refuses a target there. Called outside
+/// this crate by atomos-document-store's tests `mounted` and `service` and
+/// their common `served`.
 ///
 /// # Errors
 ///

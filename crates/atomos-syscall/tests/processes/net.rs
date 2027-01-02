@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! `atomos_syscall::net` -- its sockets, `netdevice` and `sockopt` -- in a
-//! process of its own: sockets refused without a capability, a network
-//! namespace of the child's with its own loopback, a list of cards refused
-//! where no descriptor may be opened, a peer outside the reader's PID
+//! `atomos_syscall::net` -- its sockets and `sockopt` -- in a process of
+//! its own: sockets refused without a capability, a network namespace of
+//! the child's with its own loopback, a peer outside the reader's PID
 //! namespace; the packet sockets of a DHCP client, an ARP probe and a
 //! PPPoE discovery, each hearing its one card, and the steps the kernel
 //! refuses them; and a socket bound to a card by its whole name, never by
@@ -19,7 +18,6 @@ use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl};
 use atomos_syscall::io::{FdFlags, fcntl_getfd, take_inherited};
 use atomos_syscall::net::filter::{Filter, Instruction, Size, attach_and_lock};
-use atomos_syscall::net::netdevice::interfaces;
 use atomos_syscall::net::sockopt::{
     set_socket_bindtodevice, set_socket_broadcast, socket_peercred,
 };
@@ -29,7 +27,6 @@ use atomos_syscall::net::{
 };
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags, name_to_index};
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
 use atomos_test_harness::Failed;
@@ -54,14 +51,6 @@ pub(crate) const TESTS: &[Test] = &[
     Test {
         name: "a_packet_socket_is_bound_to_a_card_by_its_link_address_and_sends_on_it",
         body: a_packet_socket_is_bound_to_a_card_by_its_link_address_and_sends_on_it,
-    },
-    Test {
-        name: "a_namespace_of_its_own_lists_its_own_loopback_alone_and_down",
-        body: a_namespace_of_its_own_lists_its_own_loopback_alone_and_down,
-    },
-    Test {
-        name: "no_list_is_made_where_no_descriptor_may_be_opened",
-        body: no_list_is_made_where_no_descriptor_may_be_opened,
     },
     Test {
         name: "a_peer_outside_the_reader_s_pid_namespace_is_still_its_user",
@@ -95,6 +84,10 @@ pub(crate) const TESTS: &[Test] = &[
         name: "a_vsock_port_below_1024_is_refused_without_the_capability",
         body: a_vsock_port_below_1024_is_refused_without_the_capability,
     },
+    Test {
+        name: "the_kernel_s_announcement_is_read_and_a_process_s_refused",
+        body: the_kernel_s_announcement_is_read_and_a_process_s_refused,
+    },
 ];
 
 /// The topic's child parts.
@@ -114,14 +107,6 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "card_bound",
         run: card_bound,
-    },
-    Part {
-        name: "own_loopback_listed",
-        run: own_loopback_listed,
-    },
-    Part {
-        name: "no_list_without_descriptors",
-        run: no_list_without_descriptors,
     },
     Part {
         name: "peer_in_namespaces",
@@ -159,7 +144,86 @@ pub(crate) const PARTS: &[Part] = &[
         name: "vsock_reserved_refused",
         run: vsock_reserved_refused,
     },
+    Part {
+        name: "announcements_judged_by_sender",
+        run: announcements_judged_by_sender,
+    },
 ];
+
+/// Technique: partition (an announcement the kernel sent, a datagram a
+/// process sent to the kernel's group). Oracle: specification --
+/// netlink(7): a message the kernel sends carries the port nought, one a
+/// process sends its own; in a network namespace of a user namespace of
+/// its own the child holds `CAP_NET_ADMIN` and may send to the kernel's
+/// group of `NETLINK_KOBJECT_UEVENT`, as any user may make such a
+/// namespace -- so the kernel's announcements of the cards the child makes
+/// are read, and the child's own, in the kernel's form, refused by its port.
+/// Where they overran the socket's receive queue, the loss is said once
+/// and the first card's announcement is read after it (netlink(7),
+/// `ENOBUFS`).
+///
+/// Verifies: REQ-SYSCALL-93
+fn the_kernel_s_announcement_is_read_and_a_process_s_refused() -> Result<(), Failed> {
+    ran("announcements_judged_by_sender", Start::bare())?.passed()
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+)]
+fn announcements_judged_by_sender() -> Result<(), String> {
+    use atomos_syscall::net::netlink::uevent::{self, Heard, Refusal};
+    use atomos_syscall::net::netlink::{self, KOBJECT_UEVENT, SocketAddrNetlink};
+    in_a_network_of_its_own()?;
+    let listener = uevent::listen(Waiting::Returns)
+        .map_err(|error| format!("a socket in the kernel's group: {}", said(&error)))?;
+    // The kernel announces each card it makes, before it answers the
+    // request that made them.
+    wire::made("uevent0", "uevent1")?;
+    let mut buffer = vec![0_u8; uevent::LONGEST];
+    let (mut cards, mut lost) = (0, false);
+    while let Some(heard) = uevent::receive(&listener, &mut buffer)
+        .map_err(|error| format!("received: {}", said(&error)))?
+    {
+        match heard {
+            Heard::Announced(announcement) => {
+                cards += usize::from(announcement.subsystem() == b"net");
+            }
+            // A wire's end has a queue each way for every processor, each
+            // announced after its card: on a machine of many, more than
+            // the socket's receive queue holds. The kernel says the
+            // overrun once (`ENOBUFS`), then the announcements it kept,
+            // the first card's the first of them.
+            Heard::Lost if !lost => lost = true,
+            other => return Err(format!("the kernel's datagram heard as {other:?}")),
+        }
+    }
+    check(cards >= 2 || (lost && cards >= 1), || {
+        format!("{cards} cards announced, of two, the receive queue overrun: {lost}")
+    })?;
+    let sender = netlink::socket(KOBJECT_UEVENT, Waiting::Returns)
+        .map_err(|error| format!("a uevent socket: {}", said(&error)))?;
+    let forged =
+        b"add@/devices/forged\0ACTION=add\0DEVPATH=/devices/forged\0SUBSYSTEM=block\0SEQNUM=7\0";
+    sendto(
+        &sender,
+        forged,
+        // The kernel's group, 1, which its announcements go to.
+        &SocketAddrNetlink::new(0, 1),
+    )
+    .map_err(|error| format!("sent to the kernel's group: {}", said(&error)))?;
+    let port = getsockname(&sender)
+        .ok()
+        .and_then(|address| SocketAddrNetlink::try_from(address).ok())
+        .map(|address| address.port())
+        .ok_or("the sender's port")?;
+    let heard = uevent::receive(&listener, &mut buffer)
+        .map_err(|error| format!("received: {}", said(&error)))?;
+    check(
+        heard == Some(Heard::Refused(Refusal::Sender { port })),
+        || format!("the process's datagram from port {port} heard as {heard:?}"),
+    )
+}
 
 /// This child in user, mount and network namespaces of its own.
 fn in_a_network_of_its_own() -> Result<(), String> {
@@ -195,7 +259,7 @@ fn loopback_heard() -> Result<(), String> {
     let socket = socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::ALL))
         .map_err(|error| format!("a packet socket: {}", said(&error)))?;
     let mut frame = [0_u8; 64];
-    let heard = recvfrom(&socket, &mut frame, RecvFlags::DONTWAIT).map(|(_, _, from)| from);
+    let heard = recvfrom(&socket, &mut frame, RecvFlags::DONTWAIT).map(|(_, from)| from);
     check(heard == Err(Errno::AGAIN), || format!("heard {heard:?}"))
 }
 
@@ -226,55 +290,6 @@ fn card_bound() -> Result<(), String> {
     bind(&socket, &card).map_err(|error| format!("bound to the loopback: {}", said(&error)))?;
     let sent = sendto(&socket, &frame, &card);
     check(sent == Err(Errno::NETDOWN), || format!("sent: {sent:?}"))
-}
-
-/// Technique: state transition (a network namespace of its own); oracle:
-/// `network_namespaces(7)` -- a new one has a loopback of its own, down, and
-/// no other card -- read by `if_nameindex(3)` and netdevice(7)'s
-/// `SIOCGIFFLAGS`.
-fn a_namespace_of_its_own_lists_its_own_loopback_alone_and_down() -> Result<(), Failed> {
-    // A child in user and network namespaces of its own: its loopback is
-    // the namespace's, made down, and no card of the machine's is there.
-    ran("own_loopback_listed", Start::bare())?.passed()
-}
-
-fn own_loopback_listed() -> Result<(), String> {
-    in_a_network_of_its_own()?;
-    let socket = socket(AddressFamily::INET, SocketType::DGRAM, None)
-        .map_err(|error| format!("a socket: {}", said(&error)))?;
-    let listed = interfaces().map_err(|error| format!("listed: {}", said(&error)))?;
-    let [loopback] = listed.as_slice() else {
-        return Err(format!("listed {listed:?}"));
-    };
-    check(loopback.index == 1, || format!("listed {listed:?}"))?;
-    let flags = interface_flags(&socket, &loopback.name);
-    check(flags == Ok(InterfaceFlags::LOOPBACK), || {
-        format!("its flags: {flags:?}")
-    })
-}
-
-/// Technique: boundary (a limit of nought descriptors); oracle:
-/// getrlimit(2)'s `RLIMIT_NOFILE` -- `EMFILE` for any descriptor beyond it
-/// -- and `if_nameindex(3)`, which opens a socket of its own to ask.
-fn no_list_is_made_where_no_descriptor_may_be_opened() -> Result<(), Failed> {
-    // The C library asks the kernel over a socket of its own, which a
-    // process allowed no descriptor cannot open.
-    ran("no_list_without_descriptors", Start::bare())?.passed()
-}
-
-fn no_list_without_descriptors() -> Result<(), String> {
-    let limit =
-        getrlimit(Resource::Nofile).map_err(|error| format!("its limit: {}", said(&error)))?;
-    let none = Rlimit {
-        current: Some(0),
-        ..limit
-    };
-    setrlimit(Resource::Nofile, none).map_err(|error| format!("lowered: {}", said(&error)))?;
-    let listed = interfaces();
-    // Raised again, so that the child's end writes what it ran where
-    // coverage is measured.
-    setrlimit(Resource::Nofile, limit).map_err(|error| format!("raised: {}", said(&error)))?;
-    check(listed == Err(Errno::MFILE), || format!("listed {listed:?}"))
 }
 
 /// Technique: state transition (the peer's credentials kept at the
@@ -475,8 +490,9 @@ fn heard(socket: &OwnedFd, card: &str, what: &str) -> Result<Vec<u8>, String> {
         format!("nothing heard of {what} on {card}: {polled:?}")
     })?;
     let mut frame = vec![0_u8; 2048];
-    let (put, _) = recv(socket, &mut frame, RecvFlags::DONTWAIT)
-        .map_err(|error| format!("received: {}", said(&error)))?;
+    let put = recv(socket, &mut frame, RecvFlags::DONTWAIT)
+        .map_err(|error| format!("received: {}", said(&error)))?
+        .length;
     frame.truncate(put);
     Ok(frame)
 }

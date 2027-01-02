@@ -13,25 +13,22 @@ use std::os::fd::{AsRawFd as _, BorrowedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::checked;
 use super::uinput::AbsoluteInformation;
+use super::{IOC_READ, checked, ioctl_request};
 
-/// `'E'`: the type byte of every evdev request.
-const BASE: libc::Ioctl = 0x45;
-
-/// `_IOC_READ`: a request whose argument the kernel writes.
-const READ: libc::Ioctl = 2;
+/// `EVIOCGABS(0)`: `_IOR('E', 0x40, struct input_absinfo)`, the request
+/// of the first absolute axis, whose number the others' add to.
+const ABSOLUTE_FIRST: libc::Ioctl =
+    ioctl_request(IOC_READ, b'E', 0x40, size_of::<AbsoluteInformation>());
 
 /// `ABS_MAX`: the last absolute axis. `EVIOCGABS` numbers its axes from
 /// 0x40, and a number past 0x7f would be another request.
 pub(crate) const ABSOLUTE_MAX: u16 = 0x3f;
 
-/// `EVIOCGABS(axis)`, of an axis up to [`ABSOLUTE_MAX`].
+/// `EVIOCGABS(axis)`, of an axis up to [`ABSOLUTE_MAX`]: the axis in the
+/// low six bits of [`ABSOLUTE_FIRST`]'s number, which are nought there.
 pub(crate) const fn absolute_request(axis: u16) -> libc::Ioctl {
-    (READ << 30)
-        | ((size_of::<AbsoluteInformation>() as libc::Ioctl) << 16)
-        | (BASE << 8)
-        | (0x40 + axis as libc::Ioctl)
+    ABSOLUTE_FIRST | axis as libc::Ioctl
 }
 
 /// `ioctl(EVIOCGABS(axis))`: the axis's information written into

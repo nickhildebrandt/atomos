@@ -129,6 +129,10 @@
 //! root is refused writing onto: [`disks`].
 //! And the process's table of [`descriptors`] held full, as a server out of
 //! descriptors meets it, one freed when the test says.
+//! And a DMA-BUF of memory, as a client without a GPU of its own makes one
+//! -- a memfd's pages sealed against shrinking, shared by `/dev/udmabuf` --
+//! the one maker of the buffers every test of a DMA-BUF import hands over:
+//! [`dmabuf`].
 //! And programs of a few instructions, written as bytes, that make one
 //! system call no library of atomos's makes and end with its answer, or
 //! make it through another architecture's ABI: [`machine_code`], what a
@@ -184,6 +188,7 @@ pub mod dbus_daemon;
 pub mod decision_table;
 pub mod descriptors;
 pub mod disks;
+pub mod dmabuf;
 pub mod driver_run;
 pub mod dyndns2;
 pub mod elf;

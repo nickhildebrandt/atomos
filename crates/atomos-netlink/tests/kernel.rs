@@ -81,8 +81,9 @@ fn asked<Q: NetlinkSerializable, T: NetlinkDeserializable>(
     let mut answer = request.answer();
     let mut buffer = vec![0; 64 * 1024];
     loop {
-        let (size, _) = atomos_syscall::net::recv(socket, &mut buffer, RecvFlags::empty())
-            .expect("the kernel's answer, queued before this receive");
+        let size = atomos_syscall::net::recv(socket, &mut buffer, RecvFlags::empty())
+            .expect("the kernel's answer, queued before this receive")
+            .length;
         match answer.read(&buffer[..size], &mut each)? {
             Heard::Continues => {}
             heard => return Ok(heard),
@@ -351,8 +352,9 @@ fn diagnosed(asked: atomos_netlink::diagnostics::Asked) -> Vec<KernelSocket> {
     let mut buffer = vec![0; 64 * 1024];
     let mut found = Vec::new();
     loop {
-        let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
-            .expect("the kernel's answer, queued before this receive");
+        let size = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
+            .expect("the kernel's answer, queued before this receive")
+            .length;
         let heard = answer
             .read(&buffer[..size], |message: Diagnostics| {
                 found.extend(asked.socket(&message));
@@ -495,8 +497,9 @@ fn a_lookup_is_answered_by_the_route_that_matched_or_refused() {
         atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .expect("sent");
         let mut buffer = vec![0; 64 * 1024];
-        let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
-            .expect("the kernel's answer, queued before this receive");
+        let size = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
+            .expect("the kernel's answer, queued before this receive")
+            .length;
         let datagram = &buffer[..size];
         // What an answer says, read as the first request of a socket's,
         // which the seed's answer is: the kernel's refusal, or the route

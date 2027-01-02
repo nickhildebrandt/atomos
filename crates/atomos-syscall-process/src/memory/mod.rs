@@ -62,12 +62,11 @@
 //! later touch.
 
 use std::fmt;
-use std::marker::PhantomData;
 use std::num::NonZeroUsize;
 use std::sync::{Mutex, PoisonError};
 
 use crate::Errno;
-use crate::raw::memory::{Part, Region, Remainder};
+use crate::raw::memory::{Part, Region, Remainder, Whole};
 
 /// `sysconf(_SC_PAGESIZE)`: the size of a page of memory, in bytes.
 ///
@@ -188,9 +187,7 @@ mod plain {
 #[derive(Debug)]
 pub struct SecretArray<T: Plain, const N: usize> {
     /// The integers: a part cut at `N` of them, here alone.
-    part: Part,
-    /// What they are.
-    kind: PhantomData<T>,
+    part: Whole<T, N>,
 }
 
 impl<T: Plain, const N: usize> SecretArray<T, N> {
@@ -200,32 +197,27 @@ impl<T: Plain, const N: usize> SecretArray<T, N> {
     ///
     /// [`Error`]: why secret memory could not be had.
     pub fn new() -> Result<Self, Error> {
-        cut(N.saturating_mul(size_of::<T>())).map(|part| Self {
-            part,
-            kind: PhantomData,
-        })
+        let length = N.saturating_mul(size_of::<T>());
+        let part = cut(length)?;
+        // A part is cut at the length asked: the error is for a cut that
+        // never fails, as `cut` says of its own.
+        let part = Whole::of(part).ok_or(Error::Unmade {
+            length,
+            source: Errno::INVAL,
+        })?;
+        Ok(Self { part })
     }
 
-    /// The integers, to be read: the part's one chunk of `N`.
-    ///
-    /// # Panics
-    ///
-    /// Never: the part is cut at `N` integers by `new` alone, so it is one
-    /// whole chunk; an array of none is refused as the program is compiled
-    /// (`as_chunks`).
+    /// The integers, to be read.
     #[must_use]
     pub fn array(&self) -> &[T; N] {
-        &self.part.lent::<T>().as_chunks::<N>().0[0]
+        self.part.lent()
     }
 
-    /// The integers, to be written: the part's one chunk of `N`.
-    ///
-    /// # Panics
-    ///
-    /// Never, as [`SecretArray::array`].
+    /// The integers, to be written.
     #[must_use]
     pub fn array_mut(&mut self) -> &mut [T; N] {
-        &mut self.part.lent_mut::<T>().as_chunks_mut::<N>().0[0]
+        self.part.lent_mut()
     }
 }
 
@@ -392,17 +384,22 @@ impl Handed {
     /// [`Error::Unmade`] for more than [`LONGEST_HANDED`] bytes; otherwise
     /// why secret memory could not be had.
     pub fn new(length: usize) -> Result<Self, Error> {
-        if length > LONGEST_HANDED {
+        let Some(file_length) = HANDED_AT
+            .checked_add(length)
+            .filter(|_| length <= LONGEST_HANDED)
+        else {
             return Err(Error::Unmade {
                 length,
                 source: Errno::INVAL,
             });
-        }
-        let (file, region) = laid(HANDED_AT + length)?;
+        };
+        let (file, region) = laid(file_length)?;
         // Within the region, as it was laid for the length and where it
         // starts: the error is for a part that never fails.
-        let mut part =
-            Part::whole_of(region, SAID_AT, SAID + length, false).ok_or(Error::Unmade {
+        let mut part = SAID
+            .checked_add(length)
+            .and_then(|span| Part::whole_of(region, SAID_AT, span, false))
+            .ok_or(Error::Unmade {
                 length,
                 source: Errno::NOMEM,
             })?;
@@ -521,10 +518,13 @@ pub fn take_handed(file: std::os::fd::OwnedFd, into: &mut [u8]) -> Result<(), Un
     };
     let mapped = Region::map(std::os::fd::AsFd::as_fd(&file), expected, page);
     let region = mapped.map_err(|errno| unlocked(errno, length, expected.get()))?;
-    let mut part = Part::whole_of(region, SAID_AT, SAID + length, false).ok_or(Error::Unmade {
-        length,
-        source: Errno::NOMEM,
-    })?;
+    let mut part = SAID
+        .checked_add(length)
+        .and_then(|span| Part::whole_of(region, SAID_AT, span, false))
+        .ok_or(Error::Unmade {
+            length,
+            source: Errno::NOMEM,
+        })?;
     let wanted = u64::try_from(length).unwrap_or(u64::MAX);
     let (said, secret) = said(part.bytes_mut());
     if said != wanted {

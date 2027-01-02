@@ -161,14 +161,13 @@ impl Kernel {
     fn received(&mut self) -> Result<usize, String> {
         let peeked = RecvFlags::PEEK | RecvFlags::TRUNC;
         let peeked = atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], peeked);
-        let (_, size) = told("an answer", peeked)?;
+        let size = told("an answer", peeked)?.full_length;
         if size > self.buffer.len() {
             self.wipe();
             self.buffer = vec![0; size];
         }
         let read = atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], RecvFlags::empty());
-        let (size, _) = told("an answer", read)?;
-        Ok(size)
+        Ok(told("an answer", read)?.length)
     }
 
     /// The buffer every answer is read into, wiped.

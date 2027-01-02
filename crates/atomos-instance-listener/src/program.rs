@@ -185,7 +185,7 @@ impl Bounded {
 impl Read for Bounded {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         self.ready(PollFlags::IN)?;
-        let (read, _) = net::recv(self.socket.as_fd(), buffer, RecvFlags::DONTWAIT)?;
+        let read = net::recv(self.socket.as_fd(), buffer, RecvFlags::DONTWAIT)?.length;
         Ok(read)
     }
 }

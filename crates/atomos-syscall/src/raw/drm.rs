@@ -29,34 +29,22 @@ use std::os::fd::{AsRawFd as _, BorrowedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::checked;
+use super::{IOC_READ, IOC_WRITE, checked, ioctl_request};
 
 /// `DRM_IOCTL_BASE`, `'d'`: the type byte of every DRM request.
-const BASE: libc::Ioctl = 0x64;
-
-/// `_IOC_SIZEBITS`: the bits a request has for its structure's size.
-const SIZE_BITS: u32 = 14;
+const BASE: u8 = b'd';
 
 /// `DRM_IOWR(nr, type)`: `_IOWR('d', nr, type)`, a request that reads and
-/// writes a structure of `size` bytes. A size its 14 bits cannot hold
-/// would run into the direction's bits, and is refused: at compile time for
-/// every request this crate names, which are constants.
-pub(crate) const fn read_write(number: libc::Ioctl, size: usize) -> libc::Ioctl {
-    assert!(
-        size < 1 << SIZE_BITS,
-        "a structure too large for a request's size"
-    );
-    (3 << 30) | ((size as libc::Ioctl) << 16) | (BASE << 8) | number
+/// writes a structure of `size` bytes, by the crate's one encoder
+/// ([`ioctl_request`]), which refuses a size too large at compile time.
+pub(crate) const fn read_write(number: u8, size: usize) -> libc::Ioctl {
+    ioctl_request(IOC_READ | IOC_WRITE, BASE, number, size)
 }
 
 /// `DRM_IOW(nr, type)`: `_IOW('d', nr, type)`, a request whose structure
 /// of `size` bytes the kernel only reads; refused as [`read_write`] refuses.
-pub(crate) const fn write(number: libc::Ioctl, size: usize) -> libc::Ioctl {
-    assert!(
-        size < 1 << SIZE_BITS,
-        "a structure too large for a request's size"
-    );
-    (1 << 30) | ((size as libc::Ioctl) << 16) | (BASE << 8) | number
+pub(crate) const fn write(number: u8, size: usize) -> libc::Ioctl {
+    ioctl_request(IOC_WRITE, BASE, number, size)
 }
 
 /// `DRM_IOCTL_GET_CAP`.
@@ -785,11 +773,10 @@ const ADDRESS: &[u8] = b"_PTR";
 /// Whether the property named `name`, as the kernel writes it into a fixed
 /// array of C, takes an address the kernel writes to ([`ADDRESS`]).
 fn takes_an_address(name: &[u8; 32]) -> bool {
-    let length = name
-        .iter()
-        .position(|&byte| byte == 0)
-        .unwrap_or(name.len());
-    name[..length].ends_with(ADDRESS)
+    // The name is what comes before its first NUL, or all 32 bytes.
+    name.split(|&byte| byte == 0)
+        .next()
+        .is_some_and(|named| named.ends_with(ADDRESS))
 }
 
 /// [`Errno::PERM`] where one of `properties` -- each asked once, by
@@ -801,7 +788,11 @@ fn refuse_addresses(
     mut name_of: impl FnMut(u32) -> Result<[u8; 32], Errno>,
 ) -> Result<(), Errno> {
     for (at, &property) in properties.iter().enumerate() {
-        if properties[..at].contains(&property) {
+        if properties
+            .iter()
+            .take(at)
+            .any(|&earlier| earlier == property)
+        {
             continue;
         }
         if takes_an_address(&name_of(property)?) {
@@ -927,7 +918,7 @@ mod tests {
     use super::{
         ModeInfo, ModeRect, PropertyEnum, atomic_request, blob_request, connector_request, count,
         mode_blob_request, object_properties_request, plane_request, plane_resources_request,
-        property_request, read_write, rects_blob_request, refuse_addresses, resources_request,
+        property_request, rects_blob_request, refuse_addresses, resources_request,
         takes_an_address,
     };
 
@@ -1154,11 +1145,5 @@ mod tests {
         let long = vec![(); (1 << 32) + 1];
         assert_eq!(count(&long), Err(Errno::INVAL));
         assert_eq!(count(&long[..1 << 31]), Ok(1 << 31));
-    }
-
-    #[test]
-    #[should_panic(expected = "a structure too large for a request's size")]
-    fn a_structure_too_large_for_a_request_s_size_bits_is_refused() {
-        let _ = read_write(0xA0, 1 << 14);
     }
 }

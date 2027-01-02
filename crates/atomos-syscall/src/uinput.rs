@@ -31,7 +31,7 @@ use atomos_syscall_process::Errno;
 use crate::raw;
 
 /// `SYN_REPORT`: the end of a frame of events.
-pub const SYNCHRONISATION_REPORT: u16 = 0;
+pub(crate) const SYNCHRONISATION_REPORT: u16 = 0;
 /// `REL_X`.
 pub const RELATIVE_X: u16 = 0x00;
 /// `REL_Y`.
@@ -185,7 +185,7 @@ pub enum Kind {
 impl Kind {
     /// The type's number, as `input.h` gives it.
     #[must_use]
-    pub const fn number(self) -> u16 {
+    pub(crate) const fn number(self) -> u16 {
         match self {
             Self::Synchronisation => 0x00,
             Self::Key => 0x01,
@@ -248,11 +248,11 @@ pub struct Event {
 
 /// The size of `struct input_event` on a 64-bit machine: a `struct
 /// timeval` of two 64-bit integers, the type, the code and the value.
-pub const EVENT_SIZE: usize = 24;
+pub(crate) const EVENT_SIZE: usize = 24;
 
 impl Event {
     /// The end of a frame of events.
-    pub const REPORT: Self = Self {
+    pub(crate) const REPORT: Self = Self {
         kind: Kind::Synchronisation,
         code: SYNCHRONISATION_REPORT,
         value: 0,
@@ -261,7 +261,7 @@ impl Event {
     /// The event as `struct input_event`'s bytes. Its time is zero: the
     /// kernel stamps an event as it hands it on, whatever a writer sets.
     #[must_use]
-    pub fn bytes(&self) -> [u8; EVENT_SIZE] {
+    pub(crate) fn bytes(self) -> [u8; EVENT_SIZE] {
         let mut bytes = [0; EVENT_SIZE];
         bytes[16..18].copy_from_slice(&self.kind.number().to_ne_bytes());
         bytes[18..20].copy_from_slice(&self.code.to_ne_bytes());
@@ -337,7 +337,9 @@ fn requests(description: &Description) -> Result<Vec<Request>, Errno> {
         name: [0; raw::uinput::NAME_SIZE],
         ff_effects_max: 0,
     };
-    setup.name[..name.len()].copy_from_slice(name);
+    for (place, &byte) in setup.name.iter_mut().zip(name) {
+        *place = byte;
+    }
     requests.push(Request::Setup(setup));
     requests.push(Request::Create);
     Ok(requests)
@@ -392,7 +394,7 @@ impl Device {
 /// a test's recorder of what it was sent, which the injector's callers take
 /// alike (decision 0263).
 pub trait Emitter {
-    /// `events` sent, then the end of their frame ([`Event::REPORT`]).
+    /// `events` sent, then the end of their frame (`SYN_REPORT`).
     ///
     /// # Errors
     ///
@@ -408,8 +410,8 @@ pub trait Emitter {
 }
 
 impl Emitter for Device {
-    /// `events` sent, then the end of their frame ([`Event::REPORT`]), in
-    /// one write: a reader sees them together.
+    /// `events` sent, then the end of their frame (`SYN_REPORT`), in one
+    /// write: a reader sees them together.
     ///
     /// # Errors
     ///
@@ -419,7 +421,8 @@ impl Emitter for Device {
     fn emit(&self, events: &[Event]) -> Result<(), Errno> {
         let bytes: Vec<u8> = events
             .iter()
-            .chain([&Event::REPORT])
+            .copied()
+            .chain([Event::REPORT])
             .flat_map(Event::bytes)
             .collect();
         (&self.uinput)
@@ -444,12 +447,10 @@ impl Emitter for Device {
 /// The name the kernel wrote into `name`, where it answered `written`
 /// bytes: the text before its NUL, the count clamped to the buffer.
 fn named(name: &[u8], written: Result<libc::c_int, Errno>) -> Result<String, Errno> {
-    let written = usize::try_from(written?).unwrap_or(0).min(name.len());
-    let end = name[..written]
-        .iter()
-        .position(|byte| *byte == 0)
-        .unwrap_or(written);
-    String::from_utf8(name[..end].to_vec()).map_err(|_| Errno::INVAL)
+    let written = usize::try_from(written?).unwrap_or(0);
+    let said = name.get(..written).unwrap_or(name);
+    let text = said.split(|byte| *byte == 0).next().unwrap_or_default();
+    String::from_utf8(text.to_vec()).map_err(|_| Errno::INVAL)
 }
 
 impl Drop for Device {

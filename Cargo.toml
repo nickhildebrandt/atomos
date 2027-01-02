@@ -559,10 +559,13 @@ regex = "1.13.2"
 # with its own bounded runners (roadmap M5.254).
 regex-automata = { version = "0.4.19", default-features = false }
 regex-syntax = { version = "0.8.12", default-features = false }
-# rustix is no member's dependency (decision 0125): Wayland and tempfile
-# pull it in. Its floor, 1.1.6, whose fix of an unsound
-# call (RUSTSEC-2026-0486) no build may go without, is held over both locks
-# by the deps stage's advisories, which fail an affected version.
+# rustix is no member's dependency (decision 0125): a replaced package of the
+# technology row "the kernel's interface" (ci/technologies.tsv, C-TECHNOLOGIES-1,
+# generated into deny.toml), which only tempfile and Wayland's crates may wrap;
+# socket2 is a replaced package of the same row, which no package may depend
+# on. rustix's floor, 1.1.6, whose fix of an unsound call (RUSTSEC-2026-0486)
+# no build may go without, is held over both locks by the deps stage's
+# advisories, which fail an affected version.
 serde = "1.0.228"
 # serde's data model without its derive and without std: the `Unexpected`
 # atomos-text-location's `ValueKind` reads a refused value's kind from

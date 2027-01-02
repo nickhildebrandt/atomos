@@ -151,7 +151,7 @@ pub fn dumped<T>(
         let mut found = Vec::new();
         loop {
             let read_now = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty());
-            let received = received(read_now.map(|(size, _)| size), reading)?;
+            let received = received(read_now.map(|came| came.length), reading)?;
             if read(&mut answer, &buffer[..received], &mut found).map_err(Error::Unread)? {
                 return Ok((found, answer));
             }
@@ -287,7 +287,7 @@ impl Announcements {
         for _ in 0..DRAINED {
             let read_now =
                 atomos_syscall::net::recv(self.socket.as_fd(), &mut queue, RecvFlags::empty());
-            match drained(read_now.map(|(size, _)| size), heard, self.group.reading) {
+            match drained(read_now.map(|came| came.length), heard, self.group.reading) {
                 ControlFlow::Continue(now) => heard = now,
                 ControlFlow::Break(answer) => return answer,
             }

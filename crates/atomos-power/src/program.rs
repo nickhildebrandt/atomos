@@ -90,7 +90,7 @@ use std::convert::Infallible;
 use std::fmt::Display;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -241,6 +241,22 @@ pub fn names_a_supply(announcement: &Announcement<'_>) -> bool {
     announcement.subsystem() == b"power_supply"
 }
 
+/// How the next datagram waiting on a socket of announcements is heard,
+/// read into a buffer without waiting: the kernel's socket, which
+/// [`Kernel::open`] listens on, by `uevent::receive`, which takes only what
+/// the kernel sent; a test's play of the kernel's datagrams on a socket
+/// pair by the test's own.
+pub type Hear = for<'a> fn(BorrowedFd<'_>, &'a mut [u8]) -> Result<Option<Heard<'a>>, Errno>;
+
+/// What the kernel's socket heard: `uevent::receive`, which refuses a
+/// datagram of any sender but the kernel, as [`Hear`] takes it.
+fn from_the_kernel<'a>(
+    socket: BorrowedFd<'_>,
+    buffer: &'a mut [u8],
+) -> Result<Option<Heard<'a>>, Errno> {
+    uevent::receive(socket, buffer)
+}
+
 /// The kernel's announcements of its devices -- a power supply plugged,
 /// unplugged, charged -- on a socket of their own, and a timer of its boot
 /// clock. What they say is not read: an announcement says only that the
@@ -251,6 +267,7 @@ pub fn names_a_supply(announcement: &Announcement<'_>) -> bool {
 pub struct Kernel {
     announcements: OwnedFd,
     buffer: Vec<u8>,
+    hear: Hear,
     /// What a wait for a time waits on: the boot clock counts the time
     /// suspended, which a wait's own timeout does not.
     timer: OwnedFd,
@@ -266,21 +283,23 @@ impl Kernel {
     /// [`Error::Listen`], where the kernel refuses.
     pub fn open() -> Result<Self, Error> {
         let socket = uevent::listen(Blocking::Returns).map_err(Error::Listen)?;
-        Self::over(socket)
+        Self::over(socket, from_the_kernel)
     }
 
-    /// Announcements that come on `announcements`, which does not wait.
+    /// Announcements that come on `announcements`, which does not wait,
+    /// as `hear` hears them.
     ///
     /// # Errors
     ///
     /// [`Error::Timer`], where the kernel makes no timer.
-    pub fn over(announcements: OwnedFd) -> Result<Self, Error> {
+    pub fn over(announcements: OwnedFd, hear: Hear) -> Result<Self, Error> {
         let timer =
             atomos_syscall::time::timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::NONBLOCK)
                 .map_err(Error::Timer)?;
         Ok(Self {
             announcements,
             buffer: vec![0; uevent::LONGEST],
+            hear,
             timer,
         })
     }
@@ -291,7 +310,7 @@ impl Kernel {
     fn drained(&mut self) -> Result<bool, Error> {
         let mut any = false;
         while let Some(heard) =
-            uevent::receive(&self.announcements, &mut self.buffer).map_err(Error::Wait)?
+            (self.hear)(self.announcements.as_fd(), &mut self.buffer).map_err(Error::Wait)?
         {
             any |= of_a_supply(&heard)?;
         }
@@ -1128,7 +1147,7 @@ fn served(
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::OwnedFd;
+    use std::os::fd::{AsFd as _, OwnedFd};
     use std::os::unix::net::UnixDatagram;
 
     use atomos_journal::Priority;
@@ -1142,7 +1161,8 @@ mod tests {
     fn one_buffer_of_the_longest_announcement_is_kept_for_every_read() {
         let (sent, heard) = UnixDatagram::pair().expect("a pair of datagram sockets");
         heard.set_nonblocking(true).expect("reads that do not wait");
-        let mut kernel = Kernel::over(OwnedFd::from(heard)).expect("a timer of the boot clock");
+        let mut kernel = Kernel::over(OwnedFd::from(heard), atomos_testkit::udev::played)
+            .expect("a timer of the boot clock");
         let kept = (kernel.buffer.as_ptr(), uevent::LONGEST);
         let supply = b"change@/devices/LNXSYSTM:00/AC\0ACTION=change\0\
                        DEVPATH=/devices/LNXSYSTM:00/AC\0SUBSYSTEM=power_supply\0SEQNUM=4211\0";
@@ -1151,6 +1171,30 @@ mod tests {
             assert!(matches!(kernel.drained(), Ok(true)));
             assert_eq!((kernel.buffer.as_ptr(), kernel.buffer.len()), kept);
         }
+    }
+
+    /// Technique: partition (nothing waiting, a supply's announcement a
+    /// process sent). Oracle: specification -- netlink(7): the kernel
+    /// sends its announcements from port nought, and a socket of another
+    /// family says no netlink sender, so what the product's hearing takes
+    /// there is nothing or refused, never a supply's change.
+    ///
+    /// Verifies: REQ-NETLINK-13
+    #[test]
+    fn the_kernel_s_hearing_takes_nothing_a_process_sent() {
+        let (sent, heard) = UnixDatagram::pair().expect("a pair of datagram sockets");
+        let mut buffer = [0_u8; uevent::LONGEST];
+        assert!(matches!(
+            super::from_the_kernel(heard.as_fd(), &mut buffer),
+            Ok(None)
+        ));
+        let supply = b"change@/devices/LNXSYSTM:00/AC\0ACTION=change\0\
+                       DEVPATH=/devices/LNXSYSTM:00/AC\0SUBSYSTEM=power_supply\0SEQNUM=4211\0";
+        sent.send(supply).expect("an announcement sent");
+        assert!(matches!(
+            super::from_the_kernel(heard.as_fd(), &mut buffer),
+            Ok(Some(Heard::Refused(Refusal::Unsent)))
+        ));
     }
 
     #[test]

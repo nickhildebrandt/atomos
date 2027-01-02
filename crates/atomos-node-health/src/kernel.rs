@@ -146,7 +146,7 @@ impl Kernel {
         loop {
             let received =
                 atomos_syscall::net::recv(&self.announcements, &mut buffer, RecvFlags::DONTWAIT);
-            match heard(received.map(|(came, _)| &buffer[..came.min(ANNOUNCEMENT)]))? {
+            match heard(received.map(|came| &buffer[..came.length.min(ANNOUNCEMENT)]))? {
                 Some(heard) => {
                     wake.round |= heard.round;
                     wake.listing |= heard.listing;

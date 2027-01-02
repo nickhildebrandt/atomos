@@ -35,12 +35,11 @@ pub struct Process {
 /// sums pass `u64`.
 #[must_use]
 pub fn process(stat: &str) -> Option<Process> {
-    let opened = stat.find('(')?;
-    let closed = stat.rfind(')')?;
-    let name = stat.get(opened + 1..closed)?.to_owned();
+    let (_, opened) = stat.split_once('(')?;
+    let (name, after) = opened.rsplit_once(')')?;
+    let name = name.to_owned();
     // After the name the state is the 3rd field, so `utime` is the 12th word.
-    let ticks: Vec<u64> = stat
-        .get(closed + 1..)?
+    let ticks: Vec<u64> = after
         .split_whitespace()
         .skip(11)
         .take(4)

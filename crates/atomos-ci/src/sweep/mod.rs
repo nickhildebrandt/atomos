@@ -776,6 +776,7 @@ mod tests {
             crate::plan::CLIPPY_PRODUCT,
             crate::plan::CLIPPY_FUZZ,
             crate::plan::CLIPPY_PANICS,
+            crate::plan::CLIPPY_PANICS_SYSCALL,
         ];
         for build in named {
             let profile = root.join(build).join("debug");

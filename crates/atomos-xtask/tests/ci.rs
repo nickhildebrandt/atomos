@@ -637,6 +637,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "plan.txt",
         "events.jsonl",
         "clippy-wayland-panics.log",
+        "clippy-syscall-panics.log",
         "clippy-sanitizer-targets.log",
         "clippy-legacy.log",
         "clippy-refusals.log",
@@ -647,20 +648,21 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     ] {
         assert!(run.join(file).is_file(), "{file}");
     }
-    // Eight jobs, each started and ended: clippy's four -- the compositor's
-    // protocol code held to no reachable panic, the sanitizers' targets'
+    // Nine jobs, each started and ended: clippy's five -- the crates held
+    // free of reachable panics, a job a row of the table (the compositor's
+    // protocol code, the kernel's interface), the sanitizers' targets'
     // check, the products' refusals, the script's -- and the contract
     // stage's four -- the script's, the cryptography audit, the test
     // targets' suites and the tests on their way out -- between the run's
     // opening and its closing, and the status it exited with last. The
     // fixture's list is empty: no line says a test left out.
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 19, "{events}");
+    assert_eq!(events.lines().count(), 21, "{events}");
     let lines: Vec<&str> = events.lines().collect();
     assert!(
         lines[0].starts_with(r#"{"event":"opened","#)
-            && lines[17].starts_with(r#"{"event":"closed","#)
-            && lines[18] == r#"{"event":"exited","status":0}"#,
+            && lines[19].starts_with(r#"{"event":"closed","#)
+            && lines[20] == r#"{"event":"exited","status":0}"#,
         "{events}"
     );
     assert!(!events.contains(r#""event":"left out""#), "{events}");
@@ -672,6 +674,57 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     {
         assert!(ended.contains(r#""processor":"#), "{ended}");
     }
+}
+
+/// Verifies: the clippy stage's table of the crates held free of reachable
+/// panics (`atomos_ci::plan::PANIC_FREE`, archreview-r104 R104-18 item 5):
+/// a row's job fails an index planted in a crate of its row, and passes
+/// the crate without it. Technique: error guessing -- the fault the row's
+/// lints are for, one `slice[i]` a byte may reach in the library of the
+/// kernel's interface's first crate -- then the plant taken out, over the
+/// fixture's workspace, checked by the real cargo and clippy. Oracle:
+/// specification -- the run fails at the row's job, whose log holds
+/// clippy's `indexing_slicing` error at the planted file, and the same
+/// workspace without the plant passes every job of the stage.
+#[test]
+fn a_panic_free_row_fails_an_index_planted_in_its_crate_and_passes_it_taken_out() {
+    let fixture = Fixture::new(TOOLS);
+    let row = atomos_ci::plan::PANIC_FREE_SYSCALL;
+    let name = *row.crates.first().expect("a crate of the row");
+    // Staged by its own path: a run builds below the repository's
+    // `target/`, which the fixture ignores nowhere.
+    let path = format!("crates/{name}/src/lib.rs");
+    let library = fixture.root().join(&path);
+    let clean = std::fs::read_to_string(&library).expect("the fixture's library");
+    std::fs::write(
+        &library,
+        format!(
+            "{clean}\n/// The byte of `bytes` at `at`, read by an index nothing bounds.\n\
+             pub fn byte(bytes: &[u8], at: usize) -> u8 {{\n    bytes[at]\n}}\n"
+        ),
+    )
+    .expect("planted");
+    fixture.git(&["add", path.as_str()]);
+    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains(&format!("the pipeline failed at clippy/{}: ", row.job)),
+        "{said:?}"
+    );
+    let run = atomos_ci::run::found(&said.errors).expect("the run said its directory");
+    let log = std::fs::read_to_string(run.join(format!("clippy-{}.log", row.job)))
+        .expect("the row's job's log");
+    assert!(
+        log.contains("indexing may panic") && log.contains("indexing_slicing"),
+        "{log}"
+    );
+    assert!(log.contains(&path), "{log}");
+    // The plant taken out: the row's job passes, and the stage with it.
+    std::fs::write(&library, &clean).expect("the plant taken out");
+    fixture.git(&["add", path.as_str()]);
+    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
 }
 
 /// A job is given its run's directory, `target/ci/<run>/`, as
@@ -1395,9 +1448,10 @@ fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
     // The script's clippy fails once the stage's other jobs have ended --
-    // the protocol code's own cargo in a directory of its own, and the
-    // sanitizers' targets' check: they run side by side, and a stage is
-    // kept only once each of its jobs ended; one cancelled keeps none.
+    // a cargo of the crates held free of reachable panics, in its row's
+    // directory, and the sanitizers' targets' check: they run side by side,
+    // and a stage is kept only once each of its jobs ended; one cancelled
+    // keeps none.
     let ended = fixture.directory.path().join("protocol-checked");
     let cargo = fixture.directory.path().join("ending-cargo");
     let own = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());

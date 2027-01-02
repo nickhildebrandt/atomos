@@ -1235,7 +1235,7 @@ fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full()
             &mut buffer,
             atomos_syscall::net::RecvFlags::PEEK | atomos_syscall::net::RecvFlags::DONTWAIT,
         )
-        .map_or(0, |(put, _)| put);
+        .map_or(0, |received| received.length);
         if came > 0 && came == before {
             assert!(came < asked * 4000, "{came} bytes came: all of them");
             break;

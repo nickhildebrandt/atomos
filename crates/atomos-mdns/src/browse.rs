@@ -862,7 +862,7 @@ impl Cards {
         let mut answer = request.answer();
         let mut links = Vec::new();
         loop {
-            let (length, _) = net::recv(&self.kernel, &mut self.datagram, RecvFlags::empty())?;
+            let length = net::recv(&self.kernel, &mut self.datagram, RecvFlags::empty())?.length;
             let heard = answer
                 .read(&self.datagram[..length], |message| {
                     links.extend(route::link_in(&message));
@@ -883,11 +883,14 @@ impl Cards {
         let mut announced = Announced::default();
         loop {
             match net::recv(&self.announcements, &mut self.datagram, RecvFlags::DONTWAIT) {
-                Ok((length, _)) => {
+                Ok(received) => {
                     announced.came = true;
-                    let _ = Answer::announcements().read(&self.datagram[..length], |message| {
-                        announced.links.extend(route::link_in(&message));
-                    });
+                    let _ = Answer::announcements().read(
+                        &self.datagram[..received.length],
+                        |message| {
+                            announced.links.extend(route::link_in(&message));
+                        },
+                    );
                 }
                 Err(error) => {
                     announced.came |= error == Errno::NOBUFS;

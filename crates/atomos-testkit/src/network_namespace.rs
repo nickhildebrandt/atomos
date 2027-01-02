@@ -90,7 +90,7 @@ use atomos_netlink::route::ROUTE_ANNOUNCEMENTS;
 use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
-use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
+use atomos_syscall::net::{AddressFamily as SocketFamily, Came, RecvFlags, SocketType, Waiting};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::thread::UnshareFlags;
@@ -494,8 +494,8 @@ impl Rtnetlink {
         let mut answer = request.answer();
         let mut heard = vec![0; 16 * 1024];
         loop {
-            let (size, _) =
-                atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())?;
+            let size =
+                atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())?.length;
             if acknowledged(&mut answer, &heard[..size], &mut each)? {
                 return Ok(());
             }
@@ -636,9 +636,9 @@ enum Received {
 /// changed, which is said as a datagram of nothing, so that what the wait
 /// asks is asked again of the kernel, as a card's state is
 /// ([`crate::card`]); any other error ends the wait.
-fn received(answer: Result<(usize, usize), Errno>) -> Result<Received, std::io::Error> {
+fn received(answer: Result<Came, Errno>) -> Result<Received, std::io::Error> {
     match answer {
-        Ok((length, _)) => Ok(Received::Datagram(length)),
+        Ok(came) => Ok(Received::Datagram(came.length)),
         Err(Errno::AGAIN) => Ok(Received::Nothing),
         Err(Errno::NOBUFS) => Ok(Received::Datagram(0)),
         Err(other) => Err(other.into()),
@@ -797,6 +797,7 @@ mod tests {
     };
     use atomos_dns::name::Name;
     use atomos_netlink::Requests;
+    use atomos_syscall::net::Came;
     use atomos_syscall_process::Errno;
     use netlink_packet_core::{
         DoneMessage, ErrorMessage, NLM_F_ACK, NetlinkHeader, NetlinkMessage, NetlinkPayload,
@@ -906,7 +907,12 @@ mod tests {
             Received::Nothing
         );
         assert_eq!(
-            received(Ok((12, 40))).expect("a datagram"),
+            received(Ok(Came {
+                length: 12,
+                full_length: 40,
+                data_cut: true,
+            }))
+            .expect("a datagram"),
             Received::Datagram(12)
         );
         assert_eq!(

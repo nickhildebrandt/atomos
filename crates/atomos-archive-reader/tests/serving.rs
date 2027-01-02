@@ -482,7 +482,9 @@ fn sent(engine: &OwnedFd, request: &Request) {
 /// The next message.
 fn next_message(engine: &OwnedFd) -> Vec<u8> {
     let mut buffer = vec![0; MAXIMUM_MESSAGE];
-    let (put, _) = recv(engine, &mut buffer, RecvFlags::empty()).expect("an answer");
+    let put = recv(engine, &mut buffer, RecvFlags::empty())
+        .expect("an answer")
+        .length;
     buffer.truncate(put);
     buffer
 }

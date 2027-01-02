@@ -336,9 +336,9 @@ pub(crate) fn looked_up(lookup: &Lookup) -> Result<KernelRoute, String> {
     let mut buffer = vec![0u8; PART];
     let mut found = None;
     loop {
-        let (copied, whole) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::TRUNC)
+        let came = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::TRUNC)
             .map_err(|error| atomos_error::said(&error))?;
-        let copied = held_whole(copied, whole).map_err(|error| atomos_error::said(&error))?;
+        let copied = held_whole(came).map_err(|error| atomos_error::said(&error))?;
         let heard = answer
             .read(&buffer[..copied], |message: RouteNetlinkMessage| {
                 if let RouteNetlinkMessage::NewRoute(message) = message {

@@ -131,9 +131,9 @@ impl Socket {
         let mut answer = transaction.answer();
         let mut buffer = vec![0; 64 * 1024];
         loop {
-            let (size, _) =
-                atomos_syscall::net::recv(&self.socket, &mut buffer, RecvFlags::empty())
-                    .expect("the kernel's answer, queued before this receive");
+            let size = atomos_syscall::net::recv(&self.socket, &mut buffer, RecvFlags::empty())
+                .expect("the kernel's answer, queued before this receive")
+                .length;
             if answer.read(&buffer[..size])? == Heard::Acknowledged {
                 return Ok(());
             }
@@ -153,9 +153,9 @@ impl Socket {
         let mut buffer = vec![0; 64 * 1024];
         let mut read = Vec::new();
         loop {
-            let (size, _) =
-                atomos_syscall::net::recv(&self.socket, &mut buffer, RecvFlags::empty())
-                    .expect("the kernel's answer, queued before this receive");
+            let size = atomos_syscall::net::recv(&self.socket, &mut buffer, RecvFlags::empty())
+                .expect("the kernel's answer, queued before this receive")
+                .length;
             // A datagram the reader refuses is shown whole: what the
             // kernel said is the evidence of the refusal.
             match answer.read(&buffer[..size], |message| read.push(message)) {

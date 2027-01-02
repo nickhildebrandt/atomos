@@ -5,7 +5,9 @@
 //! records, read into events or refused where they stop being events --
 //! never a panic, never a handle longer than a handle is, and never a
 //! name with a NUL in it; and the processes cleared as the feed's relay
-//! clears them, which changes nothing of an event but its process.
+//! clears them, by the reader's own walk -- refused where the reader
+//! refuses, clearing nothing then -- which changes nothing of an event but
+//! its process.
 //!
 //! Checksums: none.
 
@@ -13,7 +15,13 @@
 fn exercise(data: &[u8]) {
     use atomos_syscall::fs::{FileHandle, fanotify};
     let mut cleared = data.to_vec();
-    if fanotify::without_pids(&mut cleared).is_ok() {
+    // One walk: what the reader refuses, the clearing refuses alike, and
+    // clears nothing of.
+    let walked = fanotify::without_pids(&mut cleared);
+    assert_eq!(walked.as_ref().err(), fanotify::read(data).as_ref().err());
+    if walked.is_err() {
+        assert_eq!(cleared, data);
+    } else {
         let unsaid = fanotify::read(data).map(|events| {
             events
                 .into_iter()

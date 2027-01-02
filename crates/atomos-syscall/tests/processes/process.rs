@@ -361,7 +361,10 @@ fn root_is_the_namespace_s_own_where_it_maps_one_and_the_overflow_id_elsewhere()
 }
 
 /// Technique: state transition (each limit lowered, read back); oracle:
-/// getrlimit(2) -- a limit set is the one read, hard and soft.
+/// getrlimit(2) -- a limit set is the one read, hard and soft. Each is
+/// lowered from the hard limit the process holds, never raised above it:
+/// under a machine's lower cap -- 8 GiB of address space, as archreview-r60
+/// ran it -- the test reads the same.
 fn the_limits_of_memory_a_file_a_dump_processor_time_the_stack_data_and_processes_are_lowered()
 -> Result<(), Failed> {
     // A file's limit lowered, not to nought: an instrumented child
@@ -378,12 +381,14 @@ fn limits_lowered() -> Result<(), String> {
         (Resource::ProcessorTime, 3600),
         (Resource::Stack, 512 << 10),
         (Resource::Data, 1 << 40),
-        // Below any hard limit a machine sets: only lowered here.
         (Resource::Processes, 512),
     ] {
+        let held =
+            getrlimit(resource).map_err(|error| format!("{resource:?} held: {}", said(&error)))?;
+        let lowered = held.maximum.map_or(bytes, |hard| hard.min(bytes));
         let limit = Rlimit {
-            current: Some(bytes),
-            maximum: Some(bytes),
+            current: Some(lowered),
+            maximum: Some(lowered),
         };
         setrlimit(resource, limit).map_err(|error| format!("{resource:?}: {}", said(&error)))?;
         let read = getrlimit(resource);

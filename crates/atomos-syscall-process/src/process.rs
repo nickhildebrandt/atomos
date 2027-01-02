@@ -82,10 +82,11 @@ impl Signal {
     /// `SIGRTMIN+offset`: a real-time signal, counted from the first the C
     /// library leaves to programs, as `systemd(1)` names the ones it takes
     /// -- `SIGRTMIN+22` sets its log level to debug, `SIGRTMIN+23` restores
-    /// it.
+    /// it. An offset whose sum no `i32` holds gives the nearest one that
+    /// does, a number no signal has, which every call refuses (`EINVAL`).
     #[must_use]
     pub fn realtime(offset: i32) -> Self {
-        Self(libc::SIGRTMIN() + offset)
+        Self(libc::SIGRTMIN().saturating_add(offset))
     }
 
     /// Every real-time signal the C library leaves to programs,
@@ -178,7 +179,8 @@ pub fn kill_process(pid: Pid, signal: Signal) -> Result<(), Errno> {
 ///
 /// What the kernel answered.
 pub fn kill_process_group(group: Pid, signal: Signal) -> Result<(), Errno> {
-    raw::process::kill(-group.0.get(), signal.0)
+    // A `Pid` is positive, so its negation is exact: it never saturates.
+    raw::process::kill(group.0.get().saturating_neg(), signal.0)
 }
 
 /// `kill(2)` of -1: `signal` sent to every process this one may signal but
@@ -293,9 +295,12 @@ pub struct Reaped {
 /// whose handler does not restart the call came first.
 pub fn wait4(pid: Pid) -> Result<Reaped, Errno> {
     let (status, usage) = raw::process::wait4(pid.0.get())?;
+    // Seconds of at most `i64::MAX` and fewer than a second's microseconds
+    // more, as the kernel writes them: the sum never saturates.
     let duration = |time: libc::timeval| {
-        std::time::Duration::from_secs(u64::try_from(time.tv_sec).unwrap_or(0))
-            + std::time::Duration::from_micros(u64::try_from(time.tv_usec).unwrap_or(0))
+        std::time::Duration::from_secs(u64::try_from(time.tv_sec).unwrap_or(0)).saturating_add(
+            std::time::Duration::from_micros(u64::try_from(time.tv_usec).unwrap_or(0)),
+        )
     };
     Ok(Reaped {
         status,
@@ -475,6 +480,16 @@ mod tests {
         assert_eq!(Signal::realtime(0).as_raw(), libc::SIGRTMIN());
         assert_eq!(Signal::realtime(22).as_raw(), 56);
         assert_eq!(Signal::realtime(23).to_string(), "signal 57");
+    }
+
+    /// Verifies: M22.401. Technique: boundary -- the largest offset, whose
+    /// sum no `i32` holds. Oracle: specification -- signal(7) numbers no
+    /// signal past 64, and `sigaction(2)` refuses such a number (`EINVAL`).
+    #[test]
+    fn a_real_time_offset_past_every_number_is_no_signal_and_refused() {
+        let past = Signal::realtime(i32::MAX);
+        assert_eq!(past.as_raw(), i32::MAX);
+        assert_eq!(super::note_signals(&[past]), Err(Errno::INVAL));
     }
 
     #[test]

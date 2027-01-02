@@ -427,7 +427,9 @@ mod tests {
         let mut buffer = vec![0; MAXIMUM_MESSAGE];
         let mut messages = Vec::new();
         loop {
-            let (put, _) = recv(channel, &mut buffer, RecvFlags::empty()).expect("an answer");
+            let put = recv(channel, &mut buffer, RecvFlags::empty())
+                .expect("an answer")
+                .length;
             let message = buffer[..put].to_vec();
             let mut ended = false;
             for answer in Answer::read_message(&message).expect("answers") {

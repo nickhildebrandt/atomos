@@ -112,7 +112,8 @@ pub fn ioctl_fbioput_con2fbmap(
 }
 
 /// `ioctl(VT_OPENQRY)`: the first virtual console no process has open,
-/// asked of a console.
+/// asked of a console. Called outside this crate by atomos-compositor's
+/// test `console`.
 ///
 /// # Errors
 ///
@@ -249,13 +250,14 @@ pub fn copy_whole(
 ) -> Result<u64, Copying> {
     let (mut read_at, mut written_at) = (0, at);
     loop {
-        let bytes = written_at - at;
+        // The kernel moves the offset on from `at` alone.
+        let bytes = written_at.abs_diff(at);
         match copy_file_range(from, &mut read_at, to, &mut written_at, chunk) {
             Ok(0) => return Ok(bytes),
             Ok(moved) if copied(moved) => {}
             Ok(_) => {
                 return Err(Copying::Stopped {
-                    bytes: written_at - at,
+                    bytes: written_at.abs_diff(at),
                 });
             }
             Err(Errno::XDEV | Errno::INVAL | Errno::OPNOTSUPP) if bytes == 0 => {
@@ -283,9 +285,14 @@ fn copy_by_reading(
         if read == 0 {
             return Ok(bytes);
         }
-        to.write_all_at(&buffer[..read], at + bytes)
+        // A read answers at most its buffer's length (`Read::read`). An
+        // offset past a `u64` is past what any file holds, which the write
+        // refuses as it refuses the largest; the bytes written, each at an
+        // offset the kernel took, count no further.
+        let data = buffer.get(..read).unwrap_or_default();
+        to.write_all_at(data, at.saturating_add(bytes))
             .map_err(Copying::Write)?;
-        bytes += read as u64;
+        bytes = bytes.saturating_add(read as u64);
         if !copied(read) {
             return Err(Copying::Stopped { bytes });
         }
@@ -321,6 +328,8 @@ pub fn ioctl_ficlonerange(
 }
 
 /// One extent of a file: a run of its bytes that lie together on its disk.
+/// Read outside this crate by atomos-installer's unit tests of `device`,
+/// as [`ioctl_fiemap`] answers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Extent {
     /// Where in the file it begins, in bytes.
@@ -342,7 +351,8 @@ const FIEMAP_EXTENT_SHARED: u32 = 0x2000;
 
 /// `ioctl(FS_IOC_FIEMAP)`: the extents of `file` among the `length` bytes
 /// from `start`, in order -- a hole is none -- what was written made to
-/// reach the disk first.
+/// reach the disk first. Called outside this crate by atomos-installer's
+/// unit tests of `device`.
 ///
 /// # Errors
 ///
@@ -353,16 +363,21 @@ pub fn ioctl_fiemap(file: impl AsFd, start: u64, length: u64) -> Result<Vec<Exte
     let mut extents = Vec::new();
     let mut from = start;
     while from < end {
-        let map = raw::fs::ioctl_fiemap(file.as_fd(), from, end - from, FIEMAP_FLAG_SYNC)?;
-        let mapped = &map.extents[..map.extents.len().min(map.mapped as usize)];
-        let Some(last) = mapped.last() else {
+        // `from` is short of `end` here: the bytes from it to the end.
+        let left = end.abs_diff(from);
+        let map = raw::fs::ioctl_fiemap(file.as_fd(), from, left, FIEMAP_FLAG_SYNC)?;
+        let mut last = None;
+        for extent in map.extents.iter().take(map.mapped as usize) {
+            extents.push(Extent {
+                logical: extent.logical,
+                length: extent.length,
+                shared: extent.flags & FIEMAP_EXTENT_SHARED != 0,
+            });
+            last = Some(extent);
+        }
+        let Some(last) = last else {
             break;
         };
-        extents.extend(mapped.iter().map(|extent| Extent {
-            logical: extent.logical,
-            length: extent.length,
-            shared: extent.flags & FIEMAP_EXTENT_SHARED != 0,
-        }));
         if last.flags & FIEMAP_EXTENT_LAST != 0 {
             break;
         }

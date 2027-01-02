@@ -101,8 +101,9 @@ impl Card {
             &self.session
         };
         let mut frame = [0; 2048];
-        let (length, _) =
-            atomos_syscall::net::recv(socket, &mut frame, RecvFlags::DONTWAIT).ok()?;
+        let length = atomos_syscall::net::recv(socket, &mut frame, RecvFlags::DONTWAIT)
+            .ok()?
+            .length;
         let frame = frame[..length].to_vec();
         let terminate = ethernet::read(&frame).ok().and_then(|read| {
             let packet = session::read(read.payload).ok()?;

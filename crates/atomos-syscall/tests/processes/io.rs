@@ -683,17 +683,26 @@ fn socket_taken() -> Result<(), String> {
         .map_err(|error| said(&error))
 }
 
-/// Technique: partition (a pipe, a name, a standard stream's number);
-/// oracle: the function's contract -- a variable names a socket at a
-/// number above the standard streams -- and that a refusal removes the
-/// variable as a take does, and marks close-on-exec what it handed.
+/// Technique: partition (a pipe, a name, a standard stream's number, a
+/// sign or a space before a number); oracle: the function's contract -- a
+/// variable names a socket at a number above the standard streams, in
+/// ASCII digits alone as the record of the start reads it (SC-21) -- and
+/// that a refusal removes the variable as a take does, and marks
+/// close-on-exec what it handed.
 fn a_variable_that_names_no_socket_or_no_number_is_refused() -> Result<(), Failed> {
     let (reader, _writer) = std::io::pipe().map_err(|error| said(&error))?;
     let start = Start::bare()
         .with(reader.as_fd(), 7)
         .set(WAYLAND_SOCKET, "7");
     ran("no_socket_refused", start)?.passed()?;
-    for value in ["wayland-0", "2", "-1", ""] {
+    // A sign before the number of a descriptor that is open: no number, as
+    // the record of the start reads it, never the descriptor it would
+    // parse to.
+    let start = Start::bare()
+        .with(reader.as_fd(), 7)
+        .set(WAYLAND_SOCKET, "+7");
+    ran("no_number_refused", start)?.passed()?;
+    for value in ["wayland-0", "2", "-1", " 7", ""] {
         let start = Start::bare().set(WAYLAND_SOCKET, value);
         ran("no_number_refused", start)?.passed()?;
     }

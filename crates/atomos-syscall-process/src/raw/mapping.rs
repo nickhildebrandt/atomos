@@ -27,6 +27,13 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use crate::Errno;
 use crate::mapping::{Kind, Unchanging};
 
+/// The size of a 64-bit word, in bytes: an area of bytes' granule, and a
+/// [`Longs`]' word.
+const LONG: usize = size_of::<u64>();
+
+/// The size of a 32-bit word, in bytes: a [`Words`]' word.
+const WORD: usize = size_of::<u32>();
+
 /// Memory mapped, at `address` for `length` bytes; unmapped, whole, when it
 /// is dropped. Owned by this value alone (SC-19), or by the areas it was
 /// split into ([`Mapping::split`]), the last of which unmaps it: no
@@ -400,7 +407,7 @@ impl Bytes {
         // relaxed and 8 bytes at a time, as the standard library allows of
         // read-only memory (`std::sync::atomic`, "Atomic accesses to
         // read-only memory").
-        unsafe { std::slice::from_raw_parts(start, self.held.length / size_of::<u64>()) }
+        unsafe { std::slice::from_raw_parts(start, self.held.length / LONG) }
     }
 
     /// The bytes from `at` copied into `into`, each 8 of them read as one
@@ -413,17 +420,15 @@ impl Bytes {
     ///
     /// [`Errno::INVAL`] where the run does not lie within the area.
     pub fn read(&self, at: usize, into: &mut [u8]) -> Result<(), Errno> {
-        let (head, body, tail) = self.cut(at, into.len())?;
+        let ((head_index, within, head), first, last) = self.cut(at, into.len())?;
         let granules = self.granules();
-        let (into_head, rest) = into.split_at_mut(head.2);
-        let (into_body, into_tail) = rest.split_at_mut(body.1 * size_of::<u64>());
-        for (part, (index, within)) in [(into_head, head), (into_tail, tail)]
-            .into_iter()
-            .map(|(part, (index, within, _))| (part, (index, within)))
-        {
+        let (into_head, rest) = into.split_at_mut(head);
+        let (into_body, into_tail) = rest.as_chunks_mut::<8>();
+        for (part, index, within) in [(into_head, head_index, within), (into_tail, last, 0)] {
             if part.is_empty() {
                 continue;
             }
+            let count = part.len();
             // Ordering: Relaxed -- the area's word is copied out as itself; the
             // area publishes nothing to this thread's other memory, and what
             // another process may write meanwhile is ordered by no access here
@@ -435,12 +440,17 @@ impl Bytes {
                 .to_ne_bytes();
             part.copy_from_slice(
                 loaded
-                    .get(within..within + part.len())
+                    .get(within..)
+                    .and_then(|word| word.get(..count))
                     .ok_or(Errno::INVAL)?,
             );
         }
-        let whole = granules.get(body.0..body.0 + body.1).ok_or(Errno::INVAL)?;
-        for (chunk, granule) in into_body.as_chunks_mut::<8>().0.iter_mut().zip(whole) {
+        let count = into_body.len();
+        let whole = granules
+            .get(first..)
+            .and_then(|words| words.get(..count))
+            .ok_or(Errno::INVAL)?;
+        for (chunk, granule) in into_body.iter_mut().zip(whole) {
             // Ordering: Relaxed -- each word copied out as itself; the area
             // publishes nothing to this thread's other memory (SC-19).
             *chunk = granule.load(Ordering::Relaxed).to_ne_bytes();
@@ -461,11 +471,11 @@ impl Bytes {
         if !self.writable {
             return Err(Errno::PERM);
         }
-        let (head, body, tail) = self.cut(at, from.len())?;
+        let ((head_index, within, head), first, last) = self.cut(at, from.len())?;
         let granules = self.granules();
-        let (from_head, rest) = from.split_at(head.2);
-        let (from_body, from_tail) = rest.split_at(body.1 * size_of::<u64>());
-        for (part, (index, within, _)) in [(from_head, head), (from_tail, tail)] {
+        let (from_head, rest) = from.split_at(head);
+        let (from_body, from_tail) = rest.as_chunks::<8>();
+        for (part, index, within) in [(from_head, head_index, within), (from_tail, last, 0)] {
             if part.is_empty() {
                 continue;
             }
@@ -476,13 +486,17 @@ impl Bytes {
             let _kept = granule.try_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
                 let mut bytes = old.to_ne_bytes();
                 bytes
-                    .get_mut(within..within + part.len())
-                    .map(|bytes| bytes.copy_from_slice(part))
+                    .get_mut(within..)
+                    .and_then(|word| word.get_mut(..part.len()))
+                    .map(|run| run.copy_from_slice(part))
                     .map(|()| u64::from_ne_bytes(bytes))
             });
         }
-        let whole = granules.get(body.0..body.0 + body.1).ok_or(Errno::INVAL)?;
-        for (chunk, granule) in from_body.as_chunks::<8>().0.iter().zip(whole) {
+        let whole = granules
+            .get(first..)
+            .and_then(|words| words.get(..from_body.len()))
+            .ok_or(Errno::INVAL)?;
+        for (chunk, granule) in from_body.iter().zip(whole) {
             // Ordering: Relaxed -- each word copied in as itself; the area
             // publishes nothing to other memory (SC-19).
             granule.store(u64::from_ne_bytes(*chunk), Ordering::Relaxed);
@@ -491,33 +505,29 @@ impl Bytes {
     }
 
     /// The run of `length` bytes from `at`, where it lies within the area,
-    /// cut at its words: the word its head lies in part of, the index and
-    /// count of the words it holds whole, and the word its tail lies in
-    /// part of.
-    fn cut(&self, at: usize, length: usize) -> Result<(Partial, (usize, usize), Partial), Errno> {
+    /// cut at its words: the word its head lies in part of, the index of the
+    /// first word it holds whole, and the index of the word its tail lies
+    /// in part of. What follows the head is the words held whole, then the
+    /// tail's bytes, fewer than a word: the caller counts both by cutting
+    /// its own run past the head into words.
+    fn cut(&self, at: usize, length: usize) -> Result<(Partial, usize, usize), Errno> {
         let end = at.checked_add(length).ok_or(Errno::INVAL)?;
         if end > self.held.length {
             return Err(Errno::INVAL);
         }
-        let word = size_of::<u64>();
-        let within = at % word;
+        let within = at % LONG;
+        // From `within`, which lies below the word's size, to the word's
+        // end, or to the run's end where that comes first.
         let head = if within == 0 {
             0
         } else {
-            (word - within).min(length)
+            LONG.abs_diff(within).min(length)
         };
-        let first = (at + head) / word;
-        let whole = (length - head) / word;
-        let tail = length - head - whole * word;
-        Ok((
-            (at / word, within, head),
-            (first, whole),
-            (first + whole, 0, tail),
-        ))
+        Ok(((at / LONG, within, head), at.div_ceil(LONG), end / LONG))
     }
 }
 
-/// A word a run of bytes lies in part of: its index, where in it the run
+/// A word a run of bytes starts in part of: its index, where in it the run
 /// starts, and how many of its bytes the run holds.
 type Partial = (usize, usize, usize);
 
@@ -542,7 +552,7 @@ impl Words {
     /// [`Errno::INVAL`] where it does not lie within the area or is not
     /// aligned to its size.
     pub fn word(&self, at: usize) -> Result<&AtomicU32, Errno> {
-        if !at.is_multiple_of(size_of::<u32>()) {
+        if !at.is_multiple_of(WORD) {
             return Err(Errno::INVAL);
         }
         #[expect(
@@ -550,14 +560,14 @@ impl Words {
             reason = "an area of 32-bit words starts on 4 bytes, checked by `split`"
         )]
         let start = self.held.start().cast_const().cast::<AtomicU32>();
-        let count = self.held.length / size_of::<u32>();
+        let count = self.held.length / WORD;
         // SAFETY: SC-19 -- the area lies within what may be reached,
         // starts and ends on 4 bytes, as `split` checked, of a mapping made
         // writable, and stays mapped while the area holds its mapping,
         // which the slice borrows; it is reached as these atomics alone, of
         // one size, no byte of it by any other area.
         let words = unsafe { std::slice::from_raw_parts(start, count) };
-        words.get(at / size_of::<u32>()).ok_or(Errno::INVAL)
+        words.get(at / WORD).ok_or(Errno::INVAL)
     }
 }
 
@@ -581,7 +591,7 @@ impl Longs {
     ///
     /// As [`Words::word`].
     pub fn long(&self, at: usize) -> Result<&AtomicU64, Errno> {
-        if !at.is_multiple_of(size_of::<u64>()) {
+        if !at.is_multiple_of(LONG) {
             return Err(Errno::INVAL);
         }
         #[expect(
@@ -589,10 +599,10 @@ impl Longs {
             reason = "an area of 64-bit words starts on 8 bytes, checked by `split`"
         )]
         let start = self.held.start().cast_const().cast::<AtomicU64>();
-        let count = self.held.length / size_of::<u64>();
+        let count = self.held.length / LONG;
         // SAFETY: SC-19 -- as `Words::word`, on 8 bytes.
         let longs = unsafe { std::slice::from_raw_parts(start, count) };
-        longs.get(at / size_of::<u64>()).ok_or(Errno::INVAL)
+        longs.get(at / LONG).ok_or(Errno::INVAL)
     }
 }
 

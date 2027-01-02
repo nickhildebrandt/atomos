@@ -416,11 +416,12 @@ impl Socket {
     /// datagram truly has (`MSG_TRUNC`), so that one larger than the
     /// buffer grows the buffer rather than being cut.
     fn whole(&mut self, flags: RecvFlags) -> Result<usize, Errno> {
-        let (_, size) = atomos_syscall::net::recv(
+        let size = atomos_syscall::net::recv(
             &self.fd,
             &mut self.buffer[..],
             flags | RecvFlags::PEEK | RecvFlags::TRUNC,
-        )?;
+        )?
+        .full_length;
         // Grown zeroed as it is allocated, not zero by zero as
         // `Vec::resize` writes them: what it held is read again whole.
         if size > self.buffer.len() {
@@ -429,7 +430,7 @@ impl Socket {
             atomos_secret::Zeroize::zeroize(&mut self.buffer);
             self.buffer = vec![0; size];
         }
-        let (size, _) = atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], flags)?;
+        let size = atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], flags)?.length;
         Ok(size)
     }
 

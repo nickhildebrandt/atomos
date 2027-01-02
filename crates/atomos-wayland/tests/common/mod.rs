@@ -24,7 +24,7 @@ use std::os::fd::{AsFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
-use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_syscall::fs::MemfdFlags;
 use atomos_wayland::access::{Access, ClientAccess};
 use atomos_wayland::clients::{Clients, Dropped};
 use atomos_wayland::compositor;
@@ -109,28 +109,17 @@ pub(crate) struct ClientPopup {
     pub(crate) xdg_popup: XdgPopup,
 }
 
-/// A memfd of `length` bytes, as a client makes a pool's file, unsealed.
 /// Bytes of a page, which udmabuf makes DMA-BUFs of.
-pub(crate) const PAGE: u64 = 4096;
+pub(crate) const PAGE: u64 = atomos_testkit::dmabuf::PAGE;
 
 /// A DMA-BUF of one page of memory, made by `/dev/udmabuf` -- which the
 /// test machines give the person the tests run as -- as a client without a
-/// GPU of its own makes one.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
-)]
+/// GPU of its own makes one: the test kit's, no byte written.
 pub(crate) fn udmabuf_page() -> OwnedFd {
-    let pages = memory(PAGE);
-    atomos_syscall::fs::fcntl_add_seals(&pages, SealFlags::SHRINK).expect("sealed");
-    let device = File::options()
-        .read(true)
-        .write(true)
-        .open("/dev/udmabuf")
-        .expect("/dev/udmabuf, which the test machines have");
-    atomos_syscall::dmabuf::udmabuf_create(&device, &pages, 0, PAGE).expect("a DMA-BUF")
+    atomos_testkit::dmabuf::shared(&[]).buffer
 }
 
+/// A memfd of `length` bytes, as a client makes a pool's file, unsealed.
 pub(crate) fn memory(length: u64) -> File {
     let file = File::from(
         atomos_syscall::fs::memfd_create("atomos-wayland-test", MemfdFlags::ALLOW_SEALING)

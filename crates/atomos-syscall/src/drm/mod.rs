@@ -52,7 +52,7 @@ use std::os::fd::AsFd;
 
 use atomos_syscall_process::Errno;
 
-use crate::malformed::{Malformed, Unreadable};
+use crate::malformed::{Malformed, Unreadable, field, offset};
 use crate::raw;
 
 pub use atomic::{
@@ -138,7 +138,8 @@ pub struct Resources {
 
 impl Resources {
     /// A device's CRTCs and connectors described, not asked: a device
-    /// recorded, or a test's.
+    /// recorded, or a test's. Called outside this crate by
+    /// atomos-hardware-harness's unit tests of `capture::kms`.
     #[must_use]
     pub const fn new(crtcs: Vec<CrtcId>, connectors: Vec<ConnectorId>) -> Self {
         Self { crtcs, connectors }
@@ -257,7 +258,7 @@ impl ConnectorKind {
     /// The word the kernel names the kind by, in a connector's name and
     /// sysfs (`drm_connector_enum_list`).
     #[must_use]
-    pub const fn word(self) -> &'static str {
+    pub(crate) const fn word(self) -> &'static str {
         match self {
             Self::Vga => "VGA",
             Self::DviI => "DVI-I",
@@ -491,7 +492,9 @@ impl Flip {
 
     /// The page flips among the events in `bytes`, as a read of a DRM
     /// device returns them: each a `struct drm_event` header and its body,
-    /// back to back; events of any other type are passed over.
+    /// back to back; events of any other type are passed over. Called
+    /// outside this crate by atomos-compositor's unit tests of `kms` and
+    /// the fuzz target `read_drm_events`.
     ///
     /// # Errors
     ///
@@ -502,9 +505,9 @@ impl Flip {
     /// ([`Malformed::Record`]).
     pub fn read(bytes: &[u8]) -> Result<Vec<Self>, Malformed> {
         let mut flips = Vec::new();
-        let mut at = 0;
-        while at < bytes.len() {
-            let rest = &bytes[at..];
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            let at = offset(bytes, rest);
             let left = rest.len();
             let Some(header) = rest.first_chunk::<EVENT_HEADER>() else {
                 return Err(Malformed::Header {
@@ -513,38 +516,39 @@ impl Flip {
                     left,
                 });
             };
-            let length = widened(word(header, EVENT_LENGTH_AT));
-            if length > left {
+            let length = widened(u32::from_ne_bytes(
+                field::<EVENT_LENGTH_AT, 4, EVENT_HEADER>(header),
+            ));
+            let Some((event, after)) = rest.split_at_checked(length) else {
                 return Err(Malformed::Cut {
                     at,
                     said: length,
                     left,
                 });
-            }
+            };
             if length < EVENT_HEADER {
                 return Err(Malformed::Record { at, length });
             }
-            if word(header, EVENT_TYPE_AT) == FLIP_COMPLETE {
-                let flip: &[u8; VBLANK_EVENT] = rest[..length]
+            let kind = u32::from_ne_bytes(field::<EVENT_TYPE_AT, 4, EVENT_HEADER>(header));
+            if kind == FLIP_COMPLETE {
+                let flip: &[u8; VBLANK_EVENT] = event
                     .first_chunk()
                     .ok_or(Malformed::Record { at, length })?;
+                let seconds = u32::from_ne_bytes(field::<SECONDS_AT, 4, VBLANK_EVENT>(flip));
+                let microseconds =
+                    u32::from_ne_bytes(field::<MICROSECONDS_AT, 4, VBLANK_EVENT>(flip));
                 flips.push(Self {
-                    time_us: i64::from(word(flip, SECONDS_AT)) * 1_000_000
-                        + i64::from(word(flip, MICROSECONDS_AT)),
-                    sequence: word(flip, SEQUENCE_AT),
-                    number: u64::from_ne_bytes([
-                        flip[USER_DATA_AT],
-                        flip[USER_DATA_AT + 1],
-                        flip[USER_DATA_AT + 2],
-                        flip[USER_DATA_AT + 3],
-                        flip[USER_DATA_AT + 4],
-                        flip[USER_DATA_AT + 5],
-                        flip[USER_DATA_AT + 6],
-                        flip[USER_DATA_AT + 7],
-                    ]),
+                    // A `__u32` of seconds in microseconds, and a `__u32`
+                    // beside it, are far within an `i64`: neither step
+                    // saturates.
+                    time_us: i64::from(seconds)
+                        .saturating_mul(1_000_000)
+                        .saturating_add(i64::from(microseconds)),
+                    sequence: u32::from_ne_bytes(field::<SEQUENCE_AT, 4, VBLANK_EVENT>(flip)),
+                    number: u64::from_ne_bytes(field::<USER_DATA_AT, 8, VBLANK_EVENT>(flip)),
                 });
             }
-            at += length;
+            rest = after;
         }
         Ok(flips)
     }
@@ -560,17 +564,12 @@ impl Flip {
     pub fn read_from(card: impl AsFd) -> Result<Vec<Self>, Unreadable> {
         let mut bytes = [0_u8; EVENT_SPACE];
         match raw::io::read(card.as_fd(), &mut bytes) {
-            Ok(length) => Ok(Self::read(&bytes[..length])?),
+            // The read answers no more than the buffer's length (SC-3).
+            Ok(length) => Ok(Self::read(bytes.get(..length).unwrap_or_default())?),
             Err(Errno::AGAIN) => Ok(Vec::new()),
             Err(error) => Err(Unreadable::Kernel(error)),
         }
     }
-}
-
-/// The `__u32` at `at` of a kernel structure's bytes, in the machine's
-/// order.
-fn word<const N: usize>(bytes: &[u8; N], at: usize) -> u32 {
-    u32::from_ne_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
 /// A `__u32` the kernel wrote -- a count, an event's length -- as a
@@ -748,12 +747,18 @@ fn planar_framebuffer_of(
         flags: if named { FB_MODIFIERS } else { 0 },
         ..raw::drm::FramebufferCommand::default()
     };
-    for (index, plane) in buffer.planes.iter().enumerate() {
-        request.handles[index] = plane.handle;
-        request.pitches[index] = plane.pitch;
-        request.offsets[index] = plane.offset;
+    let places = request
+        .handles
+        .iter_mut()
+        .zip(&mut request.pitches)
+        .zip(&mut request.offsets)
+        .zip(&mut request.modifier);
+    for (plane, (((handle, pitch), offset), modifier)) in buffer.planes.iter().zip(places) {
+        *handle = plane.handle;
+        *pitch = plane.pitch;
+        *offset = plane.offset;
         if named {
-            request.modifier[index] = buffer.modifier;
+            *modifier = buffer.modifier;
         }
     }
     ask(&mut request)?;

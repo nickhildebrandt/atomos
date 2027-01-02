@@ -7834,10 +7834,11 @@ C, `en_US` and `de_DE` to CLDR 49's.
     a time: its timeout is the socket's, and each read or write puts back
     its bound when it is done. The compiler holds it (decision 0259 §14):
     `clippy.toml`'s `disallowed-methods` refuse every setter of a socket's
-    timeout -- the standard library's four sockets', socket2's,
-    atomos-syscall's `set_socket_timeout` and `Uninterrupted`'s own
-    `Socket` trait's. A socket that
-    cannot go through it -- of a crate that may not depend on
+    timeout -- the standard library's four sockets', atomos-syscall's
+    `set_socket_timeout` and `Uninterrupted`'s own `Socket` trait's;
+    socket2, a replaced package of the kernel's interface
+    (`ci/technologies.tsv`), is no dependency that could set one. A
+    socket that cannot go through it -- of a crate that may not depend on
     atomos-cryptography, one the standard library has no type for, a
     breaker that shows the flaw -- carries an `expect` on its item saying
     why it is safe, as `Uninterrupted` itself does. The breaker is atomos-https's `tests/interrupted.rs`, a

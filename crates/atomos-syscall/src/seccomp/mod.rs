@@ -26,7 +26,9 @@ use std::str::FromStr;
 
 use atomos_syscall_process::Errno;
 
-use crate::raw;
+use crate::raw::{
+    self, BPF_JUMP_IF_AT_LEAST, BPF_JUMP_IF_EQUAL, BPF_LOAD_ABSOLUTE, BPF_RETURN, SockFilter,
+};
 
 /// `AUDIT_ARCH_X86_64`: the architecture a call of x86-64's 64-bit ABI is
 /// made in, as `seccomp_data` says it.
@@ -49,17 +51,21 @@ pub const FLOOR: (u32, u32) = (6, 6);
 
 /// The release of Linux a kernel's release string names: its first two
 /// numbers -- `6.12` of `6.12.57+deb13-amd64` --, or none where it does not
-/// begin with two numbers apart by a dot.
+/// begin with two numbers apart by a dot, each ASCII digits alone as the
+/// kernel writes them (no sign, no space), read as the crate reads every
+/// decimal number it is handed.
 #[must_use]
 pub fn release_of(release: &[u8]) -> Option<(u32, u32)> {
-    let text = std::str::from_utf8(release).ok()?;
-    let mut parts = text.splitn(3, '.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next()?;
+    let (major, rest) = release.split_at(release.iter().position(|&byte| byte == b'.')?);
+    let minor = rest.get(1..)?;
     let digits = minor
-        .find(|character: char| !character.is_ascii_digit())
+        .iter()
+        .position(|byte| !byte.is_ascii_digit())
         .unwrap_or(minor.len());
-    Some((major, minor.get(..digits)?.parse().ok()?))
+    let number = |digits: &[u8]| {
+        crate::raw::start::decimal(digits).and_then(|number| u32::try_from(number).ok())
+    };
+    Some((number(major)?, number(minor.get(..digits)?)?))
 }
 
 /// Whether a kernel of `release` -- its release string, as `uname(2)` names
@@ -71,22 +77,31 @@ pub fn below_the_floor(release: &[u8]) -> bool {
 }
 
 /// A system call of x86-64's 64-bit ABI that Linux 6.12 knows.
+/// Ordered by its number, as the kernel's table is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct SystemCall(usize);
+pub struct SystemCall {
+    number: u32,
+    name: &'static str,
+}
 
 impl SystemCall {
+    /// The call of a row of the table.
+    const fn of(&(name, number): &(&'static str, u32)) -> Self {
+        Self { number, name }
+    }
+
     /// The call of a number, where Linux 6.12 knows one by it.
     #[must_use]
     pub fn from_number(number: u32) -> Option<Self> {
-        table::SYSTEM_CALLS
+        let at = table::SYSTEM_CALLS
             .binary_search_by_key(&number, |&(_, known)| known)
-            .ok()
-            .map(Self)
+            .ok()?;
+        table::SYSTEM_CALLS.get(at).map(Self::of)
     }
 
     /// Every call, in the order of their numbers.
     pub fn all() -> impl Iterator<Item = Self> {
-        (0..table::SYSTEM_CALLS.len()).map(Self)
+        table::SYSTEM_CALLS.iter().map(Self::of)
     }
 
     /// The release of Linux the call came with, where that is later than
@@ -109,13 +124,13 @@ impl SystemCall {
     /// Its number.
     #[must_use]
     pub const fn number(self) -> u32 {
-        table::SYSTEM_CALLS[self.0].1
+        self.number
     }
 
     /// Its name, as its manual page and the kernel's table write it.
     #[must_use]
     pub const fn word(self) -> &'static str {
-        table::SYSTEM_CALLS[self.0].0
+        self.name
     }
 }
 
@@ -151,8 +166,8 @@ impl FromStr for SystemCall {
     fn from_str(name: &str) -> Result<Self, Unknown> {
         table::SYSTEM_CALLS
             .iter()
-            .position(|&(known, _)| known == name)
-            .map(Self)
+            .find(|&&(known, _)| known == name)
+            .map(Self::of)
             .ok_or_else(|| Unknown {
                 name: name.to_owned(),
             })
@@ -206,23 +221,12 @@ impl Action {
     }
 }
 
-/// `BPF_LD | BPF_W | BPF_ABS`: a word of `seccomp_data` loaded.
-const LOAD_WORD: u16 = 0x20;
-/// `BPF_JMP | BPF_JEQ | BPF_K`: a jump where the word equals a constant.
-const JUMP_IF_EQUAL: u16 = 0x15;
-/// `BPF_JMP | BPF_JGE | BPF_K`: a jump where it is at least a constant.
-const JUMP_IF_AT_LEAST: u16 = 0x35;
-/// `BPF_RET | BPF_K`: a constant returned.
-const RETURN: u16 = 0x06;
 /// `BPF_ALU | BPF_AND | BPF_K`: the word loaded masked by a constant.
 const AND: u16 = 0x54;
 /// `offsetof(struct seccomp_data, nr)`.
 const SYSTEM_CALL_OFFSET: u32 = 0;
 /// `offsetof(struct seccomp_data, arch)`.
 const ARCHITECTURE_OFFSET: u32 = 4;
-/// `offsetof(struct seccomp_data, args)`: the first argument, its low word
-/// first on a little-endian processor; each next one eight bytes on.
-const FIRST_ARGUMENT_OFFSET: u32 = 16;
 
 /// One of the six arguments a system call of x86-64 takes, `args[0]` to
 /// `args[5]` of `seccomp_data`, each 64 bits wide.
@@ -253,17 +257,23 @@ impl Argument {
         Self::Sixth,
     ];
 
-    /// Where its low word lies in `seccomp_data`.
-    const fn offset(self) -> u32 {
-        let index = match self {
-            Self::First => 0,
-            Self::Second => 1,
-            Self::Third => 2,
-            Self::Fourth => 3,
-            Self::Fifth => 4,
-            Self::Sixth => 5,
+    /// Where its `half` lies in `seccomp_data`: the arguments from
+    /// `offsetof(struct seccomp_data, args)`, 16, each eight bytes on from
+    /// the one before, its low word first on a little-endian processor and
+    /// its high word four bytes on.
+    const fn offset(self, half: Half) -> u32 {
+        let low = match self {
+            Self::First => 16,
+            Self::Second => 24,
+            Self::Third => 32,
+            Self::Fourth => 40,
+            Self::Fifth => 48,
+            Self::Sixth => 56,
         };
-        FIRST_ARGUMENT_OFFSET + 8 * index
+        match half {
+            Half::Low => low,
+            Half::High => low | 4,
+        }
     }
 }
 
@@ -283,35 +293,26 @@ pub enum Half {
 /// architecture and a half of any of its arguments, a mask of what was
 /// loaded, jumps on constants, and returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Instruction {
-    code: u16,
-    jump_if_true: u8,
-    jump_if_false: u8,
-    constant: u32,
-}
+pub struct Instruction(SockFilter);
 
 impl Instruction {
     /// The architecture the call is made in, loaded.
     #[must_use]
     pub const fn load_architecture() -> Self {
-        Self::of(LOAD_WORD, ARCHITECTURE_OFFSET, 0, 0)
+        Self::of(BPF_LOAD_ABSOLUTE, ARCHITECTURE_OFFSET, 0, 0)
     }
 
     /// The call's number, loaded.
     #[must_use]
     pub const fn load_system_call() -> Self {
-        Self::of(LOAD_WORD, SYSTEM_CALL_OFFSET, 0, 0)
+        Self::of(BPF_LOAD_ABSOLUTE, SYSTEM_CALL_OFFSET, 0, 0)
     }
 
     /// One half of the call's `argument`, loaded: the low word first on a
     /// little-endian processor, the high four bytes on.
     #[must_use]
     pub const fn load_argument(argument: Argument, half: Half) -> Self {
-        let offset = match half {
-            Half::Low => argument.offset(),
-            Half::High => argument.offset() + 4,
-        };
-        Self::of(LOAD_WORD, offset, 0, 0)
+        Self::of(BPF_LOAD_ABSOLUTE, argument.offset(half), 0, 0)
     }
 
     /// What was loaded, its bits outside `mask` cleared.
@@ -324,20 +325,20 @@ impl Instruction {
     /// past `if_false` where not.
     #[must_use]
     pub const fn jump_if_equal(value: u32, if_true: u8, if_false: u8) -> Self {
-        Self::of(JUMP_IF_EQUAL, value, if_true, if_false)
+        Self::of(BPF_JUMP_IF_EQUAL, value, if_true, if_false)
     }
 
     /// On past `if_true` instructions where what was loaded is at least
     /// `value`, past `if_false` where not.
     #[must_use]
     pub const fn jump_if_at_least(value: u32, if_true: u8, if_false: u8) -> Self {
-        Self::of(JUMP_IF_AT_LEAST, value, if_true, if_false)
+        Self::of(BPF_JUMP_IF_AT_LEAST, value, if_true, if_false)
     }
 
     /// The filter's answer for the call.
     #[must_use]
     pub const fn give(action: Action) -> Self {
-        Self::of(RETURN, action.raw(), 0, 0)
+        Self::of(BPF_RETURN, action.raw(), 0, 0)
     }
 
     /// Its four fields as the kernel reads them, `struct sock_filter`'s:
@@ -347,40 +348,22 @@ impl Instruction {
     #[must_use]
     pub const fn parts(self) -> (u16, u8, u8, u32) {
         (
-            self.code,
-            self.jump_if_true,
-            self.jump_if_false,
-            self.constant,
+            self.0.code,
+            self.0.jump_if_true,
+            self.0.jump_if_false,
+            self.0.constant,
         )
     }
 
     /// An instruction of its four fields.
     const fn of(code: u16, constant: u32, jump_if_true: u8, jump_if_false: u8) -> Self {
-        Self {
-            code,
-            jump_if_true,
-            jump_if_false,
-            constant,
-        }
-    }
-
-    /// The instruction as the kernel reads it.
-    const fn raw(self) -> libc::sock_filter {
-        libc::sock_filter {
-            code: self.code,
-            jt: self.jump_if_true,
-            jf: self.jump_if_false,
-            k: self.constant,
-        }
+        Self(SockFilter::of(code, constant, jump_if_true, jump_if_false))
     }
 }
 
 /// The program as the kernel reads it.
 fn raw_program(program: &[Instruction]) -> Vec<libc::sock_filter> {
-    program
-        .iter()
-        .map(|instruction| instruction.raw())
-        .collect()
+    raw::sock_filters(program.iter().map(|instruction| instruction.0))
 }
 
 /// `seccomp(SECCOMP_SET_MODE_FILTER)`: `program` installed as a filter of
@@ -506,6 +489,13 @@ mod tests {
     use crate::event::{PollFd, PollFlags, poll};
     use crate::time::Timespec;
 
+    /// `instruction` as the kernel reads it.
+    fn raw(instruction: Instruction) -> libc::sock_filter {
+        super::raw_program(&[instruction])
+            .pop()
+            .expect("one instruction")
+    }
+
     /// Verifies: roadmap M4.283 (a filter's refusal named by its call).
     /// Technique: partition over the record's architecture and number
     /// (x86-64's, a number of none, the x32 ABI's, another architecture's).
@@ -593,9 +583,9 @@ mod tests {
     }
 
     /// Verifies: REQ-BUILD-720. Technique: boundary -- the floor's own
-    /// release, the one below it, a later one, and strings that name none.
-    /// Oracle: uname(2)'s release as Debian, Fedora and a release
-    /// candidate write it.
+    /// release, the one below it, a later one, and strings that name none,
+    /// a sign or a space before a number among them. Oracle: uname(2)'s
+    /// release as Debian, Fedora and a release candidate write it.
     #[test]
     fn a_kernel_below_the_floor_is_told_by_its_release() {
         use super::{below_the_floor, release_of};
@@ -605,6 +595,12 @@ mod tests {
         assert_eq!(release_of(b"6.8-rc1"), Some((6, 8)));
         assert_eq!(release_of(b"6"), None);
         assert_eq!(release_of(b"Linux"), None);
+        // A sign, a space or no digits before or after the dot is no number
+        // the kernel writes.
+        for unwritten in [&b"+6.12"[..], b" 6.12", b"6.+12", b".12", b"6.", b"6.x1"] {
+            assert_eq!(release_of(unwritten), None, "{unwritten:?}");
+        }
+        assert_eq!(release_of(b"6.12\xff"), Some((6, 12)));
         assert!(!below_the_floor(b"6.6.0"));
         assert!(!below_the_floor(b"6.12.57+deb13-amd64"));
         assert!(!below_the_floor(b"7.0.1"));
@@ -639,7 +635,7 @@ mod tests {
     #[test]
     fn the_instructions_are_the_kernel_s_codes_and_offsets() {
         use linux_raw_sys::ptrace as kernel;
-        let code = |instruction: Instruction| u32::from(instruction.raw().code);
+        let code = |instruction: Instruction| u32::from(raw(instruction).code);
         assert_eq!(
             code(Instruction::load_system_call()),
             kernel::BPF_LD | kernel::BPF_W | kernel::BPF_ABS
@@ -660,7 +656,7 @@ mod tests {
             code(Instruction::and(0xff)),
             kernel::BPF_ALU | kernel::BPF_AND | kernel::BPF_K
         );
-        assert_eq!(Instruction::and(0xff).raw().k, 0xff);
+        assert_eq!(raw(Instruction::and(0xff)).k, 0xff);
         // Each argument's halves where the kernel's `seccomp_data` has
         // them: `args` an array of six 64-bit words, the low word first.
         let arguments =
@@ -669,7 +665,7 @@ mod tests {
         let data = u32::try_from(std::mem::size_of::<kernel::seccomp_data>()).expect("small");
         for (index, argument) in (0..).zip(Argument::ALL) {
             for (half, past) in [(Half::Low, 0), (Half::High, 4)] {
-                let load = Instruction::load_argument(argument, half).raw();
+                let load = raw(Instruction::load_argument(argument, half));
                 assert_eq!(
                     u32::from(load.code),
                     kernel::BPF_LD | kernel::BPF_W | kernel::BPF_ABS
@@ -679,18 +675,18 @@ mod tests {
             }
         }
         assert_eq!(Argument::ALL.len(), 6, "x86-64's calls take six at most");
-        let jump = Instruction::jump_if_equal(7, 2, 3).raw();
+        let jump = raw(Instruction::jump_if_equal(7, 2, 3));
         assert_eq!((jump.k, jump.jt, jump.jf), (7, 2, 3));
         assert_eq!(
             Instruction::jump_if_equal(7, 2, 3).parts(),
             (jump.code, jump.jt, jump.jf, jump.k)
         );
         assert_eq!(
-            Instruction::load_system_call().raw().k,
+            raw(Instruction::load_system_call()).k,
             u32::try_from(std::mem::offset_of!(kernel::seccomp_data, nr)).expect("small")
         );
         assert_eq!(
-            Instruction::load_architecture().raw().k,
+            raw(Instruction::load_architecture()).k,
             u32::try_from(std::mem::offset_of!(kernel::seccomp_data, arch)).expect("small")
         );
         assert_eq!(AUDIT_ARCH_X86_64, kernel::AUDIT_ARCH_X86_64);
@@ -701,7 +697,7 @@ mod tests {
             // ENOSYS is 38, 0x26 (asm-generic/errno.h).
             (Action::Unsupported, kernel::SECCOMP_RET_ERRNO | 0x26),
         ] {
-            assert_eq!(Instruction::give(action).raw().k, value, "{action:?}");
+            assert_eq!(raw(Instruction::give(action)).k, value, "{action:?}");
         }
     }
 

@@ -53,7 +53,7 @@ pub const PROG_TYPE_XDP: u32 = 6;
 pub const ATTACH_TYPE_XDP: u32 = 37;
 
 /// `BPF_LINK_TYPE_XDP`.
-pub const LINK_TYPE_XDP: u32 = 6;
+pub(crate) const LINK_TYPE_XDP: u32 = 6;
 
 /// `BPF_PROG_TYPE_CGROUP_DEVICE`: a program that judges each access of a
 /// control group's processes to a device node.
@@ -65,10 +65,10 @@ pub const ATTACH_TYPE_CGROUP_DEVICE: u32 = 6;
 
 /// `BPF_F_ALLOW_MULTI`: a program attached beside the group's others, each
 /// of which must allow what is asked.
-pub const ALLOW_MULTI: u32 = 1 << 1;
+pub(crate) const ALLOW_MULTI: u32 = 1 << 1;
 
 /// `BPF_F_REPLACE`: a program attached in the place of one named.
-pub const REPLACE: u32 = 1 << 2;
+pub(crate) const REPLACE: u32 = 1 << 2;
 
 /// `BPF_DEVCG_ACC_MKNOD`: a device program asked of a device node made.
 pub const DEVICE_ACCESS_MKNOD: u32 = 1;
@@ -101,7 +101,9 @@ fn name(name: &str) -> Result<[u8; OBJ_NAME_LEN], Errno> {
         return Err(Errno::INVAL);
     }
     let mut kept = [0_u8; OBJ_NAME_LEN];
-    kept[..bytes.len()].copy_from_slice(bytes);
+    for (place, byte) in kept.iter_mut().zip(bytes) {
+        *place = *byte;
+    }
     Ok(kept)
 }
 
@@ -223,18 +225,6 @@ impl Map {
         pin(self.fd.as_fd(), path)
     }
 
-    /// The bytes of a key.
-    #[must_use]
-    pub const fn key_size(&self) -> u32 {
-        self.key
-    }
-
-    /// The bytes of a value.
-    #[must_use]
-    pub const fn value_size(&self) -> u32 {
-        self.value
-    }
-
     /// Whether `buffer` is of `size`, and the map one whose elements are
     /// asked once (SC-19).
     fn holds(&self, buffer: &[u8], size: u32) -> Result<(), Errno> {
@@ -309,7 +299,7 @@ impl Map {
     /// [`Errno::INVAL`] as for [`Map::lookup`]; else what the kernel
     /// answered.
     #[doc(alias = "BPF_MAP_GET_NEXT_KEY")]
-    pub fn next_key(&self, key: Option<&[u8]>, next: &mut [u8]) -> Result<bool, Errno> {
+    pub(crate) fn next_key(&self, key: Option<&[u8]>, next: &mut [u8]) -> Result<bool, Errno> {
         if let Some(key) = key {
             self.holds(key, self.key)?;
         }
@@ -325,7 +315,8 @@ impl Map {
     ///
     /// # Errors
     ///
-    /// As [`Map::next_key`].
+    /// [`Errno::INVAL`] as for [`Map::lookup`]; else what the kernel
+    /// answered.
     pub fn keys(&self) -> Result<Vec<Vec<u8>>, Errno> {
         let size = usize::try_from(self.key).map_err(|_| Errno::OVERFLOW)?;
         let mut keys: Vec<Vec<u8>> = Vec::new();
@@ -372,9 +363,9 @@ fn information_of(object: BorrowedFd<'_>, into: &mut [u8]) -> Result<usize, Errn
 /// their end.
 fn word(bytes: &[u8], at: usize) -> u32 {
     bytes
-        .get(at..at + 4)
-        .and_then(|word| word.try_into().ok())
-        .map_or(0, u32::from_ne_bytes)
+        .get(at..)
+        .and_then(|after| after.first_chunk::<4>())
+        .map_or(0, |word| u32::from_ne_bytes(*word))
 }
 
 /// How an XDP program is linked to an interface.
@@ -543,9 +534,10 @@ impl Program {
 
     /// `bpf(BPF_PROG_ATTACH)`: the program attached to the control group
     /// whose directory `group` is, for `attach`, in the place of `replaced`
-    /// ([`REPLACE`]), among any others attached there ([`ALLOW_MULTI`]),
-    /// each of which must allow what is asked -- as runc's
-    /// `LoadAttachCgroupDeviceFilter` replaces a group's one device program.
+    /// (`BPF_F_REPLACE`), among any others attached there
+    /// (`BPF_F_ALLOW_MULTI`), each of which must allow what is asked -- as
+    /// runc's `LoadAttachCgroupDeviceFilter` replaces a group's one device
+    /// program.
     ///
     /// # Errors
     ///
@@ -754,7 +746,6 @@ mod tests {
         assert_eq!(map.delete(&[0; 4]), Err(Errno::INVAL));
         assert_eq!(map.next_key(None, &mut [0; 4]), Err(Errno::INVAL));
         assert_eq!(map.keys(), Err(Errno::INVAL));
-        assert_eq!((map.key_size(), map.value_size()), (4, 8));
         // A map of a value for each processor: refused whatever the sizes.
         for kind in [5, 6, 10, 21] {
             let map = stand_in(kind);

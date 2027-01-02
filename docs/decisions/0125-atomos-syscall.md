@@ -37,7 +37,10 @@ oracle is the header probe, and glibc's `vsnprintf` a generated row; and
 2026-12-30 (block fastlane, roadmap M4.2; the coordinator's ruling
 attack-r23 D2): a line that speaks of security is the project's own word,
 its item urgent, to be read within 2 days and said read, and its release
-held its week ·
+held its week; and 2027-01-01 (block syscallbounds, archreview-r55
+R55-12): `atomos-syscall-process` beneath this crate, where decision 0200
+placed it, and the owner's D-20261224-1413-9 with the word that replaced
+it ·
 **Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
@@ -726,3 +729,48 @@ urgent, and the day a person said it read (`cargo xtask schedule
 read-item <directory> <upstream> <release>`, the items file's columns
 `read-by` and `read`); one unread past its read-by day is said once,
 `READ-OVERDUE`, and its deadline is said overdue as before.
+
+## Amendment of 2027-01-01 (block syscallbounds; archreview-r55 R55-12)
+
+This decision's words "the one crate whose unsafe code makes them" and
+"never by a second crate of system calls" were written before
+[decision 0200](0200-the-ci-in-rust.md) placed `atomos-syscall-process`
+beneath this crate (its section on what both sides need, and its
+amendment of 2026-12-24): the CI's driver and `atomos-output` make a
+process's own calls -- the error number, signals, `waitid`, the terminal,
+limits, secret memory -- and the dependencies atomos-ci ships may not
+reach `atomos-syscall`, a reason that still holds. The kernel's interface
+is therefore the two crates together, one interface in two layers: every
+system call atomos makes beyond the standard library's is made in the
+`raw` module of one of them, under this decision's rules -- SAFETY
+comments, the one `unsafe` count, the checksum list of the upstream files
+followed -- and atomos-syscall re-exports or calls what lies beneath it.
+A third crate of system calls stays refused, and a call is added beneath
+only where a crate below atomos-syscall needs it. Both crates are built
+for `x86_64-unknown-linux-gnu` alone, refused otherwise as the program is
+compiled (Q-405, each crate's `lib.rs`), and both are held free of panics
+a byte can reach by the clippy stage's table of such crates.
+
+The owner's D-20261224-1413-9 (2026-12-24 14:13: foreign projects' own
+suites run in CI) was recorded against this decision and replaced the
+next day by D-20261225-0414-8, whose record is the amendment of
+2026-12-28 above: adopted code, as rustix is here, tested in full; a
+foreign project's own suite never run. Both are named in the list of
+amendments above so that the register and the decision say the same.
+
+And the calls no other crate makes leave the crate (CONTRIBUTING section
+5d rule 47, the leftovers-r11 list): `io::tee`, planned by nothing, is
+gone, and REQ-SYSCALL-112, on `io::tee`, `io::splice` and
+`io::sendfile`, is superseded by this amendment; `io::splice` and
+`io::sendfile` -- the whole-file copy's fallback by the kernel plans one
+or the other (the copywhole block, its item 5) -- and
+`net::datagrams::sendmmsg` -- item 7 of
+[decision 0381](0381-atomos-reactor-the-one-i-o-engine.md), which no
+protocol of the reactor's sends by yet -- are kept as patches that
+restore each whole, tests included, for the change that first calls it.
+`Uid::new` and `Gid::new`, which refused `(uid_t) -1` with `EINVAL` (the
+amendment of 2026-12-27), are gone as well: no member makes an ID from a
+file's or an account's number -- the accounts' crate keeps its IDs as
+numbers and refuses 65535 and `(uid_t) -1` itself -- so every `Uid` and
+`Gid` is one the kernel said, and `fchownat` is told an ID left as it is
+by `None` alone.

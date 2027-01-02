@@ -55,7 +55,9 @@ pub unsafe fn vsnprintf(format: &CStr, arguments: VaList<'_>) -> Result<Vec<u8>,
     // again from the start.
     let length = unsafe { written(&mut buffer, format, arguments.clone()) }?;
     if length >= FIRST {
-        buffer = vec![0_u8; length + 1];
+        // The line's length and its NUL: glibc says at most `INT_MAX`, so
+        // the sum never saturates.
+        buffer = vec![0_u8; length.saturating_add(1)];
         // SAFETY: SC-22: the caller's contract, over the arguments' own
         // cursor, which the first call left unread.
         unsafe { written(&mut buffer, format, arguments) }?;

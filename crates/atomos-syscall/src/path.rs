@@ -43,8 +43,15 @@ pub trait Argument {
 fn with_bytes<T>(bytes: &[u8], call: impl FnOnce(&CStr) -> Result<T, Errno>) -> Result<T, Errno> {
     if bytes.len() < ON_THE_STACK {
         let mut copy = [0_u8; ON_THE_STACK];
-        copy[..bytes.len()].copy_from_slice(bytes);
-        let string = CStr::from_bytes_with_nul(&copy[..=bytes.len()]).map_err(|_| Errno::INVAL)?;
+        for (place, &byte) in copy.iter_mut().zip(bytes) {
+            *place = byte;
+        }
+        // The string up to the copy's first NUL: the one after the bytes,
+        // unless they hold one of their own.
+        let string = CStr::from_bytes_until_nul(&copy)
+            .ok()
+            .filter(|string| string.count_bytes() == bytes.len())
+            .ok_or(Errno::INVAL)?;
         call(string)
     } else {
         let string = CString::new(bytes).map_err(|_| Errno::INVAL)?;

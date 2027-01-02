@@ -21,7 +21,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use atomos_syscall_process::Errno;
 
 use super::{FileType, Mode, OFlags};
-use crate::malformed::{Malformed, Unreadable};
+use crate::malformed::{Malformed, Unreadable, field, offset};
 use crate::raw;
 
 /// Where a record's length is, where its type is, and how long the fixed
@@ -120,7 +120,8 @@ impl DirEntry {
     }
 
     /// The entries of the records in `bytes`, one batch as getdents64(2)
-    /// writes it, in their order.
+    /// writes it, in their order. Called outside this crate by the fuzz
+    /// target `read_directory_entries`.
     ///
     /// # Errors
     ///
@@ -152,24 +153,25 @@ fn record(batch: &[u8], at: usize) -> Result<(DirEntry, usize), Malformed> {
             left,
         });
     };
-    let length = usize::from(u16::from_ne_bytes([fixed[LENGTH_AT], fixed[LENGTH_AT + 1]]));
-    if length > left {
+    let length = usize::from(u16::from_ne_bytes(field::<LENGTH_AT, 2, NAME_AT>(fixed)));
+    let Some((whole, after)) = rest.split_at_checked(length) else {
         return Err(Malformed::Cut {
             at,
             said: length,
             left,
         });
-    }
-    if length < SHORTEST {
-        return Err(Malformed::Record { at, length });
-    }
-    let name = CStr::from_bytes_until_nul(&rest[NAME_AT..length])
-        .map_err(|_| Malformed::Record { at, length })?;
+    };
+    let name = whole
+        .get(NAME_AT..)
+        .filter(|_| length >= SHORTEST)
+        .ok_or(Malformed::Record { at, length })?;
+    let name = CStr::from_bytes_until_nul(name).map_err(|_| Malformed::Record { at, length })?;
+    let [kind] = field::<TYPE_AT, 1, NAME_AT>(fixed);
     let entry = DirEntry {
         name: name.to_owned(),
-        kind: fixed[TYPE_AT],
+        kind,
     };
-    Ok((entry, at + length))
+    Ok((entry, offset(batch, after)))
 }
 
 impl Dir {
@@ -238,7 +240,9 @@ impl Iterator for Dir {
                 return None;
             }
         }
-        match record(&self.buffer[..self.filled], self.at) {
+        // The kernel writes no more than the buffer holds (SC-3).
+        let batch = self.buffer.get(..self.filled).unwrap_or_default();
+        match record(batch, self.at) {
             Ok((entry, next)) => {
                 self.at = next;
                 Some(Ok(entry))

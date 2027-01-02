@@ -273,15 +273,18 @@ fn attempt(what: &str, confined: bool) -> ! {
         }
         "receive" => {
             let mut buffer = vec![0; 1514];
-            net::recv(&slot, &mut buffer, RecvFlags::empty()).map(|(taken, _)| {
-                eprintln!("heard {taken}");
+            net::recv(&slot, &mut buffer, RecvFlags::empty()).map(|came| {
+                eprintln!("heard {}", came.length);
             })
         }
         "answer" => {
             net::sendmsg(&connection, b"a reply\0", &[], SendFlags::NOSIGNAL).and_then(|_| {
                 let mut buffer = [0_u8; 16];
-                net::recv(&reconciler, &mut buffer, RecvFlags::empty()).map(|(taken, _)| {
-                    eprintln!("answered {:?}", String::from_utf8_lossy(&buffer[..taken]));
+                net::recv(&reconciler, &mut buffer, RecvFlags::empty()).map(|came| {
+                    eprintln!(
+                        "answered {:?}",
+                        String::from_utf8_lossy(&buffer[..came.length])
+                    );
                 })
             })
         }

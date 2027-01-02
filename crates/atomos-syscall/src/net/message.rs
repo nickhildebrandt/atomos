@@ -24,6 +24,7 @@ use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
 use super::{LONGEST, RecvFlags, SocketAddrAny, SocketAddress};
+use crate::malformed::field;
 use crate::raw;
 use crate::time::Timespec;
 
@@ -90,6 +91,7 @@ pub struct Received {
 /// (`MSG_CTRUNC`) -- which ends the reading, as glibc's `CMSG_NXTHDR`
 /// ends it. Every input has a reading: nothing is refused, so that a
 /// receive owns every descriptor the kernel installed before the end.
+/// Called outside this crate by the fuzz target `walk_control_messages`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ControlMessages {
     /// The descriptor numbers of every `SCM_RIGHTS` message, in order, each
@@ -116,6 +118,7 @@ impl ControlMessages {
     /// header that says a length the bytes do not hold ends the walk, as
     /// `CMSG_NXTHDR` ends it, and the descriptors of the whole messages
     /// before it are still the process's, which the kernel installed.
+    /// Called outside this crate by the fuzz target `walk_control_messages`.
     #[must_use]
     pub fn of(control: &[u8]) -> Self {
         let mut read = Self {
@@ -134,26 +137,20 @@ impl ControlMessages {
             } else if kind == libc::SCM_CREDENTIALS
                 && let Some(ucred) = data.first_chunk::<UCRED>()
             {
-                let word = |at: usize| [ucred[at], ucred[at + 1], ucred[at + 2], ucred[at + 3]];
+                // `pid`, `uid` and `gid`, a 32-bit word each, in that order.
                 read.credentials = super::sockopt::credentials(libc::ucred {
-                    pid: libc::pid_t::from_ne_bytes(word(0)),
-                    uid: libc::uid_t::from_ne_bytes(word(4)),
-                    gid: libc::gid_t::from_ne_bytes(word(8)),
+                    pid: libc::pid_t::from_ne_bytes(field::<0, 4, UCRED>(ucred)),
+                    uid: libc::uid_t::from_ne_bytes(field::<4, 4, UCRED>(ucred)),
+                    gid: libc::gid_t::from_ne_bytes(field::<8, 4, UCRED>(ucred)),
                 })
                 .ok();
             } else if kind == libc::SCM_TIMESTAMPNS
                 && read.time.is_none()
                 && let Some(moment) = data.first_chunk::<TIMESPEC>()
             {
-                let (seconds, nanoseconds) = moment.split_at(8);
-                let word = |half: &[u8]| {
-                    let mut bytes = [0_u8; 8];
-                    bytes.copy_from_slice(half);
-                    i64::from_ne_bytes(bytes)
-                };
                 read.time = Some(Timespec {
-                    tv_sec: word(seconds),
-                    tv_nsec: word(nanoseconds),
+                    tv_sec: i64::from_ne_bytes(field::<0, 8, TIMESPEC>(moment)),
+                    tv_nsec: i64::from_ne_bytes(field::<8, 8, TIMESPEC>(moment)),
                 });
             }
         });
@@ -167,17 +164,38 @@ pub(crate) const ALIGNMENT: usize = std::mem::size_of::<usize>();
 
 /// A control message's header, `struct cmsghdr`: its length, a `size_t`,
 /// then its level and its type, an `int` each.
-pub(crate) const HEADER: usize = aligned(std::mem::size_of::<libc::cmsghdr>());
+pub(crate) const HEADER: usize = std::mem::size_of::<libc::cmsghdr>().next_multiple_of(ALIGNMENT);
 
-/// `length` padded to [`ALIGNMENT`] (`CMSG_ALIGN`).
-pub(crate) const fn aligned(length: usize) -> usize {
-    length.div_ceil(ALIGNMENT) * ALIGNMENT
+/// Where in a control message's header its level is.
+const LEVEL_AT: usize = ALIGNMENT;
+
+/// Where in a control message's header its type is.
+const KIND_AT: usize = ALIGNMENT + 4;
+
+/// `length` padded to [`ALIGNMENT`] (`CMSG_ALIGN`); `None` for a length
+/// so near the most a `usize` holds that its padding would pass it.
+const fn aligned(length: usize) -> Option<usize> {
+    length.checked_next_multiple_of(ALIGNMENT)
 }
 
 /// The bytes one control message of `data` bytes takes, its padding
-/// included (`CMSG_SPACE`).
-pub(crate) const fn space(data: usize) -> usize {
-    HEADER + aligned(data)
+/// included (`CMSG_SPACE`); `None` for more than a `usize` counts.
+const fn space(data: usize) -> Option<usize> {
+    match aligned(data) {
+        Some(padded) => HEADER.checked_add(padded),
+        None => None,
+    }
+}
+
+/// `space` of `DATA` bytes, a constant's: worked out when the constant
+/// is compiled, so that a length no `usize` counts fails the build.
+pub(crate) const fn space_of<const DATA: usize>() -> usize {
+    const {
+        let Some(taken) = space(DATA) else {
+            panic!("a constant's control message takes more bytes than a usize counts");
+        };
+        taken
+    }
 }
 
 /// The bytes of a descriptor's number in an `SCM_RIGHTS` message.
@@ -198,51 +216,59 @@ const TIMESPEC: usize = 16;
 /// message of [`MAX_DESCRIPTORS`], the most one message carries. Without
 /// the room for the first, the kernel installs only the descriptors the
 /// rest holds and says `MSG_CTRUNC`: 246 of 253 on a socket that asked.
-pub(crate) const CONTROL: usize = space(UCRED) + space(TIMESPEC) + space(MAX_DESCRIPTORS * NUMBER);
+pub(crate) const CONTROL: usize =
+    space_of::<UCRED>() + space_of::<TIMESPEC>() + space_of::<{ MAX_DESCRIPTORS * NUMBER }>();
 
 /// The control data of one `SCM_RIGHTS` message carrying `numbers`, none
-/// for none.
+/// for none: its header, of the length counted from the bytes written
+/// rather than summed, the numbers after it, then the padding to
+/// [`ALIGNMENT`].
 pub(crate) fn rights(numbers: &[RawFd]) -> Vec<u8> {
     if numbers.is_empty() {
         return Vec::new();
     }
-    let length = HEADER + numbers.len() * NUMBER;
-    let mut control = vec![0_u8; space(numbers.len() * NUMBER)];
-    control[..ALIGNMENT].copy_from_slice(&length.to_ne_bytes());
-    control[ALIGNMENT..ALIGNMENT + 4].copy_from_slice(&libc::SOL_SOCKET.to_ne_bytes());
-    control[ALIGNMENT + 4..ALIGNMENT + 8].copy_from_slice(&libc::SCM_RIGHTS.to_ne_bytes());
-    let (slots, _) = control[HEADER..length].as_chunks_mut::<NUMBER>();
-    for (slot, number) in slots.iter_mut().zip(numbers) {
-        *slot = number.to_ne_bytes();
+    let mut control: Vec<u8> = std::iter::repeat_n(0, HEADER)
+        .chain(numbers.iter().flat_map(|number| number.to_ne_bytes()))
+        .collect();
+    let header = control
+        .len()
+        .to_ne_bytes()
+        .into_iter()
+        .chain(libc::SOL_SOCKET.to_ne_bytes())
+        .chain(libc::SCM_RIGHTS.to_ne_bytes());
+    for (byte, said) in control.iter_mut().zip(header) {
+        *byte = said;
+    }
+    while !control.len().is_multiple_of(ALIGNMENT) {
+        control.push(0);
     }
     control
 }
 
 /// Hands `visit` each message of `control` -- its level, its type and its
 /// data --, in order. A message whose header says a length the control
-/// data does not hold ends the reading, as `CMSG_NXTHDR` ends it.
+/// data does not hold ends the reading, as `CMSG_NXTHDR` ends it; so does
+/// one whose padding runs past the bytes, for no header follows it.
 pub(crate) fn each_message(control: &[u8], mut visit: impl FnMut(libc::c_int, libc::c_int, &[u8])) {
-    let mut at = 0;
-    while let Some(header) = control.get(at..at + HEADER) {
-        let mut word = [0_u8; ALIGNMENT];
-        word.copy_from_slice(&header[..ALIGNMENT]);
-        let length = usize::from_ne_bytes(word);
-        // A length past the buffer ends the reading, never the arithmetic.
-        let start = at + HEADER;
+    let mut rest = control;
+    while let Some((header, after)) = rest.split_first_chunk::<HEADER>() {
+        let length = usize::from_ne_bytes(field::<0, ALIGNMENT, HEADER>(header));
+        // A length shorter than a header, or past the bytes, ends the
+        // reading.
         let Some(data) = length
             .checked_sub(HEADER)
-            .and_then(|data| start.checked_add(data))
-            .and_then(|end| control.get(start..end))
+            .and_then(|data| after.get(..data))
         else {
             break;
         };
-        let integer = |from: usize| {
-            let mut bytes = [0_u8; 4];
-            bytes.copy_from_slice(&header[from..from + 4]);
-            libc::c_int::from_ne_bytes(bytes)
-        };
-        visit(integer(ALIGNMENT), integer(ALIGNMENT + 4), data);
-        at += aligned(length);
+        visit(
+            libc::c_int::from_ne_bytes(field::<LEVEL_AT, 4, HEADER>(header)),
+            libc::c_int::from_ne_bytes(field::<KIND_AT, 4, HEADER>(header)),
+            data,
+        );
+        rest = aligned(length)
+            .and_then(|next| rest.get(next..))
+            .unwrap_or_default();
     }
 }
 
@@ -351,16 +377,19 @@ pub fn recvmsg(socket: impl AsFd, buffer: &mut [u8], flags: RecvFlags) -> Result
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Seek as _, Write as _};
+    use std::net::{Ipv6Addr, SocketAddrV6};
     use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd};
 
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
     use super::super::sockopt::{UCred, set_socket_passcred};
-    use super::super::{AddressFamily, RecvFlags, SocketAddrUnix, SocketType};
+    use super::super::{
+        AddressFamily, LONGEST, RecvFlags, SocketAddrAny, SocketAddrUnix, SocketType,
+    };
     use super::{
         ALIGNMENT, CONTROL, ControlMessages, HEADER, MAX_DESCRIPTORS, NUMBER, SendFlags, TIMESPEC,
-        UCRED, rights, send_vectored, sendmsg, sendmsg_to, space,
+        UCRED, aligned, rights, send_vectored, sendmsg, sendmsg_to, space, space_of,
     };
     use crate::time::Timespec;
 
@@ -720,7 +749,7 @@ mod tests {
         assert_eq!(UCRED, size_of::<kernel::ucred>());
         assert_eq!(size_of::<libc::ucred>(), size_of::<kernel::ucred>());
         for data in 0..=MAX_DESCRIPTORS * NUMBER {
-            assert_eq!(space(data), cmsg_space(data), "{data} bytes");
+            assert_eq!(space(data), Some(cmsg_space(data)), "{data} bytes");
         }
         assert_eq!(
             CONTROL,
@@ -736,7 +765,7 @@ mod tests {
         // x86-64's and every LP64 target's: a 16-byte header, a descriptor
         // padded to eight.
         assert_eq!(HEADER, 16);
-        assert_eq!(space(NUMBER), 24);
+        assert_eq!(space(NUMBER), Some(24));
         assert_eq!(CONTROL, 16 + 16 + 16 + 16 + 16 + 1016);
         let control = rights(&[3, 4]);
         assert_eq!(control.len(), 24);
@@ -767,10 +796,29 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SYSCALL-20. Technique: boundary -- the longest length
+    /// padded within a `usize`, and one byte past it; the data of the
+    /// longest message, one byte more, and the most a `usize` holds, whose
+    /// padding alone passes it. Oracle: specification --
+    /// cmsg(3)'s `CMSG_ALIGN` and `CMSG_SPACE`, whose result past the most
+    /// a `size_t` holds is no length.
+    #[test]
+    fn a_length_whose_padding_or_space_no_usize_counts_is_none() {
+        let last = usize::MAX - (ALIGNMENT - 1);
+        assert_eq!(aligned(last), Some(last));
+        assert_eq!(aligned(last + 1), None);
+        assert_eq!(aligned(usize::MAX), None);
+        let most = last - HEADER;
+        assert_eq!(space(most), Some(usize::MAX - (ALIGNMENT - 1)));
+        assert_eq!(space(most + 1), None);
+        assert_eq!(space(usize::MAX), None);
+        assert_eq!(space_of::<{ NUMBER }>(), space(NUMBER).expect("small"));
+    }
+
     /// A control message of `kind` at `SOL_SOCKET` whose data is `data`,
     /// padded as the kernel pads it.
     fn message(kind: libc::c_int, data: &[u8]) -> Vec<u8> {
-        let mut control = vec![0_u8; space(data.len())];
+        let mut control = vec![0_u8; space(data.len()).expect("a length a vector holds")];
         control[..ALIGNMENT].copy_from_slice(&(HEADER + data.len()).to_ne_bytes());
         control[ALIGNMENT..ALIGNMENT + 4].copy_from_slice(&libc::SOL_SOCKET.to_ne_bytes());
         control[ALIGNMENT + 4..ALIGNMENT + 8].copy_from_slice(&kind.to_ne_bytes());
@@ -969,6 +1017,82 @@ mod tests {
         credentials.and_then(|(pid, uid, gid)| {
             super::super::sockopt::credentials(libc::ucred { pid, uid, gid }).ok()
         })
+    }
+
+    /// A datagram socket of the standard library's on the loopback's IPv6
+    /// address, which sends the flow label its destination says
+    /// (`IPV6_FLOWINFO_SEND`) and is told of what the kernel refused of it
+    /// (`IPV6_RECVERR`), the option set through the crate's own call.
+    fn labelled_sender() -> std::net::UdpSocket {
+        let sender = std::net::UdpSocket::bind((Ipv6Addr::LOCALHOST, 0)).expect("bound");
+        for option in [libc::IPV6_FLOWINFO_SEND, libc::IPV6_RECVERR] {
+            crate::raw::net::setsockopt(
+                sender.as_fd(),
+                libc::IPPROTO_IPV6,
+                option,
+                &libc::c_int::from(true),
+            )
+            .expect("set");
+        }
+        sender
+    }
+
+    /// The address the kernel wrote of the datagram `sender` sent and the
+    /// loopback refused, waited for by poll(2): `sin6_addr` as the
+    /// datagram's destination and `sin6_flowinfo` as the flow label of its
+    /// header, which came back inside the `ICMPv6` error
+    /// (`ipv6_recv_error`). Its bytes and their length.
+    fn returned(sender: &std::net::UdpSocket) -> ([u8; LONGEST], usize) {
+        let within = crate::time::Timespec {
+            tv_sec: 30,
+            tv_nsec: 0,
+        };
+        let mut told = [crate::event::PollFd::new(
+            sender,
+            crate::event::PollFlags::ERROR,
+        )];
+        assert_eq!(crate::event::poll(&mut told, Some(&within)), Ok(1));
+        let mut address = [0_u8; LONGEST];
+        let mut data = [0_u8; 16];
+        let came =
+            crate::raw::net::recvmsg(sender.as_fd(), &mut data, &mut address, libc::MSG_ERRQUEUE)
+                .expect("the error");
+        (address, came.address)
+    }
+
+    /// The flow label of `sockaddr_in6`'s bytes as the kernel holds it:
+    /// `sin6_flowinfo`, a `__be32`, its low 20 bits.
+    fn label(address: &[u8; LONGEST]) -> u32 {
+        u32::from_be_bytes([address[4], address[5], address[6], address[7]])
+            & libc::IPV6_FLOWINFO_FLOWLABEL.cast_unsigned()
+    }
+
+    /// Technique: a round trip through the kernel (archreview-r74 Q2-2).
+    /// Oracle: specification -- ipv6(7), RFC 6437: a datagram sent with
+    /// `IPV6_FLOWINFO_SEND` carries the flow label of its destination's
+    /// `sin6_flowinfo`, a `__be32`; the kernel writes the label of a
+    /// refused datagram's header, which an `ICMPv6` error brought back, into
+    /// the address an error-queue read says (UDP's own receive writes
+    /// nought there), in the same network order. The standard library
+    /// writes `SocketAddrV6::flowinfo` into that field unchanged, so the
+    /// label's network bytes are its value in the machine's order; read
+    /// here so, the address is sent by std's `UdpSocket::send_to` under
+    /// the label the kernel wrote. Read in the network's order, as rustix
+    /// reads it, the label said and the label sent are the bytes reversed.
+    #[test]
+    fn a_flow_label_the_kernel_wrote_is_sent_again_by_the_standard_library_s_socket() {
+        const LABEL: u32 = 0x1_2345;
+        let (_held, nobody) = atomos_testkit::listening::refusing_ipv6_datagrams();
+        let sender = labelled_sender();
+        let refused = SocketAddrV6::new(*nobody.ip(), nobody.port(), LABEL.to_be(), 0);
+        sender.send_to(b"label", refused).expect("sent");
+        let (written, length) = returned(&sender);
+        assert_eq!(label(&written), LABEL, "the label of the datagram sent");
+        let read = SocketAddrV6::try_from(SocketAddrAny::written(written, length)).expect("IPv6");
+        assert_eq!(read, refused);
+        let again = labelled_sender();
+        again.send_to(b"label", read).expect("sent again");
+        assert_eq!(label(&returned(&again).0), LABEL, "the label sent again");
     }
 
     proptest! {

@@ -2,46 +2,39 @@
 
 //! atomos's own.
 //!
-//! rustix has no `recvmmsg(2)`, and its `sendmmsg(2)` carries no segment size
-//! or ECN in its control data (decision 0125).
+//! rustix has no `recvmmsg(2)` (decision 0125).
 //!
-//! Datagrams received and sent many to a call -- `recvmmsg(2)` and
-//! `sendmmsg(2)` -- with UDP's segmentation offload both ways and the two
-//! bits of Explicit Congestion Notification: what a QUIC endpoint reads and
-//! writes its packets with.
+//! Datagrams received many to a call -- `recvmmsg(2)` -- with UDP's receive
+//! offload and the two bits of Explicit Congestion Notification: what a
+//! QUIC endpoint reads its packets with.
 //!
-//! - **Segmentation offload** (udp(7)): a send that carries a segment size
-//!   ([`Outgoing::segment`], `UDP_SEGMENT`) hands the kernel one buffer of
-//!   many datagrams of that size, the last one shorter or not, which it
-//!   cuts into datagrams below the socket -- in the card, where it can. A
-//!   socket that asks for receive offload ([`super::sockopt::set_udp_gro`],
-//!   `UDP_GRO`) may be handed datagrams of one sender joined into one
-//!   buffer, each the size [`Datagram::segment`] says but the last, and is
-//!   never handed more than that one buffer holds.
+//! - **Receive offload** (udp(7)): a socket that asks for it
+//!   ([`super::sockopt::set_udp_gro`], `UDP_GRO`) may be handed datagrams
+//!   of one sender joined into one buffer, each the size
+//!   [`Datagram::segment`] says but the last, and is never handed more than
+//!   that one buffer holds.
 //! - **ECN** (RFC 3168 section 5): the two low bits of IPv4's type of
-//!   service and of IPv6's traffic class, sent by a control message of each
-//!   datagram ([`Outgoing::ecn`]) and received where the socket asks
+//!   service and of IPv6's traffic class, received where the socket asks
 //!   ([`super::sockopt::set_ip_recvtos`],
 //!   [`super::sockopt::set_ipv6_recvtclass`]).
 //!
-//! Neither call waits (`MSG_DONTWAIT`): an event loop calls them once its
+//! The call does not wait (`MSG_DONTWAIT`): an event loop calls it once its
 //! socket is ready, and again until the kernel answers [`Errno::AGAIN`].
-//! The control data is written and read here, by safe code, in the layout
-//! `cmsg(3)` gives it (`net::message`).
+//! The control data is read here, by safe code, in the layout `cmsg(3)`
+//! gives it (`net::message`).
 
-use std::net::SocketAddr;
 use std::os::fd::AsFd;
 
 use atomos_syscall_process::Errno;
 
-use super::message::{ALIGNMENT, HEADER, each_message, space};
+use super::message::{each_message, space_of};
 use super::packet::Tag;
-use super::{LONGEST, SocketAddrAny, SocketAddress};
+use super::{LONGEST, SocketAddrAny};
 use crate::raw;
 use crate::raw::net::Told;
 
-/// The most datagrams one [`recvmmsg`] or [`sendmmsg`] takes.
-pub const MOST: usize = raw::net::MOST_MESSAGES;
+/// The most datagrams one [`recvmmsg`] takes.
+pub(crate) const MOST: usize = raw::net::MOST_MESSAGES;
 
 /// The control data a datagram received makes room for: one `int`'s
 /// message each of the segment size and the traffic class, with a third's
@@ -49,15 +42,10 @@ pub const MOST: usize = raw::net::MOST_MESSAGES;
 /// a frame, which is longer --, cut by the kernel (`MSG_CTRUNC`) rather
 /// than overrun.
 const CONTROL_ROOM: usize = {
-    let datagram = 3 * space(std::mem::size_of::<libc::c_int>());
-    let frame = space(super::packet::AUXILIARY);
+    let datagram = 3 * space_of::<{ std::mem::size_of::<libc::c_int>() }>();
+    let frame = space_of::<{ super::packet::AUXILIARY }>();
     if datagram > frame { datagram } else { frame }
 };
-
-/// The control data one datagram sent carries at the most: its segment
-/// size, a `u16`, and its traffic class, an `int`.
-const CONTROL_SENT: usize =
-    space(std::mem::size_of::<u16>()) + space(std::mem::size_of::<libc::c_int>());
 
 /// A datagram's codepoint of Explicit Congestion Notification (RFC 3168
 /// section 5): the two low bits of its IPv4 type of service or IPv6 traffic
@@ -78,23 +66,12 @@ pub enum Ecn {
 impl Ecn {
     /// The codepoint of the two low bits of `bits`.
     #[must_use]
-    pub const fn of(bits: u8) -> Self {
+    pub(crate) const fn of(bits: u8) -> Self {
         match bits & 0b11 {
             0b00 => Self::NotCapable,
             0b01 => Self::CapableOne,
             0b10 => Self::CapableZero,
             _ => Self::Congested,
-        }
-    }
-
-    /// Its two bits.
-    #[must_use]
-    pub const fn bits(self) -> u8 {
-        match self {
-            Self::NotCapable => 0b00,
-            Self::CapableOne => 0b01,
-            Self::CapableZero => 0b10,
-            Self::Congested => 0b11,
         }
     }
 }
@@ -112,19 +89,28 @@ pub struct Room {
     received: usize,
 }
 
+/// The most bytes a slot holds: more than any datagram or frame the
+/// kernel hands one read -- a UDP datagram joined by receive offload is at
+/// most 65,535 bytes, a packet socket's frame that and its headers.
+const LARGEST_SLOT: usize = 1 << 17;
+
 impl Room {
-    /// Room for `count` datagrams -- at least one, at most [`MOST`] -- of
-    /// `size` bytes each, at least one: 65,535 where the socket takes
-    /// datagrams joined by receive offload, which may be that long.
+    /// Room for `count` datagrams -- at least one, at most 64, as many as
+    /// one call takes -- of `size` bytes each, at least one and at most 128
+    /// KiB: 65,535 where the socket takes datagrams joined by receive
+    /// offload, which may be that long.
     #[must_use]
     pub fn new(count: usize, size: usize) -> Self {
         let count = count.clamp(1, MOST);
-        let size = size.max(1);
+        let size = size.clamp(1, LARGEST_SLOT);
         Self {
-            data: vec![0; count * size],
+            // 64 slots of 128 KiB at most: within a `usize`, never
+            // saturated.
+            data: vec![0; count.saturating_mul(size)],
             size,
             addresses: vec![[0; LONGEST]; count],
-            control: vec![0; count * CONTROL_ROOM],
+            // At most 64 slots of a constant's room: within a `usize`.
+            control: vec![0; count.saturating_mul(CONTROL_ROOM)],
             told: vec![Told::default(); count],
             received: 0,
         }
@@ -139,18 +125,22 @@ impl Room {
             .zip(&self.told)
             .take(self.received)
             .map(|(((data, address), control), told)| {
+                // Each length clamped to its slot, as the receive clamps it.
                 let mut said = Said::default();
-                each_message(&control[..told.control], |level, kind, data| {
-                    said.read(level, kind, data);
-                });
+                each_message(
+                    control.get(..told.control).unwrap_or(control),
+                    |level, kind, data| {
+                        said.read(level, kind, data);
+                    },
+                );
                 Datagram {
-                    bytes: &data[..told.length],
+                    bytes: data.get(..told.length).unwrap_or(data),
                     from: (told.address > 0)
                         .then(|| SocketAddrAny::written(*address, told.address)),
                     segment: said.segment,
                     ecn: said.ecn,
                     tag: said.tag,
-                    cut: told.cut(),
+                    data_cut: told.cut(),
                 }
             })
     }
@@ -174,8 +164,10 @@ pub struct Datagram<'a> {
     /// socket received, where the socket asked for its auxiliary data
     /// ([`super::packet::set_packet_auxdata`]) and the frame had one.
     pub tag: Option<Tag>,
-    /// Whether it was longer than its slot, and cut (`MSG_TRUNC`).
-    pub cut: bool,
+    /// Whether it was longer than its slot, the rest of it not put there
+    /// (`MSG_TRUNC`), as [`Received::data_cut`](super::Received::data_cut)
+    /// and [`Came::data_cut`](super::Came::data_cut) say it.
+    pub data_cut: bool,
 }
 
 /// What a received datagram's control data said.
@@ -238,100 +230,6 @@ pub fn recvmmsg(socket: impl AsFd, room: &mut Room) -> Result<usize, Errno> {
     Ok(received)
 }
 
-/// One datagram, or with a segment size several, a [`sendmmsg`] sends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Outgoing<'a> {
-    /// What it carries: one datagram, or several of [`Outgoing::segment`]'s
-    /// size each, the last one shorter or not.
-    pub bytes: &'a [u8],
-    /// Where it goes.
-    pub to: SocketAddr,
-    /// Where `bytes` are several datagrams: the size of each but the last
-    /// (`UDP_SEGMENT`). The kernel takes a bounded number of segments of
-    /// one send (`UDP_MAX_SEGMENTS`, which newer kernels raised from 64 to
-    /// 128), and
-    /// 65,507 bytes in all.
-    pub segment: Option<u16>,
-    /// Its ECN codepoint, sent as its traffic class's two low bits: none
-    /// sent for [`Ecn::NotCapable`], which is the socket's own.
-    pub ecn: Ecn,
-}
-
-/// `sendmmsg(2)`, not waiting: `datagrams` sent in their order, up to
-/// [`MOST`] of them; how many went -- fewer where the socket's room ran
-/// out, the rest the caller's to send once it is ready again.
-///
-/// # Errors
-///
-/// What the kernel answered for the first: [`Errno::AGAIN`] where the
-/// socket has no room, `EINVAL` for more segments than the kernel cuts
-/// one datagram into, `EMSGSIZE` for a segment past a datagram's size,
-/// `EIO` where the card cannot cut segments and the kernel has no
-/// fallback. An error after the first is answered as the count of those
-/// sent before it.
-pub fn sendmmsg(socket: impl AsFd, datagrams: &[Outgoing<'_>]) -> Result<usize, Errno> {
-    let datagrams = &datagrams[..datagrams.len().min(MOST)];
-    let addresses: Vec<_> = datagrams
-        .iter()
-        .map(|datagram| datagram.to.encoded())
-        .collect();
-    let mut control = vec![0_u8; datagrams.len() * CONTROL_SENT];
-    let lengths: Vec<usize> = datagrams
-        .iter()
-        .zip(control.as_chunks_mut::<CONTROL_SENT>().0)
-        .map(|(datagram, room)| written(datagram, room))
-        .collect();
-    let messages: Vec<raw::net::Outgoing<'_>> = datagrams
-        .iter()
-        .zip(&addresses)
-        .zip(control.as_chunks::<CONTROL_SENT>().0.iter().zip(&lengths))
-        .map(
-            |((datagram, address), (room, &length))| raw::net::Outgoing {
-                data: datagram.bytes,
-                address: address.bytes(),
-                control: &room[..length],
-            },
-        )
-        .collect();
-    raw::net::sendmmsg(socket.as_fd(), &messages)
-}
-
-/// The control data of `datagram` written into `room`: its segment size,
-/// then its traffic class where it carries a codepoint, as `IP_TOS` to an
-/// IPv4 address and `IPV6_TCLASS` to an IPv6 one; how many bytes.
-fn written(datagram: &Outgoing<'_>, room: &mut [u8]) -> usize {
-    let mut at = 0;
-    if let Some(segment) = datagram.segment {
-        at += message(
-            &mut room[at..],
-            libc::SOL_UDP,
-            libc::UDP_SEGMENT,
-            &segment.to_ne_bytes(),
-        );
-    }
-    if datagram.ecn != Ecn::NotCapable {
-        let class = libc::c_int::from(datagram.ecn.bits()).to_ne_bytes();
-        let (level, kind) = match datagram.to {
-            SocketAddr::V4(_) => (libc::IPPROTO_IP, libc::IP_TOS),
-            SocketAddr::V6(_) => (libc::IPPROTO_IPV6, libc::IPV6_TCLASS),
-        };
-        at += message(&mut room[at..], level, kind, &class);
-    }
-    at
-}
-
-/// One control message of `level`, `kind` and `data` written at the start
-/// of `room`, which has its room (`cmsg(3)`'s layout): how many bytes it
-/// takes, its padding included.
-fn message(room: &mut [u8], level: libc::c_int, kind: libc::c_int, data: &[u8]) -> usize {
-    let length = HEADER + data.len();
-    room[..ALIGNMENT].copy_from_slice(&length.to_ne_bytes());
-    room[ALIGNMENT..ALIGNMENT + 4].copy_from_slice(&level.to_ne_bytes());
-    room[ALIGNMENT + 4..ALIGNMENT + 8].copy_from_slice(&kind.to_ne_bytes());
-    room[HEADER..length].copy_from_slice(data);
-    space(data.len())
-}
-
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -340,7 +238,7 @@ mod tests {
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
-    use super::{Datagram, Ecn, MOST, Outgoing, Room, Said};
+    use super::{Datagram, Ecn, MOST, Room, Said};
     use crate::event::{PollFd, PollFlags};
     use crate::net::{AddressFamily, SocketType, Waiting, sockopt};
     use crate::raw::net::{Told, recvmmsg};
@@ -382,15 +280,46 @@ mod tests {
                      bytes,
                      segment,
                      ecn,
-                     cut,
+                     data_cut,
                      ..
-                 }| (bytes.to_vec(), segment, ecn, cut),
+                 }| (bytes.to_vec(), segment, ecn, data_cut),
             )
             .collect()
     }
 
+    /// `sender` as a plain sender of one datagram a call, `sendto(2)`,
+    /// with the options set on the socket.
+    fn plain(sender: OwnedFd) -> std::net::UdpSocket {
+        std::net::UdpSocket::from(sender)
+    }
+
+    /// The traffic class of each datagram `sender`, of `family`, sends set
+    /// to `bits`: `IP_TOS` on IPv4, `IPV6_TCLASS` on IPv6.
+    fn marked(sender: &std::net::UdpSocket, family: AddressFamily, bits: u8) {
+        let (level, kind) = if family == AddressFamily::INET {
+            (libc::IPPROTO_IP, libc::IP_TOS)
+        } else {
+            (libc::IPPROTO_IPV6, libc::IPV6_TCLASS)
+        };
+        crate::raw::net::setsockopt(
+            std::os::fd::AsFd::as_fd(sender),
+            level,
+            kind,
+            &libc::c_int::from(bits),
+        )
+        .expect("marked");
+    }
+
+    /// Technique: partition (each of the four codepoints, over IPv4 and
+    /// IPv6). Oracle: specification -- RFC 3168 section 5, ip(7) and
+    /// ipv6(7): a datagram sent with a traffic class carries its two low
+    /// bits, which `IP_RECVTOS` and `IPV6_RECVTCLASS` hand its receiver;
+    /// recvmmsg(2) takes every datagram queued, in the order they came,
+    /// each with its sender, and answers `EAGAIN` once none is.
+    ///
+    /// Verifies: REQ-SYSCALL-20
     #[test]
-    fn datagrams_are_sent_and_received_many_to_a_call_with_their_codepoints() {
+    fn datagrams_are_received_many_to_a_call_with_their_codepoints() {
         for family in [AddressFamily::INET, AddressFamily::INET6] {
             let (receiver, at) = bound(family);
             if family == AddressFamily::INET {
@@ -399,25 +328,19 @@ mod tests {
                 sockopt::set_ipv6_recvtclass(&receiver, true).expect("asked");
             }
             let (sender, from) = bound(family);
+            let sender = plain(sender);
             let codepoints = [
-                Ecn::NotCapable,
-                Ecn::CapableOne,
-                Ecn::CapableZero,
-                Ecn::Congested,
+                (0b00, Ecn::NotCapable),
+                (0b01, Ecn::CapableOne),
+                (0b10, Ecn::CapableZero),
+                (0b11, Ecn::Congested),
             ];
             let payloads: Vec<Vec<u8>> =
                 (0..4_u8).map(|at| vec![at; 10 + usize::from(at)]).collect();
-            let outgoing: Vec<Outgoing<'_>> = payloads
-                .iter()
-                .zip(codepoints)
-                .map(|(bytes, ecn)| Outgoing {
-                    bytes,
-                    to: at,
-                    segment: None,
-                    ecn,
-                })
-                .collect();
-            assert_eq!(super::sendmmsg(&sender, &outgoing), Ok(4));
+            for (bytes, (bits, _)) in payloads.iter().zip(codepoints) {
+                marked(&sender, family, bits);
+                assert_eq!(sender.send_to(bytes, at).ok(), Some(bytes.len()));
+            }
             readable(&receiver);
             let mut room = Room::new(8, 64);
             assert_eq!(super::recvmmsg(&receiver, &mut room), Ok(4));
@@ -426,7 +349,7 @@ mod tests {
                 payloads
                     .iter()
                     .zip(codepoints)
-                    .map(|(bytes, ecn)| (bytes.clone(), None, ecn, false))
+                    .map(|(bytes, (_, ecn))| (bytes.clone(), None, ecn, false))
                     .collect::<Vec<_>>()
             );
             assert!(
@@ -444,13 +367,7 @@ mod tests {
         let (receiver, at) = bound(AddressFamily::INET);
         let (sender, _) = bound(AddressFamily::INET);
         let long = [7_u8; 100];
-        let outgoing = Outgoing {
-            bytes: &long,
-            to: at,
-            segment: None,
-            ecn: Ecn::NotCapable,
-        };
-        assert_eq!(super::sendmmsg(&sender, &[outgoing]), Ok(1));
+        assert_eq!(plain(sender).send_to(&long, at).ok(), Some(100));
         readable(&receiver);
         let mut room = Room::new(1, 40);
         assert_eq!(super::recvmmsg(&receiver, &mut room), Ok(1));
@@ -458,30 +375,36 @@ mod tests {
         assert_eq!(taken(&room), [(vec![7; 40], None, Ecn::NotCapable, true)]);
     }
 
+    /// Technique: partition (receive offload off and on). Oracle:
+    /// specification -- udp(7): a send from a socket with a segment size
+    /// (`UDP_SEGMENT`) leaves as datagrams of that size, the last one
+    /// shorter; a receiver without `UDP_GRO` takes each as a datagram of
+    /// its own, one with it may take them joined, the size of each said.
+    /// Either way the bytes are the sender's, segment by segment.
+    ///
+    /// Verifies: REQ-SYSCALL-20
     #[test]
-    fn segments_sent_as_one_buffer_arrive_as_datagrams_or_joined_with_their_size() {
-        // Without receive offload each segment is a datagram of its own;
-        // with it, the kernel may hand them joined, with their size said.
-        // Either way the bytes are the sender's, segment by segment.
+    fn segments_sent_as_one_buffer_are_received_as_datagrams_or_joined_with_their_size() {
         let bytes: Vec<u8> = (0..2_500_u32).map(|at| (at % 251) as u8).collect();
         for joined in [false, true] {
             let (receiver, at) = bound(AddressFamily::INET);
             sockopt::set_udp_gro(&receiver, joined).expect("asked");
             let (sender, _) = bound(AddressFamily::INET);
-            let outgoing = Outgoing {
-                bytes: &bytes,
-                to: at,
-                segment: Some(1_000),
-                ecn: Ecn::NotCapable,
-            };
-            assert_eq!(super::sendmmsg(&sender, &[outgoing]), Ok(1));
+            crate::raw::net::setsockopt(
+                std::os::fd::AsFd::as_fd(&sender),
+                libc::SOL_UDP,
+                libc::UDP_SEGMENT,
+                &1_000_i32,
+            )
+            .expect("segmented");
+            assert_eq!(plain(sender).send_to(&bytes, at).ok(), Some(bytes.len()));
             let mut room = Room::new(MOST, 65_535);
             let mut segments = Vec::new();
             while segments.iter().map(Vec::len).sum::<usize>() < bytes.len() {
                 readable(&receiver);
                 super::recvmmsg(&receiver, &mut room).expect("received");
                 for datagram in room.received() {
-                    assert!(!datagram.cut);
+                    assert!(!datagram.data_cut);
                     let size = datagram.segment.unwrap_or(datagram.bytes.len());
                     segments.extend(datagram.bytes.chunks(size).map(<[u8]>::to_vec));
                 }
@@ -495,30 +418,23 @@ mod tests {
     }
 
     #[test]
-    fn segments_past_the_kernel_s_bound_are_refused() {
-        let (_receiver, at) = bound(AddressFamily::INET);
-        let (sender, _) = bound(AddressFamily::INET);
-        // A thousand segments of one byte: more than any kernel's bound.
-        let bytes = [0_u8; 1_000];
-        let outgoing = Outgoing {
-            bytes: &bytes,
-            to: at,
-            segment: Some(1),
-            ecn: Ecn::NotCapable,
-        };
-        assert_eq!(super::sendmmsg(&sender, &[outgoing]), Err(Errno::INVAL));
-    }
-
-    #[test]
     fn a_room_has_at_least_one_slot_and_at_most_the_call_s() {
         assert_eq!(Room::new(0, 0).told.len(), 1);
         assert_eq!(Room::new(1_000, 8).told.len(), MOST);
+        // A slot is at least a byte and at most 128 KiB, whatever is asked.
+        assert_eq!(Room::new(1, 0).size, 1);
+        assert_eq!(Room::new(1, usize::MAX).size, 1 << 17);
     }
 
     #[test]
     fn each_codepoint_is_its_two_bits_and_a_control_message_of_another_kind_says_nothing() {
-        for bits in 0..=0b11 {
-            assert_eq!(Ecn::of(bits).bits(), bits);
+        for (bits, codepoint) in [
+            (0b00, Ecn::NotCapable),
+            (0b01, Ecn::CapableOne),
+            (0b10, Ecn::CapableZero),
+            (0b11, Ecn::Congested),
+        ] {
+            assert_eq!(Ecn::of(bits), codepoint);
         }
         let mut said = Said::default();
         said.read(libc::SOL_SOCKET, libc::SCM_RIGHTS, &3_i32.to_ne_bytes());
@@ -562,8 +478,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_codepoint_is_its_two_low_bits(bits in any::<u8>()) {
-            prop_assert_eq!(Ecn::of(bits).bits(), bits & 0b11);
-            prop_assert_eq!(Ecn::of(Ecn::of(bits).bits()), Ecn::of(bits));
+            prop_assert_eq!(Ecn::of(bits), Ecn::of(bits & 0b11));
         }
     }
 }

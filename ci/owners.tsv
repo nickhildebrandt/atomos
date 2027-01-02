@@ -121,11 +121,10 @@ method	atomos_syscall::spawn::pidfd_spawn	crates/atomos-confinement/src/launch.r
 method	atomos_syscall::fs::fchmodat2	crates/atomos-syscall/tests/processes/seccomp.rs	where-depended	changes a file's bits by Linux 6.6's call, which the image's kernel has and a build machine's may not: the image's own commands alone (roadmap M24.31, decision 0125)
 # The userfaultfd of atomos-syscall, which holds atomos-syscall-process's
 # SC-20 to the kernel -- a shared mapping of a memory file sealed against
-# writing is refused registration -- and which no program of an image opens:
-# its crate's process test asks it on the build machines' kernel, and the
-# test daemon's claim `desktop:fonts/mapped` is to ask it on the image's own
-# (the coordinator's ruling of 2026-12-29 on SC-20).
-method	atomos_syscall::userfaultfd::Userfaultfd::open	crates/atomos-syscall/tests/processes/system.rs	where-depended	opens a userfaultfd, through which a process fills the pages of the ranges it registers: the tests that hold atomos-syscall-process's SC-20 to the kernel alone, never a program of an image but the test daemon (§3)
+# writing is refused registration. One test may use it (the owner's uf-1,
+# D-20261230-0015-6): atomos-syscall's system test alone, on the build
+# machines' kernel; no program of the finished system gets it.
+method	atomos_syscall::userfaultfd::Userfaultfd::open	crates/atomos-syscall/tests/processes/system.rs	where-depended	opens a userfaultfd, through which a process fills the pages of the ranges it registers: atomos-syscall's system test alone, which holds atomos-syscall-process's SC-20 to the build machines' kernel; no program of the finished system gets it (the owner's uf-1, D-20261230-0015-6; §3)
 # The effective set of a thread that holds a capability permitted is made
 # by one way, set_effective_capabilities: emptied before the thread reads
 # what another sends it, raised for the steps that take the capability
@@ -262,8 +261,6 @@ method	std::os::unix::net::UnixStream::set_read_timeout	crates/atomos-cryptograp
 method	std::os::unix::net::UnixStream::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-unbound-control/src/lib.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
 method	std::os::unix::net::UnixDatagram::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-login/tests/program.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
 method	std::os::unix::net::UnixDatagram::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	socket2::Socket::set_read_timeout	-	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	socket2::Socket::set_write_timeout	-	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
 method	atomos_syscall::net::sockopt::set_socket_timeout	crates/atomos-dyndns/src/address.rs,crates/atomos-syscall/src/net/sockopt.rs	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
 method	atomos_cryptography::tls::Socket::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-dyndns/src/address.rs	where-depended	Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)
 method	atomos_cryptography::tls::Socket::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-dyndns/src/address.rs	where-depended	Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)
@@ -510,7 +507,7 @@ method	atomos_journal::event::here	crates/atomos-journal/src/event.rs,crates/ato
 # depend on atomos-syscall but not inside it (measured, sealedmemfd,
 # 2026-12-29), so a definition elsewhere, named here by its re-export, would
 # leave atomos-syscall's own code unrefused.
-method	atomos_syscall::fs::fcntl_add_seals	crates/atomos-compositor/src/lock_record.rs,crates/atomos-compositor/tests/common/record.rs,crates/atomos-compositor/tests/dmabuf.rs,crates/atomos-graphics/tests/dmabuf.rs,crates/atomos-picture-loader/tests/pictures.rs,crates/atomos-picture/src/client/mod.rs,crates/atomos-picture/src/client/tests.rs,crates/atomos-syscall/src/dmabuf.rs,crates/atomos-syscall/src/fs/mod.rs,crates/atomos-syscall/src/fs/sealed.rs,crates/atomos-wayland/tests/common/mod.rs,crates/atomos-wayland/tests/shm.rs,fuzz/targets/drive_compositor.rs	where-depended	bytes are put in a sealed memory file by atomos_syscall::fs::memfd_sealed, written once (archreview-r113 R113-8); seals by hand only where the file is no such copy: the lock's record (decision 0365), a frame the helper filled (decision 0247), udmabuf's pages and a client's pool, sealed against shrinking alone
+method	atomos_syscall::fs::fcntl_add_seals	crates/atomos-compositor/src/lock_record.rs,crates/atomos-compositor/tests/common/record.rs,crates/atomos-picture-loader/tests/pictures.rs,crates/atomos-picture/src/client/mod.rs,crates/atomos-picture/src/client/tests.rs,crates/atomos-syscall/src/fs/mod.rs,crates/atomos-syscall/src/fs/sealed.rs,crates/atomos-testkit/src/dmabuf.rs,crates/atomos-wayland/tests/shm.rs,fuzz/targets/drive_compositor.rs	where-depended	bytes are put in a sealed memory file by atomos_syscall::fs::memfd_sealed, written once (archreview-r113 R113-8); seals by hand only where the file is no such copy: the lock's record (decision 0365), a frame the helper filled (decision 0247), udmabuf's pages and a client's pool, sealed against shrinking alone
 # A program waits for a file, a directory or a mount by atomos-event-loop's
 # FileWatch and MountWatch, the one watch of the file system (decision 0149
 # as amended 2026-12-27, D-20261226-2153, roadmap M22.622): the loop's one

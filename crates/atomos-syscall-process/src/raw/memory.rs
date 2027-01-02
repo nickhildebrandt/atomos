@@ -27,9 +27,12 @@
 //! so that no two living parts share a byte (SC-18), set to zero as it is
 //! cut. A part lends its bytes as a slice -- of bytes, or of a plain
 //! integer -- for as long as it is borrowed: the two lendings, to read and
-//! to write, are all the `unsafe` a secret's bytes need -- an array or text
-//! is made of the lent slice in safe code, checked.
+//! to write, and a [`Whole`] part's lending of its array, to read and to
+//! write, are all the `unsafe` a secret's bytes need -- text is made of the
+//! lent slice in safe code, checked, and an array's length is checked once,
+//! as its part is made whole.
 
+use std::marker::PhantomData;
 use std::num::NonZeroUsize;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
@@ -303,7 +306,7 @@ impl Part {
         // start is never null, as the region's is not, and is aligned for
         // `T`, as above; and `T` is a plain integer (`Plain`), of which
         // every pattern of bits is a value.
-        unsafe { std::slice::from_raw_parts(start, self.length / size_of::<T>()) }
+        unsafe { std::slice::from_raw_parts(start, self.length / plain_size::<T>()) }
     }
 
     /// The part lent as plain integers to be written, as [`Part::lent`].
@@ -314,7 +317,7 @@ impl Part {
         // mutable borrow, so nothing else reads or writes the bytes while
         // it lasts, and any integer written is a pattern of bits the part
         // may hold.
-        unsafe { std::slice::from_raw_parts_mut(start, self.length / size_of::<T>()) }
+        unsafe { std::slice::from_raw_parts_mut(start, self.length / plain_size::<T>()) }
     }
 
     /// How many bytes the part holds.
@@ -327,6 +330,56 @@ impl Part {
     pub(crate) fn address(&self) -> usize {
         self.start().addr()
     }
+}
+
+/// A part that holds exactly `N` plain integers of the kind `T`, lent as
+/// one array for as long as it is borrowed: the array a secret of a fixed
+/// length is, whole by construction (SC-18).
+#[derive(Debug)]
+pub(crate) struct Whole<T: Plain, const N: usize> {
+    /// The part, of `N` integers' bytes exactly.
+    part: Part,
+    /// What they are.
+    kind: PhantomData<T>,
+}
+
+impl<T: Plain, const N: usize> Whole<T, N> {
+    /// `part` as `N` integers, where it holds their bytes exactly and
+    /// starts where they may; none otherwise.
+    pub(crate) fn of(part: Part) -> Option<Self> {
+        let whole = N.checked_mul(size_of::<T>()) == Some(part.length)
+            && part.start().cast::<[T; N]>().is_aligned();
+        whole.then_some(Self {
+            part,
+            kind: PhantomData,
+        })
+    }
+
+    /// The integers, lent as an array for as long as they are borrowed.
+    pub(crate) fn lent(&self) -> &[T; N] {
+        let start = self.part.start().cast::<[T; N]>();
+        // SAFETY: SC-18 -- as `Part::lent`: the part's bytes lie within its
+        // mapped region, no other living part was given them, and they are
+        // written only through `lent_mut`; its length is `N` integers' bytes
+        // exactly and its start aligned for them, as `of` checked.
+        unsafe { &*start }
+    }
+
+    /// The integers, lent as an array to be written, as [`Whole::lent`].
+    pub(crate) fn lent_mut(&mut self) -> &mut [T; N] {
+        let start = self.part.start().cast::<[T; N]>();
+        // SAFETY: SC-18 -- as `lent`; the borrow is this value's one
+        // mutable borrow, so nothing else reads or writes the bytes while it
+        // lasts, and any integer written is a pattern of bits the part may
+        // hold.
+        unsafe { &mut *start }
+    }
+}
+
+/// The size of a `T`, in bytes: a plain integer is never of no size, which
+/// the compiler holds for each `T` the crate lends a part as.
+fn plain_size<T: Plain>() -> NonZeroUsize {
+    const { NonZeroUsize::new(size_of::<T>()).expect("a plain integer has a size") }
 }
 
 impl Drop for Part {

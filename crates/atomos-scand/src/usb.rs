@@ -319,7 +319,7 @@ impl Announcements {
         let received = atomos_syscall::io::retry_on_intr(|| {
             atomos_syscall::net::recv(&self.socket, &mut buffer, RecvFlags::empty())
         });
-        heard(received.map(|(came, _)| &buffer[..came]))
+        heard(received.map(|came| &buffer[..came.length]))
     }
 }
 

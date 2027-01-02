@@ -382,8 +382,8 @@ mod tests {
     use atomos_journal::{Priority, Recording};
     use atomos_ntp::time::NtpDuration;
     use atomos_syscall::net::{
-        AddressFamily, RecvFlags, Shutdown, SocketAddrUnix, SocketType, accept, bind, listen, recv,
-        send, shutdown, socket,
+        AddressFamily, Came, RecvFlags, Shutdown, SocketAddrUnix, SocketType, accept, bind, listen,
+        recv, send, shutdown, socket,
     };
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
@@ -602,7 +602,12 @@ mod tests {
                 let mut heard: Vec<Request> = Vec::new();
                 while let Ok(connection) = accept(&listener) {
                     let mut message = [0_u8; 32];
-                    while let Ok((put, 1..)) = recv(&connection, &mut message, RecvFlags::empty()) {
+                    while let Ok(Came {
+                        length: put,
+                        full_length: 1..,
+                        ..
+                    }) = recv(&connection, &mut message, RecvFlags::empty())
+                    {
                         let request = Request::read(&message[..put]).expect("a request");
                         let first = unanswered(&request) && !heard.iter().any(unanswered);
                         heard.push(request);

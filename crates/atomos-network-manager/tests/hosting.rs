@@ -1856,9 +1856,9 @@ fn a_line_s_session_socket_passes_the_control_protocols_alone() {
     ] {
         net::send(&sender, &sent).expect("sent");
         let mut buffer = [0; 64];
-        if let Ok((taken, _)) = net::recv(&receiver, &mut buffer, RecvFlags::DONTWAIT) {
+        if let Ok(came) = net::recv(&receiver, &mut buffer, RecvFlags::DONTWAIT) {
             kept.push(u16::from_be_bytes([buffer[20], buffer[21]]));
-            assert_eq!(taken, sent.len());
+            assert_eq!(came.length, sent.len());
         }
     }
     assert_eq!(kept, [0xc021, 0x8000, 0x8021]);

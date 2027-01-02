@@ -73,6 +73,9 @@ pub enum Failed {
     /// The socket could not be made, bound or used.
     #[error("the owner's socket failed")]
     Socket(#[source] Errno),
+    /// The address the kernel said of the socket is no netlink address.
+    #[error("the owner's socket has no netlink address")]
+    Address(#[source] atomos_syscall::malformed::Malformed),
     /// The socket's buffers could not be made to hold a transaction and
     /// its answers: beyond the system's ceilings, without `CAP_NET_ADMIN`
     /// of the machine.
@@ -189,12 +192,13 @@ impl Owner {
     ///
     /// # Errors
     ///
-    /// [`Failed::Socket`] where the socket's address cannot be read.
+    /// [`Failed::Socket`] where the socket's address cannot be read,
+    /// [`Failed::Address`] where it is no netlink address.
     pub fn port(&self) -> Result<u32, Failed> {
         let address = atomos_syscall::net::getsockname(&self.socket).map_err(Failed::Socket)?;
         SocketAddrNetlink::try_from(address)
             .map(|address| address.port())
-            .map_err(Failed::Socket)
+            .map_err(Failed::Address)
     }
 
     /// How the kernel's table differs from the declaration ([`drift`]).
@@ -366,7 +370,7 @@ impl Owner {
     /// read.
     fn received(&self, buffer: &mut [u8]) -> Result<usize, Failed> {
         atomos_syscall::net::recv(&self.socket, buffer, RecvFlags::empty())
-            .map(|(size, _)| size)
+            .map(|came| came.length)
             .map_err(unread)
     }
 }

@@ -42,6 +42,7 @@
 //!   into requests within netlink's bounds.
 //! - [`attributes`]: netlink's attributes, read and written for the
 //!   families whose messages are atomos's own.
+//! - [`audit`]: the kernel's audit status, as `AUDIT_GET` answers it.
 //!
 //! **A refusal says why where the socket asked** (`NETLINK_EXT_ACK`, set
 //! by the caller through `atomos-syscall`): the kernel's words and the
@@ -96,6 +97,7 @@
 #![forbid(unsafe_code)]
 
 pub mod attributes;
+pub mod audit;
 pub mod conntrack;
 pub mod diagnostics;
 pub mod ethtool;

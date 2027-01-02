@@ -58,8 +58,7 @@ impl Kernel {
     /// [`Error::Read`], where the socket failed.
     pub fn drained(&self) -> Result<bool, Error> {
         drain(|buffer| {
-            atomos_syscall::net::recv(&self.socket, buffer, RecvFlags::DONTWAIT)
-                .map(|(came, _)| came)
+            Ok(atomos_syscall::net::recv(&self.socket, buffer, RecvFlags::DONTWAIT)?.length)
         })
     }
 }

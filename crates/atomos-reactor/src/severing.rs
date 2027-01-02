@@ -22,7 +22,7 @@ pub(crate) enum Severed {
     Unnamed(#[source] atomos_peer::Refusal),
     /// The kernel named a TCP peer by no address of IPv4 or IPv6.
     #[error("its peer has no address of IPv4 or IPv6")]
-    Unaddressed(#[source] Errno),
+    Unaddressed(#[source] atomos_syscall::malformed::Malformed),
     /// Its TLS session could not be begun.
     #[error("its TLS session could not be begun")]
     Session(#[source] nonblocking::Error),
@@ -174,7 +174,12 @@ mod tests {
             why: "no protocol of ours".to_owned(),
         };
         let failures = [
-            Severed::Unaddressed(Errno::INVAL),
+            Severed::Unaddressed(atomos_syscall::malformed::Malformed::Address {
+                family: Some(1),
+                length: 5,
+                expected: 10,
+                expected_length: 28,
+            }),
             Severed::Session(nonblocking::Error::Truncated),
             Severed::Handshake(unmet()),
             Severed::Read(refused()),

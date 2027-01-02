@@ -290,11 +290,11 @@ impl Broker {
             &mut buffer,
             RecvFlags::TRUNC | RecvFlags::DONTWAIT,
         ) {
-            Ok((_, 0)) | Err(_) => {
+            Ok(received) if received.full_length > 0 => received.full_length,
+            _ => {
                 self.end(connection, journal);
                 return;
             }
-            Ok((_, came)) => came,
         };
         // A record longer than the buffer reads as the buffer whole: its
         // length, not its bytes, is what makes it no request.

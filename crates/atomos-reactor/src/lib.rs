@@ -43,7 +43,7 @@
 //! queues its answer. A handler is written once, for TCP and Unix alike. Datagrams are
 //! the protocol's own to read and send, on the sockets [`sockets`] binds
 //! and [`steering`] steers to their connection's thread, with
-//! atomos-syscall's `recvmmsg`, `sendmmsg`, segmentation and ECN.
+//! atomos-syscall's `recvmmsg`, segmentation and ECN.
 //!
 //! ```
 //! use std::io::{Read as _, Write as _};
@@ -391,6 +391,10 @@ pub enum Error {
     /// TCP or a Unix socket.
     #[error("the socket the reactor was given is no listening stream socket of TCP or Unix")]
     NotListening,
+    /// The kernel named a socket the reactor bound by no IP address of
+    /// its family's whole structure.
+    #[error("the kernel named the reactor's bound socket by no IP address")]
+    Unaddressed(#[source] atomos_syscall::malformed::Malformed),
 }
 
 impl Error {

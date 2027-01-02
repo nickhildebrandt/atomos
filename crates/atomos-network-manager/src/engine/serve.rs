@@ -584,11 +584,11 @@ impl Engine {
         };
         let mut buffer = vec![0; LONGEST_LINE_FRAME];
         for _ in 0..FRAMES_A_TURN {
-            let taken = match net::recv(socket, &mut buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC)
-            {
-                // Longer than a PPPoE frame: none of the line's.
-                Ok((taken, came)) if came > taken => continue,
-                Ok((taken, _)) => taken,
+            let taken = match net::recv(socket, &mut buffer, RecvFlags::DONTWAIT) {
+                // Longer than a PPPoE frame, the buffer cut it: none of the
+                // line's.
+                Ok(came) if came.data_cut => continue,
+                Ok(came) => came.length,
                 Err(error) if unread(error, slot, journal) => continue,
                 Err(_) => break,
             };
@@ -656,11 +656,13 @@ impl Engine {
         for _ in 0..FRAMES_A_TURN {
             let taken = match net::recv(socket, &mut buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC)
             {
-                Ok((taken, came)) if came > taken => {
-                    self.refuse(&Refusal::Length(came), journal);
+                // Longer than the longest frame read, the buffer cut it:
+                // refused with its whole length.
+                Ok(came) if came.data_cut => {
+                    self.refuse(&Refusal::Length(came.full_length), journal);
                     continue;
                 }
-                Ok((taken, _)) => taken,
+                Ok(came) => came.length,
                 Err(error) if unread(error, slot, journal) => continue,
                 Err(_) => break,
             };
@@ -1162,7 +1164,9 @@ mod tests {
                 "a frame in time"
             );
             let mut buffer = vec![0; 2048];
-            let (taken, _) = net::recv(wire, &mut buffer, RecvFlags::DONTWAIT).expect("a frame");
+            let taken = net::recv(wire, &mut buffer, RecvFlags::DONTWAIT)
+                .expect("a frame")
+                .length;
             buffer.truncate(taken);
             buffer
         }

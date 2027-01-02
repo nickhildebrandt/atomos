@@ -35,7 +35,9 @@ use crate::Error;
 ///
 /// [`Error::Kernel`] of the socket, its options -- a congestion control
 /// the kernel does not allow an unprivileged process -- its bind
-/// (`EADDRINUSE` where another group holds the address) or its listen.
+/// (`EADDRINUSE` where another group holds the address) or its listen;
+/// [`Error::Unaddressed`] where the kernel names the socket bound by no
+/// IP address.
 pub fn listeners(
     address: SocketAddr,
     count: usize,
@@ -92,7 +94,9 @@ pub fn given(socket: OwnedFd, count: usize) -> Result<(Vec<OwnedFd>, Option<Sock
 ///
 /// # Errors
 ///
-/// [`Error::Kernel`] of the socket, its options or its bind.
+/// [`Error::Kernel`] of the socket, its options or its bind;
+/// [`Error::Unaddressed`] where the kernel names the socket bound by no
+/// IP address.
 pub fn datagram_sockets(
     address: SocketAddr,
     count: usize,
@@ -135,7 +139,7 @@ fn group(
             bound = SocketAddr::try_from(
                 net::getsockname(&socket).map_err(Error::kernel("getsockname"))?,
             )
-            .map_err(Error::kernel("getsockname"))?;
+            .map_err(Error::Unaddressed)?;
         }
         sockets.push(socket);
     }

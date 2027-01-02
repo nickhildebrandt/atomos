@@ -22,65 +22,44 @@ use std::os::fd::{AsRawFd as _, BorrowedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::checked;
+use super::{IOC_NONE, IOC_READ, IOC_WRITE, checked, ioctl_request};
 
 /// `UINPUT_IOCTL_BASE`, `'U'`: the type byte of every uinput request.
-const BASE: libc::Ioctl = 0x55;
+const BASE: u8 = b'U';
 
-/// `_IOC_SIZEBITS`: the bits a request has for its argument's size.
-const SIZE_BITS: u32 = 14;
-
-/// `_IOC_NONE`: a request without an argument.
-const NONE: libc::Ioctl = 0;
-
-/// `_IOC_WRITE`: a request whose argument the kernel reads.
-const WRITE: libc::Ioctl = 1;
-
-/// `_IOC_READ`: a request whose argument the kernel writes.
-const READ: libc::Ioctl = 2;
-
-/// `_IOC(direction, 'U', number, size)`. A size its 14 bits cannot hold
-/// would run into the direction's bits, and is refused: at compile time for
-/// every request this crate names, which are constants.
-pub(crate) const fn request(
-    direction: libc::Ioctl,
-    number: libc::Ioctl,
-    size: usize,
-) -> libc::Ioctl {
-    assert!(
-        size < 1 << SIZE_BITS,
-        "an argument too large for a request's size"
-    );
-    (direction << 30) | ((size as libc::Ioctl) << 16) | (BASE << 8) | number
+/// `_IOC(direction, 'U', number, size)`, by the crate's one encoder
+/// ([`ioctl_request`]).
+pub(crate) const fn request(direction: libc::Ioctl, number: u8, size: usize) -> libc::Ioctl {
+    ioctl_request(direction, BASE, number, size)
 }
 
 /// `UI_DEV_CREATE`: the device made of what was set.
-pub(crate) const DEVICE_CREATE: libc::Ioctl = request(NONE, 1, 0);
+pub(crate) const DEVICE_CREATE: libc::Ioctl = request(IOC_NONE, 1, 0);
 /// `UI_DEV_DESTROY`: the device taken away.
-pub(crate) const DEVICE_DESTROY: libc::Ioctl = request(NONE, 2, 0);
+pub(crate) const DEVICE_DESTROY: libc::Ioctl = request(IOC_NONE, 2, 0);
 /// `UI_DEV_SETUP`.
-pub(crate) const DEVICE_SETUP: libc::Ioctl = request(WRITE, 3, size_of::<Setup>());
+pub(crate) const DEVICE_SETUP: libc::Ioctl = request(IOC_WRITE, 3, size_of::<Setup>());
 /// `UI_ABS_SETUP`.
-pub(crate) const ABSOLUTE_SETUP: libc::Ioctl = request(WRITE, 4, size_of::<AbsoluteSetup>());
+pub(crate) const ABSOLUTE_SETUP: libc::Ioctl = request(IOC_WRITE, 4, size_of::<AbsoluteSetup>());
 /// `UI_SET_EVBIT`: an event type the device sends.
-pub(crate) const SET_EVENT_BIT: libc::Ioctl = request(WRITE, 100, size_of::<libc::c_int>());
+pub(crate) const SET_EVENT_BIT: libc::Ioctl = request(IOC_WRITE, 100, size_of::<libc::c_int>());
 /// `UI_SET_KEYBIT`: a key or button.
-pub(crate) const SET_KEY_BIT: libc::Ioctl = request(WRITE, 101, size_of::<libc::c_int>());
+pub(crate) const SET_KEY_BIT: libc::Ioctl = request(IOC_WRITE, 101, size_of::<libc::c_int>());
 /// `UI_SET_RELBIT`: a relative axis.
-pub(crate) const SET_RELATIVE_BIT: libc::Ioctl = request(WRITE, 102, size_of::<libc::c_int>());
+pub(crate) const SET_RELATIVE_BIT: libc::Ioctl = request(IOC_WRITE, 102, size_of::<libc::c_int>());
 /// `UI_SET_ABSBIT`: an absolute axis.
-pub(crate) const SET_ABSOLUTE_BIT: libc::Ioctl = request(WRITE, 103, size_of::<libc::c_int>());
+pub(crate) const SET_ABSOLUTE_BIT: libc::Ioctl = request(IOC_WRITE, 103, size_of::<libc::c_int>());
 /// `UI_SET_SWBIT`: a switch.
-pub(crate) const SET_SWITCH_BIT: libc::Ioctl = request(WRITE, 109, size_of::<libc::c_int>());
+pub(crate) const SET_SWITCH_BIT: libc::Ioctl = request(IOC_WRITE, 109, size_of::<libc::c_int>());
 /// `UI_SET_PROPBIT`: a property of the device.
-pub(crate) const SET_PROPERTY_BIT: libc::Ioctl = request(WRITE, 110, size_of::<libc::c_int>());
+pub(crate) const SET_PROPERTY_BIT: libc::Ioctl = request(IOC_WRITE, 110, size_of::<libc::c_int>());
 
 /// The room asked for the device's name in `/sys/class/input`: `input`
 /// and a decimal number, far shorter.
 pub(crate) const SYSTEM_NAME_ROOM: usize = 64;
 
 /// `UI_GET_SYSNAME(len)`, of [`SYSTEM_NAME_ROOM`] bytes.
-pub(crate) const GET_SYSTEM_NAME: libc::Ioctl = request(READ, 44, SYSTEM_NAME_ROOM);
+pub(crate) const GET_SYSTEM_NAME: libc::Ioctl = request(IOC_READ, 44, SYSTEM_NAME_ROOM);
 
 /// `UINPUT_MAX_NAME_SIZE`: a device's name with its NUL.
 pub(crate) const NAME_SIZE: usize = 80;

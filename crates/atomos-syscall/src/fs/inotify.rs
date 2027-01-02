@@ -24,7 +24,7 @@
     reason = "the mask's own module and the watch of Kea's state directory's: their types, the call that adds a watch with the mask, and their tests (ci/owners.tsv)"
 )]
 
-use std::ffi::OsString;
+use std::ffi::{CStr, OsString};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
-use crate::malformed::{Malformed, Unreadable};
+use crate::malformed::{Malformed, Unreadable, field, offset};
 use crate::path::Argument;
 use crate::raw;
 
@@ -183,7 +183,8 @@ const READS: usize = 64;
 /// never writes ([`Unreadable::Malformed`]).
 pub fn read_events(inotify: impl AsFd, buffer: &mut [u8]) -> Result<Vec<Event>, Unreadable> {
     let length = crate::io::read(inotify, buffer)?;
-    Ok(read(&buffer[..length])?)
+    // The read answers no more than the buffer's length (SC-3).
+    Ok(read(buffer.get(..length).unwrap_or_default())?)
 }
 
 /// Every event `inotify` holds, read until it holds no more, each handed to
@@ -203,11 +204,12 @@ pub fn read_events(inotify: impl AsFd, buffer: &mut [u8]) -> Result<Vec<Event>, 
 /// were handed to `each`.
 pub fn drained(inotify: impl AsFd, mut each: impl FnMut(Event)) -> Result<usize, Unreadable> {
     let mut buffer = [0_u8; PAGE];
-    let mut read = 0;
+    let mut read = 0_usize;
     for _ in 0..READS {
         match read_events(&inotify, &mut buffer) {
             Ok(events) => {
-                read += events.len();
+                // At most 256 events a page, 64 pages: far within a usize.
+                read = read.saturating_add(events.len());
                 events.into_iter().for_each(&mut each);
             }
             Err(Unreadable::Kernel(Errno::AGAIN)) => break,
@@ -215,11 +217,6 @@ pub fn drained(inotify: impl AsFd, mut each: impl FnMut(Event)) -> Result<usize,
         }
     }
     Ok(read)
-}
-
-/// The four bytes of `header` at `at`, one of its fields.
-fn word(header: &[u8; HEADER], at: usize) -> [u8; 4] {
-    [header[at], header[at + 1], header[at + 2], header[at + 3]]
 }
 
 /// The events `bytes` hold, one `struct inotify_event` after another, each
@@ -237,35 +234,37 @@ fn word(header: &[u8; HEADER], at: usize) -> [u8; 4] {
 /// NUL, which the kernel always writes ([`Malformed::Record`]).
 pub fn read(bytes: &[u8]) -> Result<Vec<Event>, Malformed> {
     let mut told = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        let rest = &bytes[at..];
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        let at = offset(bytes, rest);
         let left = rest.len();
-        let Some(header) = rest.first_chunk::<HEADER>() else {
+        let Some((header, after_header)) = rest.split_first_chunk::<HEADER>() else {
             return Err(Malformed::Header {
                 at,
                 header: HEADER,
                 left,
             });
         };
-        let said = usize::try_from(u32::from_ne_bytes(word(header, LENGTH_AT)))
-            .map_or(usize::MAX, |length| length.saturating_add(HEADER));
-        if said > left {
+        let length = usize::try_from(u32::from_ne_bytes(field::<LENGTH_AT, 4, HEADER>(header)))
+            .unwrap_or(usize::MAX);
+        let said = length.saturating_add(HEADER);
+        let Some((padded, after)) = after_header.split_at_checked(length) else {
             return Err(Malformed::Cut { at, said, left });
-        }
-        let padded = &rest[HEADER..said];
-        let name = match padded.iter().position(|&byte| byte == 0) {
-            Some(end) => &padded[..end],
-            None if padded.is_empty() => padded,
-            None => return Err(Malformed::Record { at, length: said }),
+        };
+        let name = match CStr::from_bytes_until_nul(padded) {
+            Ok(name) => name.to_bytes(),
+            Err(_) if padded.is_empty() => padded,
+            Err(_) => return Err(Malformed::Record { at, length: said }),
         };
         told.push(Event {
-            watch: i32::from_ne_bytes(word(header, WATCH_AT)),
-            mask: EventFlags::from_bits_retain(u32::from_ne_bytes(word(header, MASK_AT))),
-            cookie: u32::from_ne_bytes(word(header, COOKIE_AT)),
+            watch: i32::from_ne_bytes(field::<WATCH_AT, 4, HEADER>(header)),
+            mask: EventFlags::from_bits_retain(u32::from_ne_bytes(field::<MASK_AT, 4, HEADER>(
+                header,
+            ))),
+            cookie: u32::from_ne_bytes(field::<COOKIE_AT, 4, HEADER>(header)),
             name: (!name.is_empty()).then(|| OsString::from_vec(name.to_vec())),
         });
-        at += said;
+        rest = after;
     }
     Ok(told)
 }

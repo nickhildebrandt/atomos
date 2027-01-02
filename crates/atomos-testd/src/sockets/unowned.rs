@@ -43,12 +43,11 @@ fn asked(message: RouteNetlinkMessage, flags: u16) -> Result<(), std::io::Error>
     let mut buffer = vec![0_u8; super::machine::PART];
     let mut heard = Heard::Continues;
     while heard == Heard::Continues {
-        let (copied, whole) = atomos_syscall::net::recv(
+        let copied = super::machine::held_whole(atomos_syscall::net::recv(
             &socket,
             &mut buffer,
             RecvFlags::DONTWAIT | RecvFlags::TRUNC,
-        )?;
-        let copied = super::machine::held_whole(copied, whole)?;
+        )?)?;
         heard = answer
             .read(&buffer[..copied], |_: RouteNetlinkMessage| {})
             .map_err(std::io::Error::other)?;

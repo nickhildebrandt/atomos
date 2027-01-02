@@ -107,7 +107,7 @@ impl Events {
 
     /// The events the last wait returned, in the kernel's order.
     pub fn iter(&self) -> impl Iterator<Item = Event> + '_ {
-        self.raw[..self.told].iter().copied().map(Event::of)
+        self.raw.iter().take(self.told).copied().map(Event::of)
     }
 }
 

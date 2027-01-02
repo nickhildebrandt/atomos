@@ -110,17 +110,35 @@ pub fn set_socket_timeout(
 
 /// `getsockopt(SO_RCVTIMEO or SO_SNDTIMEO)`: how long a receive or a send
 /// waits, as the kernel keeps it -- in its ticks, rounded up; `None` for as
-/// long as it takes.
+/// long as it takes. Called outside this crate by atomos-dbus's unit tests
+/// of `connection` and atomos-dyndns's unit tests of `address`.
 ///
 /// # Errors
 ///
-/// What the kernel answered; [`Errno::INVAL`] for a time below zero,
-/// which the kernel never keeps.
+/// What the kernel answered; [`Errno::INVAL`] for a time below zero, or
+/// microseconds of a whole second or more, which the kernel never writes.
 pub fn socket_timeout(socket: impl AsFd, which: Timeout) -> Result<Option<Duration>, Errno> {
-    let value: libc::timeval = raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, which.raw())?;
+    timeout_kept(raw::net::getsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        which.raw(),
+    )?)
+}
+
+/// Microseconds in a second: the first a `timeval`'s microseconds may not
+/// be.
+const MICROSECONDS_PER_SECOND: u64 = 1_000_000;
+
+/// The timeout `value` says, as the kernel writes it (`sock_get_timeout`):
+/// whole seconds and the microseconds below one; `None` for none.
+fn timeout_kept(value: libc::timeval) -> Result<Option<Duration>, Errno> {
     let seconds = u64::try_from(value.tv_sec).map_err(|_| Errno::INVAL)?;
-    let micros = u64::try_from(value.tv_usec).map_err(|_| Errno::INVAL)?;
-    let timeout = Duration::from_secs(seconds) + Duration::from_micros(micros);
+    let micros = u64::try_from(value.tv_usec)
+        .ok()
+        .filter(|micros| *micros < MICROSECONDS_PER_SECOND)
+        .ok_or(Errno::INVAL)?;
+    // Below a second, so that no carry into the seconds can overflow them.
+    let timeout = Duration::new(seconds, Duration::from_micros(micros).subsec_nanos());
     Ok((!timeout.is_zero()).then_some(timeout))
 }
 
@@ -202,6 +220,7 @@ pub fn set_socket_keepalive(socket: impl AsFd, keep: bool) -> Result<(), Errno> 
 }
 
 /// `getsockopt(SO_KEEPALIVE)`: whether a quiet TCP connection is probed.
+/// Called outside this crate by atomos-https's unit tests of `tcp`.
 ///
 /// # Errors
 ///
@@ -250,7 +269,8 @@ pub fn set_tcp_keepalive_idle(socket: impl AsFd, idle: Duration) -> Result<(), E
 }
 
 /// `getsockopt(TCP_KEEPIDLE)`: how long a TCP connection is quiet before
-/// its first probe.
+/// its first probe. Called outside this crate by atomos-https's unit tests
+/// of `tcp`.
 ///
 /// # Errors
 ///
@@ -279,6 +299,7 @@ pub fn set_tcp_keepalive_interval(socket: impl AsFd, interval: Duration) -> Resu
 }
 
 /// `getsockopt(TCP_KEEPINTVL)`: how long after a probe the next is sent.
+/// Called outside this crate by atomos-https's unit tests of `tcp`.
 ///
 /// # Errors
 ///
@@ -308,7 +329,7 @@ pub fn set_tcp_user_timeout(socket: impl AsFd, timeout: Option<Duration>) -> Res
         None => 0,
         Some(timeout) if timeout.is_zero() => return Err(Errno::INVAL),
         Some(timeout) => {
-            let rounded = timeout.as_millis() + u128::from(timeout.subsec_nanos() % 1_000_000 > 0);
+            let rounded = timeout.as_nanos().div_ceil(1_000_000);
             libc::c_int::try_from(rounded).map_err(|_| Errno::INVAL)?
         }
     };
@@ -321,7 +342,8 @@ pub fn set_tcp_user_timeout(socket: impl AsFd, timeout: Option<Duration>) -> Res
 }
 
 /// `getsockopt(TCP_USER_TIMEOUT)`: how long what was sent may go
-/// unanswered; `None` for the kernel's own retries.
+/// unanswered; `None` for the kernel's own retries. Called outside this
+/// crate by atomos-https's unit tests of `tcp`.
 ///
 /// # Errors
 ///
@@ -522,17 +544,6 @@ pub fn set_tcp_nodelay(socket: impl AsFd, immediate: bool) -> Result<(), Errno> 
     )
 }
 
-/// `getsockopt(TCP_NODELAY)`: whether a TCP socket sends at once.
-///
-/// # Errors
-///
-/// What the kernel answered.
-pub fn tcp_nodelay(socket: impl AsFd) -> Result<bool, Errno> {
-    let set: libc::c_int =
-        raw::net::getsockopt(socket.as_fd(), libc::IPPROTO_TCP, libc::TCP_NODELAY)?;
-    Ok(set != 0)
-}
-
 /// The longest name of a congestion control (`TCP_CA_NAME_MAX` less its
 /// NUL).
 const LONGEST_CONGESTION_CONTROL: usize = 15;
@@ -562,7 +573,8 @@ pub fn set_tcp_congestion(socket: impl AsFd, name: &str) -> Result<(), Errno> {
 }
 
 /// `getsockopt(TCP_CONGESTION)`: the name of a TCP socket's congestion
-/// control.
+/// control: the bytes the kernel wrote up to the first NUL. Called outside
+/// this crate by atomos-reactor's unit tests of `sockets`.
 ///
 /// # Errors
 ///
@@ -575,9 +587,13 @@ pub fn tcp_congestion(socket: impl AsFd) -> Result<String, Errno> {
         libc::TCP_CONGESTION,
         &mut name,
     )?;
-    let name = &name[..length];
-    let name = name.split(|&byte| byte == 0).next().unwrap_or(name);
-    String::from_utf8(name.to_vec()).map_err(|_| Errno::INVAL)
+    let name: Vec<u8> = name
+        .iter()
+        .take(length)
+        .take_while(|&&byte| byte != 0)
+        .copied()
+        .collect();
+    String::from_utf8(name).map_err(|_| Errno::INVAL)
 }
 
 /// `setsockopt(UDP_GRO)`: whether a UDP socket may be handed datagrams of
@@ -782,7 +798,8 @@ pub fn socket_is_listening(socket: impl AsFd) -> Result<bool, Errno> {
 }
 
 /// `setsockopt(SO_PASSCRED)`: whether each message received comes with who
-/// sent it, as [`super::Received::credentials`].
+/// sent it, as [`super::Received::credentials`]. Called outside this crate
+/// by atomos-confinement's unit tests of `channel`.
 ///
 /// # Errors
 ///
@@ -952,9 +969,17 @@ mod tests {
     fn a_tcp_socket_sends_at_once_where_it_is_told_to() {
         let socket =
             crate::net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("a socket");
-        assert_eq!(super::tcp_nodelay(&socket), Ok(false));
+        let immediate = |socket: &std::os::fd::OwnedFd| -> libc::c_int {
+            crate::raw::net::getsockopt(
+                std::os::fd::AsFd::as_fd(socket),
+                libc::IPPROTO_TCP,
+                libc::TCP_NODELAY,
+            )
+            .expect("read back")
+        };
+        assert_eq!(immediate(&socket), 0);
         super::set_tcp_nodelay(&socket, true).expect("set");
-        assert_eq!(super::tcp_nodelay(&socket), Ok(true));
+        assert_eq!(immediate(&socket), 1);
         let datagram =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a socket");
         assert_eq!(
@@ -1205,6 +1230,31 @@ mod tests {
             super::socket_timeout(&socket, Timeout::Send),
             Ok(Some(Duration::from_secs(2)))
         );
+    }
+
+    /// Verifies: REQ-SYSCALL-32. Technique: boundary -- microseconds of
+    /// nought, of a second less one and of a whole second; the most
+    /// seconds a `time_t` holds -- and partition -- a time below nought.
+    /// Oracle: specification -- socket(7): `SO_RCVTIMEO` and `SO_SNDTIMEO`
+    /// are a `struct timeval`, nought for no timeout; the kernel's
+    /// `sock_get_timeout` writes the seconds and the microseconds below one.
+    #[test]
+    fn a_timeout_the_kernel_never_writes_is_refused_and_any_other_read_whole() {
+        let kept = |tv_sec, tv_usec| super::timeout_kept(libc::timeval { tv_sec, tv_usec });
+        assert_eq!(kept(0, 0), Ok(None));
+        assert_eq!(kept(0, 1), Ok(Some(Duration::from_micros(1))));
+        assert_eq!(kept(3, 999_999), Ok(Some(Duration::new(3, 999_999_000))));
+        assert_eq!(
+            kept(i64::MAX, 999_999),
+            Ok(Some(Duration::new(i64::MAX.cast_unsigned(), 999_999_000)))
+        );
+        for (tv_sec, tv_usec) in [(0, 1_000_000), (i64::MAX, i64::MAX), (-1, 0), (0, -1)] {
+            assert_eq!(
+                kept(tv_sec, tv_usec),
+                Err(Errno::INVAL),
+                "{tv_sec} {tv_usec}"
+            );
+        }
     }
 
     #[test]
@@ -1562,9 +1612,9 @@ mod tests {
         };
         assert_eq!(crate::event::poll(&mut ready, Some(&within)), Ok(1));
         let mut buffer = [0_u8; 8];
-        let (length, _, from) =
+        let (came, from) =
             crate::net::recvfrom(&receiver, &mut buffer, RecvFlags::DONTWAIT).expect("received");
-        assert_eq!(&buffer[..length], b"asked");
+        assert_eq!(&buffer[..came.length], b"asked");
         // Sent from the address given, which the kernel would never pick
         // for a group: the loopback's is of host scope.
         assert_eq!(
@@ -1683,9 +1733,9 @@ mod tests {
         let held =
             super::super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
         super::super::bind(&held, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let closed = super::super::getsockname(&held)
-            .and_then(std::net::SocketAddr::try_from)
-            .expect("its address");
+        let closed =
+            std::net::SocketAddr::try_from(super::super::getsockname(&held).expect("its address"))
+                .expect("an IP address");
         let refused = begun(closed);
         assert_eq!(super::socket_error(&refused), Ok(Some(Errno::CONNREFUSED)));
         assert_eq!(super::socket_error(&refused), Ok(None));

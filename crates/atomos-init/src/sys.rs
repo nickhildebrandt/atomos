@@ -12,7 +12,7 @@
 
 use std::ffi::{CString, OsStr};
 use std::io;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
 use std::time::Duration;
 
@@ -224,7 +224,10 @@ pub(crate) fn readable(socket: impl AsFd, longest: Duration) -> Result<bool, io:
 /// # Errors
 ///
 /// Whatever the kernel said.
-pub(crate) fn heard(socket: impl AsFd, buffer: &mut [u8]) -> Result<Option<Heard<'_>>, io::Error> {
+pub(crate) fn heard<'a>(
+    socket: BorrowedFd<'_>,
+    buffer: &'a mut [u8],
+) -> Result<Option<Heard<'a>>, io::Error> {
     Ok(uevent::receive(socket, buffer)?)
 }
 

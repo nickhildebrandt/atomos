@@ -12,7 +12,6 @@ mmap  # the allocator takes memory for a large buffer
 mremap  # the allocator grows a large buffer
 munmap  # the allocator gives a large buffer back
 ppoll
-recvfrom
 recvmsg  # the connection read, with what came beside a message
 rt_sigreturn  # the return from the standard library's handler of a stack overflow
 # sendmsg: a reply sent on the connection alone (restricted to its number)

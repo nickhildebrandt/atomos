@@ -42,8 +42,9 @@ pub(crate) fn new_link(flags: u16, body: &[u8]) -> Result<(), String> {
     sendto(&socket, &message, &kernel)
         .map_err(|error| format!("RTM_NEWLINK sent: {}", said(&error)))?;
     let mut answer = [0_u8; 512];
-    let (put, _) = recv(&socket, &mut answer, RecvFlags::empty())
-        .map_err(|error| format!("RTM_NEWLINK answered: {}", said(&error)))?;
+    let put = recv(&socket, &mut answer, RecvFlags::empty())
+        .map_err(|error| format!("RTM_NEWLINK answered: {}", said(&error)))?
+        .length;
     // The answer is an `NLMSG_ERROR` whose error, after its header, is
     // nought where the kernel did what it was asked.
     if put >= 20 && answer[16..20] == [0; 4] {
@@ -77,8 +78,9 @@ pub(crate) fn operational_state(index: i32) -> Result<Option<u8>, String> {
     sendto(&socket, &message, &SocketAddrNetlink::new(0, 0))
         .map_err(|error| format!("RTM_GETLINK sent: {}", said(&error)))?;
     let mut answer = [0_u8; 8192];
-    let (put, _) = recv(&socket, &mut answer, RecvFlags::empty())
-        .map_err(|error| format!("RTM_GETLINK answered: {}", said(&error)))?;
+    let put = recv(&socket, &mut answer, RecvFlags::empty())
+        .map_err(|error| format!("RTM_GETLINK answered: {}", said(&error)))?
+        .length;
     let answer = &answer[..put];
     let half = |at: usize| {
         answer

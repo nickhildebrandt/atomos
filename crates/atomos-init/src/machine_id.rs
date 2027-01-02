@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::ops::ControlFlow;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -212,26 +212,35 @@ pub(crate) struct Unloaded {
     why: std::io::Error,
 }
 
+/// How the next datagram waiting on a socket of announcements is heard,
+/// read into a buffer: the kernel's socket by [`sys::heard`], which takes
+/// only what the kernel sent; a test's play of the kernel's datagrams on a
+/// socket pair by the test's own.
+type Hear = for<'a> fn(BorrowedFd<'_>, &'a mut [u8]) -> Result<Option<Heard<'a>>, std::io::Error>;
+
 /// The kernel's announcements of its devices, heard on a socket of the
 /// kernel's group opened before a driver is loaded, as a wait for a disk
 /// hears them ([`atomos_init::arrival`]).
 pub(crate) struct Kernel {
     socket: OwnedFd,
     buffer: Vec<u8>,
+    hear: Hear,
 }
 
 impl Kernel {
     /// Listening from now on.
     fn listening() -> Result<Self, Error> {
         let socket = sys::announcements().map_err(|why| Error::Unheard { why })?;
-        Ok(Self::over(socket))
+        Ok(Self::over(socket, sys::heard))
     }
 
-    /// Hearing what comes on `socket`, whose reads do not wait.
-    fn over(socket: OwnedFd) -> Self {
+    /// Hearing what comes on `socket`, whose reads do not wait, as `hear`
+    /// hears it.
+    fn over(socket: OwnedFd, hear: Hear) -> Self {
         Self {
             socket,
             buffer: vec![0; uevent::LONGEST],
+            hear,
         }
     }
 }
@@ -250,7 +259,9 @@ impl arrival::Announcements for Kernel {
             }
             let ready = Instant::now();
             let mut look = false;
-            while let Some(heard) = sys::heard(&self.socket, &mut self.buffer).map_err(unheard)? {
+            while let Some(heard) =
+                (self.hear)(self.socket.as_fd(), &mut self.buffer).map_err(unheard)?
+            {
                 if heard == Heard::Ended {
                     return Err(unheard(std::io::ErrorKind::UnexpectedEof.into()));
                 }
@@ -2272,12 +2283,23 @@ mod tests {
         .into_bytes()
     }
 
+    /// The next datagram of a test's play of the kernel's announcements on
+    /// `socket`, heard as from the kernel's netlink port nought
+    /// (`atomos_testkit::udev::played`): the kernel's own socket refuses a
+    /// datagram of any other sender.
+    fn played_heard<'a>(
+        socket: std::os::fd::BorrowedFd<'_>,
+        buffer: &'a mut [u8],
+    ) -> Result<Option<atomos_syscall::net::netlink::uevent::Heard<'a>>, std::io::Error> {
+        Ok(atomos_testkit::udev::played(socket, buffer)?)
+    }
+
     /// The kernel's announcements played on a socket pair: what the test
     /// sends, and what PID 1 hears.
     fn played() -> (std::os::unix::net::UnixDatagram, Kernel) {
         let (sent, heard) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
         heard.set_nonblocking(true).expect("not waiting");
-        (sent, Kernel::over(heard.into()))
+        (sent, Kernel::over(heard.into(), played_heard))
     }
 
     #[test]
@@ -2408,7 +2430,7 @@ mod tests {
         let (written, read) = std::os::unix::net::UnixStream::pair().expect("a pair");
         read.set_nonblocking(true).expect("not waiting");
         written.shutdown(std::net::Shutdown::Write).expect("shut");
-        let ended = Kernel::over(read.into()).heard(deadline);
+        let ended = Kernel::over(read.into(), played_heard).heard(deadline);
         assert_eq!(
             ended.map_err(|error| error.to_string()),
             Err(
@@ -2420,7 +2442,7 @@ mod tests {
         // byte in it, readable whoever else holds its other end.
         let (pipe, mut writer) = std::io::pipe().expect("a pipe");
         std::io::Write::write_all(&mut writer, b"x").expect("written");
-        let failed = Kernel::over(pipe.into()).heard(deadline);
+        let failed = Kernel::over(pipe.into(), crate::sys::heard).heard(deadline);
         assert!(matches!(failed, Err(Error::Unheard { .. })), "{failed:?}");
     }
 }

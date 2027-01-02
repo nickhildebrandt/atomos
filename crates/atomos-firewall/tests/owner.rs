@@ -146,8 +146,9 @@ fn tables() -> Vec<atomos_netlink::nftables::Table> {
     let mut buffer = vec![0; 64 * 1024];
     let mut read = Vec::new();
     loop {
-        let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
-            .expect("queued before this receive");
+        let size = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
+            .expect("queued before this receive")
+            .length;
         if answer
             .read(&buffer[..size], |NfTables::Table(table)| read.push(table))
             .expect("the tables")
@@ -277,8 +278,9 @@ fn another_socket_changes_nothing_of_the_owner_s_table() {
         atomos_syscall::net::sendto(&other, transaction.bytes(), &SocketAddrNetlink::new(0, 0))
             .expect("sent");
         let mut buffer = vec![0; 64 * 1024];
-        let (size, _) = atomos_syscall::net::recv(&other, &mut buffer, RecvFlags::empty())
-            .expect("the refusal");
+        let size = atomos_syscall::net::recv(&other, &mut buffer, RecvFlags::empty())
+            .expect("the refusal")
+            .length;
         let refused = transaction
             .answer()
             .read(&buffer[..size])
@@ -371,8 +373,9 @@ fn commit_on(
     let mut answer = transaction.answer();
     let mut buffer = vec![0; 64 * 1024];
     loop {
-        let (size, _) = atomos_syscall::net::recv(socket, &mut buffer, RecvFlags::empty())
-            .expect("queued before this receive");
+        let size = atomos_syscall::net::recv(socket, &mut buffer, RecvFlags::empty())
+            .expect("queued before this receive")
+            .length;
         if answer.read(&buffer[..size])? == Heard::Acknowledged {
             return Ok(());
         }
@@ -627,8 +630,9 @@ fn dumped_elements(
     let mut buffer = vec![0; 64 * 1024];
     let mut read = Vec::new();
     loop {
-        let (size, _) = atomos_syscall::net::recv(socket, &mut buffer, RecvFlags::empty())
-            .expect("queued before this receive");
+        let size = atomos_syscall::net::recv(socket, &mut buffer, RecvFlags::empty())
+            .expect("queued before this receive")
+            .length;
         if answer
             .read(
                 &buffer[..size],

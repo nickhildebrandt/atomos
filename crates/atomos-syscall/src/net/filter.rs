@@ -40,10 +40,12 @@ use std::os::fd::AsFd;
 
 use atomos_syscall_process::Errno;
 
-use crate::raw;
+use crate::raw::{
+    self, BPF_JUMP_IF_AT_LEAST, BPF_JUMP_IF_EQUAL, BPF_LOAD_ABSOLUTE, BPF_RETURN, SockFilter,
+};
 
 /// `BPF_MAXINSNS`: the most instructions the kernel takes in one program.
-pub const LONGEST: usize = 4096;
+pub(crate) const LONGEST: usize = 4096;
 
 /// How much of the packet a load takes, in the network's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -67,27 +69,17 @@ impl Size {
     }
 }
 
-/// `BPF_LD | BPF_ABS`: a load at a fixed offset.
-const LOAD_ABSOLUTE: u16 = 0x20;
 /// `BPF_LD | BPF_IND`: a load at an offset past the index register.
 const LOAD_INDEXED: u16 = 0x40;
 /// `BPF_LDX | BPF_B | BPF_MSH`: the index register set to four times the
 /// low four bits of a byte -- an IPv4 header's length, from its first byte.
 const LOAD_HEADER_LENGTH: u16 = 0xb1;
-/// `BPF_ALU | BPF_AND | BPF_K`: the accumulator masked by a constant.
-const AND: u16 = 0x54;
-/// `BPF_JMP | BPF_JEQ | BPF_K`.
-const JUMP_IF_EQUAL: u16 = 0x15;
 /// `BPF_JMP | BPF_JGT | BPF_K`.
 const JUMP_IF_GREATER: u16 = 0x25;
-/// `BPF_JMP | BPF_JGE | BPF_K`.
-const JUMP_IF_AT_LEAST: u16 = 0x35;
 /// `BPF_JMP | BPF_JSET | BPF_K`.
 const JUMP_IF_ANY_SET: u16 = 0x45;
 /// `BPF_ALU | BPF_MOD | BPF_K`: the accumulator's remainder by a constant.
 const MODULO: u16 = 0x94;
-/// `BPF_RET | BPF_K`: a constant answered, the bytes of the packet kept.
-const RETURN: u16 = 0x06;
 /// `BPF_RET | BPF_A`: the accumulator answered.
 const RETURN_ACCUMULATOR: u16 = 0x16;
 
@@ -101,18 +93,13 @@ const WHOLE: u32 = u32::MAX;
 /// the packet's end ends the program with the answer nought: the packet is
 /// dropped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Instruction {
-    code: u16,
-    jump_if_true: u8,
-    jump_if_false: u8,
-    constant: u32,
-}
+pub struct Instruction(SockFilter);
 
 impl Instruction {
     /// The accumulator loaded with the `size` of the packet at `offset`.
     #[must_use]
     pub const fn load(size: Size, offset: u16) -> Self {
-        Self::of(LOAD_ABSOLUTE | size.bits(), offset as u32, 0, 0)
+        Self::of(BPF_LOAD_ABSOLUTE | size.bits(), offset as u32, 0, 0)
     }
 
     /// The accumulator loaded with the `size` of the packet at `offset`
@@ -130,12 +117,6 @@ impl Instruction {
         Self::of(LOAD_HEADER_LENGTH, offset as u32, 0, 0)
     }
 
-    /// The accumulator, its bits outside `mask` cleared.
-    #[must_use]
-    pub const fn and(mask: u32) -> Self {
-        Self::of(AND, mask, 0, 0)
-    }
-
     /// The accumulator's remainder by `divisor`, which is never nought.
     #[must_use]
     pub const fn modulo(divisor: NonZeroU32) -> Self {
@@ -146,7 +127,7 @@ impl Instruction {
     /// past `if_false` where not.
     #[must_use]
     pub const fn jump_if_equal(value: u32, if_true: u8, if_false: u8) -> Self {
-        Self::of(JUMP_IF_EQUAL, value, if_true, if_false)
+        Self::of(BPF_JUMP_IF_EQUAL, value, if_true, if_false)
     }
 
     /// On past `if_true` instructions where the accumulator is more than
@@ -160,7 +141,7 @@ impl Instruction {
     /// `value`, past `if_false` where not.
     #[must_use]
     pub const fn jump_if_at_least(value: u32, if_true: u8, if_false: u8) -> Self {
-        Self::of(JUMP_IF_AT_LEAST, value, if_true, if_false)
+        Self::of(BPF_JUMP_IF_AT_LEAST, value, if_true, if_false)
     }
 
     /// On past `if_true` instructions where the accumulator has any bit of
@@ -173,13 +154,13 @@ impl Instruction {
     /// The packet kept, whole.
     #[must_use]
     pub const fn accept() -> Self {
-        Self::of(RETURN, WHOLE, 0, 0)
+        Self::of(BPF_RETURN, WHOLE, 0, 0)
     }
 
     /// The packet dropped.
     #[must_use]
     pub const fn reject() -> Self {
-        Self::of(RETURN, 0, 0, 0)
+        Self::of(BPF_RETURN, 0, 0, 0)
     }
 
     /// `value` answered: of a socket's filter, the bytes of the packet
@@ -187,7 +168,7 @@ impl Instruction {
     /// of the socket that takes it.
     #[must_use]
     pub const fn answer(value: u32) -> Self {
-        Self::of(RETURN, value, 0, 0)
+        Self::of(BPF_RETURN, value, 0, 0)
     }
 
     /// The accumulator answered, as [`answer`](Self::answer) answers a
@@ -199,32 +180,17 @@ impl Instruction {
 
     /// An instruction of its four fields.
     const fn of(code: u16, constant: u32, jump_if_true: u8, jump_if_false: u8) -> Self {
-        Self {
-            code,
-            jump_if_true,
-            jump_if_false,
-            constant,
-        }
+        Self(SockFilter::of(code, constant, jump_if_true, jump_if_false))
     }
 
     /// Whether it is a jump, whose two ways the program must hold.
     const fn jumps(self) -> bool {
-        self.code & 0x07 == 0x05
+        self.0.code & 0x07 == 0x05
     }
 
     /// Whether it answers: the program ends there.
     const fn answers(self) -> bool {
-        self.code == RETURN || self.code == RETURN_ACCUMULATOR
-    }
-
-    /// The instruction as the kernel reads it.
-    const fn raw(self) -> libc::sock_filter {
-        libc::sock_filter {
-            code: self.code,
-            jt: self.jump_if_true,
-            jf: self.jump_if_false,
-            k: self.constant,
-        }
+        self.0.code == BPF_RETURN || self.0.code == RETURN_ACCUMULATOR
     }
 }
 
@@ -234,7 +200,7 @@ pub enum Invalid {
     /// It has no instruction.
     #[error("a filter of no instruction: the kernel takes one that answers")]
     Empty,
-    /// It has more than [`LONGEST`].
+    /// It has more than 4,096, `BPF_MAXINSNS`.
     #[error("a filter of {length} instructions: the kernel takes at most 4,096")]
     TooLong {
         /// How many it has.
@@ -274,12 +240,18 @@ impl Filter {
             Some(last) if !last.answers() => return Err(Invalid::Unanswered),
             Some(_) => {}
         }
-        if let Some(at) = program.iter().enumerate().position(|(at, instruction)| {
-            let left = program.len() - at - 1;
-            instruction.jumps()
-                && (usize::from(instruction.jump_if_true) >= left
-                    || usize::from(instruction.jump_if_false) >= left)
-        }) {
+        // Each instruction with the count of those after it, the last's
+        // nought: a jump must land within them.
+        if let Some(at) =
+            program
+                .iter()
+                .zip((0..program.len()).rev())
+                .position(|(instruction, left)| {
+                    instruction.jumps()
+                        && (usize::from(instruction.0.jump_if_true) >= left
+                            || usize::from(instruction.0.jump_if_false) >= left)
+                })
+        {
             return Err(Invalid::JumpsOutside { at });
         }
         Ok(Self {
@@ -299,11 +271,7 @@ impl Filter {
 /// caller's to drop, as one that has none.
 pub fn attach_and_lock(socket: impl AsFd, filter: &Filter) -> Result<(), Errno> {
     let socket = socket.as_fd();
-    let program: Vec<libc::sock_filter> = filter
-        .program
-        .iter()
-        .map(|instruction| instruction.raw())
-        .collect();
+    let program = raw::sock_filters(filter.program.iter().map(|instruction| instruction.0));
     raw::net::attach_filter(socket, &program)?;
     raw::net::setsockopt(socket, libc::SOL_SOCKET, libc::SO_LOCK_FILTER, &1)
 }
@@ -321,12 +289,12 @@ pub fn attach_and_lock(socket: impl AsFd, filter: &Filter) -> Result<(), Errno> 
 ///
 /// What the kernel answered: [`Errno::INVAL`] for a socket bound in no
 /// group, nor set to join one where it is bound (`SO_REUSEPORT`).
+///
+/// Called outside this crate by atomos-reactor's test of a group's
+/// steering (`tests/steering.rs`), which proves the program it is to
+/// install, ahead of the reactor's own call.
 pub fn attach_to_reuseport_group(socket: impl AsFd, filter: &Filter) -> Result<(), Errno> {
-    let program: Vec<libc::sock_filter> = filter
-        .program
-        .iter()
-        .map(|instruction| instruction.raw())
-        .collect();
+    let program = raw::sock_filters(filter.program.iter().map(|instruction| instruction.0));
     raw::net::attach_reuseport_filter(socket.as_fd(), &program)
 }
 
@@ -358,11 +326,15 @@ mod tests {
     /// check of ours before.
     fn taken_by_the_kernel(program: &[Instruction]) -> Result<(), Errno> {
         let (socket, _) = bound();
-        let raw: Vec<libc::sock_filter> = program
-            .iter()
-            .map(|instruction| instruction.raw())
-            .collect();
+        let raw = crate::raw::sock_filters(program.iter().map(|instruction| instruction.0));
         crate::raw::net::attach_filter(socket.as_fd(), &raw)
+    }
+
+    /// `instruction` as the kernel reads it.
+    fn raw(instruction: Instruction) -> libc::sock_filter {
+        crate::raw::sock_filters([instruction.0])
+            .pop()
+            .expect("one instruction")
     }
 
     /// Any instruction this module makes, its jumps short.
@@ -377,7 +349,6 @@ mod tests {
             (size.clone(), any::<u16>()).prop_map(|(size, at)| Instruction::load(size, at)),
             (size, any::<u16>()).prop_map(|(size, at)| Instruction::load_indexed(size, at)),
             any::<u16>().prop_map(Instruction::load_header_length),
-            any::<u32>().prop_map(Instruction::and),
             jump().prop_map(|(value, yes, no)| Instruction::jump_if_equal(value, yes, no)),
             jump().prop_map(|(value, yes, no)| Instruction::jump_if_greater(value, yes, no)),
             jump().prop_map(|(value, yes, no)| Instruction::jump_if_at_least(value, yes, no)),
@@ -427,7 +398,7 @@ mod tests {
         ];
         assert_eq!(Filter::new(&out), Err(Invalid::JumpsOutside { at: 1 }));
         assert_eq!(taken_by_the_kernel(&out), Err(Errno::INVAL));
-        let unanswered = [Instruction::accept(), Instruction::and(1)];
+        let unanswered = [Instruction::accept(), Instruction::load(Size::Byte, 0)];
         assert_eq!(Filter::new(&unanswered), Err(Invalid::Unanswered));
         assert_eq!(taken_by_the_kernel(&unanswered), Err(Errno::INVAL));
         assert_eq!(
@@ -450,16 +421,22 @@ mod tests {
         };
         // Unlocked: attached, replaced and removed, as any holder may.
         let (open, _) = bound();
-        let raw = [Instruction::accept().raw()];
-        assert_eq!(crate::raw::net::attach_filter(open.as_fd(), &raw), Ok(()));
-        assert_eq!(crate::raw::net::attach_filter(open.as_fd(), &raw), Ok(()));
+        let accepting = [raw(Instruction::accept())];
+        assert_eq!(
+            crate::raw::net::attach_filter(open.as_fd(), &accepting),
+            Ok(())
+        );
+        assert_eq!(
+            crate::raw::net::attach_filter(open.as_fd(), &accepting),
+            Ok(())
+        );
         assert_eq!(detached(&open), Ok(()));
         // Locked: neither, from the lock on.
         let (locked, _) = bound();
         assert_eq!(super::attach_and_lock(&locked, &filter), Ok(()));
         assert_eq!(super::attach_and_lock(&locked, &filter), Err(Errno::PERM));
         assert_eq!(
-            crate::raw::net::attach_filter(locked.as_fd(), &raw),
+            crate::raw::net::attach_filter(locked.as_fd(), &accepting),
             Err(Errno::PERM)
         );
         assert_eq!(detached(&locked), Err(Errno::PERM));
@@ -472,7 +449,7 @@ mod tests {
     #[test]
     fn each_instruction_is_the_kernel_s_code() {
         use linux_raw_sys::ptrace as kernel;
-        let code = |instruction: Instruction| u32::from(instruction.raw().code);
+        let code = |instruction: Instruction| u32::from(raw(instruction).code);
         for (size, theirs) in [
             (Size::Byte, kernel::BPF_B),
             (Size::Half, kernel::BPF_H),
@@ -491,10 +468,6 @@ mod tests {
             code(Instruction::load_header_length(0)),
             kernel::BPF_LDX | kernel::BPF_B | kernel::BPF_MSH
         );
-        assert_eq!(
-            code(Instruction::and(0)),
-            kernel::BPF_ALU | kernel::BPF_AND | kernel::BPF_K
-        );
         for (jump, theirs) in [
             (Instruction::jump_if_equal(0, 0, 0), kernel::BPF_JEQ),
             (Instruction::jump_if_greater(0, 0, 0), kernel::BPF_JGT),
@@ -512,13 +485,13 @@ mod tests {
             code(Instruction::answer(7)),
             kernel::BPF_RET | kernel::BPF_K
         );
-        assert_eq!(Instruction::answer(7).raw().k, 7);
+        assert_eq!(raw(Instruction::answer(7)).k, 7);
         assert_eq!(
             code(Instruction::answer_accumulator()),
             kernel::BPF_RET | kernel::BPF_A
         );
-        assert_eq!(Instruction::accept().raw().k, u32::MAX);
-        assert_eq!(Instruction::reject().raw().k, 0);
+        assert_eq!(raw(Instruction::accept()).k, u32::MAX);
+        assert_eq!(raw(Instruction::reject()).k, 0);
         assert_eq!(
             LONGEST,
             usize::try_from(kernel::BPF_MAXINSNS).expect("small")
@@ -585,8 +558,9 @@ mod tests {
             .position(|polled| polled.revents().contains(PollFlags::IN))
             .expect("one ready");
         let mut buffer = [0_u8; 8];
-        let (put, _) =
-            crate::net::recv(&sockets[place], &mut buffer, RecvFlags::DONTWAIT).expect("received");
+        let put = crate::net::recv(&sockets[place], &mut buffer, RecvFlags::DONTWAIT)
+            .expect("received")
+            .length;
         assert_eq!(put, 2);
         (place, buffer[0])
     }
@@ -687,7 +661,9 @@ mod tests {
             let within = Timespec { tv_sec: 30, tv_nsec: 0 };
             assert_eq!(crate::event::poll(&mut ready, Some(&within)), Ok(1));
             let mut buffer = [0_u8; 64];
-            let (put, _) = crate::net::recv(&receiver, &mut buffer, RecvFlags::DONTWAIT).expect("received");
+            let put = crate::net::recv(&receiver, &mut buffer, RecvFlags::DONTWAIT)
+                .expect("received")
+                .length;
             let expected: &[u8] = if kept { &payload } else { &sentinel };
             assert_eq!(&buffer[..put], expected);
         }

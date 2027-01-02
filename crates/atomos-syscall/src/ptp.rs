@@ -37,7 +37,7 @@ use crate::time::Timespec;
 
 /// The most samples one request of [`ptp_sys_offset`] takes:
 /// `PTP_MAX_SAMPLES`.
-pub const MAX_SAMPLES: usize = 25;
+pub(crate) const MAX_SAMPLES: usize = 25;
 
 /// Nanoseconds in a second.
 const NANOSECONDS: i128 = 1_000_000_000;
@@ -115,7 +115,9 @@ pub fn narrowest(samples: &[OffsetSample]) -> Option<Reading> {
         .filter(|sample| difference(sample.after, sample.before) >= 0)
         .min_by_key(|sample| difference(sample.after, sample.before))?;
     let window = i128::from(difference(sample.after, sample.before));
-    let middle = nanoseconds(sample.before) + window / 2;
+    // Two times of `i64` seconds in nanoseconds, and their differences,
+    // are far within an `i128`: no sum here saturates.
+    let middle = nanoseconds(sample.before).saturating_add(window / 2);
     let at = Timespec {
         tv_sec: i64::try_from(middle.div_euclid(NANOSECONDS)).unwrap_or(i64::MAX),
         tv_nsec: i64::try_from(middle.rem_euclid(NANOSECONDS)).unwrap_or(0),
@@ -129,12 +131,15 @@ pub fn narrowest(samples: &[OffsetSample]) -> Option<Reading> {
 
 /// `time` in nanoseconds.
 fn nanoseconds(time: Timespec) -> i128 {
-    i128::from(time.tv_sec) * NANOSECONDS + i128::from(time.tv_nsec)
+    // An `i64` of seconds in nanoseconds is far within an `i128`.
+    i128::from(time.tv_sec)
+        .saturating_mul(NANOSECONDS)
+        .saturating_add(i128::from(time.tv_nsec))
 }
 
 /// `later` less `earlier`, in nanoseconds, saturating.
 fn difference(later: Timespec, earlier: Timespec) -> i64 {
-    let difference = nanoseconds(later) - nanoseconds(earlier);
+    let difference = nanoseconds(later).saturating_sub(nanoseconds(earlier));
     i64::try_from(difference).unwrap_or(if difference < 0 { i64::MIN } else { i64::MAX })
 }
 
@@ -160,14 +165,20 @@ fn precise(raw: &libc::ptp_sys_offset_precise) -> PreciseOffset {
 /// and last -- each sample the device's reading with the system's on
 /// either side, the one between two samples shared by both.
 fn interleaved(raw: &libc::ptp_sys_offset, samples: usize) -> Vec<OffsetSample> {
-    raw.ts
-        .windows(3)
-        .step_by(2)
+    let [first, rest @ ..] = &raw.ts;
+    let mut before = first;
+    rest.as_chunks::<2>()
+        .0
+        .iter()
         .take(samples)
-        .map(|window| OffsetSample {
-            before: time(&window[0]),
-            device: time(&window[1]),
-            after: time(&window[2]),
+        .map(|[device, after]| {
+            let sample = OffsetSample {
+                before: time(before),
+                device: time(device),
+                after: time(after),
+            };
+            before = after;
+            sample
         })
         .collect()
 }
@@ -202,8 +213,9 @@ pub fn ptp_sys_offset_precise(clock: impl AsFd) -> Result<PreciseOffset, Errno> 
 ///
 /// # Errors
 ///
-/// [`Errno::INVAL`] for no sample or more than [`MAX_SAMPLES`]; what the
-/// kernel answered: [`Errno::NOTTY`] for a file that is no PTP clock.
+/// [`Errno::INVAL`] for no sample or more than 25 (`PTP_MAX_SAMPLES`);
+/// what the kernel answered: [`Errno::NOTTY`] for a file that is no PTP
+/// clock.
 pub fn ptp_sys_offset(clock: impl AsFd, samples: usize) -> Result<Vec<OffsetSample>, Errno> {
     let count = counted(samples)?;
     raw::ptp::ptp_sys_offset(clock.as_fd(), count).map(|raw| interleaved(&raw, samples))

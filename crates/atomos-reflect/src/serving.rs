@@ -640,10 +640,10 @@ impl State {
     /// Every datagram waiting on a network's socket, up to
     /// [`MOST_AT_ONCE`], taken in turn.
     fn drain(&mut self, network: &Network, heard: Heard, socket: &UdpSocket) {
-        let mut buffer = vec![0_u8; self.settings.protocol.longest() + 1];
+        let mut buffer = vec![0_u8; self.settings.protocol.longest()];
         for _ in 0..MOST_AT_ONCE {
-            let (length, from) = match net::recvfrom(socket, &mut buffer, RecvFlags::DONTWAIT) {
-                Ok((length, _, from)) => (length, sender(from)),
+            let (came, from) = match net::recvfrom(socket, &mut buffer, RecvFlags::DONTWAIT) {
+                Ok((came, from)) => (came, sender(from)),
                 Err(errno) => {
                     // Nothing more there, or an error the socket held,
                     // which reading it cleared: counted, and the socket
@@ -653,13 +653,13 @@ impl State {
                 }
             };
             self.counts.heard += 1;
-            // One byte more than the longest is read, so that a datagram
-            // cut short to it is known to be too long.
-            if length > self.settings.protocol.longest() {
+            // A datagram longer than the longest, which the buffer cut
+            // short, is too long.
+            if came.data_cut {
                 self.counts.ignored += 1;
                 continue;
             }
-            self.heard(network, heard, from, &buffer[..length]);
+            self.heard(network, heard, from, &buffer[..came.length]);
         }
     }
 

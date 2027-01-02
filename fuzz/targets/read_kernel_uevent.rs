@@ -2,23 +2,72 @@
 
 //! An announcement of the kernel's own group of `NETLINK_KOBJECT_UEVENT`,
 //! as atomos-syscall's one reader reads it for PID 1's wait for its disk
-//! and for the power service (CONTRIBUTING.md 7: every parser boundary).
-//! What is checked: it reads or refuses, never panics; an announcement
-//! read is the very bytes it was read from -- its header the action and
-//! the path, then every field as `KEY=VALUE`, each ended by a NUL --, its
-//! `ACTION`, `DEVPATH` and `SUBSYSTEM` the accessors', its sequence the
-//! first `SEQNUM`'s number; a key holds no `=`, no part a NUL; and a
-//! block device added or changed always calls for PID 1's look.
+//! and for the power service (CONTRIBUTING.md 7: every parser boundary),
+//! its sender chosen by the input's first byte: none said (0), a Unix
+//! socket's (1), or a netlink port (any other), the port in the next four
+//! bytes. What is checked: a datagram that says no netlink sender, or a
+//! port other than nought, a process's, is refused whatever it holds, and
+//! the kernel's, from port nought, is read as its bytes say; it reads or
+//! refuses, never panics; an announcement read is the very bytes it was
+//! read from -- its header the action and the path, then every field as
+//! `KEY=VALUE`, each ended by a NUL --, its `ACTION`, `DEVPATH` and
+//! `SUBSYSTEM` the accessors', its sequence the first `SEQNUM`'s number;
+//! a key holds no `=`, no part a NUL; and a block device added or changed
+//! always calls for PID 1's look.
 //!
 //! Checksums: none.
 
-use atomos_syscall::net::netlink::uevent::{Action, Announcement, Heard};
+use atomos_syscall::net::netlink::uevent::{self, Action, Announcement, Heard, Refusal};
+use atomos_syscall::net::{AddressFamily, Came, SocketAddrAny};
 
-/// One run.
+/// One run: the first byte the sender's kind, then for a netlink sender
+/// its port's four bytes, the rest the datagram.
 fn exercise(data: &[u8]) {
-    let Ok(read) = Announcement::read(data) else {
+    let Some((&kind, data)) = data.split_first() else {
         return;
     };
+    let came = |data: &[u8]| Came {
+        length: data.len(),
+        full_length: data.len(),
+        data_cut: false,
+    };
+    if kind < 2 {
+        // No netlink sender, so none the kernel is known to be: refused,
+        // whatever the datagram holds.
+        let unix = SocketAddrAny::read(&AddressFamily::UNIX.raw().to_ne_bytes()).ok();
+        let sender = if kind == 0 { None } else { unix };
+        assert_eq!(
+            uevent::heard(came(data), sender, data),
+            Heard::Refused(Refusal::Unsent)
+        );
+        return;
+    }
+    let Some((port, data)) = data.split_first_chunk::<4>() else {
+        return;
+    };
+    let port = u32::from_ne_bytes(*port);
+    let sender = [
+        &AddressFamily::NETLINK.raw().to_ne_bytes()[..],
+        &[0; 2],
+        &port.to_ne_bytes(),
+        // The kernel's group, 1, its announcements' own.
+        &1_u32.to_ne_bytes(),
+    ]
+    .concat();
+    let heard = uevent::heard(came(data), SocketAddrAny::read(&sender).ok(), data);
+    if port != 0 {
+        // A process sent it: refused, whatever it holds.
+        assert_eq!(heard, Heard::Refused(Refusal::Sender { port }));
+        return;
+    }
+    let Ok(read) = Announcement::read(data) else {
+        assert!(
+            matches!(heard, Heard::Refused(_) | Heard::Ended),
+            "{heard:?}"
+        );
+        return;
+    };
+    assert_eq!(heard, Heard::Announced(read.clone()));
     let mut written = read.action().word().as_bytes().to_vec();
     written.push(b'@');
     written.extend(read.devpath());

@@ -123,7 +123,7 @@
 
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6, UdpSocket};
 use std::os::fd::OwnedFd;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
@@ -296,14 +296,36 @@ pub fn refusing() -> (OwnedFd, SocketAddrV4) {
 /// If the loopback has no port to bind: the machine is out of them.
 #[must_use]
 pub fn refusing_datagrams() -> (UdpSocket, SocketAddrV4) {
-    let held = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of the loopback");
-    held.connect((Ipv4Addr::LOCALHOST, DISCARD))
+    let (held, port) = refusing_on(Ipv4Addr::LOCALHOST.into());
+    (held, SocketAddrV4::new(Ipv4Addr::LOCALHOST, port))
+}
+
+/// A port of the IPv6 loopback, `[::1]`, that refuses a datagram, held as
+/// [`refusing_datagrams`] holds one of IPv4's: the kernel answers a datagram
+/// to it with `ICMPv6`'s port unreachable. atomos-syscall's test of a flow
+/// label the kernel writes into an error's address sends there.
+///
+/// # Panics
+///
+/// If the loopback has no port to bind: the machine is out of them.
+#[must_use]
+pub fn refusing_ipv6_datagrams() -> (UdpSocket, SocketAddrV6) {
+    let (held, port) = refusing_on(Ipv6Addr::LOCALHOST.into());
+    (held, SocketAddrV6::new(Ipv6Addr::LOCALHOST, port, 0, 0))
+}
+
+/// A socket bound to a port of `loopback` and connected to its discard
+/// port, and the port: what [`refusing_datagrams`] and
+/// [`refusing_ipv6_datagrams`] hold.
+fn refusing_on(loopback: IpAddr) -> (UdpSocket, u16) {
+    let held = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
+    held.connect((loopback, DISCARD))
         .expect("connected to the discard port");
     let port = held
         .local_addr()
         .expect("the address it was bound to")
         .port();
-    (held, SocketAddrV4::new(Ipv4Addr::LOCALHOST, port))
+    (held, port)
 }
 
 /// A local stream socket listening at `path` with a backlog of nought, its
@@ -656,8 +678,8 @@ mod tests {
 
     use super::{
         DISCARD, Holding, KERNEL_RANGE, NotListening, Transport, UNPRIVILEGED, candidate, drawn,
-        drawn_by, ended, exit_status, full, holding, refusing, refusing_datagrams, side_by_side,
-        started, started_by, stop, zombie_or_dead,
+        drawn_by, ended, exit_status, full, holding, refusing, refusing_datagrams,
+        refusing_ipv6_datagrams, side_by_side, started, started_by, stop, zombie_or_dead,
     };
     use crate::sockets::{Socket, bound};
     use crate::timeout::Timeout;
@@ -1619,6 +1641,42 @@ mod tests {
     fn a_port_that_refuses_datagrams_refuses_them_at_once_and_stays_taken() {
         let (held, at) = refusing_datagrams();
         let client = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a client");
+        client.connect(at).expect("connected");
+        client.send(b"question").expect("sent");
+        let mut client =
+            atomos_cryptography::tls::Uninterrupted::new(client, Timeout::Answer.duration());
+        let mut answer = [0u8; 16];
+        assert_eq!(
+            client
+                .received(|socket| socket.recv(&mut answer))
+                .map_err(|error| error.kind())
+                .err(),
+            Some(std::io::ErrorKind::ConnectionRefused),
+            "the kernel's own refusal, not silence"
+        );
+        assert_eq!(
+            UdpSocket::bind(at).map_err(|error| error.kind()).err(),
+            Some(std::io::ErrorKind::AddrInUse),
+            "no other program takes it"
+        );
+        assert_eq!(
+            held.peer_addr().expect("connected").port(),
+            DISCARD,
+            "connected to the port nobody sends from"
+        );
+    }
+
+    /// Verifies: REQ-TEST-443 (a port held to refuse a datagram, here on the
+    /// IPv6 loopback). Technique: partition (the IPv6 loopback beside IPv4's,
+    /// above). Oracle: specification -- udp(7) and ipv6(7): a datagram to a
+    /// port whose one socket is connected elsewhere finds no socket, and the
+    /// kernel answers it with `ICMPv6`'s port unreachable, which a connected
+    /// client reads as `ECONNREFUSED`; a port held is bound to no other.
+    #[test]
+    fn a_port_of_the_ipv6_loopback_that_refuses_datagrams_refuses_them_and_stays_taken() {
+        let (held, at) = refusing_ipv6_datagrams();
+        assert_eq!(*at.ip(), std::net::Ipv6Addr::LOCALHOST);
+        let client = UdpSocket::bind((std::net::Ipv6Addr::LOCALHOST, 0)).expect("a client");
         client.connect(at).expect("connected");
         client.send(b"question").expect("sent");
         let mut client =

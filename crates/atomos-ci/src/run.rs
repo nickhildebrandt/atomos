@@ -58,7 +58,7 @@ use crate::deadline::Deadline;
 use crate::job_places::{Places, placed, places};
 use crate::kept_cases;
 use crate::model::Stage;
-use crate::plan::{CLIPPY_PANICS, FLAKES, Job, Plan, TESTS, Tests, Work};
+use crate::plan::{FLAKES, Job, PANIC_FREE, Plan, TESTS, Tests, Work};
 use crate::process::{Exit, Program, Started};
 use crate::verdict::program::Judgement;
 
@@ -616,8 +616,9 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 /// the allotment counts it for (`RUST_TEST_THREADS`, which libtest and
 /// rustdoc read); a job that builds the test programs handed their directory
 /// ([`crate::plan::TESTS`], or the flakes rounds' of a change,
-/// [`crate::plan::FLAKES`]) as `CARGO_TARGET_DIR`, and clippy's pass over
-/// the compositor's protocol code its own ([`crate::plan::CLIPPY_PANICS`]);
+/// [`crate::plan::FLAKES`]) as `CARGO_TARGET_DIR`, and each of clippy's
+/// passes over the crates held free of reachable panics its row's own
+/// ([`crate::plan::PanicFree::build`]);
 /// a job that runs tests given places of its own ([`places`]), which `slot`
 /// holds while it runs; and the effect stage's job a share of its tests' image
 /// steps, but in a run that compares them ([`crate::steps`]).
@@ -722,8 +723,13 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
         Some(shared) => program.env(crate::steps::SHARED, shared.path()),
         None => program,
     };
+    // A job's own build directory: the test programs', the flakes rounds',
+    // and each row's of the crates held free of reachable panics.
     let program = match job.need.build {
-        Some(directory @ (TESTS | FLAKES | CLIPPY_PANICS)) => {
+        Some(directory)
+            if [TESTS, FLAKES].contains(&directory)
+                || PANIC_FREE.iter().any(|row| row.build == directory) =>
+        {
             program.env("CARGO_TARGET_DIR", setting.root.join(directory))
         }
         _ => program,
@@ -1290,7 +1296,7 @@ mod tests {
     use crate::job_places::SHARED_MEMORY;
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
-    use crate::plan::{CLIPPY_PANICS, GIB, Job, Need, TESTS, Work, need_of};
+    use crate::plan::{GIB, Job, Need, PANIC_FREE, TESTS, Work, need_of};
     use crate::process::{Exit, Program, Waited};
 
     /// The deadline of a job the tests of how jobs start give every job:
@@ -1306,8 +1312,9 @@ mod tests {
     /// specification -- a harness on threads of its own is told the cores
     /// the allotment counts it for in `RUST_TEST_THREADS`, the test
     /// programs' build is handed `target/tests` as `CARGO_TARGET_DIR`, and
-    /// clippy's pass over the protocol code `target/clippy-panics`, every
-    /// other job -- clippy's passes of the script among them -- keeps what
+    /// each of clippy's passes over the crates held free of reachable panics
+    /// its row's directory (`target/clippy-panics`,
+    /// `target/clippy-panics-syscall`), every other job -- clippy's passes of the script among them -- keeps what
     /// the run's environment says of both, and
     /// every job is told it draws on the run's jobserver
     /// (`ATOMOS_CI_JOBSERVER`).
@@ -1349,20 +1356,25 @@ mod tests {
         };
         let allotment = Allotment::new(machine.cores, machine.memory);
         let tests = root.join(TESTS).display().to_string();
-        let panics = root.join(CLIPPY_PANICS).display().to_string();
         let the_runs = "the run's|the run's|environment".to_owned();
         let planned = |stage, said| (stage, need_of(stage, Tier::Feature, &machine), said);
+        // Each row of the crates held free of reachable panics its own.
+        let panics = PANIC_FREE.map(|row| {
+            (
+                Stage::Clippy,
+                row.need(),
+                format!("the run's|{}|environment", root.join(row.build).display()),
+            )
+        });
         for (stage, need, said) in [
             planned(Stage::Coverage, "16|the run's|environment".to_owned()),
             planned(Stage::Affected, format!("the run's|{tests}|environment")),
             planned(Stage::Docbuild, the_runs.clone()),
             planned(Stage::Clippy, the_runs),
-            (
-                Stage::Clippy,
-                crate::plan::WAYLAND_PANICS_NEED,
-                format!("the run's|{panics}|environment"),
-            ),
-        ] {
+        ]
+        .into_iter()
+        .chain(panics)
+        {
             let job = Job {
                 stage,
                 name: "legacy",

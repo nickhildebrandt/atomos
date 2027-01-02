@@ -41,16 +41,18 @@ use std::os::fd::{AsFd, OwnedFd};
 use atomos_syscall_process::Errno;
 
 use super::{KOBJECT_UEVENT, SocketAddrNetlink};
+use crate::malformed::field;
 use crate::net::filter::{self as socket_filter, Filter, Instruction, Size};
 use crate::net::sockopt;
 use crate::net::{RecvFlags, Waiting};
 
 /// udev's multicast group of `NETLINK_KOBJECT_UEVENT`, the second
-/// (`MONITOR_GROUP_UDEV`).
+/// (`MONITOR_GROUP_UDEV`). Called outside this crate by
+/// atomos-network-manager's test `kernel`.
 pub const UDEV_GROUP: u32 = 2;
 
 /// The longest event read whole: libudev's own receive buffer.
-pub const LONGEST: usize = 8192;
+pub(crate) const LONGEST: usize = 8192;
 
 /// The first bytes of libudev's message: its name and a NUL.
 const PREFIX: &[u8; 8] = b"libudev\0";
@@ -104,7 +106,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the kernel's `kobject_actions[]` order.
-    pub const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Add,
         Self::Remove,
         Self::Change,
@@ -115,7 +117,8 @@ impl Action {
         Self::Unbind,
     ];
 
-    /// The word an event writes for it.
+    /// The word an event writes for it. Called outside this crate by the
+    /// fuzz target `read_udev_event`.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -199,6 +202,9 @@ pub struct Event<'a> {
 
 impl<'a> Event<'a> {
     /// The event `message` is, as one datagram of udev's group brings it.
+    /// Called outside this crate by atomos-compositor's unit tests of
+    /// `kms::udev`, atomos-network-manager's test `program` and the fuzz
+    /// target `read_udev_event`.
     ///
     /// # Errors
     ///
@@ -214,13 +220,18 @@ impl<'a> Event<'a> {
         if !header.starts_with(PREFIX) {
             return Err(Refusal::Prefix);
         }
-        let word = |at: usize| [header[at], header[at + 1], header[at + 2], header[at + 3]];
-        if u32::from_be_bytes(word(usize::from(MAGIC_AT))) != MAGIC {
+        if u32::from_be_bytes(field::<{ MAGIC_AT as usize }, 4, HEADER>(header)) != MAGIC {
             return Err(Refusal::Magic);
         }
+        let subsystem_hash =
+            u32::from_be_bytes(field::<{ SUBSYSTEM_AT as usize }, 4, HEADER>(header));
         // The sender's own sizes, in its order: the machine's.
-        let size = |at: usize| usize::try_from(u32::from_ne_bytes(word(at))).unwrap_or(usize::MAX);
-        let (header_size, offset, length) = (size(SIZE_AT), size(FIELDS_AT), size(LENGTH_AT));
+        let size = |word: [u8; 4]| usize::try_from(u32::from_ne_bytes(word)).unwrap_or(usize::MAX);
+        let (header_size, offset, length) = (
+            size(field::<SIZE_AT, 4, HEADER>(header)),
+            size(field::<FIELDS_AT, 4, HEADER>(header)),
+            size(field::<LENGTH_AT, 4, HEADER>(header)),
+        );
         let fields = (header_size >= HEADER && offset >= header_size)
             .then(|| message.get(offset..))
             .flatten()
@@ -232,12 +243,13 @@ impl<'a> Event<'a> {
         let fields = ended
             .split(|byte| *byte == 0)
             .enumerate()
-            .map(|(index, field)| {
-                field
-                    .iter()
-                    .position(|byte| *byte == b'=')
-                    .filter(|at| *at > 0)
-                    .map(|at| (&field[..at], &field[at + 1..]))
+            .map(|(index, written)| {
+                // The key before the first equals sign, the value all after it.
+                let mut halves = written.splitn(2, |byte| *byte == b'=');
+                halves
+                    .next()
+                    .filter(|key| !key.is_empty())
+                    .zip(halves.next())
                     .ok_or(Refusal::Field { index })
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
@@ -264,7 +276,7 @@ impl<'a> Event<'a> {
             .filter(|sequence| *sequence > 0)
             .ok_or(Refusal::Sequence)?;
         Ok(Self {
-            subsystem_hash: u32::from_be_bytes(word(usize::from(SUBSYSTEM_AT))),
+            subsystem_hash,
             action,
             devpath,
             subsystem,
@@ -274,7 +286,8 @@ impl<'a> Event<'a> {
     }
 
     /// The hash of the device's subsystem the header carries, as
-    /// [`subsystem_hash`] makes it.
+    /// [`subsystem_hash`] makes it. Called outside this crate by the fuzz
+    /// target `read_udev_event`.
     #[must_use]
     pub const fn subsystem_hash(&self) -> u32 {
         self.subsystem_hash
@@ -286,7 +299,8 @@ impl<'a> Event<'a> {
         self.action
     }
 
-    /// The device's path under `/sys`.
+    /// The device's path under `/sys`. Called outside this crate by the
+    /// fuzz target `read_udev_event`.
     #[must_use]
     pub const fn devpath(&self) -> &'a [u8] {
         self.devpath
@@ -298,7 +312,8 @@ impl<'a> Event<'a> {
         self.subsystem
     }
 
-    /// The kernel's count of its announcements, this one's.
+    /// The kernel's count of its announcements, this one's. Called outside
+    /// this crate by the fuzz target `read_udev_event`.
     #[must_use]
     pub const fn sequence(&self) -> u64 {
         self.sequence
@@ -314,7 +329,8 @@ impl<'a> Event<'a> {
     }
 
     /// Every field, `ACTION`, `DEVPATH`, `SUBSYSTEM` and `SEQNUM` among
-    /// them, as key and value in udev's order.
+    /// them, as key and value in udev's order. Called outside this crate by
+    /// the fuzz target `read_udev_event`.
     #[must_use]
     pub fn fields(&self) -> &[(&'a [u8], &'a [u8])] {
         &self.fields
@@ -338,9 +354,13 @@ pub fn subsystem_hash(name: &str) -> u32 {
         hash = hash.wrapping_mul(MULTIPLIER) ^ mixed;
     }
     if !rest.is_empty() {
-        for (place, &byte) in rest.iter().enumerate() {
-            hash ^= u32::from(byte) << (8 * place);
+        // The one to three bytes left, the first the lowest: a word of
+        // them in little-endian order, nought above them.
+        let mut tail = [0_u8; 4];
+        for (into, &byte) in tail.iter_mut().zip(rest) {
+            *into = byte;
         }
+        hash ^= u32::from_le_bytes(tail);
         hash = hash.wrapping_mul(MULTIPLIER);
     }
     hash ^= hash >> 13;
@@ -353,7 +373,7 @@ pub fn subsystem_hash(name: &str) -> u32 {
 /// dropped before it is queued. libudev's own keeps a message of another
 /// magic for its reader to refuse; this drops it at once.
 #[must_use]
-pub fn filter(subsystem: &str) -> [Instruction; 6] {
+pub(crate) fn filter(subsystem: &str) -> [Instruction; 6] {
     [
         Instruction::load(Size::Word, MAGIC_AT),
         // Another magic: to the drop, three on.
@@ -367,7 +387,8 @@ pub fn filter(subsystem: &str) -> [Instruction; 6] {
 
 /// Has `socket` hear only `subsystem`'s events, each with the credentials
 /// of who sent it: its filter locked, so that nothing later replaces or
-/// removes it.
+/// removes it. Called outside this crate by atomos-compositor's unit tests
+/// of `kms::udev` and atomos-network-manager's test `program`.
 ///
 /// # Errors
 ///

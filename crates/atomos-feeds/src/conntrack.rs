@@ -148,8 +148,7 @@ fn deleted(answer: &mut Answer, datagram: &[u8]) -> Result<Option<usize>, std::i
 /// off: how many bytes.
 fn received(socket: &std::os::fd::OwnedFd, buffer: &mut [u8]) -> Result<usize, std::io::Error> {
     atomos_syscall::io::retry_on_intr(|| {
-        atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::empty())
-            .map(|(received, _)| received)
+        atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::empty()).map(|came| came.length)
     })
     .map_err(Into::into)
 }

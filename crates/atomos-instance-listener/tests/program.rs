@@ -326,7 +326,10 @@ fn a_caller_of_the_node_itself_is_refused_unread() {
     // closed.
     let mut buffer = [0_u8; 8];
     let ended = net::recv(&caller, &mut buffer, RecvFlags::empty());
-    assert!(matches!(ended, Ok((0, 0))) || ended.is_err(), "{ended:?}");
+    assert!(
+        matches!(ended, Ok(came) if came.length == 0 && came.full_length == 0) || ended.is_err(),
+        "{ended:?}"
+    );
     let text = said.text();
     assert!(
         text.contains("a connection is refused: the peer's context ID 1 is no instance's"),

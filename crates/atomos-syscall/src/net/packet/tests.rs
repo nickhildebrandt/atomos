@@ -27,7 +27,6 @@ fn auxiliary(status: u32, control: u16, protocol: u16) -> Vec<u8> {
 #[test]
 fn a_fanout_s_value_is_its_group_below_its_mode_and_flags() {
     assert_eq!(Fanout::by_flow(7).value(), 7);
-    assert_eq!(Fanout::by_flow(7).group(), 7);
     // `PACKET_FANOUT_HASH` is mode nought, and no flag is set: not the
     // kernel's defragmentation (0x8000 in the high half).
     assert_eq!(Fanout::by_flow(0xbeef).value().cast_unsigned(), 0xbeef);

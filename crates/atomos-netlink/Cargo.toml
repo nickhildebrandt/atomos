@@ -51,7 +51,8 @@ atomos-testkit = { workspace = true }
 # them.
 libc = { workspace = true }
 # nl80211's commands, attributes, interface types and extended features
-# held to the kernel's own header (`linux/nl80211.h`).
+# held to the kernel's own header (`linux/nl80211.h`), and the audit
+# status's request and layout to `linux/audit.h`.
 linux-raw-sys = { workspace = true }
 # Frames written and read back, and any bytes read without a panic (§7).
 proptest = { workspace = true }

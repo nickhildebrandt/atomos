@@ -33,9 +33,14 @@ use crate::{Errno, raw};
 ///
 /// What the kernel answered otherwise.
 pub fn fill(buffer: &mut [u8]) -> Result<(), Errno> {
-    let mut filled = 0;
-    while filled < buffer.len() {
-        filled += retried(|| raw::random::getrandom(&mut buffer[filled..]))?;
+    let mut rest = buffer;
+    while !rest.is_empty() {
+        let written = retried(|| raw::random::getrandom(rest))?;
+        // At most the length the kernel was told (SC-3), so what follows
+        // the bytes written is there to be filled.
+        rest = std::mem::take(&mut rest)
+            .get_mut(written..)
+            .unwrap_or_default();
     }
     Ok(())
 }
@@ -79,9 +84,10 @@ impl Seeded {
     /// the high word of the draw times the range's count, with no division.
     /// Each value's chance lies within 2^-64 of an equal share.
     pub fn up_to(&mut self, most: u64) -> u64 {
-        let count = u128::from(most) + 1;
+        // At most 2^64, and the product below 2^128: neither saturates.
+        let count = u128::from(most).saturating_add(1);
         // The high word: below the count, so at most `most`.
-        ((u128::from(self.draw()) * count) >> 64) as u64
+        (u128::from(self.draw()).saturating_mul(count) >> 64) as u64
     }
 
     /// A draw of the unit interval `[0, 1)`: the draw's 53 high bits, a

@@ -51,8 +51,9 @@ impl Rtnetlink {
         let mut answer = request.answer();
         let mut heard = vec![0; 8192];
         loop {
-            let (size, _) = atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())
-                .map_err(|errno| format!("{what}: {}", atomos_error::said(&errno)))?;
+            let size = atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())
+                .map_err(|errno| format!("{what}: {}", atomos_error::said(&errno)))?
+                .length;
             match answer.read(&heard[..size], |_: RouteNetlinkMessage| {}) {
                 Ok(Heard::Acknowledged) => return Ok(()),
                 Ok(_) => {}

@@ -84,6 +84,8 @@ fn test_kinds(root: &Path) {
             "atomos-cli",
             "atomos-epoch",
             "atomos-hardware",
+            "atomos-syscall",
+            "atomos-syscall-process",
             "atomos-wayland",
             "atomos-wayland-server",
         ]
@@ -98,22 +100,64 @@ fn test_kinds(root: &Path) {
     std::fs::write(&kinds, table).expect("written");
 }
 
-/// The crates the clippy stage holds to no panic a client may reach
-/// (`atomos_ci::plan::WAYLAND_PANICS`), which names them, written into the
-/// workspace at `root`.
-fn wayland(root: &Path) {
-    for (name, place, said) in [
-        (
-            "atomos-wayland",
-            "desktop/session/compositor",
-            "The protocol.",
-        ),
-        (
-            "atomos-wayland-server",
-            "desktop/libraries",
-            "The server's wire.",
-        ),
-    ] {
+/// The root of a crate that forbids `unsafe`, as every crate but a
+/// binding crate's does (C-UNSAFE-1).
+const FORBIDS: &str = "#![forbid(unsafe_code)]\n";
+
+/// The root of a crate of the kernel's interface: binding crates of the
+/// table C-UNSAFE-1 reads, whose roots deny `unsafe` rather than forbid
+/// it, and the wrappers of `openat2(2)` C-HARDENING-4 sets aside, each held
+/// to define a function of the call's name.
+const WRAPS: &str = "#![deny(unsafe_code)]\n\n/// The call's one wrapper, which C-HARDENING-4 \
+                     holds the crate to define.\npub fn openat2() {}\n";
+
+/// The crates the clippy stage holds free of reachable panics
+/// (`atomos_ci::plan::PANIC_FREE`, whose rows name them), each with its
+/// place of the domain table, its sentence and what its root holds after
+/// its documentation: every crate of the table, as its jobs ask each by
+/// name of the real cargo, which fails a name the workspace has not.
+const PANIC_FREE: [(&str, &str, &str, &str); 4] = [
+    (
+        "atomos-wayland",
+        "desktop/session/compositor",
+        "The protocol.",
+        FORBIDS,
+    ),
+    (
+        "atomos-wayland-server",
+        "desktop/libraries",
+        "The server's wire.",
+        FORBIDS,
+    ),
+    (
+        "atomos-syscall",
+        "foundation",
+        "The kernel's interface.",
+        WRAPS,
+    ),
+    (
+        "atomos-syscall-process",
+        "foundation",
+        "A process's own system calls.",
+        WRAPS,
+    ),
+];
+
+/// The crates of [`PANIC_FREE`] written into the workspace at `root`,
+/// each a library that passes its row's lints, and atomos-syscall's
+/// binding ([`syscall_binding`]); a crate of the table the fixture does not
+/// write is said here rather than as the job's failure.
+fn panic_free(root: &Path) {
+    for row in atomos_ci::plan::PANIC_FREE {
+        for name in row.crates {
+            assert!(
+                PANIC_FREE.iter().any(|(written, ..)| written == name),
+                "the deps fixture writes no {name}, a crate of the clippy stage's {}",
+                row.job
+            );
+        }
+    }
+    for (name, place, said, holds) in PANIC_FREE {
         let crate_root = root.join("crates").join(name);
         std::fs::create_dir_all(crate_root.join("src")).expect("made");
         std::fs::write(crate_root.join("Cargo.toml"), member(name, place, said, ""))
@@ -122,11 +166,49 @@ fn wayland(root: &Path) {
             crate_root.join("src/lib.rs"),
             format!(
                 "// SPDX-License-Identifier: Apache-2.0\n\n//! {said}\n//!\n//! ```\n//! \
-                 assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n"
+                 assert_eq!(1 + 1, 2);\n//! ```\n\n{holds}"
             ),
         )
         .expect("written");
     }
+    syscall_binding(root);
+}
+
+/// atomos-syscall's generated binding in the workspace at `root`, which
+/// the deps stage's binding job reads wherever the crate's directory is
+/// (decision 0422): the licence and documentation every source file
+/// holds, and the header's line naming the C library's headers dpkg says
+/// are installed, as the generator writes it -- with nothing it is
+/// generated from changed, the job holds the file to that line and
+/// generates nothing.
+fn syscall_binding(root: &Path) {
+    let Some(binding) = atomos_ci::binding::BINDINGS
+        .iter()
+        .find(|binding| binding.name() == "atomos-syscall")
+    else {
+        panic!("atomos-syscall is a binding of the generator's table");
+    };
+    let atomos_ci::binding::Source::Package {
+        package, headers, ..
+    } = binding.source
+    else {
+        panic!("atomos-syscall's binding is of a package's headers");
+    };
+    let said = Run::new("dpkg-query")
+        .args(["-W", "-f", "${Version}", package])
+        .output()
+        .expect("dpkg asked");
+    let version = String::from_utf8(said.stdout).expect("a version");
+    let file = root.join(binding.path).join(atomos_ci::binding::BINDING);
+    std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+    std::fs::write(
+        file,
+        format!(
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The C library's declarations, \
+             generated.\n\n// {package} {version}, {headers}\n"
+        ),
+    )
+    .expect("written");
 }
 
 /// The workspace every rule and job of the deps stage passes, written
@@ -147,11 +229,11 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", &deny()),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-hardware` | The processor's level. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-wayland-server` | The server's wire. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n| `performance.time-behaviour`, `performance.capacity` | a | b |\n| `performance.resource-utilisation` | a | b |\n| `compatibility` | a | b |\n| `interaction` | a | b |\n| `reliability` | a | b |\n| `security` | a | b |\n| `maintainability` | a | b |\n| `flexibility` | a | b |\n| `safety` | a | b |\n| `integrity` | a | b |\n| `concurrency` | a | b |\n| `endurance` | a | b |\n| `localisation` | a | b |\n| `reproducibility` | a | b |\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-hardware` | The processor's level. |\n| `atomos-secret` | The secrets. |\n| `atomos-syscall` | The kernel's interface. |\n| `atomos-syscall-process` | A process's own system calls. |\n| `atomos-wayland` | The protocol. |\n| `atomos-wayland-server` | The server's wire. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n| `performance.time-behaviour`, `performance.capacity` | a | b |\n| `performance.resource-utilisation` | a | b |\n| `compatibility` | a | b |\n| `interaction` | a | b |\n| `reliability` | a | b |\n| `security` | a | b |\n| `maintainability` | a | b |\n| `flexibility` | a | b |\n| `safety` | a | b |\n| `integrity` | a | b |\n| `concurrency` | a | b |\n| `endurance` | a | b |\n| `localisation` | a | b |\n| `reproducibility` | a | b |\n",
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-hardware\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-wayland-server\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n\n[profile.dev]\ndebug = \"line-tables-only\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-hardware\", \"crates/atomos-secret\", \"crates/atomos-syscall\", \"crates/atomos-syscall-process\", \"crates/atomos-wayland\", \"crates/atomos-wayland-server\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n\n[profile.dev]\ndebug = \"line-tables-only\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -203,7 +285,8 @@ pub(crate) fn workspace(root: &Path) {
             "# The fixture's crates, none depending on another.\n# kind: data\n\
              # columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
              atomos-alpha\ta leaf\natomos-cli\ta leaf\natomos-epoch\ta leaf\n\
-             atomos-hardware\ta leaf\natomos-secret\ta leaf\natomos-wayland\ta leaf\n\
+             atomos-hardware\ta leaf\natomos-secret\ta leaf\natomos-syscall\ta leaf\n\
+             atomos-syscall-process\ta leaf\natomos-wayland\ta leaf\n\
              atomos-wayland-server\ta leaf\natomos-xtask\ta leaf\n",
         ),
         // The README's first step, which says, with ci/tools.tsv, which C
@@ -227,7 +310,7 @@ pub(crate) fn workspace(root: &Path) {
         std::fs::write(path, text).expect("written");
     }
     hardware(root);
-    wayland(root);
+    panic_free(root);
     test_kinds(root);
     locked(root);
     features(root);
