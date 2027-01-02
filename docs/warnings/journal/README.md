@@ -6584,13 +6584,11 @@ Mend what the entry names, and start the machine again.
 
 ## keyring-ended
 
-**The keyring ended, and gives no secret until the machine starts again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=99182545b65e80e04e31b3ac5c8e7dfe`
-
-The runtime catalogue names the same state as the finding [`unit-failed`](../runtime/unit-failed.md).
+**The keyring ended, and gives no secret until the machine starts again.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=99182545b65e80e04e31b3ac5c8e7dfe`
 
 ### What it says
 
-atomos-keyring.service ended at this start without saying why itself -- killed by a signal, crashed, or taken by the kernel's out-of-memory killer, as the entry says -- and is never started again (decision 0031): the machine runs on (Q-499). The vault's secrets are given no more, so a unit that takes a secret of it does not start again, and the certificates the keyring would renew are not renewed (decision 0327). The SSH host key agent keeps its host key across its own restarts, so logins over SSH go on. The unit hands this entry to the console as well.
+atomos-keyring.service ended at this start without saying why itself -- killed by a signal, crashed, or taken by the kernel's out-of-memory killer, as the entry says -- and is never started again (decision 0031): the machine runs on (Q-499). The vault's secrets are given no more, so a unit that takes a secret of it does not start again, and the certificates the keyring would renew are not renewed (decision 0327). The SSH host key agent keeps its host key across its own restarts, so logins over SSH go on. The runtime catalogue's `unit-failed` names the same state. The unit hands this entry to the console as well.
 
 ### What to do
 
@@ -6598,7 +6596,7 @@ Start the machine again when it suits: the vault opens at its start, and the key
 
 ## keyring-host-key-held
 
-**The SSH host key agent holds the host key.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4f8282f3928cf04d5c1fcf0d828e8cb3`
+**The SSH host key agent holds the host key.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=4f8282f3928cf04d5c1fcf0d828e8cb3`
 
 ### What it says
 
@@ -6610,7 +6608,7 @@ Nothing.
 
 ## keyring-host-key-not-held
 
-**The SSH host key agent holds no host key, and SSH takes no login.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3eed21750b0d66adc7ec24e9d0a6fe0f`
+**The SSH host key agent holds no host key, and SSH takes no login.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=3eed21750b0d66adc7ec24e9d0a6fe0f`
 
 ### What it says
 
@@ -6622,7 +6620,7 @@ Start the machine again: the keyring gives the host key at its start.
 
 ## keyring-host-key-record-of-another-boot
 
-**The host key's record is of another boot, and counts as none.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a2080b08a6876e91b9c06b0faa3d73ca`
+**The host key's record is of another boot, and counts as none.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a2080b08a6876e91b9c06b0faa3d73ca`
 
 ### What it says
 
@@ -7118,7 +7116,7 @@ Nothing.
 
 ## keyring-network-secret-answered
 
-**The atomos Network Manager was given a network's secret.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d09028ab05a22d508407b760f6993faf`
+**The atomos Network Manager was given a network's secret.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d09028ab05a22d508407b760f6993faf`
 
 ### What it says
 
@@ -7130,7 +7128,7 @@ Nothing.
 
 ## keyring-network-secret-refused
 
-**A request for a network's secret was refused.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ae075a8218e46428ac89c01c449c9e1d`
+**A request for a network's secret was refused.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ae075a8218e46428ac89c01c449c9e1d`
 
 ### What it says
 
@@ -7466,7 +7464,7 @@ Read NetworkManager's entries. Where the provider refuses the password, set the 
 
 ## keyring-watch-timers-failed
 
-**The expiry watch's timers failed, and are made anew.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=576145a9751744eeaec7daf2e9c6b21b`
+**The expiry watch's timers failed, and are made anew.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=576145a9751744eeaec7daf2e9c6b21b`
 
 ### What it says
 
@@ -7478,7 +7476,7 @@ Nothing, where no `keyring-watch-ended` follows; where this is said again and ag
 
 ## keyring-watch-ended
 
-**The expiry watch ended, and looks again only when the keyring starts.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=73473b26d8e246d0bef60c74ec5aa012`
+**The expiry watch ended, and looks again only when the keyring starts.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=73473b26d8e246d0bef60c74ec5aa012`
 
 ### What it says
 
@@ -8522,7 +8520,7 @@ Nothing.
 
 ## network-manager-line-secret-withheld
 
-**A line's secret is withheld for as long as the keyring or the Network Manager runs.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=54c0a9e9a0824bba80174ea97c48bdce`
+**A line's secret is withheld for as long as the keyring or the Network Manager runs.** · Said by `atomos-network-manager` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=54c0a9e9a0824bba80174ea97c48bdce`
 
 ### What it says
 
@@ -14952,7 +14950,7 @@ Nothing: this is the end of the earlier warning.
 
 ## database-notice
 
-**The database sent a notice.** · Said by every service on a database · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e5ea8486a05d4b2fa2c68b9a097863f1`
+**The database sent a notice.** · Said by every service on a database · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e5ea8486a05d4b2fa2c68b9a097863f1`
 
 ### What it says
 
@@ -14988,7 +14986,7 @@ See that the session's sound server runs (pipewire-pulse in the person's service
 
 ## microphones-unreadable
 
-**A sound device could not be read.** · Said by the Camera and the Sound Recorder · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3e177c554ad34f85b6012d05b95f4ab2`
+**A sound device could not be read.** · Said by the Camera and the Sound Recorder · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3e177c554ad34f85b6012d05b95f4ab2`
 
 ### What it says
 

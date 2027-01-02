@@ -461,7 +461,6 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-k3s-authorities.service` | the machine's | k3s | when another unit or a program asks for it |  |
 | `atomos-kea@lan.service` | the machine's | networks | with `atomos-ingress@lan.service` | it hands out the addresses of the network its ingress protects, while it does |
 | `atomos-kea@private.service` | the machine's | networks | with `atomos-ingress@private.service` | it hands out the addresses of the network its ingress protects, while it does |
-| `atomos-keyring-ended.service` | the machine's | keyring | when another unit or a program asks for it |  |
 | `atomos-keyring.service` | the machine's | keyring | at every boot, `multi-user.target` | the vault is opened as the machine starts, and its secrets are asked of it at any time |
 | `atomos-kiosk-console.service` | the machine's | kiosk | when another unit or a program asks for it |  |
 | `atomos-kiosk-program.service` | the machine's | kiosk | when another unit or a program asks for it |  |
