@@ -2272,8 +2272,8 @@ fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
     );
     assert!(
         said.starts_with(&format!(
-            "cannot read {}/crates/atomos-pools: ",
-            at.path().display()
+            "cannot read {}: ",
+            atomos_engine::sbom::crates::list(at.path(), "atomos-pools").display()
         )),
         "{said}"
     );
