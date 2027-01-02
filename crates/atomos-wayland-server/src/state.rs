@@ -26,9 +26,6 @@ use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
-use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
-use atomos_syscall::time::Timespec;
-use atomos_syscall_process::Errno;
 use wayland_backend::protocol::{Interface, Message, ObjectInfo, same_interface};
 
 use crate::client::ClientState;
@@ -117,9 +114,6 @@ pub(crate) struct State<D: 'static> {
     pub(crate) destructors: Vec<Destructor<D>>,
     /// The descriptors each client has it keep.
     pub(crate) ledger: Descriptors,
-    /// The epoll instance its clients' sockets are watched by, each
-    /// numbered by its client.
-    pub(crate) poll: Arc<OwnedFd>,
     /// The ids of each side one client's objects may take
     /// ([`crate::Display::new`]).
     ids: usize,
@@ -138,22 +132,16 @@ impl<D> std::fmt::Debug for State<D> {
     }
 }
 
-/// The number a client's socket is watched by: its slot and its serial.
-pub(crate) const fn watched_as(id: &ClientId) -> u64 {
-    ((id.index as u64) << 32) | id.serial as u64
-}
-
 impl<D> State<D> {
-    /// No client and no global, its clients watched by `poll`, each
-    /// taking at most `ids` ids of each side.
-    pub(crate) fn new(poll: Arc<OwnedFd>, ids: usize) -> Self {
+    /// No client and no global, each client taking at most `ids` ids of
+    /// each side.
+    pub(crate) fn new(ids: usize) -> Self {
         Self {
             clients: Vec::new(),
             last_client_serial: 0,
             registry: Registry::new(),
             destructors: Vec::new(),
             ledger: Descriptors::new(),
-            poll,
             ids,
         }
     }
@@ -192,8 +180,6 @@ impl<D> State<D> {
                 .is_some_and(|client| client.killed && only.is_none_or(|id| client.id == *id))
                 && let Some(client) = slot.take()
             {
-                // Watched no longer, though another holds its descriptor.
-                let _unwatched = epoll::delete(&*self.poll, client.connection.socket());
                 self.destructors.extend(client.destructors());
                 ended.push(client);
             }
@@ -201,28 +187,6 @@ impl<D> State<D> {
         let ids: Vec<ClientId> = ended.iter().map(|client| client.id.clone()).collect();
         self.registry.forget(&ids);
         (std::mem::take(&mut self.destructors), ended)
-    }
-
-    /// The clients whose sockets have something to read, or were hung up,
-    /// asked without a wait.
-    pub(crate) fn ready(&self) -> Result<Vec<ClientId>, Errno> {
-        let watched = self.clients.iter().flatten().count();
-        let mut events = Events::with_capacity(watched);
-        let now = Timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        epoll::wait(&*self.poll, &mut events, Some(&now))?;
-        Ok(events
-            .iter()
-            .filter_map(|event| {
-                let index = u32::try_from(event.data >> 32).ok()?;
-                let serial = u32::try_from(event.data & u64::from(u32::MAX)).ok()?;
-                let id = ClientId { index, serial };
-                self.client(&id).ok().filter(|client| !client.killed)?;
-                Some(id)
-            })
-            .collect())
     }
 }
 
@@ -232,7 +196,7 @@ pub(crate) trait ErasedState: Any + Send {
     fn object_info(&self, id: &ObjectId) -> Result<ObjectInfo, InvalidId>;
     fn insert_client(
         &mut self,
-        socket: UnixStream,
+        socket: Arc<UnixStream>,
         data: Arc<dyn ClientData>,
     ) -> Result<ClientId, io::Error>;
     fn client_data(&self, id: &ClientId) -> Result<Arc<dyn ClientData>, InvalidId>;
@@ -274,7 +238,7 @@ impl<D> ErasedState for State<D> {
 
     fn insert_client(
         &mut self,
-        socket: UnixStream,
+        socket: Arc<UnixStream>,
         data: Arc<dyn ClientData>,
     ) -> Result<ClientId, io::Error> {
         self.last_client_serial = self.last_client_serial.wrapping_add(1);
@@ -288,15 +252,6 @@ impl<D> ErasedState for State<D> {
             index: u32::try_from(index).map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?,
             serial: self.last_client_serial,
         };
-        epoll::add(
-            &*self.poll,
-            &socket,
-            Event {
-                flags: EventFlags::IN,
-                data: watched_as(&id),
-            },
-        )
-        .map_err(io::Error::from)?;
         let client = ClientState::new(socket, id.clone(), data, self.ids);
         if let Some(slot) = self.clients.get_mut(index) {
             *slot = Some(client);
@@ -489,17 +444,18 @@ impl Handle {
         locked(&self.state).object_info(id)
     }
 
-    /// `socket` served as a client of `data`.
+    /// `socket` served as a client of `data`
+    /// ([`crate::DisplayHandle::insert_client`]).
     ///
     /// # Errors
     ///
-    /// Where the socket cannot be watched.
+    /// Where the display serves as many clients as a slot's number counts.
     pub fn insert_client(
         &self,
-        socket: UnixStream,
+        socket: impl Into<Arc<UnixStream>>,
         data: Arc<dyn ClientData>,
     ) -> Result<ClientId, io::Error> {
-        locked(&self.state).insert_client(socket, data)
+        locked(&self.state).insert_client(socket.into(), data)
     }
 
     /// The client of the object `id`.
@@ -663,13 +619,13 @@ impl Handle {
         }
     }
 
-    /// The client `id` ended for `reason`: read and sent no more, the
-    /// display's wait woken for its clean-up, and its socket closed at that
-    /// clean-up, after its objects' destructors. Ended for a protocol
-    /// error, it is told it first, as [`Handle::post_error`] tells it: on
-    /// the object the error names, where the client holds it, else on its
-    /// `wl_display` -- wayland-backend 0.3.17 told it nothing -- and the
-    /// reason its data is given names the object it was told on.
+    /// The client `id` ended for `reason`: read and sent no more, its
+    /// socket readable to the loop that watches it for its clean-up, and
+    /// closed at that clean-up, after its objects' destructors. Ended for a
+    /// protocol error, it is told it first, as [`Handle::post_error`] tells
+    /// it: on the object the error names, where the client holds it, else
+    /// on its `wl_display` -- wayland-backend 0.3.17 told it nothing -- and
+    /// the reason its data is given names the object it was told on.
     pub fn kill_client(&self, id: &ClientId, reason: DisconnectReason) {
         locked(&self.state).kill_client(id, reason);
     }

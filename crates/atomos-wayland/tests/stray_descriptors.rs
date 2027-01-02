@@ -57,11 +57,7 @@ fn stray_descriptors_past_the_bound_end_their_client_and_another_s_pool_is_made(
     let innocent_file = memory(4096);
     let (hostile, theirs) = UnixStream::pair().expect("a socket pair");
     let kept = Arc::new(Kept::default());
-    let _hostile = world
-        .display
-        .handle()
-        .insert_client(theirs, kept.clone())
-        .expect("the raw client taken");
+    let _hostile = world.raw_client(theirs, kept.clone());
     world.pump();
     let spare = memory(16);
     let bound = u64::try_from(quota::DESCRIPTORS).expect("a count");

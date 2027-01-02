@@ -216,10 +216,7 @@ fn a_passage_s_blanks(refresh_millihertz: u32, costs: &[i64]) {
     // new picture and the passage's start together.
     world.connection.flush().expect("the commit sent");
     let now_us = world.now_us();
-    world
-        .session
-        .dispatch_clients(now_us)
-        .expect("the clients read");
+    world.dispatch_once(now_us);
     super_alone(&mut world);
     passage_alone(&mut world, 1.0, None);
     let asked = world.session.screen().asked.clone();
