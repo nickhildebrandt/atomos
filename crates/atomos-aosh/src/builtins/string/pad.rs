@@ -1,25 +1,36 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-use crate::key::char_to_symbol;
+//! `string pad`: each input padded to the widest input's width, or a width
+//! given, on the left, the right or both sides.
 
-use super::*;
 use atomos_aosh_fallback::fish_wcwidth;
 
-pub struct Pad {
-    char_to_pad: char,
-    pad_char_width: usize,
-    pad_from: Direction,
-    center: bool,
+use super::{Direction, OptionRefused, StringSubCommand, arguments, width_without_escapes};
+use crate::builtins::prelude::*;
+use crate::error_format;
+use crate::key::char_to_symbol;
+
+/// `string pad`'s switches.
+pub(super) struct Pad {
+    /// `--char`: the character padded with.
+    character: char,
+    /// The width of that character on a terminal.
+    character_width: usize,
+    /// `--right`: the side padded, the left by default.
+    from: Direction,
+    /// `--center`: padded on both sides.
+    centre: bool,
+    /// `--width`: the width at least reached.
     width: usize,
 }
 
 impl Default for Pad {
     fn default() -> Self {
         Self {
-            char_to_pad: ' ',
-            pad_char_width: 1,
-            pad_from: Direction::Left,
-            center: false,
+            character: ' ',
+            character_width: 1,
+            from: Direction::Left,
+            centre: false,
             width: 0,
         }
     }
@@ -36,34 +47,38 @@ impl StringSubCommand<'_> for Pad {
     ];
     const SHORT_OPTIONS: &'static wstr = L!("c:rCw:");
 
-    fn parse_opt(&mut self, c: char, arg: Option<&wstr>) -> Result<(), StringError<'_>> {
-        match c {
-            'c' => {
-                let arg = arg.unwrap();
-                let [pad_char] = arg.as_char_slice() else {
-                    return Err(err_fmt!("Padding should be a character '%s'", arg).into());
+    fn parse_opt(
+        &mut self,
+        option: char,
+        argument: Option<&wstr>,
+    ) -> Result<(), OptionRefused<'_>> {
+        match (option, argument) {
+            ('c', Some(argument)) => {
+                let [character] = argument.as_char_slice() else {
+                    return Err(
+                        error_format!("Padding should be a character '%s'", argument).into(),
+                    );
                 };
-                self.pad_char_width = match fish_wcwidth(*pad_char) {
+                self.character_width = match fish_wcwidth(*character) {
                     None | Some(0) => {
-                        return Err(err_fmt!(
+                        return Err(error_format!(
                             "Invalid padding character of width zero '%s'",
-                            char_to_symbol(*pad_char, false)
+                            char_to_symbol(*character, false)
                         )
                         .into());
                     }
-                    Some(w) => w,
+                    Some(width) => width,
                 };
-                self.char_to_pad = *pad_char;
+                self.character = *character;
             }
-            'r' => self.pad_from = Direction::Right,
-            'w' => {
-                let arg = arg.unwrap();
-                self.width = Self::parse_arg_number(arg)?
+            ('r', _) => self.from = Direction::Right,
+            ('w', Some(argument)) => {
+                self.width = Self::parse_arg_number(argument)?
                     .try_into()
-                    .map_err(|_| err_fmt!("Invalid width value '%s'", arg))?;
+                    .map_err(|_| error_format!("Invalid width value '%s'", argument))?;
             }
-            'C' => self.center = true,
-            _ => return Err(StringError::UnknownOption),
+            ('C', _) => self.centre = true,
+            _ => return Err(OptionRefused::UnknownOption),
         }
         Ok(())
     }
@@ -90,20 +105,20 @@ impl StringSubCommand<'_> for Pad {
 
         for (input, width) in inputs {
             let total_pad = pad_width - width;
-            let (left_pad, right_pad) = match (self.pad_from, self.center) {
+            let (left_pad, right_pad) = match (self.from, self.centre) {
                 (Direction::Left, false) => (total_pad, 0),
                 (Direction::Right, false) => (0, total_pad),
                 (Direction::Left, true) => (total_pad - total_pad / 2, total_pad / 2),
                 (Direction::Right, true) => (total_pad / 2, total_pad - total_pad / 2),
             };
 
-            let chars = |w| std::iter::repeat_n(self.char_to_pad, w / self.pad_char_width);
-            let spaces = |w| std::iter::repeat_n(' ', w % self.pad_char_width);
-            let mut padded: WString = chars(left_pad)
+            let characters = |w| std::iter::repeat_n(self.character, w / self.character_width);
+            let spaces = |w| std::iter::repeat_n(' ', w % self.character_width);
+            let mut padded: WString = characters(left_pad)
                 .chain(spaces(left_pad))
                 .chain(input.chars())
                 .chain(spaces(right_pad))
-                .chain(chars(right_pad))
+                .chain(characters(right_pad))
                 .collect();
             if print_trailing_newline {
                 padded.push('\n');
@@ -113,5 +128,98 @@ impl StringSubCommand<'_> for Pad {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::builtins::prelude::*;
+    use crate::builtins::shared::tests::script;
+    use crate::builtins::string::tests::{each_holds, string_with};
+
+    /// Verifies: REQ-SHELL-149. Technique: partition. Oracle: specification.
+    /// fish's `doc_src/cmds/string-pad.rst` and `tests/checks/string.fish`: each
+    /// input padded to the widest one's width, or to `--width`, on the left,
+    /// with `--right` on the right, with `--center` on both sides (the odd
+    /// column on the left, or with `--right` on the right).
+    #[test]
+    fn pad_fills_each_input_to_one_width() {
+        each_holds(&[
+            (&["pad"], STATUS_CMD_OK, ""),
+            (&["pad", "a", "bbb"], STATUS_CMD_OK, "  a\nbbb\n"),
+            (&["pad", "-r", "a", "bbb"], STATUS_CMD_OK, "a  \nbbb\n"),
+            (
+                &["pad", "-w", "4", "-c", "-", "ab"],
+                STATUS_CMD_OK,
+                "--ab\n",
+            ),
+            (&["pad", "--width", "2", "abc"], STATUS_CMD_OK, "abc\n"),
+            (&["pad", "-C", "-w", "5", "ab"], STATUS_CMD_OK, "  ab \n"),
+            (
+                &["pad", "-C", "-r", "-w", "5", "ab"],
+                STATUS_CMD_OK,
+                " ab  \n",
+            ),
+            (
+                &["pad", "--chars", "\u{4e2d}", "-w", "5", "a"],
+                STATUS_CMD_OK,
+                "\u{4e2d}\u{4e2d}a\n",
+            ),
+            (
+                &["pad", "-c", "\u{4e2d}", "-w", "4", "a"],
+                STATUS_CMD_OK,
+                "\u{4e2d} a\n",
+            ),
+            (
+                &["pad", "-c", "\u{4e2d}", "-r", "-w", "4", "a"],
+                STATUS_CMD_OK,
+                "a \u{4e2d}\n",
+            ),
+        ]);
+    }
+
+    /// Verifies: REQ-SHELL-149. Technique: partition. Oracle: specification.
+    /// fish's `tests/checks/string.fish`: a padding of more than one character,
+    /// of a character of no width, and a negative or no width are refused
+    /// with status 2.
+    #[test]
+    fn pad_refuses_a_padding_or_width_it_cannot_use() {
+        for (arguments, error) in [
+            (
+                &["pad", "-c", "ab", "x"][..],
+                "string pad: Padding should be a character 'ab'\n",
+            ),
+            (
+                &["pad", "-c", "\x07", "x"],
+                "string pad: Invalid padding character of width zero '\\x07'\n",
+            ),
+            (
+                &["pad", "-c", "\u{200b}", "x"],
+                "string pad: Invalid padding character of width zero '\\u200B'\n",
+            ),
+            (
+                &["pad", "-w", "-1", "x"],
+                "string pad: Invalid width value '-1'\n",
+            ),
+            (&["pad", "-w", "x", "x"], "string pad: x: invalid integer\n"),
+        ] {
+            let answer = string_with(arguments);
+            assert_eq!(
+                (answer.status, answer.error.as_str()),
+                (STATUS_INVALID_ARGS, error)
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-149. Technique: partition. Oracle: specification.
+    /// fish's `doc_src/cmds/string.rst`: a last line of standard input without
+    /// its newline is padded and written without one.
+    #[test]
+    fn pad_keeps_a_missing_final_newline_of_standard_input() {
+        let answer = script("printf 'a\\nbb' | string pad", None);
+        assert_eq!(
+            (answer.status, answer.output.as_str()),
+            (STATUS_CMD_OK, " abb")
+        );
     }
 }

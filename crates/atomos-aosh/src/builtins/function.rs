@@ -13,7 +13,7 @@ use crate::parse_tree::NodeRef;
 use crate::parser_keywords::parser_keywords_is_reserved;
 use crate::proc::{InternalJobId, Pid};
 use crate::signal::RawSignal;
-use crate::{err_fmt, err_str, function};
+use crate::{error_format, error_text, function};
 use nix::unistd::getpid;
 use std::sync::Arc;
 
@@ -92,7 +92,7 @@ fn parse_cmd_opts(
                 return Err(STATUS_INVALID_ARGS);
             }
             if !read_only_ok && is_read_only(varname) {
-                err_fmt!("variable '%s' is read-only", varname)
+                error_format!("variable '%s' is read-only", varname)
                     .cmd(cmd)
                     .finish(streams);
                 return Err(STATUS_INVALID_ARGS);
@@ -122,7 +122,7 @@ fn parse_cmd_opts(
                 if handling_named_arguments {
                     add_named_argument(&mut validate_variable_name, streams, opts, woptarg)?;
                 } else {
-                    err_fmt!("%s: unexpected positional argument", woptarg)
+                    error_format!("%s: unexpected positional argument", woptarg)
                         .cmd(cmd)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -133,7 +133,7 @@ fn parse_cmd_opts(
             }
             's' => {
                 let Some(signal) = RawSignal::parse(w.woptarg.unwrap()) else {
-                    err_fmt!("Unknown signal '%s'", w.woptarg.unwrap())
+                    error_format!("Unknown signal '%s'", w.woptarg.unwrap())
                         .cmd(cmd)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -159,7 +159,7 @@ fn parse_cmd_opts(
                         InternalJobId::default()
                     };
                     if caller_id == InternalJobId::default() {
-                        err_str!("calling job for event handler not found")
+                        error_text!("calling job for event handler not found")
                             .cmd(cmd)
                             .finish(streams);
                         return Err(STATUS_INVALID_ARGS);
@@ -247,7 +247,7 @@ fn parse_cmd_opts(
                 add_named_argument(&mut validate_variable_name, streams, opts, arg)?;
             }
         } else {
-            err_fmt!("%s: unexpected positional argument", argv[optind],)
+            error_format!("%s: unexpected positional argument", argv[optind],)
                 .cmd(cmd)
                 .finish(streams);
             return Err(STATUS_INVALID_ARGS);
@@ -271,13 +271,13 @@ fn validate_function_name(
     }
     *function_name = argv[1].to_owned();
     if !valid_func_name(function_name) {
-        err_fmt!("%s: invalid function name", function_name,)
+        error_format!("%s: invalid function name", function_name,)
             .cmd(cmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
     }
     if parser_keywords_is_reserved(function_name) {
-        err_fmt!(
+        error_format!(
             "%s: cannot use reserved keyword as function name",
             function_name
         )

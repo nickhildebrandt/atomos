@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-use crate::err_str;
+use crate::error_text;
 
 // Implementation of the block builtin.
 use super::prelude::*;
@@ -86,14 +86,14 @@ pub fn block(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -
 
     if opts.erase {
         if opts.scope != Scope::Unset {
-            err_str!("Can not specify scope when removing block")
+            error_text!("Can not specify scope when removing block")
                 .cmd(cmd)
                 .finish(streams);
             return Err(STATUS_INVALID_ARGS);
         }
 
         if parser.global_event_blocks == 0 {
-            err_str!("No blocks defined").cmd(cmd).finish(streams);
+            error_text!("No blocks defined").cmd(cmd).finish(streams);
             return Err(STATUS_CMD_ERROR);
         }
         parser.global_event_blocks -= 1;

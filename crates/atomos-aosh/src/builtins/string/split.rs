@@ -1,18 +1,39 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! `string split` and `string split0`: each input split at a separator --
+//! `split0`'s a NUL -- from the start or the end, into all its fields or
+//! those asked for.
+
 use std::ops::Deref;
 
-use super::*;
 use atomos_aosh_wcstringutil::split_about;
 
-pub struct Split<'args> {
+use super::{Direction, OptionRefused, StringSubCommand, arguments};
+use crate::builtins::prelude::*;
+use crate::{error_format, error_text};
+
+/// `string split`'s and `string split0`'s switches and separator.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one switch of the subcommand's command line, set by its own option, \
+              or which of the two subcommands it is"
+)]
+pub(super) struct Split<'args> {
+    /// `--quiet`: nothing written, the status alone.
     quiet: bool,
-    split_from: Direction,
+    /// `--right`: the side split from, the start by default.
+    from: Direction,
+    /// `--max`: the splits made at most.
     max: usize,
+    /// `--no-empty`: empty fields left out.
     no_empty: bool,
+    /// `--fields`: the fields written, every one where empty.
     fields: Fields,
+    /// `--allow-empty`: an input that lacks a field asked for still written.
     allow_empty: bool,
-    pub is_split0: bool,
+    /// Whether it is `split0`, which splits at NUL and takes no separator.
+    pub(super) is_split0: bool,
+    /// The separator, `split`'s first argument.
     sep: &'args wstr,
 }
 
@@ -20,7 +41,7 @@ impl Default for Split<'_> {
     fn default() -> Self {
         Self {
             quiet: false,
-            split_from: Direction::Left,
+            from: Direction::Left,
             max: usize::MAX,
             no_empty: false,
             fields: Fields(Vec::new()),
@@ -31,6 +52,7 @@ impl Default for Split<'_> {
     }
 }
 
+/// The fields `--fields` asks for, each counted from nought.
 struct Fields(Vec<usize>);
 
 // we have a newtype just for the sake of implementing TryFrom
@@ -42,7 +64,8 @@ impl Deref for Fields {
     }
 }
 
-enum FieldParseError {
+/// Why a `--fields` value is no list of fields.
+enum FieldsMalformed {
     /// Unable to parse as integer
     Number,
     /// One of the ends in a range is either too big or small
@@ -51,50 +74,56 @@ enum FieldParseError {
     Field,
 }
 
-impl From<crate::wutil::wcstoi::Error> for FieldParseError {
+impl From<crate::wutil::wcstoi::Error> for FieldsMalformed {
     fn from(_: crate::wutil::wcstoi::Error) -> Self {
-        FieldParseError::Number
+        FieldsMalformed::Number
     }
 }
 
-impl<'args> TryFrom<&'args wstr> for Fields {
-    type Error = FieldParseError;
+/// One end of a range of fields, or one field, as written: a number. A
+/// piece of a list split at its dashes holds none, so no number read is
+/// negative; one that were would be out of range.
+fn field_number(text: &wstr) -> Result<usize, FieldsMalformed> {
+    usize::try_from(fish_wcstoi(text)?).map_err(|_| FieldsMalformed::Range)
+}
+
+/// The fields one item of a `--fields` list names, counted from nought: a
+/// field, or a range of them in either order.
+fn parse_field(item: &wstr) -> Result<Vec<usize>, FieldsMalformed> {
+    let range: Vec<&wstr> = item.split('-').collect();
+    let range: Vec<usize> = match range[..] {
+        [start, end] => {
+            let start = field_number(start)?;
+            let end = field_number(end)?;
+
+            if start == 0 || end == 0 {
+                return Err(FieldsMalformed::Range);
+            }
+
+            if start <= end {
+                // we store as 0-indexed, but the range is 1-indexed
+                (start - 1..end).collect()
+            } else {
+                // this is allowed
+                (end - 1..start).rev().collect()
+            }
+        }
+        _ => match field_number(item)? {
+            0 => return Err(FieldsMalformed::Field),
+            number => vec![number - 1],
+        },
+    };
+    Ok(range)
+}
+
+impl TryFrom<&wstr> for Fields {
+    type Error = FieldsMalformed;
 
     /// FIELDS is a comma-separated string of field numbers and/or spans.
     /// Each field is one-indexed.
     fn try_from(value: &wstr) -> Result<Self, Self::Error> {
-        fn parse_field(f: &wstr) -> Result<Vec<usize>, FieldParseError> {
-            use FieldParseError::*;
-            let range: Vec<&wstr> = f.split('-').collect();
-            let range: Vec<usize> = match range[..] {
-                [s, e] => {
-                    let start = fish_wcstoi(s)? as usize;
-                    let end = fish_wcstoi(e)? as usize;
-
-                    if start == 0 || end == 0 {
-                        return Err(Range);
-                    }
-
-                    if start <= end {
-                        // we store as 0-indexed, but the range is 1-indexed
-                        (start - 1..end).collect()
-                    } else {
-                        // this is allowed
-                        (end - 1..start).rev().collect()
-                    }
-                }
-                _ => match fish_wcstoi(f)? as usize {
-                    n @ 1.. => vec![n - 1],
-                    _ => return Err(Field),
-                },
-            };
-            Ok(range)
-        }
-
-        let fields = value.split(',').map(parse_field);
-
         let mut indices = Vec::new();
-        for field in fields {
+        for field in value.split(',').map(parse_field) {
             indices.extend(field?);
         }
 
@@ -113,31 +142,33 @@ impl<'args> StringSubCommand<'args> for Split<'args> {
     ];
     const SHORT_OPTIONS: &'static wstr = L!("qrm:nf:a");
 
-    fn parse_opt(&mut self, c: char, arg: Option<&wstr>) -> Result<(), StringError<'_>> {
-        match c {
-            'q' => self.quiet = true,
-            'r' => self.split_from = Direction::Right,
-            'm' => {
-                let arg = arg.unwrap();
-                self.max = Self::parse_arg_number(arg)?
+    fn parse_opt(
+        &mut self,
+        option: char,
+        argument: Option<&wstr>,
+    ) -> Result<(), OptionRefused<'_>> {
+        match (option, argument) {
+            ('q', _) => self.quiet = true,
+            ('r', _) => self.from = Direction::Right,
+            ('m', Some(argument)) => {
+                self.max = Self::parse_arg_number(argument)?
                     .try_into()
-                    .map_err(|_| err_fmt!(Error::INVALID_MAX_VALUE, arg))?;
+                    .map_err(|_| error_format!(Error::INVALID_MAX_VALUE, argument))?;
             }
-            'n' => self.no_empty = true,
-            'f' => {
-                let arg = arg.unwrap();
-                self.fields = arg.try_into().map_err(|e| match e {
-                    FieldParseError::Number => err_fmt!(Error::NOT_NUMBER, arg),
-                    FieldParseError::Range => {
-                        err_fmt!("Invalid range value for field '%s'", arg)
+            ('n', _) => self.no_empty = true,
+            ('f', Some(argument)) => {
+                self.fields = argument.try_into().map_err(|malformed| match malformed {
+                    FieldsMalformed::Number => error_format!(Error::NOT_NUMBER, argument),
+                    FieldsMalformed::Range => {
+                        error_format!("Invalid range value for field '%s'", argument)
                     }
-                    FieldParseError::Field => {
-                        err_fmt!("Invalid fields value '%s'", arg)
+                    FieldsMalformed::Field => {
+                        error_format!("Invalid fields value '%s'", argument)
                     }
                 })?;
             }
-            'a' => self.allow_empty = true,
-            _ => return Err(StringError::UnknownOption),
+            ('a', _) => self.allow_empty = true,
+            _ => return Err(OptionRefused::UnknownOption),
         }
         Ok(())
     }
@@ -155,7 +186,7 @@ impl<'args> StringSubCommand<'args> for Split<'args> {
         let cmd = L!("string");
         let subcmd = args[0];
         let Some(arg) = args.get(*optind).copied() else {
-            err_str!(Error::MISSING_ARG)
+            error_text!(Error::MISSING_ARG)
                 .subcmd(cmd, subcmd)
                 .finish(streams);
             return Err(STATUS_INVALID_ARGS);
@@ -175,7 +206,7 @@ impl<'args> StringSubCommand<'args> for Split<'args> {
         let cmd = L!("string");
         let subcmd = args[0];
         if self.fields.is_empty() && self.allow_empty {
-            err_fmt!(
+            error_format!(
                 Error::INVALID_OPT_COMBO_WITH_CTX,
                 L!("--allow-empty is only valid with --fields")
             )
@@ -189,12 +220,13 @@ impl<'args> StringSubCommand<'args> for Split<'args> {
         let mut split_count = 0usize;
         let mut arg_count = 0usize;
 
-        let argiter = arguments(args, optind, streams).with_split_behavior(match self.is_split0 {
-            false => SplitBehavior::Newline,
-            true => SplitBehavior::Never,
+        let inputs = arguments(args, optind, streams).with_split_behaviour(if self.is_split0 {
+            SplitBehaviour::Never
+        } else {
+            SplitBehaviour::Newline
         });
-        for InputValue { arg, .. } in argiter {
-            let splits: Vec<Cow<'args, wstr>> = match (self.split_from, arg) {
+        for InputValue { arg, .. } in inputs {
+            let splits: Vec<Cow<'args, wstr>> = match (self.from, arg) {
                 (Direction::Right, arg) => {
                     let mut rev = arg.into_owned();
                     rev.as_char_slice_mut().reverse();
@@ -202,7 +234,7 @@ impl<'args> StringSubCommand<'args> for Split<'args> {
                     split_about(&rev, &sep, self.max, self.no_empty)
                         .into_iter()
                         // If we are from the right, split_about gave us reversed strings, in reversed order!
-                        .map(|s| Cow::Owned(s.chars().rev().collect::<WString>()))
+                        .map(|piece| Cow::Owned(piece.chars().rev().collect::<WString>()))
                         .rev()
                         .collect()
                 }
@@ -219,7 +251,7 @@ impl<'args> StringSubCommand<'args> for Split<'args> {
                 (Direction::Left, Cow::Owned(arg)) => {
                     split_about(&arg, sep, self.max, self.no_empty)
                         .into_iter()
-                        .map(|s| Cow::Owned(s.to_owned()))
+                        .map(|piece| Cow::Owned(piece.to_owned()))
                         .collect()
                 }
             };
@@ -233,28 +265,30 @@ impl<'args> StringSubCommand<'args> for Split<'args> {
             all_splits.push(splits);
         }
 
+        // Quiet, an input split in more than one returned above: nothing
+        // was split.
         if self.quiet {
-            return if split_count > arg_count {
-                Ok(())
-            } else {
-                Err(STATUS_CMD_ERROR)
-            };
+            return Err(STATUS_CMD_ERROR);
         }
 
         for mut splits in all_splits {
-            if self.is_split0 && !splits.is_empty() {
-                // split0 ignores a trailing \0, so a\0b\0 is two elements.
-                // In contrast to split, where a\nb\n is three - "a", "b" and "".
-                //
-                // Remove the last element if it is empty.
-                if splits.last().unwrap().is_empty() {
-                    splits.pop();
-                }
+            // split0 ignores a trailing \0, so a\0b\0 is two elements.
+            // In contrast to split, where a\nb\n is three - "a", "b" and "".
+            //
+            // Remove the last element if it is empty.
+            if self.is_split0 && splits.last().is_some_and(|last| last.is_empty()) {
+                splits.pop();
             }
 
             let splits = splits;
 
-            if !self.fields.is_empty() {
+            if self.fields.is_empty() {
+                for split in splits {
+                    streams
+                        .out
+                        .append_with_separation(&split, SeparationType::Explicitly, true);
+                }
+            } else {
                 // Print nothing and return error if any of the supplied
                 // fields do not exist, unless `--allow-empty` is used.
                 if !self.allow_empty {
@@ -266,17 +300,11 @@ impl<'args> StringSubCommand<'args> for Split<'args> {
                     }
                 }
                 for field in self.fields.iter() {
-                    if let Some(val) = splits.get(*field) {
+                    if let Some(value) = splits.get(*field) {
                         streams
                             .out
-                            .append_with_separation(val, SeparationType::Explicitly, true);
+                            .append_with_separation(value, SeparationType::Explicitly, true);
                     }
-                }
-            } else {
-                for split in splits {
-                    streams
-                        .out
-                        .append_with_separation(&split, SeparationType::Explicitly, true);
                 }
             }
         }
@@ -292,40 +320,204 @@ impl<'args> StringSubCommand<'args> for Split<'args> {
 
 #[cfg(test)]
 mod tests {
-    use crate::builtins::{STATUS_CMD_ERROR, STATUS_CMD_OK, STATUS_INVALID_ARGS};
-    use crate::tests::prelude::*;
-    use crate::validate;
+    use crate::builtins::prelude::*;
+    use crate::builtins::shared::tests::script;
+    use crate::builtins::string::tests::{each_holds, string_with};
 
+    /// Verifies: REQ-SHELL-158. Technique: partition, boundary. Oracle: specification.
+    /// fish's `doc_src/cmds/string-split.rst` and `tests/checks/string.fish`:
+    /// each input split at the separator, at most `--max` times, from the
+    /// end with `--right`, empty fields left out with `--no-empty`; an
+    /// empty separator splits between characters; status 0 where one was
+    /// split.
     #[test]
-    #[rustfmt::skip]
-    fn plain() {
-        let _serial = serial();
-        test_init();
-        validate!(["string", "split"], STATUS_INVALID_ARGS, "");
-        validate!(["string", "split", ":"], STATUS_CMD_ERROR, "");
-        validate!(["string", "split", ".", "www.ch.ic.ac.uk"], STATUS_CMD_OK, "www\nch\nic\nac\nuk\n");
-        validate!(["string", "split", "..", "...."], STATUS_CMD_OK, "\n\n\n");
-        validate!(["string", "split", "-m", "x", "..", "...."], STATUS_INVALID_ARGS, "");
-        validate!(["string", "split", "-m1", "..", "...."], STATUS_CMD_OK, "\n..\n");
-        validate!(["string", "split", "-m0", "/", "/usr/local/bin/fish"], STATUS_CMD_ERROR, "/usr/local/bin/fish\n");
-        validate!(["string", "split", "-m2", ":", "a:b:c:d", "e:f:g:h"], STATUS_CMD_OK, "a\nb\nc:d\ne\nf\ng:h\n");
-        validate!(["string", "split", "-m1", "-r", "/", "/usr/local/bin/fish"], STATUS_CMD_OK, "/usr/local/bin\nfish\n");
-        validate!(["string", "split", "-r", ".", "www.ch.ic.ac.uk"], STATUS_CMD_OK, "www\nch\nic\nac\nuk\n");
-        validate!(["string", "split", "--", "--", "a--b---c----d"], STATUS_CMD_OK, "a\nb\n-c\n\nd\n");
-        validate!(["string", "split", "-r", "..", "...."], STATUS_CMD_OK, "\n\n\n");
-        validate!(["string", "split", "-r", "--", "--", "a--b---c----d"], STATUS_CMD_OK, "a\nb-\nc\n\nd\n");
-        validate!(["string", "split", "", ""], STATUS_CMD_ERROR, "\n");
-        validate!(["string", "split", "", "a"], STATUS_CMD_ERROR, "a\n");
-        validate!(["string", "split", "", "ab"], STATUS_CMD_OK, "a\nb\n");
-        validate!(["string", "split", "", "abc"], STATUS_CMD_OK, "a\nb\nc\n");
-        validate!(["string", "split", "-m1", "", "abc"], STATUS_CMD_OK, "a\nbc\n");
-        validate!(["string", "split", "-r", "", ""], STATUS_CMD_ERROR, "\n");
-        validate!(["string", "split", "-r", "", "a"], STATUS_CMD_ERROR, "a\n");
-        validate!(["string", "split", "-r", "", "ab"], STATUS_CMD_OK, "a\nb\n");
-        validate!(["string", "split", "-r", "", "abc"], STATUS_CMD_OK, "a\nb\nc\n");
-        validate!(["string", "split", "-r", "-m1", "", "abc"], STATUS_CMD_OK, "ab\nc\n");
-        validate!(["string", "split", "-q"], STATUS_INVALID_ARGS, "");
-        validate!(["string", "split", "-q", ":"], STATUS_CMD_ERROR, "");
-        validate!(["string", "split", "-q", "x", "axbxc"], STATUS_CMD_OK, "");
+    fn split_cuts_each_input_at_its_separator() {
+        each_holds(&[
+            (&["split"], STATUS_INVALID_ARGS, ""),
+            (&["split", ":"], STATUS_CMD_ERROR, ""),
+            (
+                &["split", ".", "www.ch.ic.ac.uk"],
+                STATUS_CMD_OK,
+                "www\nch\nic\nac\nuk\n",
+            ),
+            (&["split", "..", "...."], STATUS_CMD_OK, "\n\n\n"),
+            (&["split", "-m", "x", "..", "...."], STATUS_INVALID_ARGS, ""),
+            (&["split", "-m1", "..", "...."], STATUS_CMD_OK, "\n..\n"),
+            (
+                &["split", "-m0", "/", "/usr/local/bin/fish"],
+                STATUS_CMD_ERROR,
+                "/usr/local/bin/fish\n",
+            ),
+            (
+                &["split", "-m2", ":", "a:b:c:d", "e:f:g:h"],
+                STATUS_CMD_OK,
+                "a\nb\nc:d\ne\nf\ng:h\n",
+            ),
+            (
+                &["split", "-m1", "-r", "/", "/usr/local/bin/fish"],
+                STATUS_CMD_OK,
+                "/usr/local/bin\nfish\n",
+            ),
+            (
+                &["split", "-r", ".", "www.ch.ic.ac.uk"],
+                STATUS_CMD_OK,
+                "www\nch\nic\nac\nuk\n",
+            ),
+            (
+                &["split", "--", "--", "a--b---c----d"],
+                STATUS_CMD_OK,
+                "a\nb\n-c\n\nd\n",
+            ),
+            (&["split", "-r", "..", "...."], STATUS_CMD_OK, "\n\n\n"),
+            (
+                &["split", "-r", "--", "--", "a--b---c----d"],
+                STATUS_CMD_OK,
+                "a\nb-\nc\n\nd\n",
+            ),
+            (&["split", "", ""], STATUS_CMD_ERROR, "\n"),
+            (&["split", "", "a"], STATUS_CMD_ERROR, "a\n"),
+            (&["split", "", "ab"], STATUS_CMD_OK, "a\nb\n"),
+            (&["split", "", "abc"], STATUS_CMD_OK, "a\nb\nc\n"),
+            (&["split", "-m1", "", "abc"], STATUS_CMD_OK, "a\nbc\n"),
+            (&["split", "-r", "", ""], STATUS_CMD_ERROR, "\n"),
+            (&["split", "-r", "", "a"], STATUS_CMD_ERROR, "a\n"),
+            (&["split", "-r", "", "ab"], STATUS_CMD_OK, "a\nb\n"),
+            (&["split", "-r", "", "abc"], STATUS_CMD_OK, "a\nb\nc\n"),
+            (&["split", "-r", "-m1", "", "abc"], STATUS_CMD_OK, "ab\nc\n"),
+            (
+                &["split", "--max", "1", "--right", "12", "AB12CD"],
+                STATUS_CMD_OK,
+                "AB\nCD\n",
+            ),
+            (&["split", "-n", ",", "a,,b,"], STATUS_CMD_OK, "a\nb\n"),
+            (&["split", "-q"], STATUS_INVALID_ARGS, ""),
+            (&["split", "-q", ":"], STATUS_CMD_ERROR, ""),
+            (&["split", "-q", "x", "axbxc"], STATUS_CMD_OK, ""),
+            (&["split", "-q", "x", "abc"], STATUS_CMD_ERROR, ""),
+        ]);
+        assert_eq!(
+            string_with(&["split"]).error,
+            "string split: missing argument\n"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-158. Technique: partition. Oracle: specification.
+    /// fish's `doc_src/cmds/string-split.rst` and `tests/checks/string.fish`:
+    /// `--fields` writes the fields named, ranges in either order, nothing
+    /// and status 1 where an input lacks one unless `--allow-empty`.
+    #[test]
+    fn split_writes_the_fields_asked_for() {
+        each_holds(&[
+            (&["split", "--fields=2", "", "abc"], STATUS_CMD_OK, "b\n"),
+            (
+                &["split", "--fields=3,2", "", "abc"],
+                STATUS_CMD_OK,
+                "c\nb\n",
+            ),
+            (&["split", "--fields=2,9", "", "abc"], STATUS_CMD_ERROR, ""),
+            (
+                &["split", "--fields=1-3,5,9-7", "", "123456789"],
+                STATUS_CMD_OK,
+                "1\n2\n3\n5\n9\n8\n7\n",
+            ),
+            (
+                &["split", "-f1", " ", "a b", "c d"],
+                STATUS_CMD_OK,
+                "a\nc\n",
+            ),
+            (
+                &["split", "--allow-empty", "--fields=2,9", "", "abc"],
+                STATUS_CMD_OK,
+                "b\n",
+            ),
+        ]);
+    }
+
+    /// Verifies: REQ-SHELL-158. Technique: syntax. Oracle: specification.
+    /// fish's `tests/checks/string.fish`: a `--fields` list that is no list
+    /// of numbers of one or more, a range with an end of nought, a
+    /// negative maximum and `--allow-empty` without `--fields` are refused.
+    #[test]
+    fn split_refuses_fields_and_switches_it_cannot_use() {
+        for (arguments, error) in [
+            (
+                &["split", "--fields=2-3-,9", "", "a"][..],
+                "string split: 2-3-,9: invalid integer\n",
+            ),
+            (
+                &["split", "--fields=1--2", "", "b"],
+                "string split: 1--2: invalid integer\n",
+            ),
+            (
+                &["split", "--fields=0", "", "c"],
+                "string split: Invalid fields value '0'\n",
+            ),
+            (
+                &["split", "--fields=1-0", "", "d"],
+                "string split: Invalid range value for field '1-0'\n",
+            ),
+            (
+                &["split", "--fields=0-1", "", "e"],
+                "string split: Invalid range value for field '0-1'\n",
+            ),
+            (
+                &["split", "--fields=-1", "", "f"],
+                "string split: -1: invalid integer\n",
+            ),
+            (
+                &["split", "--fields=1a", "", "g"],
+                "string split: 1a: invalid integer\n",
+            ),
+            (
+                &["split", "--fields=a", "", "h"],
+                "string split: a: invalid integer\n",
+            ),
+            (
+                &["split", "--fields=1-a", "", "h"],
+                "string split: 1-a: invalid integer\n",
+            ),
+            (
+                &["split", "--max=-1", "--right", "12", "AB12CD"],
+                "string split: Invalid max value '-1'\n",
+            ),
+            (
+                &["split", "--allow-empty", "", "abc"],
+                "string split: invalid option combination, --allow-empty is only valid with --fields\n",
+            ),
+        ] {
+            let answer = string_with(arguments);
+            assert_eq!(
+                (answer.status, answer.error.as_str()),
+                (STATUS_INVALID_ARGS, error)
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-158. Technique: partition. Oracle: specification.
+    /// fish's `doc_src/cmds/string-split0.rst` and `tests/checks/string.fish`:
+    /// `split0` splits standard input at NUL, a trailing NUL ending the last
+    /// field rather than adding an empty one.
+    #[test]
+    fn split0_cuts_standard_input_at_nul() {
+        let answer = script("printf 'a\\0b\\0' | string split0", None);
+        assert_eq!(
+            (answer.status, answer.output.as_str()),
+            (STATUS_CMD_OK, "a\nb\n")
+        );
+        let whole = script("printf 'abc' | string split0", None);
+        assert_eq!(
+            (whole.status, whole.output.as_str()),
+            (STATUS_CMD_ERROR, "abc\n")
+        );
+        let lines = script("printf 'a\\nb\\n' | string split ''", None);
+        assert_eq!(
+            (lines.status, lines.output.as_str()),
+            (STATUS_CMD_ERROR, "a\nb\n")
+        );
+        let reversed = script("printf 'ab\\n' | string split -r ''", None);
+        assert_eq!(
+            (reversed.status, reversed.output.as_str()),
+            (STATUS_CMD_OK, "a\nb\n")
+        );
     }
 }

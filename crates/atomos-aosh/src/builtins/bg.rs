@@ -4,7 +4,7 @@
 
 use std::{collections::HashSet, rc::Rc};
 
-use crate::{builtins::Error, err_fmt, err_str, proc::Pid};
+use crate::{builtins::Error, error_format, error_text, proc::Pid};
 
 use super::prelude::*;
 
@@ -19,7 +19,7 @@ fn send_to_bg(
         let jobs = parser.jobs();
         if !jobs[job_pos].wants_job_control() {
             let job = &jobs[job_pos];
-            err_fmt!(
+            error_format!(
                 "Can't put job %s, '%s' to background because it is not under job control",
                 job.job_id().to_wstring(),
                 job.command()
@@ -49,7 +49,7 @@ fn send_to_bg(
 
 /// Builtin for putting a job in the background.
 pub fn bg(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> BuiltinResult {
-    let opts = HelpOnlyCmdOpts::parse(args, parser, streams)?;
+    let opts = HelpOnlyCmdOpts::read(args, parser, streams)?;
 
     let Some(&cmd) = args.first() else {
         return Err(STATUS_INVALID_ARGS);
@@ -69,7 +69,9 @@ pub fn bg(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> B
         };
 
         let Some(job_pos) = job_pos else {
-            err_str!(Error::NO_SUITABLE_JOBS).cmd(cmd).finish(streams);
+            error_text!(Error::NO_SUITABLE_JOBS)
+                .cmd(cmd)
+                .finish(streams);
             return Err(STATUS_CMD_ERROR);
         };
 
@@ -102,7 +104,7 @@ pub fn bg(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> B
                 send_to_bg(parser, streams, cmd, job_pos)?;
             }
         } else {
-            err_fmt!(Error::COULD_NOT_FIND_JOB, pid)
+            error_format!(Error::COULD_NOT_FIND_JOB, pid)
                 .cmd(cmd)
                 .finish(streams);
         }

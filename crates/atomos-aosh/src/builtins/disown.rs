@@ -8,7 +8,7 @@ use crate::builtins::HelpOnlyCmdOpts;
 use crate::io::IoStreams;
 use crate::parser::Parser;
 use crate::proc::{Job, add_disowned_job};
-use crate::{err_fmt, err_str};
+use crate::{error_format, error_text};
 use atomos_aosh_widestring::wstr;
 use nix::sys::signal::{Signal, killpg};
 
@@ -25,7 +25,7 @@ fn disown_job(cmd: &wstr, streams: &mut IoStreams, j: &Job) {
         if let Some(pgid) = pgid {
             _ = killpg(pgid.as_nullable_pid(), Some(Signal::SIGCONT));
         }
-        err_fmt!(
+        error_format!(
             "job %d ('%s') was stopped and has been signalled to continue.",
             j.job_id(),
             j.command()
@@ -43,7 +43,7 @@ fn disown_job(cmd: &wstr, streams: &mut IoStreams, j: &Job) {
 
 /// Builtin for removing jobs from the job list.
 pub fn disown(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> BuiltinResult {
-    let opts = HelpOnlyCmdOpts::parse(args, parser, streams)?;
+    let opts = HelpOnlyCmdOpts::read(args, parser, streams)?;
 
     let cmd = args[0];
     if opts.print_help {
@@ -69,7 +69,9 @@ pub fn disown(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
             disown_job(cmd, streams, &job);
             retval = Ok(SUCCESS);
         } else {
-            err_str!(Error::NO_SUITABLE_JOBS).cmd(cmd).finish(streams);
+            error_text!(Error::NO_SUITABLE_JOBS)
+                .cmd(cmd)
+                .finish(streams);
             retval = Err(STATUS_CMD_ERROR);
         }
     } else {
@@ -90,7 +92,7 @@ pub fn disown(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
                 };
                 parser.job_get_from_pid(pid).or_else(|| {
                     // Valid identifier but no such job
-                    err_fmt!(Error::COULD_NOT_FIND_JOB, pid)
+                    error_format!(Error::COULD_NOT_FIND_JOB, pid)
                         .cmd(cmd)
                         .finish(streams);
                     None

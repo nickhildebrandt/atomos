@@ -6,7 +6,7 @@ use crate::{
     builtins::Error,
     common::valid_func_name,
     env::{EnvMode, EnvStackSetResult},
-    err_fmt, err_str,
+    error_format, error_text,
     highlight::highlight_and_colorize,
     parser::ParserEnvSetMode,
     re::{regex_make_anchored, to_boxed_chars},
@@ -35,7 +35,7 @@ struct Options {
     position: Option<Position>,
     set_cursor_marker: Option<WString>,
     args: Vec<WString>,
-    color: ColorEnabled,
+    color: Colour,
     description: Option<WString>,
 }
 
@@ -63,7 +63,10 @@ impl Options {
         }
 
         if cmds.len() > 1 {
-            return Some(err_fmt!("Cannot combine options %s", join(&cmds, L!(", "))));
+            return Some(error_format!(
+                "Cannot combine options %s",
+                join(&cmds, L!(", "))
+            ));
         }
 
         // If run with no options, treat it like --add if we have arguments,
@@ -75,23 +78,23 @@ impl Options {
 
         const OPTION_REQUIRES_ARG: &wstr = L!("%s option requires %s");
         if !self.add && self.position.is_some() {
-            return Some(err_fmt!(OPTION_REQUIRES_ARG, "--position", "--add"));
+            return Some(error_format!(OPTION_REQUIRES_ARG, "--position", "--add"));
         }
         if !self.add && self.regex_pattern.is_some() {
-            return Some(err_fmt!(OPTION_REQUIRES_ARG, "--regex", "--add"));
+            return Some(error_format!(OPTION_REQUIRES_ARG, "--regex", "--add"));
         }
         if !self.add && self.function.is_some() {
-            return Some(err_fmt!(OPTION_REQUIRES_ARG, "--function", "--add"));
+            return Some(error_format!(OPTION_REQUIRES_ARG, "--function", "--add"));
         }
         if !self.add && self.set_cursor_marker.is_some() {
-            return Some(err_fmt!(OPTION_REQUIRES_ARG, "--set-cursor", "--add"));
+            return Some(error_format!(OPTION_REQUIRES_ARG, "--set-cursor", "--add"));
         }
         if self
             .set_cursor_marker
             .as_ref()
             .is_some_and(|m| m.is_empty())
         {
-            return Some(err_str!("--set-cursor argument cannot be empty"));
+            return Some(error_text!("--set-cursor argument cannot be empty"));
         }
 
         None
@@ -187,7 +190,7 @@ fn abbr_show(opts: Options, streams: &mut IoStreams, parser: &mut Parser) -> Bui
 fn abbr_list(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
     let subcmd = L!("--list");
     if !opts.args.is_empty() {
-        err_fmt!("Unexpected argument -- '%s'", &opts.args[0])
+        error_format!("Unexpected argument -- '%s'", &opts.args[0])
             .subcmd(CMD, subcmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -208,7 +211,7 @@ fn abbr_rename(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
     let subcmd = L!("--rename");
 
     if opts.args.len() != 2 {
-        err_str!("Requires exactly two arguments")
+        error_text!("Requires exactly two arguments")
             .subcmd(CMD, subcmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -216,14 +219,14 @@ fn abbr_rename(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
     let old_name = &opts.args[0];
     let new_name = &opts.args[1];
     if old_name.is_empty() || new_name.is_empty() {
-        err_str!(NAME_CANNOT_BE_EMPTY)
+        error_text!(NAME_CANNOT_BE_EMPTY)
             .subcmd(CMD, subcmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
     }
 
     if contains_whitespace(new_name) {
-        err_fmt!(ABBR_CANNOT_HAVE_SPACES, new_name)
+        error_format!(ABBR_CANNOT_HAVE_SPACES, new_name)
             .subcmd(CMD, subcmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -234,7 +237,7 @@ fn abbr_rename(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
             .iter()
             .any(|a| a.name == *old_name && a.commands == opts.commands)
         {
-            err_fmt!(
+            error_format!(
                 "No abbreviation named %s with the specified command restrictions",
                 old_name,
             )
@@ -248,7 +251,7 @@ fn abbr_rename(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
             .any(|a| a.name == *new_name && a.commands == opts.commands)
         {
             if opts.commands.is_empty() {
-                err_fmt!(
+                error_format!(
                     "Abbreviation %s already exists, cannot rename %s",
                     new_name,
                     old_name,
@@ -265,7 +268,7 @@ fn abbr_rename(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
                     cmd_list.push_utfstr(&escape_string(cmd, style));
                 }
 
-                err_fmt!(
+                error_format!(
                     "Abbreviation %s already exists for commands %s, cannot rename %s",
                     new_name,
                     cmd_list,
@@ -305,14 +308,14 @@ fn abbr_add(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
     let subcmd = L!("--add");
 
     if opts.args.len() < 2 && opts.function.is_none() {
-        err_str!("Requires at least two arguments")
+        error_text!("Requires at least two arguments")
             .subcmd(CMD, subcmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
     }
 
     if opts.args.is_empty() || opts.args[0].is_empty() {
-        err_str!(NAME_CANNOT_BE_EMPTY)
+        error_text!(NAME_CANNOT_BE_EMPTY)
             .subcmd(CMD, subcmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -321,7 +324,7 @@ fn abbr_add(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
     let mut args = opts.args.into_iter();
     let name = args.next().unwrap();
     if name.chars().any(|c| c.is_whitespace()) {
-        err_fmt!(ABBR_CANNOT_HAVE_SPACES, name)
+        error_format!(ABBR_CANNOT_HAVE_SPACES, name)
             .subcmd(CMD, subcmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -339,14 +342,14 @@ fn abbr_add(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
         let result = builder.build(to_boxed_chars(&regex_pattern));
 
         if let Err(error) = result {
-            let mut err = err_fmt!(Error::REGEX_COMPILE, error.error_message());
+            let mut err = error_format!(Error::REGEX_COMPILE, error.error_message());
             if let Some(offset) = error.offset() {
-                err.append_assign_to_msg(&sprintf!("\n%s: %s", CMD, &regex_pattern));
+                err.append_assign_to_message(&sprintf!("\n%s: %s", CMD, &regex_pattern));
                 // TODO: This is misaligned if `regex_pattern` contains characters which are not
                 // exactly 1 terminal cell wide or not on a single line.
                 let mut marker = " ".repeat(offset.saturating_sub(1));
                 marker.push('^');
-                err.append_assign_to_msg(&sprintf!("\n%s: %s", CMD, marker));
+                err.append_assign_to_message(&sprintf!("\n%s: %s", CMD, marker));
             }
             err.cmd(CMD).finish(streams);
             return Err(STATUS_INVALID_ARGS);
@@ -367,14 +370,16 @@ fn abbr_add(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
     }
 
     if opts.function.is_some() && args_len > 1 {
-        err_str!(Error::TOO_MANY_ARGUMENTS).cmd(CMD).finish(streams);
+        error_text!(Error::TOO_MANY_ARGUMENTS)
+            .cmd(CMD)
+            .finish(streams);
         return Err(STATUS_INVALID_ARGS);
     }
     let replacement = if let Some(ref function) = opts.function {
         // Abbreviation function names disallow spaces.
         // This is to prevent accidental usage of e.g. `--function 'string replace'`
         if !valid_func_name(function) || contains_whitespace(function) {
-            err_fmt!("Invalid function name: %s", function)
+            error_format!("Invalid function name: %s", function)
                 .cmd(CMD)
                 .finish(streams);
             return Err(STATUS_INVALID_ARGS);
@@ -400,7 +405,7 @@ fn abbr_add(opts: Options, streams: &mut IoStreams) -> BuiltinResult {
         }
     });
     if !opts.commands.is_empty() && position == Position::Command {
-        err_str!("--command cannot be combined with --position=command")
+        error_text!("--command cannot be combined with --position=command")
             .cmd(CMD)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -492,7 +497,7 @@ pub fn abbr(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
         wopt(L!("global"), ArgType::NoArgument, 'g'),
         wopt(L!("universal"), ArgType::NoArgument, 'U'),
         wopt(L!("help"), ArgType::NoArgument, 'h'),
-        wopt(L!("color"), ArgType::RequiredArgument, COLOR_OPTION_CHAR),
+        wopt(L!("color"), ArgType::RequiredArgument, COLOUR_OPTION_CHAR),
     ];
 
     let mut opts = Options::default();
@@ -519,7 +524,7 @@ pub fn abbr(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
             'c' => opts.commands.push(w.woptarg.map(|x| x.to_owned()).unwrap()),
             'p' => {
                 if opts.position.is_some() {
-                    err_str!("Cannot specify multiple positions")
+                    error_text!("Cannot specify multiple positions")
                         .cmd(CMD)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -529,9 +534,9 @@ pub fn abbr(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
                 } else if w.woptarg == Some(L!("anywhere")) {
                     opts.position = Some(Position::Anywhere);
                 } else {
-                    err_fmt!("Invalid position '%s'", w.woptarg.unwrap_or_default())
-                        .append_to_msg('\n')
-                        .append_to_msg(&sprintf!(
+                    error_format!("Invalid position '%s'", w.woptarg.unwrap_or_default())
+                        .append_to_message('\n')
+                        .append_to_message(&sprintf!(
                             "Position must be one of: %s",
                             // Use a single argument here to avoid having to update translations when
                             // the number of options changes.
@@ -545,7 +550,7 @@ pub fn abbr(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
             }
             'r' => {
                 if opts.regex_pattern.is_some() {
-                    err_str!("Cannot specify multiple regex patterns")
+                    error_text!("Cannot specify multiple regex patterns")
                         .cmd(CMD)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -557,7 +562,7 @@ pub fn abbr(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
             }
             SET_CURSOR_SHORT => {
                 if opts.set_cursor_marker.is_some() {
-                    err_str!("Cannot specify multiple set-cursor options")
+                    error_text!("Cannot specify multiple set-cursor options")
                         .cmd(CMD)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -579,7 +584,7 @@ pub fn abbr(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
 
             'U' => {
                 // Kept and made ineffective, so we warn.
-                err_fmt!(
+                error_format!(
                     "Warning: Option '%s' was removed and is now ignored",
                     argv_read[w.wopt_index - 1]
                 )
@@ -603,8 +608,8 @@ pub fn abbr(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
                 builtin_unknown_option(parser, streams, cmd, argv[w.wopt_index - 1], false);
                 return Err(STATUS_INVALID_ARGS);
             }
-            COLOR_OPTION_CHAR => {
-                opts.color = ColorEnabled::parse_from_opt(streams, cmd, w.woptarg.unwrap())?;
+            COLOUR_OPTION_CHAR => {
+                opts.color = Colour::read(streams, cmd, w.woptarg.unwrap())?;
             }
             _ => {
                 panic!("unexpected retval from wgeopter.next()");

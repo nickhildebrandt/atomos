@@ -8,7 +8,7 @@ use crate::{
         FileCompletionPolicy, WantsSuffix, complete_add, complete_add_wrapper, complete_print,
         complete_remove, complete_remove_all, complete_remove_wrapper,
     },
-    err_fmt, err_raw, err_str,
+    error_format, error_text,
     highlight::highlight_and_colorize,
     operation_context::OperationContext,
     parse_constants::ParseErrorList,
@@ -221,12 +221,7 @@ fn builtin_complete_remove(
     }
 }
 
-fn builtin_complete_print(
-    cmd: &wstr,
-    streams: &mut IoStreams,
-    parser: &mut Parser,
-    color: ColorEnabled,
-) {
+fn builtin_complete_print(cmd: &wstr, streams: &mut IoStreams, parser: &mut Parser, color: Colour) {
     let repr = complete_print(cmd);
 
     if color.enabled(streams) {
@@ -263,7 +258,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
     let mut wrap_targets = vec![];
     let mut preserve_order = false;
     let mut unescape_output = true;
-    let mut color = ColorEnabled::default();
+    let mut color = Colour::default();
 
     let short_options: &wstr = L!("a:c:p:s:l:o:d:fFrxeuAn:C::w:hk");
     let long_options: &[WOption] = &[
@@ -287,7 +282,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
         wopt(L!("help"), ArgType::NoArgument, 'h'),
         wopt(L!("keep-order"), ArgType::NoArgument, 'k'),
         wopt(L!("escape"), ArgType::NoArgument, OPT_ESCAPE),
-        wopt(L!("color"), ArgType::RequiredArgument, COLOR_OPTION_CHAR),
+        wopt(L!("color"), ArgType::RequiredArgument, COLOUR_OPTION_CHAR),
     ];
 
     let mut have_x = false;
@@ -338,7 +333,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
                 let arg = w.woptarg.unwrap();
                 short_opt.extend(arg.chars());
                 if arg.is_empty() {
-                    err_fmt!(OPTION_REQUIRES_NON_EMPTY_STRING, "-s",)
+                    error_format!(OPTION_REQUIRES_NON_EMPTY_STRING, "-s",)
                         .cmd(cmd)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -348,7 +343,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
                 let arg = w.woptarg.unwrap();
                 gnu_opt.push(arg);
                 if arg.is_empty() {
-                    err_fmt!(OPTION_REQUIRES_NON_EMPTY_STRING, "-l",)
+                    error_format!(OPTION_REQUIRES_NON_EMPTY_STRING, "-l",)
                         .cmd(cmd)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -358,7 +353,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
                 let arg = w.woptarg.unwrap();
                 old_opt.push(arg);
                 if arg.is_empty() {
-                    err_fmt!(OPTION_REQUIRES_NON_EMPTY_STRING, "-o",)
+                    error_format!(OPTION_REQUIRES_NON_EMPTY_STRING, "-o",)
                         .cmd(cmd)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -400,8 +395,8 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
                 builtin_unknown_option(parser, streams, cmd, argv[w.wopt_index - 1], true);
                 return Err(STATUS_INVALID_ARGS);
             }
-            COLOR_OPTION_CHAR => {
-                color = ColorEnabled::parse_from_opt(streams, cmd, w.woptarg.unwrap())?;
+            COLOUR_OPTION_CHAR => {
+                color = Colour::read(streams, cmd, w.woptarg.unwrap())?;
             }
             _ => panic!("unexpected retval from WGetopter"),
         }
@@ -409,7 +404,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
 
     if no_files && force_files {
         if !have_x {
-            err_fmt!(
+            error_format!(
                 Error::INVALID_OPT_COMBO_WITH_CTX,
                 "'--no-files' and '--force-files'"
             )
@@ -418,7 +413,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
         } else {
             // The reason for us not wanting files is `-x`,
             // which is short for `-rf`.
-            err_fmt!(
+            error_format!(
                 Error::INVALID_OPT_COMBO_WITH_CTX,
                 "'--exclusive' and '--force-files'"
             )
@@ -449,7 +444,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
             // Or use one left-over arg as the command to complete
             cmd_to_complete.push(argv[argc - 1].to_owned());
         } else {
-            err_str!(Error::TOO_MANY_ARGUMENTS)
+            error_text!(Error::TOO_MANY_ARGUMENTS)
                 .cmd(cmd)
                 .full_trailer(parser)
                 .finish(streams);
@@ -462,7 +457,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
         if detect_parse_errors(condition_string, Some(&mut errors), false).is_err() {
             let prefix = WString::from(L!("-n '")) + &condition_string[..] + L!("'");
             for error in errors {
-                err_raw!(&error.describe_with_prefix(
+                Error::new(&error.describe_with_prefix(
                     condition_string,
                     &prefix,
                     parser.is_interactive(),
@@ -477,9 +472,9 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
 
     if !comp.is_empty() {
         if let Err(err_text) = detect_errors_in_argument_list(&comp, cmd) {
-            let mut err = err_fmt!("%s: contains a syntax error", comp);
-            err.append_assign_to_msg('\n');
-            err.append_assign_to_msg(&err_text);
+            let mut err = error_format!("%s: contains a syntax error", comp);
+            err.append_assign_to_message('\n');
+            err.append_assign_to_message(&err_text);
             err.cmd(cmd).finish(streams);
             return Err(STATUS_CMD_ERROR);
         }
@@ -492,7 +487,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
                 // No argument given, try to use the current commandline.
                 let commandline_state = commandline_get_state(true);
                 if !parser.interactive_initialized && !is_interactive_session() {
-                    err_str!("Can not get commandline in non-interactive mode")
+                    error_text!("Can not get commandline in non-interactive mode")
                         .cmd(cmd)
                         .finish(streams);
                     return Err(STATUS_CMD_ERROR);

@@ -15,7 +15,7 @@ use crate::{
     common::{get_program_name, valid_func_name, valid_var_name},
     complete::CompletionList,
     env::{EnvMode, EnvStackSetResult, EnvVar, Environment as _, Statuses, handle_env_return},
-    err_fmt,
+    error_format,
     event::{self, Event},
     exec::exec_job,
     expand::{
@@ -110,7 +110,7 @@ macro_rules! report_error_formatted {
 }
 
 pub fn varname_error<'a>(command: &'a wstr, bad_name: &'a wstr) -> Error<'a> {
-    err_fmt!(
+    error_format!(
         Error::INVALID_VARNAME,
         bad_name,
         help_section!("language#shell-variable-and-function-names")
@@ -924,7 +924,7 @@ impl ExecutionContext {
                 STATUS_INVALID_ARGS,
                 header.var_name,
                 "%s",
-                &varname_error(L!("for"), &for_var_name).to_string()
+                &varname_error(L!("for"), &for_var_name).said()
             );
         }
 

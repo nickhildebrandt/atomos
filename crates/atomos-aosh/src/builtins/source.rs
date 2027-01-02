@@ -2,7 +2,7 @@
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
 use super::prelude::*;
 use crate::{
-    builtins::Error, err_fmt, err_raw, err_str, fds::wopen_cloexec, nix::isatty, parser::Block,
+    builtins::Error, error_format, error_text, fds::wopen_cloexec, nix::isatty, parser::Block,
     reader::reader_read,
 };
 use atomos_aosh_common::{FilenameRef, escape};
@@ -15,7 +15,7 @@ use std::os::fd::AsRawFd as _;
 pub fn source(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> BuiltinResult {
     let argc = args.len();
 
-    let opts = HelpOnlyCmdOpts::parse(args, parser, streams)?;
+    let opts = HelpOnlyCmdOpts::read(args, parser, streams)?;
     let cmd = match args.first() {
         Some(&cmd) => cmd,
         None => return Err(STATUS_INVALID_ARGS),
@@ -36,13 +36,13 @@ pub fn source(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
 
     if argc == optind || args[optind] == "-" {
         if streams.is_stdin_closed() {
-            err_str!(Error::STDIN_CLOSED).cmd(cmd).finish(streams);
+            error_text!(Error::STDIN_CLOSED).cmd(cmd).finish(streams);
             return Err(STATUS_CMD_ERROR);
         }
         // Either a bare `source` which means to implicitly read from stdin or an explicit `-`.
         if argc == optind && isatty(streams.stdin_fd()) {
             // Don't implicitly read from the terminal.
-            err_str!("missing filename argument or input redirection")
+            error_text!("missing filename argument or input redirection")
                 .cmd(cmd)
                 .finish(streams);
             return Err(STATUS_CMD_ERROR);
@@ -56,9 +56,9 @@ pub fn source(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
             }
             Err(err) => {
                 let esc = escape(args[optind]);
-                err_fmt!("Error encountered while sourcing file '%s':", &esc)
-                    .append_to_msg('\n')
-                    .append_to_msg(&err_raw!(str2wcstring(err.desc())).cmd(cmd).to_string())
+                error_format!("Error encountered while sourcing file '%s':", &esc)
+                    .append_to_message('\n')
+                    .append_to_message(&Error::new(str2wcstring(err.desc())).cmd(cmd).said())
                     .cmd(cmd)
                     .finish(streams);
 
@@ -93,7 +93,7 @@ pub fn source(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
         Ok(_) => BuiltinResult::from_dynamic(parser.last_status()),
         Err(err) => {
             let esc = escape(&func_filename);
-            err_fmt!(
+            error_format!(
                 "Error while reading file '%s'",
                 if esc == "-" { L!("<stdin>") } else { &esc }
             )

@@ -4,7 +4,7 @@ use super::prelude::*;
 use crate::builtins;
 use crate::common::get_program_name;
 use crate::env::config_paths::get_fish_path;
-use crate::err_fmt;
+use crate::error_format;
 use crate::proc::{
     JobControl, get_job_control_mode, get_login, is_interactive_session, set_job_control_mode,
 };
@@ -98,7 +98,7 @@ impl Options {
     fn try_set_status_cmd(&mut self, subcmd: StatusCmd, streams: &mut IoStreams) -> bool {
         match self.status_cmd.replace(subcmd) {
             Some(existing) => {
-                err_fmt!(
+                error_format!(
                     builtins::Error::COMBO_EXCLUSIVE,
                     existing.to_wstr(),
                     subcmd.to_wstr(),
@@ -207,13 +207,13 @@ fn parse_cmd_opts(
                     match fish_wcstoi(arg) {
                         Ok(level) if level >= 0 => level,
                         Err(wutil::Error::Overflow) | Ok(_) => {
-                            err_fmt!("Invalid level value '%s'", arg)
+                            error_format!("Invalid level value '%s'", arg)
                                 .cmd(cmd)
                                 .finish(streams);
                             return Err(STATUS_INVALID_ARGS);
                         }
                         _ => {
-                            err_fmt!(builtins::Error::NOT_NUMBER, arg)
+                            error_format!(builtins::Error::NOT_NUMBER, arg)
                                 .cmd(cmd)
                                 .finish(streams);
                             return Err(STATUS_INVALID_ARGS);
@@ -241,7 +241,7 @@ fn parse_cmd_opts(
                     return Err(STATUS_CMD_ERROR);
                 }
                 let Ok(job_mode) = w.woptarg.unwrap().try_into() else {
-                    err_fmt!(BUILTIN_INVALID_JOB_CONTROL_MODE, w.woptarg.unwrap())
+                    error_format!(BUILTIN_INVALID_JOB_CONTROL_MODE, w.woptarg.unwrap())
                         .cmd(cmd)
                         .finish(streams);
                     return Err(STATUS_CMD_ERROR);
@@ -384,7 +384,7 @@ pub fn status(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
                 optind += 1;
             }
             None => {
-                err_fmt!(builtins::Error::INVALID_SUBCMD)
+                error_format!(builtins::Error::INVALID_SUBCMD)
                     .subcmd(cmd, args[1])
                     .finish(streams);
                 return Err(STATUS_INVALID_ARGS);
@@ -427,13 +427,13 @@ pub fn status(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
                 }
                 None => {
                     if args.len() != 1 {
-                        err_fmt!(builtins::Error::UNEXP_ARG_COUNT, 1, args.len())
+                        error_format!(builtins::Error::UNEXP_ARG_COUNT, 1, args.len())
                             .subcmd(cmd, c.to_wstr())
                             .finish(streams);
                         return Err(STATUS_INVALID_ARGS);
                     }
                     let Ok(new_mode) = args[0].try_into() else {
-                        err_fmt!(BUILTIN_INVALID_JOB_CONTROL_MODE, args[0])
+                        error_format!(BUILTIN_INVALID_JOB_CONTROL_MODE, args[0])
                             .subcmd(cmd, c.to_wstr())
                             .finish(streams);
                         return Err(STATUS_CMD_ERROR);
@@ -446,7 +446,7 @@ pub fn status(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
         Features => print_features(streams),
         c @ TestFeature => {
             if args.len() != 1 {
-                err_fmt!(builtins::Error::UNEXP_ARG_COUNT, 1, args.len())
+                error_format!(builtins::Error::UNEXP_ARG_COUNT, 1, args.len())
                     .subcmd(cmd, c.to_wstr())
                     .finish(streams);
                 return Err(STATUS_INVALID_ARGS);
@@ -467,7 +467,7 @@ pub fn status(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
         }
         c @ GetFile => {
             if args.len() != 1 {
-                err_fmt!(builtins::Error::UNEXP_ARG_COUNT, 1, args.len())
+                error_format!(builtins::Error::UNEXP_ARG_COUNT, 1, args.len())
                     .subcmd(cmd, c.to_wstr())
                     .finish(streams);
                 return Err(STATUS_INVALID_ARGS);
@@ -514,13 +514,13 @@ pub fn status(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
         }
         c @ TestTerminalFeature => {
             if args.len() != 1 {
-                err_fmt!(builtins::Error::UNEXP_ARG_COUNT, 1, args.len())
+                error_format!(builtins::Error::UNEXP_ARG_COUNT, 1, args.len())
                     .subcmd(cmd, c.to_wstr())
                     .finish(streams);
                 return Err(STATUS_INVALID_ARGS);
             }
             if args[0] != "scroll-content-up" {
-                err_fmt!("unrecognized feature '%s'", args[0])
+                error_format!("unrecognized feature '%s'", args[0])
                     .subcmd(cmd, c.to_wstr())
                     .finish(streams);
                 return Err(STATUS_INVALID_ARGS);
@@ -534,7 +534,7 @@ pub fn status(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
 
         ref s => {
             if !args.is_empty() {
-                err_fmt!(builtins::Error::UNEXP_ARG_COUNT, 0, args.len())
+                error_format!(builtins::Error::UNEXP_ARG_COUNT, 0, args.len())
                     .subcmd(cmd, s.to_wstr())
                     .finish(streams);
                 return Err(STATUS_INVALID_ARGS);

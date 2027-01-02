@@ -5,7 +5,7 @@
 use super::prelude::*;
 use crate::{
     builtins::Error,
-    err_fmt,
+    error_format,
     screen::{is_dumb, only_grayscale},
     terminal::Outputter,
     text_face::{self, PrintColorsArgs, TextFace, TextStyling, parse_text_face_and_options},
@@ -114,28 +114,29 @@ pub fn set_color(
                     return Err(STATUS_INVALID_ARGS);
                 }
                 UnexpectedOptArg(option_index) => {
-                    err_fmt!(Error::UNEXP_OPT_ARG, argv[option_index]).full_trailer(parser)
+                    error_format!(Error::UNEXP_OPT_ARG, argv[option_index]).full_trailer(parser)
                 }
                 InvalidOptArg(name, value) => {
-                    err_fmt!("%s: invalid option argument: %s", name, value)
+                    error_format!("%s: invalid option argument: %s", name, value)
                 }
                 UnknownColor(arg) => {
-                    err_fmt!("Unknown color '%s'", arg)
+                    error_format!("Unknown color '%s'", arg)
                 }
                 UnknownUnderlineStyle(arg) => {
-                    err_fmt!("invalid underline style: %s", arg)
+                    error_format!("invalid underline style: %s", arg)
                 }
                 UnknownOption(unknown_option_index) => {
-                    err_fmt!(Error::UNKNOWN_OPT, argv[unknown_option_index]).full_trailer(parser)
+                    error_format!(Error::UNKNOWN_OPT, argv[unknown_option_index])
+                        .full_trailer(parser)
                 }
                 InvalidFgArgCombination => {
-                    err_fmt!(
+                    error_format!(
                         "%s: option cannot be used with a non-option argument",
                         "--foreground"
                     )
                 }
                 InvalidFgPrintColorCombination => {
-                    err_fmt!(Error::COMBO_EXCLUSIVE, "--foreground", "--print-colors",)
+                    error_format!(Error::COMBO_EXCLUSIVE, "--foreground", "--print-colors",)
                 }
             };
             error.cmd(argv[0]).finish(streams);

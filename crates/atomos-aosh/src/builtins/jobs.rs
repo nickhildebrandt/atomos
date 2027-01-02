@@ -4,7 +4,7 @@
 
 use super::prelude::*;
 use crate::{
-    err_fmt,
+    error_format,
     io::IoStreams,
     job_group::{JobId, MaybeJobId},
     parser::Parser,
@@ -209,7 +209,7 @@ pub fn jobs(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
             if arg.char_at(0) == '%' {
                 match fish_wcstoi(&arg[1..]).ok().filter(|&job_id| job_id >= 0) {
                     None => {
-                        err_fmt!("'%s' is not a valid job ID", arg)
+                        error_format!("'%s' is not a valid job ID", arg)
                             .cmd(cmd)
                             .finish(streams);
                         return Err(STATUS_INVALID_ARGS);
@@ -235,7 +235,7 @@ pub fn jobs(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
                 found = true;
             } else {
                 if mode != JobsPrintMode::PrintNothing {
-                    err_fmt!("No suitable job: %s", arg)
+                    error_format!("No suitable job: %s", arg)
                         .cmd(cmd)
                         .finish(streams);
                 }

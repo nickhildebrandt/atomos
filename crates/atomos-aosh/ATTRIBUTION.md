@@ -1749,7 +1749,7 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/builtins/shared/mod.rs` -> `src/builtins/shared/mod.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/source.rs` -> `src/builtins/source.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/status.rs` -> `src/builtins/status.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/builtins/string.rs` -> `src/builtins/string.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string.rs` -> `src/builtins/string/mod.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/string/collect.rs` -> `src/builtins/string/collect.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/string/escape.rs` -> `src/builtins/string/escape.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/string/join.rs` -> `src/builtins/string/join.rs` -- changed for atomos, the change notice in the file
@@ -1761,7 +1761,7 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/builtins/string/shorten.rs` -> `src/builtins/string/shorten.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/string/split.rs` -> `src/builtins/string/split.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/string/sub.rs` -> `src/builtins/string/sub.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/builtins/string/test_helpers.rs` -> `src/builtins/string/test_helpers.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/test_helpers.rs` -> `src/builtins/string/mod.rs` -- its test helpers folded into the module's tests; changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/string/transform.rs` -> `src/builtins/string/transform.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/string/trim.rs` -> `src/builtins/string/trim.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/string/unescape.rs` -> `src/builtins/string/unescape.rs` -- changed for atomos, the change notice in the file

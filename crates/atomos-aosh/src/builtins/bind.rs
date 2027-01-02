@@ -6,7 +6,7 @@ use super::prelude::*;
 use crate::{
     builtins::Error,
     common::valid_var_name,
-    err_fmt, err_raw, err_str,
+    error_format, error_text,
     highlight::{colorize, highlight_and_colorize, highlight_shell},
     input::{Binding, BindingSet, KeyNameStyle, bindings, input_function_get_names},
     key::{
@@ -38,7 +38,7 @@ struct Options {
     mode: BindMode,
     bind_mode: Option<WString>,
     sets_bind_mode: Option<WString>,
-    color: ColorEnabled,
+    color: Colour,
 }
 
 impl Options {
@@ -55,7 +55,7 @@ impl Options {
             mode: BindMode::Insert,
             bind_mode: None,
             sets_bind_mode: None,
-            color: ColorEnabled::default(),
+            color: Colour::default(),
         }
     }
 }
@@ -302,7 +302,7 @@ impl BuiltinBind {
         match parse_keys(seq) {
             Ok(keys) => Some(keys),
             Err(err) => {
-                err_raw!(err).cmd(L!("bind")).finish(streams);
+                Error::new(err).cmd(L!("bind")).finish(streams);
                 None
             }
         }
@@ -353,7 +353,7 @@ impl BuiltinBind {
         } else {
             // Inserting both on the other hand makes no sense.
             if self.opts.have_preset && self.opts.have_user {
-                err_fmt!(Error::COMBO_EXCLUSIVE, "--preset", "--user")
+                error_format!(Error::COMBO_EXCLUSIVE, "--preset", "--user")
                     .cmd(cmd)
                     .finish(streams);
                 return true;
@@ -394,11 +394,11 @@ impl BuiltinBind {
                 );
                 if !self.opts.silent {
                     if seq.len() == 1 {
-                        err_fmt!("No binding found for key '%s'", seq[0])
+                        error_format!("No binding found for key '%s'", seq[0])
                             .cmd(cmd)
                             .finish(streams);
                     } else {
-                        err_fmt!("No binding found for key sequence '%s'", eseq)
+                        error_format!("No binding found for key sequence '%s'", eseq)
                             .cmd(cmd)
                             .finish(streams);
                     }
@@ -466,12 +466,12 @@ fn parse_cmd_opts(
         wopt(L!("sets-mode"), RequiredArgument, 'm'),
         wopt(L!("silent"), NoArgument, 's'),
         wopt(L!("user"), NoArgument, 'u'),
-        wopt(L!("color"), RequiredArgument, COLOR_OPTION_CHAR),
+        wopt(L!("color"), RequiredArgument, COLOUR_OPTION_CHAR),
     ];
 
     let check_mode_name = |streams: &mut IoStreams, mode_name: &wstr| -> Result<(), ErrorCode> {
         if !valid_var_name(mode_name) {
-            err_fmt!(
+            error_format!(
                 Error::BIND_MODE,
                 mode_name,
                 help_section!("language#shell-variable-and-function-names")
@@ -491,7 +491,7 @@ fn parse_cmd_opts(
             'f' => opts.mode = BindMode::FunctionNames,
             'h' => opts.print_help = true,
             'k' => {
-                err_str!(
+                error_text!(
                     "the -k/--key syntax is no longer supported. See `bind --help` and `bind --key-names`"
                 )
                 .cmd(cmd)
@@ -534,8 +534,8 @@ fn parse_cmd_opts(
                 builtin_unknown_option(parser, streams, cmd, argv[w.wopt_index - 1], true);
                 return Err(STATUS_INVALID_ARGS);
             }
-            COLOR_OPTION_CHAR => {
-                opts.color = ColorEnabled::parse_from_opt(streams, cmd, w.woptarg.unwrap())?;
+            COLOUR_OPTION_CHAR => {
+                opts.color = Colour::read(streams, cmd, w.woptarg.unwrap())?;
             }
             _ => {
                 panic!("unexpected retval from WGetopter")

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
 use super::prelude::*;
-use crate::err_fmt;
+use crate::error_format;
 use crate::proc::{Job, Pid, proc_wait_any};
 use crate::signal::SigChecker;
 use crate::wait_handle::{WaitHandleRef, WaitHandleStore};
@@ -213,14 +213,14 @@ pub fn wait(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
                 continue;
             };
             if !find_wait_handles(WaitHandleQuery::Pid(pid), parser, &mut wait_handles) {
-                err_fmt!("Could not find a job with process ID '%d'", pid,)
+                error_format!("Could not find a job with process ID '%d'", pid,)
                     .cmd(cmd)
                     .finish(streams);
             }
         } else {
             // argument is process name
             if !find_wait_handles(WaitHandleQuery::ProcName(item), parser, &mut wait_handles) {
-                err_fmt!("Could not find child processes with the name '%s'", item,)
+                error_format!("Could not find child processes with the name '%s'", item,)
                     .cmd(cmd)
                     .finish(streams);
             }
