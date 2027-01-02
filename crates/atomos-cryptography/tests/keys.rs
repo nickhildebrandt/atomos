@@ -148,7 +148,7 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
         Place::PersonHome,
         Place::Collection,
         Place::TpmSealed,
-        Place::TpmWrapped,
+        Place::TpmResident,
         Place::Memory,
         Place::Escrow,
         Place::MasterWrap,
@@ -179,7 +179,7 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
                 Place::SigningCompartment,
             ][..],
         ),
-        (Home::Tpm, &[Place::TpmSealed, Place::TpmWrapped][..]),
+        (Home::Tpm, &[Place::TpmSealed, Place::TpmResident][..]),
         (Home::Memory, &[Place::Memory][..]),
         (Home::Undecided { question: "q" }, &[][..]),
     ] {

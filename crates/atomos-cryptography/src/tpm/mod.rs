@@ -14,13 +14,14 @@
 //! is built with the tests' feature `tpm-emulator` alone, which C-CRYPTO-3
 //! holds every build root but the tests' to leave off (roadmap M4.302).
 //!
-//! What is here is the mechanism, and nothing of what atomos means by it:
-//! a context on the kernel's resource manager ([`Tpm::open`]), a persistent
+//! What is here is the mechanism, and nothing of what atomos means by it: a
+//! context on the kernel's resource manager ([`Tpm::open`]), a persistent
 //! object's public area read ([`Tpm::persistent`]), a key made under a
 //! parent from a template ([`Tpm::create`]), a key pair loaded and described
-//! ([`Tpm::loaded`]), a digest signed under a policy the session is
-//! walked through step by step ([`Tpm::sign`]), a secret sealed to a
-//! policy and opened under it ([`Tpm::seal`], [`Tpm::unseal`]), a
+//! ([`Tpm::loaded`]), a primary of the owner hierarchy made again from its
+//! template ([`Tpm::primary`]), a digest signed by either under a policy the
+//! session is walked through step by step ([`Tpm::sign`]), a secret sealed
+//! to a policy and opened under it ([`Tpm::seal`], [`Tpm::unseal`]), a
 //! policy's digest as the TPM itself works it out in a trial session
 //! ([`Tpm::trial`]), and an NV index read, defined, written, counted and
 //! taken away, each held to its Name ([`Tpm::nv_found`]); the endorsement
@@ -28,9 +29,9 @@
 //! ([`Tpm::endorsement_public`], [`Tpm::public_area`]), an NV index read
 //! whole, held to the Name read of it first -- a maker's certificate
 //! ([`Tpm::nv_contents`]) --, a credential opened
-//! ([`Tpm::activate_credential`]), an object certified and PCRs quoted
-//! by an attestation key ([`Tpm::certify`], [`Tpm::quote`]). Which parent,
-//! which attributes, which policy and which moment are `atomos-tpm`'s.
+//! ([`Tpm::activate_credential`]), an object certified and PCRs quoted by an
+//! attestation key ([`Tpm::certify`], [`Tpm::quote`]). Which parent, which
+//! attributes, which policy and which moment are `atomos-tpm`'s.
 //!
 //! No type of the binding leaves this module: what goes in and comes out is
 //! bytes as the TPM 2.0 specification marshals them (TPM 2.0 Part 2), the
@@ -58,8 +59,8 @@ use atomos_tss2::response;
 pub use attestation::{Attestation, Endorsement, EndorsementRole};
 pub use context::{Clock, Device, RANDOM, Tpm};
 pub use nv::{COUNT_SIZE, Lockout, NvFound, NvWriter};
-pub use object::{KeyPair, Kind, ObjectPublic, Template};
-pub use policy::{Authorization, Step, Trial};
+pub use object::{KeyPair, Kind, ObjectPublic, Primary, Template};
+pub use policy::{Authorization, SigningKey, Step, Trial};
 pub use sealed::{LARGEST_AUTHORIZATION, LARGEST_SECRET, Sealing};
 
 /// The bits of `TPMA_OBJECT` (TPM 2.0 Part 2, §8.3), by their names there.
@@ -157,6 +158,20 @@ pub enum Error {
         /// The Name the TPM gives the index there.
         found: Vec<u8>,
         /// The Name the caller holds it to.
+        expected: Vec<u8>,
+    },
+    /// The key a primary's template made is named otherwise than the
+    /// caller holds it to: the template, or the hierarchy's seed, is not the
+    /// one the name was made under. Nothing was asked of the key.
+    #[error(
+        "the template made a key named {}, not {}: nothing was asked of it",
+        atomos_hexadecimal::encode(found),
+        atomos_hexadecimal::encode(expected)
+    )]
+    OtherPrimary {
+        /// The name of the key the template made.
+        found: Vec<u8>,
+        /// The name the caller holds it to.
         expected: Vec<u8>,
     },
     /// The TPM could not do the command for now -- it limits its rate of NV

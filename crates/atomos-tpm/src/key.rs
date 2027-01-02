@@ -1,16 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The journal's anchor key: an ECDSA signing key the TPM makes under the
-//! storage parent, which signs only where decision 0065's moment holds
-//! (roadmap M4.123, requirement R1 of the sealer).
+//! The journal's anchor key: an ECDSA signing key the TPM makes again from
+//! atomos's template each time it is used, which signs only where decision
+//! 0065's moment holds (roadmap M4.123, requirement R1 of the sealer); and
+//! what the TPM's other signing keys share with it -- a key kept outside the
+//! TPM ([`KeyBlob`]), a key's public half, a key held to its kind.
+//!
+//! **Where it is** (vaultcentral's rule of row 17 under D-20261231-1922: no
+//! blob at rest): nowhere but in the TPM. It is a primary of the owner
+//! hierarchy, made by `TPM2_CreatePrimary` from its template ([`template`])
+//! and let go of after each use; its private key is derived from the
+//! hierarchy's seed and the template (TPM 2.0 Part 1, §26), so the same
+//! template makes the same key at every boot and nothing of it is kept on a
+//! disk. What a caller holds is its public half and its name, which are no
+//! secret: [`check`] and [`sign`] make the key of this moment again and are
+//! refused where it is named otherwise. Why a primary and not a persistent
+//! handle, what each use costs, and the form on a TPM whose owner hierarchy
+//! is closed (06-tpmownerauth's to build, by the coordinator's ruling of
+//! 2027-01-01 15:40): docs/boot/tpm.md, "The journal's anchor key".
+//!
+//! **Its template** is its identity: its attributes, its curve, its policy
+//! -- the moment's digest -- and its `unique` ([`UNIQUE`]). A change of any
+//! is a rotation: another key, whose public half the journal anchors anew.
+//! A moment of another Secure Boot state or another image's PCR-policy key
+//! makes another key, as does a TPM cleared since; a new generation of
+//! [`UNIQUE`] makes another on purpose. The anchor's move under the allowed
+//! PCR 7 branch (06-setupseals2) and a policy bound to `TPM2_Sign` alone
+//! (03-sealer's weighing of `PolicyCommandCode`) are each such a change of
+//! its template, and so a rotation.
 //!
 //! **Its attributes** ([`ATTRIBUTES`], the one way a key of this kind is
 //! made):
 //!
 //! - `fixedTPM`, `fixedParent`, `sensitiveDataOrigin`: the TPM made its
-//!   secret and it never leaves the TPM or its parent. A `fixedTPM` object
-//!   cannot be imported, so a kept key that loads under this TPM's parent
-//!   was made in this TPM.
+//!   secret and it never leaves the TPM or its hierarchy.
 //! - `sign`, neither `restricted` nor `decrypt`: it signs digests the
 //!   signer hands it, and nothing else.
 //! - `userWithAuth` clear: no authorization value opens it, its policy
@@ -28,13 +51,10 @@
 //! **Its curve**: P-384, atomos's curve, where the TPM offers it
 //! (`TPM2_TestParms`), else P-256 -- CONTRIBUTING §4's standing exception
 //! "a key inside a TPM, what the TPM offers". ECDSA over the curve's digest.
-//!
-//! **Kept** as a [`KeyBlob`]: its public area and its private part wrapped
-//! by the parent, which the caller keeps; the TPM keeps nothing.
 
 use atomos_cryptography::public_key::{self, Curve};
 use atomos_cryptography::tpm::{
-    self as binding, KeyPair, Kind, ObjectPublic, Template, Tpm, attribute,
+    self as binding, KeyPair, Kind, ObjectPublic, Primary, SigningKey, Template, Tpm, attribute,
 };
 use atomos_cryptography::tpm_policy::SHA256;
 
@@ -59,9 +79,11 @@ pub const LARGEST_HALF: usize = 2048;
 /// key's scheme names on P-384.
 const SHA384: u16 = 0x000c;
 
-/// A key the TPM made, kept outside it: its `TPM2B_PUBLIC` followed by its
-/// `TPM2B_PRIVATE`, each a two-byte big-endian length and its bytes -- the
-/// two files `tpm2_create` writes, one after the other.
+/// A key the TPM made under the storage parent, kept outside it -- the
+/// brake log's checkpoint key, the attestation key, a usage key --: its
+/// `TPM2B_PUBLIC` followed by its `TPM2B_PRIVATE`, each a two-byte
+/// big-endian length and its bytes -- the two files `tpm2_create` writes,
+/// one after the other.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyBlob {
     /// The two halves.
@@ -86,8 +108,8 @@ impl KeyBlob {
     }
 
     /// The key kept as `bytes`. Only its framing is read here; the TPM reads
-    /// the structures when it loads them, and [`check`] holds them to the
-    /// anchor key's.
+    /// the structures when it loads them, and the key's own module holds
+    /// them to its kind.
     ///
     /// # Errors
     ///
@@ -121,7 +143,7 @@ pub(crate) fn half(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     Some(bytes.split_at(2 + length))
 }
 
-/// The anchor key's public half: the curve, the key as a
+/// A signing key's public half: the curve, the key as a
 /// `SubjectPublicKeyInfo` in DER, and the name the TPM knows it by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Public {
@@ -154,78 +176,132 @@ pub fn chosen(offers_p384: bool) -> Curve {
     }
 }
 
-/// The template the anchor key is made to under `moment` on `curve`.
+/// The anchor key's `unique`: atomos's label of it and its template's
+/// generation, padded with noughts to the 32 bytes every TPM takes. A new
+/// generation is a rotation: another key, whatever else the template holds.
+pub const UNIQUE: [u8; 32] = padded(b"atomos journal anchor 1");
+
+/// `label` followed by noughts to 32 bytes: a label longer does not compile.
+const fn padded(label: &[u8]) -> [u8; 32] {
+    let mut unique = [0; 32];
+    let mut at = 0;
+    while at < label.len() {
+        unique[at] = label[at];
+        at += 1;
+    }
+    unique
+}
+
+/// The template the anchor key is made from under `moment` on `curve`: a
+/// primary of [`ATTRIBUTES`], the moment's digest its policy, [`UNIQUE`]
+/// its `unique`.
 #[must_use]
-pub fn template(moment: &Moment, curve: Curve) -> Template {
-    Template {
-        attributes: ATTRIBUTES,
-        curve,
-        policy: Some(moment.digest()),
+pub fn template(moment: &Moment, curve: Curve) -> Primary {
+    Primary {
+        template: Template {
+            attributes: ATTRIBUTES,
+            curve,
+            policy: Some(moment.digest()),
+        },
+        unique: UNIQUE,
     }
 }
 
-/// A new anchor key, made by `tpm` under `parent`, usable in `moment`
-/// alone, with its public half.
-///
-/// # Errors
-///
-/// [`Error::Tpm`] where the TPM does not make it.
-pub fn create(
-    tpm: &mut Tpm,
-    parent: &StorageParent,
-    moment: &Moment,
-) -> Result<(KeyBlob, Public), Error> {
-    let curve = curve(tpm)?;
-    let pair = tpm.create(parent.handle(), &template(moment, curve))?;
-    let blob = KeyBlob { pair };
-    let public = check(tpm, parent, &blob, moment)?;
-    Ok((blob, public))
+/// The anchor key as the TPM made it from its template: its public half,
+/// and its public area as the TPM marshalled it (`TPM2B_PUBLIC`), whose
+/// digest its name is -- what a verifier reads its attributes and its
+/// policy from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Anchor {
+    /// Its public half.
+    pub public: Public,
+    /// Its `TPM2B_PUBLIC`.
+    pub area: Vec<u8>,
 }
 
-/// `blob` held to the anchor key of `moment`: loaded under `parent` -- so
-/// made by this TPM --, and its attributes and policy exactly
-/// [`ATTRIBUTES`] and `moment`'s; its public half.
+/// The anchor key of `moment`, made by `tpm` from its template in the owner
+/// hierarchy, in a session salted by `parent`, and let go of: the same key
+/// for the same moment and template, at every boot.
 ///
 /// # Errors
 ///
-/// [`Error::Tpm`] where it does not load; [`Error::NotTheKey`] where it is
-/// no ECDSA key on P-256 or P-384, or its attributes or policy are others,
-/// each named.
+/// [`Error::Tpm`] where the TPM does not make it; [`Error::NotTheKey`]
+/// where what it made is no ECDSA key of the template's curve and
+/// attributes.
+pub fn create(tpm: &mut Tpm, parent: &StorageParent, moment: &Moment) -> Result<Anchor, Error> {
+    let curve = curve(tpm)?;
+    let (made, area) = tpm.primary(parent.handle(), &template(moment, curve))?;
+    let (public, _) = held(made, ATTRIBUTES, ANCHOR)?;
+    Ok(Anchor { public, area })
+}
+
+/// The anchor key of `moment` made again, held to `name` -- the one its
+/// caller was answered when the journal's anchor began.
+///
+/// # Errors
+///
+/// [`Error::Tpm`] where the TPM does not make it; [`Error::NotTheKey`]
+/// where the key this moment makes is named otherwise: the moment's Secure
+/// Boot state or PCR-policy key, or the template's generation, is another,
+/// or the TPM was cleared since.
 pub fn check(
     tpm: &mut Tpm,
     parent: &StorageParent,
-    blob: &KeyBlob,
     moment: &Moment,
-) -> Result<Public, Error> {
-    let (public, policy) = described(tpm, parent, blob)?;
-    if policy != moment.digest() {
-        return Err(Error::NotTheKey {
-            key: ANCHOR,
-            why: format!(
-                "its policy is {}, not this moment's {}: it was made under another Secure Boot \
-                 state or another image's PCR-policy key",
-                atomos_hexadecimal::encode(&policy),
-                atomos_hexadecimal::encode(moment.digest())
-            ),
-        });
+    name: &[u8],
+) -> Result<Anchor, Error> {
+    let anchor = create(tpm, parent, moment)?;
+    if anchor.public.name != name {
+        return Err(renamed(&anchor.public.name, name));
     }
-    Ok(public)
+    Ok(anchor)
 }
 
-/// `blob` loaded under `parent` and held to the anchor key's kind and
-/// attributes: its public half, and the policy it is bound to.
-fn described(
-    tpm: &mut Tpm,
-    parent: &StorageParent,
-    blob: &KeyBlob,
-) -> Result<(Public, Vec<u8>), Error> {
-    held(tpm.loaded(parent.handle(), &blob.pair)?, ATTRIBUTES, ANCHOR)
+/// `name`, where it can be the anchor key's: SHA-256's identifier -- the
+/// name algorithm of its template -- and a digest of SHA-256's 32 bytes;
+/// held before the TPM is asked for anything.
+///
+/// # Errors
+///
+/// [`Error::NotTheKey`] where it cannot, the name given said.
+pub fn named(name: &[u8]) -> Result<&[u8], Error> {
+    match name.split_first_chunk::<2>() {
+        Some((algorithm, digest))
+            if u16::from_be_bytes(*algorithm) == SHA256 && digest.len() == 32 =>
+        {
+            Ok(name)
+        }
+        _ => Err(Error::NotTheKey {
+            key: ANCHOR,
+            why: format!(
+                "the name given, {} ({} bytes), is no SHA-256 name -- its identifier and 32 bytes \
+                 of digest --, as the anchor key's template names it",
+                atomos_hexadecimal::encode(name),
+                name.len()
+            ),
+        }),
+    }
+}
+
+/// Why the key this moment makes, named `found`, is not the anchor key
+/// named `expected`.
+fn renamed(found: &[u8], expected: &[u8]) -> Error {
+    Error::NotTheKey {
+        key: ANCHOR,
+        why: format!(
+            "the key this moment makes is named {}, not {}: it was made under another Secure \
+             Boot state, another image's PCR-policy key or another generation of its template, \
+             or the TPM was cleared since",
+            atomos_hexadecimal::encode(found),
+            atomos_hexadecimal::encode(expected)
+        ),
+    }
 }
 
 /// What the anchor key is called where a key is held to it.
 const ANCHOR: &str = "the journal's anchor key";
 
-/// `loaded`, the public area a kept key loaded with, held to an ECDSA
+/// `loaded`, a key's public area as the TPM answered it, held to an ECDSA
 /// signing key's kind -- P-256 or P-384, signing with the digest of its
 /// curve's strength -- and to exactly `attributes`, as `key` -- what such a
 /// key is called -- is made: its public half, and the policy it is bound
@@ -280,33 +356,43 @@ pub(crate) fn held(
     ))
 }
 
-/// `message` signed by the anchor key `blob`, in `moment` as `signed` --
-/// the image's signature of PCR 11 -- shows it: ECDSA over the curve's
-/// digest of it, as DER. Whether the moment holds is the TPM's to decide,
-/// by the policy the key was made with: nothing here compares it first.
+/// `message` signed by the anchor key named `name`, made again from its
+/// template in `moment` as `signed` -- the image's signature of PCR 11 --
+/// shows it: ECDSA over the curve's digest of it, as DER. Whether the
+/// moment holds is the TPM's to decide, by the policy the key was made
+/// with: nothing here compares it first.
 ///
 /// # Errors
 ///
 /// [`Error::Tpm`] with `atomos_cryptography::tpm::Error::PolicyRefused`
-/// where it does not -- after `sysinit`, under another PCR 7, with PCR 12
-/// at anything but noughts, under a policy another key signed --; and
-/// [`Error::NotTheKey`] for a key of another kind or attributes.
+/// where it does not -- after `sysinit`, with PCR 12 at anything but
+/// noughts, under a policy another key signed --; [`Error::NotTheKey`]
+/// where the key this moment makes is named otherwise than `name`, which
+/// is asked nothing.
 pub fn sign(
     tpm: &mut Tpm,
     parent: &StorageParent,
-    blob: &KeyBlob,
     moment: &Moment,
     signed: &SignedPolicy,
+    name: &[u8],
     message: &[u8],
 ) -> Result<Vec<u8>, Error> {
-    let (public, _) = described(tpm, parent, blob)?;
-    let (r, s) = tpm.sign(
-        parent.handle(),
-        &blob.pair,
-        public.curve,
-        &moment.steps(signed),
-        &public.curve.digest(message),
-    )?;
+    let curve = curve(tpm)?;
+    let (r, s) = tpm
+        .sign(
+            parent.handle(),
+            SigningKey::Primary {
+                primary: &template(moment, curve),
+                name,
+            },
+            curve,
+            &moment.steps(signed),
+            &curve.digest(message),
+        )
+        .map_err(|error| match error {
+            binding::Error::OtherPrimary { found, expected } => renamed(&found, &expected),
+            error => Error::Tpm(error),
+        })?;
     signature(&r, &s)
 }
 
@@ -322,7 +408,7 @@ mod tests {
     use atomos_cryptography::tpm::{Kind, ObjectPublic, attribute};
     use proptest::prelude::*;
 
-    use super::{ATTRIBUTES, KeyBlob, LARGEST_HALF};
+    use super::{ANCHOR, ATTRIBUTES, KeyBlob, LARGEST_HALF, named};
     use crate::Error;
 
     /// Verifies: REQ-TPM-4. Technique: exhaustive. Oracle: specification.
@@ -502,6 +588,100 @@ mod tests {
             refused(loaded(point(0x0003, vec![1; 32]), ATTRIBUTES))
                 .starts_with("its point is no key on P-256 ("),
             "a point off the curve is no key"
+        );
+    }
+
+    /// Verifies: REQ-TPM-39. Technique: partition. Oracle: specification
+    /// (TPM 2.0 Part 1, §26: a primary is its template's, every field of it).
+    /// The anchor key's template: its attributes, the moment's digest as its
+    /// policy, on the curve asked, its `unique` atomos's label and
+    /// generation -- each moment its own template, the same moment the same.
+    #[test]
+    fn the_anchor_key_s_template_is_its_attributes_the_moment_s_policy_and_its_unique() {
+        use atomos_cryptography::public_key::Curve;
+        use atomos_cryptography::tpm::Template;
+
+        use crate::policy::{Moment, PolicyKey};
+
+        let key = |pem: &[u8]| PolicyKey::read(pem).expect("a key");
+        let one = key(include_bytes!(
+            "../tests/fixtures/policy-key/policy-key-one.pem"
+        ));
+        let moment = Moment::new(one.clone(), [7; 32]);
+        let made = super::template(&moment, Curve::P256);
+        assert_eq!(
+            made.template,
+            Template {
+                attributes: ATTRIBUTES,
+                curve: Curve::P256,
+                policy: Some(moment.digest()),
+            }
+        );
+        assert_eq!(made.unique, super::UNIQUE);
+        assert_eq!(super::template(&moment, Curve::P256), made);
+        // Another Secure Boot state, another PCR-policy key, another curve:
+        // each another template, so another key.
+        let other = key(include_bytes!(
+            "../tests/fixtures/policy-key/policy-key-other.pem"
+        ));
+        for (moment, curve) in [
+            (Moment::new(one, [8; 32]), Curve::P256),
+            (Moment::new(other, [7; 32]), Curve::P256),
+            (moment, Curve::P384),
+        ] {
+            assert_ne!(super::template(&moment, curve), made);
+        }
+    }
+
+    /// Verifies: REQ-TPM-39. Technique: boundary. Oracle: specification.
+    /// The `unique` is the label and its generation in ASCII, then noughts
+    /// to the 32 bytes a P-256 TPM's `TPM2B_ECC_PARAMETER` holds.
+    #[test]
+    fn the_unique_is_atomos_s_label_and_generation_padded_with_noughts_to_32_bytes() {
+        let label = b"atomos journal anchor 1";
+        assert_eq!(&super::UNIQUE[..label.len()], label);
+        assert!(super::UNIQUE[label.len()..].iter().all(|&byte| byte == 0));
+        assert_eq!(super::padded(&[1; 32]), [1; 32]);
+        assert_eq!(super::padded(&[]), [0; 32]);
+    }
+
+    /// Verifies: REQ-TPM-39. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_key_this_moment_makes_of_another_name_is_refused_naming_both_and_why() {
+        let refused = super::renamed(&[0, 0x0b, 1], &[0, 0x0b, 2]).to_string();
+        assert_eq!(
+            refused,
+            "the key is not the journal's anchor key: the key this moment makes is named \
+             000b01, not 000b02: it was made under another Secure Boot state, another image's \
+             PCR-policy key or another generation of its template, or the TPM was cleared since"
+        );
+    }
+
+    /// Verifies: REQ-TPM-39. Technique: boundary, partition. Oracle:
+    /// specification.
+    #[test]
+    fn a_name_is_the_anchor_key_s_only_as_sha_256_s_identifier_and_32_bytes() {
+        let name = [&[0, 0x0b][..], &[0x5c; 32]].concat();
+        assert_eq!(named(&name).expect("a SHA-256 name"), name.as_slice());
+        for other in [
+            Vec::new(),
+            vec![0],
+            vec![0, 0x0b],
+            [&[0, 0x0b][..], &[0x5c; 31]].concat(),
+            [&[0, 0x0b][..], &[0x5c; 33]].concat(),
+            [&[0, 0x0c][..], &[0x5c; 32]].concat(),
+            [&[0, 0x0c][..], &[0x5c; 48]].concat(),
+        ] {
+            assert!(
+                matches!(named(&other), Err(Error::NotTheKey { key: ANCHOR, .. })),
+                "{other:02x?}"
+            );
+        }
+        assert_eq!(
+            named(&[0, 0x0c, 1]).expect_err("refused").to_string(),
+            "the key is not the journal's anchor key: the name given, 000c01 (3 bytes), is no \
+             SHA-256 name -- its identifier and 32 bytes of digest --, as the anchor key's \
+             template names it"
         );
     }
 

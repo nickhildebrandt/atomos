@@ -20,7 +20,7 @@ use atomos_tss2::{Auth, Context, Entity, Hierarchy, Object, SessionKind};
 
 use super::context::{kept, salted};
 use super::nv::{NvFound, nv_named, property};
-use super::object::load;
+use super::object::{load, made_primary};
 use super::{Error, KeyPair, Tpm, refused};
 
 /// An attestation as the TPM signed it.
@@ -290,14 +290,7 @@ fn endorsement_made<'c>(
     let sized = [&size.to_be_bytes()[..], template].concat();
     atomos_tss2::Public::unmarshal(&sized).map_err(|_| Error::Unmarshalled("TPMT_PUBLIC"))?;
     let parent = kept(context, parent)?;
-    let session = salted(context, &parent, SessionKind::Hmac)?;
-    context
-        .create_primary(
-            Entity::Hierarchy(Hierarchy::Endorsement),
-            &[Auth::Session(&session)],
-            &sized,
-        )
-        .map_err(|why| refused("TPM2_CreatePrimary", &why))
+    made_primary(context, &parent, Hierarchy::Endorsement, &sized)
 }
 
 /// The piece one `TPM2_NV_Read` asks for, from the TPM's answer to

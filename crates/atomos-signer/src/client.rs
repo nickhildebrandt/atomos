@@ -248,7 +248,7 @@ mod tests {
         let path = directory.path().join("socket");
         let refused = Answer::Refused("not admitted".to_owned());
         let signer = answering(&path, refused.encoded().expect("encoded"));
-        let request = Request::CheckJournalAnchor { kept: vec![1, 2] };
+        let request = Request::CheckJournalAnchor { name: vec![1, 2] };
         assert_eq!(ask(&path, &request).expect("answered"), refused);
         assert_eq!(
             signer.join().expect("served"),
