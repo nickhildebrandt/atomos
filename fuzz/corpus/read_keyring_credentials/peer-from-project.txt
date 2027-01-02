@@ -1,0 +1,1 @@
+peer	atomos-kea@lan.service	failover.pem	failover.key	failover-authority.pem	ca_root	gw-a.office.example.com

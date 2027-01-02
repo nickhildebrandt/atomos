@@ -1,0 +1,4 @@
+# Written by atomos: the time service's server is issued a certificate for this
+# machine's names, and its key, from the machine's issuing intermediate at every
+# start, to serve NTS with (Q-263, Q-485).
+issue	atomos-time-serve.service	nts.pem	nts.key	ca_issuing_gw01	gw01.lan.office.example.com,gw01.office.example.com

@@ -1,0 +1,3 @@
+# The certificate gw-a's DHCP server on lan proves itself to gw-b's with, and the
+# pair's authority, which gw-b's must chain to (decision 0128).
+peer	atomos-kea@lan.service	failover.pem	failover.key	failover-authority.pem	pair_gw	gw-a.office.example.com
