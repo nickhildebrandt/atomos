@@ -56,6 +56,9 @@ atomos-arguments = { workspace = true }
 # The one catalogue, whose entries are the messages the program says in the
 # journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
 atomos-catalogue = { workspace = true }
+# The decode helper's stand-in (`decode_helper`): a helper's life and its
+# channel, as every helper of the desktop has them (decision 0350).
+atomos-confinement = { workspace = true }
 # An app's desktop entry, read by the one reader of the format (decision
 # 0342): the keys its activation is held to and the messages its template
 # takes.
@@ -86,6 +89,15 @@ atomos-layout = { workspace = true }
 # accent colour of its word, and each accent's bytes held to libadwaita's
 # (decision 0267).
 atomos-palette = { workspace = true }
+# The decode helper's protocol, which its stand-in speaks, and where an
+# image installs the helper, whose name the stand-in is started under
+# (decision 0247).
+atomos-picture = { workspace = true }
+# A PNG the decode helper's stand-in is handed held to its framing, by the
+# one reader of a PNG's framing (decision 0251), as the helper's decoder
+# holds it; and the size of a recorded picture read from its PNG's header,
+# no decoder run on it.
+atomos-png = { workspace = true }
 # The domain of atomos's one writer of quantities, whose catalogue a test
 # in a language compiles beside the app's (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
@@ -138,9 +150,6 @@ atomos-hexadecimal = { workspace = true }
 # The test programs' application identifiers, names within the namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
-# The size of a recorded picture read from its PNG's header by the one
-# reader of a PNG's framing (decision 0251), no decoder run on it.
-atomos-png = { workspace = true }
 # The window's controls the portal tells every app of a session, which a
 # test holds drawn at the window's top right in a language written either
 # way (D-20261223-0742).

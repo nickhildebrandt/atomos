@@ -295,6 +295,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Lapa ir pārāk liela, lai to paturētu. Skenējiet to vēlreiz ar zemāku izšķirtspēju, ko var izvēlēties iestatījumos."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Lapa ir pārāk liela, lai to paturētu. Skenējiet to vēlreiz ar izšķirtspēju %i dpi vai zemāku, ko var izvēlēties iestatījumos."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Datni nevarēja ierakstīt. Izvēlieties citu mapi vai atbrīvojiet vietu un saglabājiet vēlreiz."
 
@@ -305,6 +310,22 @@ msgstr "Lapu nevarēja iekodēt izvēlētajā formātā. Izvēlieties citu form�
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Pirms dokumenta saglabāšanas ieskenējiet lapu."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Iepriekšējās lapas vēl nav parādītas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Iepriekšējā reizē skenētās lapas vēl nevarēja parādīt. Tās joprojām tiek glabātas un tiks parādītas, tiklīdz tās varēs nolasīt; līdz tam saglabājiet dokumentu, lai paturētu tagad skenētās lapas."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Iepriekšējās lapas neizdevās nolasīt"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Iepriekšējā reizē skenētās lapas vairs netiek glabātas. To vietā tiek glabātas kopš tā laika skenētās lapas."
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"

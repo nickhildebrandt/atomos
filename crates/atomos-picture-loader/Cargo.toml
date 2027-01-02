@@ -80,8 +80,14 @@ atomos-version = { workspace = true }
 png = { workspace = true }
 
 [dev-dependencies]
+# The Document Scanner's pages decoded by the helper end to end, its
+# consumer's own call (§5d rule 4: the program's tests hold its consumers').
+atomos-document-scanner-model = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Files' thumbnails made by the helper end to end, its consumer's own call
+# (§5d rule 4).
+atomos-files-model = { workspace = true }
 # The one definition of a median the budget's overhead and the measured
 # parts are said in (decision 0343).
 atomos-statistics = { workspace = true }

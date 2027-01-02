@@ -246,8 +246,8 @@ deny = [
     # each library and each replaced package of ci/technologies.tsv is
     # refused to every crate but its technology's owner, the crates the
     # row names and the debts of ci/technology-dependents.tsv.
-    { crate = "png", wrappers = ["atomos-picture-loader", "atomos-ccitt", "atomos-document-scanner", "atomos-jbig2", "atomos-jpeg2000", "atomos-openraster", "atomos-pdf-lab", "atomos-qr", "atomos-files-thumbnailer", "atomos-document-scanner-model"], reason = "PNG's pixels: read by its one owner, atomos-picture-loader (decision 0247: the decode helper decodes a picture in a confined process of its own); the reference the tests of atomos-ccitt, atomos-document-scanner, atomos-jbig2, atomos-jpeg2000, atomos-openraster, atomos-pdf-lab, atomos-qr write or judge their inputs by; owed by atomos-files-thumbnailer, atomos-document-scanner-model until each debt is paid (ci/technology-dependents.tsv) (C-TECHNOLOGIES-1)" },
-    { crate = "zune-jpeg", wrappers = ["atomos-jpeg", "atomos-files-thumbnailer", "atomos-document-scanner-model"], reason = "JPEG: read by its one owner, atomos-jpeg (decisions 0247 and 0254 as amended 2026-12-26: one JPEG decoder, a library the decode helper decodes a picture with in its confined process and the PDF engine an image with, so that neither links the other); owed by atomos-files-thumbnailer, atomos-document-scanner-model until each debt is paid (ci/technology-dependents.tsv) (C-TECHNOLOGIES-1)" },
+    { crate = "png", wrappers = ["atomos-picture-loader", "atomos-ccitt", "atomos-document-scanner", "atomos-jbig2", "atomos-jpeg2000", "atomos-openraster", "atomos-pdf-lab", "atomos-qr", "atomos-document-scanner-model"], reason = "PNG's pixels: read by its one owner, atomos-picture-loader (decision 0247: the decode helper decodes a picture in a confined process of its own); the reference the tests of atomos-ccitt, atomos-document-scanner, atomos-jbig2, atomos-jpeg2000, atomos-openraster, atomos-pdf-lab, atomos-qr write or judge their inputs by; owed by atomos-document-scanner-model until each debt is paid (ci/technology-dependents.tsv) (C-TECHNOLOGIES-1)" },
+    { crate = "zune-jpeg", wrappers = ["atomos-jpeg"], reason = "JPEG: read by its one owner, atomos-jpeg (decisions 0247 and 0254 as amended 2026-12-26: one JPEG decoder, a library the decode helper decodes a picture with in its confined process and the PDF engine an image with, so that neither links the other) (C-TECHNOLOGIES-1)" },
     { crate = "moxcms", wrappers = ["atomos-colour", "atomos-paint", "atomos-picture-loader"], reason = "ICC profiles: read and written by its one owner, atomos-colour (decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper); the reference the tests of atomos-paint, atomos-picture-loader write or judge their inputs by (C-TECHNOLOGIES-1)" },
     { crate = "quick-xml", wrappers = ["wayland-scanner"], reason = "XML: replaced by its one owner, atomos-xml (decision 0248 item 8: one XML reader; the SVG stack -- usvg, svgtypes and its CSS reader simplecss -- refused by the coordinator's ruling Q8 of 2026-12-27, the icon pack reading SVG through atomos-xml and kurbo; quick-xml's tokeniser adopted as atomos-xml's own (D-20261227-1953-2), quick-xml left in the build under wayland-scanner alone, which wayland-client and wayland-server run, until they leave (M22.132)) (C-TECHNOLOGIES-1)" },
     { crate = "roxmltree", reason = "XML: replaced by its one owner, atomos-xml (decision 0248 item 8: one XML reader; the SVG stack -- usvg, svgtypes and its CSS reader simplecss -- refused by the coordinator's ruling Q8 of 2026-12-27, the icon pack reading SVG through atomos-xml and kurbo; quick-xml's tokeniser adopted as atomos-xml's own (D-20261227-1953-2), quick-xml left in the build under wayland-scanner alone, which wayland-client and wayland-server run, until they leave (M22.132)) (C-TECHNOLOGIES-1)" },
@@ -508,7 +508,7 @@ deny = [
 # dependency alone, in no binary.
 #
 # And `miniz_oxide` 0.8, which `png` 0.18.1, the newest, reads a PNG's
-# ancillary compressed chunks with in the Files thumbnailer, beside the 0.9
+# ancillary compressed chunks with in the decode helper, beside the 0.9
 # that `png`'s dependency on flate2's defaults brings under flate2 1.1. It
 # goes when `png` moves to 0.9 (decision 0235).
 #
@@ -524,7 +524,7 @@ skip = [
     { crate = "system-deps@7", reason = "libadwaita-sys's, sourceview5-sys's and vte4-sys's build scripts, in no binary (decision 0104)" },
     { crate = "syn@2", reason = "serde_derive, zerocopy-derive and derive_builder's darling, procedural macros compiled for the compiler and in no binary" },
     { crate = "target-lexicon@0.12", reason = "tss-esapi-sys's build script, in no binary (decision 0074 as amended 2026-12-23)" },
-    { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235)" },
+    { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the decode helper, beside flate2 1.1's 0.9 (decisions 0235 and 0247)" },
     { crate = "darling@0.20", reason = "derive_builder's, beside diesel_derives' 0.24, procedural macros compiled for the compiler and in no binary (D-20261223-0140)" },
     { crate = "darling_core@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140)" },
     { crate = "darling_macro@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140)" },

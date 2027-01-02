@@ -6,10 +6,12 @@
 //! promises -- property tests of the framing, and a case for each
 //! refusal.
 
+use std::num::NonZeroU16;
+
 use atomos_picture::protocol::{
     self, Colour, Dropped, FRAME_LENGTH, Format, Header, LONGEST_MESSAGE, LONGEST_METADATA,
     METADATA_HEADER_LENGTH, Malformed, MemoryFormat, Message, REFUSED_LENGTH, REQUEST_LENGTH,
-    Refusal, Request, Size, Space,
+    Refusal, Request, Sides, Size, Space,
 };
 use proptest::prelude::{Just, Strategy, any, prop_assert, prop_assert_eq, prop_oneof, proptest};
 use proptest::sample::select;
@@ -22,14 +24,18 @@ fn colours() -> impl Strategy<Value = Colour> {
     ]
 }
 
-/// Any request.
+/// Any request, bounded to the most its decode may hold or not.
 fn requests() -> impl Strategy<Value = Request> {
-    prop_oneof![
+    let sized = prop_oneof![
         (1..=65_535_u32, 1..=65_535_u32, colours()).prop_map(|(width, height, colour)| {
             Request::fitted(width, height, colour).expect("a box in bounds")
         }),
         colours().prop_map(Request::whole),
-    ]
+    ];
+    (sized, proptest::option::of(1..=u16::MAX)).prop_map(|(request, most)| {
+        most.and_then(NonZeroU16::new)
+            .map_or(request, |most| request.holding_at_most(most))
+    })
 }
 
 /// Any header within the protocol's bounds.
@@ -76,12 +82,46 @@ fn headers() -> impl Strategy<Value = Header> {
         )
 }
 
+/// Any sides of a picture within the protocol's longest side.
+fn sides_within() -> impl Strategy<Value = Sides> {
+    (1..=65_535_u32, 1..=65_535_u32).prop_map(|(width, height)| Sides { width, height })
+}
+
+/// Any refusal the helper may say: each kind, a side too long with a side
+/// past 65,535, too many pixels with sides within it or none.
+fn refusals() -> impl Strategy<Value = Refusal> {
+    prop_oneof![
+        select(vec![
+            Refusal::Unreadable,
+            Refusal::TooLarge,
+            Refusal::Unsupported,
+            Refusal::Corrupt,
+            Refusal::Colour,
+            Refusal::Memory,
+        ]),
+        (65_536..=u32::MAX, 1..=u32::MAX, any::<bool>()).prop_map(|(long, other, wide)| {
+            Refusal::SideTooLong(if wide {
+                Sides {
+                    width: long,
+                    height: other,
+                }
+            } else {
+                Sides {
+                    width: other,
+                    height: long,
+                }
+            })
+        }),
+        proptest::option::of(sides_within()).prop_map(Refusal::TooManyPixels),
+    ]
+}
+
 /// Any message the helper may send.
 fn messages() -> impl Strategy<Value = Message> {
     prop_oneof![
         proptest::collection::vec(any::<u8>(), 0..=256).prop_map(Message::Metadata),
         headers().prop_map(Message::Frame),
-        select(Refusal::ALL.to_vec()).prop_map(Message::Refused),
+        refusals().prop_map(Message::Refused),
     ]
 }
 
@@ -195,7 +235,12 @@ fn a_request_of_each_malformation_is_refused_with_its_reason() {
         Request::read(&changed(5, 9)),
         Err(Malformed::Colour { code: 9 })
     );
-    assert_eq!(Request::read(&changed(6, 1)), Err(Malformed::Reserved));
+    // The bound's two bytes: a mebibyte, and nought for none.
+    assert_eq!(
+        Request::read(&changed(6, 1)).map(Request::most_bytes),
+        Ok(Some(1 << 20))
+    );
+    assert_eq!(Request::read(&good).map(Request::most_bytes), Ok(None));
     assert_eq!(
         Request::read(&changed(8, 0)),
         Err(Malformed::Box {
@@ -255,6 +300,13 @@ fn frame_with(at: usize, bytes: &[u8]) -> Vec<u8> {
     message
 }
 
+/// Verifies: REQ-FORMAT-44 and REQ-FORMAT-283: the reader of the helper's
+/// answers names the first malformation of each message, the sides of a
+/// refusal among them. Technique: partition, one message of each
+/// malformation, and the sides about each refusal's bounds: any beside a
+/// code that carries none, a side too long within 65,535 or of nought, too
+/// many pixels with a side past 65,535 or one side alone. Oracle: the
+/// malformation the protocol's layout names for the bytes the test wrote.
 #[test]
 fn a_message_of_each_malformation_is_refused_with_its_reason() {
     let mut cases: Vec<(Vec<u8>, Malformed)> = vec![
@@ -289,13 +341,48 @@ fn a_message_of_each_malformation_is_refused_with_its_reason() {
                 length: 5,
             },
         ),
-        (b"ATPI\x03\x63".to_vec(), Malformed::Refusal { code: 0x63 }),
+        (refused(0x63, 0, 0), Malformed::Refusal { code: 0x63 }),
     ];
+    // Sides a refusal's code does not carry: any beside a refusal at no
+    // bound, a side too long none of whose sides is past 65,535 or one of
+    // whose sides is nought, too many pixels with a side past it or one
+    // side alone.
+    for (code, width, height) in [
+        (2, 1, 1),
+        (6, 0, 1),
+        (9, 65_535, 65_535),
+        (9, 70_000, 0),
+        (9, 0, 0),
+        (5, 0, 7),
+        (5, 70_000, 1),
+    ] {
+        cases.push((
+            refused(code, width, height),
+            Malformed::Sides {
+                code,
+                width,
+                height,
+            },
+        ));
+    }
     cases.extend(frame_malformations());
     for (bytes, malformed) in cases {
         assert_eq!(protocol::read(&bytes), Err(malformed), "{bytes:?}");
         assert_ne!(malformed.to_string(), "");
     }
+}
+
+/// A refusal's message of `code`, carrying `width` by `height`, as the
+/// helper writes one: the magic, its tag, the code and the two sides
+/// little-endian.
+fn refused(code: u8, width: u32, height: u32) -> Vec<u8> {
+    [
+        b"ATPI\x03".as_slice(),
+        &[code],
+        &width.to_le_bytes(),
+        &height.to_le_bytes(),
+    ]
+    .concat()
 }
 
 /// A frame's message of each malformation of its header, and the reason.
@@ -378,6 +465,11 @@ fn frame_malformations() -> Vec<(Vec<u8>, Malformed)> {
     ]
 }
 
+/// Verifies: REQ-FORMAT-44: every code of the protocol reads back as the
+/// value that wrote it, and the codes between and beyond read as none.
+/// Technique: partition of each code's values and the codes around them,
+/// code 1 among them. Oracle: the codes' table in `protocol.rs`, round trip
+/// of each value.
 #[test]
 fn every_code_names_its_value_and_no_other_code_names_one() {
     for format in Format::ALL {
@@ -393,10 +485,6 @@ fn every_code_names_its_value_and_no_other_code_names_one() {
     for space in Space::ALL {
         assert_eq!(Space::of_code(space.code()), Some(space));
         assert_eq!(Colour::of_code(space.code()), Some(Colour::Into(space)));
-    }
-    for refusal in Refusal::ALL {
-        assert_eq!(Refusal::of_code(refusal.code()), Some(refusal));
-        assert_ne!(refusal.to_string(), "");
     }
     for dropped in Dropped::ALL {
         assert_eq!(Dropped::of_code(dropped.code()), Some(Some(dropped)));
@@ -415,16 +503,17 @@ fn every_code_names_its_value_and_no_other_code_names_one() {
     assert_eq!(Colour::Native.code(), 0);
     // Code 1, a request refused, is none: a request that does not read
     // ends the helper's work unanswered (decision 0350).
-    assert_eq!(Refusal::of_code(1), None);
+    assert_eq!(Refusal::of(1, 0, 0), Err(Malformed::Refusal { code: 1 }));
     let mut refused = Message::Refused(Refusal::Unreadable).bytes();
-    let code = refused.len() - 1;
-    refused[code] = 1;
+    refused[5] = 1;
     assert!(protocol::read(&refused).is_err(), "{refused:?}");
     for code in [0, 9, 255] {
         assert_eq!(Format::of_code(code), None);
         assert_eq!(MemoryFormat::of_code(code), None);
         assert_eq!(Space::of_code(code), None);
-        assert_eq!(Refusal::of_code(code), None);
+    }
+    for code in [0, 1, 10, 255] {
+        assert_eq!(Refusal::of(code, 0, 0), Err(Malformed::Refusal { code }));
     }
     assert_eq!(Colour::of_code(4), None);
     assert_eq!(MemoryFormat::of(5, false), None);

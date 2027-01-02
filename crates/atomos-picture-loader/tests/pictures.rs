@@ -9,6 +9,7 @@ mod common;
 
 use std::fs::File;
 use std::io::{self, Cursor, Read};
+use std::num::NonZeroU16;
 use std::os::unix::fs::FileExt as _;
 
 use atomos_colour::{Kind, MOST_PROFILE_BYTES, Profile};
@@ -18,7 +19,7 @@ use atomos_metadata::container::Part;
 use atomos_metadata::{Orientation, Record};
 use atomos_picture::protocol::{
     self, Colour, Dropped, Format, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed, MemoryFormat,
-    Message, REQUEST_LENGTH, Refusal, Request, Size, Space,
+    Message, REQUEST_LENGTH, Refusal, Request, Sides, Size, Space,
 };
 use atomos_picture_loader::colour::{self, TOLERANCE};
 use atomos_picture_loader::decode::{self, Description, Raster};
@@ -439,39 +440,6 @@ fn a_png_profile_inflating_past_its_bound_is_dropped_said_and_shown_in_srgb() {
     assert_eq!(gathered.bytes().len(), MOST_PROFILE_BYTES);
 }
 
-/// One `mft2` of 96 points a side, three channels in and out, named as
-/// `A2B0` by as many entries as a profile of [`MOST_PROFILE_BYTES`] holds
-/// beside it, 431,428 -- attack-r74-1's `tags96`, of codequality-r19-1's
-/// shape -- under sRGB's header as the engine writes it.
-fn one_table_for_every_entry() -> Vec<u8> {
-    let mut table = b"mft2\0\0\0\0\x03\x03\x60\0".to_vec();
-    for row in 0..3 {
-        for column in 0..3 {
-            let one: i32 = if row == column { 0x1_0000 } else { 0 };
-            table.extend(one.to_be_bytes());
-        }
-    }
-    table.extend([0, 2, 0, 2]);
-    let ramp = [0, 0, 0xff, 0xff].repeat(3);
-    table.extend(&ramp);
-    table.resize(table.len() + 96 * 96 * 96 * 3 * 2, 0);
-    table.extend(&ramp);
-    let entries = (MOST_PROFILE_BYTES - 132 - table.len()) / 12;
-    let at = u32::try_from(132 + 12 * entries).expect("an offset");
-    let size = u32::try_from(table.len()).expect("a size");
-    let mut profile = encoded(&ColorProfile::new_srgb())[..128].to_vec();
-    profile.extend(u32::try_from(entries).expect("a count").to_be_bytes());
-    for _ in 0..entries {
-        profile.extend(b"A2B0");
-        profile.extend(at.to_be_bytes());
-        profile.extend(size.to_be_bytes());
-    }
-    profile.extend(table);
-    let length = u32::try_from(profile.len()).expect("a length");
-    profile[..4].copy_from_slice(&length.to_be_bytes());
-    profile
-}
-
 /// Verifies: REQ-COLOUR-12, REQ-COLOUR-13. Technique: example
 /// (attack-r74-1's `tags96`). Oracle: specification: a profile within the
 /// bound of its bytes whose 431,428 entries each name one table is refused
@@ -480,7 +448,7 @@ fn one_table_for_every_entry() -> Vec<u8> {
 /// ended it -- and the picture answered in sRGB, the table said.
 #[test]
 fn a_profile_naming_one_table_for_every_entry_is_dropped_at_its_count_and_said() {
-    let profile = one_table_for_every_entry();
+    let profile = images::one_table_for_every_entry();
     assert!(profile.len() <= MOST_PROFILE_BYTES, "{}", profile.len());
     assert!(matches!(
         Profile::bounded(&profile),
@@ -656,6 +624,12 @@ fn a_profile_is_a_space_only_where_no_colour_moves_by_more_than_the_tolerance() 
     );
 }
 
+/// Verifies: REQ-FORMAT-234, REQ-FORMAT-235 and REQ-FORMAT-283: each
+/// refusal of the helper's work names its reason -- a format it does not
+/// decode, a bound with the sides declared, a picture cut short or of no
+/// frame. Technique: partition, one picture of each class of refusal.
+/// Oracle: the refusal each class is specified to give, with the sides the
+/// test wrote into the picture's header.
 #[test]
 fn every_refusal_of_the_work_is_said_with_its_reason() {
     let jpeg = images::photo_jpeg(64, 48);
@@ -663,6 +637,7 @@ fn every_refusal_of_the_work_is_said_with_its_reason() {
     let png = images::png(8, 8, images::RGBA, 8, &quarters(8, 8), &[]);
     // A PNG a pixel wider than a side may be.
     let wide = images::png(65_536, 1, images::GREY, 8, &vec![0; 65_536], &[]);
+    let side = |width, height| Sides { width, height };
     let cases: [(&str, Vec<u8>, Refusal); 6] = [
         (
             "a GIF",
@@ -672,7 +647,7 @@ fn every_refusal_of_the_work_is_said_with_its_reason() {
         (
             "a JPEG of too many pixels",
             images::declaring(&jpeg, 65_535, 65_535),
-            Refusal::TooManyPixels,
+            Refusal::TooManyPixels(Some(side(65_535, 65_535))),
         ),
         (
             "a JPEG cut short",
@@ -684,7 +659,11 @@ fn every_refusal_of_the_work_is_said_with_its_reason() {
             images::cut(&png, png.len() - 30),
             Refusal::Corrupt,
         ),
-        ("a PNG too wide", wide, Refusal::TooManyPixels),
+        (
+            "a PNG too wide",
+            wide,
+            Refusal::SideTooLong(side(65_536, 1)),
+        ),
         (
             "a JPEG of no frame",
             images::cut(&jpeg, 4),
@@ -705,13 +684,70 @@ fn every_refusal_of_the_work_is_said_with_its_reason() {
     );
 }
 
+/// Verifies: decision 0247's amendment of 2026-12-30 (the bound a picture
+/// met, said with its sides; clarity round 46, A46-2). Technique:
+/// boundary values. Oracle: the bounds as `LONGEST_SIDE` and `MOST_PIXELS`
+/// state them -- a side of nought is no picture, one past 65,535 is the
+/// side's bound, and only within it the count's.
 #[test]
 fn the_bounds_hold_each_side_and_the_pixels_together() {
+    let side = |width, height| Sides { width, height };
     assert_eq!(decode::bounded(1, 1), Ok(()));
     assert_eq!(decode::bounded(65_535, 4096), Ok(()));
-    assert_eq!(decode::bounded(0, 1), Err(Refusal::TooManyPixels));
-    assert_eq!(decode::bounded(65_536, 1), Err(Refusal::TooManyPixels));
-    assert_eq!(decode::bounded(65_535, 65_535), Err(Refusal::TooManyPixels));
+    assert_eq!(decode::bounded(16_384, 16_384), Ok(()));
+    assert_eq!(decode::bounded(0, 1), Err(Refusal::Corrupt));
+    assert_eq!(decode::bounded(1, 0), Err(Refusal::Corrupt));
+    assert_eq!(
+        decode::bounded(65_536, 1),
+        Err(Refusal::SideTooLong(side(65_536, 1)))
+    );
+    assert_eq!(
+        decode::bounded(1, 65_536),
+        Err(Refusal::SideTooLong(side(1, 65_536)))
+    );
+    // Both bounds met: the side's is said, which a count of a side past
+    // the protocol could not carry.
+    assert_eq!(
+        decode::bounded(70_000, 70_000),
+        Err(Refusal::SideTooLong(side(70_000, 70_000)))
+    );
+    assert_eq!(
+        decode::bounded(16_384, 16_385),
+        Err(Refusal::TooManyPixels(Some(side(16_384, 16_385))))
+    );
+    assert_eq!(
+        decode::bounded(65_535, 65_535),
+        Err(Refusal::TooManyPixels(Some(side(65_535, 65_535))))
+    );
+}
+
+/// Verifies: REQ-FORMAT-283 (decision 0247 as amended 2026-12-30, the
+/// clarity round's A46-2): a picture refused for a side is said as the
+/// side's bound, one refused for its count as the count's, each with the
+/// sides it declares. Technique: boundary values -- 70,000 by 10 is 700,000
+/// pixels, far within the count, its width past the side; 20,000 by
+/// 20,000 is 400,000,000 pixels, each side within 65,535. Oracle: the
+/// PNG's own `IHDR` fields, read from its bytes by their offsets in the
+/// format (W3C PNG third edition, 11.2.1), not by the decoder.
+#[test]
+fn a_picture_refused_at_a_bound_says_which_with_the_sides_its_header_declares() {
+    for (width, height, by_side) in [(70_000, 10, true), (20_000, 20_000, false)] {
+        let png = images::declared_png(width, height);
+        let field = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().expect("four"));
+        let declared = Sides {
+            width: field(16),
+            height: field(20),
+        };
+        let expected = if by_side {
+            Refusal::SideTooLong(declared)
+        } else {
+            Refusal::TooManyPixels(Some(declared))
+        };
+        assert_eq!(answer(&png, fitted(256, 256)), Err(expected));
+        assert_eq!(answer(&png, Request::whole(Colour::Native)), Err(expected));
+        let said = protocol::read(&Message::Refused(expected).bytes());
+        assert_eq!(said, Ok(Message::Refused(expected)), "{width} by {height}");
+    }
 }
 
 #[test]
@@ -1129,4 +1165,53 @@ proptest! {
         holds(&answer, (width, height), stored_request)?;
         prop_assert_eq!(answer.orientation, turn(turned));
     }
+}
+
+/// Verifies: attack-r30-1 (decision 0247 as amended 2026-12-31): a request
+/// that bounds its decode is answered while the pixels decoded, their
+/// colours converted beside them and the frame together hold at most its
+/// bytes, and refused by its count with the sides the picture declares
+/// past them, before its pixels are allocated; a JPEG fitted into a box is
+/// counted at the scale it is decoded at, not whole; a request without a
+/// bound keeps the helper's own. Technique: boundary value analysis at one
+/// mebibyte, a picture either side of it: RGB pixels alone, three bytes a
+/// pixel; the same converted into Rec. 2020 at sixteen bits beside them,
+/// nine; a JPEG whole and fitted; a portrait in a landscape box. Oracle:
+/// the arithmetic of the bytes each holds, written beside each case.
+#[test]
+fn a_bounded_request_answers_a_picture_within_its_bytes_and_refuses_one_past_them() {
+    let rgb = |width: u32, height: u32| {
+        let samples = usize::try_from(width * height * 3).expect("a size");
+        images::png(width, height, images::RGB, 8, &vec![128; samples], &[])
+    };
+    let whole = |colour| Request::whole(colour).holding_at_most(NonZeroU16::MIN);
+    let past = |width, height| Some(Refusal::TooManyPixels(Some(Sides { width, height })));
+    let srgb = Colour::Into(Space::Srgb);
+    // 512 by 682 by 3 is 1,047,552 bytes; a row more, 1,049,088.
+    assert!(answer(&rgb(512, 682), whole(srgb)).is_ok());
+    assert_eq!(answer(&rgb(512, 683), whole(srgb)).err(), past(512, 683));
+    // Converted into Rec. 2020 at sixteen bits beside them, nine bytes a
+    // pixel: 512 by 227 is 1,046,016 bytes; a row more, 1,050,624.
+    let wide = Colour::Into(Space::Rec2020);
+    assert!(answer(&rgb(512, 227), whole(wide)).is_ok());
+    assert_eq!(answer(&rgb(512, 228), whole(wide)).err(), past(512, 228));
+    // Without a bound, the helper's own holds.
+    assert!(answer(&rgb(512, 683), Request::whole(srgb)).is_ok());
+    // A JPEG of 1024 by 1024 is 3 MiB whole; fitted into 64, it is
+    // decoded at an eighth, 128 by 128 (48 KiB), beside its frame (12 KiB).
+    let photo = images::photo_jpeg(1024, 1024);
+    assert_eq!(answer(&photo, whole(srgb)).err(), past(1024, 1024));
+    let boxed = Request::fitted(64, 64, srgb)
+        .expect("a box")
+        .holding_at_most(NonZeroU16::MIN);
+    let framed = answer(&photo, boxed).expect("a frame");
+    assert_eq!((framed.header.width, framed.header.height), (64, 64));
+    // A box that holds the picture larger turned is counted turned: a
+    // portrait of 64 by 128 in a box of 64 by 32 is 16 by 32 upright and
+    // 32 by 64 turned, which the bound counts.
+    let landscape = Request::fitted(64, 32, srgb)
+        .expect("a box")
+        .holding_at_most(NonZeroU16::MIN);
+    let portrait = answer(&rgb(64, 128), landscape).expect("a frame");
+    assert_eq!((portrait.header.width, portrait.header.height), (16, 32));
 }

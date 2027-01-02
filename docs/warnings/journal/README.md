@@ -322,6 +322,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`document-scanner-draft-unplaced`](#document-scanner-draft-unplaced) | `atomos-document-scanner` | The Document Scanner keeps no draft |
 | [`document-scanner-draft-not-restored`](#document-scanner-draft-not-restored) | `atomos-document-scanner` | The Document Scanner's draft could not be read back |
 | [`document-scanner-worker-ended`](#document-scanner-worker-ended) | `atomos-document-scanner` | A worker of the Document Scanner's window ended in a panic |
+| [`document-scanner-page-not-shown`](#document-scanner-page-not-shown) | `atomos-document-scanner` | A scanned page's picture could not be made |
 | [`document-store-ended`](#document-store-ended) | `atomos-document-store` | The document store ended |
 | [`document-store-view-ended`](#document-store-view-ended) | `atomos-document-store` | An app's view of its documents ended |
 | [`document-store-files-unanswered`](#document-store-files-unanswered) | `atomos-document-store` | A call's files did not answer in time |
@@ -4930,7 +4931,7 @@ Give the person a home directory, or set XDG_STATE_HOME to a directory they may 
 
 ### What it says
 
-The Document Scanner reads back, as it starts, the draft of the document a run before it did not save, from ~/.local/state/atomos/document-scanner/drafts. It could not be read, for the reason the entry says: the window starts empty, and the draft is left alone until the next change replaces it.
+The Document Scanner reads back, as it starts, the draft of the document a run before it did not save, from ~/.local/state/atomos/document-scanner/drafts. It could not be read, for the reason the entry says: the window starts empty, and the draft is left alone until the next change replaces it -- or, where the decode helper failed rather than refused a page, for the whole run, so that the next start reads it again.
 
 ### What to do
 
@@ -4947,6 +4948,18 @@ The Document Scanner scans, reads and saves pages on workers beside its window. 
 ### What to do
 
 A panic is a defect of atomos: report it with the entry.
+
+## document-scanner-page-not-shown
+
+**A scanned page's picture could not be made.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=444c56b637cd47f0b4ba878f3935aa97`
+
+### What it says
+
+The Document Scanner has the decode helper, atomos-picture-loader, decode a page again to show it after a change. The helper failed, for the reason the entry says: it ran past its time or could not start. The page stays in the document and is saved as the scanner sent it; it is shown as blank paper until it is decoded again.
+
+### What to do
+
+Where the machine was busy, turn the page or change it again to show it. Where the helper could not start, read the entries before this one.
 
 ## document-store-ended
 

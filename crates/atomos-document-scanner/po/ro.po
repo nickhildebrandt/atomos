@@ -297,6 +297,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Pagina este prea mare pentru a fi păstrată. Trebuie scanată din nou la o rezoluție mai mică, aleasă din Preferințe."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Pagina este prea mare pentru a fi păstrată. Trebuie scanată din nou la o rezoluție de %i dpi sau mai mică, aleasă din Preferințe."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Fișierul nu a putut fi scris. Trebuie ales alt dosar sau eliberat spațiu, apoi se poate salva din nou."
 
@@ -307,6 +312,22 @@ msgstr "Pagina nu a putut fi codificată în formatul ales. Trebuie ales alt for
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Înainte de salvarea documentului trebuie scanată o pagină."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Paginile anterioare nu sunt încă afișate"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Paginile scanate data trecută nu au putut fi încă afișate. Ele rămân păstrate și vor fi afișate imediat ce pot fi citite; până atunci, salvați documentul pentru a păstra paginile scanate acum."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Paginile anterioare nu au putut fi citite"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Paginile scanate data trecută nu mai sunt păstrate. În locul lor sunt păstrate paginile scanate de atunci."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

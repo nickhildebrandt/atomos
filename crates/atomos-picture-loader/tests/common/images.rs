@@ -14,6 +14,7 @@
 //!   and `eXIf` chunks put into them;
 //! - the broken forms of each.
 
+use atomos_colour::MOST_PROFILE_BYTES;
 use atomos_syscall_process::random::Seeded;
 
 /// The colour of a photo-like picture of `width` by `height` at `x`, `y`:
@@ -523,6 +524,30 @@ pub(crate) fn zlib(data: &[u8]) -> Vec<u8> {
     stream
 }
 
+/// A PNG of `side` by `side` RGBA pixels of `depth` bits a sample, every
+/// sample nought, its data a few megabytes ([`zeros_zlib`]) in chunks
+/// of a mebibyte; with `cicp`, a `cICP` chunk of BT.2020's primaries and
+/// PQ's transfer, full range, which asks for its colours to be converted
+/// before it is resized. attack-r30-1's picture: a small file whose
+/// pixels, decoded, are gibibytes.
+pub(crate) fn noughts_png(side: u32, depth: u8, cicp: bool) -> Vec<u8> {
+    let mut header = Vec::new();
+    header.extend(side.to_be_bytes());
+    header.extend(side.to_be_bytes());
+    header.extend([depth, RGBA, 0, 0, 0]);
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    chunk(&mut png, *b"IHDR", &header);
+    if cicp {
+        chunk(&mut png, *b"cICP", &[9, 16, 0, 1]);
+    }
+    let row = 1 + u64::from(side) * 4 * u64::from(depth) / 8;
+    for data in zeros_zlib(row * u64::from(side)).chunks(1 << 20) {
+        chunk(&mut png, *b"IDAT", data);
+    }
+    chunk(&mut png, *b"IEND", &[]);
+    png
+}
+
 /// A PNG of `width` by `height` of pixels of `kind` at `depth` bits a
 /// sample, `data` its samples row by row (sixteen-bit ones big-endian),
 /// each row unfiltered; `chunks` put after its header.
@@ -552,6 +577,35 @@ pub(crate) fn png(
     }
     chunk(&mut png, *b"IDAT", &zlib(&raw));
     chunk(&mut png, *b"IEND", &[]);
+    png
+}
+
+/// A PNG whose header declares `width` by `height` grey pixels of eight
+/// bits and whose data holds a single row of them: what a decoder reads up
+/// to its first `IDAT` is a picture of that size.
+pub(crate) fn declared_png(width: u32, height: u32) -> Vec<u8> {
+    declaring_png(width, height, GREY, 8)
+}
+
+/// A PNG whose header declares `width` by `height` pixels of `kind` at
+/// `depth` bits a sample and whose data holds a single row of them, as
+/// [`declared_png`]'s.
+pub(crate) fn declaring_png(width: u32, height: u32, kind: u8, depth: u8) -> Vec<u8> {
+    let samples = match kind {
+        RGB => 3,
+        RGBA => 4,
+        GREY_ALPHA => 2,
+        _ => 1,
+    };
+    let row = (usize::try_from(width).expect("a width") * samples * usize::from(depth)).div_ceil(8);
+    let mut png = png(width, 1, kind, depth, &vec![0; row], &[]);
+    png[20..24].copy_from_slice(&height.to_be_bytes());
+    // The header's checksum over its kind and data, as the framing writes
+    // it: its chunk framed again with the height declared.
+    let mut header = Vec::new();
+    header.extend_from_slice(&png[16..29]);
+    let framed = atomos_png::framed(*b"IHDR", &header).expect("a header's chunk");
+    png[8..8 + framed.len()].copy_from_slice(&framed);
     png
 }
 
@@ -648,6 +702,42 @@ pub(crate) fn zeros_zlib(length: u64) -> Vec<u8> {
     let second = u32::try_from(length % 65_521).expect("below the modulus");
     stream.extend(((second << 16) | 1).to_be_bytes());
     stream
+}
+
+/// One `mft2` of 96 points a side, three channels in and out, named as
+/// `A2B0` by as many entries as a profile of [`MOST_PROFILE_BYTES`] holds
+/// beside it, 431,428 -- attack-r74-1's `tags96`, of codequality-r19-1's
+/// shape -- under sRGB's header as the engine writes it.
+pub(crate) fn one_table_for_every_entry() -> Vec<u8> {
+    let mut table = b"mft2\0\0\0\0\x03\x03\x60\0".to_vec();
+    for row in 0..3 {
+        for column in 0..3 {
+            let one: i32 = if row == column { 0x1_0000 } else { 0 };
+            table.extend(one.to_be_bytes());
+        }
+    }
+    table.extend([0, 2, 0, 2]);
+    let ramp = [0, 0, 0xff, 0xff].repeat(3);
+    table.extend(&ramp);
+    table.resize(table.len() + 96 * 96 * 96 * 3 * 2, 0);
+    table.extend(&ramp);
+    let entries = (MOST_PROFILE_BYTES - 132 - table.len()) / 12;
+    let at = u32::try_from(132 + 12 * entries).expect("an offset");
+    let size = u32::try_from(table.len()).expect("a size");
+    let mut profile = moxcms::ColorProfile::new_srgb()
+        .encode()
+        .expect("an ICC profile")[..128]
+        .to_vec();
+    profile.extend(u32::try_from(entries).expect("a count").to_be_bytes());
+    for _ in 0..entries {
+        profile.extend(b"A2B0");
+        profile.extend(at.to_be_bytes());
+        profile.extend(size.to_be_bytes());
+    }
+    profile.extend(table);
+    let length = u32::try_from(profile.len()).expect("a length");
+    profile[..4].copy_from_slice(&length.to_be_bytes());
+    profile
 }
 
 /// The first `bytes` of a picture: one whose data ends early.

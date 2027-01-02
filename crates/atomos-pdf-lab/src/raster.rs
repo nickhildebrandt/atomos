@@ -105,7 +105,7 @@ impl Raster {
         // pixel, of eight bits or of sixteen, little-endian.
         let decoded =
             decode::decode(Format::Png, bytes, None).map_err(|refusal| match refusal {
-                Refusal::TooManyPixels => Error::Large,
+                Refusal::SideTooLong(_) | Refusal::TooManyPixels(_) => Error::Large,
                 other => Error::Decoding(other),
             })?;
         let raster = decoded.raster;

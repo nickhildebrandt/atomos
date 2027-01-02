@@ -12,20 +12,25 @@
 //! a test browses is made by the test under the target directory, or under
 //! the home folder the harness gives it.
 //!
-//! The thumbnails are made by the thumbnailer itself: this program, linked
-//! under the thumbnailer's name, is the thumbnailer (`main`), confined as
-//! the installed one confines itself.
+//! The thumbnails are made by the decode helper's stand-in
+//! (`atomos_desktop_testkit::decode_helper`): this program, linked under
+//! the helper's name, speaks the helper's protocol and decodes nothing: it
+//! answers the frame each test's picture carries (`image`, `main`). What
+//! the helper itself makes of a picture is held by its own tests, Files's
+//! call against its program among them.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use adw::prelude::*;
 use atomos_desktop_kit::menu;
 use atomos_desktop_kit::operations::Operations;
+use atomos_desktop_testkit::decode_helper::{Carried, Layout};
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::wait::{drained, until};
-use atomos_desktop_testkit::{accessibility, picture};
+use atomos_desktop_testkit::{accessibility, decode_helper, picture};
 use atomos_files::application::Machine;
 use atomos_files::browser::Browser;
 use atomos_files::history::History;
@@ -58,16 +63,10 @@ mod tabs;
 #[path = "window/versions.rs"]
 mod versions;
 
-/// The thumbnailer's name: this program, started under it, is the
-/// thumbnailer.
-const THUMBNAILER: &str = "atomos-files-thumbnailer";
-
 fn main() -> ExitCode {
-    if std::env::current_exe()
-        .is_ok_and(|path| path.file_name().is_some_and(|name| name == THUMBNAILER))
-    {
-        thumbnailer();
-    }
+    // Started under the decode helper's name, this program is the
+    // helper's stand-in, which makes the thumbnails.
+    decode_helper::served();
     let mut tests = application::first_tests();
     tests.extend(drawn::drawn_tests());
     tests.extend(grid::grid_tests());
@@ -96,37 +95,24 @@ fn main() -> ExitCode {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// The thumbnailer's `main`, as `atomos-files-thumbnailer` runs it.
-fn thumbnailer() -> ! {
-    let mut given = atomos_files_thumbnailer::given();
-    atomos_files_thumbnailer::confine();
-    if let Ok(atomos_files_thumbnailer::Given { image, channel }) = &mut given {
-        atomos_files_thumbnailer::serve(image, channel);
-    }
-    std::process::exit(0);
+/// This program linked under the decode helper's name, in the target
+/// directory: the decode helper's stand-in the tests' windows start
+/// (`atomos_desktop_testkit::decode_helper`).
+fn decode_helper_path() -> PathBuf {
+    static LINKED: OnceLock<PathBuf> = OnceLock::new();
+    LINKED
+        .get_or_init(|| {
+            let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
+                .join(format!("decode-helper-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+            // The target directory is one file system, as a hard link
+            // needs.
+            decode_helper::linked(&folder).unwrap_or_else(|error| panic!("{}", said(&error)))
+        })
+        .clone()
 }
 
-/// This program linked under the thumbnailer's name, in the target
-/// directory: the thumbnailer the tests' windows start.
-fn thumbnailer_path() -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("thumbnailer-{}", std::process::id()))
-        .join(THUMBNAILER);
-    if !path.exists() {
-        let program = std::env::current_exe().unwrap_or_else(|error| panic!("{}", said(&error)));
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
-        }
-        // A hard link, never a copy: a copy written by this process could
-        // be held open for writing by a fork on another thread when it is
-        // started (§5d rule 36). The target directory is one file system.
-        atomos_testkit::links::hard(&program, &path)
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
-    path
-}
-
-/// The machine the tests' windows read: the thumbnailer linked from this
+/// The machine the tests' windows read: the decode helper linked from this
 /// program, a mount table of the tests' own, in which one drive is
 /// mounted, `/media/stick`, the same on every machine, beside one put
 /// where a dot hides it, `/media/.hidden`, which the sidebar leaves out;
@@ -134,7 +120,7 @@ fn thumbnailer_path() -> PathBuf {
 /// and no backup.
 fn machine() -> Machine {
     Machine {
-        thumbnailer: thumbnailer_path(),
+        decode_helper: decode_helper_path(),
         mount_table: fixture("mounts").join("mountinfo"),
         installed: fixture("file-actions"),
         backup: fixture("no-backup"),
@@ -499,32 +485,29 @@ impl Drop for AtHome {
     }
 }
 
-/// A PNG image of `width` by `height` pixels, a two-colour diagonal, at
-/// `path`.
-fn image(path: &Path, width: i32, height: i32) {
-    let pixbuf =
-        gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, true, 8, width, height)
-            .unwrap_or_else(|| panic!("no pixbuf"));
-    for y in 0..height {
-        for x in 0..width {
-            let (red, green, blue) = if x * height > y * width {
-                (0x35, 0x84, 0xe4)
+/// A PNG image of `width` by `height` pixels, a two-colour diagonal,
+/// opaque, at `path`, carrying its pixels for the decode helper's stand-in
+/// (`decode_helper::png`).
+fn image(path: &Path, width: u32, height: u32) {
+    let mut samples = Vec::new();
+    for y in 0..u64::from(height) {
+        for x in 0..u64::from(width) {
+            let colour = if x * u64::from(height) > y * u64::from(width) {
+                [0x35, 0x84, 0xe4, 0xff]
             } else {
-                (0xf6, 0xd3, 0x2d)
+                [0xf6, 0xd3, 0x2d, 0xff]
             };
-            pixbuf.put_pixel(
-                u32::try_from(x).unwrap_or(0),
-                u32::try_from(y).unwrap_or(0),
-                red,
-                green,
-                blue,
-                0xff,
-            );
+            samples.extend(colour);
         }
     }
-    pixbuf
-        .savev(path, "png", &[])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let png = decode_helper::png(&Carried {
+        width,
+        height,
+        layout: Layout::Rgba,
+        samples: &samples,
+    })
+    .unwrap_or_else(|| panic!("a frame of its sides"));
+    std::fs::write(path, png).unwrap_or_else(|error| panic!("{}", said(&error)));
     aged(path);
 }
 

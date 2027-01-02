@@ -51,7 +51,7 @@ which the tables of USB ids behind the driver dialog are the larger part).
 |---|---|---|
 | `src/scanner.vala`'s SANE thread: devices listed, options set, scan lines read | `scanner` | the records of `de.ts13.atomos.Scanner`: a scanner, what it can do, a scan asked and its progress, every refusal. The client, its calls and replies on the wire, is `atomos-scanner-interface`'s (`reply`, `service`): each call on a connection of its own, each wait bounded, each page read from the pipe the service hands over. Nothing of upstream's code |
 | `src/app-window.vala` (`make_scan_options`), `src/scanner.vala` (`ScanOptions`, `ScanType`) | `options` | the request a scan asks, from the person's choices and the scanner's capabilities |
-| none: SANE's backend delivered raw lines | `pixels` | a page decoded by `png` and `zune-jpeg` under a bound of pixels, turned, cropped and reduced for the screen (decision 0246) |
+| none: SANE's backend delivered raw lines | `pixels` | a page decoded by the decode helper (`Helper`, through `atomos-picture`'s client, decision 0247) under the protocol's bounds, kept as eight-bit grey or RGB, turned, cropped and reduced for the screen (decision 0246, as amended 2026-12-30) |
 | `src/page.vala` (`Page`, `set_named_crop`, `set_custom_crop`, `move_crop`, `rotate_crop`, `get_image`) | `page` | a page as the scanner sent it, its rotation and its crop |
 | `src/book.vala` (`Book`) | `book` | the page set, its order, upstream's four reorderings, whether it changed since it was saved |
 | `src/book.vala` (`BookSaver`, `PDFWriter`, `make_indexed_file`) | `export` | the document as one PDF, or one PNG or JPEG file a page |
@@ -69,7 +69,7 @@ which the tables of USB ids behind the driver dialog are the larger part).
 | `src/reorder-pages-dialog.vala`, `data/ui/reorder-pages-*.ui` | `window` | the reorderings as one `AdwAlertDialog` of five responses |
 | `src/page-view.vala`, the drawing of `src/book-view.vala` | `page_view` | a page drawn by `GtkSnapshot` from its reduced texture, turned by the snapshot's transform; the crop dimmed, edged and dragged |
 | `src/page-texture.vala` | `page_item` | a page's picture decoded and reduced once, on a worker, when it is taken in |
-| the threads of `src/scanner.vala` and `src/book.vala` | `scanning` | every call to the service, every decode and every save on a worker (`gio::spawn_blocking`); a scan's `Stopper` held by the window |
+| the threads of `src/scanner.vala` and `src/book.vala` | `scanning` | every call to the service, every decode by the helper and every save on a worker (`gio::spawn_blocking`); a scan's `Stopper` held by the window |
 | `src/autosave-manager.vala`, the timing and the files | `drafting` | the draft in the store of unsaved work, written on one worker thread in the order asked |
 | `compress_jpeg` of `src/book.vala` | `jpeg` | the model's `JpegEncoder` through GdkPixbuf's saver |
 | `src/preferences-dialog.vala`, `data/ui/preferences-dialog.ui` | `preferences`, `data/ui/preferences.ui` | the preferences, each row bound to its key both ways |
@@ -128,22 +128,39 @@ and a condition a newer service names is said as a fault.
 
 ### 3.2 The pages
 
-A page is kept as the scanner sent it (`page::Scan`), its header read as
-it is taken in, and decoded where it is shown or saved:
+A page is kept as the scanner sent it (`page::Scan`). No decoder of the
+app's reads it: it is decoded by the decode helper of decision 0247
+(`pixels::Helper`), through `atomos-picture`'s client, in the confinement
+the helper lays on itself, one helper a page, handed a sealed copy of the
+page's bytes and ended with its answer, given thirty seconds a frame
+(`Helper::ANSWER`, the processor time the helper allows itself). It is
+decoded once as it is taken in -- its header and its picture for the list
+from that one decode -- on a worker, and again where it is saved or its
+draft is read back:
 
-- **PNG** by `png`: its size read first, its palette and bits expanded,
-  sixteen-bit samples cut to eight, alpha dropped, text and `iCCP` chunks
-  passed over.
-- **JPEG** by `zune-jpeg` in strict mode, at most 65,535 pixels each way: a
-  JPEG cut short or breaking the standard is refused, never shown in part.
-- **A page of more than 2^28 pixels** is refused by its header, before
-  anything is allocated for its pixels.
+- **PNG and JPEG** are decoded whole, asked in their own colours: a page
+  the helper names sRGB's keeps its colours as stored, and any other is
+  asked again, converted into sRGB, and colour-managed (`Colours`) -- its
+  PDF image written from its pixels, the scanner's JPEG passed through
+  only for a page as stored. The app keeps eight bits a sample, grey or
+  RGB (`Pixels::of_frame`): an alpha dropped, a sixteen-bit sample's most
+  significant byte kept, as the app kept a page when it decoded it itself.
+- **A helper that failed** -- past its time, or unable to start -- judged
+  nothing of a page: a page in the document whose picture it was to
+  decode again stays, shown as paper, and a draft whose reading back met
+  it stays on disk for a later start.
+- **The helper's bounds** hold every page -- a side of at most 65,535
+  pixels, at most 2^28 pixels in all, a file of at most 256 MiB -- before
+  anything is allocated for its pixels; a page past one, cut short or
+  breaking its standard is refused with the helper's reason and taken out,
+  never shown in part. A page whose media type names another format than
+  the helper found is refused too (`Undecodable::Mislabelled`), so that a
+  PNG is never passed through a PDF as a JPEG.
 - **TIFF and PDF**, which a scanner offering neither PNG nor JPEG sends, are
-  said by their media type and not shown, until the service takes a format
-  preference (M22.139).
+  said by their media type before any helper starts and not shown, until
+  the service takes a format preference (M22.139).
 
-The pixels are eight bits a sample, grey or RGB. A page is shown from a
-texture reduced to fit the list by a box filter, decoded once on a worker.
+A page is shown from a texture reduced to fit the list by a box filter.
 
 ### 3.3 The files saved
 
@@ -175,7 +192,7 @@ a file is written whole or not at all.
 - **JPEG**, a file a page: the scanner's own file where the page is upright
   and not cropped; otherwise encoded by GdkPixbuf's saver (`jpeg::Pixbuf`,
   libjpeg-turbo) with `quality` and `x-dpi`, `y-dpi`. The encoder reads only
-  pixels the app decoded (decision 0246).
+  pixels the decode helper decoded (decision 0246).
 
 A document of several pages saved as images is one file a page, named as
 upstream's `make_indexed_file` names them: `scan.png` becomes `scan-1.png`,
@@ -358,10 +375,13 @@ Upstream has no tests. The port's:
 - **Model** (`crates/atomos-document-scanner-model/tests/`): each record's
   word as the interface writes it, and a scanner's name as a dialog shows
   it (`scanner.rs`); the request
-  from the choices and the capabilities (`options.rs`); PNG in each colour
-  type and depth and JPEG in grey and colour decoded, the bound held by the
-  header, a damaged page refused, and turning, cropping and reducing held to
-  what each keeps (`pixels.rs`, fixtures made by `make-fixtures.sh`); the
+  from the choices and the capabilities (`options.rs`); the decode
+  helper's frame in each memory format kept as eight-bit grey or RGB, a
+  page in a format the app does not take refused before a helper starts,
+  the helper's refusals kept and said, and turning, cropping and reducing
+  held to what each keeps (`pixels.rs`); pages decoded by a stand-in of
+  the helper there (`tests/common/pages.rs`, fixtures made by
+  `make-fixtures.sh`); the
   page's turns and crops, a crop held within the page whatever is done to
   it (`page.rs`); the page set and its reorderings (`book.rs`); the PDF read
   back object by object and the image files read back (`export.rs`); the
@@ -382,17 +402,32 @@ Upstream has no tests. The port's:
 - **Fuzz**: `read_scanner_reply`, a reply read as Varlink and then by the
   reader its first byte picks; and `read_document_scanner_draft`, the
   draft's index, every index that reads written again and read back the
-  same, every file named a page's file, none twice; and
-  `decode_scanned_page`, a page as a scanner sent it, decoded as its
-  header says in whole rows, then turned, cropped and reduced.
+  same, every file named a page's file, none twice. A page is parsed by
+  the decode helper alone, whose readers are fuzzed with it
+  (`decode_picture_png`, `decode_picture_jpeg`); the app parses none.
+- **The pages through the decode helper**
+  (`crates/atomos-picture-loader/tests/scanned.rs`, the scanner's own
+  `pixels::Helper` against the helper's program as Cargo built it): JPEG
+  in colour and grey and PNG of every colour type and depth decoded to the
+  pixels the app decoded itself before the helper took the work, each
+  page and its preview, by the CRC-32s of the app's own decoding on the
+  commit before; a page past a bound, cut short or broken refused with the
+  helper's reason and the next page decoded; a page of another format
+  than its media type said so; a page saved as PNG decoded back to the
+  page as shown, its resolution in `pHYs`.
 - **The draft in the store** (`tests/drafting.rs`): a document kept and
   read back the same, each page written once and kept by its part while it
   is unchanged, a broken record or a page missing refusing the draft whole,
   a draft that cannot be written said, and the worker doing what it is
-  asked in order.
+  asked in order, its pages decoded by a stand-in
+  of the helper.
 - **Window** (`tests/window.rs`, a `harness = false` target on the
   harness's headless display, against a fake `de.ts13.atomos.Scanner` of its
-  own in `tests/window/service.rs`): the scanners searched for, chosen and
+  own in `tests/window/service.rs`, its pages decoded through the decode
+  helper's protocol by the helper's stand-in -- the test program itself,
+  started under the helper's name, decoding by GDK
+  (`atomos_desktop_testkit::decode_helper`); what the helper itself makes
+  of a page is held by the helper's `tests/scanned.rs`): the scanners searched for, chosen and
   remembered; scans of a page, of the feeder and of a batch, stopped, and
   refused in every way the service refuses; a key confirmed; the pages
   turned, cropped, dragged, moved, deleted and reordered; the document
@@ -512,8 +547,10 @@ left in roadmap row M22.25 itself, before that row is done.
   uncropped page is the scanner's file. Upstream encodes every page anew
   from its pixels (`src/book.vala` 316-351, 549).
 - **F9** The PDF claims no conformance it does not meet (section 9).
-- **F10** A page is refused by its header beyond 2^28 pixels, and a damaged
-  page is said as one, never shown in part (decision 0246).
+- **F10** A page is decoded by the decode helper in its confinement, never
+  in the app's process; refused beyond the helper's bounds (a side of
+  65,535 pixels, 2^28 pixels in all), and a damaged page is said as one,
+  never shown in part (decision 0246, as amended 2026-12-30).
 
 ### 10.3 The draft
 

@@ -21,9 +21,8 @@
 //! - which mounted [`drives`] the sidebar lists;
 //! - what the snapshots of a dataset kept of a file: its earlier
 //!   [`versions`], and where a place in one is now;
-//! - how a thumbnail is made: which files get one, at what size, and the
-//!   [`thumbnail`]er started to decode an image Files must not trust,
-//!   asked in its protocol, `atomos_files_thumbnailer_interface`'s;
+//! - which files get a [`thumbnail`], how large, and the thumbnail asked
+//!   of the decode helper, which decodes a picture Files must not trust;
 //! - what the program is started with: its [`command_line`].
 //!
 //! What a person reads is a message identifier of upstream's ([`messages`]),

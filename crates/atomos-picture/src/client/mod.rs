@@ -49,8 +49,8 @@
 //! A frame that fails any of these is refused, and the helper ended. The
 //! helper is kept for further frames of the same picture -- the
 //! screen-sized one first, the whole one when the person zooms in -- for
-//! the [`Loader`]'s life, as before decision 0350 (whether to end it on
-//! idle is 24-picturehelper2's to measure), started again, on the same
+//! the [`Loader`]'s life, as before decision 0350 (an idle time does not
+//! end it: decision 0247 as amended 2026-12-30), started again, on the same
 //! file, by the next request after its end, and ended when the [`Loader`]
 //! is dropped.
 
@@ -150,6 +150,18 @@ pub enum Breach {
         expected_width: u32,
         /// The height asked for.
         expected_height: u32,
+    },
+    /// A frame of more bytes than its request lets the decode hold
+    /// (attack-r30-1): a helper keeping to the request counts the frame
+    /// within that bound, so only a helper taken over answers one past it.
+    #[error(
+        "it brought a frame of {length} bytes, past the {most} its request lets the decode hold"
+    )]
+    Bound {
+        /// The frame's bytes, as its header says them.
+        length: u64,
+        /// The most its request lets the decode hold.
+        most: u64,
     },
     /// A frame in another space than asked for.
     #[error("it brought a frame in another space than asked for")]
@@ -451,7 +463,10 @@ fn answered(
 
 /// `header` held to `request`: the frame's size the one `fitted` gives --
 /// the box turned where `orientation` turns the picture -- or the
-/// picture's own, and its space the one asked for.
+/// picture's own, its bytes within what the request lets the decode hold,
+/// and its space the one asked for. A whole picture's sides are the
+/// helper's word alone: the bound keeps a helper taken over from handing
+/// the program more than it asked to hold.
 fn checked(header: &Header, orientation: Orientation, request: Request) -> Result<(), Breach> {
     let (expected_width, expected_height) = match request.size() {
         Size::Fitted { width, height } => {
@@ -470,6 +485,14 @@ fn checked(header: &Header, orientation: Orientation, request: Request) -> Resul
             height: header.height,
             expected_width,
             expected_height,
+        });
+    }
+    if let Some(most) = request.most_bytes()
+        && header.length() > most
+    {
+        return Err(Breach::Bound {
+            length: header.length(),
+            most,
         });
     }
     match request.colour() {

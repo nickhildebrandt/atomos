@@ -205,3 +205,26 @@ have been a fifth copy (the study's §3).
 - **The helper's start inside each client crate, the channel shared:**
   leaves the wait, the failure and the ending written per client, which
   is what the study found copied.
+
+## Amendments
+
+### 2026-12-30 (picturehelper2): Files's thumbnails on the decode helper; the idle time measured
+
+- §5's "24-picturehelper2 measures whether an idle time ends it":
+  measured, and it does not (decision 0247 as amended today). A kept idle
+  decode helper holds 14 to 31 MB resident; started again, its first
+  frame costs 8 to 28 ms more than a kept helper's frame. Files, the
+  Document Scanner and the Settings start one helper a picture and end
+  it with its answer, as §5's second way has it, so no program keeps one
+  idle today.
+- §7's "Files' thumbnail model starts its helper by the launcher until
+  24-picturehelper2 moves it onto the decode helper" and the
+  Consequences' "Files' thumbnailer is not ported" and "Files'
+  thumbnailer answers with a refusal of its own protocol": done. Files's
+  model asks the decode helper through the picture client, one helper a
+  picture (decision 0235 as amended today); the thumbnailer, its
+  protocol and its rows of the owners table are gone, and the parent's
+  side and the bus's launcher are `Helper::start`'s only callers in a
+  product.
+- The Document Scanner decodes its pages through the same client, one
+  helper a page, of a sealed copy (decision 0246 as amended today).
