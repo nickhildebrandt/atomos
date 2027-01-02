@@ -2245,12 +2245,21 @@ fn each_grant_is_held_until_acknowledged_with_its_reason() {
 /// test daemon's claims unit alone asks the kernel for (the coordinator's
 /// ruling of 2027-01-02), written where a service's grants go. Oracle:
 /// decision 0406, no Bluetooth in atomos 1.0: a project's service is not
-/// granted `AF_BLUETOOTH`.
+/// granted `AF_BLUETOOTH`, a word the families a service is granted do
+/// not hold, refused at its field as the file is read.
 #[test]
 fn a_service_is_refused_bluetooth_s_family() {
-    let refused = refused_at_home(&tunnel("    families: [AF_BLUETOOTH]\n"));
+    let Err(refused) = on(NETWORKS, &tunnel("    families: [AF_BLUETOOTH]\n")) else {
+        panic!("a service granted AF_BLUETOOTH was taken");
+    };
+    let atomos_config::error::Error::Parse { field, .. } = &refused else {
+        panic!(
+            "refused otherwise than as it is read: {}",
+            atomos_error::said(&refused)
+        );
+    };
     assert!(
-        refused.field.ends_with("families"),
+        field.ends_with("families"),
         "{}",
         atomos_error::said(&refused)
     );
