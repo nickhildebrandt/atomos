@@ -13,8 +13,8 @@ use super::declaration::messages;
 use crate::entry::FieldName;
 
 messages! {
-    /// The provider could not start: its places, its store or its key, the
-    /// session bus, its name or its socket.
+    /// The provider could not start: its places, another start of it, its
+    /// store or its key, the session bus, its name or its socket.
     SECRET_SERVICE_NOT_STARTED = {
         id: "secret-service-not-started",
         message_id: 0x0b85_bf25_be69_4f4f_8def_10e7_d7a6_313a,
@@ -25,16 +25,22 @@ messages! {
                       and no program of the session can keep or read a \
                       secret until it does. The entry says why: the session \
                       names no runtime or data directory, a directory of the \
-                      provider's could not be made the person's, the store's \
-                      key or the store could not be read, the session bus \
-                      could not be reached, another program holds \
+                      provider's could not be made the person's, another \
+                      start of the provider holds its runtime directory, its \
+                      data and runtime directories are one, the store's key \
+                      or the store could not be read, the session bus could \
+                      not be reached, another program holds \
                       `org.freedesktop.secrets` on it, or the provider's \
                       socket could not be made.",
         remedy: "Mend what the entry names -- a full or read-only home, a \
                  key or store that is no longer the provider's, another \
-                 keyring started in the session -- and log in again; the \
-                 person's service manager starts the provider with the \
-                 session.",
+                 keyring started in the session, another start of the \
+                 provider still running (end it, or give a nested session \
+                 a runtime directory of its own), a data directory \
+                 (XDG_DATA_HOME) that leads to the runtime directory \
+                 (XDG_RUNTIME_DIR: set them apart) -- and log in again; \
+                 the person's service manager starts the provider with \
+                 the session.",
         finding: None,
     };
 

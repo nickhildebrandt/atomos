@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The program: the person's store opened under the session's key, the
-//! name `org.freedesktop.secrets` taken on the person's session bus, the
-//! provider's own socket listened on, and every call on either answered
-//! by [`crate::service`] on one thread, in order -- no executor, no thread
-//! of its own (decision 0242) --, all of it waited for on the serving loop
-//! ([`atomos_serving`]).
+//! provider's own socket listened on, the name `org.freedesktop.secrets`
+//! taken on the person's session bus last -- whoever finds the name finds
+//! the socket --, and every call on either answered by [`crate::service`]
+//! on one thread, in order -- no executor, no thread of its own (decision
+//! 0242) --, all of it waited for on the serving loop ([`atomos_serving`]).
 //!
 //! **Two ways in.** The session bus, for every client of the API -- each
 //! secret on it encrypted to its caller's session ([`crate::transfer`]) --
@@ -184,6 +184,26 @@ pub enum Error {
          time"
     )]
     Taken,
+    /// Another start of the provider holds the runtime directory, and the
+    /// socket there, which this start leaves to it. Named by its role, as
+    /// [`Error::Directory`] is.
+    #[error(
+        "another start of the provider holds its runtime directory and the socket there: one \
+         provider of a person's secrets at a time"
+    )]
+    Held,
+    /// The runtime directory could not be held for the provider alone: the
+    /// kernel refused its lock, or the status that tells it from the data
+    /// directory.
+    #[error("the provider's runtime directory could not be held for it alone")]
+    Unheld(#[source] std::io::Error),
+    /// The data directory is the runtime directory: the store and the
+    /// socket would be held under one lock.
+    #[error(
+        "the provider's data directory is its runtime directory: the session's data directory \
+         (XDG_DATA_HOME) and its runtime directory (XDG_RUNTIME_DIR) lead to one place"
+    )]
+    OneDirectory,
     /// The rule the bus's signals are asked for by is none.
     #[error("the rule of the bus's signals is none")]
     Rule(#[source] matching::Error),
@@ -401,18 +421,23 @@ fn serving(
     atomos_syscall::process::set_dumpable(false)
         .map_err(std::io::Error::from)
         .map_err(Error::Undumpable)?;
+    // The runtime directory held first, for as long as the provider lives
+    // ([`Directory::try_exclusive`]): a second start finds it held and
+    // touches nothing -- neither the person's store nor the socket of the
+    // provider that holds it.
+    let runtime = made(&places.runtime, "runtime")?;
+    let _held = runtime.try_exclusive().map_err(unheld)?;
     let kept = made(&places.data, "data")?;
+    // One directory for both: the store's own lock on it ([`unlock::kept`])
+    // would wait for good on the provider's hold of it.
+    if kept.is(&runtime).map_err(Error::Unheld)? {
+        return Err(Error::OneDirectory);
+    }
     let (key, store) = unlock::kept(&kept, &places.data, now()).map_err(Error::had)?;
     let mut bus = Connection::open(&places.bus, PATIENCE).map_err(|source| Error::Unreached {
         address: places.bus.clone(),
         source,
     })?;
-    let taken = bus
-        .request_name(NAME, DO_NOT_QUEUE, PATIENCE)
-        .map_err(Error::Unasked)?;
-    if taken != 1 {
-        return Err(Error::Taken);
-    }
     // Every unique name's departure, which closes its sessions: a peer's
     // lifetime, not one well-known name's owner, so no follower of a name
     // (`atomos_dbus::owner`) but the bus's word of every name, its sender
@@ -426,7 +451,19 @@ fn serving(
         .map_err(Error::Rule)?;
     bus.add_match(&changes, PATIENCE)
         .map_err(Error::Unmatched)?;
+    // The socket listens before the name is asked for, which the start
+    // asks for last: a call on the name is answered only once the socket
+    // listens (decision 0242 point 2, REQ-SECRETS-69) -- the connection
+    // answers a call of `Peer` by itself while a call of its own waits, and
+    // the bus hands the calls that started the provider over before it
+    // answers `RequestName` (decision 0228).
     let listener = listening(&places.runtime)?;
+    let taken = bus
+        .request_name(NAME, DO_NOT_QUEUE, PATIENCE)
+        .map_err(Error::Unasked)?;
+    if taken != 1 {
+        return Err(Error::Taken);
+    }
     // The key twice: the service seals each secret under it, and keeping
     // seals the whole, once the key is proven on the disk.
     let sealing = atomos_secret::SecretBox::copied(key.key().expose_secret());
@@ -462,10 +499,10 @@ fn serving(
     provider.run(listener, &places.runtime.join(SOCKET), supervisor, journal)
 }
 
-/// The provider's socket, listened on in `runtime`, made the person's
-/// alone: a socket left by an earlier start taken away first.
+/// The provider's socket, listened on in `runtime`, the directory the
+/// provider holds: a socket left by an earlier start, which holds the
+/// directory no longer, taken away first.
 fn listening(runtime: &Path) -> Result<UnixListener, Error> {
-    made(runtime, "runtime")?;
     let socket = runtime.join(SOCKET);
     match std::fs::remove_file(&socket) {
         Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
@@ -480,6 +517,17 @@ fn listening(runtime: &Path) -> Result<UnixListener, Error> {
         path: socket.clone(),
         source,
     })
+}
+
+/// Why the runtime directory could not be held for the provider alone:
+/// another start of the provider holds it -- the kernel's `EWOULDBLOCK`
+/// --, or the kernel refused the lock.
+fn unheld(source: std::io::Error) -> Error {
+    if source.kind() == std::io::ErrorKind::WouldBlock {
+        Error::Held
+    } else {
+        Error::Unheld(source)
+    }
 }
 
 /// How the store in `data`, the kept place `kept`, is kept under `key`:
@@ -880,9 +928,28 @@ mod tests {
     use atomos_syscall_process::kept::Directory;
     use atomos_syscall_process::replacement::injected;
 
-    use super::keeping;
+    use super::{Error, keeping, unheld};
     use crate::store::{self, Store};
     use crate::unlock;
+
+    /// Verifies: REQ-SECRETS-96. Technique: partition -- the kernel's two
+    /// kinds of answer to a lock refused at once. Oracle: specification
+    /// (`flock(2)`): `EWOULDBLOCK`, the directory another start holds,
+    /// said as such; any other refusal said as the lock's, with the
+    /// kernel's cause under it.
+    #[test]
+    fn a_runtime_directory_not_held_says_whether_another_provider_holds_it() {
+        assert!(matches!(
+            unheld(std::io::ErrorKind::WouldBlock.into()),
+            Error::Held
+        ));
+        let refused = unheld(std::io::Error::other("no lock left"));
+        assert!(matches!(&refused, Error::Unheld(_)), "{refused:?}");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the provider's runtime directory could not be held for it alone: no lock left"
+        );
+    }
 
     /// Verifies: REQ-FILE-2. Technique: fault injection -- the syncs of a
     /// key found and of the store's next write failed in turn, through the

@@ -200,9 +200,23 @@ fn places(directory: &Path, bus: &Bus) -> Places {
 impl Provider {
     /// A provider at `places` on `bus`, telling its callers by their
     /// processes under `processes`, serving once this returns: its name
-    /// taken, and a call answered -- which the loop does once the socket
-    /// listens.
+    /// taken, and a call on the bus answered, as a client of the socket
+    /// makes sure of it (decision 0242 point 2).
     fn start(places: Places, processes: PathBuf, bus: &Bus, monitor: &mut Monitor) -> Self {
+        let provider = Self::named(places, processes, monitor);
+        let mut client = connected(bus);
+        let ping = Message::method_call(SERVICE, "Ping")
+            .and_then(|call| call.with_interface(PEER))
+            .and_then(|call| call.with_destination(NAME.word()))
+            .expect("a call");
+        client.call(&ping, PATIENCE).expect("the provider answers");
+        provider
+    }
+
+    /// A provider at `places` on the bus `monitor` watches, telling its
+    /// callers by their processes under `processes`, returned the moment
+    /// the bus says its name is taken, and nothing more waited for.
+    fn named(places: Places, processes: PathBuf, monitor: &mut Monitor) -> Self {
         let (saying, receiver) = mpsc::channel();
         let said = Heard {
             receiver,
@@ -220,12 +234,6 @@ impl Provider {
             ));
         });
         monitor.provider_named();
-        let mut client = connected(bus);
-        let ping = Message::method_call(SERVICE, "Ping")
-            .and_then(|call| call.with_interface(PEER))
-            .and_then(|call| call.with_destination(NAME.word()))
-            .expect("a call");
-        client.call(&ping, PATIENCE).expect("the provider answers");
         Self {
             said,
             ended,
@@ -271,6 +279,21 @@ fn on_the_socket(direct: &mut PeerConnection, call: &Message) -> Vec<Value> {
         .body()
         .expect("a body")
         .to_vec()
+}
+
+/// Whether somebody owns the provider's name on `bus`, as the bus says.
+fn name_owned(bus: &Bus) -> bool {
+    let owned = on_the_bus(
+        &mut connected(bus),
+        &Message::method_call(BUS_PATH, "NameHasOwner")
+            .and_then(|call| call.with_interface(BUS))
+            .and_then(|call| call.with_destination(BUS.word()))
+            .and_then(|call| call.with_body(vec![NAME.word().into()]))
+            .expect("a call"),
+    );
+    owned[0]
+        .boolean()
+        .unwrap_or_else(|| panic!("a boolean, not {owned:?}"))
 }
 
 /// The body of the answer to `call` on the bus.
@@ -587,11 +610,14 @@ fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
     assert_eq!(retrieve(&mut client).expect("again"), first);
 }
 
-/// Verifies: REQ-SECRETS-85. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-SECRETS-85, REQ-SECRETS-96. Technique: scenario. Oracle:
+/// specification.
 ///
 /// Kept, ended and started again: the store sealed on disk, its file and
 /// the key's the person's alone (`0600`) in directories the provider made
-/// hers alone (`0700`), and read back by the next start.
+/// hers alone (`0700`), and read back by the next start; a second start
+/// while one serves refused, on the bus's name or on the runtime directory
+/// the first holds, and the first's socket left to it.
 #[test]
 fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_time() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
@@ -610,26 +636,27 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
         assert!(!atomos_syscall::process::dumpable().expect("asked"));
 
         // A second provider on the same bus starts not.
-        let other = directory.path().join("other");
-        let mut journal = Recording::default();
         assert_eq!(
-            serve(
-                &places(&other, &bus),
-                &machine(),
-                &mut Systemd::default(),
-                &mut journal
-            ),
-            1
-        );
-        assert_eq!(
-            journal.said(),
-            [SECRET_SERVICE_NOT_STARTED.id],
-            "{journal:?}"
-        );
-        assert_eq!(
-            journal.entries[0].text,
+            not_started(&places(&directory.path().join("other"), &bus)),
             atomos_error::said(&program::Error::Taken)
         );
+        // Nor does one in the same runtime directory, which the first holds:
+        // the socket the first serves on is left to it.
+        assert_eq!(
+            not_started(&places(directory.path(), &bus)),
+            atomos_error::said(&program::Error::Held)
+        );
+        let mut again = provider.direct();
+        let opened = on_the_socket(
+            &mut again,
+            &method(
+                SERVICE,
+                SERVICE_INTERFACE,
+                "OpenSession",
+                vec!["plain".into(), Value::Variant(Box::new("".into()))],
+            ),
+        );
+        assert!(opened[1].string_or_path().is_some(), "{opened:?}");
 
         bus.stop();
         assert_eq!(provider.ended(), 1);
@@ -697,6 +724,49 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
     let fields = read[0].fields().expect("a secret");
     assert_eq!(byte_array(&fields[2]).expect("its value"), SECRET);
     serving_said_by_its_place(&provider);
+}
+
+/// Verifies: REQ-SECRETS-69. Technique: scenario. Oracle: specification
+/// (decision 0242 point 2).
+///
+/// The moment the bus says the provider's name is taken, its socket
+/// listens: connected to at once, with no call on the bus answered first,
+/// and a call on it answered -- the provider asks for the name last.
+/// Escape: ESC-140.
+#[test]
+fn the_socket_listens_once_the_name_is_taken() {
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let bus = watched_bus();
+    let mut monitor = Monitor::of(&bus);
+    let provider = Provider::named(places(directory.path(), &bus), machine(), &mut monitor);
+    let mut direct = provider.direct();
+    let opened = on_the_socket(
+        &mut direct,
+        &method(
+            SERVICE,
+            SERVICE_INTERFACE,
+            "OpenSession",
+            vec!["plain".into(), Value::Variant(Box::new("".into()))],
+        ),
+    );
+    assert!(opened[1].string_or_path().is_some(), "{opened:?}");
+}
+
+/// What a start at `places` that cannot be says, once, as its failure,
+/// at error: its one line.
+fn not_started(places: &Places) -> String {
+    let mut journal = Recording::default();
+    assert_eq!(
+        serve(places, &machine(), &mut Systemd::default(), &mut journal),
+        1
+    );
+    assert_eq!(
+        journal.said(),
+        [SECRET_SERVICE_NOT_STARTED.id],
+        "{journal:?}"
+    );
+    assert_eq!(journal.entries[0].priority, Priority::Error);
+    journal.entries[0].text.clone()
 }
 
 /// Holds `provider`'s one line that it serves, said at info, with its
@@ -1293,42 +1363,22 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
     // Nothing made in the store's place, nothing listening, no name taken.
     assert!(!data.join(FILE).exists());
     assert!(!runtime.join(SOCKET).exists());
-    let owned = on_the_bus(
-        &mut connected(&bus),
-        &Message::method_call(BUS_PATH, "NameHasOwner")
-            .and_then(|call| call.with_interface(BUS))
-            .and_then(|call| call.with_destination(BUS.word()))
-            .and_then(|call| call.with_body(vec![NAME.word().into()]))
-            .expect("a call"),
-    );
-    assert_eq!(owned[0].boolean(), Some(false), "{owned:?}");
+    assert!(!name_owned(&bus));
 }
 
 /// Verifies: REQ-SEC-250. Technique: partition -- a data directory below a
 /// file, a bus not there, a short key, a foreign store, a runtime directory
-/// below a file and the sockets in the way. Oracle: the journal's content
-/// rule (CONTRIBUTING §12d): each is said, the provider's own files by
-/// their roles -- its data or runtime directory, the store's key, the
-/// secrets' store --, never by a path below the person's home.
+/// below a file, the sockets in the way and one directory for both. Oracle:
+/// the journal's content rule (CONTRIBUTING §12d): each is said, the
+/// provider's own files by their roles -- its data or runtime directory,
+/// the store's key, the secrets' store --, never by a path below the
+/// person's home.
 #[test]
 fn a_start_that_cannot_be_says_why() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
     let base = directory.path();
-    // Each said once, as the start's failure, naming what failed.
-    let started = |places: &Places| {
-        let mut journal = Recording::default();
-        assert_eq!(
-            serve(places, &machine(), &mut Systemd::default(), &mut journal),
-            1
-        );
-        assert_eq!(
-            journal.said(),
-            [SECRET_SERVICE_NOT_STARTED.id],
-            "{journal:?}"
-        );
-        assert_eq!(journal.entries[0].priority, Priority::Error);
-        journal.entries[0].text.clone()
-    };
+    // Each said once, as the start's failure, naming what failed
+    // (`not_started`).
     let names = |text: String, path: &Path| text.contains(&path.display().to_string());
     std::fs::write(base.join("file"), "a file").expect("a file");
     let nowhere = Places {
@@ -1336,7 +1386,7 @@ fn a_start_that_cannot_be_says_why() {
         runtime: base.join("run"),
         bus: "unix:path=/nonexistent".to_owned(),
     };
-    let data = started(&nowhere);
+    let data = not_started(&nowhere);
     assert!(
         data.starts_with(
             "the provider's data directory could not be taken as the person's alone: it could \
@@ -1349,11 +1399,11 @@ fn a_start_that_cannot_be_says_why() {
         data: base.join("data"),
         ..nowhere.clone()
     };
-    assert!(started(&unbussed).contains("unix:path=/nonexistent"));
+    assert!(not_started(&unbussed).contains("unix:path=/nonexistent"));
 
     std::fs::write(base.join("data/key"), "short").expect("a short key");
     assert_eq!(
-        started(&unbussed),
+        not_started(&unbussed),
         "the store's key could not be had: the store's key is 5 bytes long, not a key's 32"
     );
     std::fs::remove_file(base.join("data/key")).expect("removed");
@@ -1370,7 +1420,7 @@ fn a_start_that_cannot_be_says_why() {
     .expect("the person's alone");
     std::fs::write(base.join("data").join(FILE), "no store").expect("no store");
     assert_eq!(
-        started(&unbussed),
+        not_started(&unbussed),
         "the secrets' store could not be opened: the secrets' store is not of the provider's \
          format"
     );
@@ -1379,7 +1429,7 @@ fn a_start_that_cannot_be_says_why() {
     std::fs::remove_file(base.join("data").join(FILE)).expect("removed");
     std::fs::remove_file(base.join("data/key")).expect("removed");
 
-    // Each on a bus of its own: the name an earlier start took is the
+    // Each on a bus of its own: a name an earlier start took would be the
     // bus's to free, once it saw that start's connection go.
     let bus = Bus::start("secrets");
     let unrun = Places {
@@ -1387,7 +1437,7 @@ fn a_start_that_cannot_be_says_why() {
         bus: bus.address().to_owned(),
         ..unbussed.clone()
     };
-    let runtime = started(&unrun);
+    let runtime = not_started(&unrun);
     assert!(
         runtime.starts_with(
             "the provider's runtime directory could not be taken as the person's alone: it \
@@ -1412,7 +1462,7 @@ fn a_start_that_cannot_be_says_why() {
         bus: bus.address().to_owned(),
         ..unrun
     };
-    assert!(names(started(&blocked), &base.join("run").join(SOCKET)));
+    assert!(names(not_started(&blocked), &base.join("run").join(SOCKET)));
 
     // A runtime directory so deep that no socket's address holds the path
     // of one in it (108 bytes): no socket bound, whoever runs the test --
@@ -1424,7 +1474,50 @@ fn a_start_that_cannot_be_says_why() {
         bus: bus.address().to_owned(),
         ..blocked
     };
-    assert!(names(started(&unbound), &deep.join(SOCKET)));
+    assert!(names(not_started(&unbound), &deep.join(SOCKET)));
+
+    // One directory for the data and the runtime: refused before the
+    // store's key is read or made, and before any socket.
+    let one = Places {
+        data: base.join("one"),
+        runtime: base.join("one"),
+        ..unbound
+    };
+    assert_eq!(
+        not_started(&one),
+        atomos_error::said(&program::Error::OneDirectory)
+    );
+    assert!(!base.join("one").join("key").exists());
+    assert!(!base.join("one").join(SOCKET).exists());
+}
+
+/// Verifies: C-HELPERS-2. Technique: partition. Oracle: specification.
+///
+/// The two refusals a start's directories bring -- another start holding
+/// the runtime directory, one directory for both -- held to CONTRIBUTING
+/// §5d rule 27 (decision 0256): a message carries its explanation and its
+/// remedy, so each cause the entry's explanation names has its mend in the
+/// remedy.
+#[test]
+fn a_start_refused_for_its_directories_is_told_how_to_mend_it() {
+    let remedy = SECRET_SERVICE_NOT_STARTED
+        .logged
+        .map(|logged| logged.remedy)
+        .expect("a remedy");
+    assert!(
+        remedy.contains(
+            "another start of the provider still running (end it, or give a nested session a \
+             runtime directory of its own)"
+        ),
+        "{remedy}"
+    );
+    assert!(
+        remedy.contains(
+            "a data directory (XDG_DATA_HOME) that leads to the runtime directory \
+             (XDG_RUNTIME_DIR: set them apart)"
+        ),
+        "{remedy}"
+    );
 }
 
 /// Verifies: REQ-SECRETS-84. Technique: state-transition. Oracle:
@@ -1448,19 +1541,6 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
         std::fs::set_permissions(&opened, std::os::unix::fs::PermissionsExt::from_mode(bits))
             .expect("a mode");
     };
-    let started = |places: &Places| {
-        let mut journal = Recording::default();
-        assert_eq!(
-            serve(places, &machine(), &mut Systemd::default(), &mut journal),
-            1
-        );
-        assert_eq!(
-            journal.said(),
-            [SECRET_SERVICE_NOT_STARTED.id],
-            "{journal:?}"
-        );
-        journal.entries[0].text.clone()
-    };
     let found = Places {
         data: opened.clone(),
         runtime: directory.path().join("run"),
@@ -1468,7 +1548,7 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
     };
     mode(0o750);
     assert_eq!(
-        started(&found),
+        not_started(&found),
         "the provider's data directory could not be taken as the person's alone: its mode is \
          0750, not 0700 (its owner's alone), and is left as it is: its owner sets it back with \
          `chmod 700`"
@@ -1481,7 +1561,7 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
     // The person's alone again, as only they set it: the start goes on to
     // the next place, the bus.
     mode(0o700);
-    assert!(started(&found).contains("unix:path=/nonexistent"));
+    assert!(not_started(&found).contains("unix:path=/nonexistent"));
 }
 
 #[test]

@@ -53,6 +53,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::marker::PhantomData;
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd};
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 
 use crate::Errno;
@@ -566,6 +567,37 @@ impl Directory {
         Ok(Held {
             _locked: Locked::exclusive(File::from(self.descriptor.as_fd().try_clone_to_owned()?))?,
         })
+    }
+
+    /// The directory held as [`Directory::exclusive`] holds it, where no
+    /// other open of it holds it now; never waited for. A lock belongs to
+    /// the open directory (`flock(2)`): another [`Directory`] handed the
+    /// same place is another open, and this one, or what it handed out,
+    /// is the same.
+    ///
+    /// # Errors
+    ///
+    /// [`io::ErrorKind::WouldBlock`] where another open holds it, as
+    /// `flock(2)` with `LOCK_NB` says it; what the kernel answered
+    /// otherwise.
+    pub fn try_exclusive(&self) -> Result<Held, io::Error> {
+        Ok(Held {
+            _locked: Locked::try_exclusive(File::from(
+                self.descriptor.as_fd().try_clone_to_owned()?,
+            ))?,
+        })
+    }
+
+    /// Whether `other` is this very directory, whatever names led to each
+    /// -- one file on one device (`fstat(2)`) --: two places that are one
+    /// hold one lock, which each would wait on the other for.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered asking either for its status.
+    pub fn is(&self, other: &Self) -> Result<bool, io::Error> {
+        let (one, two) = (self.descriptor.metadata()?, other.descriptor.metadata()?);
+        Ok(one.dev() == two.dev() && one.ino() == two.ino())
     }
 }
 
@@ -1096,6 +1128,32 @@ mod tests {
         assert!(crate::locked::Locked::try_exclusive(other).is_err());
         drop(held);
         kept.synced().expect("synced");
+    }
+
+    /// Verifies: REQ-SYSCALL-74. Technique: state-transition -- a kept
+    /// place free, held through one open of it, asked for through another,
+    /// and let go while the first open stays, so that only the lock's own
+    /// release frees it. Oracle: specification (`flock(2)` with `LOCK_NB`):
+    /// taken at once where nobody holds it, refused as `EWOULDBLOCK` without
+    /// a wait where another open does, and taken again once that one is
+    /// dropped; two opens of one place told one place, a place beneath
+    /// another.
+    #[test]
+    fn a_kept_place_is_held_at_once_where_nobody_holds_it_and_refused_where_one_does() {
+        let directory = scratch();
+        let kept = Directory::handed(directory.path()).expect("handed");
+        let other = Directory::handed(directory.path()).expect("handed again");
+        assert!(kept.is(&other).expect("told"));
+        let beneath = kept
+            .made_directory(OsStr::new("beneath"), 0o700)
+            .expect("made");
+        assert!(!kept.is(&beneath).expect("told"));
+        let held = kept.try_exclusive().expect("nobody holds it");
+        let refused = other.try_exclusive().expect_err("held by the first");
+        assert_eq!(refused.kind(), io::ErrorKind::WouldBlock);
+        drop(held);
+        let again = other.try_exclusive().expect("let go");
+        drop(again);
     }
 
     /// Verifies: REQ-FILE-2. Technique: equivalence partitioning -- the

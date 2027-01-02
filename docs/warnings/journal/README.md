@@ -10495,11 +10495,11 @@ Nothing, where the entry names a peer or a home the feed refuses by design. Wher
 
 ### What it says
 
-The provider of the person's secrets did not start, and no program of the session can keep or read a secret until it does. The entry says why: the session names no runtime or data directory, a directory of the provider's could not be made the person's, the store's key or the store could not be read, the session bus could not be reached, another program holds `org.freedesktop.secrets` on it, or the provider's socket could not be made.
+The provider of the person's secrets did not start, and no program of the session can keep or read a secret until it does. The entry says why: the session names no runtime or data directory, a directory of the provider's could not be made the person's, another start of the provider holds its runtime directory, its data and runtime directories are one, the store's key or the store could not be read, the session bus could not be reached, another program holds `org.freedesktop.secrets` on it, or the provider's socket could not be made.
 
 ### What to do
 
-Mend what the entry names -- a full or read-only home, a key or store that is no longer the provider's, another keyring started in the session -- and log in again; the person's service manager starts the provider with the session.
+Mend what the entry names -- a full or read-only home, a key or store that is no longer the provider's, another keyring started in the session, another start of the provider still running (end it, or give a nested session a runtime directory of its own), a data directory (XDG_DATA_HOME) that leads to the runtime directory (XDG_RUNTIME_DIR: set them apart) -- and log in again; the person's service manager starts the provider with the session.
 
 ## secret-store-lost
 
