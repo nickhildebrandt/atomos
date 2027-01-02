@@ -114,14 +114,14 @@ thiserror = { workspace = true }
 wayland-client = { workspace = true }
 
 [dev-dependencies]
-# Supplies laid in a test's sysfs where the kernel lays them, each below
-# its device, so that the power service the tests run counts them as the
-# machine's.
-atomos-device-place = { features = ["laying"], workspace = true }
 # The sound server a test plays, and the desktop's one machine of sound
 # devices it can hold: the same server the Settings' and the apps' window
 # tests read the fixture from, so that every reader is held to one graph.
 atomos-desktop-testkit = { workspace = true }
+# Supplies laid in a test's sysfs where the kernel lays them, each below
+# its device, so that the power service the tests run counts them as the
+# machine's.
+atomos-device-place = { features = ["laying"], workspace = true }
 # The power service's own code (decision 0202): its replies, which the
 # daemon's reader of de.ts13.atomos.Power is held to, and the service itself
 # run on a test's machine -- the contract, in no build of the daemon.

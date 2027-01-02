@@ -121,12 +121,12 @@ atomos-output = { workspace = true }
 # The image's bill of materials, the package URLs it names its packages by
 # and OSV's records, each read by its one reader (decision 0281).
 atomos-security-documents = { workspace = true }
-# The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
-# roadmap M3.403): a kept listing of Chrome's releases read to its bound.
-atomos-syscall-process = { workspace = true }
 # What the feeds' reader takes as its request: a file of the kind a sealed
 # memory file is, open for reading and writing (`io::Kind`).
 atomos-syscall = { workspace = true }
+# The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
+# roadmap M3.403): a kept listing of Chrome's releases read to its bound.
+atomos-syscall-process = { workspace = true }
 # A crate's registry address read by the one reader of URI references (RFC
 # 3986), crates.io's known by every spelling of it.
 atomos-uri = { workspace = true }
