@@ -83,11 +83,11 @@ mod tests {
     fn a_lock_holds_the_session_past_the_next_frame_and_unlocks() {
         let mut driver = locking();
         // lock; a frame shown; unlock_and_destroy.
-        assert_eq!(driver.run(&[3, 1, ACT_BASE + 1]), Ending::Served);
+        assert_eq!(driver.run(&[3, 1, ACT_BASE + 1], |_, _| {}), Ending::Served);
         let holder = driver.harness().session_lock.holder().expect("a holder");
         assert!(holder.is_active());
         assert!(driver.harness().session_lock.is_locked());
-        assert_eq!(driver.run(&[4, 2]), Ending::Served);
+        assert_eq!(driver.run(&[4, 2], |_, _| {}), Ending::Served);
         assert!(!driver.harness().session_lock.is_locked());
     }
 
@@ -97,7 +97,7 @@ mod tests {
         let mut input = LOCK_SURFACE.to_vec();
         // A configure, acknowledged again by the latest serial.
         input.extend([ACT_BASE, 6, 1, 1]);
-        assert_eq!(driver.run(&input), Ending::Served);
+        assert_eq!(driver.run(&input, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().session_lock.lock_surfaces().len(), 1);
     }
 
@@ -108,7 +108,7 @@ mod tests {
         // configure act; then the first acknowledged.
         let mut input = LOCK_SURFACE[..8].to_vec();
         input.extend([ACT_BASE, 6, 1, 1]);
-        assert_eq!(driver.run(&input), Ending::Served);
+        assert_eq!(driver.run(&input, |_, _| {}), Ending::Served);
         let surfaces = driver.harness().session_lock.lock_surfaces();
         assert!(surfaces[0].acknowledged().is_some());
     }
@@ -119,7 +119,7 @@ mod tests {
         let mut input = LOCK_SURFACE.to_vec();
         input.extend([4, 6]);
         assert_eq!(
-            driver.run(&input),
+            driver.run(&input, |_, _| {}),
             Ending::Ended(Some(("ext_session_lock_surface_v1".to_owned(), 1)))
         );
         assert!(driver.is_still_serving());
@@ -134,7 +134,7 @@ mod tests {
         .expect("the harness");
         // create_listener on a listening socket and a socket pair's end;
         // commit.
-        assert_eq!(driver.run(&[0, 1, 1, 3, 1, 4]), Ending::Served);
+        assert_eq!(driver.run(&[0, 1, 1, 3, 1, 4], |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().contexts.len(), 1);
         assert_eq!(driver.harness().security_context.live(), 1);
     }
