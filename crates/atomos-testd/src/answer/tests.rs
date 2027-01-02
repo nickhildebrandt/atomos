@@ -1961,7 +1961,7 @@ fn a_copy_s_claim_is_held_to_the_record_of_its_source_and_elsewhere_without_one(
     ] {
         assert_eq!(
             about(&claim(kind, fields)),
-            Answer::Elsewhere(crate::sources::UNHANDED),
+            Answer::elsewhere(crate::sources::UNHANDED),
             "{kind}"
         );
     }
