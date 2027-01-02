@@ -29,6 +29,7 @@ use atomos_conformance::quarantine::{self, Seen};
 use atomos_conformance::syntax::Ending;
 use atomos_conformance::{CHANGE_RULES, Day, History, Reach, Rule, Scope, Set, Step, Tree};
 
+use self::moved::Places;
 use self::recorded::said_apart;
 use crate::base::{self, Base, Baseless};
 use crate::evidence::{self, Closing};
@@ -39,6 +40,7 @@ use crate::verdict::{program, rerun};
 
 pub use self::recorded::{Formless, Recorded};
 
+mod moved;
 mod recorded;
 
 /// The rules of `set` over the index of the repository at `root`, what
@@ -494,7 +496,9 @@ impl Unread {
 /// tree before the change's first commit and in each of its commits that
 /// changes one of them; every path of the index by name, no blob read
 /// ([`atomos_conformance::History::paths`]); and `today`. A base where
-/// nothing is before is the start of the history alone.
+/// nothing is before is the start of the history alone. A tree from before
+/// the repository's move is read with each crate where the rules name it
+/// now ([`Places`]), so that the move takes nothing a rule compares away.
 ///
 /// # Errors
 ///
@@ -503,28 +507,35 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
     let places = atomos_conformance::change_places(CHANGE_RULES);
     // Of each commit and of the tree before the first, the places the rules
     // compare step by step; of the base and the index, every place.
-    let compared = atomos_conformance::compared_places(CHANGE_RULES);
+    let compared = Places::of(&atomos_conformance::compared_places(CHANGE_RULES));
+    let before = Places::of(&places);
     let base_tree = base
         .commit()
         .map(|commit| {
-            repository::committed(root, commit, &places).map_err(|source| Unread::BaseTree {
-                base: commit.to_owned(),
-                source,
-            })
+            repository::committed(root, commit, &before.asked())
+                .map(|tree| before.laid(tree))
+                .map_err(|source| Unread::BaseTree {
+                    base: commit.to_owned(),
+                    source,
+                })
         })
         .transpose()?;
+    let compared_paths = compared.asked();
     let held = |revision: &str| {
-        repository::commit(root, revision, &compared)
+        repository::commit(root, revision, &compared_paths)
             .map_err(|source| Unread::Step {
                 commit: revision.to_owned(),
                 source,
             })?
+            .map(|tree| compared.laid(tree))
             .ok_or_else(|| Unread::Missing(revision.to_owned()))
     };
     let mut steps = Vec::new();
     // No commit yet: no commit is the change's.
     let commits = match base.commits() {
-        Some(_) => repository::commits(root, base.commit(), &compared).map_err(Unread::Commits)?,
+        Some(_) => {
+            repository::commits(root, base.commit(), &compared_paths).map_err(Unread::Commits)?
+        }
         None => Vec::new(),
     };
     for commit in commits {

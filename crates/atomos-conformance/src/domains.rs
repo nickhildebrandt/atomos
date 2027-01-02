@@ -568,6 +568,17 @@ pub fn in_crate(path: &str) -> Option<InCrate<'_>> {
     })
 }
 
+/// Where the repository's `path`, of a crate in its place, lay before the
+/// repository's move (roadmap M3.82): `crates/<folder>/<within>`, a
+/// directory's `/` at its end kept. None for a path of no crate, and for
+/// one that lies flat already.
+#[must_use]
+pub fn flat(path: &str) -> Option<String> {
+    let krate = in_crate(path)?;
+    let flat = format!("{CRATES}{}{}", krate.folder, &path[krate.directory.len()..]);
+    (flat != path).then_some(flat)
+}
+
 /// Whether `path` is a crate's manifest: the `Cargo.toml` directly in a
 /// crate's directory, as [`in_crate`] reads it -- never one of a fixture
 /// under the crate's `tests/`.
@@ -1117,7 +1128,7 @@ mod tests {
 
     use super::{
         DOMAINS, Declaration, Declared, Error, InCrate, NAMED_EDGES, Place, Role, crate_name,
-        declared, in_crate, is_crate_manifest, kebab,
+        declared, flat, in_crate, is_crate_manifest, kebab,
     };
     use crate::Tree;
 
@@ -1634,6 +1645,23 @@ mod tests {
             "crates/foundation/alpha/Cargo.toml",
         ] {
             assert_eq!(in_crate(path), None, "{path}");
+        }
+        // Before the move a crate lay under crates/ itself.
+        for (path, lay) in [
+            (
+                "crates/foundation/atomos-x/src/lib.rs",
+                Some("crates/atomos-x/src/lib.rs"),
+            ),
+            (
+                "crates/desktop/apps/clocks/atomos-clocks/src/",
+                Some("crates/atomos-clocks/src/"),
+            ),
+            ("crates/foundation/atomos-x", Some("crates/atomos-x")),
+            ("crates/atomos-x/src/lib.rs", None),
+            ("crates/foundation/README.md", None),
+            ("ci/generated.tsv", None),
+        ] {
+            assert_eq!(flat(path).as_deref(), lay, "{path}");
         }
         // A crate's manifest is the one directly in its directory.
         for manifest in [
