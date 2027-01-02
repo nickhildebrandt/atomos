@@ -532,7 +532,9 @@ use acceptance::building::{
     read_out_of_the_system, setup_credential, shipped, signed_as_built, signing_keys, started_from,
     wire,
 };
-use acceptance::kept::{host_keys_at, machine_own, with_ssh_forwarded};
+use acceptance::kept::{
+    host_keys_at, host_keys_where_none_serves, machine_own, with_ssh_forwarded,
+};
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,

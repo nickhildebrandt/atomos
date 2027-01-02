@@ -202,7 +202,9 @@ pub(crate) fn said_once_more(
 /// sshd is ready ([`SSHD_STARTED`]), which is waited for within
 /// `patience`. Fails where sshd does not answer the scan. Its boot's word
 /// is all it waits for: a caller that started sshd again since has waited
-/// for it to be active itself ([`agent_and_sshd_after`]).
+/// for it to be active itself ([`agent_and_sshd_after`]). Where no SSH
+/// server is to start, [`host_keys_where_none_serves`] asks instead: it
+/// waits for no line that must not come.
 pub(crate) fn host_keys_at(
     machine: &Machine,
     port: u16,
@@ -210,6 +212,37 @@ pub(crate) fn host_keys_at(
     patience: Duration,
 ) -> Vec<String> {
     said_on_the_console(machine, &[SSHD_STARTED], patience);
+    let (keys, answered, said) = scanned(port, kinds);
+    assert!(
+        answered || !keys.is_empty(),
+        "sshd did not answer ssh-keyscan once it was ready: {said}"
+    );
+    keys
+}
+
+/// The host keys of `kinds` a client is told behind `port` of `machine`,
+/// whose boot is over and where no SSH server is to start: the console
+/// never said sshd started ([`SSHD_STARTED`]) -- failing where it did --
+/// and one scan, at once, of whatever answers; none is what the caller
+/// expects.
+pub(crate) fn host_keys_where_none_serves(
+    machine: &Machine,
+    port: u16,
+    kinds: &str,
+) -> Vec<String> {
+    let said = plain(&machine.said());
+    assert!(
+        !said.contains(SSHD_STARTED),
+        "the SSH server started where none was to:\n{}",
+        tail(&said)
+    );
+    scanned(port, kinds).0
+}
+
+/// One scan by `ssh-keyscan` of the host keys of `kinds` behind `port`:
+/// the keys it printed, whether a server answered it -- its banner, as a
+/// comment, with or without a key of those kinds -- and what it said.
+fn scanned(port: u16, kinds: &str) -> (Vec<String>, bool, String) {
     // A connection of ssh-keyscan's for each kind, each taking its turn in
     // the firewall's limit.
     let turns: Vec<_> = kinds
@@ -228,17 +261,11 @@ pub(crate) fn host_keys_at(
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| line.split_once(' ').map(|(_, key)| key.to_owned()))
         .collect();
-    // The server's banner, as a comment: it answered, with or without a
-    // key of those kinds.
     let answered = said
         .lines()
         .any(|line| line.starts_with('#') && line.contains(" SSH-2.0-"));
-    assert!(
-        answered || !keys.is_empty(),
-        "sshd did not answer ssh-keyscan once it was ready: {said}{}",
-        String::from_utf8_lossy(&scanned.stderr)
-    );
-    keys
+    let told = format!("{said}{}", String::from_utf8_lossy(&scanned.stderr));
+    (keys, answered, told)
 }
 
 /// The machine ID `atomos-init` says it put in place, and whether it made it
