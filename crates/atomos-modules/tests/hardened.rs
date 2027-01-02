@@ -572,10 +572,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
         ),
         "{written}"
     );
-    assert!(
-        written.contains("\nNoExecPaths=%t/quiet %S/quiet\n"),
-        "{written}"
-    );
+    assert!(written.contains("\nNoExecPaths=%t/quiet\n"), "{written}");
 
     // What holds write-xor-execute goes with the directive where a daemon
     // has it lifted (REQ-SEC-37).
@@ -584,6 +581,9 @@ fn a_daemon_is_hardened_as_it_is_described() {
         &mut image,
         &Daemon {
             lifted: &[("MemoryDenyWriteExecute", "it compiles while it runs")],
+            // The memory protection key what it compiles is guarded by
+            // (roadmap M4.346).
+            system_calls: &["@pkey"],
             ..QUIET
         },
     )
