@@ -1704,7 +1704,7 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/ast.rs` -> `src/ast/mod.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/ast.rs` -> `src/ast/populator.rs` -- changed for atomos: the parser of `src/ast.rs` (its token stream and populator) moved into a module of its own, the change notice in the file
 - `fish-shell:src/autoload.rs` -> `src/autoload.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/bin/fish.rs` -> `src/bin/aosh.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/bin/fish.rs` -> `src/program.rs` -- changed for atomos, the change notice in the file (the program's start moved into the library)
 - `fish-shell:src/builtins/abbr.rs` -> `src/builtins/abbr.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/argparse.rs` -> `src/builtins/argparse.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/bg.rs` -> `src/builtins/bg.rs` -- changed for atomos, the change notice in the file
@@ -1801,7 +1801,9 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/highlight/highlight.rs` -> `src/highlight/highlight.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/highlight/mod.rs` -> `src/highlight/mod.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/history/file.rs` -> `src/history/file.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/history/history.rs` -> `src/history/history.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/history/history.rs` -> `src/history/item.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/history/history.rs` -> `src/history/search.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/history/history.rs` -> `src/history/store.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/history/mod.rs` -> `src/history/mod.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/history/yaml_backend.rs` -> `src/history/yaml_backend.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/input/binding.rs` -> `src/input/binding.rs` -- changed for atomos, the change notice in the file
@@ -2113,4 +2115,6 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:tests/test_functions/mktemp.fish` -> `tests/test_functions/mktemp.fish`
 - `fish-shell:tests/test_functions/r2l.fish` -> `tests/test_functions/r2l.fish`
 - `fish-shell:tests/test_functions/sphinx-shared.sh` -> `tests/test_functions/sphinx-shared.sh` -- changed for atomos, the change notice in the file
+- own -> `src/bin/aosh.rs`
+- own -> `src/local_time.rs`
 - own -> `src/timeout.rs`

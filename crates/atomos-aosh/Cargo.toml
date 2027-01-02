@@ -51,6 +51,8 @@ atomos-aosh-wcstringutil = { workspace = true }
 atomos-aosh-wgetopt = { workspace = true }
 # Its text.
 atomos-aosh-widestring = { workspace = true }
+# A moment written in a time zone by a strftime format (`history --show-time`): atomos's one time home (decision 0107; Unlicense OR MIT).
+jiff = { workspace = true }
 # The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
 libc = { workspace = true }
 # The autoloader's and the history's caches.

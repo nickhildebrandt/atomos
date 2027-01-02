@@ -3,7 +3,7 @@
 use crate::common::init_special_chars_once;
 use crate::complete::complete_invalidate_path;
 use crate::env::{DEFAULT_READ_BYTE_LIMIT, READ_BYTE_LIMIT};
-use crate::env::{EnvMode, EnvStack, Environment as _, setenv_lock, unsetenv_lock};
+use crate::env::{EnvMode, EnvStack, Environment as _};
 use crate::flog::flog;
 use crate::function;
 use crate::input::{update_wait_on_escape_ms, update_wait_on_sequence_key_ms};
@@ -37,8 +37,6 @@ const LOCALE_VARIABLES: [&wstr; 8] = [
 /// Whether to use `posix_spawn()` when possible.
 static USE_POSIX_SPAWN: AtomicBool = AtomicBool::new(false);
 
-const TIMEZONE_VARNAME: &wstr = L!("TZ");
-
 /// The variable dispatch table.
 static VAR_DISPATCH_TABLE: std::sync::LazyLock<VarDispatchTable> = std::sync::LazyLock::new(|| {
     let mut table = VarDispatchTable::default();
@@ -55,7 +53,6 @@ static VAR_DISPATCH_TABLE: std::sync::LazyLock<VarDispatchTable> = std::sync::La
 
     table.add(L!("TERM"), handle_term_change);
 
-    table.add(TIMEZONE_VARNAME, handle_timezone_change);
     table.add(L!("COLORTERM"), handle_fish_term_change);
     table.add(L!("fish_term256"), handle_fish_term_change);
     table.add(L!("fish_term24bit"), handle_fish_term_change);
@@ -246,34 +243,6 @@ fn handle_complete_path_change(_: &EnvStack) {
     complete_invalidate_path();
 }
 
-fn handle_timezone_change(vars: &EnvStack, _suppress_repaint: bool) {
-    let var = vars
-        .get_unless_empty(TIMEZONE_VARNAME)
-        .map(|v| v.as_string());
-    flog!(
-        env_dispatch,
-        "handle_timezone_change() current timezone var:",
-        TIMEZONE_VARNAME,
-        "=>",
-        var.as_ref()
-            .map(|v| v.as_utfstr())
-            .unwrap_or(L!("MISSING/EMPTY")),
-    );
-    if let Some(value) = var {
-        setenv_lock(TIMEZONE_VARNAME, &value, true);
-    } else {
-        unsetenv_lock(TIMEZONE_VARNAME);
-    }
-
-    unsafe extern "C" {
-        unsafe fn tzset();
-    }
-
-    unsafe {
-        tzset();
-    }
-}
-
 fn handle_locale_change(vars: &EnvStack) {
     init_locale(vars);
 }
@@ -462,12 +431,13 @@ fn init_locale(vars: &EnvStack) {
         let var = vars
             .getf_unless_empty(var_name, EnvMode::EXPORTED)
             .map(|v| v.as_string());
+        // The process environment is not changed (the coordinator's ruling
+        // 3 of 2026-12-29 on aoshm7): an exported locale variable reaches a
+        // child through `envp`, and the Shell's own messages are English.
         if let Some(value) = var {
             flog!(env_locale, "locale var", var_name, "=", value);
-            setenv_lock(var_name, &value, true);
         } else {
             flog!(env_locale, "locale var", var_name, "is missing or empty");
-            unsetenv_lock(var_name);
         }
     }
 
@@ -484,64 +454,4 @@ fn init_locale(vars: &EnvStack) {
 
 pub fn use_posix_spawn() -> bool {
     USE_POSIX_SPAWN.load(Ordering::Relaxed)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{TIMEZONE_VARNAME, handle_timezone_change};
-    use crate::env::{EnvMode, EnvSetMode, EnvStack, getenv_lock, setenv_lock, unsetenv_lock};
-    use crate::prelude::*;
-    use crate::tests::prelude::*;
-    use atomos_aosh_common::ScopeGuard;
-    use std::{
-        mem::MaybeUninit,
-        time::{SystemTime, UNIX_EPOCH},
-    };
-    // TODO: Add tests for the locale vars.
-
-    /// Helper for test_timezone_env_vars().
-    fn return_timezone_hour(tstamp: SystemTime, timezone: &wstr) -> libc::c_int {
-        let vars = EnvStack::globals().create_child(true /* dispatches_var_changes */);
-
-        vars.set_one(
-            TIMEZONE_VARNAME,
-            EnvSetMode::new(EnvMode::EXPORTED, false),
-            timezone.to_owned(),
-        );
-        let _restore_tz_envvar = {
-            let saved_value = getenv_lock(TIMEZONE_VARNAME);
-            ScopeGuard::new((), move |()| match saved_value {
-                Some(value) => setenv_lock(TIMEZONE_VARNAME, &value, true),
-                None => unsetenv_lock(TIMEZONE_VARNAME),
-            })
-        };
-        handle_timezone_change(&vars, false);
-
-        #[allow(deprecated)]
-        let tstamp: libc::time_t = tstamp
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs()
-            .try_into()
-            .unwrap();
-        let mut local_time = MaybeUninit::uninit();
-        unsafe { libc::localtime_r(&tstamp, local_time.as_mut_ptr()) };
-        let local_time = unsafe { local_time.assume_init() };
-        local_time.tm_hour
-    }
-
-    /// Verify TZ handling.
-    #[test]
-    fn test_timezone_env_vars() {
-        let _serial = serial();
-        test_init();
-
-        // Confirm changing the timezone affects fish's idea of the local time.
-        let tstamp = SystemTime::now();
-
-        let first_tstamp = return_timezone_hour(tstamp, L!("UTC-1"));
-        let second_tstamp = return_timezone_hour(tstamp, L!("UTC-2"));
-        let delta = second_tstamp - first_tstamp;
-        assert!(matches!(delta, 1 | -23));
-    }
 }

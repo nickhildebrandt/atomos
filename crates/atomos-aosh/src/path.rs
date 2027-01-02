@@ -56,12 +56,6 @@ pub enum DirRemoteness {
     Remote,
 }
 
-/// Return the remoteness of the fish data directory.
-/// This will be remote for filesystems like NFS, SMB, etc.
-pub fn path_get_data_remoteness() -> DirRemoteness {
-    DATA_DIRECTORY.remoteness
-}
-
 /// Emit any errors if config directories are missing.
 /// Use the given environment stack to ensure this only occurs once.
 pub fn path_emit_config_directory_messages(vars: &EnvStack) {
@@ -596,7 +590,7 @@ fn make_base_directory(xdg_var: &wstr, non_xdg_homepath: &wstr) -> BaseDirectory
     let mut path = WString::new();
     let used_xdg;
     if let Some(xdg_dir) = vars.getf_unless_empty(xdg_var, EnvMode::GLOBAL_EXPORTED) {
-        path = xdg_dir.as_string() + L!("/fish");
+        path = xdg_dir.as_string() + L!("/aosh");
         used_xdg = true;
     } else {
         if let Some(home) = vars.getf_unless_empty(L!("HOME"), EnvMode::GLOBAL_EXPORTED) {
@@ -688,13 +682,13 @@ pub fn path_remoteness(path: &wstr) -> DirRemoteness {
 }
 
 static DATA_DIRECTORY: LazyLock<BaseDirectory> =
-    LazyLock::new(|| make_base_directory(L!("XDG_DATA_HOME"), L!("/.local/share/fish")));
+    LazyLock::new(|| make_base_directory(L!("XDG_DATA_HOME"), L!("/.local/share/aosh")));
 
 static CACHE_DIRECTORY: LazyLock<BaseDirectory> =
-    LazyLock::new(|| make_base_directory(L!("XDG_CACHE_HOME"), L!("/.cache/fish")));
+    LazyLock::new(|| make_base_directory(L!("XDG_CACHE_HOME"), L!("/.cache/aosh")));
 
 static CONFIG_DIRECTORY: LazyLock<BaseDirectory> = LazyLock::new(|| {
-    let config_dir = make_base_directory(L!("XDG_CONFIG_HOME"), L!("/.config/fish"));
+    let config_dir = make_base_directory(L!("XDG_CONFIG_HOME"), L!("/.config/aosh"));
     if config_dir.created {
         let mut path = PathBuf::from(wcs2osstring(&config_dir.path));
         for basename in ["completions", "conf.d", "functions"] {

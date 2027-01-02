@@ -1,5 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+
+//! Universal variables: the variables every session of a person shares,
+//! kept in the file `fish_variables` in the Shell's configuration
+//! directory (`$XDG_CONFIG_HOME/aosh`, else `~/.config/aosh`; the
+//! coordinator's ruling 7 of 2026-12-29), read and written in fish's
+//! format. A module of its own because the file, its format and the merge
+//! of one session's changes with another's are one subject, apart from the
+//! scopes of the environment (`crate::env`) that hold the table.
+
+use std::collections::HashSet;
+use std::collections::hash_map::Entry;
+use std::fs::File;
+use std::io::{Read as _, Write as _};
+
+use atomos_aosh_common::{UnescapeFlags, UnescapeStringStyle, unescape_string};
+use atomos_aosh_wcstringutil::{LineIterator, join_strings};
+use atomos_aosh_widestring::{decode_byte_from_char, wcs2zstring};
+
 use crate::common::valid_var_name;
 use crate::env::{EnvVar, EnvVarFlags, VarTable};
 use crate::flog::{flog, flogf};
@@ -7,92 +25,106 @@ use crate::fs::{PotentialUpdate, lock_and_load, rewrite_via_temporary_file};
 use crate::path::{ValidatedPath, path_get_config};
 use crate::prelude::*;
 use crate::wutil::{FileId, file_id_for_file, file_id_for_path_narrow, wrealpath};
-use atomos_aosh_common::{UnescapeFlags, UnescapeStringStyle, unescape_string};
-use atomos_aosh_wcstringutil::{LineIterator, join_strings};
-use atomos_aosh_widestring::{decode_byte_from_char, wcs2zstring};
-use std::collections::HashSet;
-use std::collections::hash_map::Entry;
-use std::ffi::CString;
-use std::fs::File;
-use std::io::{Read as _, Write as _};
-use std::mem::MaybeUninit;
 
-/// Callback data, reflecting a change in universal variables.
-#[derive(Clone, Debug, PartialEq)]
+/// A change of one universal variable that another session made, as a
+/// read of the file found it: the environment announces it (`--on-variable`
+/// handlers) and reacts to it (`LANG`, colours).
+#[derive(Debug, Clone, PartialEq)]
 pub struct CallbackData {
-    // The name of the variable.
+    /// The variable's name.
     pub key: WString,
 
-    // The value of the variable, or none if it is erased.
-    pub val: Option<EnvVar>,
+    /// The variable's new value, or none where it was erased.
+    pub value: Option<EnvVar>,
 }
 
+/// The changes one read of the universal variables file found.
 pub type CallbackDataList = Vec<CallbackData>;
 
-// List of fish universal variable formats.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[allow(non_camel_case_types)]
+/// The formats of the universal variables file fish has written.
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum UvarFormat {
-    Fish_2_x,
-    Fish_3_0,
+    /// fish 2.x: no version line, `SET` and `SET_EXPORT` lines.
+    Fish2,
+    /// fish 3.0 and later: `# VERSION: 3.0` and `SETUVAR` lines.
+    Fish3,
+    /// A version after 3.0: read as 3.0, never written over.
     Future,
 }
 
-/// Class representing universal variables.
+/// The universal variables of this session, and what it changed of them
+/// since it last wrote them.
+#[derive(Debug)]
 pub struct EnvUniversal {
-    // Path that we save to. This is set in initialize(). If empty, initialize has not been called.
+    /// The file the variables are read from and written to; empty until
+    /// [`EnvUniversal::initialize`] names one.
     vars_path: WString,
-    narrow_vars_path: CString,
+    /// The same path as the C library takes it.
+    narrow_vars_path: std::ffi::CString,
 
-    // The table of variables.
+    /// The table of variables.
     vars: VarTable,
 
-    // Keys that have been modified, and need to be written. A value here that is not present in
-    // vars indicates a deleted value.
+    /// The names this session set or erased and has not written yet; a
+    /// name here missing from `vars` was erased.
     modified: HashSet<WString>,
 
-    // A generation count which is incremented every time an exported variable is modified.
+    /// A count raised whenever an exported variable changes, so that the
+    /// environment rebuilds what it exports.
     export_generation: u64,
 
-    // Whether it's OK to save. This may be set to false if we discover that a future version of
-    // fish wrote the uvars contents.
-    // Only update if last_read_file_id is updated as well.
+    /// Whether this session may write the file: false once it read a file
+    /// of a newer format, which it must not overwrite. Changed only
+    /// together with `last_read_file_id`.
     ok_to_save: bool,
 
-    // File id from which we last read.
-    // Only update if ok_to_save is updated as well.
+    /// The file this session last read, by its identity; changed only
+    /// together with `ok_to_save`.
     last_read_file_id: Option<FileId>,
 }
 
+/// What a read of the file yields for the table.
 struct UniversalReadUpdate {
+    /// By how much the export generation rises.
     export_generation_increment: u64,
+    /// The table after the read, this session's unsaved changes kept.
     new_vars: VarTable,
+    /// The changes the read found.
     callbacks: CallbackDataList,
+    /// Whether the file read may be written over.
     ok_to_save: bool,
 }
 
+impl Default for EnvUniversal {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl EnvUniversal {
-    // Construct an empty universal variables.
+    /// An empty table bound to no file, as the environment holds it until
+    /// it is started.
+    #[must_use]
     pub fn new() -> Self {
         Self {
-            vars_path: Default::default(),
-            narrow_vars_path: Default::default(),
-            vars: Default::default(),
-            modified: Default::default(),
+            vars_path: WString::default(),
+            narrow_vars_path: std::ffi::CString::default(),
+            vars: VarTable::default(),
+            modified: HashSet::default(),
             export_generation: 1,
             ok_to_save: true,
             last_read_file_id: None,
         }
     }
-    // Get the value of the variable with the specified name.
+
+    /// The variable named `name`, as the environment looks it up.
+    #[must_use]
     pub fn get(&self, name: &wstr) -> Option<EnvVar> {
         self.vars.get(name).cloned()
     }
-    // Return flags from the variable with the given name.
-    pub fn get_flags(&self, name: &wstr) -> Option<EnvVarFlags> {
-        self.vars.get(name).map(|var| var.flags())
-    }
-    // Sets a variable.
+
+    /// Sets the variable `key` to `var`, to be written at the next
+    /// [`EnvUniversal::sync`]; setting the value it has changes nothing.
     pub fn set(&mut self, key: &wstr, var: EnvVar) {
         let exports = var.exports();
         match self.vars.entry(key.to_owned()) {
@@ -111,95 +143,109 @@ impl EnvUniversal {
             self.export_generation += 1;
         }
     }
-    // Removes a variable. Returns true if it was found, false if not.
+
+    /// Erases the variable `key`, to be written at the next
+    /// [`EnvUniversal::sync`]; whether there was one.
     pub fn remove(&mut self, key: &wstr) -> bool {
-        if let Some(var) = self.vars.remove(key) {
-            if var.exports() {
-                self.export_generation += 1;
-            }
-            self.modified.insert(key.to_owned());
-            return true;
+        let Some(var) = self.vars.remove(key) else {
+            return false;
+        };
+        if var.exports() {
+            self.export_generation += 1;
         }
-        false
+        self.modified.insert(key.to_owned());
+        true
     }
 
-    // Gets variable names.
+    /// The names of the exported variables, of the others, or of both, as
+    /// `set --names` and the environment's listing ask.
+    #[must_use]
     pub fn get_names(&self, show_exported: bool, show_unexported: bool) -> Vec<WString> {
-        let mut result = vec![];
-        for (key, var) in &self.vars {
-            if (var.exports() && show_exported) || (!var.exports() && show_unexported) {
-                result.push(key.clone());
-            }
-        }
-        result
+        self.vars
+            .iter()
+            .filter(|(_, var)| {
+                if var.exports() {
+                    show_exported
+                } else {
+                    show_unexported
+                }
+            })
+            .map(|(key, _)| key.clone())
+            .collect()
     }
 
-    /// Get a view on the universal variable table.
+    /// The table of variables, which the environment walks to export them.
+    #[must_use]
     pub fn get_table(&self) -> &VarTable {
         &self.vars
     }
 
-    /// Initialize this uvars for the default path.
-    /// This should be called at most once on any given instance.
-    pub fn initialize(&mut self) -> Option<CallbackDataList> {
-        self.initialize_at_path(default_vars_path())
+    /// Binds the table to the file in the Shell's configuration directory
+    /// and reads it; the changes it found, or none where there is no
+    /// configuration directory or no file.
+    ///
+    /// # Panics
+    ///
+    /// Where the table was bound before: the environment starts it once.
+    pub fn initialise(&mut self) -> Option<CallbackDataList> {
+        self.initialise_at_path(default_vars_path())
     }
 
-    /// Initialize a this uvars for a given path.
-    fn initialize_at_path(&mut self, path: WString) -> Option<CallbackDataList> {
+    /// Binds the table to the file `path` and reads it.
+    fn initialise_at_path(&mut self, path: WString) -> Option<CallbackDataList> {
         if path.is_empty() {
             return None;
         }
-        assert!(!self.initialized(), "Already initialized");
+        assert!(
+            !self.is_initialised(),
+            "the universal variables are bound to their file once"
+        );
         self.vars_path = path;
-
+        self.narrow_vars_path = wcs2zstring(&self.vars_path);
         self.load_from_path()
     }
 
-    /// Reads and writes variables at the correct path.
-    /// If there is an existing variables file with an unknown format, parsing it is attempted,
-    /// but it will not be overwritten.
-    /// Returns whether data was read, and the callbacks.
+    /// Writes this session's changes into the file, merged with what other
+    /// sessions wrote, or only reads the file where there are none. A file
+    /// of a newer format is read but never written over.
+    ///
+    /// Returns, first, `true` where there were changes and the merge went
+    /// through under the file's lock -- the file written, or, being of a
+    /// newer format, left as it was -- and `false` where there were no
+    /// changes (the file only read), no file is bound, or the merge failed;
+    /// second, the changes the read found, none where the file was not read
+    /// or had not changed since the last read.
     pub fn sync(&mut self) -> (bool, Option<CallbackDataList>) {
-        if !self.initialized() {
+        if !self.is_initialised() {
             return (false, None);
         }
 
         flog!(uvar_file, "universal log sync");
-        // If we have no changes, just load.
         if self.modified.is_empty() {
-            let callbacks = self.load_from_path_narrow();
             flog!(uvar_file, "universal log no modifications");
-            return (false, callbacks);
+            return (false, self.load_from_path());
         }
 
         flog!(uvar_file, "universal log performing full sync");
 
         let rewrite = |old_file: &File,
-                       tmp_file: &mut File|
+                       new_file: &mut File|
          -> std::io::Result<PotentialUpdate<Option<UniversalReadUpdate>>> {
-            match self.load_from_file(old_file, file_id_for_file(old_file)?) {
-                Some(potential_update) => {
-                    if potential_update.do_save {
-                        let contents = Self::serialize_with_vars(&potential_update.data.new_vars);
-                        tmp_file.write_all(&contents)?;
-                    }
-                    Ok(PotentialUpdate {
-                        do_save: potential_update.do_save,
-                        data: Some(potential_update.data),
-                    })
-                }
-                None => {
-                    if self.ok_to_save {
-                        let contents = Self::serialize_with_vars(&self.vars);
-                        tmp_file.write_all(&contents)?;
-                    }
-                    Ok(PotentialUpdate {
-                        do_save: self.ok_to_save,
-                        data: None,
-                    })
-                }
+            // A read's `do_save` and its update's `ok_to_save` are one value.
+            let update = self
+                .load_from_file(old_file, &file_id_for_file(old_file)?)
+                .map(|potential_update| potential_update.data);
+            let (do_save, vars) = match &update {
+                Some(update) => (update.ok_to_save, &update.new_vars),
+                None => (self.ok_to_save, &self.vars),
+            };
+            if do_save {
+                new_file.write_all(&Self::serialise_with_vars(vars))?;
             }
+            Ok(PotentialUpdate {
+                do_save,
+                data: update,
+            })
         };
 
         let real_path = wrealpath(&self.vars_path).unwrap_or_else(|_| self.vars_path.clone());
@@ -208,228 +254,171 @@ impl EnvUniversal {
                 self.last_read_file_id = Some(file_id);
                 self.ok_to_save = potential_update.do_save;
                 self.modified.clear();
-                match potential_update.data {
-                    Some(UniversalReadUpdate {
-                        export_generation_increment,
-                        new_vars,
-                        callbacks,
-                        ok_to_save,
-                    }) => {
-                        assert_eq!(potential_update.do_save, ok_to_save);
-                        self.export_generation += export_generation_increment;
-                        self.vars = new_vars;
-                        (true, Some(callbacks))
-                    }
-                    None => (true, None),
-                }
+                let callbacks = potential_update.data.map(|update| {
+                    self.export_generation += update.export_generation_increment;
+                    self.vars = update.new_vars;
+                    update.callbacks
+                });
+                (true, callbacks)
             }
-            Err(e) => {
-                flog!(uvar_file, "universal log sync failed:", e);
+            Err(error) => {
+                flog!(uvar_file, "universal log sync failed:", error);
                 (false, None)
             }
         }
     }
 
-    /// Populate a variable table `out_vars` from a `s` string.
-    /// Return the format of the file that we read.
-    fn populate_variables(s: &[u8], out_vars: &mut VarTable) -> UvarFormat {
-        // Decide on the format.
-        let format = Self::format_for_contents(s);
-
-        let iter = LineIterator::new(s);
-        let mut wide_line = WString::new();
-        let mut storage = WString::new();
-        for line in iter {
-            // Skip empties and constants.
+    /// Reads the variables of the file's text `contents` into `out_vars`;
+    /// the format it was written in.
+    fn populate_variables(contents: &[u8], out_vars: &mut VarTable) -> UvarFormat {
+        let format = Self::format_for_contents(contents);
+        for line in LineIterator::new(contents) {
+            // Empty lines and comments say nothing.
             if line.is_empty() || line[0] == b'#' {
                 continue;
             }
-
-            // Convert to UTF8.
-            wide_line.clear();
             let Ok(line) = std::str::from_utf8(line) else {
                 continue;
             };
-            // TODO: investigate whether this should use str2wcstring
-            wide_line = WString::from_str(line);
-
+            let line = WString::from_str(line);
             match format {
-                UvarFormat::Fish_2_x => {
-                    Self::parse_message_2x_internal(&wide_line, out_vars, &mut storage);
-                }
-                UvarFormat::Fish_3_0 => {
-                    Self::parse_message_30_internal(&wide_line, out_vars, &mut storage);
-                }
-                // For future formats, just try with the most recent one.
-                UvarFormat::Future => {
-                    Self::parse_message_30_internal(&wide_line, out_vars, &mut storage);
+                UvarFormat::Fish2 => Self::parse_message_2x_internal(&line, out_vars),
+                // A newer format is read as the newest one known.
+                UvarFormat::Fish3 | UvarFormat::Future => {
+                    Self::parse_message_30_internal(&line, out_vars);
                 }
             }
         }
         format
     }
 
-    /// Guess a file format.
-    /// Return the format corresponding to file contents `s`.
-    fn format_for_contents(s: &[u8]) -> UvarFormat {
-        // Walk over leading comments, looking for one like '# version'
-        let iter = LineIterator::new(s);
-        for line in iter {
+    /// The format of the file's text `contents`, from the first version
+    /// line among its leading comments: fish 2.x's where there is none.
+    fn format_for_contents(contents: &[u8]) -> UvarFormat {
+        for line in LineIterator::new(contents) {
             if line.is_empty() {
                 continue;
             }
             if line[0] != b'#' {
-                // Exhausted leading comments.
+                // The leading comments ended.
                 break;
             }
-            // Note scanf %s is max characters to write; add 1 for null terminator.
-            let mut versionbuf: MaybeUninit<[u8; 64 + 1]> = MaybeUninit::uninit();
-            // Safety: test-only
-            let cstr = CString::new(line).unwrap();
-            if unsafe {
-                libc::sscanf(
-                    cstr.as_ptr(),
-                    c"# VERSION: %64s".as_ptr().cast(),
-                    versionbuf.as_mut_ptr(),
-                )
-            } != 1
-            {
-                continue;
+            if let Some(version) = version_of_comment(line) {
+                return if version == UVARS_VERSION_3_0 {
+                    UvarFormat::Fish3
+                } else {
+                    UvarFormat::Future
+                };
             }
-
-            // Try reading the version.
-            let versionbuf = unsafe { versionbuf.assume_init() };
-            return if versionbuf.starts_with(UVARS_VERSION_3_0)
-                && versionbuf[UVARS_VERSION_3_0.len()] == b'\0'
-            {
-                UvarFormat::Fish_3_0
-            } else {
-                UvarFormat::Future
-            };
         }
-        // No version found, assume 2.x
-        UvarFormat::Fish_2_x
+        UvarFormat::Fish2
     }
 
-    /// Serialize a variable list.
-    fn serialize_with_vars(vars: &VarTable) -> Vec<u8> {
+    /// The text of the file for `vars`: the notice, the version line and
+    /// one line a variable, sorted by name.
+    fn serialise_with_vars(vars: &VarTable) -> Vec<u8> {
         let mut contents = vec![];
-        contents.extend_from_slice(SAVE_MSG);
+        contents.extend_from_slice(SAVE_NOTICE);
         contents.extend_from_slice(b"# VERSION: ");
         contents.extend_from_slice(UVARS_VERSION_3_0);
         contents.push(b'\n');
 
-        // Preserve legacy behavior by sorting the values first
+        // Sorted, as fish writes them.
         let mut sorted: Vec<_> = vars.iter().collect();
-        sorted.sort_by_key(|(k, _)| *k);
-        sorted.into_iter().for_each(|(k, v)| {
-            // Append the entry. Note that append_file_entry may fail,
-            // but that only affects one variable; soldier on.
-            append_file_entry(v.flags(), k, &encode_serialized(v.as_list()), &mut contents);
-        });
-
+        sorted.sort_by_key(|(key, _)| *key);
+        for (key, var) in sorted {
+            // A variable that cannot be written is left out; the others are.
+            append_file_entry(
+                var.flags(),
+                key,
+                &encode_serialised(var.as_list()),
+                &mut contents,
+            );
+        }
         contents
     }
 
+    /// Whether the table may write its file, as its tests ask.
     #[cfg(test)]
-    pub fn is_ok_to_save(&self) -> bool {
+    fn is_ok_to_save(&self) -> bool {
         self.ok_to_save
     }
 
-    /// Access the export generation.
+    /// The count raised whenever an exported variable changes, which the
+    /// environment compares to know when to rebuild what it exports.
+    #[must_use]
     pub fn get_export_generation(&self) -> u64 {
         self.export_generation
     }
 
-    /// Return whether we are initialized.
-    fn initialized(&self) -> bool {
+    /// Whether the table is bound to its file.
+    fn is_initialised(&self) -> bool {
         !self.vars_path.is_empty()
     }
 
+    /// Reads the file where it changed since the last read; the changes,
+    /// or none where it did not change or cannot be read.
     fn load_from_path(&mut self) -> Option<CallbackDataList> {
-        self.narrow_vars_path = wcs2zstring(&self.vars_path);
-        self.load_from_path_narrow()
-    }
-
-    fn load_from_path_narrow(&mut self) -> Option<CallbackDataList> {
-        // Check to see if the file is unchanged. We do this again in load_from_file, but this avoids
-        // opening the file unnecessarily.
+        // A file unchanged since the last read is not opened (the read
+        // checks it again under its lock).
         if self.last_read_file_id.is_some() {
             match file_id_for_path_narrow(&self.narrow_vars_path) {
-                Ok(file_id) => {
-                    if Some(file_id) == self.last_read_file_id {
-                        flog!(uvar_file, "universal log sync elided based on fast stat()");
-                        return None;
-                    }
+                Ok(file_id) if Some(&file_id) == self.last_read_file_id.as_ref() => {
+                    flog!(uvar_file, "universal log sync elided based on fast stat()");
+                    return None;
                 }
-                Err(e) => {
-                    flog!(uvar_file, "failed to stat() universal variable file:", e);
+                Ok(_) => {}
+                Err(error) => {
+                    flog!(uvar_file, "cannot stat() universal variable file:", error);
                     return None;
                 }
             }
         }
 
         flog!(uvar_file, "universal log reading from file");
-        match lock_and_load(&self.vars_path, |f, file_id| {
-            Ok(self.load_from_file(f, file_id).map(|update| update.data))
+        match lock_and_load(&self.vars_path, |file, file_id| {
+            Ok(self
+                .load_from_file(file, &file_id)
+                .map(|update| update.data))
         }) {
-            Ok((
-                file_id,
-                Some(UniversalReadUpdate {
-                    export_generation_increment,
-                    new_vars,
-                    callbacks,
-                    ok_to_save,
-                }),
-            )) => {
-                self.export_generation += export_generation_increment;
-                self.vars = new_vars;
-                self.ok_to_save = ok_to_save;
+            // A read that found the file unchanged leaves the file's
+            // identity as it is: it goes with `ok_to_save`.
+            Ok((file_id, update)) => update.map(|update| {
+                self.export_generation += update.export_generation_increment;
+                self.vars = update.new_vars;
+                self.ok_to_save = update.ok_to_save;
                 self.last_read_file_id = Some(file_id);
-                Some(callbacks)
-            }
-            Ok((_, None)) => {
-                // WARNING: Do not update self.file_id here, as this would interfere with
-                // self.ok_to_save.
-                None
-            }
-            Err(e) => {
-                flog!(uvar_file, "Failed to load from universal variable file:", e);
+                update.callbacks
+            }),
+            Err(error) => {
+                flog!(uvar_file, "cannot load universal variable file:", error);
                 None
             }
         }
     }
 
-    /// Load environment variables from the [`file`](`File`).
-    /// If the file has not been modified since the last read, [`None`] is returned.
-    /// In this case, `self.ok_to_save` needs to be consulted to decide whether to rewrite the file.
-    /// Otherwise, the [`Some`] variant contains updated data and indicates whether the file should
-    /// be rewritten..
-    // IMPORTANT: Callers of this code assume that a return value of None means that the file id has
-    // not changed. Do not return None in other situations without modifying the callers
-    // accordingly. Otherwise, problems with self.ok_to_save are expected to occur.
+    /// Reads the variables of `file`, whose identity is `current_file_id`:
+    /// none where it is the file last read (callers rely on that alone
+    /// meaning none, as it leaves `ok_to_save` as it is); else the table
+    /// with this session's unsaved changes kept, the changes found, and
+    /// whether the file may be written over.
     fn load_from_file(
         &self,
         file: &File,
-        current_file_id: FileId,
+        current_file_id: &FileId,
     ) -> Option<PotentialUpdate<UniversalReadUpdate>> {
-        if Some(current_file_id) == self.last_read_file_id {
+        if Some(current_file_id) == self.last_read_file_id.as_ref() {
             flog!(uvar_file, "universal log sync elided based on fstat()");
             return None;
         }
-        // Read a variables table from the file.
         let mut new_vars = VarTable::new();
         let format = Self::read_message_internal(file, &mut new_vars);
 
-        // Hacky: if the read format is in the future, avoid overwriting the file: never try to
-        // save.
+        // A file of a newer format is never written over.
         let do_save = format != UvarFormat::Future;
 
-        // Announce changes and update our exports generation.
         let (export_generation_increment, callbacks) =
             self.generate_callbacks_and_update_exports(&new_vars);
-
-        // Acquire the new variables.
         self.acquire_variables(&mut new_vars);
         Some(PotentialUpdate {
             do_save,
@@ -442,181 +431,148 @@ impl EnvUniversal {
         })
     }
 
-    /// Given a variable table, generate callbacks representing the difference between our vars and
-    /// the new vars.
-    /// Returns by how much the exports generation count should be incremented, as well as a
-    /// callback list.
+    /// The changes between this table and `new_vars`, the names this
+    /// session changed itself left out, and by how much the export
+    /// generation rises for them.
     fn generate_callbacks_and_update_exports(
         &self,
         new_vars: &VarTable,
     ) -> (u64, CallbackDataList) {
         let mut export_generation_increment = 0;
         let mut callbacks = CallbackDataList::new();
-        // Construct callbacks for erased values.
+        // The variables erased.
         for (key, value) in &self.vars {
-            // Skip modified values.
-            if self.modified.contains(key) {
+            if self.modified.contains(key) || new_vars.contains_key(key) {
                 continue;
             }
-
-            // If the value is not present in new_vars, it has been erased.
-            if !new_vars.contains_key(key) {
-                callbacks.push(CallbackData {
-                    key: key.clone(),
-                    val: None,
-                });
-                if value.exports() {
-                    export_generation_increment += 1;
-                }
+            callbacks.push(CallbackData {
+                key: key.clone(),
+                value: None,
+            });
+            if value.exports() {
+                export_generation_increment += 1;
             }
         }
 
-        // Construct callbacks for newly inserted or changed values.
+        // The variables set for the first time or changed.
         for (key, new_entry) in new_vars {
-            // Skip modified values.
             if self.modified.contains(key) {
                 continue;
             }
-
             let existing = self.vars.get(key);
-
-            // See if the value has changed.
-            let old_exports = existing.is_some_and(|v| v.exports());
-            let export_changed = old_exports != new_entry.exports();
-            let value_changed = existing.is_some_and(|v| v != new_entry);
+            let export_changed = existing.is_some_and(EnvVar::exports) != new_entry.exports();
+            let value_changed = existing.is_some_and(|value| value != new_entry);
             if export_changed || value_changed {
                 export_generation_increment += 1;
             }
             if existing.is_none() || export_changed || value_changed {
-                // Value is set for the first time, or has changed.
                 callbacks.push(CallbackData {
                     key: key.clone(),
-                    val: Some(new_entry.clone()),
+                    value: Some(new_entry.clone()),
                 });
             }
         }
         (export_generation_increment, callbacks)
     }
 
-    /// Copy modified values from existing vars to `vars_to_acquire`.
+    /// Carries this session's unsaved changes into `vars_to_acquire`.
     fn acquire_variables(&self, vars_to_acquire: &mut VarTable) {
         for key in &self.modified {
             match self.vars.get(key) {
+                // Erased here.
                 None => {
-                    /* The value has been deleted. */
                     vars_to_acquire.remove(key);
                 }
-                Some(src) => {
-                    // The value has been modified. Copy it over.
-                    vars_to_acquire.insert(key.clone(), src.clone());
+                Some(value) => {
+                    vars_to_acquire.insert(key.clone(), value.clone());
                 }
             }
         }
     }
 
-    fn populate_1_variable(
-        input: &wstr,
-        flags: EnvVarFlags,
-        vars: &mut VarTable,
-        storage: &mut WString,
-    ) -> bool {
-        let s = skip_spaces(input);
-        let Some(colon) = s.chars().position(|c| c == ':') else {
+    /// Reads `NAME:VALUE` from `input` into `vars` with `flags`; whether it
+    /// could.
+    fn populate_1_variable(input: &wstr, flags: EnvVarFlags, vars: &mut VarTable) -> bool {
+        let entry = skip_spaces(input);
+        let Some(colon) = entry.chars().position(|character| character == ':') else {
             return false;
         };
-
-        // Parse out the value into storage, and decode it into a variable.
-        storage.clear();
-        let Some(unescaped) = unescape_string(
-            &s[colon + 1..],
+        let Some(value) = unescape_string(
+            &entry[colon + 1..],
             UnescapeStringStyle::Script(UnescapeFlags::default()),
         ) else {
             return false;
         };
-        *storage = unescaped;
-        let var = EnvVar::new_vec(decode_serialized(&*storage), flags);
-
-        // Parse out the key and write into the map.
-        *storage = s[..colon].to_owned();
-        let key = &*storage;
-        (*vars).insert(key.clone(), var);
+        vars.insert(
+            entry[..colon].to_owned(),
+            EnvVar::new_vec(decode_serialised(&value), flags),
+        );
         true
     }
-    /// Parse message msg per fish 3.0 format.
-    fn parse_message_30_internal(msg: &wstr, vars: &mut VarTable, storage: &mut WString) {
-        use fish3_uvars as f3;
-        if msg.starts_with(L!("#")) {
-            return;
-        }
 
-        let mut cursor = msg;
-        if !r#match(&mut cursor, f3::SETUVAR) {
-            flogf!(warning, PARSE_ERR, msg);
+    /// Reads one line of fish 3.0's format into `vars`:
+    /// `SETUVAR [--export] [--path] NAME:VALUE`, unknown flags skipped.
+    fn parse_message_30_internal(line: &wstr, vars: &mut VarTable) {
+        let mut cursor = line;
+        if !match_command(&mut cursor, version_3::SETUVAR) {
+            flogf!(warning, PARSE_ERROR_FORMAT, line);
             return;
         }
-        // Parse out flags.
         let mut flags = EnvVarFlags::default();
         loop {
             cursor = skip_spaces(cursor);
             if cursor.char_at(0) != '-' {
                 break;
             }
-            if r#match(&mut cursor, f3::EXPORT) {
+            if match_command(&mut cursor, version_3::EXPORT) {
                 flags.exported = true;
-            } else if r#match(&mut cursor, f3::PATH) {
+            } else if match_command(&mut cursor, version_3::PATH) {
                 flags.pathvar = true;
             } else {
-                // Skip this unknown flag, for future proofing.
-                while !cursor.is_empty() && !matches!(cursor.char_at(0), ' ' | '\t') {
-                    cursor = &cursor[1..];
-                }
+                // A flag of a later version is passed over.
+                let length = cursor
+                    .chars()
+                    .position(|character| matches!(character, ' ' | '\t'))
+                    .unwrap_or(cursor.len());
+                cursor = &cursor[length..];
             }
         }
-
-        // Populate the variable with these flags.
-        if !Self::populate_1_variable(cursor, flags, vars, storage) {
-            flogf!(warning, PARSE_ERR, msg);
+        if !Self::populate_1_variable(cursor, flags, vars) {
+            flogf!(warning, PARSE_ERROR_FORMAT, line);
         }
     }
 
-    /// Parse message msg per fish 2.x format.
-    fn parse_message_2x_internal(msg: &wstr, vars: &mut VarTable, storage: &mut WString) {
-        use fish2x_uvars as f2x;
-        let mut cursor = msg;
-
-        if cursor.char_at(0) == '#' {
-            return;
-        }
+    /// Reads one line of fish 2.x's format into `vars`: `SET NAME:VALUE`
+    /// or `SET_EXPORT NAME:VALUE`.
+    fn parse_message_2x_internal(line: &wstr, vars: &mut VarTable) {
+        let mut cursor = line;
         let mut flags = EnvVarFlags::default();
-        if r#match(&mut cursor, f2x::SET_EXPORT) {
+        if match_command(&mut cursor, version_2::SET_EXPORT) {
             flags.exported = true;
-        } else if r#match(&mut cursor, f2x::SET) {
-        } else {
-            flogf!(warning, PARSE_ERR, msg);
+        } else if !match_command(&mut cursor, version_2::SET) {
+            flogf!(warning, PARSE_ERROR_FORMAT, line);
             return;
         }
-
-        if !Self::populate_1_variable(cursor, flags, vars, storage) {
-            flogf!(warning, PARSE_ERR, msg);
+        if !Self::populate_1_variable(cursor, flags, vars) {
+            flogf!(warning, PARSE_ERROR_FORMAT, line);
         }
     }
 
+    /// Reads the variables of `file` into `vars`, at most
+    /// [`MAX_READ_SIZE`] bytes of it, and of those only whole lines; the
+    /// format it was written in.
     fn read_message_internal(file: &File, vars: &mut VarTable) -> UvarFormat {
         let mut contents = vec![];
-        // Read everything from the file. Put a sane limit on it.
-        // TODO: Ideally, the cast should be checked at compile time.
-        if let Err(e) = file
-            .take(u64::try_from(MAX_READ_SIZE).expect("MAX_READ_SIZE must fit into u64"))
-            .read_to_end(&mut contents)
-        {
-            flog!(warning, "Failed to read file:", e);
+        if let Err(error) = file.take(MAX_READ_SIZE).read_to_end(&mut contents) {
+            flog!(warning, "Failed to read file:", error);
         }
 
-        // Handle overlong files.
-        // We read at most `MAX_READ_SIZE` bytes due to the `take`.
-        if contents.len() == MAX_READ_SIZE {
-            // Back up to a newline.
-            let newline = contents.iter().rposition(|c| *c == b'\n').unwrap_or(0);
+        // A file cut at the bound keeps its lines up to the last whole one.
+        if u64::try_from(contents.len()).is_ok_and(|length| length == MAX_READ_SIZE) {
+            let newline = contents
+                .iter()
+                .rposition(|byte| *byte == b'\n')
+                .unwrap_or(0);
             contents.truncate(newline);
         }
 
@@ -624,556 +580,924 @@ impl EnvUniversal {
     }
 }
 
-/// Return the default variable path, or an empty string on failure.
+/// The universal variables file in the Shell's configuration directory, or
+/// an empty path where there is none: the place [`EnvUniversal`] reads and
+/// writes, and the place the notifier watches for other sessions' writes.
+#[must_use]
 pub fn default_vars_path() -> WString {
-    let ValidatedPath { path, ok } = path_get_config();
-    if !ok {
+    vars_path_in(&path_get_config())
+}
+
+/// The universal variables file in the configuration directory `config`,
+/// or an empty path where it is not usable.
+fn vars_path_in(config: &ValidatedPath<'_>) -> WString {
+    if !config.ok {
         return WString::new();
     }
-    let mut path = path.to_owned();
+    let mut path = config.path.to_owned();
     path.push_str("/fish_variables");
     path
 }
 
-/// Error message.
-const PARSE_ERR: &wstr = L!("Unable to parse universal variable message: '%s'");
+/// The warning for a line that cannot be read.
+const PARSE_ERROR_FORMAT: &wstr = L!("Unable to parse universal variable message: '%s'");
 
-/// Small note about not editing ~/.fishd manually. Inserted at the top of all .fishd files.
-const SAVE_MSG: &[u8] = b"# This file contains fish universal variable definitions.\n";
+/// The notice at the top of every file written: the file is the Shell's
+/// to write, not a person's to edit. A comment: no reader of the format
+/// reads it.
+const SAVE_NOTICE: &[u8] =
+    b"# This file contains universal variable definitions of the atomos Shell (aosh).\n";
 
-/// Version for fish 3.0
+/// The format's version written, fish 3.0's.
 const UVARS_VERSION_3_0: &[u8] = b"3.0";
 
-// Maximum file size we'll read.
-const MAX_READ_SIZE: usize = 16 * 1024 * 1024;
+/// The most of the file read, 16 MiB.
+const MAX_READ_SIZE: u64 = 16 * 1024 * 1024;
 
-// Fields used in fish 2.x uvars.
+/// The longest version read from a version line, as fish's `%64s` reads it.
+const VERSION_LENGTH_READ: usize = 64;
 
-mod fish2x_uvars {
-    pub const SET: &[u8] = b"SET";
-    pub const SET_EXPORT: &[u8] = b"SET_EXPORT";
-}
-// Fields used in fish 3.0 uvars
-mod fish3_uvars {
-    pub const SETUVAR: &[u8] = b"SETUVAR";
-    pub const EXPORT: &[u8] = b"--export";
-    pub const PATH: &[u8] = b"--path";
+/// The commands of fish 2.x's format.
+mod version_2 {
+    /// Sets an unexported variable.
+    pub(super) const SET: &[u8] = b"SET";
+    /// Sets an exported variable.
+    pub(super) const SET_EXPORT: &[u8] = b"SET_EXPORT";
 }
 
-/// Test if the message msg contains the command cmd.
-/// On success, updates the cursor to just past the command.
-fn r#match(inout_cursor: &mut &wstr, cmd: &[u8]) -> bool {
-    let cursor = *inout_cursor;
-    if !cmd
+/// The command and flags of fish 3.0's format.
+mod version_3 {
+    /// Sets a variable.
+    pub(super) const SETUVAR: &[u8] = b"SETUVAR";
+    /// The variable is exported.
+    pub(super) const EXPORT: &[u8] = b"--export";
+    /// The variable is a path variable.
+    pub(super) const PATH: &[u8] = b"--path";
+}
+
+/// Whether `byte` is white space as the C library's `isspace` reads it in
+/// the C locale.
+fn is_c_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+}
+
+/// The version a comment `line` names, read as fish read it with
+/// `sscanf(line, "# VERSION: %64s")`: up to a NUL, `#`, white space or
+/// none, `VERSION:`, white space or none, then the version's first 64
+/// bytes up to the next white space; none where the line is no version
+/// line or names no version.
+fn version_of_comment(line: &[u8]) -> Option<&[u8]> {
+    let skip_space = |text: &[u8]| -> usize {
+        text.iter()
+            .position(|byte| !is_c_space(*byte))
+            .unwrap_or(text.len())
+    };
+    let end = line
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(line.len());
+    let rest = line[..end].strip_prefix(b"#")?;
+    let rest = rest[skip_space(rest)..].strip_prefix(b"VERSION:")?;
+    let rest = &rest[skip_space(rest)..];
+    let length = rest
+        .iter()
+        .take(VERSION_LENGTH_READ)
+        .take_while(|byte| !is_c_space(**byte))
+        .count();
+    (length > 0).then(|| &rest[..length])
+}
+
+/// Whether the line at `cursor` begins with the word `command`, followed
+/// by a space, a tab or the line's end; where it does, `cursor` moves past
+/// the word.
+fn match_command(cursor: &mut &wstr, command: &[u8]) -> bool {
+    let line = *cursor;
+    let length = command.len();
+    if !command
         .iter()
         .copied()
         .map(char::from)
-        .eq(cursor.chars().take(cmd.len()))
+        .eq(line.chars().take(length))
     {
         return false;
     }
-    let len = cmd.len();
-    if cursor.len() != len && !matches!(cursor.char_at(len), ' ' | '\t') {
+    if line.len() != length && !matches!(line.char_at(length), ' ' | '\t') {
         return false;
     }
-    *inout_cursor = &cursor[len..];
+    *cursor = &line[length..];
     true
 }
 
-/// The universal variable format has some funny escaping requirements; here we try to be safe.
-fn is_universal_safe_to_encode_directly(c: char) -> bool {
-    if !(32..=128).contains(&u32::from(c)) {
-        return false;
-    }
-
-    c.is_alphanumeric() || matches!(c, '/' | '_')
+/// Whether the format writes `character` as it is: ASCII letters, digits,
+/// `/` and `_`; everything else is escaped.
+fn is_universal_safe_to_encode_directly(character: char) -> bool {
+    (32..=128).contains(&u32::from(character))
+        && (character.is_alphanumeric() || matches!(character, '/' | '_'))
 }
 
-/// Escape specified string.
+/// `input` escaped for the file: `\xHH` for other ASCII characters and for
+/// bytes that are no UTF-8, `\uHHHH` and `\UHHHHHHHH` for the others.
 fn full_escape(input: &wstr) -> WString {
-    let mut out = WString::new();
-    for c in input.chars() {
-        if is_universal_safe_to_encode_directly(c) {
-            out.push(c);
-        } else if c.is_ascii() {
-            sprintf!(=> &mut out, "\\x%.2x", u32::from(c));
-        } else if let Some(encoded_byte) = decode_byte_from_char(c) {
-            sprintf!(=> &mut out, "\\x%.2x", u32::from(encoded_byte));
-        } else if u32::from(c) < 65536 {
-            sprintf!(=> &mut out, "\\u%.4x", u32::from(c));
+    let mut escaped = WString::new();
+    for character in input.chars() {
+        if is_universal_safe_to_encode_directly(character) {
+            escaped.push(character);
+        } else if character.is_ascii() {
+            sprintf!(=> &mut escaped, "\\x%.2x", u32::from(character));
+        } else if let Some(encoded_byte) = decode_byte_from_char(character) {
+            sprintf!(=> &mut escaped, "\\x%.2x", u32::from(encoded_byte));
+        } else if u32::from(character) < 65536 {
+            sprintf!(=> &mut escaped, "\\u%.4x", u32::from(character));
         } else {
-            sprintf!(=> &mut out, "\\U%.8x", u32::from(c));
+            sprintf!(=> &mut escaped, "\\U%.8x", u32::from(character));
         }
     }
-    out
+    escaped
 }
 
-/// Converts input to UTF-8 and appends it to receiver.
+/// Appends `input` to `receiver` as UTF-8, the characters that stand for
+/// bytes that are no UTF-8 kept as those characters' UTF-8.
 fn append_utf8(input: &wstr, receiver: &mut Vec<u8>) {
-    // Notably we convert between wide and narrow strings without decoding our private-use
-    // characters.
     receiver.extend_from_slice(input.to_string().as_bytes());
 }
 
-/// Creates a file entry like "SET fish_color_cwd:FF0". Appends the result to *result (as UTF8).
-/// Returns true on success. storage may be used for temporary storage, to avoid allocations.
-fn append_file_entry(
-    flags: EnvVarFlags,
-    key_in: &wstr,
-    val_in: &wstr,
-    result: &mut Vec<u8>,
-) -> bool {
-    use fish3_uvars as f3;
-
-    // Record the length on entry, in case we need to back up.
-    let mut success = true;
-    let result_length_on_entry = result.len();
-
-    // Append SETVAR header.
-    result.extend_from_slice(f3::SETUVAR);
+/// Appends the line for the variable `key` of the serialised value
+/// `value` and `flags` to `result`, as `SETUVAR --export NAME:VALUE`;
+/// whether it could: a name that is no variable's is refused and nothing
+/// appended.
+fn append_file_entry(flags: EnvVarFlags, key: &wstr, value: &wstr, result: &mut Vec<u8>) -> bool {
+    if !valid_var_name(key) {
+        flogf!(error, "Illegal variable name: '%s'", key);
+        return false;
+    }
+    result.extend_from_slice(version_3::SETUVAR);
     result.push(b' ');
-
-    // Append flags.
     if flags.exported {
-        result.extend_from_slice(f3::EXPORT);
+        result.extend_from_slice(version_3::EXPORT);
         result.push(b' ');
     }
     if flags.pathvar {
-        result.extend_from_slice(f3::PATH);
+        result.extend_from_slice(version_3::PATH);
         result.push(b' ');
     }
-
-    // Append variable name like "fish_color_cwd".
-    if !valid_var_name(key_in) {
-        flogf!(error, "Illegal variable name: '%s'", key_in);
-        success = false;
-    }
-    if success {
-        append_utf8(key_in, result);
-    }
-
-    // Append ":".
-    if success {
-        result.push(b':');
-    }
-
-    // Append value.
-    if success {
-        append_utf8(&full_escape(val_in), result);
-    }
-
-    // Append newline.
-    if success {
-        result.push(b'\n');
-    }
-
-    // Don't modify result on failure. It's sufficient to simply resize it since all we ever did was
-    // append to it.
-    if !success {
-        result.truncate(result_length_on_entry);
-    }
-
-    success
+    append_utf8(key, result);
+    result.push(b':');
+    append_utf8(&full_escape(value), result);
+    result.push(b'\n');
+    true
 }
 
-/// Encoding of a null string.
+/// The value written for an empty list.
 const ENV_NULL: &wstr = L!("\x1d");
 
-/// Character used to separate arrays in universal variables file.
-/// This is 30, the ASCII record separator.
+/// The separator of a list's elements in the file, ASCII's record
+/// separator (30).
 const UVAR_ARRAY_SEP: char = '\x1e';
 
-/// Decode a serialized universal variable value into a list.
-fn decode_serialized(val: &wstr) -> Vec<WString> {
-    if val == ENV_NULL {
+/// The list a serialised value stands for.
+fn decode_serialised(value: &wstr) -> Vec<WString> {
+    if value == ENV_NULL {
         return vec![];
     }
-    val.split(UVAR_ARRAY_SEP).map(|v| v.to_owned()).collect()
+    value.split(UVAR_ARRAY_SEP).map(ToOwned::to_owned).collect()
 }
 
-/// Decode a a list into a serialized universal variable value.
-fn encode_serialized(vals: &[WString]) -> WString {
-    if vals.is_empty() {
+/// The serialised value of the list `values`.
+fn encode_serialised(values: &[WString]) -> WString {
+    if values.is_empty() {
         return ENV_NULL.to_owned();
     }
-    join_strings(vals, UVAR_ARRAY_SEP)
+    join_strings(values, UVAR_ARRAY_SEP)
 }
 
-fn skip_spaces(mut s: &wstr) -> &wstr {
-    while s.starts_with(L!(" ")) || s.starts_with(L!("\t")) {
-        s = &s[1..];
-    }
-    s
+/// `text` without its leading spaces and tabs.
+fn skip_spaces(text: &wstr) -> &wstr {
+    let start = text
+        .chars()
+        .position(|character| !matches!(character, ' ' | '\t'))
+        .unwrap_or(text.len());
+    &text[start..]
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{
-        env::{EnvVar, EnvVarFlags, VarTable},
-        env_universal_common::{EnvUniversal, UvarFormat},
-        prelude::*,
-        tests::prelude::*,
-        wutil::file_id_for_path,
-    };
     use atomos_aosh_tempfile::TempDir;
-    use atomos_aosh_widestring::{ENCODE_DIRECT_BASE, char_offset, osstr2wcstring, wcs2osstring};
+    use atomos_aosh_widestring::{ENCODE_DIRECT_BASE, char_offset, osstr2wcstring};
 
-    const UVARS_PER_THREAD: usize = 8;
+    use crate::env::{EnvVar, EnvVarFlags, VarTable};
+    use crate::env_universal_common::{EnvUniversal, UvarFormat};
+    use crate::prelude::*;
+    use crate::tests::prelude::{serial, test_init};
 
-    /// Creates a unique temporary directory and file path for universal variable tests inside the
-    /// new tempdir.
-    /// Returns (temp_dir, file_path).
-    fn make_test_uvar_path() -> std::io::Result<(TempDir, WString)> {
-        let temp_dir = atomos_aosh_tempfile::new_dir()?;
-        let file_path = temp_dir.path().join("varsfile.txt");
-        let file_path = osstr2wcstring(file_path);
-        Ok((temp_dir, file_path))
+    /// A directory of its own and the path of a variables file in it.
+    fn variables_file() -> (TempDir, WString) {
+        let directory = atomos_aosh_tempfile::new_dir().expect("a temporary directory");
+        let path = osstr2wcstring(directory.path().join("varsfile.txt"));
+        (directory, path)
     }
 
-    fn test_universal_helper(x: usize, path: &wstr) {
-        test_init();
-        let mut uvars = EnvUniversal::new();
-        uvars.initialize_at_path(path.to_owned());
+    /// The flags of an exported variable, a path variable, or both.
+    fn flags(exported: bool, pathvar: bool) -> EnvVarFlags {
+        EnvVarFlags {
+            exported,
+            pathvar,
+            ..EnvVarFlags::default()
+        }
+    }
 
-        for j in 0..UVARS_PER_THREAD {
-            let key = sprintf!("key_%d_%d", x, j);
-            let val = sprintf!("val_%d_%d", x, j);
-            uvars.set(&key, EnvVar::new(val, EnvVarFlags::default()));
-            let (synced, _) = uvars.sync();
-            assert!(
-                synced,
-                "Failed to sync universal variables after modification"
+    /// A variable of `values` with `flags`.
+    fn variable(values: &[&str], flags: EnvVarFlags) -> EnvVar {
+        EnvVar::new_vec(
+            values.iter().copied().map(WString::from_str).collect(),
+            flags,
+        )
+    }
+
+    /// The table read from the file text `contents`, and its format.
+    fn read(contents: &[u8]) -> (VarTable, UvarFormat) {
+        let mut vars = VarTable::new();
+        let format = EnvUniversal::populate_variables(contents, &mut vars);
+        (vars, format)
+    }
+
+    /// The test of the table this session holds, before any file.
+    mod table {
+        use super::{flags, variable};
+        use crate::env_universal_common::EnvUniversal;
+        use crate::prelude::*;
+
+        /// Verifies: REQ-SHELL-404. Technique: state-transition. Oracle: specification.
+        /// The oracle: fish 4.10.0's `doc_src/cmds/set.rst`, `-U` and `-e`.
+        #[test]
+        fn a_set_variable_is_read_back_and_an_erased_one_is_gone() {
+            let mut uvars = EnvUniversal::default();
+            assert_eq!(uvars.get(L!("colour")), None);
+            uvars.set(L!("colour"), variable(&["red"], flags(false, false)));
+            assert_eq!(
+                uvars.get(L!("colour")),
+                Some(variable(&["red"], flags(false, false)))
+            );
+            assert!(uvars.remove(L!("colour")));
+            assert_eq!(uvars.get(L!("colour")), None);
+            assert!(!uvars.remove(L!("colour")), "nothing is left to erase");
+            assert!(uvars.get_table().is_empty());
+        }
+
+        /// Verifies: REQ-SHELL-408. Technique: decision-table. Oracle: invariant.
+        /// The oracle: in the session's own sets and erasures, the export generation rises
+        /// for each that changes an exported variable and for no other (a read of the file
+        /// counts every changed value, as fish does; another test holds that).
+        #[test]
+        fn a_set_or_erasure_raises_the_export_generation_only_for_an_exported_variable() {
+            let mut uvars = EnvUniversal::new();
+            let start = uvars.get_export_generation();
+            uvars.set(L!("plain"), variable(&["1"], flags(false, false)));
+            assert_eq!(uvars.get_export_generation(), start);
+            uvars.set(L!("shared"), variable(&["1"], flags(true, false)));
+            assert_eq!(uvars.get_export_generation(), start + 1);
+            // The same value again changes nothing and marks nothing.
+            uvars.set(L!("shared"), variable(&["1"], flags(true, false)));
+            assert_eq!(uvars.get_export_generation(), start + 1);
+            assert!(uvars.remove(L!("plain")));
+            assert_eq!(uvars.get_export_generation(), start + 1);
+            assert!(uvars.remove(L!("shared")));
+            assert_eq!(uvars.get_export_generation(), start + 2);
+        }
+
+        /// Verifies: REQ-SHELL-406. Technique: partition. Oracle: specification.
+        /// The oracle: fish 4.10.0's `doc_src/cmds/set.rst`, `--names` with `-x` and `-u`.
+        #[test]
+        fn names_are_listed_by_whether_they_are_exported() {
+            let mut uvars = EnvUniversal::new();
+            uvars.set(L!("inner"), variable(&["1"], flags(false, false)));
+            uvars.set(L!("outer"), variable(&["1"], flags(true, false)));
+            let sorted = |mut names: Vec<WString>| {
+                names.sort();
+                names
+            };
+            assert_eq!(uvars.get_names(true, false), vec![L!("outer").to_owned()]);
+            assert_eq!(uvars.get_names(false, true), vec![L!("inner").to_owned()]);
+            assert_eq!(
+                sorted(uvars.get_names(true, true)),
+                vec![L!("inner").to_owned(), L!("outer").to_owned()]
+            );
+            assert_eq!(uvars.get_names(false, false), Vec::<WString>::new());
+        }
+    }
+
+    /// The tests of the file's format, read and written.
+    mod format {
+        use atomos_aosh_common::{UnescapeFlags, UnescapeStringStyle, unescape_string};
+        use atomos_aosh_widestring::bytes2wcstring;
+        use rand::RngExt as _;
+        use rand::rngs::SmallRng;
+
+        use super::{ENCODE_DIRECT_BASE, char_offset, flags, read, variable};
+        use crate::env::{EnvVar, VarTable};
+        use crate::env_universal_common::{
+            EnvUniversal, UvarFormat, append_file_entry, full_escape, version_of_comment,
+        };
+        use crate::prelude::*;
+        use crate::tests::prelude::property;
+
+        /// Verifies: REQ-SHELL-324. Technique: partition. Oracle: specification.
+        /// The oracle: fish's own test: `test_universal_output`, fish 4.10.0.
+        #[test]
+        fn variables_are_written_sorted_with_their_flags_and_escapes() {
+            let mut vars = VarTable::new();
+            for (name, value) in [
+                ("varA", variable(&["ValA1", "ValA2"], flags(false, false))),
+                ("varB", variable(&["ValB1"], flags(true, false))),
+                ("varC", variable(&["ValC1"], flags(false, false))),
+                ("varD", variable(&["ValD1"], flags(true, true))),
+                ("varE", variable(&["ValE1", "ValE2"], flags(false, true))),
+            ] {
+                vars.insert(WString::from_str(name), value);
+            }
+            vars.insert(
+                L!("varF").to_owned(),
+                EnvVar::new_vec(
+                    vec![WString::from_chars([char_offset(ENCODE_DIRECT_BASE, 0xfc)])],
+                    flags(false, false),
+                ),
+            );
+            vars.insert(L!("varG").to_owned(), variable(&[], flags(false, false)));
+            let expected = concat!(
+                "# This file contains universal variable definitions of the atomos Shell (aosh).\n",
+                "# VERSION: 3.0\n",
+                "SETUVAR varA:ValA1\\x1eValA2\n",
+                "SETUVAR --export varB:ValB1\n",
+                "SETUVAR varC:ValC1\n",
+                "SETUVAR --export --path varD:ValD1\n",
+                "SETUVAR --path varE:ValE1\\x1eValE2\n",
+                "SETUVAR varF:\\xfc\n",
+                "SETUVAR varG:\\x1d\n",
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&EnvUniversal::serialise_with_vars(&vars)),
+                expected
             );
         }
 
-        // Last step is to delete the first key.
-        uvars.remove(&sprintf!("key_%d_%d", x, 0));
-        let (synced, _) = uvars.sync();
-        assert!(synced, "Failed to sync universal variables after deletion");
-    }
-
-    #[test]
-    fn test_universal() {
-        test_init();
-        let (_test_dir, test_path) = make_test_uvar_path().unwrap();
-
-        let threads = 1;
-        let mut handles = Vec::new();
-
-        for i in 0..threads {
-            let path = test_path.clone();
-            handles.push(std::thread::spawn(move || {
-                test_universal_helper(i, &path);
-            }));
+        /// Verifies: REQ-SHELL-324. Technique: partition. Oracle: specification.
+        /// The oracle: fish 3.0's format: `\xHH`, `\uHHHH`, `\UHHHHHHHH`, read by the Shell's unescaping.
+        #[test]
+        fn each_class_of_character_is_escaped_as_the_format_writes_it() {
+            let text: WString = ['a', '/', '_', ' ', '\u{e9}', '\u{1f600}']
+                .into_iter()
+                .chain([char_offset(ENCODE_DIRECT_BASE, 0x80)])
+                .collect();
+            assert_eq!(full_escape(&text), L!("a/_\\x20\\u00e9\\U0001f600\\x80"));
         }
 
-        for h in handles {
-            h.join().unwrap();
+        /// Verifies: REQ-SHELL-324. Technique: partition. Oracle: specification.
+        /// The oracle: fish 4.10.0's `doc_src/language.rst`, variable names.
+        #[test]
+        fn a_variable_of_a_name_no_variable_has_is_left_out() {
+            let mut written = b"before\n".to_vec();
+            assert!(!append_file_entry(
+                flags(true, false),
+                L!("no name"),
+                L!("value"),
+                &mut written
+            ));
+            assert_eq!(written, b"before\n");
+            let mut vars = VarTable::new();
+            vars.insert(
+                L!("1-bad").to_owned(),
+                variable(&["x"], flags(false, false)),
+            );
+            vars.insert(L!("good").to_owned(), variable(&["x"], flags(false, false)));
+            let (read_back, _) = read(&EnvUniversal::serialise_with_vars(&vars));
+            assert_eq!(read_back.len(), 1);
+            assert!(read_back.contains_key(L!("good")));
         }
 
-        let mut uvars = EnvUniversal::new();
-        uvars.initialize_at_path(test_path);
-
-        for i in 0..threads {
-            for j in 0..UVARS_PER_THREAD {
-                let key = sprintf!("key_%d_%d", i, j);
-                let expected_val = if j == 0 {
-                    None
-                } else {
-                    Some(EnvVar::new(
-                        sprintf!("val_%d_%d", i, j),
-                        EnvVarFlags::default(),
-                    ))
+        /// A text of up to eight pieces, each printable ASCII, a character
+        /// of the basic plane or beyond it, a byte that is no UTF-8 or a
+        /// control below the format's two marks, read as the Shell reads
+        /// bytes: what a value can hold.
+        fn drawn_text(random: &mut SmallRng) -> WString {
+            let mut bytes = Vec::new();
+            for _ in 0..random.random_range(0..8) {
+                let character = match random.random_range(0..5) {
+                    0 => char::from(random.random_range(b' '..=b'~')),
+                    1 => char::from_u32(random.random_range(0x80..0xd800)).unwrap_or('x'),
+                    2 => char::from_u32(random.random_range(0x1_0000..0x11_0000)).unwrap_or('y'),
+                    3 => {
+                        bytes.push(random.random_range(0x80..=0xff));
+                        continue;
+                    }
+                    _ => char::from(random.random_range(1..0x1d_u8)),
                 };
-                let var = uvars.get(&key);
-                assert_eq!(var, expected_val);
+                bytes.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes());
+            }
+            bytes2wcstring(&bytes)
+        }
+
+        /// Verifies: REQ-SHELL-324. Technique: property. Oracle: relation.
+        /// The oracle: a table written and read back is the same table.
+        #[test]
+        fn a_table_written_and_read_back_is_the_same_table() {
+            property(
+                "a_table_written_and_read_back_is_the_same_table",
+                |random| {
+                    let mut vars = VarTable::new();
+                    for number in 0..random.random_range(0..6_u32) {
+                        let length = random.random_range(0..4);
+                        let values: Vec<WString> =
+                            (0..length).map(|_| drawn_text(random)).collect();
+                        let name = WString::from_str(&format!("var_{number}"));
+                        let flags = flags(random.random(), random.random());
+                        vars.insert(name, EnvVar::new_vec(values, flags));
+                    }
+                    vars
+                },
+                |vars| {
+                    let written = EnvUniversal::serialise_with_vars(vars);
+                    let (read_back, format) = read(&written);
+                    let found = format!("read back as {format:?} {read_back:?}");
+                    (format == UvarFormat::Fish3 && &read_back == vars)
+                        .then_some(())
+                        .ok_or(found)
+                },
+            );
+        }
+
+        /// Verifies: REQ-SHELL-324. Technique: partition. Oracle: specification.
+        /// The oracle: fish's own test: `test_universal_parsing`, fish 4.10.0.
+        #[test]
+        fn lines_of_fish_3_are_read_with_their_flags_unknown_flags_passed_over() {
+            let (vars, format) = read(
+                concat!(
+                    "# This file contains fish universal variable definitions.\n",
+                    "# VERSION: 3.0\n",
+                    "SETUVAR varA:ValA1\\x1eValA2\n",
+                    "SETUVAR --export varB:ValB1\n",
+                    "SETUVAR --nonsenseflag varC:ValC1\n",
+                    "SETUVAR --export --path varD:ValD1\n",
+                    "SETUVAR --path --path varE:ValE1\\x1eValE2\n",
+                    "\n",
+                    "# a comment between the lines\n",
+                    "SETUVAR\t--later\tvarF:\\x1d\n",
+                )
+                .as_bytes(),
+            );
+            assert_eq!(format, UvarFormat::Fish3);
+            let mut expected = VarTable::new();
+            for (name, value) in [
+                ("varA", variable(&["ValA1", "ValA2"], flags(false, false))),
+                ("varB", variable(&["ValB1"], flags(true, false))),
+                ("varC", variable(&["ValC1"], flags(false, false))),
+                ("varD", variable(&["ValD1"], flags(true, true))),
+                ("varE", variable(&["ValE1", "ValE2"], flags(false, true))),
+                ("varF", variable(&[], flags(false, false))),
+            ] {
+                expected.insert(WString::from_str(name), value);
+            }
+            assert_eq!(vars, expected);
+        }
+
+        /// Verifies: REQ-SHELL-326. Technique: partition. Oracle: specification.
+        /// The oracle: fish's own test: `test_universal_parsing_legacy`, fish 4.10.0.
+        #[test]
+        fn a_file_without_a_version_is_read_as_fish_2() {
+            let (vars, format) = read(
+                concat!(
+                    "# This file contains fish universal variable definitions.\n",
+                    "SET varA:ValA1\\x1eValA2\n",
+                    "SET_EXPORT varB:ValB1\n",
+                    "SETUVAR varC:ValC1\n",
+                    "SET varD\n",
+                )
+                .as_bytes(),
+            );
+            assert_eq!(format, UvarFormat::Fish2);
+            let mut expected = VarTable::new();
+            expected.insert(
+                L!("varA").to_owned(),
+                variable(&["ValA1", "ValA2"], flags(false, false)),
+            );
+            expected.insert(
+                L!("varB").to_owned(),
+                variable(&["ValB1"], flags(true, false)),
+            );
+            assert_eq!(
+                vars, expected,
+                "the 3.0 line and the line without a colon are skipped"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-327. Technique: partition. Oracle: specification.
+        /// The oracle: fish 3.0's format: `SETUVAR`, a name, a colon, an escaped value, UTF-8.
+        #[test]
+        fn a_line_that_cannot_be_read_is_skipped_and_the_rest_read() {
+            let mut contents = b"# VERSION: 3.0\nSETUVAR good:1\n".to_vec();
+            for line in [
+                &b"SETUVARS bad1:1\n"[..],
+                b"SET bad2:1\n",
+                b"SETUVAR bad3\n",
+                b"SETUVAR bad4:\\\n",
+                b"SETUVAR bad5:\xff\n",
+                b"SETUVAR\n",
+            ] {
+                contents.extend_from_slice(line);
+            }
+            contents.extend_from_slice(b"SETUVAR last:2\n");
+            let (vars, _) = read(&contents);
+            let mut names: Vec<_> = vars.keys().cloned().collect();
+            names.sort();
+            assert_eq!(names, vec![L!("good").to_owned(), L!("last").to_owned()]);
+        }
+
+        /// Verifies: REQ-SHELL-324, REQ-SHELL-325. Technique: boundary. Oracle: specification.
+        /// The oracle: fish 4.10.0's `sscanf(line, "# VERSION: %64s")` as POSIX defines `sscanf`.
+        #[test]
+        fn the_version_is_read_as_the_c_library_scans_it() {
+            let long_version = format!("# VERSION: 3.0{}", "x".repeat(70));
+            for (line, version) in [
+                (&b"# VERSION: 3.0"[..], Some(&b"3.0"[..])),
+                (b"#VERSION:3.0", Some(b"3.0")),
+                (b"#  \t VERSION:\x0b\x0c\r3.0  trailing", Some(b"3.0")),
+                (b"# VERSION: 3.0\0 after the end", Some(b"3.0")),
+                (b"# VERSION: 3.1", Some(b"3.1")),
+                (
+                    long_version.as_bytes(),
+                    Some(&long_version.as_bytes()[11..75]),
+                ),
+                (b"# VERSION:", None),
+                (b"# VERSION:   ", None),
+                (b"# VERSION:\0 3.0", None),
+                (b"# version: 3.0", None),
+                (b" # VERSION: 3.0", None),
+                (b"# blah blahVERSION: 3.0", None),
+            ] {
+                assert_eq!(version_of_comment(line), version, "{line:?}");
             }
         }
-    }
 
-    #[test]
-    fn test_universal_output() {
-        let _serial = serial();
-        test_init();
-        let flag_export = EnvVarFlags {
-            exported: true,
-            ..Default::default()
-        };
-        let flag_pathvar = EnvVarFlags {
-            pathvar: true,
-            ..Default::default()
-        };
-        let flag_export_pathvar = EnvVarFlags {
-            exported: true,
-            pathvar: true,
-            ..Default::default()
-        };
-
-        let mut vars = VarTable::new();
-        vars.insert(
-            L!("varA").to_owned(),
-            EnvVar::new_vec(
-                vec![L!("ValA1").to_owned(), L!("ValA2").to_owned()],
-                EnvVarFlags::default(),
-            ),
-        );
-        vars.insert(
-            L!("varB").to_owned(),
-            EnvVar::new_vec(vec![L!("ValB1").to_owned()], flag_export),
-        );
-        vars.insert(
-            L!("varC").to_owned(),
-            EnvVar::new_vec(vec![L!("ValC1").to_owned()], EnvVarFlags::default()),
-        );
-        vars.insert(
-            L!("varD").to_owned(),
-            EnvVar::new_vec(vec![L!("ValD1").to_owned()], flag_export_pathvar),
-        );
-        vars.insert(
-            L!("varE").to_owned(),
-            EnvVar::new_vec(
-                vec![L!("ValE1").to_owned(), L!("ValE2").to_owned()],
-                flag_pathvar,
-            ),
-        );
-        vars.insert(
-            L!("varF").to_owned(),
-            EnvVar::new_vec(
-                vec![WString::from_chars([char_offset(ENCODE_DIRECT_BASE, 0xfc)])],
-                EnvVarFlags::default(),
-            ),
-        );
-
-        let text = EnvUniversal::serialize_with_vars(&vars);
-        let expected = concat!(
-            "# This file contains fish universal variable definitions.\n",
-            "# VERSION: 3.0\n",
-            "SETUVAR varA:ValA1\\x1eValA2\n",
-            "SETUVAR --export varB:ValB1\n",
-            "SETUVAR varC:ValC1\n",
-            "SETUVAR --export --path varD:ValD1\n",
-            "SETUVAR --path varE:ValE1\\x1eValE2\n",
-            "SETUVAR varF:\\xfc\n",
-        )
-        .as_bytes();
-        assert_eq!(text, expected);
-    }
-
-    #[test]
-    fn test_universal_parsing() {
-        let _serial = serial();
-        test_init();
-        let input = concat!(
-            "# This file contains fish universal variable definitions.\n",
-            "# VERSION: 3.0\n",
-            "SETUVAR varA:ValA1\\x1eValA2\n",
-            "SETUVAR --export varB:ValB1\n",
-            "SETUVAR --nonsenseflag varC:ValC1\n",
-            "SETUVAR --export --path varD:ValD1\n",
-            "SETUVAR --path --path varE:ValE1\\x1eValE2\n",
-        )
-        .as_bytes();
-
-        let flag_export = EnvVarFlags {
-            exported: true,
-            ..Default::default()
-        };
-        let flag_pathvar = EnvVarFlags {
-            pathvar: true,
-            ..Default::default()
-        };
-        let flag_export_pathvar = EnvVarFlags {
-            exported: true,
-            pathvar: true,
-            ..Default::default()
-        };
-
-        let mut vars = VarTable::new();
-
-        vars.insert(
-            L!("varA").to_owned(),
-            EnvVar::new_vec(
-                vec![L!("ValA1").to_owned(), L!("ValA2").to_owned()],
-                EnvVarFlags::default(),
-            ),
-        );
-        vars.insert(
-            L!("varB").to_owned(),
-            EnvVar::new_vec(vec![L!("ValB1").to_owned()], flag_export),
-        );
-        vars.insert(
-            L!("varC").to_owned(),
-            EnvVar::new_vec(vec![L!("ValC1").to_owned()], EnvVarFlags::default()),
-        );
-        vars.insert(
-            L!("varD").to_owned(),
-            EnvVar::new_vec(vec![L!("ValD1").to_owned()], flag_export_pathvar),
-        );
-        vars.insert(
-            L!("varE").to_owned(),
-            EnvVar::new_vec(
-                vec![L!("ValE1").to_owned(), L!("ValE2").to_owned()],
-                flag_pathvar,
-            ),
-        );
-
-        let mut parsed_vars = VarTable::new();
-        EnvUniversal::populate_variables(input, &mut parsed_vars);
-        assert_eq!(vars, parsed_vars);
-    }
-
-    #[test]
-    fn test_universal_parsing_legacy() {
-        let _serial = serial();
-        test_init();
-        let input = concat!(
-            "# This file contains fish universal variable definitions.\n",
-            "SET varA:ValA1\\x1eValA2\n",
-            "SET_EXPORT varB:ValB1\n",
-        )
-        .as_bytes();
-
-        let mut vars = VarTable::new();
-        vars.insert(
-            L!("varA").to_owned(),
-            EnvVar::new_vec(
-                vec![L!("ValA1").to_owned(), L!("ValA2").to_owned()],
-                EnvVarFlags::default(),
-            ),
-        );
-        vars.insert(
-            L!("varB").to_owned(),
-            EnvVar::new(
-                L!("ValB1").to_owned(),
-                EnvVarFlags {
-                    exported: true,
-                    ..Default::default()
-                },
-            ),
-        );
-
-        let mut parsed_vars = VarTable::new();
-        EnvUniversal::populate_variables(input, &mut parsed_vars);
-        assert_eq!(vars, parsed_vars);
-    }
-
-    #[test]
-    fn test_universal_callbacks() {
-        test_init();
-        let (_test_dir, test_path) = make_test_uvar_path().unwrap();
-        let mut uvars1 = EnvUniversal::new();
-        let mut uvars2 = EnvUniversal::new();
-        let mut callbacks = uvars1
-            .initialize_at_path(test_path.clone())
-            .unwrap_or_default();
-        callbacks.append(&mut uvars2.initialize_at_path(test_path).unwrap_or_default());
-
-        macro_rules! sync {
-            ($uvars:expr) => {
-                let (_, cb_opt) = $uvars.sync();
-                if let Some(mut cb) = cb_opt {
-                    callbacks.append(&mut cb);
-                }
-            };
-        }
-
-        let noflags = EnvVarFlags::default();
-
-        // Put some variables into both.
-        uvars1.set(L!("alpha"), EnvVar::new(L!("1").to_owned(), noflags)); //
-        uvars1.set(L!("beta"), EnvVar::new(L!("1").to_owned(), noflags)); //
-        uvars1.set(L!("delta"), EnvVar::new(L!("1").to_owned(), noflags)); //
-        uvars1.set(L!("epsilon"), EnvVar::new(L!("1").to_owned(), noflags)); //
-        uvars1.set(L!("lambda"), EnvVar::new(L!("1").to_owned(), noflags)); //
-        uvars1.set(L!("kappa"), EnvVar::new(L!("1").to_owned(), noflags)); //
-        uvars1.set(L!("omicron"), EnvVar::new(L!("1").to_owned(), noflags)); //
-
-        sync!(uvars1);
-        sync!(uvars2);
-
-        // Change uvars1.
-        uvars1.set(L!("alpha"), EnvVar::new(L!("2").to_owned(), noflags)); // changes value
-        uvars1.set(
-            L!("beta"),
-            EnvVar::new(
-                L!("1").to_owned(),
-                EnvVarFlags {
-                    exported: true,
-                    ..Default::default()
-                },
-            ),
-        ); // changes export
-        uvars1.remove(L!("delta")); // erases value
-        uvars1.set(L!("epsilon"), EnvVar::new(L!("1").to_owned(), noflags)); // changes nothing
-        sync!(uvars1);
-
-        // Change uvars2. It should treat its value as correct and ignore changes from uvars1.
-        uvars2.set(L!("lambda"), EnvVar::new(L!("1").to_owned(), noflags)); // same value
-        uvars2.set(L!("kappa"), EnvVar::new(L!("2").to_owned(), noflags)); // different value
-
-        // Now see what uvars2 sees.
-        callbacks.clear();
-        sync!(uvars2);
-
-        // Sort them to get them in a predictable order.
-        callbacks.sort_by(|a, b| a.key.cmp(&b.key));
-
-        // Should see exactly three changes.
-        assert_eq!(callbacks.len(), 3);
-        assert_eq!(callbacks[0].key, L!("alpha"));
-        assert_eq!(callbacks[0].val.as_ref().unwrap().as_string(), L!("2"));
-        assert_eq!(callbacks[1].key, L!("beta"));
-        assert_eq!(callbacks[1].val.as_ref().unwrap().as_string(), L!("1"));
-        assert_eq!(callbacks[2].key, L!("delta"));
-        assert_eq!(callbacks[2].val, None);
-    }
-
-    #[test]
-    fn test_universal_formats() {
-        let _serial = serial();
-        test_init();
-        macro_rules! validate {
-            ( $version_line:literal, $expected_format:expr ) => {
+        /// Verifies: REQ-SHELL-324, REQ-SHELL-325, REQ-SHELL-326. Technique: decision-table. Oracle: specification.
+        /// The oracle: fish's own test: `test_universal_formats`, fish 4.10.0.
+        #[test]
+        fn the_format_is_the_first_version_among_the_leading_comments() {
+            for (contents, format) in [
+                (&b"# VERSION: 3.0"[..], UvarFormat::Fish3),
+                (b"# version: 3.0", UvarFormat::Fish2),
+                (b"# blah blahVERSION: 3.0", UvarFormat::Fish2),
+                (b"stuff\n# blah blahVERSION: 3.0", UvarFormat::Fish2),
+                (b"# blah\n# VERSION: 3.0", UvarFormat::Fish3),
+                (b"# blah\n#VERSION: 3.0", UvarFormat::Fish3),
+                (b"# blah\n#VERSION:3.0", UvarFormat::Fish3),
+                (b"# blah\n#VERSION:3.1", UvarFormat::Future),
+                (b"\n\n# VERSION: 3.0\n# VERSION: 9", UvarFormat::Fish3),
+                (b"SETUVAR a:1\n# VERSION: 3.0", UvarFormat::Fish2),
+                (b"", UvarFormat::Fish2),
+            ] {
                 assert_eq!(
-                    EnvUniversal::format_for_contents($version_line),
-                    $expected_format
+                    EnvUniversal::format_for_contents(contents),
+                    format,
+                    "{contents:?}"
                 );
-            };
+            }
         }
-        validate!(b"# VERSION: 3.0", UvarFormat::Fish_3_0);
-        validate!(b"# version: 3.0", UvarFormat::Fish_2_x);
-        validate!(b"# blah blahVERSION: 3.0", UvarFormat::Fish_2_x);
-        validate!(b"stuff\n# blah blahVERSION: 3.0", UvarFormat::Fish_2_x);
-        validate!(b"# blah\n# VERSION: 3.0", UvarFormat::Fish_3_0);
-        validate!(b"# blah\n#VERSION: 3.0", UvarFormat::Fish_3_0);
-        validate!(b"# blah\n#VERSION:3.0", UvarFormat::Fish_3_0);
-        validate!(b"# blah\n#VERSION:3.1", UvarFormat::Future);
+
+        /// Verifies: REQ-SHELL-325. Technique: partition. Oracle: specification.
+        /// The oracle: a newer format is read as the newest known.
+        #[test]
+        fn a_file_of_a_newer_version_is_read_as_fish_3() {
+            let (vars, format) = read(b"# VERSION: 4.0\nSETUVAR --path later:a\\x1eb\n");
+            assert_eq!(format, UvarFormat::Future);
+            assert_eq!(
+                vars.get(L!("later")),
+                Some(&variable(&["a", "b"], flags(false, true)))
+            );
+        }
+
+        /// Verifies: REQ-SHELL-324. Technique: partition. Oracle: specification.
+        /// The oracle: the escapes the Shell's `\u` and `\U` read, `doc_src/language.rst`.
+        #[test]
+        fn an_escaped_value_unescapes_to_the_written_text() {
+            let text = WString::from_str("tab\there \u{e9}\u{1f600}");
+            let unescaped = unescape_string(
+                &full_escape(&text),
+                UnescapeStringStyle::Script(UnescapeFlags::default()),
+            );
+            assert_eq!(unescaped, Some(text));
+        }
     }
 
-    #[test]
-    fn test_universal_ok_to_save() {
-        test_init();
-        // Ensure we don't try to save after reading from a newer fish.
-        let (_test_dir, test_path) = make_test_uvar_path().unwrap();
-        let contents = b"# VERSION: 99999.99\n";
-        std::fs::write(wcs2osstring(&test_path), contents).unwrap();
+    /// The tests of the file shared between sessions.
+    mod file {
+        use atomos_aosh_widestring::{osstr2wcstring, wcs2osstring};
 
-        let before_id = file_id_for_path(&test_path).unwrap();
+        use super::{flags, serial, test_init, variable, variables_file};
+        use crate::env::EnvVar;
+        use crate::env_universal_common::{EnvUniversal, MAX_READ_SIZE, vars_path_in};
+        use crate::path::{ValidatedPath, path_get_config};
+        use crate::prelude::*;
+        use crate::wutil::file_id_for_path;
 
-        let mut uvars = EnvUniversal::new();
-        uvars
-            .initialize_at_path(test_path.clone())
-            .unwrap_or_default();
-        assert!(!uvars.is_ok_to_save(), "Should not be OK to save");
-        uvars.sync();
-        assert!(!uvars.is_ok_to_save(), "Should still not be OK to save");
-        uvars.set(
-            L!("SOMEVAR"),
-            EnvVar::new(L!("SOMEVALUE").to_owned(), EnvVarFlags::default()),
-        );
+        /// The callbacks a sync of `uvars` found, sorted by name, as
+        /// `(name, value)`.
+        fn synced(uvars: &mut EnvUniversal) -> Vec<(WString, Option<WString>)> {
+            let (_, callbacks) = uvars.sync();
+            let mut changes: Vec<_> = callbacks
+                .unwrap_or_default()
+                .into_iter()
+                .map(|change| (change.key, change.value.map(|value| value.as_string())))
+                .collect();
+            changes.sort();
+            changes
+        }
 
-        // Ensure file is same.
-        let after_id = file_id_for_path(&test_path).unwrap();
-        assert_eq!(before_id, after_id, "test_path should not have changed",);
+        /// Verifies: REQ-SHELL-322. Technique: state-transition. Oracle: specification.
+        /// The oracle: fish's own test: `test_universal`, fish 4.10.0.
+        #[test]
+        fn variables_set_and_erased_in_one_session_are_in_the_file_for_the_next() {
+            test_init();
+            let (_directory, path) = variables_file();
+            let writer_path = path.clone();
+            std::thread::spawn(move || {
+                let mut uvars = EnvUniversal::new();
+                assert_eq!(uvars.initialise_at_path(writer_path), None, "no file yet");
+                for number in 0..8 {
+                    uvars.set(
+                        &sprintf!("key_%d", number),
+                        EnvVar::new(sprintf!("val_%d", number), flags(false, false)),
+                    );
+                    assert!(uvars.sync().0, "a change is written");
+                }
+                assert!(uvars.remove(L!("key_0")));
+                assert!(uvars.sync().0, "an erasure is written");
+            })
+            .join()
+            .expect("the writing session ends");
+
+            let mut uvars = EnvUniversal::new();
+            let callbacks = uvars.initialise_at_path(path).unwrap_or_default();
+            assert_eq!(callbacks.len(), 7, "each variable read is announced");
+            for number in 0..8 {
+                let expected = (number != 0)
+                    .then(|| EnvVar::new(sprintf!("val_%d", number), flags(false, false)));
+                assert_eq!(uvars.get(&sprintf!("key_%d", number)), expected);
+            }
+        }
+
+        /// Verifies: REQ-SHELL-323. Technique: state-transition. Oracle: specification.
+        /// The oracle: fish's own test: `test_universal_callbacks`, fish 4.10.0.
+        #[test]
+        fn a_session_sees_the_others_changes_and_keeps_its_own() {
+            test_init();
+            let (_directory, path) = variables_file();
+            let mut first = EnvUniversal::new();
+            let mut second = EnvUniversal::new();
+            assert_eq!(first.initialise_at_path(path.clone()), None);
+            assert_eq!(second.initialise_at_path(path), None);
+            let plain = flags(false, false);
+            for name in [
+                "alpha", "beta", "delta", "epsilon", "lambda", "kappa", "omicron",
+            ] {
+                first.set(&WString::from_str(name), variable(&["1"], plain));
+            }
+            synced(&mut first);
+            synced(&mut second);
+
+            first.set(L!("alpha"), variable(&["2"], plain)); // a value changed
+            first.set(L!("beta"), variable(&["1"], flags(true, false))); // exported
+            assert!(first.remove(L!("delta"))); // erased
+            first.set(L!("epsilon"), variable(&["1"], plain)); // no change
+            synced(&mut first);
+
+            // The second session's own changes stand against the file's.
+            second.set(L!("lambda"), variable(&["1"], plain));
+            second.set(L!("kappa"), variable(&["2"], plain));
+            let generation = second.get_export_generation();
+            assert_eq!(
+                synced(&mut second),
+                vec![
+                    (L!("alpha").to_owned(), Some(L!("2").to_owned())),
+                    (L!("beta").to_owned(), Some(L!("1").to_owned())),
+                    (L!("delta").to_owned(), None),
+                ]
+            );
+            assert_eq!(second.get(L!("kappa")), Some(variable(&["2"], plain)));
+            // Each changed value raises it, as fish counts: alpha and beta.
+            assert_eq!(second.get_export_generation(), generation + 2);
+
+            // The first session hears of the second's change, and of an
+            // exported variable erased.
+            assert!(second.remove(L!("beta")));
+            synced(&mut second);
+            let generation = first.get_export_generation();
+            assert_eq!(
+                synced(&mut first),
+                vec![
+                    (L!("beta").to_owned(), None),
+                    (L!("kappa").to_owned(), Some(L!("2").to_owned())),
+                ]
+            );
+            // The exported beta erased, and kappa's value changed.
+            assert_eq!(first.get_export_generation(), generation + 2);
+            // Read once, the file is not read again until it changes.
+            assert_eq!(first.sync(), (false, None));
+        }
+
+        /// Verifies: REQ-SHELL-323. Technique: state-transition. Oracle: specification.
+        /// The oracle: fish 4.10.0's `doc_src/language.rst`, "Universal Variables": a
+        /// change is propagated to every session.
+        #[test]
+        fn an_erasure_not_yet_written_survives_another_session_s_write() {
+            test_init();
+            let (_directory, path) = variables_file();
+            let mut first = EnvUniversal::new();
+            let mut second = EnvUniversal::new();
+            assert_eq!(first.initialise_at_path(path.clone()), None);
+            assert_eq!(second.initialise_at_path(path.clone()), None);
+            first.set(L!("a"), variable(&["1"], flags(false, false)));
+            first.set(L!("b"), variable(&["1"], flags(false, false)));
+            synced(&mut first);
+            synced(&mut second);
+
+            first.set(L!("a"), variable(&["2"], flags(false, false)));
+            synced(&mut first);
+            assert!(second.remove(L!("b")));
+            assert_eq!(
+                synced(&mut second),
+                vec![(L!("a").to_owned(), Some(L!("2").to_owned()))]
+            );
+            assert_eq!(second.get(L!("b")), None);
+            let mut third = EnvUniversal::new();
+            third.initialise_at_path(path);
+            assert_eq!(
+                third.get(L!("a")),
+                Some(variable(&["2"], flags(false, false)))
+            );
+            assert_eq!(third.get(L!("b")), None, "the erasure was written");
+        }
+
+        /// Verifies: REQ-SHELL-325. Technique: state-transition. Oracle: specification.
+        /// The oracle: fish's own test: `test_universal_ok_to_save`, fish 4.10.0.
+        #[test]
+        fn a_file_of_a_newer_version_is_never_written_over() {
+            test_init();
+            let (_directory, path) = variables_file();
+            std::fs::write(wcs2osstring(&path), b"# VERSION: 99999.99\n").expect("written");
+            let before = file_id_for_path(&path).expect("the file is there");
+
+            let mut uvars = EnvUniversal::new();
+            assert_eq!(uvars.initialise_at_path(path.clone()), Some(vec![]));
+            assert!(!uvars.is_ok_to_save());
+            uvars.set(L!("SOMEVAR"), variable(&["SOMEVALUE"], flags(false, false)));
+            assert_eq!(uvars.sync(), (true, None));
+            assert!(!uvars.is_ok_to_save());
+            assert_eq!(file_id_for_path(&path).expect("still there"), before);
+            assert_eq!(
+                std::fs::read(wcs2osstring(&path)).expect("read"),
+                b"# VERSION: 99999.99\n"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-325. Technique: state-transition. Oracle: specification.
+        /// The oracle: a newer format is never written over.
+        #[test]
+        fn a_newer_version_written_by_another_session_stops_the_writes() {
+            test_init();
+            let (_directory, path) = variables_file();
+            let mut uvars = EnvUniversal::new();
+            assert_eq!(uvars.initialise_at_path(path.clone()), None);
+            uvars.set(L!("mine"), variable(&["1"], flags(false, false)));
+            assert!(uvars.sync().0);
+            assert!(uvars.is_ok_to_save());
+
+            // A later Shell rewrites the file in its own format.
+            let newer = b"# VERSION: 4.0\nSETUVAR theirs:2\n";
+            std::fs::write(wcs2osstring(&path), newer).expect("written");
+            uvars.set(L!("mine"), variable(&["3"], flags(false, false)));
+            let (_, callbacks) = uvars.sync();
+            assert!(!uvars.is_ok_to_save());
+            assert_eq!(std::fs::read(wcs2osstring(&path)).expect("read"), newer);
+            assert_eq!(callbacks.map(|changes| changes.len()), Some(1), "theirs");
+            assert_eq!(
+                uvars.get(L!("mine")),
+                Some(variable(&["3"], flags(false, false)))
+            );
+        }
+
+        /// Verifies: REQ-SHELL-400. Technique: state-transition. Oracle: invariant.
+        /// The oracle: a table bound to no file reads and writes nothing.
+        #[test]
+        fn a_table_bound_to_no_file_reads_and_writes_nothing() {
+            let mut uvars = EnvUniversal::new();
+            assert_eq!(uvars.initialise_at_path(WString::new()), None);
+            uvars.set(L!("kept"), variable(&["1"], flags(false, false)));
+            assert_eq!(uvars.sync(), (false, None));
+            assert_eq!(
+                uvars.get(L!("kept")),
+                Some(variable(&["1"], flags(false, false)))
+            );
+        }
+
+        /// Verifies: REQ-SHELL-322. Technique: fault-injection. Oracle: specification.
+        /// The oracle: a failed write keeps the session's variables.
+        #[test]
+        fn a_file_that_cannot_be_written_or_read_leaves_the_table_as_it_is() {
+            test_init();
+            let (directory, _) = variables_file();
+            let missing = osstr2wcstring(directory.path().join("missing").join("vars"));
+            let mut uvars = EnvUniversal::new();
+            assert_eq!(uvars.initialise_at_path(missing), None);
+            uvars.set(L!("kept"), variable(&["1"], flags(false, false)));
+            assert_eq!(uvars.sync(), (false, None), "the directory is missing");
+            assert_eq!(
+                uvars.get(L!("kept")),
+                Some(variable(&["1"], flags(false, false)))
+            );
+
+            // A file read once and then removed is not read.
+            let (_other, path) = variables_file();
+            std::fs::write(wcs2osstring(&path), b"# VERSION: 3.0\nSETUVAR a:1\n").expect("written");
+            let mut reader = EnvUniversal::new();
+            assert_eq!(
+                reader
+                    .initialise_at_path(path.clone())
+                    .map(|changes| changes.len()),
+                Some(1)
+            );
+            std::fs::remove_file(wcs2osstring(&path)).expect("removed");
+            assert_eq!(reader.sync(), (false, None));
+            assert_eq!(
+                reader.get(L!("a")),
+                Some(variable(&["1"], flags(false, false)))
+            );
+        }
+
+        /// Verifies: REQ-SHELL-327. Technique: fault-injection. Oracle: specification.
+        /// The oracle: what cannot be read is no variable.
+        #[test]
+        fn a_directory_in_the_file_s_place_gives_no_variables() {
+            test_init();
+            let (directory, _) = variables_file();
+            let mut uvars = EnvUniversal::new();
+            let callbacks = uvars.initialise_at_path(osstr2wcstring(directory.path()));
+            assert_eq!(callbacks.unwrap_or_default(), vec![]);
+            assert!(uvars.get_table().is_empty());
+        }
+
+        /// Verifies: REQ-SHELL-327. Technique: boundary. Oracle: specification.
+        /// The oracle: at most 16 MiB read, up to its last whole line.
+        #[test]
+        fn a_file_past_sixteen_mebibytes_is_read_up_to_its_last_whole_line() {
+            test_init();
+            let (_directory, path) = variables_file();
+            let mut contents = b"# VERSION: 3.0\nSETUVAR first:1\nSETUVAR second:".to_vec();
+            let bound = usize::try_from(MAX_READ_SIZE).expect("16 MiB is an index");
+            contents.resize(bound + 10, b'b');
+            contents.push(b'\n');
+            std::fs::write(wcs2osstring(&path), &contents).expect("written");
+            let mut uvars = EnvUniversal::new();
+            assert!(uvars.initialise_at_path(path).is_some());
+            let mut names: Vec<_> = uvars.get_table().keys().cloned().collect();
+            names.sort();
+            assert_eq!(names, vec![L!("first").to_owned()]);
+        }
+
+        /// Verifies: REQ-SHELL-400. Technique: partition. Oracle: specification.
+        /// The oracle: the coordinator's ruling 7: `fish_variables` in the Shell's configuration directory.
+        #[test]
+        fn the_file_is_fish_variables_in_the_configuration_directory() {
+            let usable = ValidatedPath {
+                path: L!("/home/person/.config/aosh"),
+                ok: true,
+            };
+            assert_eq!(
+                vars_path_in(&usable),
+                L!("/home/person/.config/aosh/fish_variables")
+            );
+            let unusable = ValidatedPath {
+                path: L!("/home/person/.config/aosh"),
+                ok: false,
+            };
+            assert_eq!(vars_path_in(&unusable), L!(""));
+        }
+
+        /// Verifies: REQ-SHELL-322. Technique: partition. Oracle: specification.
+        /// The oracle: the coordinator's ruling 7 (the file `fish_variables` in the
+        /// Shell's configuration directory, whatever directory `path_get_config` gives).
+        #[test]
+        fn the_shell_s_table_is_written_to_fish_variables_in_its_configuration_directory() {
+            let _serial = serial();
+            test_init();
+            let file = path_get_config().path.to_owned() + L!("/fish_variables");
+            let mut uvars = EnvUniversal::new();
+            uvars.initialise();
+            let name = L!("aosh_test_written_here");
+            uvars.set(name, variable(&["1"], flags(false, false)));
+            assert!(uvars.sync().0);
+            let written = std::fs::read(wcs2osstring(&file)).expect("the file is written");
+            let line = b"SETUVAR aosh_test_written_here:1\n";
+            assert!(written.windows(line.len()).any(|found| found == line));
+            assert!(uvars.remove(name));
+            assert!(uvars.sync().0);
+        }
     }
 }
