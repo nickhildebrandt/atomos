@@ -24,26 +24,40 @@
 use std::io::Cursor;
 
 use atomos_colour::{Embedded, MOST_PROFILE_BYTES, Ungathered};
-use atomos_picture::protocol::{Dropped, MOST_PIXELS, MemoryFormat, Refusal};
+use atomos_picture::protocol::{Dropped, MOST_PIXELS, MemoryFormat, Refusal, Sides};
 
-use super::{Decoded, Description, Raster, bounded};
+use super::{Decoded, Description, Holding, Raster, bounded};
 
 /// The bytes the decoder may allocate: the largest picture allowed at
 /// sixteen bits a sample with alpha, and a mebibyte for its chunks.
 const DECODER_BYTES: u64 = MOST_PIXELS * 8 + (1 << 20);
 
-/// `bytes` decoded whole.
-pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, Refusal> {
+/// `bytes` decoded whole, within the most bytes `holding` lets the decode
+/// hold: the decoder's own allocations held to them as well.
+pub(super) fn decode(bytes: &[u8], holding: &Holding) -> Result<Decoded, Refusal> {
+    let most = holding
+        .most
+        .map_or(DECODER_BYTES, |most| most.min(DECODER_BYTES));
     let limits = png::Limits {
-        bytes: usize::try_from(DECODER_BYTES).unwrap_or(usize::MAX),
+        bytes: usize::try_from(most).unwrap_or(usize::MAX),
     };
     let mut decoder = png::Decoder::new_with_limits(Cursor::new(bytes), limits);
     decoder.set_transformations(png::Transformations::EXPAND);
     decoder.set_ignore_text_chunk(true);
     decoder.set_ignore_iccp_chunk(true);
-    let mut reader = decoder.read_info().map_err(|_| Refusal::Corrupt)?;
-    let (width, height) = reader.info().size();
+    // The header first, so that a picture past a bound is refused by its
+    // kind with the sides it declares, before the chunks after it are read.
+    let (width, height) = decoder
+        .read_header_info()
+        .map_err(|error| refusal(&error, None))?
+        .size();
     bounded(width, height)?;
+    let sides = Some(Sides { width, height });
+    // Within the bounds, the pixels fit the decoder's bytes: what the
+    // decoder refuses as it reads the chunks before the pixels -- their
+    // profile and text skipped, the profile found by `atomos_png` -- is a
+    // corrupt picture.
+    let mut reader = decoder.read_info().map_err(|_| Refusal::Corrupt)?;
     // A palette of other than whole entries is corrupt: `png` 0.18.1
     // panics on the one to two bytes left over as it expands the first row
     // (found by the fuzz target `decode_picture_png`). A palette of more
@@ -58,14 +72,27 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, Refusal> {
     }
     let description = described(reader.info(), bytes);
     let animated = reader.info().animation_control.is_some();
-    let length = reader.output_buffer_size().ok_or(Refusal::TooManyPixels)?;
+    // The pixels as the transformations leave them, which the frame's
+    // memory format is: held to the request's bytes, with their colours'
+    // conversion and the frame, before the buffer is allocated.
+    let (kind, depth) = reader.output_color_type();
+    let sixteen = depth == png::BitDepth::Sixteen;
+    let memory = MemoryFormat::of(kind.samples(), sixteen).ok_or(Refusal::Corrupt)?;
+    holding.bounded(
+        Sides { width, height },
+        (width, height),
+        memory,
+        &description,
+    )?;
+    // A buffer past the address space's numbers is past the decoder's
+    // bytes all the more.
+    let length = reader
+        .output_buffer_size()
+        .ok_or(Refusal::TooManyPixels(sides))?;
     let mut pixels = vec![0; length];
     let output = reader
         .next_frame(&mut pixels)
-        .map_err(|_| Refusal::Corrupt)?;
-    let sixteen = output.bit_depth == png::BitDepth::Sixteen;
-    let channels = output.color_type.samples();
-    let memory = MemoryFormat::of(channels, sixteen).ok_or(Refusal::Corrupt)?;
+        .map_err(|error| refusal(&error, sides))?;
     pixels.truncate(output.buffer_size());
     if sixteen {
         // PNG's samples are big-endian; a frame's are little-endian.
@@ -85,6 +112,18 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, Refusal> {
         description,
         animated,
     })
+}
+
+/// What the helper answers for the decoder's `error`, the picture's
+/// `sides` where its header was read: a decode past the decoder's bytes
+/// holds more pixels than the helper may; every other is corrupt.
+fn refusal(error: &png::DecodingError, sides: Option<Sides>) -> Refusal {
+    match error {
+        png::DecodingError::LimitsExceeded => Refusal::TooManyPixels(sides),
+        png::DecodingError::IoError(_)
+        | png::DecodingError::Format(_)
+        | png::DecodingError::Parameter(_) => Refusal::Corrupt,
+    }
 }
 
 /// How the picture `png`, whose chunks before its pixels `info` holds,
@@ -108,5 +147,35 @@ fn described(info: &png::Info<'_>, png: &[u8]) -> Description {
             Err(Ungathered::Unread(_)) => Description::Unmanaged,
         },
         Ok(None) | Err(_) => Description::Unmanaged,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_picture::protocol::{Refusal, Sides};
+
+    use super::refusal;
+
+    /// Verifies: REQ-FORMAT-260's kind for PNG and REQ-FORMAT-283: the
+    /// decoder's refusal of its bytes is the count's, carrying the sides
+    /// where the header was read and none before it; every other refusal is
+    /// a corrupt picture. Technique: partition of `png::DecodingError`'s
+    /// kinds. Oracle: the refusal each kind is specified to give.
+    #[test]
+    fn a_refusal_of_the_decoder_is_the_count_s_where_its_bytes_end_and_else_corrupt() {
+        let sides = Some(Sides {
+            width: 3,
+            height: 4,
+        });
+        assert_eq!(
+            refusal(&png::DecodingError::LimitsExceeded, sides),
+            Refusal::TooManyPixels(sides)
+        );
+        assert_eq!(
+            refusal(&png::DecodingError::LimitsExceeded, None),
+            Refusal::TooManyPixels(None)
+        );
+        let cut = png::DecodingError::IoError(std::io::ErrorKind::UnexpectedEof.into());
+        assert_eq!(refusal(&cut, sides), Refusal::Corrupt);
     }
 }

@@ -18,7 +18,7 @@ pub struct Item {
     /// Its type's icon.
     #[property(get, set)]
     pub(super) icon: RefCell<Option<gio::Icon>>,
-    /// Its thumbnail, once the thumbnailer made one.
+    /// Its thumbnail, once the decode helper made one.
     #[property(get, set, nullable)]
     pub(super) thumbnail: RefCell<Option<gtk::gdk::Paintable>>,
     /// Its size in bytes; nought for a folder.

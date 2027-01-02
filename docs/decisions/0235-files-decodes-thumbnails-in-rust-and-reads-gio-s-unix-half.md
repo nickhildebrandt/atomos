@@ -121,3 +121,46 @@ choice of a row's filter PNG's specification suggests (section 12.8). The
 builder is never shipped (decision 0070), so no image gains a decoder by
 it.
 
+
+### 2026-12-30 (picturehelper2): the thumbnail decoded by the decode helper
+
+**Points 1 and 3 are replaced.** Files's thumbnail is a request of the
+decode helper of [decision 0247](0247-the-decode-helper.md)
+(`atomos-picture-loader`, asked through `atomos-picture`'s client), which
+decodes PNG with `png` and JPEG with `zune-jpeg` through `atomos-jpeg` in
+the confinement it lays on itself, and for now sizes the picture by the
+one resampler, Lanczos3 in premultiplied linear light (decision 0247 §8).
+That resize is interim: it stays in the helper until 02-pictureraster
+(M22.686) builds the answer at the codec's reduced scale that decision
+0247's amendment of 2026-12-27 names -- the helper never resizes -- and
+Files scales on the card (02-uirenderer3, 25-thumbnailcache), as
+decision 0247's amendment of today says. Row M22.112, in block
+24-picturehelper2.
+
+- `atomos-files-thumbnailer`, its own decoders, its signature check, its
+  palette guard, its box filter, its protocol and its fuzz targets
+  (`decode_thumbnail`, `read_thumbnail`) are gone. The palette guard of
+  the amendment of 2026-12-24 is the helper's alone (`decode/png.rs`).
+- What a person sees changes once more: a thumbnail is no longer the
+  alpha-weighted mean of a box in sRGB's numbers but, until the carriers
+  above take the resize from the helper, the helper's interim resize in
+  linear light, converted into sRGB; then the codec's reduced scale,
+  scaled on the card. The picture is turned by its orientation in Files
+  (`thumbnail::oriented`), as the Image Viewer turns it, for the helper
+  never turns pixels (decision 0247 §5).
+- One helper a picture, started for it and ended with its answer:
+  [decision 0350](0350-where-a-function-several-programs-need-lives.md)
+  §5 asks a helper never to read another origin's input after one.
+- A picture the helper refuses keeps its icon, and Files goes on; the
+  refusal names its kind (decision 0247 as amended today).
+- Speed, Files's model making the thumbnails of a folder of 1,000
+  photos of 24 megapixels on two threads, the median of nine runs on one
+  build machine (64 processors at a load of 1.5 to 3.3 each) against the
+  thumbnailer on the commit before (895eae55328), the two alternated run
+  by run: 55.9 s against 59.0 s at 256 pixels, 51.5 s against 54.8 s at
+  128. The helper's peak resident memory is 18.4 MB against the
+  thumbnailer's 84.2 MB (`VmHWM`, the median of nine): it decodes the
+  photo at an eighth, 750 by 500 pixels, 1.1 MB, where the thumbnailer
+  decoded it whole.
+- "When glycin arrives" no longer holds: decision 0247 adopts nothing of
+  glycin. Point 2 (`gio-unix`) is not touched here.

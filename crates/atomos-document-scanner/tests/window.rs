@@ -9,6 +9,14 @@
 //! and read back; the preferences; the keys, the dialogs and the command
 //! line; and the window held to the rulebook's interaction patterns (§23).
 //!
+//! Its pages are decoded through the decode helper's protocol, as the
+//! app's are, by the helper's stand-in
+//! (`atomos_desktop_testkit::decode_helper`): this program, started under
+//! the helper's name, speaks the protocol and decodes nothing: it answers
+//! the frame each test's page carries (`window/service.rs`). What the
+//! helper itself makes of a page is held by its own tests, the Scanner's
+//! call against its program among them.
+//!
 //! The reference pictures and the accessibility trees are under
 //! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew.
 
@@ -26,8 +34,10 @@ use atomos_document_scanner::page_view::PageView;
 use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::SCHEMA;
 use atomos_document_scanner::window::Window;
+use atomos_document_scanner_model::pixels::Helper;
 use atomos_document_scanner_model::text::Text;
 use atomos_quantity_notation::paper::Paper;
+use atomos_testkit::timeout::Timeout;
 
 use crate::service::ScanService;
 
@@ -58,12 +68,26 @@ mod startup;
 /// of the process's, made as it starts.
 static APPLICATION_SOCKET: OnceLock<PathBuf> = OnceLock::new();
 
+/// This program linked under the decode helper's name, in a directory of
+/// the process's under the target directory: the helper's stand-in the
+/// windows' pages are decoded by.
+static DECODE_HELPER_PATH: OnceLock<PathBuf> = OnceLock::new();
+
 fn main() -> ExitCode {
+    // Started under the decode helper's name, this program is the
+    // helper's stand-in, which decodes the pages.
+    atomos_desktop_testkit::decode_helper::served();
     // The application's window connects to its scan service by the path it
     // is given (CONTRIBUTING.md section 5d, rule 31).
     let directory = atomos_testkit::shallow::directory("document-scanner")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let _ = APPLICATION_SOCKET.set(directory.path().join("scanner"));
+    let helpers = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // The target directory is one file system, as a hard link needs.
+    let linked = atomos_desktop_testkit::decode_helper::linked(helpers.path())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let _ = DECODE_HELPER_PATH.set(linked);
     let mut tests = Vec::new();
     tests.extend(application_run::before_window_tests());
     tests.extend(document::before_saving_tests());
@@ -86,7 +110,35 @@ fn main() -> ExitCode {
         .run()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     drop(directory);
+    drop(helpers);
     code
+}
+
+/// The decode helper the tests' pages are decoded by: this program under
+/// the helper's name, the helper's stand-in, given a helper's answer's
+/// time for a page.
+pub(crate) fn decode_helper() -> Helper {
+    let program = DECODE_HELPER_PATH
+        .get()
+        .unwrap_or_else(|| panic!("the decode helper is linked as the tests start"));
+    Helper::new(program, Timeout::Answer.duration())
+}
+
+/// A decode helper at the stand-in's name in `directory`, given a helper's
+/// answer's time for a page: one that cannot be started until a test links
+/// the stand-in there (`decode_helper::linked`).
+pub(crate) fn decode_helper_in(directory: &Path) -> Helper {
+    let name = DECODE_HELPER_PATH
+        .get()
+        .and_then(|program| program.file_name())
+        .unwrap_or_else(|| panic!("the decode helper is linked as the tests start"));
+    Helper::new(&directory.join(name), Timeout::Answer.duration())
+}
+
+/// Scanning through the scan service at `socket`, its pages decoded by the
+/// tests' decode helper ([`decode_helper`]).
+pub(crate) fn scanning_at(socket: &Path) -> Scanning {
+    Scanning::at(socket).decoding_by(decode_helper())
 }
 
 /// A fixture directory of this target's.
@@ -121,7 +173,7 @@ thread_local! {
     /// The Document Scanner: one per process, as `GApplication` exports one
     /// object per identifier on the bus. Its windows are the tests'.
     static APPLICATION: adw::Application =
-        application::application(Scanning::at(&application_socket()));
+        application::application(scanning_at(&application_socket()));
 }
 
 /// The Document Scanner, registered: its startup has run.
@@ -195,7 +247,7 @@ pub(crate) fn opened(service: &ScanService) -> Window {
 /// A window of `settings` scanning through `service`, shown, once it waits
 /// for nothing.
 pub(crate) fn opened_with(service: &ScanService, settings: &gio::Settings) -> Window {
-    let window = Window::new(&registered(), settings, Scanning::at(service.socket()));
+    let window = Window::new(&registered(), settings, scanning_at(service.socket()));
     window.present();
     idle(&window);
     window

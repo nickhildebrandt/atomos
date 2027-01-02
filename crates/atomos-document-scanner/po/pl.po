@@ -297,6 +297,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Strona jest za duża, aby ją zachować. Proszę zeskanować ją ponownie w niższej rozdzielczości, wybranej w preferencjach."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Strona jest za duża, aby ją zachować. Proszę zeskanować ją ponownie w rozdzielczości %i DPI lub niższej, wybranej w preferencjach."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Nie można zapisać pliku. Proszę wybrać inny katalog lub zwolnić trochę miejsca i zapisać ponownie."
 
@@ -307,6 +312,22 @@ msgstr "Nie można zakodować strony w wybranym formacie. Proszę wybrać inny f
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Proszę zeskanować stronę przed zapisaniem dokumentu."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Wcześniejsze strony nie są jeszcze wyświetlane"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Nie można jeszcze wyświetlić stron zeskanowanych ostatnim razem. Pozostają zachowane i zostaną wyświetlone, gdy tylko będzie można je odczytać; do tego czasu proszę zapisać dokument, aby zachować strony zeskanowane teraz."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Nie można odczytać wcześniejszych stron"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Strony zeskanowane ostatnim razem nie są już przechowywane. Zamiast nich przechowywane są strony zeskanowane od tego czasu."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

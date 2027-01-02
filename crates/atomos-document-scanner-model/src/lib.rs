@@ -4,7 +4,8 @@
 //! without a screen, ported, and the records of the scans it asks of the
 //! scan service (decision 0224) in place of SANE. The service's client,
 //! its calls and replies on the wire, is `atomos-scanner-interface`'s
-//! (rulebook R3.1: a model on the catalogues' leaf alone).
+//! (rulebook R3.1); a page's pixels are the decode helper's, asked through
+//! its client (`atomos-picture`, decisions 0246 and 0247).
 //!
 //! - [`scanner`]: the scanners, their capabilities, a scan asked for, its
 //!   progress and every refusal the service names, as records.
@@ -13,8 +14,8 @@
 //!   platen page after page, one side or both, the paper's size.
 //! - [`advice`]: every refusal and condition of a scan as a sentence
 //!   saying what to do (rulebook R22.23).
-//! - [`pixels`]: a scanned page decoded by memory-safe decoders under a
-//!   bound of pixels, turned, cropped and reduced for the screen.
+//! - [`pixels`]: a scanned page decoded by the confined decode helper
+//!   under its bounds, turned, cropped and reduced for the screen.
 //! - [`page`]: a page of the document: what was scanned, its rotation and
 //!   its crop, named by a paper size or the person's own.
 //! - [`book`]: the document's page set, its order and its reorderings.
