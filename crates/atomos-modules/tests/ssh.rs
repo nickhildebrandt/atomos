@@ -1504,26 +1504,19 @@ fn the_agent_starts_with_its_socket_named_and_its_zone_utc0() {
             .lines()
             .filter(|line| line.starts_with("Environment="))
             .collect();
-        // Where the vault keeps the key, the boot's identifier beside them,
-        // by which the agent's main process tells a record of this boot
-        // from another's (`atomos_keyring::host_key::BOOT`).
-        let booted: &[&str] = if source == GRANTED {
-            &[]
-        } else {
-            &["Environment=ATOMOS_BOOT=%b"]
-        };
-        assert_eq!(
-            told,
-            [
-                &[
-                    "Environment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket",
-                    "Environment=TZ=UTC0",
-                ][..],
-                booted,
+        // Where the vault keeps the key, the agent is started by the unit's
+        // main process, which names its socket on the agent's command line,
+        // and is told the boot's identifier instead, by which it tells a
+        // record of this boot from another's (`atomos_keyring::host_key::BOOT`).
+        let expected: &[&str] = if source == GRANTED {
+            &[
+                "Environment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket",
+                "Environment=TZ=UTC0",
             ]
-            .concat(),
-            "{agent}"
-        );
+        } else {
+            &["Environment=TZ=UTC0", "Environment=ATOMOS_BOOT=%b"]
+        };
+        assert_eq!(told, expected, "{agent}");
     }
 }
 
