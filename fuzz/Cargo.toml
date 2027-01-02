@@ -1110,7 +1110,7 @@ atomos-ledger = { path = "../crates/atomos-ledger" }
 # the register's table of standing, as the one reader reads them
 # (`read_crlite_filter`, `read_revocation_list`, `read_revocation_project`;
 # decision 0415).
-atomos-revocation = { path = "../crates/atomos-revocation" }
+atomos-revocation-reader = { path = "../crates/atomos-revocation-reader" }
 # The admission register's log's entries and its checkpoints
 # (`read_register_entry`, `read_register_checkpoint`, decision 0379); its
 # acts are statements of the one form (`read_statement`).

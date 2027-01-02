@@ -153,8 +153,8 @@ impl Item {
     pub(crate) fn leaf<'a>(
         &'a self,
         timestamps: &'a [(Digest, u64)],
-    ) -> atomos_revocation::Leaf<'a> {
-        atomos_revocation::Leaf::new(self.issuer, self.hash, &self.serial, timestamps)
+    ) -> atomos_revocation_reader::Leaf<'a> {
+        atomos_revocation_reader::Leaf::new(self.issuer, self.hash, &self.serial, timestamps)
     }
 }
 

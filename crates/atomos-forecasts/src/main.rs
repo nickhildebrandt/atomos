@@ -20,7 +20,7 @@ use atomos_forecasts::command_line::COMMAND_LINE;
 use atomos_forecasts::journal;
 use atomos_forecasts::program::{SERVING, run};
 use atomos_forecasts::service::Journal;
-use atomos_revocation::machine::Machine;
+use atomos_revocation_reader::machine::Machine;
 
 fn main() -> ExitCode {
     // What systemd first, on the process's one thread, before any
@@ -56,7 +56,7 @@ fn main() -> ExitCode {
     // of its own: the program's one poll(2) waits on its socket alone,
     // inside the accepting loop every server of atomos shares, and each
     // connection is answered on a thread of its own.
-    let machine = match Machine::open() {
+    let machine = match Machine::open(atomos_revocation::journaled) {
         Ok(machine) => machine,
         Err(unopened) => {
             journal::not_started(&journal, atomos_error::said(&unopened));

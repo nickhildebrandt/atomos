@@ -143,7 +143,7 @@ fn the_verifier_judges_x509_limbo_s_cases_as_the_corpus_does_but_where_it_says_w
     // fetch scheduler, and refused past its most.
     // Its host's chain judged by the machine's revocation source, as every
     // public host's is (decision 0415 item 5).
-    let machine = atomos_revocation::machine::Machine::open()
+    let machine = atomos_revocation_reader::machine::Machine::open(atomos_revocation::journaled)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let bytes = atomos_oci::fetch::Fetcher::alone(Checked::By(machine))
         .bytes(CORPUS, CORPUS_MOST)

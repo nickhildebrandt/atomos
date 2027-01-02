@@ -179,7 +179,7 @@ fn downloaded() -> PathBuf {
     // The machine's revocation source, made once in this test process as a
     // program makes it in its `main`: Debian's hosts are judged as every
     // client of atomos judges them (decision 0415).
-    let source = atomos_revocation::machine::Machine::open()
+    let source = atomos_revocation_reader::machine::Machine::open(atomos_revocation::journaled)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     atomos_oci::fetch::Fetcher::alone(Checked::By(source))
         .have(&atomos_oci::fetch::Wanted {

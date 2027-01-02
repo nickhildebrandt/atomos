@@ -522,7 +522,7 @@ impl Debian {
         // The machine's revocation source, made once in this test process
         // as a program makes it in its `main`: Debian's hosts are judged as
         // every client of atomos judges them.
-        let source = atomos_revocation::machine::Machine::open()
+        let source = atomos_revocation_reader::machine::Machine::open(atomos_revocation::journaled)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let client = Fetcher::alone(Checked::By(source));
         let store = Cache::at(root.join("store")).expect("a store for what the archive said");

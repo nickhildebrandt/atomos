@@ -143,6 +143,9 @@ atomos-archive = { workspace = true }
 # The machine's revocation source the test of the real publishers judges
 # their chains by, as the scan's program does (decision 0415).
 atomos-revocation = { workspace = true }
+# The source's own crate, whose types name it and what it tells;
+# atomos-revocation above says that in the journal (D-20270102-1014).
+atomos-revocation-reader = { workspace = true }
 # The tests the `harness = false` targets list and run, with libtest's
 # options read by the one reader of command lines (decision 0104).
 atomos-test-harness = { workspace = true }

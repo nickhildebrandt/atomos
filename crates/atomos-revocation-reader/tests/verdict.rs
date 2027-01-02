@@ -7,9 +7,9 @@
 mod common;
 
 use atomos_cryptography::tls::revocation::{Certificate, Moment, Reason, Source, Verdict};
-use atomos_revocation::list::{self, Contents, List};
-use atomos_revocation::standing::{Standing, Table};
-use atomos_revocation::{Anchor, Chain, judge};
+use atomos_revocation_reader::list::{self, Contents, List};
+use atomos_revocation_reader::standing::{Standing, Table};
+use atomos_revocation_reader::{Anchor, Chain, judge};
 
 use common::{Draws, Item, Set, build, items};
 

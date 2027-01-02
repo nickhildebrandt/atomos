@@ -1,379 +1,141 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one reader of the machine's revocation list (decision 0415): whether
-//! a certificate a program verifies is revoked, asked by one call that
-//! answers with one typed verdict.
+//! What the machine's revocation source tells, said in the process's
+//! journal (decision 0415 item 7): [`journaled`], the one say a product's
+//! program hands its source.
 //!
-//! A machine holds two parts, each from its own authority and each verified
-//! before it reaches this crate:
-//!
-//! - **the list** ([`list`]), one file: Mozilla's CRLite filters -- every
-//!   revocation of every Certificate Transparency-logged, unexpired server
-//!   certificate of an issuer in Mozilla's root program, in Mozilla's own
-//!   encoding ([`crlite`]) -- and OneCRL's revoked intermediates as two
-//!   sorted tables of hashes, each part with its signed moment. The
-//!   fetcher (04-revocationfetch) checks Mozilla's content signature and
-//!   writes the list through [`list::write`]; every program reads it with
-//!   [`list::List::read`] and asks it where it lies.
-//! - **the register's standing** ([`standing`]): the SHA-256 of the
-//!   `SubjectPublicKeyInfo` of every subject the project's admission register
-//!   holds admitted and unlocked (decision 0379), with the moment of the
-//!   last register state that reached the machine. A table of standing, not
-//!   of revocations: a key the register never admitted is refused too. The
-//!   reader keeps what a table carried in by hand takes away apart from
-//!   what it grants ([`standing::Standing::follow`]).
-//!
-//! - **the machine's source** ([`machine`]): the two parts as the machine
-//!   keeps them in its files, read when a program makes its source and
-//!   again at each event of their directories, beside the handshakes and
-//!   never inside one, and asked by atomos-cryptography's check of every
-//!   TLS handshake through its `Revocation` trait -- the cryptography crate
-//!   holds the check, this crate the parts (the coordinator's ruling of
-//!   2026-12-30).
-//!
-//! [`judge`] is the one call: a verified chain, described by the hashes
-//! of its certificates ([`Chain`]), against both parts, answered by a
-//! [`Verdict`](atomos_cryptography::tls::revocation::Verdict) -- revoked, by which source and as of which moment; not
-//! revoked, as of which moment; or not known, and why. Nothing is asked
-//! over the network, and nothing is hashed here: every digest is the
-//! caller's, computed by atomos-cryptography over OpenSSL (decision 0261).
-//! A list or a table that is late is said by whoever keeps it and never
-//! enforced ("detect and warn", D-20261223-0423-2; 0379 item 8): what a
-//! late list lists stays revoked.
-//!
-//! A program reads the list it finds and asks it of each chain it has
-//! verified -- here an intermediate OneCRL lists:
+//! The source is `atomos-revocation-reader`'s, which links no journal:
+//! what it has to say it hands its program as a value, an [`Event`], and
+//! the program says it (D-20270102-1014), so that the build program, which
+//! judges a certificate as the product does, says it as its own output and
+//! links no journal. A product's program makes its source once in its
+//! `main` and hands it this crate's [`journaled`]:
 //!
 //! ```
-//! use atomos_revocation::list::{self, Contents, List};
-//! use atomos_cryptography::tls::revocation::{Certificate, Moment, Source, Verdict};
-//! use atomos_revocation::{Anchor, Chain, Leaf, judge};
+//! use atomos_revocation_reader::machine::Machine;
 //!
-//! let leaf = Certificate { subject_key: [1; 32], issuer_serial: [2; 32], subject_and_key: [3; 32] };
-//! let intermediate =
-//!     Certificate { subject_key: [4; 32], issuer_serial: [5; 32], subject_and_key: [6; 32] };
-//! let bytes = list::write(&Contents {
-//!     crlite_moment: Moment(1_000),
-//!     onecrl_moment: Moment(2_000),
-//!     issuer_serial: vec![intermediate.issuer_serial],
-//!     subject_and_key: Vec::new(),
-//!     filters: Vec::new(),
-//! })?;
-//! let list = List::read(bytes)?;
-//!
-//! let timestamps = [([7; 32], 1_500)];
-//! let chain = Chain {
-//!     anchor: Anchor::Public,
-//!     leaf: Leaf::new([4; 32], [8; 32], &[9], &timestamps),
-//!     certificates: &[leaf, intermediate],
-//! };
-//! assert_eq!(
-//!     judge(Some(&list), None, &chain),
-//!     Verdict::Revoked { source: Source::OneCrl, as_of: Moment(2_000) },
-//! );
-//! # Ok::<(), atomos_revocation::Unread>(())
+//! let source = Machine::open(atomos_revocation::journaled)?;
+//! assert!(source.unread().len() <= 3);
+//! # Ok::<(), atomos_revocation_reader::machine::Unopened>(())
 //! ```
 
 #![forbid(unsafe_code)]
 
-mod bytes;
-pub mod crlite;
-pub mod list;
-pub mod machine;
-pub mod standing;
-mod verdict;
+use atomos_journal::message::revocation::{
+    REVOCATION_LIST_CURRENT, REVOCATION_LIST_LATE, REVOCATION_LIST_MISSING,
+    REVOCATION_LIST_UNREADABLE, REVOCATION_PART_UNREAD, REVOCATION_SOURCE_ENDED,
+};
+use atomos_journal::{Journal, Priority};
+use atomos_revocation_reader::machine::Event;
 
-pub use verdict::{Anchor, Chain, Leaf, judge};
+/// `event`, as the machine's source told it, said in the process's
+/// journal: what a product's program hands its source to say what it
+/// tells ([`atomos_revocation_reader::machine::Machine::open`]).
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the source hands each event to its program by value, as Machine::open takes where to hand it"
+)]
+pub fn journaled(event: Event) {
+    said_in(&mut atomos_journal::Process, &event);
+}
 
-/// Why bytes were not read as a list, a filter or a table: each refusal
-/// with the byte it was refused at.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A field reaches past the end.
-    #[error("at byte {at}: {field} is cut short")]
-    Short {
-        /// Where the field begins.
-        at: usize,
-        /// The field.
-        field: &'static str,
-    },
-    /// A count of items more than the bytes that remain could hold.
-    #[error("at byte {at}: {count} counted of {field}, more than the bytes that remain hold")]
-    Counted {
-        /// Where the count lies.
-        at: usize,
-        /// What is counted.
-        field: &'static str,
-        /// The count.
-        count: u64,
-    },
-    /// Bytes after the last field.
-    #[error("at byte {at}: bytes after the end")]
-    Trailing {
-        /// Where the bytes after the end begin.
-        at: usize,
-    },
-    /// Not a file of the format named.
-    #[error("at byte 0: not {format}, whose first line is its name")]
-    Name {
-        /// The format's name.
-        format: &'static str,
-    },
-    /// A filter of another encoding than Mozilla's.
-    #[error(
-        "at byte {at}: a CRLite filter of encoding {found}, where Mozilla's encoding 3 is read"
-    )]
-    Encoding {
-        /// Where the encoding lies.
-        at: usize,
-        /// The encoding found.
-        found: u8,
-    },
-    /// A filter's reserved byte other than nought.
-    #[error("at byte {at}: the reserved byte is {found}, where nought is read")]
-    Reserved {
-        /// Where the byte lies.
-        at: usize,
-        /// The byte found.
-        found: u8,
-    },
-    /// An issuer's key of a length other than a SHA-256's.
-    #[error("at byte {at}: an issuer's key of {length} bytes, where a SHA-256 of 32 is read")]
-    IssuerKey {
-        /// Where the key's length lies.
-        at: usize,
-        /// The length found.
-        length: u64,
-    },
-    /// Items of a sorted table out of order, or one twice.
-    #[error("at byte {at}: {field} out of order: each follows the one before, once")]
-    Order {
-        /// Where the item lies.
-        at: usize,
-        /// The item.
-        field: &'static str,
-    },
-    /// An item of a set given twice.
-    #[error("at byte {at}: {field} twice")]
-    Twice {
-        /// Where the second lies.
-        at: usize,
-        /// The item.
-        field: &'static str,
-    },
-    /// A block's inversion neither nought nor one.
-    #[error("at byte {at}: the inversion is {found}, where nought or one is read")]
-    Inversion {
-        /// Where the byte lies.
-        at: usize,
-        /// The byte found.
-        found: u8,
-    },
-    /// An exception longer than any serial.
-    #[error("at byte {at}: an exception of {length} bytes, longer than any serial")]
-    Serial {
-        /// Where its length lies.
-        at: usize,
-        /// The length found.
-        length: u64,
-    },
-    /// More approximate columns than a filter may hold.
-    #[error("at byte {at}: {columns} approximate columns, more than a filter holds")]
-    Columns {
-        /// Where the count lies.
-        at: usize,
-        /// The count found.
-        columns: usize,
-    },
-    /// More filters than a list may hold.
-    #[error("at byte {at}: {count} filters, more than a list holds")]
-    Filters {
-        /// Where the count lies.
-        at: usize,
-        /// The count found.
-        count: usize,
-    },
-    /// A list that would have its reader hold more than a list may: its
-    /// filters times the issuers of all of them, and the exceptions of all
-    /// their blocks.
-    #[error("at byte {at}: {held} places and exceptions, more than a list may hold")]
-    Held {
-        /// Where the filters' count lies.
-        at: usize,
-        /// What the list would have its reader hold.
-        held: u64,
-    },
-    /// A block asked in more columns than the filter holds.
-    #[error(
-        "at byte {at}: a block asked in {rank} approximate columns, where the filter holds {columns}"
-    )]
-    Rank {
-        /// Where the block's key lies.
-        at: usize,
-        /// The block's rank.
-        rank: usize,
-        /// The filter's columns.
-        columns: usize,
-    },
-    /// A block reaching further past the column it is asked in than one
-    /// equation's window.
-    #[error("at byte {at}: a block reaches more than one window past its column")]
-    Reach {
-        /// Where the block's key lies.
-        at: usize,
-    },
-    /// A file longer than its format is read to.
-    #[error("at byte {at}: {length} bytes, more than the {bound} {format} is read to")]
-    Long {
-        /// Where the bound is passed.
-        at: usize,
-        /// The file's length.
-        length: usize,
-        /// The bound.
-        bound: usize,
-        /// The format.
-        format: &'static str,
-    },
-    /// A table of standing of no subject.
-    #[error(
-        "at byte {at}: a table of standing of no subject; a table is never shortened to nothing (decision 0379 item 9)"
-    )]
-    Nothing {
-        /// Where the count lies.
-        at: usize,
-    },
-    /// A read of the bytes where they lie that failed: the file's, as
-    /// the system answered.
-    #[error("at byte {at}: {field} could not be read: {kind}")]
-    Failed {
-        /// Where the read began.
-        at: usize,
-        /// The field read.
-        field: &'static str,
-        /// What the system answered.
-        kind: std::io::ErrorKind,
-    },
-    /// A filter of the list that does not read.
-    #[error("filter {index} of the list, at byte {at}: {unread}")]
-    Filter {
-        /// The filter's place among the list's filters, from nought.
-        index: usize,
-        /// Where its bytes begin in the list.
-        at: usize,
-        /// Why it does not read.
-        unread: Box<Unread>,
-    },
+/// `event` said in `journal`: the catalogue's message of its kind, at its
+/// priority, in the event's own text.
+fn said_in(journal: &mut dyn Journal, event: &Event) {
+    let (priority, message) = match event {
+        Event::ListMissing => (Priority::Warning, &REVOCATION_LIST_MISSING),
+        Event::ListUnreadable(_) => (Priority::Warning, &REVOCATION_LIST_UNREADABLE),
+        Event::ListLate(_) => (Priority::Warning, &REVOCATION_LIST_LATE),
+        Event::ListCurrent(_) => (Priority::Notice, &REVOCATION_LIST_CURRENT),
+        Event::PartUnread(_) => (Priority::Warning, &REVOCATION_PART_UNREAD),
+        Event::Ended(_) => (Priority::Error, &REVOCATION_SOURCE_ENDED),
+    };
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        message,
+        &event.to_string(),
+    ));
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Unread;
+    use std::path::PathBuf;
 
-    /// Verifies: REQ-REVOCATION-12. Technique: partition. Oracle:
-    /// specification (a refusal names its fault and the byte it was found
-    /// at, CONTRIBUTING §6).
-    /// Every refusal says what departs and the byte it was found at.
+    use atomos_cryptography::tls::revocation::Moment;
+    use atomos_journal::{Priority, Recording};
+    use atomos_revocation_reader::machine::{Ended, Event, Unread};
+
+    use super::said_in;
+
+    /// Verifies: REQ-REVOCATION-21. Technique: partition. Oracle: specification.
+    ///
+    /// Each kind of what the source tells is said as the catalogue's
+    /// message of it, at its priority, with a way out, in the event's own
+    /// text -- the one copy of it, which the build program says as its own
+    /// output too (D-20270102-1014).
     #[test]
-    fn every_refusal_says_what_departs_and_where() {
-        let field = "a field";
-        let said = [
+    fn each_event_is_said_as_its_message_in_its_own_text() {
+        let moment = Moment(1_767_312_000_000);
+        let events = [
             (
-                Unread::Short { at: 1, field },
-                "at byte 1: a field is cut short",
+                Event::ListMissing,
+                "revocation-list-missing",
+                Priority::Warning,
             ),
             (
-                Unread::Counted {
-                    at: 2,
-                    field,
-                    count: 9,
-                },
-                "at byte 2: 9 counted of a field, more than the bytes that remain hold",
-            ),
-            (Unread::Trailing { at: 3 }, "at byte 3: bytes after the end"),
-            (
-                Unread::Name { format: "atomos-x" },
-                "at byte 0: not atomos-x, whose first line is its name",
+                Event::ListUnreadable(moment),
+                "revocation-list-unreadable",
+                Priority::Warning,
             ),
             (
-                Unread::Encoding { at: 0, found: 4 },
-                "at byte 0: a CRLite filter of encoding 4, where Mozilla's encoding 3 is read",
+                Event::ListLate(moment),
+                "revocation-list-late",
+                Priority::Warning,
             ),
             (
-                Unread::Reserved { at: 1, found: 7 },
-                "at byte 1: the reserved byte is 7, where nought is read",
+                Event::ListCurrent(moment),
+                "revocation-list-current",
+                Priority::Notice,
             ),
             (
-                Unread::IssuerKey { at: 4, length: 31 },
-                "at byte 4: an issuer's key of 31 bytes, where a SHA-256 of 32 is read",
+                Event::PartUnread(Unread {
+                    path: PathBuf::from("/var/lib/atomos/revocation/list"),
+                    why: "at byte 0: not atomos-revocation-list".to_owned(),
+                }),
+                "revocation-part-unread",
+                Priority::Warning,
             ),
             (
-                Unread::Order { at: 5, field },
-                "at byte 5: a field out of order: each follows the one before, once",
-            ),
-            (Unread::Twice { at: 6, field }, "at byte 6: a field twice"),
-            (
-                Unread::Inversion { at: 7, found: 2 },
-                "at byte 7: the inversion is 2, where nought or one is read",
-            ),
-            (
-                Unread::Serial { at: 8, length: 256 },
-                "at byte 8: an exception of 256 bytes, longer than any serial",
-            ),
-            (
-                Unread::Columns {
-                    at: 9,
-                    columns: 256,
-                },
-                "at byte 9: 256 approximate columns, more than a filter holds",
-            ),
-            (
-                Unread::Held { at: 12, held: 9 },
-                "at byte 12: 9 places and exceptions, more than a list may hold",
-            ),
-            (
-                Unread::Rank {
-                    at: 10,
-                    rank: 2,
-                    columns: 1,
-                },
-                "at byte 10: a block asked in 2 approximate columns, where the filter holds 1",
-            ),
-            (
-                Unread::Reach { at: 11 },
-                "at byte 11: a block reaches more than one window past its column",
-            ),
-            (
-                Unread::Failed {
-                    at: 12,
-                    field,
-                    kind: std::io::ErrorKind::UnexpectedEof,
-                },
-                "at byte 12: a field could not be read: unexpected end of file",
-            ),
-            (
-                Unread::Long {
-                    at: 12,
-                    length: 13,
-                    bound: 12,
-                    format: "atomos-x",
-                },
-                "at byte 12: 13 bytes, more than the 12 atomos-x is read to",
-            ),
-            (
-                Unread::Nothing { at: 14 },
-                "at byte 14: a table of standing of no subject; a table is never shortened to nothing (decision 0379 item 9)",
-            ),
-            (
-                Unread::Filter {
-                    index: 1,
-                    at: 15,
-                    unread: Box::new(Unread::Trailing { at: 16 }),
-                },
-                "filter 1 of the list, at byte 15: at byte 16: bytes after the end",
+                Event::Ended(Ended {
+                    why: "its wait failed".to_owned(),
+                }),
+                "revocation-source-ended",
+                Priority::Error,
             ),
         ];
-        for (unread, text) in said {
-            assert_eq!(unread.to_string(), text);
+        for (event, id, priority) in events {
+            let mut journal = Recording::default();
+            said_in(&mut journal, &event);
+            let [said] = journal.entries.as_slice() else {
+                panic!("{event:?}: said {:?}", journal.entries);
+            };
+            let Some(message) = said.message else {
+                panic!("{event:?}: said as no message");
+            };
+            assert_eq!(message.id, id);
+            assert_eq!(said.priority, priority, "{id}");
+            assert_eq!(said.text, event.to_string(), "{id}");
+            assert!(
+                message
+                    .logged()
+                    .is_some_and(|logged| !logged.remedy.is_empty()),
+                "{id} says no way out"
+            );
         }
+        assert_eq!(
+            Event::ListMissing.to_string(),
+            "no revocation list: certificates of the public web are taken, their revocation not \
+             known"
+        );
     }
 }

@@ -8,7 +8,7 @@
 //! **One thread waits, in poll(2)**, on the socket, every connection,
 //! the pipe a lookup's thread writes to when its answer came, and the
 //! events of the machine's revocation lists, which it renews the source its
-//! lookups' TLS is judged by at ([`atomos_revocation::machine::Renewal`]);
+//! lookups' TLS is judged by at ([`atomos_revocation_reader::machine::Renewal`]);
 //! it wakes for nothing else but what [`crate::service::Service::wake`]
 //! names while a session runs. With no connection it waits for one, at most [`IDLE`],
 //! and then ends: socket activation starts it again for the next.
@@ -57,7 +57,7 @@ use atomos_journal::message::location::{
     LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_SERVICE_STARTED, LOCATION_SERVICE_STOPPED,
     LOCATION_SESSION_STARTED,
 };
-use atomos_revocation::machine::Renewal;
+use atomos_revocation_reader::machine::Renewal;
 use atomos_secret::SecretString;
 use atomos_serving::accepting::{Accepted, Polled};
 use atomos_syscall::event::{PollFd, PollFlags};

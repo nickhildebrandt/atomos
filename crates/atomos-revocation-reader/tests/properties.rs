@@ -9,8 +9,8 @@ mod common;
 
 use atomos_clubcard::Status;
 use atomos_cryptography::tls::revocation::Moment;
-use atomos_revocation::crlite::Filter;
-use atomos_revocation::list::{self, Contents, List};
+use atomos_revocation_reader::crlite::Filter;
+use atomos_revocation_reader::list::{self, Contents, List};
 use proptest::prelude::*;
 
 use common::{Draws, Item, Set, build, items};

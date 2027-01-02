@@ -843,12 +843,14 @@ pub(crate) fn disk(file: PathBuf, format: Format, serial: Option<&str>, written:
 /// program makes it: Ubuntu's own hosts' chains judged as every client of
 /// atomos judges them.
 fn judged_by_the_machine() -> Checked {
-    static SOURCE: OnceLock<Arc<atomos_revocation::machine::Machine>> = OnceLock::new();
+    static SOURCE: OnceLock<Arc<atomos_revocation_reader::machine::Machine>> = OnceLock::new();
     let source = SOURCE.get_or_init(|| {
-        atomos_revocation::machine::Machine::open()
+        atomos_revocation_reader::machine::Machine::open(atomos_revocation::journaled)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     });
-    Checked::By(Arc::<atomos_revocation::machine::Machine>::clone(source))
+    Checked::By(Arc::<atomos_revocation_reader::machine::Machine>::clone(
+        source,
+    ))
 }
 
 /// `file`, from the downloads the acceptance tests share, fetched there

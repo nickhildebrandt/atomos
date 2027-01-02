@@ -112,7 +112,7 @@ enum Unmade {
     Client(#[from] atomos_etcd::Error),
     /// The machine's revocation source could not be made.
     #[error("the machine's revocation source")]
-    Unopened(#[from] atomos_revocation::machine::Unopened),
+    Unopened(#[from] atomos_revocation_reader::machine::Unopened),
 }
 
 /// The client of the member of etcd on this server, made of the files
@@ -156,7 +156,8 @@ fn client(context: &Context) -> Result<Client, Unmade> {
         // The source is made only for a client that can be made of what
         // k3s handed: what it has not handed is said first, by its file.
         Ok(handed) => {
-            let source = atomos_revocation::machine::Machine::open()?;
+            let source =
+                atomos_revocation_reader::machine::Machine::open(atomos_revocation::journaled)?;
             Ok(handed.client(Checked::By(source))?)
         }
     }

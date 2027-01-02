@@ -95,7 +95,7 @@ fn a_bare_image_builds() -> ExitCode {
         // The machine's revocation source, made once for the one build that
         // reaches Debian's network, as a program makes it in its `main`.
         atomos_cryptography::tls::revocation::Checked::By(
-            atomos_revocation::machine::Machine::open()
+            atomos_revocation_reader::machine::Machine::open(atomos_revocation::journaled)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         ),
     );

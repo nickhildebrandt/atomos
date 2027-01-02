@@ -382,6 +382,7 @@ members = [
     "crates/atomos-zfs",
     "crates/atomos-clubcard",
     "crates/atomos-revocation",
+    "crates/atomos-revocation-reader",
     "crates/atomos-scene",
     "crates/atomos-renderer",
     "crates/atomos-text",
@@ -468,7 +469,7 @@ bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] 
 # (atomos-quic, quinn-proto adopted).
 bytes = "1.12.1"
 # Mozilla's own CRLite query, unchanged, the differential test's reference
-# for atomos-revocation's reader and atomos-clubcard's adopted query
+# for atomos-revocation-reader's reader and atomos-clubcard's adopted query
 # (decision 0415): a development dependency alone, without its defaults --
 # bincode (unmaintained, RUSTSEC-2025-0141) and sha2 stay out; it reads its
 # encoding 4, which the test writes beside Mozilla's encoding 3.
@@ -927,6 +928,7 @@ atomos-sysroot = { path = "crates/atomos-sysroot", version = "0.1.0" }
 atomos-resident-interface = { path = "crates/atomos-resident-interface", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }
 atomos-revocation = { path = "crates/atomos-revocation", version = "0.1.0" }
+atomos-revocation-reader = { path = "crates/atomos-revocation-reader", version = "0.1.0" }
 atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-scand = { path = "crates/atomos-scand", version = "0.1.0" }
 atomos-secret = { path = "crates/atomos-secret", version = "0.1.0" }

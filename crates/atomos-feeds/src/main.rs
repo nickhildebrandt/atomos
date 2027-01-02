@@ -40,17 +40,18 @@ fn main() -> ExitCode {
         // The machine's revocation source, made once and renewed on a
         // thread of its own: each run is one pass, with no loop of its own
         // to take the lists' events.
-        let checked = match atomos_revocation::machine::Machine::open() {
-            Ok(machine) => atomos_cryptography::tls::revocation::Checked::By(machine),
-            Err(unopened) => {
-                atomos_feeds::program::say(
-                    &mut atomos_journal::Process,
-                    atomos_journal::Priority::Error,
-                    atomos_error::said(&unopened),
-                );
-                return 1;
-            }
-        };
+        let checked =
+            match atomos_revocation_reader::machine::Machine::open(atomos_revocation::journaled) {
+                Ok(machine) => atomos_cryptography::tls::revocation::Checked::By(machine),
+                Err(unopened) => {
+                    atomos_feeds::program::say(
+                        &mut atomos_journal::Process,
+                        atomos_journal::Priority::Error,
+                        atomos_error::said(&unopened),
+                    );
+                    return 1;
+                }
+            };
         atomos_feeds::program::run(
             &invocation,
             &atomos_feeds::program::Context::of_the_machine(checked),

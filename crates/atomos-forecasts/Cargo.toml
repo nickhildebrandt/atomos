@@ -72,6 +72,9 @@ atomos-peer = { workspace = true }
 # The machine's revocation source, made once in its `main` and renewed on a
 # thread of its own (decision 0415).
 atomos-revocation = { workspace = true }
+# The source's own crate, whose types name it and what it tells;
+# atomos-revocation above says that in the journal (D-20270102-1014).
+atomos-revocation-reader = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }

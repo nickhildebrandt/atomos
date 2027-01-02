@@ -41,7 +41,7 @@ use atomos_dyndns::settings::{self, Keeping, Settings, Source};
 use atomos_dyndns::{address, service, tsig, update};
 use atomos_interface_name::InterfaceName;
 use atomos_journal::Priority;
-use atomos_revocation::machine::{Machine, Unopened};
+use atomos_revocation_reader::machine::{Machine, Unopened};
 use atomos_secret::{SecretString, credential};
 
 /// How often the interface is asked again with nothing announced: what a
@@ -202,7 +202,8 @@ fn run() -> Result<Infallible, Error> {
     // The machine's revocation source, made once and renewed on a thread
     // of its own: the loop waits on the kernel's addresses, or sleeps until
     // it asks again, and on nothing else.
-    let checked = Checked::By(Machine::open().map_err(Error::Unopened)?);
+    let checked =
+        Checked::By(Machine::open(atomos_revocation::journaled).map_err(Error::Unopened)?);
     let keeper = Keeper::new(
         &settings,
         &secret(credential::directory().as_deref())?,

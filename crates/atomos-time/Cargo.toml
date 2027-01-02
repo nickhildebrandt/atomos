@@ -82,6 +82,9 @@ atomos-publicsuffix = { workspace = true }
 # exchange's servers judged by it in synchronise's loop, and the server's
 # own chain followed by it (decision 0415).
 atomos-revocation = { workspace = true }
+# The source's own crate, whose types name it and what it tells;
+# atomos-revocation above says that in the journal (D-20270102-1014).
+atomos-revocation-reader = { workspace = true }
 # The server's certificate and key, systemd's credentials, read by the one
 # reader of a credential into a box that wipes them (decision 0156).
 atomos-secret = { workspace = true }

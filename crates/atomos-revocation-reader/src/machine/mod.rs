@@ -74,10 +74,16 @@
 //! a chain of the public web is taken, its verdict said not known or late
 //! on the connection, so that the machine is never cut off from the server
 //! it would fetch a newer list from; what a late list lists stays revoked.
-//! Each program says it once in the journal -- `revocation-list-missing`,
-//! `revocation-list-late`, with the way out -- at its first judgement that
-//! rests on it, and `revocation-list-current` when it judges by a current
-//! list again.
+//! The source tells it once -- [`Event::ListMissing`],
+//! [`Event::ListLate`] -- at its program's first judgement that rests on
+//! it, and [`Event::ListCurrent`] when it judges by a current list again.
+//!
+//! **What it tells** is handed to the program as a value, an [`Event`],
+//! and the program says it: the product in its journal, with the way out
+//! (`atomos-revocation`'s `journaled`), the build program as its own
+//! output. The source links no journal, so that the build program judges a
+//! certificate as the product does and links none (D-20270102-1014); the
+//! text of each is the event's alone.
 //!
 //! **A server's own chain** is judged by the same function as a peer's
 //! ([`Machine::presented`]): followed at the server's load and at each
@@ -96,12 +102,6 @@ use std::time::SystemTime;
 
 use atomos_cryptography::tls::revocation::{
     Description, Digest, Judgement, Late, Moment, Reason, Revocation, Roots, Source, Verdict,
-};
-use atomos_journal::Journal;
-use atomos_journal::Priority;
-use atomos_journal::message::revocation::{
-    REVOCATION_LIST_CURRENT, REVOCATION_LIST_LATE, REVOCATION_LIST_MISSING,
-    REVOCATION_LIST_UNREADABLE, REVOCATION_PART_UNREAD, REVOCATION_SOURCE_ENDED,
 };
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 
@@ -247,8 +247,7 @@ impl View {
     }
 }
 
-/// How the list was last said in the journal, by its value in
-/// [`Machine::said`].
+/// How the list was last told, by its value in [`Machine::said`].
 const SAID_CURRENT: u8 = 0;
 /// The list said missing.
 const SAID_MISSING: u8 = 1;
@@ -282,6 +281,65 @@ pub struct Ended {
     pub why: String,
 }
 
+/// What the source tells its program, handed to it as a value for it to
+/// say (D-20270102-1014): each change of how the list stands at a
+/// judgement of the public web, once; a part that did not read; the
+/// reader's end. Its text is its [`fmt::Display`], the one copy of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// No list: a chain of the public web is taken, its revocation not
+    /// known.
+    ListMissing,
+    /// The list of this moment could not be read where it lies, or changed
+    /// in place since it was read: a chain of the public web is taken, its
+    /// revocation not known.
+    ListUnreadable(Moment),
+    /// The list of this moment is late: still used, and revocations since
+    /// it not known.
+    ListLate(Moment),
+    /// The list of this moment is current, after it was told missing,
+    /// unreadable or late.
+    ListCurrent(Moment),
+    /// A part did not read, and the part read before it answers.
+    PartUnread(Unread),
+    /// The reader ended, so that no change of the parts will be told.
+    Ended(Ended),
+}
+
+impl fmt::Display for Event {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ListMissing => formatter.write_str(
+                "no revocation list: certificates of the public web are taken, their \
+                 revocation not known",
+            ),
+            Self::ListUnreadable(moment) => write!(
+                formatter,
+                "the revocation list of {} (milliseconds since 1970) could not be read where it \
+                 lies, or changed in place since it was read: certificates of the public web \
+                 are taken, their revocation not known",
+                moment.0
+            ),
+            Self::ListLate(moment) => write!(
+                formatter,
+                "the revocation list of {} (milliseconds since 1970) is late: it is still used, \
+                 and revocations since it are not known",
+                moment.0
+            ),
+            Self::ListCurrent(moment) => write!(
+                formatter,
+                "the revocation list of {} (milliseconds since 1970) is current",
+                moment.0
+            ),
+            Self::PartUnread(part) => write!(formatter, "{part}: the part read before it answers"),
+            Self::Ended(ended) => write!(formatter, "{ended}"),
+        }
+    }
+}
+
+/// Where the source hands what it tells: the program's, which says it.
+type Teller = Box<dyn FnMut(Event) + Send>;
+
 /// What the renewals have published so far: how many, and whether the
 /// reader ended.
 #[derive(Debug, Default)]
@@ -304,8 +362,8 @@ pub struct Machine {
     /// How the list was last said ([`SAID_CURRENT`], [`SAID_MISSING`],
     /// [`SAID_LATE`], [`SAID_UNREADABLE`]).
     said: AtomicU8,
-    /// The journal the list is said in: the process's.
-    journal: Mutex<Box<dyn Journal + Send>>,
+    /// Where what it tells is handed: the program's, which says it.
+    told: Mutex<Teller>,
 }
 
 impl fmt::Debug for Machine {
@@ -325,14 +383,15 @@ impl Machine {
     /// needs it alone -- unshare(2) of a user namespace, which refuses a
     /// process of more threads (`EINVAL`), or the taking of systemd's
     /// descriptors -- comes first, or the program takes the loop form
-    /// ([`Machine::open_in_loop`]), which starts none.
+    /// ([`Machine::open_in_loop`]), which starts none. What it tells is
+    /// handed to `tell`, which says it ([`Event`]).
     ///
     /// # Errors
     ///
     /// [`Unopened::Twice`] where the program made one before;
     /// [`Unopened::Thread`] where its thread could not be started.
-    pub fn open() -> Result<Arc<Self>, Unopened> {
-        let (machine, renewal) = Self::open_in_loop()?;
+    pub fn open(tell: impl FnMut(Event) + Send + 'static) -> Result<Arc<Self>, Unopened> {
+        let (machine, renewal) = Self::open_in_loop(tell)?;
         let spawned = std::thread::Builder::new().name("revocation".to_owned());
         spawned
             .spawn(move || renewal.renewing())
@@ -343,18 +402,21 @@ impl Machine {
     /// The machine's source for a program with an event loop, made once in
     /// its `main`: the parts read now, and the [`Renewal`] its loop takes as
     /// a source, renewing the parts at each event of their directories.
+    /// What it tells is handed to `tell`, which says it ([`Event`]).
     ///
     /// # Errors
     ///
     /// [`Unopened::Twice`] where the program made one before.
-    pub fn open_in_loop() -> Result<(Arc<Self>, Renewal), Unopened> {
+    pub fn open_in_loop(
+        tell: impl FnMut(Event) + Send + 'static,
+    ) -> Result<(Arc<Self>, Renewal), Unopened> {
         // Ordering: AcqRel -- one swap of the flag decides the one caller that
         // opens the source; it publishes no other data.
         if OPENED.swap(true, Ordering::AcqRel) {
             return Err(Unopened::Twice);
         }
         let reader = Reader::new(Place::machine(), Roots::default());
-        let machine = Arc::new(Self::over(&reader, Box::new(atomos_journal::Process)));
+        let machine = Arc::new(Self::over(&reader, Box::new(tell)));
         let renewal = Renewal {
             reader,
             machine: Arc::clone(&machine),
@@ -362,15 +424,15 @@ impl Machine {
         Ok((machine, renewal))
     }
 
-    /// The source publishing what `reader` read, saying the list in
-    /// `journal`.
-    fn over(reader: &Reader, journal: Box<dyn Journal + Send>) -> Self {
+    /// The source publishing what `reader` read, handing what it tells to
+    /// `told`.
+    fn over(reader: &Reader, told: Teller) -> Self {
         Self {
             view: Mutex::new(Arc::new(reader.view())),
             unread: Mutex::new(reader.unread().to_vec()),
             renewed: (Mutex::default(), Condvar::new()),
             said: AtomicU8::new(SAID_CURRENT),
-            journal: Mutex::new(journal),
+            told: Mutex::new(told),
         }
     }
 
@@ -381,15 +443,7 @@ impl Machine {
         let unread = reader.unread().to_vec();
         let before = std::mem::replace(&mut *lock(&self.unread), unread.clone());
         for part in unread.iter().filter(|part| !before.contains(part)) {
-            lock(&self.journal).record(&atomos_journal::entry::Entry::new(
-                Priority::Warning,
-                &REVOCATION_PART_UNREAD,
-                &format!(
-                    "{}: {}: the part read before it answers",
-                    part.path.display(),
-                    part.why
-                ),
-            ));
+            self.tell(Event::PartUnread(part.clone()));
         }
         let (renewed, woken) = &self.renewed;
         lock(renewed).count += 1;
@@ -398,11 +452,7 @@ impl Machine {
 
     /// The reader's end published: every waiter is woken and told.
     fn end(&self, ended: Ended) {
-        lock(&self.journal).record(&atomos_journal::entry::Entry::new(
-            Priority::Error,
-            &REVOCATION_SOURCE_ENDED,
-            &ended.to_string(),
-        ));
+        self.tell(Event::Ended(ended.clone()));
         let (renewed, woken) = &self.renewed;
         lock(renewed).ended = Some(ended);
         woken.notify_all();
@@ -514,43 +564,18 @@ impl Machine {
         if self.said.swap(state, Ordering::AcqRel) == state {
             return;
         }
-        let (priority, message, text): (Priority, _, String) = match list {
-            Some(list) if unreadable => (
-                Priority::Warning,
-                &REVOCATION_LIST_UNREADABLE,
-                format!(
-                    "the revocation list of {} (milliseconds since 1970) could not be read \
-                         where it lies, or changed in place since it was read: certificates of \
-                         the public web are taken, their revocation not known",
-                    list.crlite_moment().0
-                ),
-            ),
-            None => (
-                Priority::Warning,
-                &REVOCATION_LIST_MISSING,
-                "no revocation list: certificates of the public web are taken, their \
-                     revocation not known"
-                    .to_owned(),
-            ),
-            Some(list) if list.late(now) => (
-                Priority::Warning,
-                &REVOCATION_LIST_LATE,
-                format!(
-                    "the revocation list of {} (milliseconds since 1970) is late: it is \
-                         still used, and revocations since it are not known",
-                    list.crlite_moment().0
-                ),
-            ),
-            Some(list) => (
-                Priority::Notice,
-                &REVOCATION_LIST_CURRENT,
-                format!(
-                    "the revocation list of {} (milliseconds since 1970) is current",
-                    list.crlite_moment().0
-                ),
-            ),
-        };
-        lock(&self.journal).record(&atomos_journal::entry::Entry::new(priority, message, &text));
+        self.tell(match list {
+            Some(list) if unreadable => Event::ListUnreadable(list.crlite_moment()),
+            None => Event::ListMissing,
+            Some(list) if list.late(now) => Event::ListLate(list.crlite_moment()),
+            Some(list) => Event::ListCurrent(list.crlite_moment()),
+        });
+    }
+
+    /// `event` handed to the program, which says it.
+    fn tell(&self, event: Event) {
+        let mut told = lock(&self.told);
+        (*told)(event);
     }
 }
 

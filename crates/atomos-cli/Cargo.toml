@@ -331,6 +331,9 @@ atomos-removal = { workspace = true }
 # by the first of its commands that verifies a TLS peer, and judged by every
 # client of the invocation after.
 atomos-revocation = { workspace = true }
+# The source's own crate, whose types name it and what it tells;
+# atomos-revocation above says that in the journal (D-20270102-1014).
+atomos-revocation-reader = { workspace = true }
 # `atomos scan`: the feeds, the matching and the report (round 16, M4.3).
 atomos-scan = { workspace = true }
 # Every secret the command line reads, makes or hands on -- a private key, a

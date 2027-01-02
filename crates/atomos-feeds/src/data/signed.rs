@@ -44,7 +44,7 @@
 //! into the set read, in place; one that took anything stages the set
 //! whole and swaps it.
 //!
-//! **What a run writes.** The machine's list ([`atomos_revocation::list`])
+//! **What a run writes.** The machine's list ([`atomos_revocation_reader::list`])
 //! of the two changesets taken, where it differs from the list there --
 //! written, synced and renamed into its directory, whose event tells every
 //! program of it (decision 0415 item 4).
@@ -69,7 +69,7 @@ use std::time::{Duration, SystemTime};
 use atomos_cryptography::content_signature::Root;
 use atomos_cryptography::tls::revocation::Moment;
 use atomos_journal::Priority;
-use atomos_revocation::list::{self, List};
+use atomos_revocation_reader::list::{self, List};
 use atomos_syscall_process::bounded;
 
 use crate::data::catalogue::{Kind, Program, Row};

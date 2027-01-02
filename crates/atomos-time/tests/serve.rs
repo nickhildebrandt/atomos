@@ -43,7 +43,7 @@ use atomos_ntp::server::cookie::{KEPT, KeySet, ROTATED_EVERY, Unopened};
 use atomos_ntp::source::{NtsSession, SourceAction, Unselectable};
 use atomos_ntp::system::System;
 use atomos_ntp::time::{MonotonicInstant, PollInterval, SignedDuration, Timestamp};
-use atomos_revocation::machine::Machine;
+use atomos_revocation_reader::machine::Machine;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::{self, AddressFamily, Shutdown, SocketType, shutdown, sockopt};
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
@@ -959,7 +959,7 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
             Some(directory.path()),
             &interface,
             &shared,
-            Machine::open
+            || Machine::open(atomos_revocation::journaled)
         ),
         ExitCode::FAILURE
     );
@@ -969,7 +969,7 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
             Some(directory.path()),
             &interface,
             &shared,
-            Machine::open
+            || Machine::open(atomos_revocation::journaled)
         ),
         ExitCode::FAILURE
     );
@@ -1005,7 +1005,7 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
             None,
             &interface,
             &shared,
-            Machine::open,
+            || Machine::open(atomos_revocation::journaled),
         )
     });
     assert!(
@@ -1085,7 +1085,7 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
             Some(&credentials),
             &interface,
             &shared,
-            Machine::open,
+            || Machine::open(atomos_revocation::journaled),
         )
     });
     assert!(
@@ -1170,7 +1170,7 @@ fn a_server_given_a_certificate_it_cannot_serve_ends_and_serves_nothing() {
                 Some(&credentials),
                 Path::new("/nonexistent"),
                 &shared,
-                Machine::open,
+                || Machine::open(atomos_revocation::journaled),
             ));
         });
         let code = ends
@@ -1220,7 +1220,7 @@ fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
         None,
         Path::new("/nonexistent"),
         &shared,
-        Machine::open,
+        || Machine::open(atomos_revocation::journaled),
     );
     assert_eq!(code, ExitCode::FAILURE);
     let said = journal.said();

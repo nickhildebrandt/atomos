@@ -68,8 +68,8 @@ use atomos_ntp::system::{System, SystemAction};
 use atomos_ntp::time::{MonotonicInstant, SignedDuration, Timestamp};
 use atomos_publicsuffix::SuffixList;
 #[cfg(doc)]
-use atomos_revocation::machine::Machine;
-use atomos_revocation::machine::Renewal;
+use atomos_revocation_reader::machine::Machine;
+use atomos_revocation_reader::machine::Renewal;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::{RecvFlags, recvmsg, sockopt};
 use atomos_syscall::signal::{Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd};

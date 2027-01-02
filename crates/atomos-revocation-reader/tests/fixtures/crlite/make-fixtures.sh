@@ -7,7 +7,7 @@
 # clubcard-crlite gives of it, read back from those bytes. Run by hand, on
 # a build machine with Rust and the crate registry; `filter.bin` and
 # `answers.tsv` it writes beside itself are committed, and
-# `tests/encoding.rs` holds atomos-revocation's reader and query to them.
+# `tests/encoding.rs` holds atomos-revocation-reader's reader and query to them.
 # Nothing builds or runs this. clubcard's builder draws its free bits from
 # the thread's random numbers and keeps the coverage in a hash map, so a
 # run writes another filter, of the same answers to every key it was built

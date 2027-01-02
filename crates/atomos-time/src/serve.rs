@@ -76,7 +76,7 @@ use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, SessionKeys};
 use atomos_ntp::server::key_exchange::{self as served, COOKIES, Request};
 use atomos_ntp::server::request::{self, Reply};
 use atomos_ntp::time::{SignedDuration, Timestamp};
-use atomos_revocation::machine::{Ended as Unfollowed, Machine, Own, OwnChain, Unopened};
+use atomos_revocation_reader::machine::{Ended as Unfollowed, Machine, Own, OwnChain, Unopened};
 use atomos_secret::credential;
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketType, recvmsg, sockopt};

@@ -447,7 +447,7 @@ enum Error {
     /// The machine's revocation source's, which every fetch judges its
     /// host by.
     #[error("the machine's revocation source")]
-    Revocation(#[source] atomos_revocation::machine::Unopened),
+    Revocation(#[source] atomos_revocation_reader::machine::Unopened),
     /// The traffic generator's corpus's.
     #[error(transparent)]
     IntrusionTraffic(#[from] intrusion_traffic::Error),
@@ -595,10 +595,11 @@ fn ran(invocation: &Invocation, output: &Output) -> ExitCode {
     }
     // The machine's revocation source, made once in the process: every
     // host the tasks fetch from is judged by it (decision 0415).
-    let checked = match atomos_revocation::machine::Machine::open() {
-        Ok(source) => Checked::By(source),
-        Err(unopened) => return said(Err::<(), _>(Error::Revocation(unopened)), output),
-    };
+    let checked =
+        match atomos_revocation_reader::machine::Machine::open(atomos_revocation::journaled) {
+            Ok(source) => Checked::By(source),
+            Err(unopened) => return said(Err::<(), _>(Error::Revocation(unopened)), output),
+        };
     let fetcher = atomos_oci::fetch::Fetcher::alone(checked.clone());
     let download = |url: &str, most: u64| {
         fetcher

@@ -91,6 +91,9 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The machine's revocation source, made once by the tests that ask a real,
 # public registry (decision 0415), as a program makes it in its main.
 atomos-revocation = { workspace = true }
+# The source's own crate, whose types name it and what it tells;
+# atomos-revocation above says that in the journal (D-20270102-1014).
+atomos-revocation-reader = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7); a
 # port held where nothing listens; and the loopback server the registry a
 # test stands for is, over TLS with a certificate of its own.

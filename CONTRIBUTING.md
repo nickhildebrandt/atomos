@@ -2223,7 +2223,8 @@ holds, each with its breakers:
   library's or its binaries' code outside its tests names `Checked` of
   `tls::revocation`) makes the machine's revocation source in its own code
   outside its tests (`Machine::open` or `open_in_loop` of
-  `atomos-revocation`, which it links). A crate it links is not asked: a
+  `atomos-revocation-reader`, linking it or `atomos-revocation`, whose
+  journal says what the source tells; D-20270102-1014). A crate it links is not asked: a
   program hands a verifying constructor nothing without naming `Checked`
   itself, and one that links a library naming it for what verifies no
   peer has nothing to judge; a helper of a library's that returns a
@@ -3010,7 +3011,8 @@ can test.
 | `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
 | `atomos-register` | The admission register (decision 0379): one append-only log of signed acts per project -- admit, supersede, lock, unlock, revoke, lift, wipe, suspend, release and the administrator list's grants, renewals, scopes and removals and the recovery key it names -- judged by one rule of who signs, which reads the register alone, braked by its writer, and kept on the one log engine |
 | `atomos-secret-bundle` | The image's secret bundle (roadmap M8.14, Q-484): what atomos Setup needs of the project's secrets and register to install one machine -- the contact key, the register's newest certified checkpoint, the administrator list's acts and the restrictions in force -- its key wrapped to each administrator by HPKE, its contents sealed and signed by the administrator who wrote it, to be written by `atomos installer write` and opened by Setup; read strictly, its state's age judged, and the key that signs an admission held to `enrol` alone (M8.14) |
-| `atomos-revocation` | The one reader of the machine's revocation list (decision 0415): Mozilla's CRLite filters in Mozilla's encoding 3 and OneCRL's tables in one file, written by its one writer, read once and asked where they lie; the admission register's table of standing, read, written and followed from table to table, a carried table told from a connected one by its moment; and the one call that answers a verified chain with one typed verdict -- revoked, not revoked as of a moment, or not known and why. Its reader is pure -- it computes no hash and reads no file --, and its machine module is the program's one source of both parts, read from the machine's files and renewed at their directories' events beside the handshakes, which atomos-cryptography's check asks through its Revocation trait |
+| `atomos-revocation` | What the machine's revocation source tells, said in the process's journal (decision 0415 item 7): the list missing, unreadable, late or current again, a part unread, its reader ended -- each as the catalogue's message of its kind, with the way out, in the event's own text; the one say a product's program hands the source atomos-revocation-reader makes, which links no journal (D-20270102-1014) |
+| `atomos-revocation-reader` | The one reader of the machine's revocation list (decision 0415): Mozilla's CRLite filters in Mozilla's encoding 3 and OneCRL's tables in one file, written by its one writer, read once and asked where they lie; the admission register's table of standing, read, written and followed from table to table, a carried table told from a connected one by its moment; and the one call that answers a verified chain with one typed verdict -- revoked, not revoked as of a moment, or not known and why. Its reader is pure -- it computes no hash and reads no file --, and its machine module is the program's one source of both parts, read from the machine's files and renewed at their directories' events beside the handshakes, which atomos-cryptography's check asks through its Revocation trait. It links no journal: what the source has to say -- the list missing, unreadable, late or current again, a part unread, its reader ended -- it hands the program as a value, and the program says it, the product in its journal through atomos-revocation, the build program as its own output (D-20270102-1014) |
 | `atomos-clubcard` | The clubcard's query as CRLite asks it (decision 0415), adopted from Mozilla's clubcard and clubcard-crlite and kept under their licence, MPL-2.0, which is copyleft of the file: whether a key is in the set a filter encodes, its issuer's block asked through the approximate columns and the exact column, its exceptions and its inversion, over a filter its reader lays out in place |
 | `atomos-machine-ledger` | The ledger per machine (roadmap M16.2, update-compatibility §2.5): the path a machine took -- each version written with its manifest's digest, its leaving service, its trial, its blessing or fallback, each conversion with its snapshot and result -- one line an event in one form, appended to a log of the one engine (decision 0307) only where the path takes it, read back by the planner and the plane; nothing from the build side, so that the machine's updater writes it |
 | `atomos-statement` | The one statement form of every atomos ledger (IR-15, decision 0349): canonical bytes under a namespace per kind, the signature list of the update manifest's form, a statement named by its SHA-512, and the one reader and verifier of each |
@@ -5273,7 +5275,7 @@ inherited from the workspace, each by the crate it is:
   reaches into none: the policy cannot inherit what it governs. Its one
   check of revocation (`tls::revocation`, decision 0415 item 5) asks a
   source through a trait of its own; the source that reads the machine's
-  list is `atomos-revocation`'s, above it. The TLS
+  list is `atomos-revocation-reader`'s, above it. The TLS
   checker's handshake (Q-249), which offers what the policy refuses, is its
   `tls::audit`, behind its feature `audit`, which `atomos-testd` alone
   enables (§4).
@@ -17074,7 +17076,7 @@ crate's. Such an adoption is a crate of its own under that licence,
 holding the files it follows and nothing of atomos's own, with its
 `ATTRIBUTION.md`; what atomos writes beside it stays Apache-2.0 in a
 crate of its own -- `atomos-clubcard`, Mozilla's
-clubcard query, beside `atomos-revocation`, which reads Mozilla's files.
+clubcard query, beside `atomos-revocation-reader`, which reads Mozilla's files.
 The `deps` stage's licence rule admits a member under MPL-2.0 with its
 `ATTRIBUTION.md` and refuses one without, and the lint stage's C-LICENCE-2
 holds each of its files to the crate's notice.

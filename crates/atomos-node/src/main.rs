@@ -36,7 +36,7 @@ use atomos_cryptography::tls::revocation::Checked;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Systemd, last_words};
 use atomos_node::command_line::{COMMAND_LINE, Role, role};
-use atomos_revocation::machine::Machine;
+use atomos_revocation_reader::machine::Machine;
 
 fn main() -> ExitCode {
     let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
@@ -172,7 +172,7 @@ fn cluster_join(told: &atomos_node::cluster::Told, checked: &Checked) -> ExitCod
 /// and a seat's steps ask once, so no loop of theirs takes its events. Where it could not be
 /// made: said, and the command's failure.
 fn source() -> Result<Checked, ExitCode> {
-    match Machine::open() {
+    match Machine::open(atomos_revocation::journaled) {
         Ok(machine) => Ok(Checked::By(machine)),
         Err(unopened) => {
             atomos_node::program::say(

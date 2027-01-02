@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use std::time::SystemTime;
 
 use atomos_cryptography::tls::revocation::Checked;
-use atomos_revocation::machine::Machine;
+use atomos_revocation_reader::machine::Machine;
 use atomos_scan::confined::Reader;
 use atomos_scan::feeds::Addresses;
 use atomos_scan::fetch::{Keeper, Taken, Taking};
@@ -52,7 +52,10 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
         // by the machine's revocation source.
         atomos_https::Client::new(
             atomos_http_agent::policy::SCAN,
-            Checked::By(Machine::open().expect("the machine's revocation source")),
+            Checked::By(
+                Machine::open(atomos_revocation::journaled)
+                    .expect("the machine's revocation source"),
+            ),
         ),
         Addresses::default(),
         Reader::at(std::env::current_exe().expect("this test's program")),

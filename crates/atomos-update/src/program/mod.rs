@@ -2932,13 +2932,14 @@ fn receive(machine: &Machine, context: &Context) -> u8 {
         );
         return 1;
     };
-    let source = match atomos_revocation::machine::Machine::open() {
-        Ok(source) => source,
-        Err(unopened) => {
-            crate::journal::receiver_failed(atomos_error::said(&unopened));
-            return 1;
-        }
-    };
+    let source =
+        match atomos_revocation_reader::machine::Machine::open(atomos_revocation::journaled) {
+            Ok(source) => source,
+            Err(unopened) => {
+                crate::journal::receiver_failed(atomos_error::said(&unopened));
+                return 1;
+            }
+        };
     crate::receive::connection().map_or_else(unconnected, |(stream, peer)| {
         crate::receive::served(machine, credentials, (stream, &peer), Checked::By(source))
     })

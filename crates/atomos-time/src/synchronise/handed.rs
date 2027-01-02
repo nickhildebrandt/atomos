@@ -12,7 +12,7 @@ use std::os::unix::net::UnixListener;
 use atomos_cryptography::tls::NtsClient;
 use atomos_error::said;
 use atomos_journal::Journal;
-use atomos_revocation::machine::Renewal;
+use atomos_revocation_reader::machine::Renewal;
 use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
 use atomos_syscall_process::Errno;
 use atomos_time_interface::server::{Product, Server as Interface};

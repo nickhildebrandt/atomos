@@ -138,6 +138,9 @@ atomos-protobuf = { workspace = true }
 # The machine's revocation source, made once in its `main` for the command
 # that asks over TLS, and renewed on a thread of its own (decision 0415).
 atomos-revocation = { workspace = true }
+# The source's own crate, whose types name it and what it tells;
+# atomos-revocation above says that in the journal (D-20270102-1014).
+atomos-revocation-reader = { workspace = true }
 # The certificate's key, read by the one reader of a credential straight
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).

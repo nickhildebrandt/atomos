@@ -21,7 +21,7 @@ use atomos_exchange_rates::program;
 use atomos_journal::Priority;
 use atomos_journal::message::exchange_rates::EXCHANGE_RATES_STARTED_WRONGLY;
 use atomos_journal::notify::{Systemd, last_words};
-use atomos_revocation::machine::Machine;
+use atomos_revocation_reader::machine::Machine;
 
 /// What the program is asked, where it is asked anything else.
 const USAGE: &str = "usage: atomos-exchange-rates fetch | answer (its units run it: the timer \
@@ -40,7 +40,7 @@ fn main() -> ExitCode {
     let status = last_words(&mut Systemd::default(), || match arguments.as_slice() {
         // The machine's revocation source made once, for the one run that
         // asks over TLS: its own thread renews it while the run lasts.
-        [run] if run == "fetch" => match Machine::open() {
+        [run] if run == "fetch" => match Machine::open(atomos_revocation::journaled) {
             Ok(machine) => program::fetch(
                 cache,
                 &Fetcher::ecb(Checked::By(machine)),

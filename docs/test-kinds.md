@@ -217,8 +217,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-release-signer | yes | yes | yes | no -- every byte it reads from a request is read by atomos-release-record's readers, which read_release_statements fuzzes; the key is a fixed-length file it reads whole |
 | atomos-register | yes | yes | yes | yes |
 | atomos-secret-bundle | yes | no -- one library, held through its public functions by its unit tests, which write bundles and open them as Setup will and offer Setup's admission to the register's own writer | yes | yes |
-| atomos-revocation | yes | yes | yes | yes |
-| atomos-clubcard | yes | no -- the query adopted from clubcard, held through atomos-revocation's integration tests of Mozilla's encoding read in place | no -- its answers are held by atomos-revocation's property tests over filters built for drawn sets and its differential against clubcard-crlite | no -- reads no bytes itself: the columns and blocks it queries are laid by atomos-revocation's reader, fuzzed by read_crlite_filter and read_revocation_list |
+| atomos-revocation | yes | no -- the reader's parts handed on whole, held by atomos-revocation-reader's own tests; its one function, what the source tells said in the journal, held by its unit test for each kind | no -- each kind of what the source tells is one case, and its unit test says every one | no -- reads nothing: what it says is the source's event, read by atomos-revocation-reader, which the fuzz targets read through |
+| atomos-revocation-reader | yes | yes | yes | yes |
+| atomos-clubcard | yes | no -- the query adopted from clubcard, held through atomos-revocation-reader's integration tests of Mozilla's encoding read in place | no -- its answers are held by atomos-revocation-reader's property tests over filters built for drawn sets and its differential against clubcard-crlite | no -- reads no bytes itself: the columns and blocks it queries are laid by atomos-revocation's reader, fuzzed by read_crlite_filter and read_revocation_list |
 | atomos-oci | yes | yes | yes | yes |
 | atomos-openraster | yes | yes | yes | yes |
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |

@@ -6,8 +6,8 @@
 
 mod common;
 
-use atomos_revocation::Unread;
-use atomos_revocation::crlite::{Filter, WINDOW};
+use atomos_revocation_reader::Unread;
+use atomos_revocation_reader::crlite::{Filter, WINDOW};
 use proptest::prelude::*;
 
 use common::{Block, Model};

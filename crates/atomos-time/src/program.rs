@@ -46,7 +46,7 @@ use atomos_journal::message::time::{
 };
 use atomos_journal::{Journal, Priority};
 use atomos_publicsuffix::SuffixList;
-use atomos_revocation::machine::Machine;
+use atomos_revocation_reader::machine::Machine;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
 use atomos_syscall_process::Errno;
 use atomos_time_interface::client::{self, ANSWERED_WITHIN, Client, Presence, Waited};
@@ -240,7 +240,7 @@ pub fn run(invocation: &Invocation) -> ExitCode {
         Role::Synchronise => {
             let stop = crate::synchronise::stop_signal();
             let routes = crate::synchronise::routes::announcements();
-            let (client, renewal) = match Machine::open_in_loop() {
+            let (client, renewal) = match Machine::open_in_loop(atomos_revocation::journaled) {
                 Ok((machine, renewal)) => (NtsClient::machine(Checked::By(machine)), Some(renewal)),
                 Err(unopened) => {
                     crate::journal::not_started(journal, said(&unopened));
@@ -278,13 +278,9 @@ fn serve(interface: &Path) -> ExitCode {
     let journal = std::sync::Arc::new(crate::serve::Journal::new(Box::new(
         atomos_journal::Process,
     )));
-    crate::serve::run(
-        handed,
-        credentials.as_deref(),
-        interface,
-        &journal,
-        Machine::open,
-    )
+    crate::serve::run(handed, credentials.as_deref(), interface, &journal, || {
+        Machine::open(atomos_revocation::journaled)
+    })
 }
 
 /// `atomos-time steer`: the steerer over `kernel`, bounded by the

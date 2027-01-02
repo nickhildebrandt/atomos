@@ -18,7 +18,7 @@ use std::process::ExitCode;
 use atomos_cryptography::tls::revocation::Checked;
 use atomos_location::command_line::COMMAND_LINE;
 use atomos_location::program::{IDLE, Places, run};
-use atomos_revocation::machine::Machine;
+use atomos_revocation_reader::machine::Machine;
 
 fn main() -> ExitCode {
     // What systemd first, on the process's one thread, before any
@@ -51,7 +51,7 @@ fn main() -> ExitCode {
     };
     // The machine's revocation source, made once: the program's loop
     // renews it, beside its socket and connections.
-    let (machine, renewal) = match Machine::open_in_loop() {
+    let (machine, renewal) = match Machine::open_in_loop(atomos_revocation::journaled) {
         Ok(opened) => opened,
         Err(unopened) => {
             atomos_location::journal::not_started(journal, atomos_error::said(&unopened));

@@ -9,7 +9,7 @@
 mod common;
 
 use atomos_clubcard::Status;
-use atomos_revocation::crlite::{Filter, WINDOW};
+use atomos_revocation_reader::crlite::{Filter, WINDOW};
 use clubcard_crlite::{CRLiteClubcard, CRLiteKey, CRLiteStatus, IssuerSpkiHash, LogId, Timestamp};
 use proptest::prelude::*;
 

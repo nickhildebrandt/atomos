@@ -5,7 +5,7 @@ edition.workspace = true
 # The query adopted from Mozilla's clubcard and clubcard-crlite keeps their
 # licence on every file of it (the Mozilla Public License 2.0 is copyleft of
 # the file, section 3.1): the crate holds those files alone, and atomos's
-# own code beside them stays Apache-2.0 in atomos-revocation (CONTRIBUTING
+# own code beside them stays Apache-2.0 in atomos-revocation-reader (CONTRIBUTING
 # §11, decision 0415).
 license = "MPL-2.0"
 publish.workspace = true

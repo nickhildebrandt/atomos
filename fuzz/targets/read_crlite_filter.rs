@@ -16,9 +16,9 @@
 //! before the list is written.
 
 use atomos_cryptography::tls::revocation::Moment;
-use atomos_revocation::Leaf;
-use atomos_revocation::crlite::Filter;
-use atomos_revocation::list::{self, Contents, List};
+use atomos_revocation_reader::Leaf;
+use atomos_revocation_reader::crlite::Filter;
+use atomos_revocation_reader::list::{self, Contents, List};
 
 /// One run.
 fn exercise(data: &[u8]) {

@@ -14,8 +14,8 @@
 //! signature holds; it carries no checksum of its own.
 
 use atomos_cryptography::tls::revocation::{Certificate, Moment};
-use atomos_revocation::list::List;
-use atomos_revocation::{Anchor, Chain, Leaf, judge};
+use atomos_revocation_reader::list::List;
+use atomos_revocation_reader::{Anchor, Chain, Leaf, judge};
 
 /// One run.
 fn exercise(data: &[u8]) {

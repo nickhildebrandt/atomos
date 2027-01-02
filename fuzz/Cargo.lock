@@ -1046,6 +1046,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-output",
  "atomos-revocation",
+ "atomos-revocation-reader",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",
@@ -1262,6 +1263,7 @@ dependencies = [
  "atomos-json",
  "atomos-namespace",
  "atomos-revocation",
+ "atomos-revocation-reader",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-text-location",
@@ -1304,6 +1306,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-output",
  "atomos-revocation",
+ "atomos-revocation-reader",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",
@@ -1414,6 +1417,7 @@ dependencies = [
  "atomos-output",
  "atomos-peer",
  "atomos-revocation",
+ "atomos-revocation-reader",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1680,7 +1684,7 @@ dependencies = [
  "atomos-resample",
  "atomos-resident-interface",
  "atomos-revision",
- "atomos-revocation",
+ "atomos-revocation-reader",
  "atomos-roadmap",
  "atomos-rollout",
  "atomos-ruleset",
@@ -2444,6 +2448,7 @@ dependencies = [
  "atomos-output",
  "atomos-peer",
  "atomos-revocation",
+ "atomos-revocation-reader",
  "atomos-secret",
  "atomos-serving",
  "atomos-setting-lines",
@@ -2847,6 +2852,7 @@ dependencies = [
  "atomos-power",
  "atomos-protobuf",
  "atomos-revocation",
+ "atomos-revocation-reader",
  "atomos-secret",
  "atomos-serving",
  "atomos-setting-lines",
@@ -3775,10 +3781,17 @@ dependencies = [
 name = "atomos-revocation"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
+ "atomos-revocation-reader",
+]
+
+[[package]]
+name = "atomos-revocation-reader"
+version = "0.1.0"
+dependencies = [
  "atomos-clubcard",
  "atomos-cryptography",
  "atomos-error",
- "atomos-journal",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -4554,6 +4567,7 @@ dependencies = [
  "atomos-peer",
  "atomos-publicsuffix",
  "atomos-revocation",
+ "atomos-revocation-reader",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4753,6 +4767,7 @@ dependencies = [
  "atomos-pki",
  "atomos-quantity-notation",
  "atomos-revocation",
+ "atomos-revocation-reader",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-statement",

@@ -9,7 +9,7 @@
 //! own trait, and every verifying constructor takes how its peers' chains
 //! are judged: `Checked::By` a source, or `Checked::Not` for a reason of
 //! the closed list `Unchecked`. The source is made once in a program's
-//! main (`atomos_revocation::machine::Machine::open`, or `open_in_loop`
+//! main (`atomos_revocation_reader::machine::Machine::open`, or `open_in_loop`
 //! for a program with a loop of its own) and handed down. So the rule
 //! reads, of every member of the workspace:
 //!
@@ -19,8 +19,9 @@
 //!   at any depth (`revocation::{Checked, Unchecked}`);
 //! - **whether it makes the source**: its product's Rust names
 //!   `Machine::open` or `Machine::open_in_loop` -- called, or handed on as
-//!   a function -- and its build links `atomos-revocation`, the crate the
-//!   source is of;
+//!   a function -- and its build links `atomos-revocation-reader`, the
+//!   crate the source is of, or `atomos-revocation`, whose journal says
+//!   what it tells and which links the reader (D-20270102-1014);
 //! - **whether it names a reason**: `Unchecked` through the same path,
 //!   anywhere in its product's Rust.
 //!
@@ -58,7 +59,7 @@
 //! named through a glob (`tls::revocation::*`) or under another name
 //! (`revocation as r`), which no crate of the workspace writes and the
 //! review of the import's line sees; and a type of another crate named
-//! `Machine` with an `open`, which a crate that links `atomos-revocation`
+//! `Machine` with an `open`, which a crate that links either of them
 //! does not have beside it. `fuzz/` is no program of the workspace: its
 //! targets are the fuzzer's.
 
@@ -80,8 +81,13 @@ const ROOT: &str = "Cargo.toml";
 /// The crate that defines the closed list of reasons, `Unchecked`.
 const LISTING: &str = "atomos-cryptography";
 
-/// The crate the machine's source is of.
+/// The crate that hands the machine's source on to the product, with the
+/// journal that says what it tells.
 const SOURCE: &str = "atomos-revocation";
+
+/// The crate the machine's source is of, which a program that says what
+/// it tells as its own output links instead (D-20270102-1014).
+const READER: &str = "atomos-revocation-reader";
 
 /// The domain of a crate whose product is a test's world.
 const TEST_DOMAIN: &str = "test";
@@ -277,7 +283,7 @@ fn held(tree: &Tree) -> (Vec<Finding>, Vec<String>) {
             && workspace
                 .edges(program)
                 .iter()
-                .any(|(_, linked)| linked.name == SOURCE);
+                .any(|(_, linked)| linked.name == SOURCE || linked.name == READER);
         if !opens {
             found.push(Finding {
                 path: program.path(),
@@ -287,9 +293,10 @@ fn held(tree: &Tree) -> (Vec<Finding>, Vec<String>) {
                 message: format!(
                     "the program {} passes a revocation judgement along ({passed_in} names \
                      Checked) and makes no revocation source: make it once in its main, \
-                     atomos_revocation::machine::Machine::open or open_in_loop, linking \
-                     {SOURCE}, and hand Checked::By it to every client and server (decision \
-                     0415 item 5)",
+                     atomos_revocation_reader::machine::Machine::open or open_in_loop, \
+                     linking {READER} (and {SOURCE} to say what it tells in the journal), \
+                     and hand Checked::By it to every client and server (decision 0415 item \
+                     5)",
                     program.name
                 ),
             });
@@ -554,6 +561,29 @@ pub(crate) const REVOCATION: Rule = Rule {
                 (
                     "crates/atomos-testd/src/main.rs",
                     "use atomos_cryptography::tls::revocation::{Checked, Unchecked};\nfn main() { let _ = Checked::Not(Unchecked::TestAuthority); }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a tool that says what the source tells as its own output, linking the reader's crate",
+            files: &[
+                WORKSPACE,
+                (
+                    "crates/atomos-revocation-reader/Cargo.toml",
+                    "[package]\nname = \"atomos-revocation-reader\"\n",
+                ),
+                (
+                    "crates/atomos-revocation-reader/src/machine.rs",
+                    "use atomos_cryptography::tls::revocation::{Checked, Revocation};\npub struct Machine;\nimpl Machine { pub fn open(tell: impl FnMut(Event)) {} }\n",
+                ),
+                (
+                    "crates/atomos-watch/Cargo.toml",
+                    "[package]\nname = \"atomos-watch\"\n\n[dependencies]\natomos-revocation-reader = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-watch/src/main.rs",
+                    "use atomos_cryptography::tls::revocation::Checked;\nuse atomos_revocation_reader::machine::Machine;\nfn main() { if let Ok(machine) = Machine::open(|event| output.note(&event.to_string())) { atomos_watch::run(Checked::By(machine)); } }\n",
                 ),
             ],
             links: &[],

@@ -7,8 +7,8 @@
 //! once, what it adds waiting for a connected table.
 
 use atomos_cryptography::tls::revocation::Moment;
-use atomos_revocation::Unread;
-use atomos_revocation::standing::{Change, LONGEST, Standing, Table};
+use atomos_revocation_reader::Unread;
+use atomos_revocation_reader::standing::{Change, LONGEST, Standing, Table};
 
 /// Subjects by a byte: `[byte; 32]` each.
 fn subjects(bytes: &[u8]) -> Vec<[u8; 32]> {
@@ -225,13 +225,13 @@ fn each_fault_of_a_table_is_refused_at_its_byte() {
 #[test]
 fn a_standing_is_stale_past_fifteen_minutes_and_keys_stand_only_together() {
     use atomos_cryptography::tls::revocation::{Source, Verdict};
-    use atomos_revocation::standing::{DIRECTORY, PATH, STALE};
+    use atomos_revocation_reader::standing::{DIRECTORY, PATH, STALE};
     assert_eq!(STALE, 15 * 60 * 1_000);
     // A directory of its own, apart from the list's, whose fetcher cannot
     // write it.
     assert_eq!(DIRECTORY, "/var/lib/atomos/standing");
     assert_eq!(PATH, "/var/lib/atomos/standing/project");
-    assert_ne!(DIRECTORY, atomos_revocation::list::DIRECTORY);
+    assert_ne!(DIRECTORY, atomos_revocation_reader::list::DIRECTORY);
     let standing = Standing::new(table(1_000, &[1, 2]));
     assert!(!standing.stale(Moment(1_000 + STALE)));
     assert!(standing.stale(Moment(1_000 + STALE + 1)));

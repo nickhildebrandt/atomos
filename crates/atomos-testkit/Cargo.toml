@@ -356,6 +356,9 @@ atomos-provider-simulator = { workspace = true }
 # The machine's revocation source, made once by the test that asks
 # Debian's archive, which judges its hosts by it (decision 0415).
 atomos-revocation = { workspace = true }
+# The source's own crate, whose types name it and what it tells;
+# atomos-revocation above says that in the journal (D-20270102-1014).
+atomos-revocation-reader = { workspace = true }
 # The UEFI variables, each named once -- its name and its vendor's GUID
 # -- by the crate atomos's own stub names them by too.
 atomos-uefi-identifiers = { workspace = true }

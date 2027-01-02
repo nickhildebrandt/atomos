@@ -1,8 +1,9 @@
 # Specification: revocation
 
 The requirements of the machine's one reader of revocation --
-`atomos-revocation` and the clubcard query `atomos-clubcard` adopts,
-decision 0415 -- and of the list's fetcher, a program's signed collections
+`atomos-revocation-reader`, `atomos-revocation`, which says in the
+journal what its source tells, and the clubcard query `atomos-clubcard`
+adopts, decision 0415 -- and of the list's fetcher, a program's signed collections
 taken as a row of the one form every program's data takes (record 0428),
 each once, with a stable identifier that is never reused
 (decision 0259: the test strategy's specification, a page per area). Each

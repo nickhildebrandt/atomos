@@ -15,7 +15,7 @@
 //! synced and renamed; it carries no checksum of its own.
 
 use atomos_cryptography::tls::revocation::Moment;
-use atomos_revocation::standing::{Standing, Table};
+use atomos_revocation_reader::standing::{Standing, Table};
 
 /// One run.
 fn exercise(data: &[u8]) {

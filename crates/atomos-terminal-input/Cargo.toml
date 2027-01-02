@@ -37,6 +37,9 @@ atomos-oci = { workspace = true }
 # The machine's revocation source, made once by the recording's download,
 # which judges Debian's hosts by it (decision 0415).
 atomos-revocation = { workspace = true }
+# The source's own crate, whose types name it and what it tells;
+# atomos-revocation above says that in the journal (D-20270102-1014).
+atomos-revocation-reader = { workspace = true }
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51), the golden listing of what the recorded
 # peers' bytes are read as, and the recorder of the real peers

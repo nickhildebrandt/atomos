@@ -1,0 +1,59 @@
+[package]
+name = "atomos-revocation-reader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one reader of the machine's revocation list (decision 0415): Mozilla's CRLite filters in Mozilla's encoding 3 and OneCRL's tables in one file, written by its one writer, read once and asked where they lie; the admission register's table of standing, read, written and followed from table to table, a carried table told from a connected one by its moment; and the one call that answers a verified chain with one typed verdict -- revoked, not revoked as of a moment, or not known and why. Its reader is pure -- it computes no hash and reads no file --, and its machine module is the program's one source of both parts, read from the machine's files and renewed at their directories' events beside the handshakes, which atomos-cryptography's check asks through its Revocation trait. It links no journal: what the source has to say -- the list missing, unreadable, late or current again, a part unread, its reader ended -- it hands the program as a value, and the program says it, the product in its journal through atomos-revocation, the build program as its own output (D-20270102-1014)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The clubcard's query, adopted from Mozilla's crates under the MPL-2.0
+# and kept in a crate of that licence (decision 0415).
+atomos-clubcard = { workspace = true }
+# The check of revocation this crate's source answers (its `Revocation`
+# trait, the chain's description and the one verdict type both sides
+# speak), the roots a chain is told apart by, and the certificate a
+# server's own chain is named by (decision 0415 item 5; the coordinator's
+# ruling of 2026-12-30, which put the source above the cryptography crate).
+atomos-cryptography = { workspace = true }
+# Its one form of an error's causes (§5d rule 39).
+atomos-error = { workspace = true }
+# The directories' events, inotify(7), which tell the source of a new list
+# or table, and the wait on them (decision 0415 item 4).
+atomos-syscall = { workspace = true }
+# The error number those calls answer.
+atomos-syscall-process = { workspace = true }
+# Its error type (CONTRIBUTING.md 5d, rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
+# The certificates of a test's world, each made by its profile (decision
+# 0346): the project's root, an intermediate and the servers below it.
+atomos-pki = { workspace = true }
+# The workspace's one seeded stream, which the tests draw their filters and
+# keys from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Mozilla's own query, unchanged, as the differential test's reference
+# (§7a rule 6): asked the same keys of the same filters as this crate.
+clubcard-crlite = { workspace = true }
+# Filters, keys and tables drawn for the properties (§7).
+proptest = { workspace = true }
+# The directories a test lays the machine's parts in.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

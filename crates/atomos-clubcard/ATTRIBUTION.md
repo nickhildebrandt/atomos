@@ -43,7 +43,7 @@ author, John M. Schanck <jschanck@mozilla.com>, here named without the
 address. The source of these files is this repository, which a program
 linking the crate names (decision 0068). What atomos writes beside them --
 the reader of Mozilla's files, the machine's list, its verdict -- is
-`atomos-revocation`'s, under atomos's own licence, Apache-2.0: the Mozilla
+`atomos-revocation-reader`'s, under atomos's own licence, Apache-2.0: the Mozilla
 Public License lets a Larger Work join files under it with files under
 another licence (its section 3.3), and a crate carries one licence
 (CONTRIBUTING §11, C-LICENCE-2), so the boundary is the crate's.
@@ -64,7 +64,7 @@ coverage.
   the [`Clubcard`](src/query.rs) trait, which its reader implements over
   the file's bytes, and a [`Column`](src/equation.rs) reads its
   little-endian words in place. The reader of Mozilla's encoding is
-  `atomos-revocation`'s own (no bincode, no serde).
+  `atomos-revocation-reader`'s own (no bincode, no serde).
 - **No panic on any filter.** clubcard indexes `approx_filter[i]` for
   every `i` below a block's rank, which panics on a filter whose rank
   exceeds its columns; here the reader refuses such a filter, and a column
@@ -101,7 +101,7 @@ documentation example rustdoc runs: the four fenced blocks of
 clubcard-crlite's `codec.rs`, not taken, are plain comments.
 
 Beyond them, `src/query.rs` holds every stage of the query as a decision
-table, `atomos-revocation`'s `tests/differential.rs` asks clubcard-crlite
+table, `atomos-revocation-reader`'s `tests/differential.rs` asks clubcard-crlite
 0.6.2 itself, unchanged, the same keys of the same filters, and its
 `tests/encoding.rs` holds the reader and this query to a filter
 clubcard-crlite's own builder and writer made, in encoding 3, and the
@@ -111,18 +111,18 @@ answers it gave of it (`tests/fixtures/crlite/`, with its generator).
 - `clubcard:src/equation.rs` `test_equation_add` -- not ported: `Equation::add` is the builder's, not taken
 - `clubcard:src/builder.rs` `test_solve_identity` -- not ported: the builder is not taken
 - `clubcard:src/builder.rs` `test_solve_empty` -- not ported: the builder is not taken
-- `clubcard:src/builder.rs` `test_solve_random` -- not ported: the builder is not taken; that every key built in answers as built, `atomos-revocation`'s `tests/properties.rs` holds over filters its own test builder solves
+- `clubcard:src/builder.rs` `test_solve_random` -- not ported: the builder is not taken; that every key built in answers as built, `atomos-revocation-reader`'s `tests/properties.rs` holds over filters its own test builder solves
 - `clubcard:src/builder.rs` `test_total_approx_filter` -- not ported: the builder is not taken
-- `clubcard:src/builder.rs` `test_inverted_block` -- not ported: the builder is not taken; an inverted block's answers `atomos-revocation`'s `tests/properties.rs` holds
+- `clubcard:src/builder.rs` `test_inverted_block` -- not ported: the builder is not taken; an inverted block's answers `atomos-revocation-reader`'s `tests/properties.rs` holds
 - `clubcard:src/builder.rs` `test_inverted_ribbon_rejects_item_outside_encoded_set` -- not ported: the builder is not taken
-- `clubcard:src/builder.rs` `test_rank_0_approx_filter` -- not ported: the builder is not taken; a block of rank nought `atomos-revocation`'s `tests/properties.rs` holds
+- `clubcard:src/builder.rs` `test_rank_0_approx_filter` -- not ported: the builder is not taken; a block of rank nought `atomos-revocation-reader`'s `tests/properties.rs` holds
 - `clubcard-crlite:src/codec.rs` `encode_len_rejects_oversized_lengths` -- not ported: encoding 4 is not read
 - `clubcard-crlite:src/codec.rs` `index_entry_rejects_oversized_serial` -- not ported: encoding 4 is not read
 - `clubcard-crlite:src/codec.rs` `index_entry_rejects_oversized_offset` -- not ported: encoding 4 is not read
 - `clubcard-crlite:src/codec.rs` `index_rejects_block_id_that_is_not_32_bytes` -- not ported: encoding 4 is not read
 - `clubcard-crlite:src/codec.rs` `index_entry_rejects_oversized_exception_count` -- not ported: encoding 4 is not read
-- `clubcard-crlite:src/builder.rs` `test_crlite_clubcard` -- not ported: the builder is not taken; `atomos-revocation`'s `tests/properties.rs` `every_key_a_filter_was_built_with_answers_as_it_was_built` holds its revoked, good, not enrolled and not covered keys
-- `clubcard-crlite:src/builder.rs` `test_inverted_issuer` -- not ported: the builder is not taken; `atomos-revocation`'s `tests/properties.rs` `an_inverted_block_answers_as_its_set_was_built` holds an issuer whose block is inverted
+- `clubcard-crlite:src/builder.rs` `test_crlite_clubcard` -- not ported: the builder is not taken; `atomos-revocation-reader`'s `tests/properties.rs` `every_key_a_filter_was_built_with_answers_as_it_was_built` holds its revoked, good, not enrolled and not covered keys
+- `clubcard-crlite:src/builder.rs` `test_inverted_issuer` -- not ported: the builder is not taken; `atomos-revocation-reader`'s `tests/properties.rs` `an_inverted_block_answers_as_its_set_was_built` holds an issuer whose block is inverted
 - `clubcard-crlite:src/builder.rs` `test_serialization_roundtrip` -- not ported: atomos writes no filter
 - `clubcard` documentation examples: 0 -- none in the files followed
 - `clubcard-crlite` documentation examples: 0 -- none in the files followed
@@ -156,7 +156,7 @@ What of its upstreams' `src/` the crate did not take, a unit each, and why
 
 - `clubcard:src/builder.rs` -- the builder of filters; atomos asks Mozilla's filters and builds none
 - `clubcard-crlite:src/builder.rs` -- the builder of CRLite's filters; atomos builds none
-- `clubcard-crlite:src/codec.rs` -- encoding 4, which Mozilla does not publish; Mozilla's encoding 3 is read by `atomos-revocation`'s own reader
+- `clubcard-crlite:src/codec.rs` -- encoding 4, which Mozilla does not publish; Mozilla's encoding 3 is read by `atomos-revocation-reader`'s own reader
 
 ## Files
 
@@ -165,4 +165,4 @@ What of its upstreams' `src/` the crate did not take, a unit each, and why
 - `clubcard:src/lib.rs` -> `src/lib.rs` -- the crate's description and exports alone, the builder and serde gone: atomos asks filters and builds none
 - `clubcard:src/query.rs` -> `src/query.rs` -- `AsQuery`'s equation of a key as `Key::equation` and `Queryable`'s coverage as `Interval::covers`, the generality over universes and partitions gone: CRLite's is the one query atomos asks
 - `clubcard-crlite:src/lib.rs` -> `src/equation.rs` -- the width of CRLite's equations, `W`, as `WORDS` beside the equation: the equation is the one reader of the width
-- `clubcard-crlite:src/query.rs` -> `src/query.rs` -- `CRLiteKey` as `Key` with its hashes handed in, `CRLiteQuery::as_query` as `Key::equation`, `contains` over the certificate's moments as `Clubcard::status`, `CRLiteStatus` as `Status`, the codec gone: atomos's one SHA-256 is OpenSSL's, and `atomos-revocation` reads Mozilla's encoding
+- `clubcard-crlite:src/query.rs` -> `src/query.rs` -- `CRLiteKey` as `Key` with its hashes handed in, `CRLiteQuery::as_query` as `Key::equation`, `contains` over the certificate's moments as `Clubcard::status`, `CRLiteStatus` as `Status`, the codec gone: atomos's one SHA-256 is OpenSSL's, and `atomos-revocation-reader` reads Mozilla's encoding

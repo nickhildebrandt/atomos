@@ -24,11 +24,6 @@ use atomos_cryptography::tls::revocation::{
     Source, Verdict,
 };
 use atomos_cryptography::tls::{Client, Error, Server};
-use atomos_journal::message::revocation::{
-    REVOCATION_LIST_CURRENT, REVOCATION_LIST_LATE, REVOCATION_LIST_MISSING,
-    REVOCATION_LIST_UNREADABLE, REVOCATION_PART_UNREAD,
-};
-use atomos_journal::{Recorded, Sending};
 use atomos_pki::domain::ProjectDomain;
 use atomos_pki::profile::{self, Profile, Usage};
 use atomos_syscall::fs::inotify::{self, EventFlags};
@@ -36,7 +31,7 @@ use atomos_syscall_process::Errno;
 use proptest::prelude::*;
 
 use super::reader::{EVENTS_READ, MOST_EVENTS, READS, Reader, drained};
-use super::{Ended, Machine, Own, OwnChain, Place, Renewal, Unopened, Unread};
+use super::{Ended, Event, Machine, Own, OwnChain, Place, Renewal, Unopened, Unread};
 use crate::list::{self, Contents};
 use crate::standing::{Standing, Table};
 use crate::{Anchor, Chain, Leaf};
@@ -172,7 +167,7 @@ fn replaced(path: &Path, bytes: &[u8]) {
 struct Tested {
     machine: Arc<Machine>,
     renewal: Renewal,
-    said: mpsc::Receiver<Recorded>,
+    said: mpsc::Receiver<Event>,
 }
 
 impl Tested {
@@ -180,7 +175,13 @@ impl Tested {
     fn of(place: Place, organisation: Roots) -> Self {
         let (told, said) = mpsc::channel();
         let reader = Reader::new(place, organisation);
-        let machine = Arc::new(Machine::over(&reader, Box::new(Sending(told))));
+        let machine = Arc::new(Machine::over(
+            &reader,
+            Box::new(move |event: Event| {
+                // A test that dropped its receiver hears nothing more.
+                let _ = told.send(event);
+            }),
+        ));
         Self {
             renewal: Renewal {
                 reader,
@@ -218,12 +219,21 @@ impl Tested {
         self.renewed().standing_of(key, SystemTime::now()).verdict
     }
 
-    /// The names of the messages it said since last asked.
+    /// The kinds of what it told since last asked ([`kind`]).
     fn said(&self) -> Vec<&'static str> {
-        self.said
-            .try_iter()
-            .map(|said| said.message.map_or("-", |message| message.id))
-            .collect()
+        self.said.try_iter().map(|event| kind(&event)).collect()
+    }
+}
+
+/// The kind of what a source told, by its event's name.
+fn kind(event: &Event) -> &'static str {
+    match event {
+        Event::ListMissing => "list missing",
+        Event::ListUnreadable(_) => "list unreadable",
+        Event::ListLate(_) => "list late",
+        Event::ListCurrent(_) => "list current",
+        Event::PartUnread(_) => "part unread",
+        Event::Ended(_) => "ended",
     }
 }
 
@@ -404,8 +414,7 @@ fn a_certificate_revoked_while_a_connection_stands_and_while_the_program_runs() 
     );
     world.table(LISTED, &[root, intermediate, leaf, other]);
     let reader = Reader::new(world.place_of(true), Roots::default());
-    let (told, _said) = mpsc::channel::<Recorded>();
-    let machine = Arc::new(Machine::over(&reader, Box::new(Sending(told))));
+    let machine = Arc::new(Machine::over(&reader, Box::new(drop::<Event>)));
     let renewal = Renewal {
         reader,
         machine: Arc::clone(&machine),
@@ -470,9 +479,9 @@ fn a_certificate_revoked_while_a_connection_stands_and_while_the_program_runs() 
 /// missing, or late, refuses nothing for its absence or its age -- a chain
 /// of the public web is taken, not known or late, so that a machine is
 /// never cut off from the server it would fetch a newer list from -- and
-/// is said in the journal once, with the way out; a current list taken is
-/// said once too, and nothing again while nothing changes. A chain of the
-/// project's says nothing of the list.
+/// is told once, for its program to say with the way out; a current list
+/// taken is told once too, and nothing again while nothing changes. A
+/// chain of the project's tells nothing of the list.
 #[test]
 fn a_missing_or_late_list_refuses_nothing_and_is_said_once_with_its_way_out() {
     let world = World::new();
@@ -486,12 +495,7 @@ fn a_missing_or_late_list_refuses_nothing_and_is_said_once_with_its_way_out() {
             })
         );
     }
-    assert_eq!(source.said(), ["revocation-list-missing"]);
-    assert!(
-        REVOCATION_LIST_MISSING
-            .logged()
-            .is_some_and(|logged| !logged.remedy.is_empty())
-    );
+    assert_eq!(source.said(), ["list missing"]);
     // A list signed two days ago: late, still used, nothing refused.
     let old = Moment(Moment::at(SystemTime::now()).0 - 2 * 86_400_000);
     write_list(&world.place().list(), old, &[]);
@@ -506,14 +510,14 @@ fn a_missing_or_late_list_refuses_nothing_and_is_said_once_with_its_way_out() {
         Some(Some(Late::List { as_of: old }))
     );
     world.handshake(&world.standing, &machine).0.expect("taken");
-    assert_eq!(source.said(), [REVOCATION_LIST_LATE.id]);
+    assert_eq!(source.said(), ["list late"]);
     // Current again: said once.
     write_list(&world.place().list(), Moment::at(SystemTime::now()), &[]);
     source.renewed();
     for _ in 0..2 {
         world.handshake(&world.standing, &machine).0.expect("taken");
     }
-    assert_eq!(source.said(), [REVOCATION_LIST_CURRENT.id]);
+    assert_eq!(source.said(), ["list current"]);
     // A chain to the project's root is the table's: nothing of the list.
     let mut project = world.source(true);
     world.table(LISTED, &[[1; 32]]);
@@ -577,17 +581,12 @@ fn a_list_cut_short_or_written_over_after_its_reading_answers_not_known_once_sai
         assert_eq!(world.verdict(&world.standing, &machine), unreadable);
         assert!(revoked(world.verdict(&world.other, &machine)));
     }
-    assert_eq!(source.said(), [REVOCATION_LIST_UNREADABLE.id]);
-    assert!(
-        REVOCATION_LIST_UNREADABLE
-            .logged()
-            .is_some_and(|logged| !logged.remedy.is_empty())
-    );
+    assert_eq!(source.said(), ["list unreadable"]);
     // A list renamed over it: taken, current again.
     write_list(&place.list(), current, &[&world.other]);
     source.renewed();
     assert_eq!(world.verdict(&world.standing, &machine), read);
-    assert_eq!(source.said(), [REVOCATION_LIST_CURRENT.id]);
+    assert_eq!(source.said(), ["list current"]);
     // Written over in place by a list of the same length. The file
     // system's clock is coarse: the write is stamped apart from the
     // reading's moment -- at the epoch --, as a write after the clock's
@@ -615,7 +614,7 @@ fn a_list_cut_short_or_written_over_after_its_reading_answers_not_known_once_sai
         assert_eq!(world.verdict(&world.standing, &machine), unreadable);
         assert!(revoked(world.verdict(&world.other, &machine)));
     }
-    assert_eq!(source.said(), [REVOCATION_LIST_UNREADABLE.id]);
+    assert_eq!(source.said(), ["list unreadable"]);
 }
 
 /// Verifies: REQ-REVOCATION-31. Technique: scenario. Oracle: specification.
@@ -784,7 +783,7 @@ fn a_list_renamed_over_by_one_that_does_not_read_leaves_crlite_answering() {
     for _ in 0..2 {
         assert_eq!(crlite_verdict(&machine), by_crlite(current));
     }
-    assert_eq!(source.said(), [REVOCATION_PART_UNREAD.id]);
+    assert_eq!(source.said(), ["part unread"]);
 }
 
 /// A list renamed over the one `source` holds at `list`, `filters` its
@@ -803,7 +802,7 @@ fn refused_and_the_last_answers(
     assert_eq!(unread.len(), 1, "{unread:?}");
     assert_eq!(unread[0].path, list);
     assert!(unread[0].why.contains(why), "{unread:?}");
-    assert_eq!(source.said(), [REVOCATION_PART_UNREAD.id]);
+    assert_eq!(source.said(), ["part unread"]);
     for _ in 0..2 {
         assert_eq!(crlite_verdict(&machine), by_crlite(held));
     }
@@ -1450,8 +1449,8 @@ fn a_part_in_the_other_part_s_directory_is_not_read() {
 /// is refused, said as such.
 #[test]
 fn a_program_makes_its_source_once() {
-    let first = Machine::open().map(|_| ());
-    let second = Machine::open_in_loop().map(|_| ());
+    let first = Machine::open(drop::<Event>).map(|_| ());
+    let second = Machine::open_in_loop(drop::<Event>).map(|_| ());
     assert!(first.is_ok(), "{first:?}");
     match second {
         Err(Unopened::Twice) => {}

@@ -36,7 +36,7 @@ use atomos_feeds::remote_settings::{
 };
 use atomos_https::Client;
 use atomos_json::{Value, json};
-use atomos_revocation::list::List;
+use atomos_revocation_reader::list::List;
 use atomos_testkit::published::{Document, Published};
 
 /// The moment the tests' own changesets are judged at: 2026-12-29 12:00
@@ -1550,8 +1550,14 @@ fn what_does_not_arrive_is_said_and_takes_nothing() {
 fn the_machine_s_context_is_the_machine_s_places() {
     let context = Context::of_the_machine(NOW, Checked::Not(Unchecked::TestAuthority));
     let signed = &context.signed;
-    assert_eq!(signed.list, PathBuf::from(atomos_revocation::list::PATH));
-    assert_eq!(signed.floor, PathBuf::from(atomos_revocation::list::FLOOR));
+    assert_eq!(
+        signed.list,
+        PathBuf::from(atomos_revocation_reader::list::PATH)
+    );
+    assert_eq!(
+        signed.floor,
+        PathBuf::from(atomos_revocation_reader::list::FLOOR)
+    );
     assert_eq!(
         signed
             .root
@@ -1568,8 +1574,8 @@ fn the_machine_s_context_is_the_machine_s_places() {
     let described = format!("{context:?}");
     for place in [
         run::DIRECTORY,
-        atomos_revocation::list::PATH,
-        atomos_revocation::list::FLOOR,
+        atomos_revocation_reader::list::PATH,
+        atomos_revocation_reader::list::FLOOR,
     ] {
         assert!(described.contains(place), "{described}");
     }

@@ -24,7 +24,7 @@ use atomos_oci::client::Client;
 use atomos_oci::digest::Digest;
 use atomos_oci::manifest::Document;
 use atomos_oci::reference::{Reference, Version};
-use atomos_revocation::machine::Machine;
+use atomos_revocation_reader::machine::Machine;
 
 /// The image asked for: Docker's own `hello-world`, a workload image as
 /// small as one comes, published on Docker Hub for several machines as an
@@ -40,7 +40,8 @@ const IMAGE: &str = "hello-world:latest";
 fn checked() -> Checked {
     static SOURCE: OnceLock<Arc<Machine>> = OnceLock::new();
     let source = SOURCE.get_or_init(|| {
-        Machine::open().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        Machine::open(atomos_revocation::journaled)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     });
     Checked::By(Arc::<Machine>::clone(source))
 }

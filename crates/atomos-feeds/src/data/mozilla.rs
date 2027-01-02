@@ -6,7 +6,7 @@
 //! [`CHANNEL`] Firefox asks -- its newest full filter and the deltas that
 //! follow it, each the child of the one before -- and OneCRL's revoked
 //! intermediates as the two tables of digests the one reader searches
-//! ([`atomos_revocation::list`]).
+//! ([`atomos_revocation_reader::list`]).
 //!
 //! Where each file is: Mozilla's addresses ([`changeset`],
 //! [`attachment`]), which a machine outside any project and a project's
@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 
 use atomos_cryptography::tls::revocation::Moment;
 use atomos_json::Value;
-use atomos_revocation::list::{self, Contents};
+use atomos_revocation_reader::list::{self, Contents};
 
 use crate::remote_settings::{Attachment, Collection, Record, Unmatched, Verified};
 
@@ -338,7 +338,7 @@ pub enum Uncompiled {
     Unmatched(#[from] Unmatched),
     /// The filters do not read as a list.
     #[error("the list of the filters does not read")]
-    Unread(#[from] atomos_revocation::Unread),
+    Unread(#[from] atomos_revocation_reader::Unread),
 }
 
 /// The machine's list of OneCRL's changeset and CRLite's, both taken, with
