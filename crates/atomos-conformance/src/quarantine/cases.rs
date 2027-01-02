@@ -939,11 +939,11 @@ const SPECIFICATION: (&str, &str) = (
     "# Specification: the network\n\n\
      | ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
      | --- | --- | --- | --- | --- | --- | --- |\n\
-     | REQ-NET-1 | A port opens, `a \\| b`. | Case | in force | functional.correctness | major \
+     | REQ-PORT-1 | A port opens, `a \\| b`. | Case | in force | functional.correctness | major \
      | test: partition |\n\
-     | REQ-NET-2 | A port shuts. | Case | in force | security.integrity | critical | test: \
+     | REQ-PORT-2 | A port shuts. | Case | in force | security.integrity | critical | test: \
      partition |\n\n\
-     | REQ-NET-3 | Outside any table. |\n",
+     | REQ-PORT-3 | Outside any table. |\n",
 );
 
 /// A quarantine of the test `rules::tests::a_port_opens` of the firewall's
@@ -1013,12 +1013,12 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
     Pair {
         name: "a landed red the change brings, of no trace by its kind, naming a requirement the \
                base's specification does not hold",
-        says: "is classed by `verifies: REQ-NET-1`, which the base's specification does not hold",
+        says: "is classed by `verifies: REQ-PORT-1`, which the base's specification does not hold",
         base: &[],
         tree: &[
             sorted!(
                 "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
-                "class: other, a slow port\tverifies: REQ-NET-1\t"
+                "class: other, a slow port\tverifies: REQ-PORT-1\t"
             ),
             SPECIFICATION,
             port!(""),
@@ -1027,16 +1027,16 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a landed red the change brings of a test it traces out of security",
-        says: "is a test of security: it verifies REQ-NET-2, whose quality characteristic is \
+        says: "is a test of security: it verifies REQ-PORT-2, whose quality characteristic is \
                security -- and the change brings it",
-        base: &[SPECIFICATION, port!("    /// Verifies: REQ-NET-2.\n")],
+        base: &[SPECIFICATION, port!("    /// Verifies: REQ-PORT-2.\n")],
         tree: &[
             sorted!(
                 "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
                 "class: other, a slow port\t"
             ),
             SPECIFICATION,
-            port!("    /// Verifies: REQ-NET-1.\n"),
+            port!("    /// Verifies: REQ-PORT-1.\n"),
         ],
         today: TODAY,
     },
@@ -1052,13 +1052,13 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
                 ""
             ),
             SPECIFICATION,
-            port!("    /// Verifies: REQ-NET-1.\n"),
+            port!("    /// Verifies: REQ-PORT-1.\n"),
         ],
         today: TODAY,
     },
     Pair {
         name: "a landed red the change brings, traced to security though sorted otherwise",
-        says: "is a test of security: it verifies REQ-NET-2, whose quality characteristic is \
+        says: "is a test of security: it verifies REQ-PORT-2, whose quality characteristic is \
                security -- and the change brings it",
         base: &[],
         tree: &[
@@ -1067,7 +1067,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
                 "class: other, a slow port\t"
             ),
             SPECIFICATION,
-            port!("    /// Verifies: REQ-NET-2.\n"),
+            port!("    /// Verifies: REQ-PORT-2.\n"),
         ],
         today: TODAY,
     },
@@ -1084,7 +1084,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             SPECIFICATION,
             (
                 "crates/atomos-files/tests/window.rs",
-                "/// Verifies: REQ-NET-1.\n#[test]\nfn a_file_opens() {}\n",
+                "/// Verifies: REQ-PORT-1.\n#[test]\nfn a_file_opens() {}\n",
             ),
         ],
         today: TODAY,
@@ -1098,7 +1098,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             SPECIFICATION,
             (
                 "crates/atomos-files/tests/window.rs",
-                "/// Verifies: REQ-NET-1.\n#[test]\nfn a_file_opens() {}\n",
+                "/// Verifies: REQ-PORT-1.\n#[test]\nfn a_file_opens() {}\n",
             ),
         ],
         today: TODAY,
@@ -1110,7 +1110,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
         tree: &[
             FIREWALL,
             SPECIFICATION,
-            port!("    /// Verifies: REQ-NET-1,\n    /// REQ-SEC-3.\n"),
+            port!("    /// Verifies: REQ-PORT-1,\n    /// REQ-SEC-3.\n"),
         ],
         today: TODAY,
     },
@@ -1121,7 +1121,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
         tree: &[
             FIREWALL,
             SPECIFICATION,
-            port!("    /// Verifies: REQ-NET-1\n    /// and REQ-SEC-3.\n"),
+            port!("    /// Verifies: REQ-PORT-1\n    /// and REQ-SEC-3.\n"),
         ],
         today: TODAY,
     },
@@ -1133,7 +1133,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             FIREWALL,
             SPECIFICATION,
             port!(
-                "    /// Verifies: REQ-NET-1.\n    #[doc = concat!(\"Verifies\", \": REQ-SEC-3\")]\n"
+                "    /// Verifies: REQ-PORT-1.\n    #[doc = concat!(\"Verifies\", \": REQ-SEC-3\")]\n"
             ),
         ],
         today: TODAY,
@@ -1159,23 +1159,23 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a test of the firewall traced to a requirement whose characteristic is security",
-        says: "it verifies REQ-NET-2, whose quality characteristic is security",
+        says: "it verifies REQ-PORT-2, whose quality characteristic is security",
         base: &[],
         tree: &[
             FIREWALL,
             SPECIFICATION,
-            port!("    /// Verifies: REQ-NET-1, REQ-NET-2\n"),
+            port!("    /// Verifies: REQ-PORT-1, REQ-PORT-2\n"),
         ],
         today: TODAY,
     },
     Pair {
         name: "a test of the firewall traced to a requirement the specification has not",
-        says: "it verifies REQ-NET-3, which no table of docs/specification/ holds",
+        says: "it verifies REQ-PORT-3, which no table of docs/specification/ holds",
         base: &[],
         tree: &[
             FIREWALL,
             SPECIFICATION,
-            port!("    /// Verifies: REQ-NET-3\n"),
+            port!("    /// Verifies: REQ-PORT-3\n"),
         ],
         today: TODAY,
     },
@@ -1189,7 +1189,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             SPECIFICATION,
             (
                 "crates/atomos-ingress/src/rules.rs",
-                "/// Verifies: REQ-NET-1\n#[test]\nfn a_port_opens() {}\n",
+                "/// Verifies: REQ-PORT-1\n#[test]\nfn a_port_opens() {}\n",
             ),
             ("crates/atomos-ingress/src/broken.rs", "fn ("),
         ],
@@ -1253,7 +1253,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
                 ),
             ),
             SPECIFICATION,
-            port!("    /// Verifies: REQ-NET-1.\n"),
+            port!("    /// Verifies: REQ-PORT-1.\n"),
         ],
         today: TODAY,
     },
@@ -1280,16 +1280,66 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
     Pair {
         name: "a test of no guarded part, traced to a requirement whose quality is security",
         says: "atomos-files/test/window/a_file_opens is in quarantine only by the class of what \
-               it verifies, read whole and all outside security, since a test of security never is \
-               (decision 0259 §9; decision 0358): it verifies REQ-NET-2, whose quality \
-               characteristic is security",
+               it verifies, read whole and all of a class whose tests may be left out, since a \
+               test of security never is (decision 0259 §9; decision 0358): it verifies \
+               REQ-PORT-2, whose quality characteristic is security",
         base: &[],
         tree: &[
             FILES,
             SPECIFICATION,
             (
                 "crates/atomos-files/tests/window.rs",
-                "/// Verifies: REQ-NET-2.\n#[test]\nfn a_file_opens() {}\n",
+                "/// Verifies: REQ-PORT-2.\n#[test]\nfn a_file_opens() {}\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a critical test of boot of another characteristic, entered as flaky",
+        says: "atomos-files/test/window/a_file_opens is in quarantine only by the class of what \
+               it verifies, read whole and all of a class whose tests may be left out, since a \
+               test of security never is (decision 0259 §9; decision 0358): it verifies \
+               REQ-BOOT-1, a requirement of boot, whose tests are never left out (decision 0259 \
+               §9)",
+        base: &[],
+        tree: &[
+            FILES,
+            KEPT,
+            (
+                "crates/atomos-files/tests/window.rs",
+                "/// Verifies: REQ-BOOT-1.\n#[test]\nfn a_file_opens() {}\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a critical test of the owner's key integrity, entered as flaky",
+        says: "it verifies REQ-PORT-4, whose quality key is `integrity`, security's integrity \
+               (ISO/IEC 25010:2023 §3.6.2)",
+        base: &[],
+        tree: &[
+            FILES,
+            KEPT,
+            (
+                "crates/atomos-files/tests/window.rs",
+                "/// Verifies: REQ-PORT-4.\n#[test]\nfn a_file_opens() {}\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a test of no guarded part, traced to a requirement of the area of security the \
+               specification holds",
+        says: "it verifies REQ-SEC-5, a requirement of the hardening of services and the kernel, \
+               whose tests are never left out (decision 0259 §9: a test of security is never \
+               exempt)",
+        base: &[],
+        tree: &[
+            FILES,
+            KEPT,
+            (
+                "crates/atomos-files/tests/window.rs",
+                "/// Verifies: REQ-SEC-5.\n#[test]\nfn a_file_opens() {}\n",
             ),
         ],
         today: TODAY,
@@ -1405,6 +1455,22 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
     },
 ];
 
+/// The specification of the cases of what is never left out beside the
+/// characteristic security: a critical requirement of boot of another
+/// characteristic (decision 0259 §9), a critical one of the owner's key
+/// `integrity` (ISO/IEC 25010:2023 §3.6.2), and a critical one of safety
+/// of no area decision 0259 names; and one of the book's own area of
+/// security, `SEC`, of another characteristic.
+const KEPT: (&str, &str) = (
+    "docs/specification/boot.md",
+    "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+     | --- | --- | --- | --- | --- | --- | --- |\n\
+     | REQ-BOOT-1 | A slot boots. | Case | in force | reliability.recoverability | critical | test |\n\
+     | REQ-PORT-4 | A block reads. | Case | in force | integrity | critical | test |\n\
+     | REQ-PORT-5 | A port falls back. | Case | in force | safety.fail-safe | critical | test |\n\
+     | REQ-SEC-5 | A unit is hardened. | Case | in force | reliability.faultlessness | major | test |\n",
+);
+
 /// A quarantine of `a_file_opens` of atomos-files' window tests: a part no
 /// list of security names.
 const FILES: (&str, &str) = (
@@ -1426,7 +1492,7 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
         tree: &[
             sorted!(
                 "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
-                "class: other, a slow port\tverifies: REQ-NET-1\t"
+                "class: other, a slow port\tverifies: REQ-PORT-1\t"
             ),
             SPECIFICATION,
             port!(""),
@@ -1452,6 +1518,20 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
+        name: "a critical test of safety of no area decision 0259 names, entered as flaky",
+        says: "",
+        base: &[],
+        tree: &[
+            FILES,
+            KEPT,
+            (
+                "crates/atomos-files/tests/window.rs",
+                "/// Verifies: REQ-PORT-5.\n#[test]\nfn a_file_opens() {}\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
         name: "a test of no guarded part, traced to a requirement outside security",
         says: "",
         base: &[],
@@ -1460,7 +1540,7 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
             SPECIFICATION,
             (
                 "crates/atomos-files/tests/window.rs",
-                "/// Verifies: REQ-NET-1.\n#[test]\nfn a_file_opens() {}\n",
+                "/// Verifies: REQ-PORT-1.\n#[test]\nfn a_file_opens() {}\n",
             ),
         ],
         today: TODAY,
@@ -1473,7 +1553,7 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
             FIREWALL,
             SPECIFICATION,
             port!(
-                "    /// Verifies: REQ-NET-1\n    /// Technique: example.\n    #[ignore = \"needs a \
+                "    /// Verifies: REQ-PORT-1\n    /// Technique: example.\n    #[ignore = \"needs a \
                  machine\"]\n"
             ),
         ],
@@ -1486,7 +1566,7 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
         tree: &[
             FIREWALL,
             SPECIFICATION,
-            port!("    /// Verifies: REQ-NET-1. Technique: example. Oracle: the table.\n"),
+            port!("    /// Verifies: REQ-PORT-1. Technique: example. Oracle: the table.\n"),
         ],
         today: TODAY,
     },
@@ -1506,7 +1586,7 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
             ("crates/atomos-modules/tests/pair/main.rs", "mod cases;\n"),
             (
                 "crates/atomos-modules/tests/pair/cases.rs",
-                "/// A pair forms.\n///\n/// Verifies: REQ-NET-1\n#[test]\nfn a_pair_forms() {}\n",
+                "/// A pair forms.\n///\n/// Verifies: REQ-PORT-1\n#[test]\nfn a_pair_forms() {}\n",
             ),
             ("crates/atomos-modules/tests/pair/notes.md", "not Rust\n"),
             SPECIFICATION,

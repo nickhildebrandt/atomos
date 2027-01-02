@@ -9,7 +9,10 @@ use proptest::prelude::*;
 
 use super::pages::{RULEBOOK, ears};
 use super::rulebook::{self, is_rule};
-use super::{Reference, Tree, Vocabulary, is_requirement, references, requirements, tables};
+use super::{
+    KEPT_AREAS, Kept, README, Reference, Tree, Vocabulary, areas, is_requirement, references,
+    requirements, tables,
+};
 
 /// Verifies: REQ-CI-69. Technique: partition. Oracle: specification.
 ///
@@ -278,6 +281,144 @@ fn a_table_is_read_with_each_cell_s_column() {
     );
     assert!(!read[1].separated && !read[1].is(&["C"]));
     assert_eq!(read[1].rows.len(), 2);
+}
+
+/// Verifies: REQ-CI-6277. Technique: partition. Oracle: specification --
+/// decision 0259 §6's floor of 2026-12-24 and §9, ISO/IEC 25010:2023
+/// §3.6.2 (integrity a sub-characteristic of security).
+///
+/// The classes are a requirement's quality key -- security and its
+/// sub-characteristics; the owner's `integrity`; safety; the rest -- and
+/// its area: each of 0259 §9's list and of §6's floor and the book's own
+/// of security; one whose code begins as a kept one's; a rule of the
+/// desktop's rulebook; the rest -- each at a level.
+#[test]
+fn a_requirement_s_tests_are_never_left_out_by_its_quality_key_or_its_area() {
+    let mut page = "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+                    | --- | --- | --- | --- | --- | --- | --- |\n"
+        .to_owned();
+    let mut wanted: Vec<(String, Option<Kept>)> = Vec::new();
+    let mut row = |id: String, quality: &str, level: &str, kept: Option<Kept>| {
+        writeln!(
+            page,
+            "| {id} | x | y | in force | {quality} | {level} | test |"
+        )
+        .expect("a string takes a row");
+        wanted.push((id, kept));
+    };
+    for (number, quality, level, kept) in [
+        (1, "security", "critical", Some(Kept::Security)),
+        (2, "security.integrity", "major", Some(Kept::Security)),
+        (3, "security.confidentiality", "minor", Some(Kept::Security)),
+        (4, "integrity", "critical", Some(Kept::Integrity)),
+        (5, "integrity", "major", Some(Kept::Integrity)),
+        (6, "safety.fail-safe", "critical", None),
+        (7, "reliability.faultlessness", "critical", None),
+        (8, "functional", "minor", None),
+    ] {
+        row(format!("REQ-PDF-{number}"), quality, level, kept);
+    }
+    for area in KEPT_AREAS {
+        let code = area.code;
+        row(
+            format!("REQ-{code}-1"),
+            "reliability.recoverability",
+            "critical",
+            Some(Kept::Area(area)),
+        );
+        row(
+            format!("REQ-{code}-2"),
+            "functional.correctness",
+            "minor",
+            Some(Kept::Area(area)),
+        );
+        row(
+            format!("REQ-{code}-3"),
+            "security.authenticity",
+            "major",
+            Some(Kept::Security),
+        );
+    }
+    // Areas whose codes begin as kept ones' do, and are none of them.
+    row("REQ-NETLINK-1".to_owned(), "functional", "major", None);
+    row("REQ-SIGNAL-1".to_owned(), "functional", "major", None);
+    let mut tree = Tree::new();
+    tree.insert("docs/specification/cases.md", page);
+    tree.insert(
+        rulebook::BOOK,
+        "- **R1.1** A rule of function.\n\n  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n\
+         \x20 | Q-1 | in force | functional | major | test: partition |\n\
+         - **R1.2** A rule of integrity.\n\n  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n\
+         \x20 | Q-1 | in force | integrity | critical | test: property |\n",
+    );
+    wanted.push(("R1.1".to_owned(), None));
+    wanted.push(("R1.2".to_owned(), Some(Kept::Integrity)));
+    let said: Vec<(String, Option<Kept>)> = requirements(&tree)
+        .into_iter()
+        .map(|found| {
+            let kept = found.kept();
+            (found.id, kept)
+        })
+        .collect();
+    assert_eq!(said, wanted);
+}
+
+/// Verifies: REQ-CI-6277. Technique: partition over the reasons
+/// a requirement's tests are never left out. Oracle: specification --
+/// each reason said with its source, decision 0259's section or ISO/IEC
+/// 25010:2023's clause.
+#[test]
+fn why_a_requirement_s_tests_are_never_left_out_is_said_with_its_source() {
+    let boot = KEPT_AREAS
+        .iter()
+        .find(|area| area.code == "BOOT")
+        .expect("boot is kept");
+    let traffic = KEPT_AREAS
+        .iter()
+        .find(|area| area.code == "NET")
+        .expect("traffic is kept");
+    for (kept, said) in [
+        (Kept::Security, "whose quality characteristic is security"),
+        (
+            Kept::Integrity,
+            "whose quality key is `integrity`, security's integrity (ISO/IEC 25010:2023 §3.6.2)",
+        ),
+        (
+            Kept::Area(boot),
+            "a requirement of boot, whose tests are never left out (decision 0259 §9)",
+        ),
+        (
+            Kept::Area(traffic),
+            "a requirement of traffic, whose tests are never left out (decision 0259 §6's floor, \
+             its traffic read as networking)",
+        ),
+    ] {
+        assert_eq!(kept.to_string(), said);
+    }
+}
+
+/// Verifies: REQ-CI-6277. Technique: a test of the repository
+/// itself. Oracle: specification -- the README's table of areas: every
+/// area whose tests are never left out is one the book registers, each
+/// once.
+#[test]
+fn every_area_never_left_out_is_one_the_book_registers() {
+    let readme = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/specification/README.md"
+    ))
+    .expect("the book's README");
+    let mut tree = Tree::new();
+    tree.insert(README, readme);
+    let (registered, _) = areas(&tree, "C-SPEC-1");
+    let codes: BTreeSet<&str> = KEPT_AREAS.iter().map(|area| area.code).collect();
+    assert_eq!(codes.len(), KEPT_AREAS.len());
+    for code in codes {
+        assert!(
+            registered.contains_key(code),
+            "{code} is no area of {README}"
+        );
+    }
 }
 
 /// Verifies: REQ-CI-69. Technique: partition. Oracle: specification.

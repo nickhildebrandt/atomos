@@ -3,9 +3,10 @@
 //! What a quarantined test verifies: its function found in its program's
 //! files, read as the compiler reads them, its `Verifies:` trace, and each
 //! requirement the trace names, read from the specification by its one
-//! reader ([`crate::specification::requirements`]) with its quality key --
-//! the registry's class of the requirement, by which a test of security is
-//! told wherever it lies (decision 0358).
+//! reader ([`crate::specification::requirements`]) with why its tests are
+//! never left out ([`crate::specification::Requirement::kept`]) -- the
+//! registry's class of the requirement, by which a test of security is
+//! told wherever it lies (decision 0259 §9; decision 0358).
 
 use std::collections::BTreeMap;
 
@@ -15,20 +16,24 @@ use super::SECURITY_ID;
 use crate::Tree;
 use crate::lists::identity::{Target, TargetKind, TestIdentity};
 use crate::preconditions::holds;
+use crate::specification::Kept;
 use crate::syntax::{self, is_rust};
 
 /// The prefixes of the ids of security's requirements and standards, which
-/// no trace that admits a test names.
+/// no trace that admits a test names: asked of an id the specification
+/// does not hold alone -- one it holds is answered by the one predicate
+/// ([`crate::specification::Requirement::kept`]), whose area `SEC` a held
+/// `REQ-SEC-` id is of.
 const SECURE: [&str; 2] = ["REQ-SEC-", "STD-SEC-"];
 
-/// Every requirement of the specification, by its id, with whether its
-/// quality key is security's ([`crate::specification::Requirement::is_security`]),
-/// each the first of its id.
-pub(super) fn requirements(tree: &Tree) -> BTreeMap<String, bool> {
+/// Every requirement of the specification, by its id, with why its tests
+/// are never left out ([`crate::specification::Requirement::kept`]), none
+/// where they may be, each the first of its id.
+pub(super) fn requirements(tree: &Tree) -> BTreeMap<String, Option<Kept>> {
     let mut requirements = BTreeMap::new();
     for requirement in crate::specification::requirements(tree) {
-        let security = requirement.is_security();
-        requirements.entry(requirement.id).or_insert(security);
+        let kept = requirement.kept();
+        requirements.entry(requirement.id).or_insert(kept);
     }
     requirements
 }
@@ -39,7 +44,7 @@ pub(super) fn requirements(tree: &Tree) -> BTreeMap<String, bool> {
 pub(super) enum Traced {
     /// Its function found, and every one found traced to one requirement
     /// or more, read whole, each a requirement the specification holds
-    /// outside the security characteristic.
+    /// whose tests may be left out ([`Kept`] none).
     Outside,
     /// Its function found, every one read whole, and none with a
     /// `Verifies:` id: a test of no trace by its kind, a QEMU test's among
@@ -50,7 +55,7 @@ pub(super) enum Traced {
     /// specification does not hold -- the reason.
     Unread(String),
     /// A trace to security: an id of security's, or a requirement whose
-    /// quality characteristic is security -- the reason.
+    /// tests are never left out ([`Kept`]) -- the reason.
     Security(String),
 }
 
@@ -68,12 +73,12 @@ impl Traced {
 }
 
 /// A tree read for traces: its files and its specification's requirements,
-/// by their ids, each with whether it is security's.
+/// by their ids, each with why its tests are never left out.
 pub(super) struct Reading<'t> {
     /// The tree.
     pub(super) tree: &'t Tree,
     /// Its specification's requirements ([`requirements`]).
-    pub(super) requirements: BTreeMap<String, bool>,
+    pub(super) requirements: BTreeMap<String, Option<Kept>>,
 }
 
 impl<'t> Reading<'t> {
@@ -85,15 +90,31 @@ impl<'t> Reading<'t> {
         }
     }
 
-    /// Whether the requirement `id` is security's by this tree: an id of
-    /// security's, or one its specification holds of the quality security;
-    /// none where its specification does not hold it.
-    pub(super) fn is_security(&self, id: &str) -> Option<bool> {
-        if SECURE.iter().any(|prefix| id.starts_with(prefix)) {
-            return Some(true);
+    /// The class of the requirement `id` by this tree: security's -- one
+    /// its specification holds whose tests are never left out ([`Kept`]),
+    /// or an id of security's it does not hold ([`SECURE`]) -- another, or
+    /// none its specification holds.
+    pub(super) fn class(&self, id: &str) -> Classed {
+        match self.requirements.get(id) {
+            Some(Some(kept)) => Classed::Security(kept.to_string()),
+            Some(None) => Classed::Other,
+            None if SECURE.iter().any(|prefix| id.starts_with(prefix)) => {
+                Classed::Security("a requirement of security".to_owned())
+            }
+            None => Classed::Unheld,
         }
-        self.requirements.get(id).copied()
     }
+}
+
+/// The class a tree gives a requirement by its id ([`Reading::class`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Classed {
+    /// Its specification does not hold it.
+    Unheld,
+    /// Its tests may be left out.
+    Other,
+    /// It is security's -- why, a clause after its id.
+    Security(String),
 }
 
 /// What the trace of the test `test` says of security, read in the
@@ -125,7 +146,7 @@ pub(super) fn traced_in(change: &Reading<'_>, base: &Reading<'_>, test: &TestIde
 pub(super) fn traced(
     tree: &Tree,
     test: &TestIdentity,
-    requirements: &BTreeMap<String, bool>,
+    requirements: &BTreeMap<String, Option<Kept>>,
 ) -> Traced {
     let traces = traces(tree, &test.crate_name, &test.target, &test.test);
     if traces.is_empty() {
@@ -150,10 +171,12 @@ pub(super) fn traced(
                 .get_or_insert_with(|| "its documentation says no `Verifies:` trace".to_owned());
         }
         for id in ids {
-            if SECURE.iter().any(|prefix| id.starts_with(prefix)) {
-                return Traced::Security(format!("it verifies {id}, a requirement of security"));
-            }
             match requirements.get(id) {
+                None if SECURE.iter().any(|prefix| id.starts_with(prefix)) => {
+                    return Traced::Security(format!(
+                        "it verifies {id}, a requirement of security"
+                    ));
+                }
                 None => {
                     unread.get_or_insert_with(|| {
                         format!(
@@ -162,12 +185,10 @@ pub(super) fn traced(
                         )
                     });
                 }
-                Some(true) => {
-                    return Traced::Security(format!(
-                        "it verifies {id}, whose quality characteristic is security"
-                    ));
+                Some(Some(kept)) => {
+                    return Traced::Security(format!("it verifies {id}, {kept}"));
                 }
-                Some(false) => {}
+                Some(None) => {}
             }
         }
     }

@@ -395,13 +395,20 @@ pub(crate) fn counted(word: &str) -> bool {
 /// Whether `word` is a requirement's id: `REQ-`, an area's code in capitals,
 /// `-` and a number counted from 1, written without a leading zero.
 pub(crate) fn is_requirement(word: &str) -> bool {
+    area_of(word).is_some()
+}
+
+/// The code of the area whose requirement `word` is -- `BOOT` of
+/// `REQ-BOOT-3` -- where it is a requirement's id ([`is_requirement`]).
+fn area_of(word: &str) -> Option<&str> {
     word.strip_prefix("REQ-")
         .and_then(|rest| rest.rsplit_once('-'))
-        .is_some_and(|(code, number)| {
+        .filter(|(code, number)| {
             !code.is_empty()
                 && code.bytes().all(|byte| byte.is_ascii_uppercase())
                 && counted(number)
         })
+        .map(|(code, _)| code)
 }
 
 /// Whether `word` is the id of a requirement of the one registry: a page's
@@ -813,17 +820,164 @@ pub struct Requirement {
     pub techniques: Vec<String>,
 }
 
+/// An area of the book whose requirements' tests are never left out of a
+/// run, as decision 0259 names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeptArea {
+    /// Its code in the README's table of areas: `BOOT`.
+    pub code: &'static str,
+    /// What decision 0259 calls it: `boot`.
+    pub named: &'static str,
+    /// Where decision 0259 names it.
+    pub by: &'static str,
+}
+
+/// 0259 §9's list of the tests of security never exempt.
+const NEVER_EXEMPT: &str = "decision 0259 §9";
+
+/// 0259 §9's list as the quarantine's closed set of the parts of security
+/// reads it (`crate::quarantine::GUARDED`): the keyring, the Secret Service
+/// and the TPM's sealing are the vault's keys, cryptography is what
+/// signatures are made and checked by.
+const AS_GUARDED: &str = "decision 0259 §9, as the quarantine's guarded parts read it";
+
+/// 0259 §6's floor of 2026-12-24: at least critical, whatever the
+/// characteristic.
+const FLOOR: &str = "decision 0259 §6's floor";
+
+/// The areas whose requirements' tests are never left out, whatever their
+/// quality key and level: 0259 §9's list -- the vault and its keys (with
+/// the Secret Service, the TPM and its signer), signatures (with the
+/// cryptography they are made and checked by), updates, boot, login,
+/// permissions and, by the coordinator's reading, the firewall --, 0259
+/// §6's floor -- updates and their rollback, backup, the installer,
+/// traffic, read as the area of networking -- and the book's own area of
+/// security, the hardening of services and the kernel.
+pub const KEPT_AREAS: &[KeptArea] = &[
+    KeptArea {
+        code: "VAULT",
+        named: "the vault and its keys",
+        by: NEVER_EXEMPT,
+    },
+    KeptArea {
+        code: "SECRETS",
+        named: "the vault's keys in a person's Secret Service",
+        by: AS_GUARDED,
+    },
+    KeptArea {
+        code: "TPM",
+        named: "the vault's keys in the TPM",
+        by: AS_GUARDED,
+    },
+    KeptArea {
+        code: "SIGN",
+        named: "signatures",
+        by: NEVER_EXEMPT,
+    },
+    KeptArea {
+        code: "CRYPTO",
+        named: "the cryptography of signatures",
+        by: AS_GUARDED,
+    },
+    KeptArea {
+        code: "UPDATE",
+        named: "updates and their rollback",
+        by: "decision 0259 §9 and §6's floor",
+    },
+    KeptArea {
+        code: "BOOT",
+        named: "boot",
+        by: NEVER_EXEMPT,
+    },
+    KeptArea {
+        code: "LOGIN",
+        named: "login",
+        by: NEVER_EXEMPT,
+    },
+    KeptArea {
+        code: "PERM",
+        named: "permissions",
+        by: NEVER_EXEMPT,
+    },
+    KeptArea {
+        code: "FIREWALL",
+        named: "the firewall",
+        by: "decision 0259 §9, by the coordinator's reading",
+    },
+    KeptArea {
+        code: "BACKUP",
+        named: "backup",
+        by: FLOOR,
+    },
+    KeptArea {
+        code: "INSTALL",
+        named: "the installer",
+        by: FLOOR,
+    },
+    KeptArea {
+        code: "NET",
+        named: "traffic",
+        by: "decision 0259 §6's floor, its traffic read as networking",
+    },
+    KeptArea {
+        code: "SEC",
+        named: "the hardening of services and the kernel",
+        by: "decision 0259 §9: a test of security is never exempt",
+    },
+];
+
+/// Why a requirement's tests are never left out of a run -- never in the
+/// quarantine (decision 0259 §9; decision 0358) -- each reason a variant.
+/// `ci/obsolete.tsv` keeps more out of its reach: every test of safety and
+/// of a critical requirement too (CONTRIBUTING §9, "Nothing is worked on
+/// that is on its way out", point 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kept {
+    /// Its quality key's characteristic is security: `security`, or
+    /// `security.<sub-characteristic>`.
+    Security,
+    /// Its quality key is the owner's `integrity`, data integrity, which
+    /// ISO/IEC 25010:2023 counts as security's integrity (§3.6.2).
+    Integrity,
+    /// It is a requirement of an area of [`KEPT_AREAS`], as the predicate
+    /// reads decision 0259 §9's list and §6's floor.
+    Area(&'static KeptArea),
+}
+
+impl std::fmt::Display for Kept {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Security => formatter.write_str("whose quality characteristic is security"),
+            Self::Integrity => formatter.write_str(
+                "whose quality key is `integrity`, security's integrity (ISO/IEC 25010:2023 \
+                 §3.6.2)",
+            ),
+            Self::Area(area) => write!(
+                formatter,
+                "a requirement of {}, whose tests are never left out ({})",
+                area.named, area.by
+            ),
+        }
+    }
+}
+
 impl Requirement {
-    /// Whether it is a requirement of security: its quality key's
-    /// characteristic is security (`security`, `security.integrity`), the
-    /// class the quarantine never holds a test of (decision 0259 §9;
-    /// decision 0358).
+    /// Why its tests are never left out of a run, the one answer of the
+    /// book: its quality key security's or the owner's `integrity`, or its
+    /// area one of [`KEPT_AREAS`], as it reads decision 0259 §9's list and
+    /// §6's floor; none where they may be.
     #[must_use]
-    pub fn is_security(&self) -> bool {
-        self.quality
-            .split('.')
-            .next()
-            .is_some_and(|characteristic| characteristic.trim() == "security")
+    pub fn kept(&self) -> Option<Kept> {
+        match self.quality.split('.').next().map(str::trim) {
+            Some("security") => return Some(Kept::Security),
+            Some("integrity") => return Some(Kept::Integrity),
+            _ => {}
+        }
+        let code = area_of(&self.id)?;
+        KEPT_AREAS
+            .iter()
+            .find(|area| area.code == code)
+            .map(Kept::Area)
     }
 }
 

@@ -678,8 +678,10 @@ pub(in crate::release) mod tests {
         "docs/specification/network.md",
         "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n\
-         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
-         | REQ-NET-2 | A port shuts. | Case | in force | security | critical | test |\n",
+         | REQ-PORT-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-PORT-2 | A port shuts. | Case | in force | security | critical | test |\n\
+         | REQ-PORT-4 | A block reads. | Case | in force | integrity | critical | test |\n\
+         | REQ-BOOT-1 | A slot boots. | Case | in force | reliability.recoverability | critical | test |\n",
     );
 
     /// The test program `window` of atomos-files, its test traced as
@@ -696,7 +698,7 @@ pub(in crate::release) mod tests {
     #[test]
     fn a_release_of_1_0_is_refused_while_one_row_stands() {
         let landed = landed("atomos-files/test/window/a_window_opens");
-        let traced = window("/// Verifies: REQ-NET-1\n");
+        let traced = window("/// Verifies: REQ-PORT-1\n");
         for version in ["1.0.0", "1.0.0-nightly.20270101", "1.2.0"] {
             for (rows, said) in [
                 (
@@ -773,12 +775,13 @@ pub(in crate::release) mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-6153. Technique: decision table over a landed
-    /// red's test before 1.0 -- traced outside security, traced to it, of
-    /// no trace by its kind with a requirement named outside security, one
-    /// the specification lacks, or none, its program not in the commit --
-    /// and its sorting -- other, security, none -- beside a flaky row,
-    /// which holds nothing.
+    /// Verifies: REQ-CI-6153, REQ-CI-6277. Technique: decision table over
+    /// a landed red's test before 1.0 -- traced outside security, traced to
+    /// it by its characteristic or by its area (boot), of no trace by its
+    /// kind with a requirement named outside security, one of the owner's
+    /// key `integrity`, one the specification lacks, or none, its program
+    /// not in the commit -- and its sorting -- other, security, none --
+    /// beside a flaky row, which holds nothing.
     /// Oracle: decision 0438 (the owner, 2026-12-29 02:15: a security red
     /// develop has stops no other change, but no machine gets an image until
     /// it is mended), as the coordinator ruled it on 2026-12-29 10:30: a
@@ -803,14 +806,14 @@ pub(in crate::release) mod tests {
             reds("abc", &tree(&files))
         };
         let other = Some("other, it waits on a clock");
-        let outside = window("/// Verifies: REQ-NET-1\n");
+        let outside = window("/// Verifies: REQ-PORT-1\n");
         assert_eq!(held(Some(&outside), other), Ok(()));
         // A test of no trace by its kind, classed by a requirement outside
         // security its row names: its class holds.
         assert_eq!(
             held(
                 Some(&window("")),
-                Some("other, it waits on a clock\tverifies: REQ-NET-1")
+                Some("other, it waits on a clock\tverifies: REQ-PORT-1")
             ),
             Ok(())
         );
@@ -829,19 +832,35 @@ pub(in crate::release) mod tests {
             ),
             (
                 Some(window("")),
-                Some("other, it waits on a clock\tverifies: REQ-NET-9"),
+                Some("other, it waits on a clock\tverifies: REQ-PORT-9"),
                 format!(
-                    "{test} is classed by `verifies: REQ-NET-9`, which the base's specification \
+                    "{test} is classed by `verifies: REQ-PORT-9`, which the base's specification \
                      does not hold"
                 ),
             ),
             (None, other, unread),
             (
-                Some(window("/// Verifies: REQ-NET-2\n")),
+                Some(window("/// Verifies: REQ-PORT-2\n")),
                 other,
                 format!(
-                    "{test} is a test of security: it verifies REQ-NET-2, whose quality \
+                    "{test} is a test of security: it verifies REQ-PORT-2, whose quality \
                      characteristic is security"
+                ),
+            ),
+            (
+                Some(window("/// Verifies: REQ-BOOT-1\n")),
+                other,
+                format!(
+                    "{test} is a test of security: it verifies REQ-BOOT-1, a requirement of boot, \
+                     whose tests are never left out (decision 0259 §9)"
+                ),
+            ),
+            (
+                Some(window("")),
+                Some("other, it waits on a clock\tverifies: REQ-PORT-4"),
+                format!(
+                    "{test} is classed by `verifies: REQ-PORT-4`, whose quality key is \
+                     `integrity`, security's integrity (ISO/IEC 25010:2023 §3.6.2)"
                 ),
             ),
             (
@@ -957,7 +976,7 @@ pub(in crate::release) mod tests {
                 root,
                 commit(
                     "1.0.0",
-                    &window("/// Verifies: REQ-NET-1\n"),
+                    &window("/// Verifies: REQ-PORT-1\n"),
                     Some("other, a")
                 )
             ),
@@ -972,7 +991,7 @@ pub(in crate::release) mod tests {
                 root,
                 commit(
                     "0.1.0",
-                    &window("/// Verifies: REQ-NET-1\n"),
+                    &window("/// Verifies: REQ-PORT-1\n"),
                     Some("other, a")
                 )
             ),
