@@ -1526,8 +1526,9 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
     }
     // A part of the effect stage runs its share of the stage's tests
     // alone: the repetition of the release programs' build is no test to
-    // divide, and runs with the whole stage.
-    if asked.part.is_some() {
+    // divide, and runs with the whole stage; and a run that builds alone
+    // builds no release set twice to compare.
+    if asked.part.is_some() || asked.built_only {
         jobs.retain(|job| job.work != Work::Repeated);
     }
     // A run that builds alone keeps each job that builds, told to end after

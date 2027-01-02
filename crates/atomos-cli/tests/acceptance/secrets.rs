@@ -160,7 +160,7 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
     let reached = desktop.line_of(
         &format!("{} USER_UNIT=graphical-session.target", unit_started()),
         |_| true,
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{reached}");
     assert_eq!(
@@ -201,7 +201,7 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
     let started = desktop.line_of(
         &format!("{} USER_UNIT={UNIT}", unit_starting()),
         |_| true,
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{started}");
     assert_eq!(
