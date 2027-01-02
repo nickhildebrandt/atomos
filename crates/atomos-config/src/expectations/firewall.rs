@@ -993,6 +993,20 @@ pub(super) fn without_rules(chain: &str, needle: &str) -> Breaker {
     without_rules_of(&[(chain, needle)])
 }
 
+/// [`without_rules`], its claim meeting `outcome`: where what the rules
+/// took out held in place of what the packet now meets -- another answer,
+/// or none where it goes nowhere.
+pub(super) fn without_rules_meeting(chain: &str, needle: &str, outcome: Outcome) -> Breaker {
+    match without_rules(chain, needle) {
+        Breaker::Commands { breaks, mends, .. } => Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        },
+        other => other,
+    }
+}
+
 /// What fails a claim that this end's network `kept`, which the link
 /// `link` does not name, reaches none of the other end's `theirs` (its range
 /// `range`): `kept` let through into the tunnel toward it, and its clients'
