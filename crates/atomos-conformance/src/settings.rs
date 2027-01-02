@@ -1104,22 +1104,6 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a key of the desktop's schema its row refuses, and a refusal resting on a \
-                   proposed decision",
-            files: &[
-                SCHEMA,
-                PINNED_KEYS,
-                RECORDS[0],
-                RECORDS[4],
-                (
-                    TABLE,
-                    "de.ts13.atomos.Alpha\ttab-width\trefused\t0143\n\
-                     org.gnome.desktop.example\tswitch-off\trefused\t0206\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
             name: "a person's setting declared matching a GNOME key the pin does not hold",
             files: &[
                 MODEL_WAYS,
@@ -1205,6 +1189,22 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     TABLE,
                     "de.ts13.atomos.Alpha\ttab-width\twork\torg.gnome.TextEditor tab-width\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a key of the desktop's schema its row refuses, and a refusal resting on a \
+                   proposed decision",
+            files: &[
+                SCHEMA,
+                PINNED_KEYS,
+                RECORDS[0],
+                RECORDS[4],
+                (
+                    TABLE,
+                    "de.ts13.atomos.Alpha\ttab-width\trefused\t0143\n\
+                     org.gnome.desktop.example\tswitch-off\trefused\t0206\n",
                 ),
             ],
             links: &[],
