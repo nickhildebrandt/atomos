@@ -14,8 +14,9 @@
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
+use atomos_hardware::usage::breakdown::{Breakdown, Part};
 use atomos_quantity_notation::{
-    BitRate, ByteRate, Memory, NOT_KNOWN, Notation, Precision, Share, Stored,
+    BitRate, ByteRate, Memory, NOT_KNOWN, Notation, Parts, Precision, Share, Stored,
 };
 use atomos_system_monitor_model::resources::Usage;
 use atomos_system_monitor_model::signal::{self, Action};
@@ -96,8 +97,37 @@ pub const OBJECT: Message = Message::new("Object");
 pub const CPU_NUMBERED: Message = Message::new("CPU%d");
 /// The CPU graph's line of a machine of one processor.
 pub const CPU: Message = Message::new("CPU");
-/// The memory's cache, `%s` its size (upstream's `src/load-graph.cpp`).
+/// The memory's cache the system gives back when programs need it, `%s`
+/// its size (upstream's `src/load-graph.cpp`, where it was the buffers and
+/// the page cache whole).
 pub const CACHE: Message = Message::new("Cache %s");
+/// The memory installed and what the system can use of it, `%1$s` the
+/// one and `%2$s` the other (new in the port, as KDE's Info Center says
+/// them: the figure on the box, and the one the kernel manages).
+pub const INSTALLED_USABLE: Message = Message::new("%1$s installed, %2$s usable");
+/// What the system can use of the memory, `%s` its size, where the memory
+/// installed is not known (new in the port).
+pub const USABLE: Message = Message::new("%s usable");
+/// The memory kept at the start, `%s` its size (new in the port).
+pub const RESERVED: Message =
+    Message::new("%s reserved at start by the firmware, the graphics and the kernel");
+/// The memory in use, `%1$s` its size and `%2$s` its share of the usable
+/// (new in the port).
+pub const IN_USE: Message = Message::new("In use %1$s (%2$s)");
+/// The programs' part of the memory in use, `%s` its size (new in the
+/// port).
+pub const PROGRAMS: Message = Message::new("Programs %s");
+/// The graphics drivers' part, `%s` its size (new in the port).
+pub const GRAPHICS: Message = Message::new("Graphics %s");
+/// The kernel's own part, `%s` its size (new in the port).
+pub const SYSTEM: Message = Message::new("System %s");
+/// The part the kernel keeps free, `%s` its size (new in the port).
+pub const KEPT_FREE: Message = Message::new("Kept free by the system %s");
+/// The part no counter of the kernel names, `%s` its size (new in the
+/// port).
+pub const UNNAMED: Message = Message::new("Not named by the system %s");
+/// The memory free, `%s` its size (new in the port).
+pub const FREE: Message = Message::new("Free %s");
 /// A memory or swap without any, as a machine without swap has none
 /// (upstream's `src/load-graph.cpp`).
 pub const NOT_AVAILABLE: Message = Message::new("not available");
@@ -209,6 +239,16 @@ pub fn all() -> Vec<Message> {
         CPU_NUMBERED,
         CPU,
         CACHE,
+        INSTALLED_USABLE,
+        USABLE,
+        RESERVED,
+        IN_USE,
+        PROGRAMS,
+        GRAPHICS,
+        SYSTEM,
+        KEPT_FREE,
+        UNNAMED,
+        FREE,
         NOT_AVAILABLE,
         USED_OF,
         PICK_A_COLOUR,
@@ -316,6 +356,86 @@ pub fn used_of(usage: Option<Usage>, notation: &Notation<'_>) -> String {
     }
 }
 
+/// What sets each part of the memory in use in from the lines level with
+/// In use, so that it reads as a part of it -- never as memory free beside
+/// the cache and the free: four no-break spaces, about an em, a space that
+/// no line's start drops and every face has, at the line's start in a
+/// language written from the right as in one written from the left.
+const PART_INDENT: &str = "\u{a0}\u{a0}\u{a0}\u{a0}";
+
+/// The machine's memory as the legend says it, a line each: installed and
+/// usable -- or usable alone where the memory installed is not known --,
+/// what is reserved at the start, in use with its share of the usable, each
+/// part of it the machine says but one written as nought, the cache given
+/// back and the free: a line each, so that no part wraps level with the
+/// cache and the free in any language or width. Each line's parts are
+/// written together with its whole ([`Parts`]), so that they add up on the
+/// screen as they do in the machine: reserved and usable to the installed,
+/// in use, cache and free to the usable, the parts in use to the memory in
+/// use, each set in under it (`PART_INDENT`); a part written as nought is
+/// left out, as it adds nothing.
+#[must_use]
+pub fn memory_said(breakdown: &Breakdown, notation: &Notation<'_>) -> String {
+    let mut lines = Vec::new();
+    // Each level is its whole's part split, written as the level above
+    // writes it, so that the parts of each add up to it on the screen.
+    let (whole, usable) = if let Some(reserved) = breakdown.reserved() {
+        let whole = Parts::memory(&[reserved, breakdown.usable]);
+        let written = whole.written(notation);
+        lines.push(filled(
+            INSTALLED_USABLE,
+            &[&written.whole, &written.parts[1]],
+        ));
+        lines.push(filled(RESERVED, &[&written.parts[0]]));
+        (whole, 1)
+    } else {
+        let whole = Parts::memory(&[breakdown.usable]);
+        lines.push(filled(USABLE, &[&whole.written(notation).whole]));
+        (whole, 0)
+    };
+    let held = whole.split(
+        usable,
+        &[breakdown.in_use(), breakdown.cache, breakdown.free],
+    );
+    let written = held.written(notation);
+    let share =
+        Share::of(breakdown.in_use(), breakdown.usable, Precision::Tenths).written(notation);
+    lines.push(filled(IN_USE, &[&written.parts[0], &share]));
+    let in_use: Vec<(Message, u64)> = breakdown
+        .parts()
+        .into_iter()
+        .filter_map(|(part, bytes)| Some((in_use_message(part)?, bytes)))
+        .collect();
+    let amounts: Vec<u64> = in_use.iter().map(|(_, bytes)| *bytes).collect();
+    let split = held.split(0, &amounts);
+    let each = split.written(notation);
+    // A part written as nought is left out: it adds nothing to the sum of
+    // the parts, and the lines say what holds the memory.
+    for ((message, _), (said, nought)) in in_use.iter().zip(each.parts.iter().zip(split.noughts()))
+    {
+        if !nought {
+            lines.push(format!("{PART_INDENT}{}", filled(*message, &[said])));
+        }
+    }
+    lines.push(filled(CACHE, &[&written.parts[1]]));
+    lines.push(filled(FREE, &[&written.parts[2]]));
+    lines.join("\n")
+}
+
+/// The message that says `part` of the memory in use, none for a part that
+/// is not in use -- the reserved, the cache and the free, which the legend
+/// says on lines of their own.
+const fn in_use_message(part: Part) -> Option<Message> {
+    match part {
+        Part::Programs => Some(PROGRAMS),
+        Part::Graphics => Some(GRAPHICS),
+        Part::System => Some(SYSTEM),
+        Part::KeptFree => Some(KEPT_FREE),
+        Part::Unnamed => Some(UNNAMED),
+        Part::Reserved | Part::Cache | Part::Free => None,
+    }
+}
+
 /// `bytes`, where it is a number a rate can be: none where it is not known
 /// or no finite number.
 fn measured(bytes: Option<f64>) -> Option<f64> {
@@ -393,7 +513,35 @@ pub fn note(message: Message) -> Option<&'static str> {
         PICK_A_COLOUR => {
             Some("Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending")
         }
-        CACHE => Some("Translators: %s is the size of the memory's cache."),
+        CACHE => Some(
+            "Translators: %s is the size of the memory's cache, which the system gives back when programs need it.",
+        ),
+        INSTALLED_USABLE => Some(
+            "Translators: %1$s is the size of the memory installed, the figure on the box, such as 32 GiB; %2$s the size the system can use of it, such as 31.0 GiB.",
+        ),
+        USABLE => Some(
+            "Translators: %s is the size of the memory the system can use, said where the memory installed is not known.",
+        ),
+        RESERVED => Some(
+            "Translators: %s is the size of the memory the firmware, the integrated graphics and the kernel keep for themselves when the machine starts.",
+        ),
+        IN_USE => Some(
+            "Translators: %1$s is the size of the memory in use, %2$s its share of the memory the system can use with its percent sign, such as 5.9%.",
+        ),
+        PROGRAMS => Some("Translators: %s is the size of the memory the programs hold."),
+        GRAPHICS => {
+            Some("Translators: %s is the size of the memory a graphics card's driver holds.")
+        }
+        SYSTEM => Some(
+            "Translators: %s is the size of the memory the operating system's kernel holds for itself.",
+        ),
+        KEPT_FREE => Some(
+            "Translators: %s is the size of the memory the kernel keeps free as a reserve, which it does not count as available.",
+        ),
+        UNNAMED => Some(
+            "Translators: %s is the size of the memory in use that no counter of the kernel names.",
+        ),
+        FREE => Some("Translators: %s is the size of the memory free."),
         USED_OF => Some(
             "Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.",
         ),
@@ -424,12 +572,14 @@ pub const fn sending(action: Action) -> Option<Label> {
 #[cfg(test)]
 mod tests {
     use atomos_desktop_kit::label::Label;
+    use atomos_hardware::usage::breakdown::Breakdown;
     use atomos_quantity_notation::{NOT_KNOWN, Notation};
     use atomos_system_monitor_model::resources::Usage;
     use atomos_system_monitor_model::signal::Action;
 
     use super::{
-        disk_rate, memory, network_rate, network_total, processor_share, sending, share, used_of,
+        GRAPHICS, KEPT_FREE, PROGRAMS, SYSTEM, UNNAMED, disk_rate, in_use_message, memory,
+        memory_said, network_rate, network_total, processor_share, sending, share, used_of,
     };
 
     const ENGLISH: Notation<'static> = Notation::ENGLISH;
@@ -512,5 +662,125 @@ mod tests {
             "not available"
         );
         assert_eq!(used_of(None, &ENGLISH), "not available");
+    }
+
+    /// The test laptop's memory in its parts (32 GiB installed,
+    /// `MemTotal` 32,494,712 kB; atomos-hardware's `usage` fixture of it).
+    fn laptop() -> Breakdown {
+        let kib = |kib: u64| kib << 10;
+        Breakdown {
+            installed: Some(32 << 30),
+            usable: kib(32_494_712),
+            programs: Some(kib(927_735)),
+            graphics: None,
+            system: kib(341_797),
+            kept_free: kib(390_625),
+            unnamed: kib(243_843),
+            cache: kib(441_351),
+            free: kib(30_149_361),
+        }
+    }
+
+    /// Verifies: M22.828 -- the figure on the box, what the system can use
+    /// and why the two differ; what is in use and of what; the cache and
+    /// the free; each line's parts adding up to its whole on the screen.
+    /// Technique: scenario. Oracle: the parts rounded by hand, largest
+    /// remainder, in GiB to a tenth.
+    #[test]
+    fn the_memory_is_said_installed_usable_and_in_its_parts() {
+        assert_eq!(
+            memory_said(&laptop(), &ENGLISH),
+            "32\u{a0}GiB installed, 31.0\u{a0}GiB usable\n\
+             1.0\u{a0}GiB reserved at start by the firmware, the graphics and the kernel\n\
+             In use 1.8\u{a0}GiB (5.9%)\n\
+             \u{a0}\u{a0}\u{a0}\u{a0}Programs 0.9\u{a0}GiB\n\
+             \u{a0}\u{a0}\u{a0}\u{a0}System 0.3\u{a0}GiB\n\
+             \u{a0}\u{a0}\u{a0}\u{a0}Kept free by the system 0.4\u{a0}GiB\n\
+             \u{a0}\u{a0}\u{a0}\u{a0}Not named by the system 0.2\u{a0}GiB\n\
+             Cache 0.4\u{a0}GiB\n\
+             Free 28.8\u{a0}GiB"
+        );
+        // A line each, so that no line holds two parts to wrap.
+        assert_eq!(memory_said(&laptop(), &ENGLISH).lines().count(), 9);
+        // A virtual machine whose firmware says no module, a card whose
+        // driver says its memory, no groups read.
+        let machine = Breakdown {
+            installed: None,
+            programs: None,
+            graphics: Some(64 << 20),
+            unnamed: (243_843 << 10) + (927_735 << 10) - (64 << 20),
+            ..laptop()
+        };
+        let said = memory_said(&machine, &ENGLISH);
+        assert!(
+            said.starts_with("31.0\u{a0}GiB usable\nIn use 1.8\u{a0}GiB"),
+            "{said}"
+        );
+        assert!(
+            said.contains("\n\u{a0}\u{a0}\u{a0}\u{a0}Graphics 0.1\u{a0}GiB\n"),
+            "{said}"
+        );
+        assert!(!said.contains("Programs"), "{said}");
+        // In use is given the usable's spare tenth, 1.9 GiB of 1.84, and
+        // its parts add up to that, not to the 1.8 GiB it rounds to alone.
+        let hundredths = |hundredths: u64| hundredths * (1 << 30) / 100;
+        let rounded_up = Breakdown {
+            installed: None,
+            usable: hundredths(3100),
+            programs: Some(hundredths(92)),
+            graphics: None,
+            system: hundredths(92),
+            kept_free: 0,
+            unnamed: 0,
+            cache: hundredths(43),
+            free: hundredths(2873),
+        };
+        assert_eq!(
+            memory_said(&rounded_up, &ENGLISH),
+            "31\u{a0}GiB usable\n\
+             In use 1.9\u{a0}GiB (5.9%)\n\
+             \u{a0}\u{a0}\u{a0}\u{a0}Programs 1.0\u{a0}GiB\n\
+             \u{a0}\u{a0}\u{a0}\u{a0}System 0.9\u{a0}GiB\n\
+             Cache 0.4\u{a0}GiB\n\
+             Free 28.7\u{a0}GiB"
+        );
+        // Nothing in use to a tenth: every part is nought, and no line of
+        // them is written.
+        let idle = Breakdown {
+            programs: Some(0),
+            system: 0,
+            unnamed: 1,
+            free: hundredths(3057),
+            ..rounded_up
+        };
+        assert_eq!(idle.in_use(), 1);
+        assert_eq!(
+            memory_said(&idle, &ENGLISH),
+            "31\u{a0}GiB usable\n\
+             In use 0.0\u{a0}GiB (0.0%)\n\
+             Cache 0.4\u{a0}GiB\n\
+             Free 30.6\u{a0}GiB"
+        );
+    }
+
+    /// Verifies: M22.828 (the review's finding 4). Technique: exhaustive
+    /// over the parts. Oracle: the breakdown's own word on which parts are
+    /// in use. Each part in use has its own message, and no part that is
+    /// not in use is said as one.
+    #[test]
+    fn each_part_in_use_and_only_it_has_its_message() {
+        let every = Breakdown {
+            graphics: Some(1),
+            ..laptop()
+        };
+        let parts = every.parts();
+        assert_eq!(parts.len(), 8, "{parts:?}");
+        let mut said = Vec::new();
+        for (part, _) in parts {
+            let message = in_use_message(part);
+            assert_eq!(message.is_some(), part.in_use(), "{part:?}");
+            said.extend(message);
+        }
+        assert_eq!(said, [PROGRAMS, GRAPHICS, SYSTEM, KEPT_FREE, UNNAMED]);
     }
 }

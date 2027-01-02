@@ -42,8 +42,17 @@ pub struct Process {
     /// count") -- from nought to a hundred; of one processor otherwise, up
     /// to a hundred for each; nought in the first sample.
     pub cpu: f64,
-    /// Its memory, upstream's Memory column: resident less shared, in
-    /// bytes.
+    /// Its own memory, the Memory column: its resident anonymous pages
+    /// and shared memory (`RssAnon` and `RssShmem`), in bytes -- what it
+    /// holds that the kernel cannot take back as it takes the page cache,
+    /// as the machine's programs are counted ([`atomos_hardware::usage`]).
+    /// Shared memory is in every process that maps it: a buffer the
+    /// compositor and a client both map is in both rows and once in the
+    /// machine's programs, so the rows can add up to more than those. Not its
+    /// proportional share (`smaps_rollup`'s `Pss`), which takes a lock of
+    /// the process's memory map to read and is another user's to withhold;
+    /// not upstream's resident less shared, which left its shared memory
+    /// out, a compositor's and a graphics program's buffers among it.
     pub memory: u64,
     /// Its address space, in bytes.
     pub virtual_memory: u64,
@@ -182,7 +191,7 @@ fn row(
         user: accounts.name_of(process.uid),
         state: if used > 0 { State::Running } else { stat.state },
         cpu,
-        memory: process.resident.saturating_sub(process.shared),
+        memory: process.private,
         virtual_memory: process.virtual_size,
         resident_memory: process.resident,
         shared_memory: process.shared,
@@ -353,7 +362,7 @@ pub enum Column {
     SecurityContext,
     /// The command line.
     CommandLine,
-    /// The memory: resident less shared.
+    /// The memory: its own, anonymous and shared.
     Memory,
     /// The kernel function it waits in.
     WaitingChannel,

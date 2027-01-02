@@ -88,6 +88,11 @@ msgstr "CPU"
 msgid "Memory"
 msgstr "Atmiņa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: what the Memory column and this row count of a process: its anonymous memory and the shared memory it maps, not the files it maps; shared memory is counted in every process that maps it, so the rows can add up to more than the memory the programs hold.
+msgid "What it holds for itself and the shared memory it maps, which every process that maps it counts"
+msgstr "Procesa paša atmiņa un koplietotā atmiņa, ko tas kartē; koplietotā atmiņa tiek ieskaitīta katram procesam, kas to kartē"
+
 msgid "CPU Time"
 msgstr "CPU laiks"
 
@@ -653,9 +658,59 @@ msgstr "Objekts"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. Translators: %s is the size of the memory's cache.
+#. Translators: %s is the size of the memory's cache, which the system gives back when programs need it.
 msgid "Cache %s"
 msgstr "Kešs %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s is the size of the memory installed, the figure on the box, such as 32 GiB; %2$s the size the system can use of it, such as 31.0 GiB.
+msgid "%1$s installed, %2$s usable"
+msgstr "%1$s uzstādīta, %2$s izmantojama"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the system can use, said where the memory installed is not known.
+msgid "%s usable"
+msgstr "%s izmantojama"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the firmware, the integrated graphics and the kernel keep for themselves when the machine starts.
+msgid "%s reserved at start by the firmware, the graphics and the kernel"
+msgstr "%s startējot rezervēta programmaparatūrai, grafikai un kodolam"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s is the size of the memory in use, %2$s its share of the memory the system can use with its percent sign, such as 5.9%.
+msgid "In use %1$s (%2$s)"
+msgstr "Lietošanā %1$s (%2$s)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the programs hold.
+msgid "Programs %s"
+msgstr "Programmas %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory a graphics card's driver holds.
+msgid "Graphics %s"
+msgstr "Grafika %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the operating system's kernel holds for itself.
+msgid "System %s"
+msgstr "Sistēma %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the kernel keeps free as a reserve, which it does not count as available.
+msgid "Kept free by the system %s"
+msgstr "Sistēmas brīvu paturēta %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory in use that no counter of the kernel names.
+msgid "Not named by the system %s"
+msgstr "Sistēmas nenosaukta %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory free.
+msgid "Free %s"
+msgstr "Brīva %s"
 
 msgid "not available"
 msgstr "nav pieejams"

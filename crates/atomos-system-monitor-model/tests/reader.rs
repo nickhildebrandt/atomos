@@ -65,7 +65,11 @@ fn lay_process(root: &Path, pid: u32, name: &str, uid: u32) {
     lay(
         root,
         &format!("proc/{pid}/status"),
-        format!("Name:\t{name}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n").as_bytes(),
+        format!(
+            "Name:\t{name}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\nRssAnon:\t     400 kB\n\
+             RssFile:\t     800 kB\nRssShmem:\t       8 kB\n"
+        )
+        .as_bytes(),
     );
     lay(
         root,
@@ -100,7 +104,7 @@ fn machine() -> TempDir {
     lay(
         at,
         "proc/meminfo",
-        b"MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 500 kB\nBuffers: 10 kB\nCached: 20 kB\nSReclaimable: 30 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
+        b"MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 500 kB\nBuffers: 10 kB\nCached: 20 kB\nActive(file): 10 kB\nInactive(file): 10 kB\nKReclaimable: 30 kB\nSReclaimable: 30 kB\nSUnreclaim: 40 kB\nPageTables: 5 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\nVmallocUsed: 5 kB\n",
     );
     lay(
         at,
@@ -128,7 +132,11 @@ fn a_sample_holds_the_machine_its_root_lays_out() {
     let mut reader = Reader::open(root.path()).expect("a reader");
     let sample = reader.sample(&listed()).expect("a sample");
     assert_eq!(sample.uptime.centiseconds, 100_050);
-    assert_eq!(sample.memory.available, 500 * 1024);
+    let account = sample.memory.readings.account;
+    assert_eq!(
+        (account.total, account.available),
+        (1000 * 1024, 500 * 1024)
+    );
     let interfaces: Vec<&str> = sample
         .interfaces
         .iter()
@@ -154,9 +162,37 @@ fn a_sample_holds_the_machine_its_root_lays_out() {
     let page = u64::try_from(atomos_syscall_process::memory::page_size().expect("a page"))
         .expect("a size");
     assert_eq!((bash.resident, bash.shared), (300 * page, 100 * page));
+    // Its own memory, anonymous and shared, from its status.
+    assert_eq!(bash.private, (400 + 8) * 1024);
     assert_eq!(bash.io.map(|io| io.write_bytes), Some(8192));
     assert_eq!(bash.arguments, ["/usr/bin/bash", "--flag"]);
     assert_eq!(reader.accounts().name(1000), Some("ada"));
+}
+
+/// Verifies: M22.828. Technique: partition. Oracle: specification.
+/// The memory installed is read once as the reader opens; a firmware's
+/// word on it that does not read stops nothing, the memory then said as
+/// what the system can use and the word kept to be said.
+#[test]
+fn the_memory_installed_is_read_once_and_a_word_on_it_that_does_not_read_is_kept() {
+    let root = machine();
+    let at = root.path();
+    lay(
+        at,
+        "run/udev/data/+dmi:id",
+        b"E:MEMORY_DEVICE_0_SIZE=1048576\nE:MEMORY_DEVICE_0_LOCATOR=DIMM 0\n",
+    );
+    let mut reader = Reader::open(at).expect("a reader");
+    assert!(reader.installed_unread().is_none());
+    let sample = reader.sample(&listed()).expect("a sample");
+    assert_eq!(sample.memory.readings.installed, Some(1 << 20));
+    lay(at, "run/udev/data/+dmi:id", b"E:MEMORY_DEVICE_0_SIZE=1M\n");
+    let mut reader = Reader::open(at).expect("a reader without the installed memory");
+    let unread = reader.installed_unread().expect("the word kept");
+    assert_eq!(unread.path(), at.join("run/udev/data/+dmi:id"));
+    let sample = reader.sample(&listed()).expect("a sample");
+    assert_eq!(sample.memory.readings.installed, None);
+    assert!(sample.memory.breakdown().reserved().is_none());
 }
 
 #[test]
@@ -426,7 +462,12 @@ fn a_file_the_reader_cannot_read_is_refused_with_its_path() {
         .sample(&listed())
         .expect_err("unreadable");
     assert!(
-        matches!(&refused, Error::Unreadable { path, .. } if *path == at.join("proc/meminfo")),
+        matches!(
+            &refused,
+            Error::Memory(atomos_hardware::usage::Error::Unread(
+                atomos_hardware::inventory::Unread::File { path, .. }
+            )) if *path == at.join("proc/meminfo")
+        ),
         "{}",
         said(&refused)
     );
@@ -497,7 +538,7 @@ fn this_machine_is_read_with_this_process_among_its_own() {
     );
     assert_ne!(this.arguments.len(), 0);
     assert_ne!(sample.cpus.each.len(), 0);
-    assert!(sample.memory.total > 0);
+    assert!(sample.memory.readings.account.total > 0);
     let file_systems = reader
         .mounts()
         .file_systems(false)

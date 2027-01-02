@@ -310,18 +310,15 @@ impl ResourcesPage {
     }
 
     /// The memory's and the swap's graph and legend, in binary units and on
-    /// the scale chosen.
+    /// the scale chosen: the memory installed and usable, and its parts
+    /// ([`messages::memory_said`]).
     fn show_memory(&self, resources: &Resources, settings: &gio::Settings) {
         let imp = self.imp();
         let notation = numbers::notation();
-        let memory = messages::used_of(resources.memory_now(), &notation);
-        let cache = resources
-            .cache_now()
-            .map(|cache| messages::filled(messages::CACHE, &[&messages::memory(cache, &notation)]));
-        let memory_text = match cache {
-            Some(cache) => format!("{memory}\n{cache}"),
-            None => memory,
-        };
+        let memory_text = resources.memory_now().map_or_else(
+            || messages::translated(messages::NOT_AVAILABLE),
+            |breakdown| messages::memory_said(&breakdown, &notation),
+        );
         imp.memory_value.set_label(&memory_text);
         let swap = messages::used_of(resources.swap_now(), &notation);
         imp.swap_value.set_label(&swap);

@@ -2641,6 +2641,7 @@ entered by the block that adds it.
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
 | M3.383 | - | in force | REQ-LOGIN-178, REQ-LOGIN-179 |
 | M22.770 | - | in force | R23.19 |
+| M22.828 | - | in force | R23.20 |
 | M22.775 | - | in force | REQ-LOGIN-171 |
 | M24.99 | - | in force | REQ-BUILD-773 |
 | M0.711 | - | in force | REQ-CI-6233, REQ-CI-6234 |

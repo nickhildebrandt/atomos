@@ -226,6 +226,16 @@ fn properties_unknown() {
             .map(String::as_str)
     };
     assert_eq!(value("Writable Memory"), Some(NOT_KNOWN), "{shown:?}");
+    // The Memory row says what it counts: shared memory in every process
+    // that maps it (the coordinator's ruling on the review's decision 3).
+    assert_eq!(
+        value("Memory"),
+        Some(
+            "What it holds for itself and the shared memory it maps, which every process \
+             that maps it counts"
+        ),
+        "{shown:?}"
+    );
     assert_eq!(value("Security Context"), Some(NOT_KNOWN), "{shown:?}");
     assert_eq!(value("Waiting Channel"), Some("kthreadd"), "{shown:?}");
     assert_eq!(value("Control Group"), Some("0::/"), "{shown:?}");
