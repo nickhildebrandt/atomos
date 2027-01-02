@@ -45,8 +45,8 @@ pub struct EventLoop<Data> {
 /// What stops a loop's [`EventLoop::run`]: asked by a callback -- a signal's
 /// source's, a connection's that was told to end the service -- or by the
 /// run's own turn, it ends the run once the dispatch it was asked in has
-/// handed every event of its wait (calloop's `LoopSignal`, on the loop's own
-/// thread alone: the loop has no other).
+/// handed every event of its wait. It is asked on the loop's own thread
+/// alone, as the loop has no other.
 #[derive(Debug, Clone, Default)]
 pub struct Stop {
     asked: Rc<Cell<bool>>,
@@ -451,10 +451,9 @@ enum End {
 
 /// The loop's epoll instance, readable while a descriptor of its sources
 /// has events: what a loop of another's waits on -- in its own `poll(2)` --
-/// for this one's sources, and then dispatches it without a wait
-/// (calloop's nesting of one loop in another). Its timers make it ready
-/// only in its own dispatch: the other's wait is bounded by
-/// [`EventLoop::next_deadline`].
+/// for this one's sources, and then dispatches it without a wait: one loop
+/// nested in another. Its timers make it ready only in its own dispatch:
+/// the other's wait is bounded by [`EventLoop::next_deadline`].
 impl<Data> AsFd for EventLoop<Data> {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.epoll.as_fd()
@@ -567,9 +566,8 @@ impl<Data> LoopHandle<Data> {
     }
 
     /// The source of `token` taken out of the loop and dropped, with
-    /// everything it holds -- a listening socket's file, for one -- as
-    /// calloop's `LoopHandle::remove` does. Its token is stale from here
-    /// on.
+    /// everything it holds -- a listening socket's file, for one. Its token
+    /// is stale from here on.
     ///
     /// # Errors
     ///
@@ -591,11 +589,11 @@ impl<Data> LoopHandle<Data> {
 
     /// The source of `token` registered again, as what it waits for changed
     /// outside its own callback -- a connection another's callback queued
-    /// something to send to, which now waits for room to write (calloop's
-    /// `LoopHandle::update`). A source changed by its own callback asks so
-    /// by [`PostAction::Reregister`] instead. A disabled source stays out of
-    /// the polling, and is told nothing: what it waits for then is taken up
-    /// as it is enabled ([`enable`](Self::enable)).
+    /// something to send to, which now waits for room to write. A source
+    /// changed by its own callback asks so by [`PostAction::Reregister`]
+    /// instead. A disabled source stays out of the polling, and is told
+    /// nothing: what it waits for then is taken up as it is enabled
+    /// ([`enable`](Self::enable)).
     ///
     /// # Errors
     ///

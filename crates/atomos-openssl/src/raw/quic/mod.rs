@@ -7,9 +7,9 @@
 //! (`SSL_set_quic_tls_cbs`), and the one-block mask of QUIC's header
 //! protection.
 //!
-//! atomos's own, not rust-openssl's, which has no such layer (decision 0261,
-//! "Consequences": a function of OpenSSL's atomos needs later is added here,
-//! with its symbol in `bindings.list`, its `SAFETY:` comments and its tests).
+//! A function of OpenSSL's atomos needs later is added here, with its
+//! symbol in `bindings.list`, its `SAFETY:` comments and its tests (decision
+//! 0261, "Consequences").
 //!
 //! # The handshake
 //!

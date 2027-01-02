@@ -2,9 +2,6 @@
 
 //! atomos's own.
 //!
-//! rustix has no `recvmmsg(2)`, and its `sendmmsg(2)` carries no segment size
-//! or ECN in its control data (decision 0125).
-//!
 //! Datagrams received and sent many to a call -- `recvmmsg(2)` and
 //! `sendmmsg(2)` -- with UDP's segmentation offload both ways and the two
 //! bits of Explicit Congestion Notification: what a QUIC endpoint reads and

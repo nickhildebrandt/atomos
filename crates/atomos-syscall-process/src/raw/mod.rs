@@ -5,17 +5,17 @@
 //!
 //! The system calls of a process's own, and the second place of atomos
 //! that may say `unsafe` for the kernel: CONTRIBUTING §3's exception for
-//! `atomos-syscall`, moved in part to this crate beneath it (decision
-//! 0200) -- the same calls and the same `unsafe`, in one more place.
+//! `atomos-syscall`, which holds for this crate beneath it too (decision
+//! 0200) -- the same rules and the same `unsafe`, in one more place.
 //!
 //! Every function here makes one call into the C library with its
 //! arguments converted, and turns what it returns into a value or the
 //! [`Errno`] it failed with; nothing else. The decisions are in the safe
 //! modules beside it. The preconditions each `SAFETY:` comment names are
 //! atomos-syscall's raw module's, by the same names; this module relies on
-//! these of them, SC-8 defined here alone, as `unshare` moved here with
-//! it, and SC-17 to SC-21 its own -- secret memory's and the one mapping's
-//! --, which atomos-syscall's rules of the same numbers are not:
+//! these of them, SC-8 defined here alone, as `unshare`, which it bounds,
+//! is made here, and SC-17 to SC-21 its own -- secret memory's and the one
+//! mapping's --, which atomos-syscall's rules of the same numbers are not:
 //!
 //! - **SC-1** A string the kernel reads is a [`CStr`](std::ffi::CStr)
 //!   borrowed for the call: it ends with its NUL, holds no other, and

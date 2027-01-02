@@ -2,19 +2,16 @@
 
 //! Follows `openssl`: `src/lib.rs`; the root that re-exports `raw`'s modules.
 //!
-//! OpenSSL 3.5, the LTS series, behind a safe interface: rust-openssl adopted
-//! (decision 0261).
+//! OpenSSL 3.5, the LTS series, behind a safe interface (decision 0261).
 //!
-//! The crate is rust-openssl's `openssl` crate taken in, its paths kept --
-//! [`x509::X509`], [`pkey::PKey`], [`ssl::SslConnector`],
-//! [`error::ErrorStack`] -- and trimmed: to OpenSSL 3.5 and newer alone
-//! (none of the libraries forked from it, no branch for an older OpenSSL),
-//! and to what atomos calls. In place of `openssl-sys` it declares OpenSSL's C
-//! interface itself, generated once by bindgen from OpenSSL 3.5's headers,
-//! and links libssl and libcrypto dynamically (CONTRIBUTING §3): today
-//! Debian 13's, after the exit from Debian (the owner, 2026-12-23 02:06)
-//! atomos's own build of the official release; the crate itself compiles
-//! no C.
+//! It binds OpenSSL 3.5 and newer alone -- none of the libraries forked
+//! from it, no branch for an older OpenSSL -- and only what atomos calls,
+//! [`x509::X509`], [`pkey::PKey`], [`ssl::SslConnector`] and
+//! [`error::ErrorStack`] among them. It declares OpenSSL's C interface
+//! itself, generated once by bindgen from OpenSSL 3.5's headers, and links
+//! libssl and libcrypto dynamically (CONTRIBUTING §3): today Debian 13's,
+//! after the exit from Debian (the owner, 2026-12-23 02:06) atomos's own
+//! build of the official release; the crate itself compiles no C.
 //!
 //! It is the one place of atomos where `unsafe` code calls OpenSSL: every
 //! such line is in its `raw` module, and only `atomos-cryptography` depends

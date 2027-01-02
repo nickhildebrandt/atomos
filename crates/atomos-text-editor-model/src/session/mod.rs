@@ -467,22 +467,6 @@ impl State {
         atomos_json::to_vec_pretty(&writing).map_err(Error::from)
     }
 
-    /// The session without its history, for a person whose privacy setting
-    /// says not to remember recent files (`remember-recent-files` of
-    /// `org.gnome.desktop.privacy`): the program writes this, and keeps
-    /// its history in memory for the rest of the run, as upstream deleted
-    /// its `recently-used.xbel` at every save then and still listed the
-    /// session's documents (src/editor-session.c:1120). What was
-    /// remembered of each document -- its cursor, its highlighting, its
-    /// spelling language -- goes with the history.
-    #[must_use]
-    pub fn without_history(&self) -> Self {
-        Self {
-            history: History::new(),
-            ..self.clone()
-        }
-    }
-
     /// What a start restores: the windows, where the person's setting says
     /// to restore the session (`restore-session`) or the program did not
     /// end as it should, which a session always restores, so that the

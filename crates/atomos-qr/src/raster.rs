@@ -3,10 +3,6 @@
 //! Follows `quirc`: `lib/identify.c`; `rqrr`: `src/prepare.rs`; labels of 32
 //! bits, every region numbered for good, are atomos's own.
 //!
-//! The labels stand in place of rqrr's 251 colours recycled through a cache
-//! of the least recently used and quirc's 254 or 65 534 regions with none
-//! after.
-//!
 //! The thresholded image the finder works on: each pixel white, black, or
 //! the label of what it was found to be part of -- a region of connected
 //! black pixels, a finder pattern's ring, an alignment pattern.

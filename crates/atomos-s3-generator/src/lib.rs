@@ -2,48 +2,52 @@
 
 //! atomos's own.
 //!
-//! Rust code generated from AWS's Smithy model of S3, for the code
-//! `atomos-s3` checks in (roadmap M23.1, decision 0348): generated once,
-//! by `cargo xtask build generated s3`, into readable files that are never
-//! edited by hand -- never at build time, by a build script or a macro. It
-//! is adopted ahead of the code that will call what it generates: only
-//! `atomos-manual-build` links it, as ci/dependency-direction.tsv's row of
-//! `atomos-manual-build` admits ("the S3 operations' code generated from
-//! AWS's pinned model"), and `atomos-s3`'s `operation` module, which it
-//! writes, will be called by the service layer of roadmap row M23.1, part
-//! 2.
+//! Rust code generated from AWS's Smithy model of S3 and AWS's documented
+//! table of S3's error codes, for the code `atomos-s3` checks in (roadmap
+//! M23.1, decision 0348): generated once, by `cargo xtask build generated
+//! s3`, into readable files that are never edited by hand -- never at
+//! build time, by a build script or a macro. It is adopted ahead of the
+//! code that will call what it generates: only `atomos-manual-build` links
+//! it, as ci/dependency-direction.tsv's row of `atomos-manual-build` admits
+//! ("the S3 operations' code generated from AWS's pinned model"), and
+//! `atomos-s3`'s `operation` module, which it writes, will be called by the
+//! service layer of roadmap row M23.1, part 2.
 //!
-//! s3s's generator adopted (CONTRIBUTING.md §5d rule 47): its reading of
-//! the model, its operations' HTTP bindings, its error codes and its
-//! enumerations, followed file by file and held to atomos's rules, and
-//! trimmed to what atomos serves. What differs, each where it is made:
+//! It writes four files of that module: the catalogue, the model's
+//! operations with the rules the router reads, each served or refused by
+//! its name ([`CATALOGUE`]); S3's error codes, each with its HTTP status
+//! ([`CODES`]); the enumerations the served operations reach
+//! ([`ENUMERATIONS`]); and the bindings, each served operation's input
+//! members as the model binds them to a request ([`BINDINGS`]). What it
+//! guarantees, each where it is made:
 //!
 //! - **The inputs are pinned**: the model and the error codes' tables are
 //!   files of `atomos-s3`'s `model/`, each held to its SHA-256 before it is
 //!   read ([`pins`]).
 //! - **What atomos does not serve is refused by name**: every operation of
-//!   the model has its rule, and an operation the pins do not serve is
-//!   refused by one generated refusal naming it, never accepted and
-//!   ignored (`catalogue`).
+//!   the model but one of a path of its own has its rule, and an operation
+//!   the pins do not serve is refused by one generated refusal naming it,
+//!   never accepted and ignored; one of a path of its own is never served
+//!   (`catalogue`).
 //! - **A table, not a dispatcher**: the router is one rule an operation,
-//!   interpreted by `atomos-s3`'s `operation` module, where s3s generates
-//!   a bit-parallel dispatch over the same conditions (`catalogue`).
-//! - **A word the model does not name is refused**, where s3s keeps it as
-//!   a value of its own (`enumerations`).
-//! - **No panic**: a model the generator cannot read is an [`Error`], where
-//!   s3s's generator asserts.
-//! - **Tokens, formatted by prettyplease**, where s3s writes text and runs
-//!   rustfmt: generating runs no program (§3).
+//!   interpreted by `atomos-s3`'s `operation` module, so that a person can
+//!   check each rule against the model (`catalogue`).
+//! - **A word the model does not name is refused**, so that a value no
+//!   code of atomos's knows is never stored or acted on as if it were one
+//!   (`enumerations`).
+//! - **No panic**: a model the generator cannot read is an [`Error`].
+//! - **Tokens, formatted by prettyplease**: generating runs no program
+//!   (CONTRIBUTING section 3), and what is checked in is byte for byte
+//!   what the generator writes.
 //! - **Bindings as data**: each served operation's input members as the
-//!   model binds them to a request, each read or refused by the pins,
-//!   where s3s generates a structure and the code that fills it
+//!   model binds them to a request, each read or refused by the pins, so
+//!   that no operation can read a refused member by forgetting it
 //!   (`bindings`).
 //!
-//! What s3s generates and atomos does not, for now: the operations' input
-//! and output structures and their XML, the operation trait, the access
-//! checks, and the conversions to AWS's SDK and to `MinIO`'s model -- the
-//! service layer's (roadmap M23.1, part 2), which reads requests by the
-//! rules and bindings here.
+//! It generates no structure of an operation's input or output and no
+//! XML, operation trait, access check or conversion to AWS's SDK: the
+//! service layer (roadmap M23.1, part 2) reads requests by the rules and
+//! bindings here.
 
 #![forbid(unsafe_code)]
 

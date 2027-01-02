@@ -104,7 +104,7 @@ fn outside_the_session(error: Error, identifier: &str, named: bool) -> Error {
 ///
 /// [`Error::Missing`] where `source` has no such schema, and
 /// [`Error::Relocatable`] where it has no path.
-pub fn open_from(
+fn open_from(
     source: &gio::SettingsSchemaSource,
     identifier: ReverseDomainName,
 ) -> Result<gio::Settings, Error> {

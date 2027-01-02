@@ -83,7 +83,7 @@ pub trait EventSource {
     /// Whether the loop asks the source before each of its waits
     /// ([`EventSource::before_sleep`]): only a source that may hold events
     /// none of its descriptors tells is asked, so that a loop of many
-    /// sources pays for the few (calloop's `NEEDS_EXTRA_LIFECYCLE_EVENTS`).
+    /// sources pays for the few.
     const ASKED_BEFORE_SLEEP: bool = false;
 
     /// Asked before each wait of the loop, where the source says so
@@ -93,10 +93,9 @@ pub trait EventSource {
     /// Where it does, the loop does not wait, and hands it those events in
     /// the same dispatch, before what the wait brought: as readable, by the
     /// token of its first part, the first its registration took -- together
-    /// with what the wait found that part ready for, once (calloop's
-    /// `before_sleep`). A source out of the polling
-    /// ([`crate::LoopHandle::disable`]) is not asked: its events would be
-    /// handed to no part.
+    /// with what the wait found that part ready for, once. A source out of
+    /// the polling ([`crate::LoopHandle::disable`]) is not asked: its events
+    /// would be handed to no part.
     ///
     /// # Errors
     ///

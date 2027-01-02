@@ -1468,8 +1468,8 @@ mod held {
     use super::{draft, draft_id, full_session, page, uri, window, written};
 
     /// What a write of `held` puts where, `windows` its windows.
-    fn written_of(held: &mut Held, windows: Vec<Window>, shutdown: bool, history: bool) -> Write {
-        held.written(windows, shutdown, history)
+    fn written_of(held: &mut Held, windows: Vec<Window>, shutdown: bool) -> Write {
+        held.written(windows, shutdown)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
@@ -1489,12 +1489,9 @@ mod held {
         let mut unread = Held::Unread;
         assert_eq!(unread.state(), None);
         assert_eq!(unread.state_mut(), None);
-        assert_eq!(
-            written_of(&mut unread, Vec::new(), true, true),
-            Write::Nothing
-        );
+        assert_eq!(written_of(&mut unread, Vec::new(), true), Write::Nothing);
         let windows = vec![window(vec![page(Some("named.txt"), 1, true)], true)];
-        let Write::Pending(bytes) = written_of(&mut unread, windows.clone(), true, true) else {
+        let Write::Pending(bytes) = written_of(&mut unread, windows.clone(), true) else {
             panic!("an unread session's windows are not written beside it");
         };
         assert_eq!(
@@ -1515,7 +1512,7 @@ mod held {
             ..state.clone()
         });
         assert_eq!(held.state().map(|kept| kept.history.len()), Some(2));
-        let Write::Session(bytes) = written_of(&mut held, windows.clone(), true, true) else {
+        let Write::Session(bytes) = written_of(&mut held, windows.clone(), true) else {
             panic!("a read session is not written whole");
         };
         let expected = State {
@@ -1529,12 +1526,12 @@ mod held {
             Some(state.windows.clone()),
             "the windows written are the write's alone"
         );
-        let Write::Session(private) = written_of(&mut held, windows, false, false) else {
+        let Write::Session(unended) = written_of(&mut held, windows, false) else {
             panic!("a read session is not written whole");
         };
         let read_back =
-            read(&private).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(read_back.history.is_empty() && !read_back.shutdown);
+            read(&unended).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(read_back.history.len() == 2 && !read_back.shutdown);
         assert_eq!(held.state().map(|kept| kept.history.len()), Some(2));
         if let Some(kept) = held.state_mut() {
             kept.history.clear();
@@ -1551,7 +1548,7 @@ mod held {
             window(vec![page(None, 1, true)], true),
             window(vec![page(None, 2, true)], true),
         ];
-        let refused = Held::Unread.written(two_in_front, true, true);
+        let refused = Held::Unread.written(two_in_front, true);
         assert!(
             matches!(
                 refused,
@@ -1808,20 +1805,6 @@ mod held {
             assert!(!is_pending(name), "{name}");
         }
     }
-}
-
-#[test]
-fn a_session_without_its_history_keeps_the_rest() {
-    let state = full_session();
-    let private = state.without_history();
-    assert!(private.history.is_empty());
-    assert_eq!(private.windows, state.windows);
-    assert_eq!(private.drafts, state.drafts);
-    assert_eq!(
-        state.history.len(),
-        2,
-        "the session itself keeps its history"
-    );
 }
 
 /// A draft identifier of random digits.

@@ -2,11 +2,9 @@
 
 //! atomos's own.
 //!
-//! rustix has no socket filter (roadmap M21.7).
-//!
-//! A socket's filter, socket(7)'s `SO_ATTACH_FILTER`: a classic BPF
-//! program the kernel runs on every packet that arrives for the socket,
-//! before it is queued, and which keeps it or drops it.
+//! A socket's filter, socket(7)'s `SO_ATTACH_FILTER` (roadmap M21.7): a
+//! classic BPF program the kernel runs on every packet that arrives for the
+//! socket, before it is queued, and which keeps it or drops it.
 //!
 //! A filter is made of the instructions [`Instruction`] makes -- loads of a
 //! byte, a half-word or a word of the packet at a fixed offset or past the

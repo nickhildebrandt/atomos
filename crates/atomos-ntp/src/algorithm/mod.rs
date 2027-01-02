@@ -12,10 +12,8 @@
 //! ([`kalman`]); what a source's filter knows, for the status record; and
 //! what the control tells the caller to do.
 //!
-//! Upstream reaches its controller through traits a daemon of separate
-//! tasks plugs together; atomos has one controller and one process that
-//! drives it, so the types are the controller's own and the traits are
-//! gone.
+//! There is one controller and one process that drives it, so the types
+//! here are the controller's own, with no trait between them.
 
 pub mod kalman;
 

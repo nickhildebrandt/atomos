@@ -12,13 +12,13 @@
 //! step, a slew by a changed frequency, the error estimates and the leap
 //! second.
 //!
-//! Upstream's controller holds the clock and sets it; this one says what
-//! to set as [`ClockAction`]s and the caller -- the time service's process
-//! with the network, which hands them to the one with `CAP_SYS_TIME` --
-//! carries them out. It has no panic threshold and never ends the process:
-//! it steps until it is told the clock is set ([`handle_clock_set`]) and slews
-//! every offset after, however large, and the steerer holds each step to
-//! its bounds (decision 0207, amended 2026-12-22; CONTRIBUTING §11d).
+//! The controller holds no clock: it says what to set as [`ClockAction`]s
+//! and the caller -- the time service's process with the network, which
+//! hands them to the one with `CAP_SYS_TIME` -- carries them out. It has
+//! no panic threshold and never ends the process: it steps until it is
+//! told the clock is set ([`handle_clock_set`]) and slews every offset
+//! after, however large, and the steerer holds each step to its bounds
+//! (decision 0207, amended 2026-12-22; CONTRIBUTING §11d).
 //!
 //! [`handle_clock_set`]: crate::system::System::handle_clock_set
 
@@ -1360,10 +1360,9 @@ pub(super) mod tests {
     /// Verifies: REQ-TIME-239. Technique: partition. Oracle: specification.
     #[test]
     fn a_word_older_than_another_source_s_counts_at_the_later_moment() {
-        // Upstream left a word measured before another source's latest to
-        // wait for its source's next poll; it is taken at once, moved
-        // forward to the later moment, and the two step the clock -- the
-        // estimate's moment the later one, moved with the step.
+        // A word measured before another source's latest is taken at once,
+        // moved forward to the later moment, and the two step the clock --
+        // the estimate's moment the later one, moved with the step.
         let mut controller = controller(0.0);
         let mut ahead = said(1, 2.0);
         let later = now() + SignedDuration::from_seconds(1.0);

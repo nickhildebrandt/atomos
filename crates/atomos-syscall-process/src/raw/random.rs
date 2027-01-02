@@ -3,8 +3,9 @@
 //! Follows `rustix`: `src/backend/libc/rand/syscalls.rs`; changed by atomos as
 //! the crate's `ATTRIBUTION.md` says file by file.
 //!
-//! The kernel's randomness, moved here from atomos-syscall's `raw::random`
-//! with its `SAFETY` comment (decision 0200, its amendment of 2026-12-24).
+//! The kernel's randomness, beneath atomos-syscall, beside the one
+//! replacement that names its files by it (decision 0200, its amendment of
+//! 2026-12-24).
 
 use crate::Errno;
 

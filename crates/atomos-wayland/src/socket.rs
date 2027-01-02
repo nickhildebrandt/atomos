@@ -5,10 +5,9 @@
 //! The listening socket clients connect to, as a source of the event loop.
 //!
 //! **A failure to accept is never fatal** (desktop-quality ST-7, rules
-//! R22.33). Smithay's source returned `accept(2)`'s error to the event loop,
-//! which ended `run()`: a client that filled the compositor's descriptors
-//! (`EMFILE`) ended the session for every client -- measured against
-//! cosmic-comp with one client, against niri with five. Here the socket is
+//! R22.33): `accept(2)` fails while the compositor's descriptors are full
+//! (`EMFILE`), which one client can bring about, and a failure that ended
+//! the event loop would end the session for every client. The socket is
 //! accepted from on the accepting path of atomos's serving loop,
 //! [`atomos_serving::accepting`]: a failure pauses it -- 10 ms doubling to a
 //! second while failures last, said at each doubling -- and the clients
@@ -128,9 +127,12 @@ pub struct ListeningSocketSource {
 }
 
 /// The numbers [`ListeningSocketSource::bind_free`] tries, `wayland-1` to
-/// `wayland-32`, as Smithay's did: libwayland's `wl_display_add_socket_auto`
-/// starts at `wayland-0`, which this leaves to a compositor that names it
-/// (a kiosk's).
+/// `wayland-32`. `wayland-0`, the name libwayland's `wl_display_connect`
+/// takes where `WAYLAND_DISPLAY` is unset, is left to a compositor that
+/// names it (a kiosk's). A client finds the socket bound here by the name
+/// `WAYLAND_DISPLAY` gives it ([`ListeningSocketSource::name`]), so the
+/// range's end is nothing a client relies on: it bounds the names tried
+/// before every one is [`Unbound::Taken`].
 const FREE: std::ops::Range<u8> = 1..33;
 
 /// What [`ListeningSocketSource::bind_free`] tried, said when every name

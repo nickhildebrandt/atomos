@@ -2,11 +2,10 @@
 
 //! atomos's own.
 //!
-//! rustix starts no program (decision 0139).
-//!
-//! A program started as a child: the C library's `pidfd_spawn(3)`, the
-//! descriptor actions its child takes before it executes the program, the
-//! signal state it starts with, and the process group it starts in.
+//! A program started as a child (decision 0139): the C library's
+//! `pidfd_spawn(3)`, the descriptor actions its child takes before it
+//! executes the program, the signal state it starts with, and the process
+//! group it starts in.
 
 use std::ffi::CStr;
 use std::os::fd::{FromRawFd as _, OwnedFd};

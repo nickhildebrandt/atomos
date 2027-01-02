@@ -13,8 +13,9 @@ use super::time::Time;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     /// Its name as text, `/` between its parts: RAR 4's `\` turned into
-    /// `/`, as libarchive does; a RAR 5 file version's `;N` after it. Never
-    /// checked here: it becomes a path only where it is written.
+    /// `/`, the one separator RAR 5's format note names for every system;
+    /// a RAR 5 file version's `;N` after it. Never checked here: it
+    /// becomes a path only where it is written.
     pub name: String,
     /// Its name's bytes as its header stores them.
     pub raw_name: Vec<u8>,

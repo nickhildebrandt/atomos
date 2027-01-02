@@ -171,8 +171,9 @@ pub(crate) fn scan_volume<R: Read + Seek>(
     let mut position = start;
     let mut count = before;
     // A volume may end at a block's boundary without an end block, or with
-    // fewer bytes than a block's head left, which libarchive passes over
-    // too. Each block moves the position on by its size, at least a head.
+    // fewer bytes than a block's head left, which hold no block and are
+    // passed over. Each block moves the position on by its size, at least
+    // a head.
     while end.saturating_sub(position) >= HEAD as u64 {
         source.seek(SeekFrom::Start(position))?;
         let mut head = [0u8; HEAD];
@@ -228,9 +229,10 @@ pub(crate) fn scan_volume<R: Read + Seek>(
                 // A volume that ends inside an entry's data ends there: the
                 // entry is listed with the bytes the volume holds -- so its
                 // ratio is of those, not of the size its header claims --
-                // and its data refused as short, as libarchive reads it (its
-                // test_read_format_rar_invalid1). A service block's data cut
-                // so would end the listing unseen: it is refused, as in RAR 5.
+                // and its data refused as short when it is extracted
+                // (`test_read_format_rar_invalid1.rar`). A service block's
+                // data cut so would end the listing unseen: it is refused, as
+                // in RAR 5.
                 if cut {
                     if kind == SERVICE {
                         return Err(Error::Short("service block's data"));
@@ -276,9 +278,9 @@ pub(crate) fn scan_volume<R: Read + Seek>(
     Ok(scan)
 }
 
-/// A block passed over, its head `head` at `position`, held to its CRC --
-/// which libarchive computes over the whole block, its added data
-/// included; the position after it.
+/// A block passed over, its head `head` at `position`, held to its CRC,
+/// computed over the whole block, its added data included; the position
+/// after it.
 fn passed<R: Read + Seek>(
     source: &mut R,
     position: u64,
@@ -579,7 +581,8 @@ fn sizes(fields: &[u8], flags: u16, rest: &mut &[u8]) -> Result<(u64, u64), Erro
             u64::from(le32(&high[4..])) << 32 | u64::from(le32(&fields[4..])),
         )
     };
-    // libarchive holds sizes in signed 64 bits and refuses a negative one.
+    // No size past 2^63 - 1, the most a file's size and a position in it
+    // (POSIX's `off_t`, a signed type) can be.
     for (field, found) in [("stored size", compressed), ("size", size)] {
         if i64::try_from(found).is_err() {
             return Err(Error::Field {
@@ -691,9 +694,9 @@ pub(crate) fn blank() -> Entry {
 
 /// A RAR 4 name as text, `\` between its parts turned into `/`. A name
 /// flagged Unicode holds UTF-8, or a form in a code page, a zero and RAR's
-/// packed Unicode form after it, decoded as libarchive decodes it. A name
-/// in no recorded encoding is UTF-8 where it is, and code page 437
-/// otherwise, as a ZIP entry's.
+/// packed Unicode form after it, decoded by `packed_unicode`. A name in no
+/// recorded encoding is UTF-8 where it is, and code page 437 otherwise, as
+/// a ZIP entry's.
 pub(crate) fn decoded_name(raw: &[u8], unicode: bool) -> String {
     let zero = raw.iter().position(|&byte| byte == 0);
     let text = match (unicode, zero) {
@@ -710,9 +713,8 @@ fn text_of(bytes: &[u8]) -> String {
 }
 
 /// RAR's packed Unicode form of a name whose form in a code page is
-/// `first` bytes long, as libarchive's `read_header` decodes it: UTF-16
-/// code units up to the first zero, at most twice as many bytes as the
-/// name has.
+/// `first` bytes long: UTF-16 code units up to the first zero, at most
+/// twice as many bytes as the name has.
 fn packed_unicode(name: &[u8], first: usize) -> Vec<u16> {
     let end = name.len();
     let most = end * 2;
@@ -1296,8 +1298,9 @@ mod tests {
         // bytes, little-endian) and 3 (a run).
         let mut raw = b"ab".to_vec();
         raw.extend([0, 0x04, 0b01_00_10_11, 0x10, b'x', 0x3b, 0x26, 0x00]);
-        // The run copies the name's bytes at the output's place -- the high
-        // byte and the codes' byte here -- as libarchive does.
+        // The run copies the name's byte at the index of each character it
+        // makes -- past the form in a code page here, the high byte and the
+        // codes' byte.
         assert_eq!(
             packed_unicode(&raw, 2),
             [0x410, 0x78, 0x263b, 0x0004, 0x004b]

@@ -6,10 +6,10 @@
 //! the one way a program waits for a moment of the calendar -- a deadline
 //! of the day, not a length of time -- in the loop or without one.
 //!
-//! calloop has no timer on the wall clock. This is a timer of
-//! `timerfd_create(2)` on `CLOCK_REALTIME`, armed at an absolute moment and
-//! cancelled by the kernel as the clock is set (`TFD_TIMER_CANCEL_ON_SET`),
-//! its source on the `Generic` source as the ping's is.
+//! It is a timer of `timerfd_create(2)` on `CLOCK_REALTIME`, armed at an
+//! absolute moment and cancelled by the kernel as the clock is set
+//! (`TFD_TIMER_CANCEL_ON_SET`), its source on the `Generic` source as the
+//! ping's is.
 
 use std::cell::Cell;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};

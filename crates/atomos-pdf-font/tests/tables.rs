@@ -23,7 +23,7 @@
 //!   ZapfDingbats.
 //! - `data/pdfbox/`: PDFBox's `WinAnsiEncoding`, `MacRomanEncoding`,
 //!   `MacOSRomanEncoding` and `MacExpertEncoding` at that commit (Apache-2.0),
-//!   ISO 32000-2 Annex D's tables as hayro took them.
+//!   ISO 32000-2 Annex D's encodings as PDFBox's classes write them.
 //!
 //! The tables are written into `src/tables/glyphs/`, `encodings.rs` and
 //! `metrics/` when `ATOMOS_BLESS=1` is set (`cargo xtask build golden
@@ -309,9 +309,9 @@ const LICENCE: &str = "// SPDX-License-Identifier: Apache-2.0\n\n";
 /// adopted crate: it is atomos's own.
 const OWN: &[&str] = &["atomos's own."];
 
-/// The origin of the widths' module, which takes the place of hayro-font's
-/// `src/generated/metrics.rs` as the crate's `ATTRIBUTION.md` lists it: one
-/// line, so that the mark stands in the file's first five (C-GENERATED-1).
+/// The origin of the widths' module, `src/tables/metrics/mod.rs`, derived
+/// from its line of the crate's `ATTRIBUTION.md`: one line, so that the
+/// mark stands in the file's first five (C-GENERATED-1).
 const METRICS_ORIGIN: &[&str] =
     &["Follows `hayro-font`: `hayro-font/src/generated/metrics.rs`; its tables generated anew."];
 

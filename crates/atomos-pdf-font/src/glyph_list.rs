@@ -121,7 +121,6 @@ mod tests {
     /// The Adobe Glyph List Specification's own examples (section 2): a
     /// listed name, `uni` groups, a `u` name, a surrogate refused, lower
     /// case refused, a name of components with a suffix, an unknown name.
-    /// Ported from upstream's `agl_specification_examples`.
     #[test]
     fn the_glyph_list_specification_s_examples_map_as_it_says() {
         assert_eq!(map("Lcommaaccent").as_deref(), Some("\u{013B}"));
@@ -143,7 +142,6 @@ mod tests {
     /// ligature of three, an unknown component left out, `uni` control
     /// characters, a `u` name too short and one past the last code point,
     /// a `uni` name of no digits and one of digits not in groups of four.
-    /// Ported from upstream's `components`.
     #[test]
     fn each_component_of_a_name_maps_by_its_own_form() {
         assert_eq!(map("dalethatafpatah").as_deref(), Some("\u{05D3}\u{05B2}"));

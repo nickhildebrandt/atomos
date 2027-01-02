@@ -274,9 +274,8 @@ impl Operator {
     }
 
     /// Whether the operator builds the current path (section 8.5.2), so
-    /// that one with operands it cannot read stops the stream: a path
-    /// read with a segment left out is a different shape (upstream's
-    /// reason, kept).
+    /// that one with operands it cannot read stops the stream: a path read
+    /// with a segment left out is a different shape.
     #[must_use]
     pub fn constructs_path(self) -> bool {
         matches!(

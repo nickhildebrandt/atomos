@@ -133,7 +133,7 @@ messages! {
                       with GStreamer's discoverer. The file the entry names \
                       could not be read for it -- it is no recording, is \
                       damaged, or of a format the image does not decode -- and \
-                      it is listed without a duration, as upstream lists it.",
+                      it is listed without a duration.",
         remedy: "Nothing, where the file is no recording. Otherwise play it to \
                  see whether it is damaged.",
         finding: None,

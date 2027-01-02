@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one repair (`cross_reference::repair`): cross-reference data rebuilt by a
-//! scan, each choice made by the same rule and said. The rule's decision
-//! table is tested case by case; its idempotence by property; four damaged
-//! files of the pdf.js test suite (Apache-2.0: `poppler-742-0-fuzzed.pdf`,
-//! `poppler-937-0-fuzzed.pdf`, `issue15590.pdf`,
-//! `encrypted-attachment.pdf`, in `tests/fixtures/repair/`) as fixtures;
-//! and, against the reading order, a file with an object written twice
-//! and an entry pointing where no object starts, hayro's `issue83.pdf`
-//! (hayro-syntax issue 1746), a file without a table whose catalogue's
-//! number is written again later as a string, and two AFL mutants of the
-//! `read_pdf_cross_reference` target that lost their catalogue
-//! (`mutant-000262.pdf`, `mutant-003606.pdf`).
+//! The one repair (`cross_reference::repair`): cross-reference data rebuilt
+//! by a scan, each choice made by the same rule and said. The rule's
+//! decision table is tested case by case; its idempotence by property; four
+//! damaged files of the pdf.js test suite (Apache-2.0:
+//! `poppler-742-0-fuzzed.pdf`, `poppler-937-0-fuzzed.pdf`,
+//! `issue15590.pdf`, `encrypted-attachment.pdf`, in
+//! `tests/fixtures/repair/`) as fixtures; and, against the reading order, a
+//! file with an object written twice and an entry pointing where no object
+//! starts, `issue83.pdf` (hayro-syntax issue 1746), a file without a table
+//! whose catalogue's number is written again later as a string, and two AFL
+//! mutants of the `read_pdf_cross_reference` target that lost their
+//! catalogue (`mutant-000262.pdf`, `mutant-003606.pdf`).
 
 mod common;
 
@@ -535,23 +535,22 @@ fn fonts_of(document: &Document, number: usize) -> Vec<String> {
         })
 }
 
-/// Verifies: REQ-PDF-2. Technique: regression
-/// (hayro-syntax issue 1746 on hayro's own file,
-/// `tests/fixtures/repair/issue83.pdf`: the table's entry of object 10,
-/// a font every page's resources name and no header in the file
-/// numbers, points at a later occurrence of object 20, the second
-/// page's content stream, there written again as a font; reading pages
-/// 1 and 3 meets the wrong entry and repairs, whose "latest in the
-/// file" makes object 20 that font, and upstream then read page 2
-/// blank). Oracle:
-/// specification (REQ-PDF-2: the table's entry of object 20, whose
-/// header matches, stays in force after the repair; page 2 read after
-/// pages 1 and 3 is page 2 read first, the deflated content stream of
-/// the length its `/Length` object states). Without that rule the test
-/// fails: with the file's table in force only until its first wrong
-/// entry, page 2 read last has no content stream (run 2026-12-26).
+/// Verifies: REQ-PDF-2. Technique: regression (hayro-syntax issue 1746 on
+/// `tests/fixtures/repair/issue83.pdf`: the table's entry of object 10, a
+/// font every page's resources name and no header in the file numbers,
+/// points at a later occurrence of object 20, the second page's content
+/// stream, there written again as a font; reading pages 1 and 3 meets the
+/// wrong entry and repairs, whose "latest in the file" makes object 20 that
+/// font, so that a reading that trusts the repair over the table's proven
+/// entries reads page 2 blank). Oracle: specification (REQ-PDF-2: the
+/// table's entry of object 20, whose header matches, stays in force after
+/// the repair; page 2 read after pages 1 and 3 is page 2 read first, the
+/// deflated content stream of the length its `/Length` object states).
+/// Without that rule the test fails: with the file's table in force only
+/// until its first wrong entry, page 2 read last has no content stream (run
+/// 2026-12-26).
 #[test]
-fn upstreams_issue_83_reads_its_second_page_after_the_first_and_third() {
+fn a_page_whose_object_is_written_again_reads_the_same_after_a_repair() {
     let data = std::fs::read("tests/fixtures/repair/issue83.pdf").expect("the fixture");
     let first = open(&data).expect("the file opens through its own table");
     assert!(
@@ -664,12 +663,12 @@ fn a_catalogue_whose_number_a_later_object_took_is_found_at_its_offset() {
     );
 }
 
-/// Verifies: REQ-PDF-2, REQ-PDF-9. Technique: syntax (the AFL mutants
-/// of `read_pdf_cross_reference` that atomos refused as without a
-/// catalogue while upstream opened them,
-/// `tests/fixtures/repair/mutant-000262.pdf` and `mutant-003606.pdf`).
-/// Oracle: specification (the catalogue the file writes first is kept by
-/// its offset where a later header takes its number).
+/// Verifies: REQ-PDF-2, REQ-PDF-9. Technique: syntax (the AFL mutants of
+/// `read_pdf_cross_reference` whose catalogue's number a later header
+/// takes, `tests/fixtures/repair/mutant-000262.pdf` and
+/// `mutant-003606.pdf`). Oracle: specification (the catalogue the file
+/// writes first is kept by its offset where a later header takes its
+/// number).
 #[test]
 fn the_mutants_that_lost_their_catalogue_open_with_it() {
     for name in ["mutant-000262.pdf", "mutant-003606.pdf"] {

@@ -17,13 +17,15 @@
 //! when to configure it -- [`ToplevelSurface::send_configure`],
 //! [`PopupSurface::send_configure`] -- and reads what the client asked for.
 //!
-//! Against Smithay's module: the role's state is one typed record held by
-//! the surface, not entries of a type-erased map; configures awaiting an
-//! answer are bounded ([`quota::PENDING_CONFIGURES`]), titles and
-//! application ids too ([`quota::TITLE_BYTES`], [`quota::APP_ID_BYTES`]);
-//! a popup's grab is the compositor's to grant or refuse
-//! ([`XdgShellHandler::popup_grab`]); decorations, dialogs and foreign
-//! toplevels are not here, and come with the blocks that need them.
+//! The role's state is one typed record held by the surface
+//! (`RoleState`). Configures awaiting an answer are bounded
+//! ([`quota::PENDING_CONFIGURES`]), titles and application ids too
+//! ([`quota::TITLE_BYTES`], [`quota::APP_ID_BYTES`]), so that no client
+//! makes the compositor hold them without end. A popup's grab is the
+//! compositor's to grant or refuse ([`XdgShellHandler::popup_grab`]):
+//! xdg-shell leaves the grab's grant to the compositor, which knows the
+//! input it is asked for. Decorations, dialogs and foreign toplevels are
+//! not served here.
 
 mod popup;
 mod positioner;

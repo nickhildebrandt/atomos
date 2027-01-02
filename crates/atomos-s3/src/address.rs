@@ -6,8 +6,8 @@
 //! What a request addresses -- the service, a bucket, or an object of a
 //! bucket -- read from its `Host` and its path, path-style
 //! (`/<bucket>/<key>`) and virtual-hosted (`<bucket>.<domain>/<key>`). A
-//! `Host` given twice is refused, as s3s pull request 942 refuses it, and a
-//! key is held to the 1,024 bytes s3s pull request 904 pins.
+//! `Host` given twice is refused (s3s pull request 942), and a key is held
+//! to the 1,024 bytes S3 stores (s3s pull request 904).
 //!
 //! The path is the request target's path as it came, percent-encoded: the
 //! service hands it on before it decodes anything (an absolute-form target
@@ -17,18 +17,14 @@
 //! is a slash of the key and never ends the bucket, and `%252F` is the key
 //! `%2F`.
 //!
-//! What changed against upstream, and why:
-//!
-//! - The path is split before it is decoded, where upstream decoded the
-//!   whole path first, so that an encoded slash moved a bucket's end.
-//! - No "CNAME" reading: a host that is no configured domain and no
-//!   bucket under one addresses path-style, where upstream took such a
-//!   host for a bucket's name -- a bucket chosen by whatever name a client
-//!   or a resolver put in `Host`.
-//! - The bucket's name is held to S3's rules in full: its reserved
-//!   prefixes and suffixes too.
-//! - A key that is not UTF-8 once decoded, or holds a broken escape, is
-//!   refused, where upstream's decoder was the caller's.
+//! No "CNAME" reading: a host that is no configured domain and no bucket
+//! under one addresses path-style, so that a bucket is never chosen by
+//! whatever name a client or a resolver put in `Host`. A bucket's name is
+//! held to S3's naming rules for general purpose buckets in full, its
+//! reserved prefixes and suffixes among them. A key that holds a `%` not
+//! followed by two hexadecimal digits (RFC 3986 section 2.1), or is not
+//! UTF-8 once decoded, is refused: S3's keys are UTF-8, and the key
+//! addressed is the bytes the signed path decodes to.
 
 use std::fmt;
 use std::net::Ipv4Addr;

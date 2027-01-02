@@ -2,9 +2,8 @@
 
 //! atomos's own.
 //!
-//! rustix has no Landlock (decision 0139).
-//!
-//! Landlock's calls, landlock(7), through `syscall(2)`: glibc wraps none.
+//! Landlock's calls, landlock(7) (decision 0139), through `syscall(2)`:
+//! glibc wraps none.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 

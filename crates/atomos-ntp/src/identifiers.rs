@@ -28,7 +28,9 @@ impl ReferenceId {
     /// section 7.4), what a server of atomos's says while it keeps no
     /// time.
     pub const KISS_INIT: Self = Self(u32::from_be_bytes(*b"INIT"));
-    /// `XNON`: no source at all, as upstream writes it.
+    /// `XNON`: no source at all -- the system's while it follows none, and
+    /// a source's before its server has answered, both at stratum 16; no
+    /// kiss code of RFC 5905 section 7.4.
     pub const NONE: Self = Self(u32::from_be_bytes(*b"XNON"));
 
     /// The identifier the wire's four bytes say.

@@ -34,10 +34,8 @@
 //! RAR 5 block headers: the main header, file and service headers with
 //! their extra records, the end of the archive, and the blocks passed
 //! over -- each read whole, held to its CRC, and every field and record
-//! read inside its own declared size. The field layout was also checked
-//! against RARLAB's public RAR 5.0 archive format note; where libarchive
-//! reads a record's fields straight from the stream, this port reads each
-//! header and each extra record inside its own bounds.
+//! read inside its own declared size. The fields are laid out as RARLAB's
+//! public RAR 5.0 archive format note lays them out.
 
 use std::io::{Read, Seek, SeekFrom};
 
@@ -76,8 +74,8 @@ const SERVICE: u64 = 0x03;
 const ENCRYPTION: u64 = 0x04;
 /// The end of the archive's.
 const END: u64 = 0x05;
-/// A marker block's, which RAR 4 has and RAR 5 does not: libarchive ends
-/// its listing at one, and here it is refused.
+/// A marker block's, which RAR 4 has and RAR 5 does not: refused, so that
+/// no listing ends at one.
 const MARKER: u64 = 0x00;
 
 /// A block's flag of an extra area at the end of its header.
@@ -176,9 +174,9 @@ impl<'a> Fields<'a> {
         self.rest.is_empty()
     }
 
-    /// A RAR 5 number: seven bits a byte, the lowest first, each byte but
-    /// the last with its eighth bit set -- at most ten bytes, its value
-    /// within 64 bits, as libarchive's `read_var` reads it.
+    /// A RAR 5 number, the format note's `vint`: seven bits a byte, the
+    /// lowest first, each byte but the last with its eighth bit set -- at
+    /// most ten bytes, its value within 64 bits.
     fn number(&mut self) -> Result<u64, Error> {
         let rest = self.rest;
         let mut value = 0u64;
@@ -239,8 +237,7 @@ impl<'a> Fields<'a> {
     }
 }
 
-/// One block's header after its CRC and its size, as libarchive's
-/// `process_base_block` reads it.
+/// One block's header after its CRC and its size.
 #[derive(Debug)]
 struct Block<'a> {
     /// Its type.
@@ -372,9 +369,9 @@ pub(crate) fn scan_volume<R: Read + Seek>(
         }
         position = data_end;
     }
-    // libarchive takes a volume that ends at a block's boundary as ended;
-    // RAR writes an end of archive in every volume, and a volume without
-    // one may have lost its last entries, which is said here.
+    // RAR ends every volume with an end of archive header, whose flag says
+    // whether another follows; a volume without one may have lost its last
+    // entries, which is said here.
     Err(Error::Malformed {
         structure: "RAR 5 volume",
         fault: "ends without its end of archive header",
@@ -484,8 +481,8 @@ struct Extras {
 }
 
 /// A file header, or a service header laid out as one -- `block`, its data
-/// at `data_start` in the volume of index `volume` -- read as libarchive's
-/// `process_head_file` reads it: the part of an entry it describes.
+/// at `data_start` in the volume of index `volume`: the part of an entry it
+/// describes.
 fn file_header(
     block: &Block<'_>,
     data_start: u64,
@@ -522,11 +519,11 @@ fn file_header(
     records(block.extra, &mut extras, limits)?;
     let mut name = std::str::from_utf8(raw_name).map_or_else(|_| cp437(raw_name), str::to_owned);
     if let Some(version) = extras.version {
-        // A file version's number after the name, as libarchive writes it.
+        // A file version's number after the name, `;N`, as RAR names a
+        // file's older versions.
         name = format!("{name};{version}");
     }
-    // libarchive sets the header's modification time after the extra
-    // records': it stands over a time record's.
+    // The header's own modification time stands over a time record's.
     let [record_modified, created, accessed] = extras.times;
     let modified = match unix_time {
         Some(seconds) => Time::from_unix(i64::from(seconds), 0),
@@ -581,9 +578,8 @@ fn file_header(
 }
 
 /// Whether a file header of `file_flags` and `size` in `block` is a
-/// directory's, held to libarchive's `file_entry_sanity_checks`: a
-/// directory has no data, a file a data area; and a file's size stated,
-/// which a service header's need not be.
+/// directory's: a directory has no data, a file a data area; and a file's
+/// size stated, which a service header's need not be.
 fn is_directory(
     block: &Block<'_>,
     file_flags: u64,
@@ -609,8 +605,8 @@ fn is_directory(
     Ok(directory)
 }
 
-/// A file's attributes, a UNIX mode or Windows's attributes: libarchive
-/// keeps their low bits, and more than 32 of them are refused here.
+/// A file's attributes, a UNIX mode or Windows's attributes, each 32 bits:
+/// a value of more is refused.
 fn attributes(value: u64) -> Result<u32, Error> {
     u32::try_from(value).map_err(|_| Error::Field {
         structure: "RAR 5 file header",
@@ -663,7 +659,7 @@ fn file_name<'a>(fields: &mut Fields<'a>, limits: &Limits) -> Result<&'a [u8], E
 /// The extra records of a file header's extra `area`, each read inside
 /// its own declared size, into `extras`: a hash, times, a version, a
 /// redirection, encryption. Others -- an owner, service data, a type the
-/// format does not name -- are passed over, as libarchive passes them.
+/// format does not name -- are passed over: an `Entry` holds none of them.
 fn records(area: &[u8], extras: &mut Extras, limits: &Limits) -> Result<(), Error> {
     let mut area = Fields::new(area, "RAR 5 extra area");
     // Each record takes at least the byte of its size.
@@ -705,8 +701,7 @@ fn records(area: &[u8], extras: &mut Extras, limits: &Limits) -> Result<(), Erro
 }
 
 /// A hash record's BLAKE2sp digest: the hash's type, then its 32 bytes,
-/// which must lie in the record (libarchive 3.8.12, libarchive pull
-/// request 3894).
+/// which must lie in the record (libarchive pull request 3894).
 fn hash(mut record: Fields<'_>) -> Result<[u8; 32], Error> {
     let kind = record.number()?;
     if kind != BLAKE2SP {
@@ -717,8 +712,8 @@ fn hash(mut record: Fields<'_>) -> Result<[u8; 32], Error> {
 
 /// A time record's times into `extras`: its flags, then the modification,
 /// creation and access times it has, UNIX seconds or FILETIMEs, then the
-/// UNIX seconds' nanoseconds -- each in the record (libarchive 3.8.12,
-/// libarchive pull request 3894).
+/// UNIX seconds' nanoseconds -- each in the record (libarchive pull request
+/// 3894).
 fn times(mut record: Fields<'_>, extras: &mut Extras) -> Result<(), Error> {
     let flags = record.number()?;
     let unix = flags & TIME_UNIX != 0;
@@ -764,7 +759,7 @@ fn times(mut record: Fields<'_>, extras: &mut Extras) -> Result<(), Error> {
 
 /// What a redirection record makes its entry: a link, a junction or a
 /// copy, its target held to `limits`; nothing for a type the format does
-/// not name, which libarchive passes over too.
+/// not name, which leaves the entry's kind as its header gives it.
 fn redirected(mut record: Fields<'_>, limits: &Limits) -> Result<Option<Kind>, Error> {
     let kind = record.number()?;
     let flags = record.number()?;
@@ -1076,8 +1071,7 @@ mod tests {
             (entry.kind.clone(), entry.size, entry.compressed),
             (Kind::File, 11, 5)
         );
-        // The header's time stands over the record's, as libarchive sets
-        // it after the records.
+        // The header's time stands over the record's.
         assert_eq!(entry.modified, Time::from_unix(1_000_000_000, 0));
         assert_eq!(entry.created, Time::from_unix(1_700_000_000, 123));
         assert_eq!(entry.accessed, None);
@@ -1228,8 +1222,8 @@ mod tests {
 
     #[test]
     fn a_volume_that_could_end_its_listing_silently_is_refused() {
-        // libarchive ends its listing at each of these; the entries after
-        // them would be lost without a word.
+        // A listing that ended at each of these would lose the entries
+        // after them without a word.
         let unended = archive(&[main_header(0), file(b"a", &[], b"")]);
         assert!(matches!(
             scanned_with(unended, &Limits::default()),
@@ -1544,7 +1538,7 @@ mod tests {
     }
 
     #[test]
-    fn a_record_shorter_than_its_fields_is_refused_as_libarchive_3_8_12_refuses_it() {
+    fn a_record_shorter_than_its_fields_is_refused() {
         // test_read_format_rar5_extra_record_toosmall.rar's damaged entry:
         // a hash record of one byte, the hash's type, before a time record.
         let swallowing = [0x02, 0x02, 0x00, 0x06, 0x03, 0x03, 0xd2, 0x02, 0x96, 0x49];

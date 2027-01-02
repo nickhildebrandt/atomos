@@ -4,9 +4,7 @@
 //!
 //! A font a document names but does not embed, and which is none of the
 //! standard 14, drawn from a face of the machine's fonts chosen by the
-//! script of its text and its style (decision 0254 section 5). Upstream's
-//! hayro-font substitutes only the standard 14 and leaves every other face
-//! to its embedder's resolver.
+//! script of its text and its style (decision 0254 section 5).
 //!
 //! The desktop image carries faces for every script the engine draws (Q10):
 //! Latin, Greek and Cyrillic in Cantarell and `DejaVu`, Hebrew, Arabic,

@@ -205,10 +205,11 @@ fn sleeping(seconds: &str, flags: PidfdFlags) -> Result<(std::process::Child, Ow
 }
 
 /// Technique: state transition (running, stopped, continued, ended by
-/// `SIGTERM`, reaped, waited for again); oracle: `pidfd_send_signal(2)` and
-/// waitid(2) with `P_PIDFD` -- rustix's `test_pidfd_send_signal`, ported:
-/// the end said by its signal, `ECHILD` once it is reaped, and the pidfd
-/// readable from its end on.
+/// `SIGTERM`, reaped, waited for again), ported from rustix's
+/// `tests/process/pidfd.rs` `test_pidfd_send_signal`; oracle:
+/// `pidfd_send_signal(2)` and waitid(2) with `P_PIDFD` -- the end said by
+/// its signal, `ECHILD` once it is reaped, and the pidfd readable from its
+/// end on.
 fn a_child_is_stopped_continued_ended_and_reaped_once_through_its_pidfd() -> Result<(), Failed> {
     let (mut child, process) = sleeping("30", PidfdFlags::empty())?;
     assert_eq!(pidfd_ended(&process), Ok(false));
@@ -226,9 +227,10 @@ fn a_child_is_stopped_continued_ended_and_reaped_once_through_its_pidfd() -> Res
 }
 
 /// Technique: state transition (a pidfd made non-blocking, its child
-/// running, then ended); oracle: `pidfd_open(2)`'s `PIDFD_NONBLOCK` --
+/// running, then ended), ported from rustix's `tests/process/pidfd.rs`
+/// `test_pidfd_poll`; oracle: `pidfd_open(2)`'s `PIDFD_NONBLOCK` --
 /// `EAGAIN` from a wait of a running child -- `WNOHANG`, and poll(2) on
-/// the pidfd, readable once the child ended (rustix's `test_pidfd_poll`).
+/// the pidfd, readable once the child ended.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"

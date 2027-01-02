@@ -29,7 +29,7 @@
 //!   members of their own names, for the toolchain's leak check.
 //! - [`rar`]: RAR 1.5 to 4.x and RAR 5, read and never written -- stored,
 //!   LZSS and PPMd data, their filters, solid streams and sets of volumes
-//!   -- adopted from rar-reader, a port of libarchive's RAR readers
+//!   -- adopted code, whose origin the crate's `ATTRIBUTION.md` records
 //!   (decision 0339).
 //! - [`limits`]: the one set of bounds every streaming reader is held to:
 //!   entries, a name's length, metadata read into memory, what an archive

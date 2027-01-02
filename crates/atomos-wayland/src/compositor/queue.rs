@@ -56,6 +56,12 @@
 //! their fences, shown or not, held in order as the other constraints hold
 //! it ([`readiness`]); `linux-drm-syncobj-v1`'s acquire points join it
 //! through [`super::await_ready`].
+//!
+//! **A role's checks.** What a role checks before a commit -- xdg-shell's
+//! handshake, the lock surface's buffer -- is checked as the commit is
+//! made, not as the update it makes applies: a client that unmaps its
+//! window while an update of it waits has the window gone before that
+//! update is shown.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -2,8 +2,6 @@
 
 //! atomos's own.
 //!
-//! rustix starts no program (decision 0139).
-//!
 //! A program started as a child with exactly the descriptors it is given:
 //! the C library's `pidfd_spawn(3)` with an explicit map of descriptors
 //! (decision 0139).

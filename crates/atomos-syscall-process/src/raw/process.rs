@@ -23,9 +23,7 @@ pub(crate) fn kill(target: i32, signal: i32) -> Result<(), Errno> {
     checked(unsafe { libc::kill(target, signal) }).map(drop)
 }
 
-/// `sigemptyset(3)`: a set of signals with none in it. atomos's own, as
-/// the handler after it is: rustix makes signals' calls only under its
-/// unstable `runtime` feature.
+/// `sigemptyset(3)`: a set of signals with none in it.
 pub(crate) fn sigemptyset() -> libc::sigset_t {
     let mut set = zeroed::<libc::sigset_t>();
     // SAFETY: SC-4, a `sigset_t` of our own, borrowed for the call, which

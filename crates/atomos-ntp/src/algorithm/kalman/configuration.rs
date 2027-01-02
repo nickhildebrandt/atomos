@@ -8,11 +8,10 @@
 //! `ATTRIBUTION.md`.
 //!
 //! The constants the Kalman filter, the selection and the clock's control
-//! are tuned by: upstream's, but for the step threshold, which atomos has
-//! none of -- a clock not set since the boot is stepped by any offset past
-//! its uncertainty, once, and a set one never (decision 0207) -- and the
-//! share of an offset a slew leaves, half a deviation (decision 0153, item
-//! 15).
+//! are tuned by. No step threshold is among them: a clock not set since the
+//! boot is stepped by any offset past its uncertainty, once, and a set one
+//! never (decision 0207); and a slew leaves half a deviation of the offset
+//! (decision 0153, item 15).
 
 use crate::time::SignedDuration;
 
@@ -83,14 +82,14 @@ pub struct AlgorithmConfiguration {
 }
 
 impl Default for AlgorithmConfiguration {
-    /// Upstream's, but with no step threshold, where upstream's is 10 ms:
-    /// a clock not set since the boot is stepped by any offset past its
-    /// uncertainty, and a set one never (decision 0207); and a slew leaves
-    /// half a deviation of the offset, where upstream's leaves one: with
-    /// each measurement weighed by its round trip's excess over the path's
-    /// floor, the offset estimate no longer carries the held-up answers'
-    /// lean, and the deviation left is the clock's error for as long as
-    /// the estimate stands (decision 0153, item 15; measurement 0414).
+    /// The filter's, the selection's and the control's tuning, with no step
+    /// threshold: a clock not set since the boot is stepped by any offset
+    /// past its uncertainty, and a set one never (decision 0207); and a slew
+    /// leaves half a deviation of the offset: with each measurement weighed
+    /// by its round trip's excess over the path's floor, the offset estimate
+    /// carries no lean of the held-up answers, and the deviation left is the
+    /// clock's error for as long as the estimate stands (decision 0153, item
+    /// 15; measurement 0414).
     fn default() -> Self {
         Self {
             precision_low_probability: 1. / 3.,

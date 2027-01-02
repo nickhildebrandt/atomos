@@ -8,9 +8,9 @@
 //! [`Physical`] space of an output's pixels -- each a type, so that a
 //! buffer's rectangle is never added to a window's by mistake.
 //!
-//! Smithay's geometry is generic over seven kinds of number and three
-//! spaces; atomos counts in whole pixels (`i32`), which is all the protocol
-//! sends, and keeps only the conversions the compositor makes.
+//! Every coordinate is a whole pixel (`i32`), as the protocols' `int`
+//! arguments give a surface's, a buffer's and a window's places and sizes,
+//! and the module keeps only the conversions the compositor makes.
 
 use std::fmt;
 use std::marker::PhantomData;

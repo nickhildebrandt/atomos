@@ -4,8 +4,6 @@
 //! `src/detect.rs`; the products in 64 bits and a centre held inside the image
 //! are atomos's own.
 //!
-//! The bound on how many are found is quirc's, which rqrr dropped.
-//!
 //! The finder patterns of an image (ISO/IEC 18004:2024 section 5.3.3):
 //! the three squares in a symbol's corners, a dark ring around a dark
 //! stone, which a row crosses as dark, light, dark, light, dark in the
@@ -14,9 +12,10 @@
 use crate::geometry::{Homography, Point};
 use crate::raster::{Pixel, Raster, Span, SpanVisitor};
 
-/// The most finder patterns looked for in one image, as quirc bounds
-/// them: three to a symbol, and the grouping of them costs the cube of
-/// their number at worst.
+/// The most finder patterns looked for in one image (decision 0265,
+/// REQ-FORMAT-85): three to a symbol, and the grouping of them costs the
+/// cube of their number at worst -- a 4K frame of 32 on a checkerboard,
+/// made to cost the most, is timed by measurement 0331.
 pub(crate) const MOST: usize = 32;
 
 /// A finder pattern found.

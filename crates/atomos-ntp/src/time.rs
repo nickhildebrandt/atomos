@@ -395,9 +395,12 @@ pub struct PollIntervalLimits {
 }
 
 impl Default for PollIntervalLimits {
-    /// 16 s to 1024 s: RFC 5905's shortest, and a longest lower than its
-    /// 36 h, as upstream chose, since a client that does not send bursts
-    /// answers a change of its environment only as often as it asks.
+    /// 16 s to 1024 s. The shortest is RFC 5905's least, MINPOLL (section
+    /// 7.2), below the 64 s its section 7.3 suggests as a default: at it a
+    /// starting filter has its eighth sample two minutes after its first
+    /// (decision 0153 item 6). The longest is section 7.3's suggested
+    /// default, far below MAXPOLL's 36 h, since a client that does not send
+    /// bursts answers a change of its environment only as often as it asks.
     fn default() -> Self {
         Self {
             min: PollInterval(4),

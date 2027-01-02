@@ -2,9 +2,7 @@
 
 //! atomos's own.
 //!
-//! rustix has no seccomp (decision 0139).
-//!
-//! seccomp(2) and its notifications' `ioctl`s.
+//! seccomp(2) and its notifications' `ioctl`s (decision 0139).
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 

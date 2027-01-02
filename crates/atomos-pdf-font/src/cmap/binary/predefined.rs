@@ -6,9 +6,9 @@
 //!
 //! The compiled-in set of predefined `CMap`s: Adobe's `cmap-resources`
 //! (BSD-3-Clause, Adobe 1990-2023; `data/cmaps/LICENSE`), each `CMap` in
-//! hayro's binary form, all of them in one Brotli stream
-//! (`data/cmaps/cmaps.brotli`, made by `LaurenzV/cmap-resources` on its
-//! branch `hayro`).
+//! the `bcmap` form `cmap::binary` describes, all of them in one Brotli
+//! stream (`data/cmaps/cmaps.brotli`, made by `LaurenzV/cmap-resources` on
+//! its branch `hayro`).
 //!
 //! The stream decodes to the two Huffman tables every entry shares -- four
 //! bytes of their length, then the tables -- followed by the entries, each

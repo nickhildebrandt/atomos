@@ -15,12 +15,12 @@
 //! space, else the first at all.
 //!
 //! An image's search reads its data to the end it finds. One whose search
-//! found no `EI` followed by content read the whole rest of the stream,
-//! and learnt that no later `EI` is followed by content: every later
-//! image then takes its first `EI`, without the look past it, so that the
-//! images of a stream together read each byte a bounded number of times
-//! (hayro-syntax pull request 1979: a stream of many images and no
-//! content after them read quadratically before).
+//! found no `EI` followed by content read the whole rest of the stream, and
+//! learnt that no later `EI` is followed by content: every later image then
+//! takes its first `EI`, without the look past it, so that the images of a
+//! stream together read each byte a bounded number of times
+//! (hayro-syntax pull request 1979): a stream of many images and no content
+//! after them is read in time linear in its length, not quadratic.
 
 use crate::scan::first_occurrence;
 use crate::trivia::{is_regular_character, is_white_space_character};

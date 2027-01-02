@@ -95,36 +95,26 @@ impl Held {
     }
 
     /// What a write of the session puts where, its windows `windows` and
-    /// `shutdown` saying whether the program ends as it should; without its
-    /// history where `remember_history` is false (see
-    /// [`State::without_history`]). A read session is written whole, and
-    /// keeps whether it ended. An unread one is never written: its windows
-    /// are a [`Pending`] session, and without windows there is nothing to
-    /// write.
+    /// `shutdown` saying whether the program ends as it should. A read
+    /// session is written whole, its history with it, and keeps whether it
+    /// ended. An unread one is never written: its windows are a [`Pending`]
+    /// session, and without windows there is nothing to write.
     ///
     /// # Errors
     ///
     /// The windows hold more than a session can, one draft for two pages,
     /// or two windows or two pages of a window in front (see
     /// [`State::json`]).
-    pub fn written(
-        &mut self,
-        windows: Vec<Window>,
-        shutdown: bool,
-        remember_history: bool,
-    ) -> Result<Write, Error> {
+    pub fn written(&mut self, windows: Vec<Window>, shutdown: bool) -> Result<Write, Error> {
         match self {
             Self::Unread if windows.is_empty() => Ok(Write::Nothing),
             Self::Unread => Pending { windows, shutdown }.json().map(Write::Pending),
             Self::Read(state) => {
-                let mut writing = State {
+                let writing = State {
                     windows,
                     shutdown,
                     ..state.clone()
                 };
-                if !remember_history {
-                    writing = writing.without_history();
-                }
                 let json = writing.json()?;
                 state.shutdown = shutdown;
                 Ok(Write::Session(json))

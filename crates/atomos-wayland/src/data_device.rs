@@ -31,15 +31,16 @@
 //! ([`SeatState::cancel_drag`]): the target is told it left, and the
 //! source that it was cancelled.
 //!
-//! Against Smithay's module: every refusal the protocol names is made --
-//! an action outside the enumeration, actions set twice, a drag-and-drop
-//! source made the selection, an icon with another role, a finish too
-//! early, a request on a finished offer -- where Smithay logged them; the
-//! mime types a source offers are bounded ([`crate::quota`]); and a
-//! `receive` is passed on only while its offer is still live. Like
-//! Smithay, a source used twice is not refused, though the protocol lets a
-//! compositor say `used_source`: clients do reuse sources, and ending them
-//! for it gains nothing.
+//! Each refusal wayland.xml names is made, and ends its client: an action
+//! outside the enumeration or actions set twice (`invalid_action_mask`), a
+//! preferred action not one of those taken (`invalid_action`), a
+//! drag-and-drop source made the selection (`invalid_source`), an icon with
+//! another role (`role`), a finish too early (`invalid_finish`), a request
+//! on a finished offer (`invalid_offer`) -- all but `used_source`, which
+//! wayland.xml leaves optional (reusing a source "may send" it): clients
+//! do reuse sources, and ending them for it gains nothing. The mime types
+//! a source offers are bounded ([`crate::quota`]), and a `receive` is
+//! passed on only while its offer is still live.
 
 use std::os::fd::AsFd as _;
 use std::sync::{Arc, Mutex, Weak};

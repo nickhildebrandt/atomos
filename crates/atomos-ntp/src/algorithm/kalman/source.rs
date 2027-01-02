@@ -12,9 +12,8 @@
 //! estimated from the round trips (a server) or fixed (the hypervisor's
 //! clock), with the poll interval and the wander estimate it adapts.
 //!
-//! The filter and its constants are upstream's, as the paper behind them
-//! sets them out (ntpd-rs's `docs/algorithm`); what atomos changed is that
-//! no source here is periodic -- PPS is not taken -- and that a snapshot
+//! The filter and its constants are set out in the paper behind them,
+//! ntpd-rs's `docs/algorithm`. No source here is periodic, and a snapshot
 //! carries whose clock the source reads, which the selection counts.
 
 use std::collections::VecDeque;
@@ -398,34 +397,34 @@ impl MeasurementNoiseEstimator for RoundTrips {
 
     /// The scatter of the path's floor -- its four shortest round trips
     /// remembered, a quarter of their variance: the noise of the path at
-    /// its best, where upstream took all eight latest -- and the square of
-    /// half the round trip's excess over the shortest remembered: an NTP
-    /// measurement's offset lies within half its round trip of the true
-    /// one, however unevenly the delay falls on the two ways (RFC 5905
-    /// section 8), so what a round trip took beyond the path's shortest may
-    /// move its offset by half as much, all of it on one way. A queue or a
-    /// pause on one way only -- a busy link's, or the virtual clock's,
-    /// which read 0.3 of the round trip's excess as the offset's error over
-    /// QEMU's virtual clock (measurement 0414) -- is so weighed out, where
-    /// upstream's variance of all eight weighed a measurement of a 100 ms
-    /// round trip as one of 2 ms, and the clock followed the queue. The
-    /// floor is the last hour's, not the latest eight's: where those eight
-    /// were all held up, their shortest is long, and an answer held up as
-    /// long weighed as a prompt one (roadmap M5.239).
+    /// its best -- and the square of half the round trip's excess over the
+    /// shortest remembered: an NTP measurement's offset lies within half its
+    /// round trip of the true one, however unevenly the delay falls on the
+    /// two ways (RFC 5905 section 8), so what a round trip took beyond the
+    /// path's shortest may move its offset by half as much, all of it on one
+    /// way. A queue or a pause on one way only -- a busy link's, or the
+    /// virtual clock's, which read 0.3 of the round trip's excess as the
+    /// offset's error over QEMU's virtual clock (measurement 0414) -- is so
+    /// weighed out: a measurement of a 100 ms round trip over a floor of
+    /// 2 ms weighs as little as its excess makes it, and the clock does not
+    /// follow the queue. The floor is the last hour's, not the latest
+    /// eight's: where those eight were all held up, their shortest is long,
+    /// and an answer held up as long would weigh as a prompt one (roadmap
+    /// M5.239).
     fn noise_estimate(&self, delay: SignedDuration) -> f64 {
         scatter(&self.floor) + excess(&self.floor, delay)
     }
 
     /// The noise estimate with the scatter of the path's present answers
-    /// -- the four shortest of the latest eight, as before the floor was
-    /// the hour's -- in place of the floor's. The floor's four are the
-    /// hour's best, on a path of many held-up answers so close together
-    /// that a prompt answer weighs nearly all and one off by the path's own
-    /// jitter seems a step: judged so, the filter asked the virtual clock's
-    /// servers twice as often as before, and at the shortest interval after
-    /// every such seeming step (measurement 0414). How often a server is
-    /// asked is a matter of what its answers are worth as the path gives
-    /// them, held-up ones among them, not of its best (roadmap M5.239).
+    /// -- the four shortest of the latest eight -- in place of the floor's.
+    /// The floor's four are the hour's best, on a path of many held-up
+    /// answers so close together that a prompt answer weighs nearly all and
+    /// one off by the path's own jitter seems a step: judged by them, the
+    /// filter asked the virtual clock's servers twice as often as judged by
+    /// the latest eight, and at the shortest interval after every such
+    /// seeming step (measurement 0414). How often a server is asked is a
+    /// matter of what its answers are worth as the path gives them, held-up
+    /// ones among them, not of its best (roadmap M5.239).
     fn poll_noise_estimate(&self, delay: SignedDuration) -> f64 {
         let mut latest = self.latest.data;
         latest.sort_by(f64::total_cmp);
@@ -493,9 +492,7 @@ impl MeasurementNoiseEstimator for FixedMeasurementNoise {
     /// reading: a fixed noise's longest is its mean, so that a filter still
     /// starting up is as uncertain as a running one, microseconds (decision
     /// 0207). Whether its first reading is taken is the controller's to say
-    /// (decision 0153, as amended 2026-12-29); a placeholder second stood
-    /// here until then, which kept it out of the selection until its eighth
-    /// whatever the clock's state.
+    /// (decision 0153, as amended 2026-12-29).
     fn max_roundtrip(&self, _samples: usize) -> f64 {
         self.delay_mean()
     }
@@ -511,16 +508,13 @@ impl MeasurementNoiseEstimator for FixedMeasurementNoise {
 /// lies within half its round trip of the true offset, however unevenly
 /// the delay falls on the way there and back (RFC 5905 section 8); so does
 /// the mean of several, and that bound is taken as the standard deviation,
-/// which is more than a uniform error over it has. Upstream put the round
-/// trip itself, in seconds, where a variance in seconds squared belongs:
-/// that made a sample of 50 ms as uncertain as 224 ms, and the selection,
+/// which is more than a uniform error over it has. With it the selection,
 /// which takes an interval of two standard deviations and a quarter of the
 /// round trip up to [`AlgorithmConfiguration::maximum_source_uncertainty`],
-/// took no source whose first answer took longer than about 15 ms until
-/// its eighth sample, two minutes later at the shortest poll interval. Now
-/// it takes one whose answers took up to 200 ms from the first: 1.25 round
-/// trips are the quarter of a second. The hypervisor's clock starts as
-/// uncertain as it runs ([`FixedMeasurementNoise::max_roundtrip`]).
+/// takes a source from its first answer where its answers took up to
+/// 200 ms: 1.25 round trips are the quarter of a second (decision 0153
+/// item 6). The hypervisor's clock starts as uncertain as it runs
+/// ([`FixedMeasurementNoise::max_roundtrip`]).
 fn initial_variance(max_roundtrip: f64) -> f64 {
     sqr(max_roundtrip / 2.0)
 }
@@ -528,10 +522,10 @@ fn initial_variance(max_roundtrip: f64) -> f64 {
 /// The variance of a filter's frequency from its first sample until the
 /// Kalman filter has measured it, in seconds a second squared: the one
 /// value both the estimate of a filter still starting up and the Kalman
-/// filter's start read, so that they cannot part again. Upstream gave the
-/// former 100, ten seconds a second, which made an estimate moved forward
-/// to another source's moment useless after some 12 ms (decision 0153
-/// item 6).
+/// filter's start read, so that they cannot part. An estimate moved
+/// forward to another source's moment grows only as uncertain as that
+/// frequency, 100 ppm, makes it: some 1.6 ms over a poll of 16 s (decision
+/// 0153 item 6).
 fn initial_frequency_variance(algorithm: &AlgorithmConfiguration) -> f64 {
     sqr(algorithm.initial_frequency_uncertainty)
 }
@@ -1105,10 +1099,9 @@ mod tests {
     #[test]
     fn a_starting_filter_s_offset_is_as_uncertain_as_half_its_longest_round_trip() {
         // RFC 5905 section 8's bound, taken as the standard deviation: half
-        // the longest round trip so far, never the round trip's seconds
-        // taken as the variance, as upstream's form had (decision 0153
-        // item 6). Its frequency as uncertain as the Kalman filter's start,
-        // 100 ppm, never ten seconds a second.
+        // the longest round trip so far, its square the variance (decision
+        // 0153 item 6). Its frequency as uncertain as the Kalman filter's
+        // start, 100 ppm.
         let start = MonotonicInstant::now();
         let mut filter = filter();
         for (sample, (round_trip, longest)) in [(0.040, 0.040), (0.010, 0.040), (0.120, 0.120)]
@@ -1140,8 +1133,8 @@ mod tests {
         assert!(filter.handle_measurement(long(last + 16)).is_none());
         // Twice in a row it is taken: the path may have changed.
         assert!(filter.handle_measurement(long(last + 32)).is_some());
-        // After a good one, a long one is an outlier again; upstream never
-        // forgot the first and took every later one.
+        // After a good one, a long one is an outlier again: the one passed
+        // over before is forgotten.
         let (mut filter, last) = started(start, 0.0);
         assert!(filter.handle_measurement(long(last + 16)).is_none());
         assert!(

@@ -930,7 +930,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`text-editor-folder-not-shown`](#text-editor-folder-not-shown) | `atomos-text-editor` | The Text Editor could not show a folder in Files |
 | [`text-editor-font-not-chosen`](#text-editor-font-not-chosen) | `atomos-text-editor` | The Text Editor's font dialog failed |
 | [`text-editor-replacement-refused`](#text-editor-replacement-refused) | `atomos-text-editor` | The Text Editor could not replace a match |
-| [`text-editor-privacy-settings-unread`](#text-editor-privacy-settings-unread) | `atomos-text-editor` | The Text Editor could not open the desktop's privacy settings |
 | [`clock-stepped`](#clock-stepped) | `atomos-time` | The clock was stepped |
 | [`clock-status-set`](#clock-status-set) | `atomos-time` | The clock's status was set |
 | [`clock-raised`](#clock-raised) | `atomos-time` | The clock was raised to the time saved or vouched for |
@@ -3078,7 +3077,7 @@ Where the machine has a GPU, its driver came late or not at all: the kernel's lo
 
 ### What it says
 
-The compositor draws and shows the screen on one GPU, the card logind handed it, and a monitor connected to another card -- a hybrid laptop's second GPU -- is not shown: the entry names the monitor's connector and its card. Drawing for a second GPU's monitors, as Mutter copies each frame for them, is roadmap M22.9. Said once as the screen is opened; a monitor plugged into another GPU later is not said.
+The compositor draws and shows the screen on one GPU, the card logind handed it, and a monitor connected to another card -- a hybrid laptop's second GPU -- is not shown: the entry names the monitor's connector and its card. Drawing for a second GPU's monitors -- each frame copied to that card -- is roadmap M22.9. Said once as the screen is opened; a monitor plugged into another GPU later is not said.
 
 ### What to do
 
@@ -4410,7 +4409,7 @@ Nothing. Where its process was left running, end it from a terminal.
 
 ### What it says
 
-A client asked a grab for a popup -- a menu -- with an input event that does not allow one: the serial the entry names is not the last press of its client while it had the focus. The popup is dismissed, as Mutter dismisses it.
+A client asked a grab for a popup -- a menu -- with an input event that does not allow one: the serial the entry names is not the last press of its client while it had the focus. The popup is dismissed, as the xdg-shell protocol asks of a grab the compositor refuses.
 
 ### What to do
 
@@ -11200,7 +11199,7 @@ Read the entries of logind or of the notification server just before this one. A
 
 ### What it says
 
-A virtual machine is never suspended for an absence, as GNOME does it, and the settings daemon asks systemd whether the machine is one as it starts. systemd did not answer, for the reason the entry says, and the machine is taken as no virtual one: it is suspended after an absence.
+A virtual machine is never suspended for an absence (decision 0215), and the settings daemon asks systemd whether the machine is one as it starts. systemd did not answer, for the reason the entry says, and the machine is taken as no virtual one: it is suspended after an absence.
 
 ### What to do
 
@@ -11248,7 +11247,7 @@ Unlock the session. Where it repeats, read logind's entries just before this one
 
 ### What it says
 
-The settings daemon chooses the panel's backlight among those the kernel lists under /sys/class/backlight, as Mutter does. One of them could not be read, for the reason the entry says with its name, and was passed over: it is never set.
+The settings daemon chooses the panel's backlight among those the kernel lists under /sys/class/backlight: the firmware's before the platform's before a raw one, the order the kernel's description of a backlight's type asks for. One of them could not be read, for the reason the entry says with its name, and was passed over: it is never set.
 
 ### What to do
 
@@ -11260,7 +11259,7 @@ Nothing, where another backlight serves the panel. Where the panel's brightness 
 
 ### What it says
 
-The settings daemon chose the backlight it sets the panel's brightness by, as Mutter chooses one. The entry names it, its kind, its levels above the floor kept so that the panel never goes dark, the floor, its scale and its level now.
+The settings daemon chose the backlight it sets the panel's brightness by: of those the kernel lists, the firmware's before the platform's before a raw one, the order the kernel's description of a backlight's type asks for. The entry names it, its kind, its levels above the floor kept so that the panel never goes dark, the floor, its scale and its level now.
 
 ### What to do
 
@@ -11632,7 +11631,7 @@ See that the recordings' folder can be read and written by the person, then open
 
 ### What it says
 
-The Sound Recorder reads each listed file's duration with GStreamer's discoverer. The file the entry names could not be read for it -- it is no recording, is damaged, or of a format the image does not decode -- and it is listed without a duration, as upstream lists it.
+The Sound Recorder reads each listed file's duration with GStreamer's discoverer. The file the entry names could not be read for it -- it is no recording, is damaged, or of a format the image does not decode -- and it is listed without a duration.
 
 ### What to do
 
@@ -12273,18 +12272,6 @@ The person asked the Text Editor to replace one match of a search, or every matc
 ### What to do
 
 Mend the replacement -- a \1 names the expression's first group -- and replace again.
-
-## text-editor-privacy-settings-unread
-
-**The Text Editor could not open the desktop's privacy settings.** · Said by `atomos-text-editor` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bb8e2263dddb49f49e03a9983434647a`
-
-### What it says
-
-The Text Editor remembers the files it opened as recent files only where the desktop's privacy settings (org.gnome.desktop.privacy) let it. They could not be opened, for the reason the entry says -- most often their schema is not installed -- and recent files are remembered, as upstream does without them.
-
-### What to do
-
-An image of the desktop installs the schema: where it is missing, update the image. Elsewhere, nothing.
 
 ## clock-stepped
 

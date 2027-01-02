@@ -35,8 +35,7 @@
 //! tables per block, and the delta, x86 and ARM filters -- its window, its
 //! tables and its distances carried on across the files of a solid stream.
 //!
-//! Where libarchive v3.8.12 changed v3.8.11, this follows v3.8.12: a
-//! Huffman table is checked before it is built (libarchive pull request
+//! A Huffman table is checked before it is built (libarchive pull request
 //! 3909), and a solid stream's window never shrinks and grows keeping its
 //! history (libarchive pull request 3898).
 
@@ -66,7 +65,9 @@ const REPEATS: usize = 44;
 /// The lengths of all four tables a block may carry.
 const ALL_LENGTHS: usize = LITERALS + DISTANCES + LOW_DISTANCES + REPEATS;
 
-/// The most filters waiting at once: libarchive's queue holds 8192.
+/// The most filters waiting at once, far above the few RAR's encoder
+/// leaves waiting: without a bound a stream would hold a filter's record
+/// for every few bytes of it.
 const FILTERS_MOST: usize = 8192;
 /// The longest block a filter may change: 4 MiB.
 const FILTER_BLOCK_MOST: usize = 0x40_0000;
@@ -151,9 +152,8 @@ struct Filter {
     length: usize,
 }
 
-/// A Huffman decode table, as libarchive's `create_decode_tables` makes
-/// it: a quick lookup of the first 10 bits (the literal table) or 7, and
-/// the canonical code's limits for longer codes.
+/// A Huffman decode table: a quick lookup of the first 10 bits (the
+/// literal table) or 7, and the canonical code's limits for longer codes.
 #[derive(Debug, Clone)]
 pub(crate) struct DecodeTable {
     /// How many symbols it codes.
@@ -173,8 +173,8 @@ pub(crate) struct DecodeTable {
 }
 
 impl DecodeTable {
-    /// The zeroed table libarchive starts from: it decodes every field as
-    /// the symbol 0.
+    /// The zeroed table a stream starts from: it decodes every field as the
+    /// symbol 0.
     pub(crate) fn zeroed() -> Self {
         Self {
             size: 0,
@@ -188,12 +188,11 @@ impl DecodeTable {
     }
 
     /// Builds the table of the code `lengths` gives each symbol, 0 for a
-    /// symbol not coded (libarchive's `create_decode_tables`, only the low
-    /// four bits of a length counted). `false`, the table left as it was,
-    /// where the lengths oversubscribe the code space -- checked before
-    /// the table is touched, as libarchive 3.8.12 does (libarchive pull
-    /// request 3909) -- or where there are more lengths than the literal
-    /// table's, which no RAR 5 table has.
+    /// symbol not coded, only the low four bits of a length counted.
+    /// `false`, the table left as it was, where the lengths oversubscribe
+    /// the code space -- checked before the table is touched
+    /// (libarchive pull request 3909) -- or where there are more lengths
+    /// than the literal table's, which no RAR 5 table has.
     pub(crate) fn create(&mut self, lengths: &[u8]) -> bool {
         if lengths.len() > LITERALS {
             return false;
@@ -236,7 +235,8 @@ impl DecodeTable {
         true
     }
 
-    /// Fills the quick lookup, as libarchive does.
+    /// Fills the quick lookup: for each field of `quick_bits` bits, the
+    /// length of the code it begins with, and that code's symbol.
     fn quick_table(&mut self) {
         let fields = 1usize << self.quick_bits;
         let mut length = 1u8;
@@ -308,9 +308,9 @@ struct Block {
     bytes: Vec<u8>,
     /// How many bytes it has.
     size: usize,
-    /// The byte it stands at (libarchive's `in_addr`).
+    /// The byte it stands at.
     at: usize,
-    /// The bit in that byte, 0 to 7 (`bit_addr`).
+    /// The bit in that byte, 0 to 7.
     bit: usize,
     /// Its header's flags: the bits used of its last byte in the low three.
     flags: u8,
@@ -354,8 +354,8 @@ impl Block {
         Ok(value >> (16 - count))
     }
 
-    /// The next symbol of `table`, as libarchive's `decode_number` reads
-    /// it: a field outside the table's symbols reads as its first.
+    /// The next symbol of `table`: a field outside the table's symbols
+    /// reads as its first.
     fn decode_number(&mut self, table: &DecodeTable) -> Result<u16, Error> {
         let field = usize::from(self.read_bits_16()? & 0xfffe);
         if field < table.decode_len[table.quick_bits] {
@@ -437,9 +437,9 @@ pub(crate) struct Decoder {
     touched: u64,
     /// Where in the stream the file being decoded begins.
     solid_offset: u64,
-    /// The file's bytes decoded into the window (libarchive's `write_ptr`).
+    /// The file's bytes decoded into the window.
     produced: u64,
-    /// The file's bytes written on (`last_write_ptr`).
+    /// The file's bytes written on.
     emitted: u64,
     /// The file's size.
     size: u64,
@@ -536,12 +536,11 @@ impl Decoder {
 
     /// The window grown to `window` bytes, held as [`Decoder::new`] holds
     /// it and, with the window it replaces, to the memory limit; the
-    /// history moved to where the larger mask expects it (libarchive
-    /// 3.8.12, libarchive pull request 3898): the byte at stream position
-    /// `p` lies at `p & mask`, so each of the last old-window's bytes
-    /// before the position the decoder stands at moves from
-    /// `(position - i) & old_mask` to `(position - i) & new_mask`, for `i`
-    /// from 1 to the old length.
+    /// history moved to where the larger mask expects it (libarchive pull
+    /// request 3898): the byte at stream position `p` lies at `p & mask`, so
+    /// each of the last old-window's bytes before the position the decoder
+    /// stands at moves from `(position - i) & old_mask` to
+    /// `(position - i) & new_mask`, for `i` from 1 to the old length.
     fn grow(&mut self, window: u64) -> Result<(), Error> {
         let old = self.window.len();
         let length = window_length(window, self.window_size(), self.memory)?;
@@ -592,10 +591,10 @@ impl Decoder {
     /// Decodes one file of `size` bytes, stored in `input`, into `sink`.
     /// `solid` continues the stream of the file this decoder decoded
     /// before, and a dictionary of `window` bytes larger than its window
-    /// grows it while a smaller one leaves it, as libarchive 3.8.12 does
-    /// (libarchive pull request 3898); otherwise a new stream begins, as
-    /// in a new decoder of `window` bytes, whose window is reused where it
-    /// fits.
+    /// grows it while a smaller one leaves it, so that the stream keeps its
+    /// history (libarchive pull request 3898); otherwise a new stream
+    /// begins, as in a new decoder of `window` bytes, whose window is
+    /// reused where it fits.
     ///
     /// # Errors
     ///
@@ -615,9 +614,9 @@ impl Decoder {
         } else if window > self.window_size() {
             self.grow(window)?;
         }
-        // libarchive's reset_file_context. Positions in the stream matter
-        // only below the window's mask: the offset wraps as libarchive's
-        // does.
+        // The file's own state begins anew, the stream's goes on. Positions
+        // in the stream matter only below the window's mask, so the offset
+        // may wrap.
         self.solid_offset = self.solid_offset.wrapping_add(self.produced);
         self.produced = 0;
         self.emitted = 0;
@@ -648,7 +647,7 @@ impl Decoder {
 
     /// One round: a block decoded where no filter waits to run, a filter
     /// run or the bytes before it written, and what is decoded and needs
-    /// no filter written (libarchive's `do_uncompress_file`).
+    /// no filter written.
     fn do_uncompress_file(
         &mut self,
         input: &mut Packed<'_, impl Read + Seek>,
@@ -683,9 +682,9 @@ impl Decoder {
         Ok(Step::Again)
     }
 
-    /// Reads the next block where the last one is used up, its tables
-    /// with it, and decodes it on (libarchive's `process_block` and
-    /// `parse_block_header`; a block across volumes is one in `input`).
+    /// Reads the next block where the last one is used up, its header and
+    /// its tables with it, and decodes it on; a block across volumes is one
+    /// in `input`.
     fn process_block(&mut self, input: &mut Packed<'_, impl Read + Seek>) -> Result<(), Error> {
         if self.block_done {
             let mut head = [0u8; 2];
@@ -738,7 +737,7 @@ impl Decoder {
 
     /// The block's tables: the lengths of the table of lengths, four bits
     /// each with a run of zeros escaped, then the four tables' lengths in
-    /// that code (libarchive's `parse_tables`).
+    /// that code.
     fn parse_tables(&mut self) -> Result<(), Error> {
         /// The nibble that escapes a 15 or a run of zeros.
         const ESCAPE: u8 = 15;
@@ -812,7 +811,7 @@ impl Decoder {
     }
 
     /// A filter's number: two bits give how many bytes, one to four, then
-    /// the bytes, the lowest first (libarchive's `parse_filter_data`).
+    /// the bytes, the lowest first.
     fn filter_number(&mut self) -> Result<usize, Error> {
         let count = self.block.read_consume_bits(2)? + 1;
         let mut value = 0;
@@ -825,7 +824,7 @@ impl Decoder {
     }
 
     /// A filter defined: its block's start and length, its type and a
-    /// delta filter's channels (libarchive's `parse_filter`).
+    /// delta filter's channels.
     fn parse_filter(&mut self) -> Result<(), Error> {
         let start = self.filter_number()?;
         let length = self.filter_number()?;
@@ -859,8 +858,8 @@ impl Decoder {
                 fault: "has more than 8192 filters waiting at once",
             });
         }
-        // libarchive refuses another type when the filter is to run; here
-        // it is refused when it is read.
+        // Another type is refused when the filter is read, before its block
+        // is decoded.
         let kind = match kind {
             0 => FilterKind::Delta,
             1 => FilterKind::E8,
@@ -884,8 +883,7 @@ impl Decoder {
         Ok(())
     }
 
-    /// A match's length from its `code`, 0 to 43, and the bits after it
-    /// (libarchive's `decode_code_length`).
+    /// A match's length from its `code`, 0 to 43, and the bits after it.
     fn code_length(&mut self, code: u16) -> Result<usize, Error> {
         if code < 8 {
             return Ok(2 + usize::from(code));
@@ -908,9 +906,9 @@ impl Decoder {
         Ok(())
     }
 
-    /// Copies `length` bytes from `distance` back (libarchive's
-    /// `copy_string`): at once where neither run wraps nor they overlap,
-    /// byte by byte otherwise, as an overlapping copy repeats its bytes.
+    /// Copies `length` bytes from `distance` back: at once where neither
+    /// run wraps nor they overlap, byte by byte otherwise, as an
+    /// overlapping copy repeats its bytes.
     fn copy_string(&mut self, length: usize, distance: u64) -> Result<(), Error> {
         let count = length as u64;
         self.room(count)?;
@@ -941,8 +939,8 @@ impl Decoder {
     }
 
     /// Decodes the block on until it is used up, or until the bytes
-    /// decoded and not written pass half the window (libarchive's
-    /// `do_uncompress_block`). Each turn reads at least one bit.
+    /// decoded and not written pass half the window. Each turn reads at
+    /// least one bit.
     fn do_uncompress_block(&mut self) -> Result<(), Error> {
         loop {
             // `emitted` never passes `produced`.
@@ -1047,13 +1045,12 @@ impl Decoder {
     }
 
     /// Runs the first filter where its block is decoded, or writes the
-    /// bytes before it; `false` where it cannot run yet (libarchive's
-    /// `apply_filters`).
+    /// bytes before it; `false` where it cannot run yet.
     fn apply_filters(&mut self, sink: &mut Sink<'_>) -> Result<bool, Error> {
         self.filters_applied = false;
         if let Some(&filter) = self.filters.front() {
-            // libarchive asks for `produced > start` too, which a block of
-            // four bytes or more implies.
+            // The block decoded, `produced > start` holds too: a block is
+            // four bytes or more.
             if self.produced >= filter.start.saturating_add(filter.length as u64) {
                 if filter.start < self.emitted {
                     return Err(Error::Malformed {
@@ -1089,8 +1086,7 @@ impl Decoder {
         ])
     }
 
-    /// Runs `filter` over its block and writes what it makes on
-    /// (libarchive's `run_filter` and its three filters).
+    /// Runs `filter` over its block and writes what it makes on.
     fn run_filter(&mut self, filter: Filter, sink: &mut Sink<'_>) -> Result<(), Error> {
         let length = filter.length;
         let base = self.solid_offset.wrapping_add(filter.start);
@@ -1141,7 +1137,8 @@ impl Decoder {
             // 0xE8 is x86's call, 0xE9 its jump, each with a relative
             // address of 32 bits after it.
             if byte == 0xe8 || (jumps && byte == 0xe9) {
-                // libarchive's `(i + block_start) % file_size`.
+                // The address's position in the file, modulo the 16 MiB
+                // the filters assume.
                 let offset = ((at as u64).wrapping_add(filter.start) & 0xff_ffff) as u32;
                 let address = self.window_word(base.wrapping_add(at as u64));
                 // `at` is at most the length less four here.
@@ -1166,7 +1163,8 @@ impl Decoder {
             // 0xEB is ARM's BL, branch and link, its offset before it.
             if self.window_byte(base.wrapping_add(at as u64 + 3)) == 0xeb {
                 let offset = self.window_word(base.wrapping_add(at as u64)) & 0x00ff_ffff;
-                // libarchive's `(uint32_t)((i + block_start) / 4)`.
+                // The instruction's position in the file in words of four
+                // bytes, its low 32 bits.
                 let step = (((at as u64).wrapping_add(filter.start) / 4) & 0xffff_ffff) as u32;
                 let offset = (offset.wrapping_sub(step) & 0x00ff_ffff) | 0xeb00_0000;
                 out[at..at + 4].copy_from_slice(&offset.to_le_bytes());
@@ -1476,7 +1474,7 @@ mod tests {
     }
 
     #[test]
-    fn literals_matches_and_repeats_decode_as_libarchive_decodes_them() {
+    fn literals_matches_and_repeats_decode_within_their_file_s_size() {
         let out = decoded(&repeats_stream(), 12)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(out, b"abababbbbbbb");
@@ -1707,9 +1705,9 @@ mod tests {
             refused(&[(0, 4, 5)], 0),
             Error::Unsupported(Unsupported::Filter(5))
         ));
-        // A first filter at 0 lets every later one begin anywhere, as in
-        // libarchive: two over the same bytes, the second of which would
-        // run over bytes written already.
+        // A first filter at 0 lets every later one begin anywhere, a start
+        // of 0 read as no filter before: two over the same bytes, the
+        // second of which would run over bytes written already.
         assert!(matches!(
             refused(&[(0, 4, 1), (0, 4, 1)], 8),
             Error::Malformed {
@@ -1951,7 +1949,7 @@ mod tests {
     }
 
     #[test]
-    fn a_grown_window_keeps_its_history_where_libarchive_3_8_12_puts_it() {
+    fn a_grown_window_keeps_its_history_where_the_larger_mask_expects_it() {
         for position in [5, WINDOW, WINDOW + 5, 3 * WINDOW + 0x1_2345] {
             let mut decoder = Decoder::new(WINDOW, &Limits::default())
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1963,7 +1961,8 @@ mod tests {
             decoder
                 .grow(4 * WINDOW)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            // libarchive's loop, byte by byte.
+            // Each byte of the history, one at a time, from its place under
+            // the old mask to its place under the new.
             let mut expected = vec![0u8; 0x8_0000];
             for back in 1..=WINDOW {
                 let at = position.wrapping_sub(back);

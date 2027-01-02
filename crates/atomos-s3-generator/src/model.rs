@@ -6,9 +6,7 @@
 //! The Smithy model, as AWS publishes S3's in Smithy's JSON form: what the
 //! generator reads of it, typed.
 //!
-//! s3s's generator reads the whole model with `serde_json`'s
-//! `preserve_order` (`v1/smithy.rs` re-exports `v2/smithy.rs`); here
-//! the order of a shape's members is kept by [`Ordered`] alone, and only
+//! The order of a shape's members is kept by [`Ordered`] alone, and only
 //! the shapes, members and traits the generator walks are typed -- every
 //! other trait is kept as JSON, and refused by nothing, since the model is
 //! held to its pin before it is read.

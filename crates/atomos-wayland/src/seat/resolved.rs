@@ -6,8 +6,7 @@
 //! resolved it -- its keysym, the modifiers in effect and consumed, the
 //! text it types after the compositor's composer, and the composition
 //! pending -- immediately before the `wl_keyboard.key` event of the same
-//! key, as `zwp_input_timestamps_v1` sends its timestamps. Written for
-//! atomos; Smithay has no such protocol.
+//! key, as `zwp_input_timestamps_v1` sends its timestamps.
 //!
 //! The compositor resolves and composes; this module only sends what it is
 //! told, with each key the seat sends ([`SeatState::key`]), to the

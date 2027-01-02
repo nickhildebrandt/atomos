@@ -22,9 +22,9 @@
 //!
 //! The clock is `CLOCK_MONOTONIC`, the frame clock's (desktop-quality FL-1).
 //!
-//! Against Smithay's module: the feedback is a field of the surface's
-//! typed state rather than a cached user-data entry, and it is bounded per
-//! surface ([`quota::PRESENTATION_FEEDBACK`]).
+//! The feedback a surface holds not yet applied, pending and in its cache,
+//! is bounded ([`quota::PRESENTATION_FEEDBACK`]): a request past it ends
+//! its client with `wl_display.no_memory`.
 
 use std::time::Duration;
 
