@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-24; amended 2026-12-25 (the rest of a machine by its
 memory, below), 2026-12-26 (a template's instances; the pooled machine
-read on a start without the attack round, below) and 2026-12-27 (a slot
-written past the page cache, below)
+read on a start without the attack round, below), 2026-12-27 (a slot
+written past the page cache, below) and 2027-01-01 (the keyring counted
+by its parts, and its page cache, below)
 **Question:** Until 2026-12-23 four parts atomos builds and ships counted
 nothing in an image's hardware requirements, each waiting for "a
 measurement" (decision 0099): the services of the networks a machine
@@ -738,7 +739,7 @@ The keyring held more than its share of 132 MiB in four runs on three trees:
 - 138,444,800 on lj-cut8-m 3dcc5e3a935;
 - 138,432,512 on 695cd572984, a tree that had stayed within its share in two other runs.
 
-Two runs of one tree were 135,168 bytes apart. That is more than any tree moved the peak. So no part grew; what differs between starts is which pages are charged to the keyring. The group's `memory.peak` charges a page of a shared library to the service that touched it first, and which service that is changes with the order of a start.
+Two runs of one tree were 135,168 bytes apart. In three runs of each of two trees the peak moved by 61,440 and 69,632 bytes, while the group's file pages stood still byte for byte (below, what the kernel can take back): the spread is not in them, and what it is in was not measured.
 
 **How it was read.** The keyring logged its own `/proc/self` just before and just after OpenSSL's Argon2id (scratch, runs krkdf-695-1353 and krkdf-3ee-1353). After the vault opened, a root login read its group's `memory.stat` (runs kr-695-1317, kr-b95-1317 and kr-3ee-1325). Each was a QEMU start of `vault_opened::a_virtual_machine_opens_its_vault_from_its_hypervisor`.
 
@@ -758,7 +759,7 @@ Two runs of one tree were 135,168 bytes apart. That is more than any tree moved 
 - The group's kernel memory once the vault is open was 561,152 to 565,248 bytes: slab, page tables and stacks.
 - The group's `memory.peak` was 4.1 MiB above the derivation's memory, where the process's own pages came to 8.6 MiB. The rest was charged to other services first.
 
-**Nothing to give back.** None of this memory is free at the derivation's moment: it is the program, its libraries and their data.
+**What the kernel can take back.** At the readout, once the derivation's memory is given back, its group's file pages were clean, none dirty and none under writeback (`memory.stat`), and every one of them, mapped or not, was on the kernel's lists of pages to reclaim (the pages `/proc/kpagecgroup` charges to its group, by their flags in `/proc/kpageflags`: 1,925,120 bytes of file pages on those lists on 695cd572984 and 1,998,848 on 1c56c9074cb, as many as `memory.stat`'s file pages, one page of them shared memory, which only swap takes); `memory.stat` calls 16,384 to 20,480 bytes of the group unevictable. The kernel takes such pages back under pressure before it refuses one, its program's text among them, read again as it runs. What it cannot give back at the readout is its anonymous and shared memory and the kernel's for it, but the kernel's reclaimable slab. Whether any of its pages could be given back at the derivation's moment was not measured. Every acceptance run says both at its readout, part by part (`READ shares <machine>: part <part> holds <bytes> at the readout, ...: ... it cannot give back ..., ... the kernel can take back ...`).
 
 **The count.** The keyring is now counted by the worst case of its parts, each as it is and without a quarter to spare. The table is `requirements::KEYRING_PARTS`:
 
@@ -771,4 +772,21 @@ Two runs of one tree were 135,168 bytes apart. That is more than any tree moved 
 | the kernel's beside | 565,248 | the group's `memory.stat`, the most of the runs |
 | **the keyring** | **144,150,528** | |
 
-This counts every page it maps as if no other service had touched one first. That covers what the spread between starts is made of, so the spread is not counted a second time. A library update shows in the pages' row, and a cost changed in the formulas' rows.
+This counts every page it maps as if no other service had touched one first: it counts each in full, whichever service the kernel charges it to. A library update shows in the pages' row, and a cost changed in the formulas' rows.
+
+**What it can give back, by tree.** What the kernel can take back of the keyring's group at the readout -- its `memory.current` less what it cannot give back: its file pages and its reclaimable slab -- follows the size of its program. Other units run the same program -- `atomos-keyring opened`, `kept` and `early` --, and a page is charged to the first that touches it; on the vaulted machine its group's mapped file pages were, in each of six runs, its program's mapped pages less 53,248 bytes, and it held 394 to 402 of its program's 423 pages mapped on 1c56c9074cb. This measurement's runs of 2026-12-24 read 1,236,432 bytes in each of three (pass1 to pass3, vaulted); the trees since, their programs built again (release profile, stripped; trees before 2026-12-31 no longer build on the build VMs), each read in the vaulted run of `vault_opened::a_virtual_machine_opens_its_vault_from_its_hypervisor`:
+
+| Tree | Its program, built again | What the kernel can take back | The difference |
+| --- | --- | --- | --- |
+| 3bf724a9e80 | 1,522,280 | 1,837,504 | 315,224 |
+| 0997f033626 | 1,588,176 | 1,915,920 | 327,744 |
+| cd96701f4ba | 1,655,296 | 1,984,048 | 328,752 |
+| 7b51f0c9407 | 1,701,280 | 2,018,320 | 317,040 |
+| 695cd572984 | 1,701,456 | 2,017,408 to 2,018,320 | 315,952 to 316,864 |
+| 1c56c9074cb | 1,732,592 | 2,090,304 to 2,091,216 | 357,712 to 358,624 |
+
+- The runs of the first four trees: T6 (atomos-build22), C5 and C7f (atomos-build9) and C6f (atomos-build23) of 2026-12-31, kept with their logs. The image's own program is 3,216 and 3,160 bytes shorter than the one built again on 695cd572984 (1,698,240) and 1c56c9074cb (1,729,432).
+- Its file pages were the same in every run of one tree: 1,925,120 bytes in each of three runs of 695cd572984 and 1,998,848 in each of three of 1c56c9074cb; what the kernel can take back moved within 912 bytes, its reclaimable slab. So the rise of 73,728 bytes from the one tree to the other is the same in each pair of runs: the image's program grew by 31,192 bytes, and what it read by `read` by 22,420 (`rchar` of its `/proc/<pid>/io`, 628,039 to 650,459). Together these are 53,612 bytes, or 57,344 in whole pages; the other 16,384 to 20,116 bytes of the rise were not named.
+- Pages charged to it that nothing of it maps -- 368,640 to 397,312 bytes on 695cd572984, 405,504 to 438,272 on 1c56c9074cb -- stand in no part above, and `cachestat(2)` of the files it maps or may read named none of them.
+- From this measurement's runs of 2026-12-24 to 1c56c9074cb its peak rose by 1,339,392 to 1,413,120 bytes (137,023,488 to 137,027,584; 138,366,976 to 138,436,608): what the kernel can take back by 853,872 to 854,784 bytes, what it cannot give back by 211,088 to 230,656 (2,085,424 to 2,093,616; 2,304,704 to 2,316,080), and the rest, 270,336 to 335,872 bytes, is what it held by the derivation's moment rather than after it (its peak less its `memory.current` at the readout: 133,697,536 to 133,701,632 bytes on 2026-12-24, 133,971,968 to 134,033,408 on 1c56c9074cb).
+- How it was read: a probe of the test daemon, never committed, said the group's `memory.stat`, its process's `smaps` and `io`, the flags of every page charged to it and `cachestat(2)` of its files at that readout, three times on each of 695cd572984 and 1c56c9074cb (keyringshare, 2027-01-01).

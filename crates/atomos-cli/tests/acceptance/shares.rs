@@ -11,7 +11,7 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use atomos_config::requirements::{Counted, MEASURED, Measured, Peaks, THE_REST};
@@ -317,6 +317,20 @@ pub(crate) fn every_part_within_its_share(
              {peaks:?}",
             part.name
         );
+        if let Some(readout) = at_the_readout(held, part) {
+            println!(
+                "{READ} {name}: part {} holds {} at the readout, of {} of its {} units that said \
+                 both: {} it cannot give back -- its anonymous and shared memory and the \
+                 kernel's --, {} the kernel can take back -- its file pages and its reclaimable \
+                 slab",
+                part.name,
+                readout.now,
+                readout.read,
+                readout.said,
+                readout.kept,
+                readout.reclaimable(),
+            );
+        }
         if together > share {
             over.push(format!(
                 "{} held {together} bytes, more than the {share} the requirements count it by \
@@ -381,6 +395,58 @@ fn of_its_units<'a>(held: &'a MemoryHeld, kind: &str, part: &Measured) -> Vec<(&
     held.of(kind)
         .filter(|(unit, _)| part.units.iter().any(|named| named_by(unit, named)))
         .collect()
+}
+
+/// What a part's units hold at the readout ([`at_the_readout`]).
+#[derive(Debug, PartialEq, Eq)]
+struct HeldAtTheReadout {
+    /// All they hold: each unit's `memory.current`, as systemd says it.
+    now: u64,
+    /// Of it, what the kernel cannot take back: each unit's anonymous and
+    /// shared memory and the kernel's for it but its reclaimable slab, read
+    /// from its group a moment after `now`.
+    kept: u64,
+    /// The units both numbers are of.
+    read: usize,
+    /// The units of the part that said either.
+    said: usize,
+}
+
+impl HeldAtTheReadout {
+    /// Of what they hold, what the kernel can take back under pressure: their
+    /// file pages and their reclaimable slab (measurement 0240, amended
+    /// 2027-01-01). Approximate by what the group gained or gave between the
+    /// two readings, and none where it gave more than it held.
+    fn reclaimable(&self) -> u64 {
+        self.now.saturating_sub(self.kept)
+    }
+}
+
+/// What the units of `part` that `held` says both numbers of hold at the
+/// readout, and of it what the kernel cannot take back, beside how many of
+/// the part's units said either: so that a part's peak is read at once as
+/// growth of what it cannot give back or of what the kernel can take back,
+/// which its group's peak counts as well (measurement 0240, amended
+/// 2027-01-01). Nothing where no unit of the part says both.
+fn at_the_readout(held: &MemoryHeld, part: &Measured) -> Option<HeldAtTheReadout> {
+    let now: BTreeMap<&str, u64> = of_its_units(held, "now", part).into_iter().collect();
+    let kept: BTreeMap<&str, u64> = of_its_units(held, "used", part).into_iter().collect();
+    let said = now.keys().chain(kept.keys()).collect::<BTreeSet<_>>().len();
+    now.iter()
+        .filter_map(|(unit, now)| {
+            Some(HeldAtTheReadout {
+                now: *now,
+                kept: *kept.get(unit)?,
+                read: 1,
+                said,
+            })
+        })
+        .reduce(|sum, unit| HeldAtTheReadout {
+            now: sum.now + unit.now,
+            kept: sum.kept + unit.kept,
+            read: sum.read + unit.read,
+            said,
+        })
 }
 
 /// What the rest of the machine `held` says -- called `name` in what is
@@ -584,4 +650,76 @@ fn a_share_exceeded_is_red_at_the_test_s_end_and_hides_no_later_step() {
     assert_eq!(ending(&found, false), Ending::Red(exceeded));
     assert_eq!(ending(&[], true), Ending::Held);
     assert_eq!(ending(&[], false), Ending::Held);
+}
+
+/// Verifies: REQ-UPDATE-228. Technique: partition. Oracle: specification.
+///
+/// What a part holds at the readout is said whole and split into what the
+/// kernel cannot take back and what it can, summed over every unit of the
+/// part that said both numbers and counting every unit that said either:
+/// the keyring's numbers of 1c56c9074cb's first probe run (measurement
+/// 0240, amended 2027-01-01); a unit that said only its `memory.current`,
+/// and one that said only what it cannot give back, left out of the sum
+/// but counted; a group that gave more than systemd said it held, nothing
+/// the kernel can take back; and a part with no unit that said both,
+/// nothing said.
+#[test]
+fn a_part_at_the_readout_is_split_into_what_it_cannot_give_back_and_what_can_be_taken() {
+    let keyring = atomos_config::requirements::KEYRING;
+    let said = |numbers: &[(&str, &str, u64)]| MemoryHeld {
+        numbers: numbers
+            .iter()
+            .map(|(kind, unit, value)| (((*kind).to_owned(), (*unit).to_owned()), *value))
+            .collect(),
+    };
+    let held = said(&[
+        ("now", "atomos-keyring.service", 4_403_200),
+        ("used", "atomos-keyring.service", 2_312_896),
+        ("now", "zfs-zed.service", 5_000_000),
+        ("now", "atomos-pool-import-a.service", 300),
+        ("used", "atomos-pool-import-a.service", 100),
+        ("now", "atomos-pool-import-b.service", 50),
+        ("used", "atomos-pool-import-b.service", 20),
+        ("now", "atomos-pool-create-a.service", 7_000),
+        ("used", "atomos-pool-create-b.service", 9_000),
+    ]);
+    let readout = at_the_readout(&held, &keyring);
+    assert_eq!(
+        readout,
+        Some(HeldAtTheReadout {
+            now: 4_403_200,
+            kept: 2_312_896,
+            read: 1,
+            said: 1,
+        })
+    );
+    assert_eq!(
+        readout.map(|readout| readout.reclaimable()),
+        Some(2_090_304)
+    );
+    assert_eq!(
+        at_the_readout(&held, &atomos_config::requirements::POOL),
+        Some(HeldAtTheReadout {
+            now: 350,
+            kept: 120,
+            read: 2,
+            said: 4,
+        })
+    );
+    assert_eq!(
+        at_the_readout(&held, &atomos_config::requirements::ZED),
+        None
+    );
+    assert_eq!(
+        at_the_readout(&held, &atomos_config::requirements::JOURNAL),
+        None
+    );
+    let gave_more = at_the_readout(
+        &said(&[
+            ("now", "systemd-journald.service", 100),
+            ("used", "systemd-journald.service", 104),
+        ]),
+        &atomos_config::requirements::JOURNAL,
+    );
+    assert_eq!(gave_more.map(|readout| readout.reclaimable()), Some(0));
 }
