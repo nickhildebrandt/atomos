@@ -55,8 +55,126 @@
 //! of as it holds objects counts its bytes against one bound,
 //! [`RETAINED_BYTES`] ([`crate::retained`]), so that no client makes the
 //! compositor keep more than that however it spreads its bytes.
+//!
+//! **How a count is kept.** Every bound of how many objects of a kind a
+//! holder may have -- [`TEXT_INPUTS`], [`SEAT_OBJECTS`], [`DATA_DEVICES`],
+//! [`TABLET_SEATS`], [`MOTIONS`] and [`REPEATING_MOTIONS`], the security contexts'
+//! ([`SECURITY_CONTEXTS`], [`SECURITY_CONTEXTS_PER_CLIENT`]) and the
+//! activation tokens' ([`ACTIVATION_TOKENS`],
+//! [`ACTIVATION_TOKENS_PER_PROCESS`], [`ROLE_ACTIVATION_TOKENS`]) -- is
+//! held by one [`Count`], the server's side's one ledger
+//! (`atomos_wayland_server::Ledger`): an object of the kind is kept with a
+//! [`Ticket`] taken as it is made, where its holder has fewer than the
+//! bound, and given back by the ticket's drop as the module lets the object
+//! go. A count is never raised or lowered apart from what it counts, nor
+//! found by a walk of all a client holds. A make past a bound ends its
+//! client in one way (`refuse`): with the protocol's own error where its
+//! XML names one, else `wl_display.no_memory`, told which bound it passed.
 
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_server::{ClientId, DataInit, Ledger, New, ObjectId, Resource, Taken, Ticket};
+
+use crate::compositor::NO_MEMORY;
+
+/// How many objects of one kind each holder -- a client, or whoever the
+/// kind is counted for -- has, against one bound of this module's, and what
+/// the kind is called; a clone is the same count.
+#[derive(Debug, Clone)]
+pub struct Count<K = ClientId> {
+    ledger: Ledger<K>,
+    kind: &'static str,
+}
+
+impl<K: Ord + Clone> Count<K> {
+    /// No object counted yet, each holder bounded to `bound` objects of
+    /// the kind `kind`, named in the plural with whose they are ("text
+    /// inputs of one client").
+    #[must_use]
+    pub fn new(bound: usize, kind: &'static str) -> Self {
+        Self {
+            ledger: Ledger::new(bound),
+            kind,
+        }
+    }
+
+    /// How many objects of the kind `holder` has.
+    #[must_use]
+    pub fn held(&self, holder: &K) -> usize {
+        self.ledger.held(holder)
+    }
+
+    /// One more object of the kind, counted for `holder` while the ticket
+    /// lives, where it has fewer than the bound; none where it has that
+    /// many.
+    #[must_use]
+    pub fn take(&self, holder: &K) -> Option<Ticket<K>> {
+        self.ledger.take(holder)
+    }
+
+    /// What a holder past the bound is told: the bound, and of what.
+    #[must_use]
+    pub fn refusal(&self) -> String {
+        format!("at most {} {}", self.ledger.bound(), self.kind)
+    }
+}
+
+/// An object of a counted kind as its module holds it, with its
+/// [`Ticket`]: the object's place in its holder's count is given back as
+/// the module lets it go, and only then.
+#[derive(Debug)]
+pub(crate) struct Counted<R, K: Ord = ClientId> {
+    object: R,
+    /// Held for its drop alone.
+    _ticket: Ticket<K>,
+}
+
+impl<R, K: Ord> Counted<R, K> {
+    /// `object`, counted by `ticket`.
+    pub(crate) const fn new(object: R, ticket: Ticket<K>) -> Self {
+        Self {
+            object,
+            _ticket: ticket,
+        }
+    }
+}
+
+impl<R, K: Ord> std::ops::Deref for Counted<R, K> {
+    type Target = R;
+
+    fn deref(&self) -> &R {
+        &self.object
+    }
+}
+
+/// How a client is ended whose make would take it past a [`Count`]'s bound.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Ending<'a> {
+    /// The protocol's own error, where its XML names one: its code, posted
+    /// on the object the request was made on.
+    Protocol(&'a ObjectId, u32),
+    /// `wl_display.no_memory`, where the protocol names none.
+    NoMemory,
+}
+
+/// The object `id` left unmade, as its client past `count`'s bound is
+/// ended: the one way every make past a count ends its client, told the
+/// bound it passed.
+pub(crate) fn refuse<I, D, K>(
+    data_init: &mut DataInit<'_, D>,
+    id: New<I>,
+    count: &Count<K>,
+    ending: Ending<'_>,
+) -> Taken
+where
+    I: Resource + 'static,
+    D: 'static,
+    K: Ord + Clone,
+{
+    match ending {
+        Ending::Protocol(object, code) => data_init.refuse_on(id, object, code, count.refusal()),
+        Ending::NoMemory => data_init.refuse_on_display(id, NO_MEMORY, count.refusal()),
+    }
+}
 
 /// Damage rectangles one surface may gather before a commit; past it, the
 /// damage is the whole surface.
@@ -370,17 +488,19 @@ pub const SANDBOX_METADATA_BYTES: usize = 255;
 /// counts them in one ledger.
 pub const DESCRIPTORS: usize = atomos_wayland_server::bounds::DESCRIPTORS;
 
-/// Bytes of what it says one client may have the compositor keep, of
-/// every kind together -- the rectangles of its regions and of the damage
-/// and regions its surfaces hold, its windows' titles and application ids,
-/// the mime types its sources offer, the application ids its activation
-/// tokens are asked for ([`crate::retained`]); past it, the client is ended
-/// with `wl_display.no_memory`. One counter for the one resource, as for
+/// Bytes of what it says one client may have the compositor keep, of every
+/// kind together -- the rectangles of its regions and of the damage and
+/// regions its surfaces hold, their content updates waiting among them, its
+/// windows' titles, application ids and tags, their names in its sessions
+/// and its session objects' ids, the mime types its sources offer and the
+/// one its drag's target accepts, the application ids its activation tokens
+/// are asked for ([`crate::retained`]); past it, the client is ended with
+/// `wl_display.no_memory`. One counter for the one resource, as for
 /// [`DESCRIPTORS`]: each store is bounded on its own, but a client may make
 /// as many stores as it holds objects ([`OBJECTS`]), which took one client
-/// to 1.2 GiB (archreview-r49). The GTK 4 clients of the compositor's
-/// tests of GTK, selections, text input, windows and input kept at most
-/// 1,323 bytes each (measured 2026-12-25, the porting record's F-19, with a
+/// to 1.2 GiB (archreview-r49). The GTK 4 clients of the compositor's tests
+/// of GTK, selections, text input, windows and input kept at most 1,323
+/// bytes each (measured 2026-12-25, the porting record's F-19, with a
 /// string's holder not yet counted: some 24 bytes a string more). The bound
 /// is three thousand times that -- a region of all the rectangles a region
 /// may hold is 20 KiB of it -- and a few hundred clients at it are a

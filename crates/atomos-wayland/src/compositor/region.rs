@@ -7,8 +7,8 @@
 //! then hands to a surface as its opaque or its input region. A region is
 //! bounded by [`quota::REGION_RECTANGLES`]; a client that adds more is ended
 //! with `wl_display.no_memory`, where Smithay grew the list for as long as
-//! the client sent. Its rectangles count against its client's
-//! [`quota::RETAINED_BYTES`] ([`crate::retained`]).
+//! the client sent. Its rectangles are kept counted against its client's
+//! [`quota::RETAINED_BYTES`] ([`crate::retained::Kept`]).
 //!
 //! A surface takes a region as it stands when it is handed over, and the
 //! client may change the region afterwards: Smithay copied it at every
@@ -33,7 +33,7 @@ use crate::compositor::{CompositorHandler, CompositorState, exhausted};
 use crate::geometry::{Logical, Point, Rectangle, Size};
 use crate::locking::locked;
 use crate::quota;
-use crate::retained::{Charge, RetainedHandler, hold};
+use crate::retained::{Footprint, Kept, RetainedHandler};
 
 /// Whether a rectangle adds to a region or takes from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +54,12 @@ pub struct Region {
     pub rectangles: Vec<(Operation, Rectangle<Logical>)>,
 }
 
+impl Footprint for Region {
+    fn footprint(&self) -> usize {
+        self.rectangles.len() * RECTANGLE_BYTES
+    }
+}
+
 impl Region {
     /// Whether `point` is in the region: the last rectangle holding it
     /// decides.
@@ -67,14 +73,13 @@ impl Region {
     }
 }
 
-/// What a `wl_region` holds while the client builds it.
+/// What a `wl_region` holds while the client builds it: its rectangles,
+/// kept from the first.
 #[derive(Debug, Default)]
 pub struct RegionData {
-    /// The region as it stands, shared with every surface state that took
-    /// it since it last changed.
-    region: Mutex<Arc<Region>>,
-    /// What its rectangles are counted as, from the first.
-    charge: Mutex<Option<Charge>>,
+    /// The region as it stands, kept from the first, shared with every
+    /// surface state that took it since it last changed.
+    region: Mutex<Option<Kept<Arc<Region>>>>,
 }
 
 impl RegionData {
@@ -83,7 +88,9 @@ impl RegionData {
     /// change then copies it, and what the surface took stays as it was.
     #[must_use]
     pub fn snapshot(&self) -> Arc<Region> {
-        Arc::clone(&locked(&self.region))
+        locked(&self.region)
+            .as_deref()
+            .map_or_else(|| Arc::new(Region::default()), Arc::clone)
     }
 }
 
@@ -120,8 +127,10 @@ where
         if width <= 0 || height <= 0 {
             return;
         }
-        let held = locked(&data.region).rectangles.len();
+        let mut region = locked(&data.region);
+        let held = region.as_ref().map_or(0, |kept| kept.rectangles.len());
         if held >= quota::REGION_RECTANGLES {
+            drop(region);
             exhausted(
                 client,
                 handle,
@@ -129,21 +138,23 @@ where
             );
             return;
         }
-        let bytes = (held + 1) * RECTANGLE_BYTES;
-        if !hold(
-            state.retained(),
-            &mut locked(&data.charge),
-            client,
-            handle,
-            bytes,
-        ) {
-            return;
-        }
-        // Copied first where a surface holds it as it stands.
-        Arc::make_mut(&mut locked(&data.region)).rectangles.push((
+        let rectangle = (
             operation,
             Rectangle::new(Point::new(x, y), Size::new(width, height)),
-        ));
+        );
+        // Counted with the rectangle in it; past the bound, the client is
+        // ended.
+        if let Some(kept) = region.as_mut() {
+            // Copied first where a surface holds it as it stands.
+            kept.change(client, handle, |held| {
+                Arc::make_mut(held).rectangles.push(rectangle);
+            });
+        } else {
+            let first = Arc::new(Region {
+                rectangles: vec![rectangle],
+            });
+            *region = state.retained().keep(client, handle, first);
+        }
     }
 }
 

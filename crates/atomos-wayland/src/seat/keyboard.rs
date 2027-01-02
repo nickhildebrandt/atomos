@@ -15,13 +15,13 @@ use atomos_wayland_protocols::wayland::server::wl_keyboard::{
     self, KeyState, KeymapFormat, WlKeyboard,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
+use atomos_wayland_server::{ClientId, Ticket};
 
 use super::resolved::{self, ResolvedKey};
 use super::{Inner, SeatState, of_client};
 use crate::locking::locked;
-use crate::quota;
+use crate::quota::{self, Counted};
 use crate::selection::Act;
 use crate::serial::{Serial, SerialCounter};
 
@@ -114,33 +114,37 @@ fn key_array(keys: &[u32]) -> Vec<u8> {
 
 /// A new keyboard told what every keyboard knows: the keymap, how keys
 /// repeat, and, where its client has the focus, that it has it -- now, and
-/// `true`: it is one of the seat's keyboards from now on. Its keymap is a
-/// descriptor, which waits where its client holds a message's worth passed
-/// it unread, or the clients all they may ([`crate::clients::passing`]):
-/// `false` then, and the keyboard is told all of it once the keymap goes,
-/// and joins `seat`'s keyboards only then, so that no event comes to it
-/// before its keymap -- a client reads its keys by it.
+/// its `ticket` handed back: it is one of the seat's keyboards from now on,
+/// counted by it. Its keymap is a descriptor, which waits where its client
+/// holds a message's worth passed it unread, or the clients all they may
+/// ([`crate::clients::passing`]): none then, and the keyboard is told all
+/// of it once the keymap goes, and joins `seat`'s keyboards with its ticket
+/// only then, so that no event comes to it before its keymap -- a client
+/// reads its keys by it.
 pub(super) fn introduced(
     keyboard: &WlKeyboard,
+    ticket: Ticket,
     inner: &Inner,
     seat: &Arc<Mutex<Inner>>,
     serials: &Arc<SerialCounter>,
-) -> bool {
+) -> Option<Ticket> {
+    let mut ticket = Some(ticket);
     let later = || {
         let (keyboard, seat, serials) = (keyboard.clone(), Arc::clone(seat), Arc::clone(serials));
+        let ticket = ticket.take()?;
         Some(Box::new(move || {
             let mut inner = locked(&seat);
             if keyboard.is_alive() {
                 told(&keyboard, &inner, &serials);
-                inner.keyboards.push(keyboard);
+                inner.keyboards.push(Counted::new(keyboard, ticket));
             }
         }) as crate::clients::passing::Later)
     };
     if !crate::clients::passing::passes_now(keyboard.client(), 1, later) {
-        return false;
+        return None;
     }
     told(keyboard, inner, serials);
-    true
+    ticket
 }
 
 /// `keyboard` told the keymap, how keys repeat, and, where its client has

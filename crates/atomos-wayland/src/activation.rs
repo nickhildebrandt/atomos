@@ -40,7 +40,8 @@
 //! forgets its own oldest, or, holding none, is refused -- answered with a
 //! token never held. So a process asking without end ends its own tokens'
 //! lives early and never another's, and the shell's launches are in front
-//! whatever the apps ask.
+//! whatever the apps ask. A token held holds its tickets of these counts
+//! ([`quota::Count`]), given back as it is used, forgotten or too old.
 //!
 //! The compositor makes tokens of its own too ([`ActivationState::mint`]),
 //! for what it launches itself. Time is the compositor's: every check of a
@@ -60,13 +61,13 @@ use atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::{self, 
 use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
-use atomos_wayland_server::{ClientId, GlobalId};
+use atomos_wayland_server::{ClientId, GlobalId, Ticket};
 
 use crate::access::{Access, access_of, holder_of};
 use crate::clients::connections::Holder;
 use crate::locking::locked;
-use crate::quota;
-use crate::retained::{Charge, RetainedHandler, hold};
+use crate::quota::{self, Count};
+use crate::retained::{Kept, RetainedHandler, put};
 use crate::serial::Serial;
 
 /// The version of `xdg_activation_v1` served: 1, the only one.
@@ -151,8 +152,25 @@ pub struct TokenData {
 #[derive(Debug)]
 pub struct ActivationState {
     global: GlobalId,
-    /// The tokens not yet used, oldest first.
-    tokens: Vec<(Token, TokenData)>,
+    /// The tokens not yet used, oldest first, each with its tickets.
+    tokens: Vec<(Token, TokenData, Tickets)>,
+    /// The tokens each asker holds, against
+    /// [`quota::ACTIVATION_TOKENS_PER_PROCESS`]: the compositor's own
+    /// counted as one asker's, of none.
+    of_asker: Count<Option<Holder>>,
+    /// The tokens the apps hold together, against
+    /// [`quota::ACTIVATION_TOKENS`] less [`quota::ROLE_ACTIVATION_TOKENS`].
+    of_apps: Count<()>,
+    /// The tokens held together, against [`quota::ACTIVATION_TOKENS`].
+    of_all: Count<()>,
+}
+
+/// A token's places in the counts of the tokens held: its asker's, all
+/// tokens', and the apps' where an app asked for it.
+#[derive(Debug)]
+struct Tickets {
+    /// Held for their drop alone.
+    _counted: (Ticket<Option<Holder>>, Ticket<()>, Option<Ticket<()>>),
 }
 
 impl ActivationState {
@@ -165,6 +183,15 @@ impl ActivationState {
         Self {
             global: display.create_global::<D, XdgActivationV1, ()>(ACTIVATION_VERSION, ()),
             tokens: Vec::new(),
+            of_asker: Count::new(
+                quota::ACTIVATION_TOKENS_PER_PROCESS,
+                "activation tokens of one process, app or role",
+            ),
+            of_apps: Count::new(
+                quota::ACTIVATION_TOKENS - quota::ROLE_ACTIVATION_TOKENS,
+                "activation tokens of the apps together",
+            ),
+            of_all: Count::new(quota::ACTIVATION_TOKENS, "activation tokens"),
         }
     }
 
@@ -179,7 +206,7 @@ impl ActivationState {
     pub fn held(&self, now_us: i64) -> usize {
         self.tokens
             .iter()
-            .filter(|(_, data)| is_fresh(data, now_us))
+            .filter(|(_, data, _)| is_fresh(data, now_us))
             .count()
     }
 
@@ -193,49 +220,48 @@ impl ActivationState {
     pub fn mint(&mut self, data: TokenData) -> Option<String> {
         let token = Token::drawn()?;
         let now_us = data.created_us;
-        self.tokens.retain(|(_, held)| is_fresh(held, now_us));
+        self.tokens.retain(|(_, held, _)| is_fresh(held, now_us));
         let asker = data.holder.clone();
-        let of_asker = |held: &TokenData| held.holder == asker;
-        // The apps' tokens stop short of the shell's reserve; the shell's
-        // roles and the compositor itself may take all.
-        let is_shells = asker.as_ref().is_none_or(Holder::is_role);
-        let (counted, share) = if is_shells {
-            (self.tokens.len(), quota::ACTIVATION_TOKENS)
-        } else {
-            (
-                self.tokens
-                    .iter()
-                    .filter(|(_, held)| {
-                        held.holder.as_ref().is_some_and(|holder| !holder.is_role())
-                    })
-                    .count(),
-                quota::ACTIVATION_TOKENS - quota::ROLE_ACTIVATION_TOKENS,
-            )
+        // Short of room in a count, its own oldest, never another's, gives
+        // back a place in each; with none, it is refused.
+        let tickets = self.tickets(asker.as_ref()).or_else(|| {
+            let oldest = self
+                .tokens
+                .iter()
+                .position(|(_, held, _)| held.holder == asker)?;
+            self.tokens.remove(oldest);
+            self.tickets(asker.as_ref())
+        });
+        let Some(tickets) = tickets else {
+            return Some(token.to_string());
         };
-        let own = self
-            .tokens
-            .iter()
-            .filter(|(_, held)| of_asker(held))
-            .count();
-        if own >= quota::ACTIVATION_TOKENS_PER_PROCESS || counted >= share {
-            // Its own oldest, never another's; with none, it is refused.
-            match self.tokens.iter().position(|(_, held)| of_asker(held)) {
-                Some(oldest) => {
-                    self.tokens.remove(oldest);
-                }
-                None => return Some(token.to_string()),
-            }
-        }
-        self.tokens.push((token, data));
+        self.tokens.push((token, data, tickets));
         Some(token.to_string())
+    }
+
+    /// A token's tickets for `asker`, where each count has room: the apps'
+    /// tokens stop short of the shell's reserve; the shell's roles and the
+    /// compositor itself may take all.
+    fn tickets(&self, asker: Option<&Holder>) -> Option<Tickets> {
+        let own = self.of_asker.take(&asker.cloned())?;
+        let all = self.of_all.take(&())?;
+        let is_shells = asker.is_none_or(Holder::is_role);
+        let apps = if is_shells {
+            None
+        } else {
+            Some(self.of_apps.take(&())?)
+        };
+        Some(Tickets {
+            _counted: (own, all, apps),
+        })
     }
 
     /// What `token` was made for, where it is held and not too old at
     /// `now_us`; it is used up.
     pub fn take(&mut self, token: &str, now_us: i64) -> Option<TokenData> {
         let token = Token::read(token)?;
-        let index = self.tokens.iter().position(|(held, _)| *held == token)?;
-        let (_, data) = self.tokens.remove(index);
+        let index = self.tokens.iter().position(|(held, _, _)| *held == token)?;
+        let (_, data, _) = self.tokens.remove(index);
         is_fresh(&data, now_us).then_some(data)
     }
 }
@@ -280,12 +306,13 @@ pub struct TokenRequest {
 #[derive(Debug, Default)]
 struct Requested {
     serial: Option<(Serial, WlSeat)>,
-    app_id: Option<String>,
+    /// The application id, counted against the client's
+    /// [`quota::RETAINED_BYTES`] until the commit hands it to the token,
+    /// whose count bounds it from then on
+    /// ([`quota::ACTIVATION_TOKENS_PER_PROCESS`]).
+    app_id: Option<Kept<String>>,
     surface: Option<WlSurface>,
     committed: bool,
-    /// What the application id is counted as against the client's
-    /// [`quota::RETAINED_BYTES`], from the first set.
-    charge: Option<Charge>,
 }
 
 impl<D> GlobalDispatch<XdgActivationV1, (), D> for ActivationState
@@ -394,19 +421,13 @@ where
             xdg_activation_token_v1::Request::SetAppId { app_id } => {
                 let app_id =
                     (app_id.as_str().len() <= quota::APP_ID_BYTES).then(|| String::from(app_id));
-                // The id as it is kept: its text and the string that holds it.
-                let bytes = app_id
-                    .as_ref()
-                    .map_or(0, |app_id| size_of::<String>() + app_id.len());
-                if hold(
+                put(
                     state.retained(),
-                    &mut requested.charge,
+                    &mut requested.app_id,
                     client,
                     handle,
-                    bytes,
-                ) {
-                    requested.app_id = app_id;
-                }
+                    app_id,
+                );
             }
             xdg_activation_token_v1::Request::SetSurface { surface } => {
                 requested.surface = Some(surface);
@@ -415,7 +436,7 @@ where
                 requested.committed = true;
                 let asked = TokenData {
                     serial: requested.serial.take(),
-                    app_id: requested.app_id.take(),
+                    app_id: requested.app_id.take().map(Kept::release),
                     surface: requested.surface.take(),
                     access: access_of(client),
                     client: Some(client.id()),

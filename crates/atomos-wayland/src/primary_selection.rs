@@ -40,6 +40,7 @@ use atomos_wayland_server::{
 use crate::compositor::IMPLEMENTATION;
 use crate::data_control::Held;
 use crate::locking::locked;
+use crate::quota::{Ending, refuse};
 use crate::retained::RetainedHandler;
 use crate::seat::{Inner, SeatData};
 use crate::selection::{
@@ -91,7 +92,7 @@ impl PrimarySourceData {
     /// each once.
     #[must_use]
     pub fn mime_types(&self) -> Vec<WireString> {
-        locked(&self.inner).mime_types.clone()
+        locked(&self.inner).types().to_vec()
     }
 }
 
@@ -127,6 +128,7 @@ impl Protocol for Primary {
     type Device = ZwpPrimarySelectionDeviceV1;
     type Offer = ZwpPrimarySelectionOfferV1;
 
+    const DEVICES: &'static str = "primary selection devices of one client on a seat";
     const NONE_ON_LEAVING: bool = true;
 
     const FIELD_KEPT_TO_ITS_CLIENT: bool = true;
@@ -284,6 +286,13 @@ where
                     );
                 };
                 let inner = Arc::clone(shared.inner());
+                let ticket = match locked(&inner)
+                    .selections
+                    .device_ticket::<Primary>(&client.id())
+                {
+                    Ok(ticket) => ticket,
+                    Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                };
                 let (device, taken) = data_init.init(
                     id,
                     PrimaryDeviceData {
@@ -293,7 +302,7 @@ where
                 );
                 locked(&inner)
                     .selections
-                    .add_device::<Primary>(client, handle, device);
+                    .add_device::<Primary>(device, ticket);
                 taken
             }
         }

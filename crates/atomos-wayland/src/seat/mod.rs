@@ -74,14 +74,13 @@ use atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer;
 use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::wayland::server::wl_touch::WlTouch;
-use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
+use atomos_wayland_server::{ClientId, Ticket};
 
-use crate::compositor::exhausted;
 use crate::locking::locked;
-use crate::quota;
+use crate::quota::{self, Count, Counted, Ending, refuse};
 use crate::selection::Selections;
 use crate::serial::{Serial, SerialCounter};
 use pointer::frame as pointer_frame;
@@ -160,12 +159,12 @@ struct PointerFocus {
 #[derive(Debug)]
 pub(crate) struct Inner {
     name: WireString,
-    seats: Vec<WlSeat>,
-    keyboards: Vec<WlKeyboard>,
+    seats: Vec<Counted<WlSeat>>,
+    keyboards: Vec<Counted<WlKeyboard>>,
     /// The keyboards' `atomos_keyboard_v1`, one a keyboard at most.
     resolving: Vec<AtomosKeyboardV1>,
-    pointers: Vec<WlPointer>,
-    touches: Vec<WlTouch>,
+    pointers: Vec<Counted<WlPointer>>,
+    touches: Vec<Counted<WlTouch>>,
     keymap: Arc<KeymapFile>,
     repeat: Repeat,
     keyboard: KeyboardFocus,
@@ -173,7 +172,12 @@ pub(crate) struct Inner {
     /// The swipe, pinch and hold objects, and the gesture under way.
     gestures: gestures::Gestures,
     /// The relative pointers, of every client.
-    relative: Vec<ZwpRelativePointerV1>,
+    relative: Vec<Counted<ZwpRelativePointerV1>>,
+    /// The seats, keyboards, pointers, gesture objects and relative
+    /// pointers each client holds, together, against
+    /// [`quota::SEAT_OBJECTS`]: each counted by the ticket it is held with
+    /// in its list.
+    objects: Count,
     /// A device's motion not yet told: told in the frame of the pointer's
     /// motion of the same event, or in one of its own at its end
     /// ([`SeatState::relative_motion`]).
@@ -218,6 +222,7 @@ impl Drop for SeatState {
             pointer,
             gestures: gesturing,
             relative,
+            objects: _,
             relative_pending: _,
             held,
             cells: _,
@@ -274,6 +279,10 @@ impl SeatState {
             pointer: PointerFocus::default(),
             gestures: gestures::Gestures::default(),
             relative: Vec::new(),
+            objects: Count::new(
+                quota::SEAT_OBJECTS,
+                "seats, keyboards, pointers and their gesture and relative objects of one client",
+            ),
             relative_pending: None,
             held: None,
             cells: constraints::Cells::default(),
@@ -340,25 +349,25 @@ impl SeatData {
 
 /// Every instance in `instances` of the client `client`.
 fn of_client<'a, R: Resource>(
-    instances: &'a [R],
+    instances: &'a [Counted<R>],
     client: &'a ClientId,
 ) -> impl Iterator<Item = &'a R> + 'a {
     instances
         .iter()
+        .map(|instance| &**instance)
         .filter(move |instance| instance.client().is_some_and(|its| &its.id() == client))
 }
 
-/// Whether `client` holds as many of the seat's objects as it may: seats,
-/// keyboards, pointers, their gesture objects and their relative pointers,
-/// and touches together.
-fn is_full(inner: &Inner, client: &ClientId) -> bool {
-    of_client(&inner.seats, client).count()
-        + of_client(&inner.keyboards, client).count()
-        + of_client(&inner.pointers, client).count()
-        + of_client(&inner.touches, client).count()
-        + inner.gestures.of_client(client)
-        + of_client(&inner.relative, client).count()
-        >= quota::SEAT_OBJECTS
+/// A ticket of the seat's objects for `client`, where it holds fewer than
+/// [`quota::SEAT_OBJECTS`] of them -- seats, keyboards, pointers, their
+/// gesture objects and their relative pointers, and touches together --;
+/// none, and the seat's count to refuse by, where it holds that many.
+fn ticket(seat: &Mutex<Inner>, client: &ClientId) -> Result<Ticket, Count> {
+    let inner = locked(seat);
+    inner
+        .objects
+        .take(client)
+        .ok_or_else(|| inner.objects.clone())
 }
 
 impl<D> GlobalDispatch<WlSeat, SeatData, D> for SeatState
@@ -370,12 +379,16 @@ where
 {
     fn bind(
         _state: &mut D,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         client: &Client,
         resource: New<WlSeat>,
         global_data: &SeatData,
         data_init: &mut DataInit<'_, D>,
     ) -> Taken {
+        let ticket = match ticket(&global_data.inner, &client.id()) {
+            Ok(ticket) => ticket,
+            Err(count) => return refuse(data_init, resource, &count, Ending::NoMemory),
+        };
         let (seat, taken) = data_init.init(
             resource,
             SeatData {
@@ -384,19 +397,11 @@ where
             },
         );
         let mut inner = locked(&global_data.inner);
-        if is_full(&inner, &client.id()) {
-            exhausted(
-                client,
-                handle,
-                "a client bound the seat more often than it may",
-            );
-            return taken;
-        }
         seat.capabilities(touch::capabilities(&inner));
         if seat.version() >= wl_seat::EVENT_NAME_SINCE {
             seat.name(inner.name.clone());
         }
-        inner.seats.push(seat);
+        inner.seats.push(Counted::new(seat, ticket));
         taken
     }
 }
@@ -440,11 +445,15 @@ where
         seat: &WlSeat,
         making: wl_seat::Making,
         data: &SeatData,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) -> Taken {
         match making {
             wl_seat::Making::GetKeyboard { id } => {
+                let ticket = match ticket(&data.inner, &client.id()) {
+                    Ok(ticket) => ticket,
+                    Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                };
                 let (keyboard, taken) = data_init.init(
                     id,
                     KeyboardData {
@@ -452,16 +461,18 @@ where
                     },
                 );
                 let mut inner = locked(&data.inner);
-                if is_full(&inner, &client.id()) {
-                    exhausted(client, handle, "a client made more keyboards than it may");
-                    return taken;
-                }
-                if keyboard::introduced(&keyboard, &inner, &data.inner, &data.serials) {
-                    inner.keyboards.push(keyboard);
+                if let Some(ticket) =
+                    keyboard::introduced(&keyboard, ticket, &inner, &data.inner, &data.serials)
+                {
+                    inner.keyboards.push(Counted::new(keyboard, ticket));
                 }
                 taken
             }
             wl_seat::Making::GetPointer { id } => {
+                let ticket = match ticket(&data.inner, &client.id()) {
+                    Ok(ticket) => ticket,
+                    Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                };
                 let (pointer, taken) = data_init.init(
                     id,
                     PointerData {
@@ -469,34 +480,38 @@ where
                     },
                 );
                 let mut inner = locked(&data.inner);
-                if is_full(&inner, &client.id()) {
-                    exhausted(client, handle, "a client made more pointers than it may");
-                    return taken;
-                }
                 pointer::introduce(&pointer, &mut inner, &data.serials);
-                inner.pointers.push(pointer);
+                inner.pointers.push(Counted::new(pointer, ticket));
                 taken
             }
             wl_seat::Making::GetTouch { id } => {
+                // A seat that never had a touch screen refuses by the
+                // protocol's own error, the client's count not asked.
+                let ever = locked(&data.inner).touch.ever;
+                let ticket = if ever {
+                    match ticket(&data.inner, &client.id()) {
+                        Ok(ticket) => Some(ticket),
+                        Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                    }
+                } else {
+                    None
+                };
                 let (touch, taken) = data_init.init(
                     id,
                     TouchData {
                         inner: Arc::clone(&data.inner),
                     },
                 );
-                let mut inner = locked(&data.inner);
-                if !inner.touch.ever {
+                let Some(ticket) = ticket else {
                     seat.post_error(
                         wl_seat::Error::MissingCapability,
                         "the seat has never had a touch screen",
                     );
                     return taken;
-                }
-                if is_full(&inner, &client.id()) {
-                    exhausted(client, handle, "a client made more touches than it may");
-                    return taken;
-                }
-                inner.touches.push(touch);
+                };
+                locked(&data.inner)
+                    .touches
+                    .push(Counted::new(touch, ticket));
                 taken
             }
         }

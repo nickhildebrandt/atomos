@@ -42,6 +42,16 @@
 //! and has the compositor forget the session; `remove_toplevel` forgets one
 //! window's name and what was kept under it; a window's
 //! `xdg_toplevel_session_v1` destroyed leaves the window named.
+//!
+//! **What is counted.** A window's name and its session's id are counted
+//! against its client's [`quota::RETAINED_BYTES`] while the window is named
+//! ([`crate::retained`]), as a window's title is, and so is each session
+//! object's id: a client may make as many windows and session objects as it
+//! holds objects, and the compositor keeps no more of what they name than
+//! that bound; past it, the client is ended with `wl_display.no_memory`. A
+//! window's name goes with its `xdg_toplevel`, its title's way, though the
+//! named object is not destroyed yet; a session object's id stays until the
+//! object and every window named in it are gone.
 
 use std::sync::{Arc, Mutex};
 
@@ -64,6 +74,7 @@ use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::locking::locked;
 use crate::quota;
+use crate::retained::{Footprint, Kept, RetainedHandler};
 use crate::xdg::{ToplevelData, ToplevelState};
 
 /// The version of `xdg_session_manager_v1` served: 1, the only one.
@@ -74,9 +85,9 @@ pub const SESSION_MANAGEMENT_VERSION: u32 = 1;
 /// where it chooses among its globals.
 #[derive(Debug, Default)]
 pub struct SessionManagementState {
-    /// Each session in use: its id, the object that uses it, and what that
-    /// object carries.
-    in_use: Vec<(String, XdgSessionV1, SessionData)>,
+    /// Each session in use: the object that uses it, and what that object
+    /// carries, its id among it.
+    in_use: Vec<(XdgSessionV1, SessionData)>,
 }
 
 impl SessionManagementState {
@@ -93,7 +104,11 @@ impl SessionManagementState {
     /// The sessions in use now, by their ids.
     #[must_use]
     pub fn in_use(&self) -> Vec<String> {
-        self.in_use.iter().map(|(id, _, _)| id.clone()).collect()
+        self.in_use
+            .iter()
+            .filter_map(|(_, data)| data.id())
+            .map(str::to_owned)
+            .collect()
     }
 }
 
@@ -122,13 +137,27 @@ pub trait SessionManagementHandler {
     fn window_renamed(&mut self, session: &str, from: &str, to: &str);
 }
 
-/// A window's name in a session, held by the window.
-#[derive(Debug, Clone)]
-pub(crate) struct Named {
+/// What a window is named by: its session's id and its name in it.
+#[derive(Debug)]
+pub(crate) struct Name {
     /// The session's id.
     pub(crate) session: String,
     /// The window's name in it.
     pub(crate) name: String,
+}
+
+impl Footprint for Name {
+    fn footprint(&self) -> usize {
+        self.session.footprint() + self.name.footprint()
+    }
+}
+
+/// A window's name in a session, held by the window.
+#[derive(Debug)]
+pub(crate) struct Named {
+    /// What it is named by, counted against its client's
+    /// [`quota::RETAINED_BYTES`].
+    pub(crate) name: Kept<Name>,
     /// Whether it is to be given back the layout kept under its name.
     pub(crate) restoring: bool,
     /// Its `xdg_toplevel_session_v1`, while that lives.
@@ -140,8 +169,10 @@ pub(crate) struct Named {
 /// What an `xdg_session_v1` carries; a clone is the same session object's.
 #[derive(Debug, Clone)]
 pub struct SessionData {
-    /// The session's id; none for a session that could be given none.
-    id: Option<String>,
+    /// The session's id, counted against its client's
+    /// [`quota::RETAINED_BYTES`]; none for a session that could be given
+    /// none.
+    id: Option<Arc<Kept<String>>>,
     inner: Arc<Mutex<SessionInner>>,
 }
 
@@ -180,8 +211,8 @@ fn name_in(toplevel: &XdgToplevel, session: &str) -> Option<String> {
         state
             .named
             .as_ref()
-            .filter(|named| named.session == session)
-            .map(|named| named.name.clone())
+            .filter(|named| named.name.session == session)
+            .map(|named| named.name.name.clone())
     })
     .flatten()
 }
@@ -235,10 +266,15 @@ impl SessionData {
         }
     }
 
+    /// The session's id, where it has one.
+    fn id(&self) -> Option<&str> {
+        self.id.as_deref().map(|id| id.as_str())
+    }
+
     /// The session's id, where the object is in use: none where it is
     /// inert, or had no id to begin with.
     fn live_id(&self) -> Option<&str> {
-        self.id.as_deref().filter(|_| !locked(&self.inner).inert)
+        self.id().filter(|_| !locked(&self.inner).inert)
     }
 }
 
@@ -286,6 +322,7 @@ where
     D: Dispatch<XdgSessionV1, SessionData>
         + Make<XdgSessionV1, SessionData>
         + SessionManagementHandler
+        + RetainedHandler
         + 'static,
 {
     fn make(
@@ -294,7 +331,7 @@ where
         manager: &XdgSessionManagerV1,
         making: xdg_session_manager_v1::Making,
         _data: &(),
-        _handle: &DisplayHandle,
+        handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) -> Taken {
         let xdg_session_manager_v1::Making::GetSession {
@@ -318,8 +355,8 @@ where
                 .session_management_state()
                 .in_use
                 .iter()
-                .find(|(held, _, _)| held == asked)
-                .map(|(_, object, data)| (object.clone(), data.clone()))
+                .find(|(_, data)| data.id() == Some(asked.as_str()))
+                .map(|(object, data)| (object.clone(), data.clone()))
         });
         if let Some((object, data)) = &used {
             if object
@@ -338,23 +375,25 @@ where
             state
                 .session_management_state()
                 .in_use
-                .retain(|(_, held, _)| held != object);
+                .retain(|(held, _)| held != object);
         }
         let known = session_id.filter(|asked| used.is_some() || state.knows_session(asked));
         let restored = known.is_some();
+        // The id is kept while the object lives: counted, as one of as many
+        // objects as its client may make. Past the bound, its client is
+        // ended, and the session is inert as one given no id.
+        let kept = known
+            .or_else(|| state.new_session_id())
+            .and_then(|made| state.retained().keep(client, handle, made));
         let data = SessionData {
-            id: known.or_else(|| state.new_session_id()),
+            id: kept.map(Arc::new),
             inner: Arc::new(Mutex::new(SessionInner::default())),
         };
         let (session, taken) = data_init.init(id, data.clone());
         // An id the wire cannot carry -- one with a NUL, which neither the
         // compositor's ids nor a client's, read from the wire, hold -- is
         // none.
-        let Some((made, told)) = data
-            .id
-            .clone()
-            .and_then(|made| Some((made.clone(), WireString::new(&made).ok()?)))
-        else {
+        let Some(told) = data.id().and_then(|made| WireString::new(made).ok()) else {
             // No id could be made: the session is inert, and nothing is
             // told it.
             return taken;
@@ -367,7 +406,7 @@ where
         state
             .session_management_state()
             .in_use
-            .push((made, session, data));
+            .push((session, data));
         taken
     }
 }
@@ -416,21 +455,21 @@ where
         state
             .session_management_state()
             .in_use
-            .retain(|(_, held, _)| held != session);
+            .retain(|(held, _)| held != session);
     }
 }
 
 impl<D> Make<XdgSessionV1, SessionData, D> for SessionManagementState
 where
-    D: Dispatch<XdgToplevelSessionV1, ToplevelSessionData> + 'static,
+    D: Dispatch<XdgToplevelSessionV1, ToplevelSessionData> + RetainedHandler + 'static,
 {
     fn make(
-        _state: &mut D,
-        _client: &Client,
+        state: &mut D,
+        client: &Client,
         session: &XdgSessionV1,
         making: xdg_session_v1::Making,
         data: &SessionData,
-        _handle: &DisplayHandle,
+        handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) -> Taken {
         let (id, toplevel, name, restoring) = match making {
@@ -477,8 +516,14 @@ where
             );
             return taken;
         }
-        let named = Named {
+        let name = Name {
             session: session_id.to_owned(),
+            name,
+        };
+        let Some(name) = state.retained().keep(client, handle, name) else {
+            return taken;
+        };
+        let named = Named {
             name,
             restoring,
             object: Some(object),
@@ -496,15 +541,18 @@ where
 
 impl<D> Dispatch<XdgToplevelSessionV1, ToplevelSessionData, D> for SessionManagementState
 where
-    D: Dispatch<XdgToplevelSessionV1, ToplevelSessionData> + SessionManagementHandler + 'static,
+    D: Dispatch<XdgToplevelSessionV1, ToplevelSessionData>
+        + SessionManagementHandler
+        + RetainedHandler
+        + 'static,
 {
     fn request(
         state: &mut D,
-        _client: &Client,
+        client: &Client,
         _object: &XdgToplevelSessionV1,
         request: xdg_toplevel_session_v1::Request,
         data: &ToplevelSessionData,
-        _handle: &DisplayHandle,
+        handle: &DisplayHandle,
         _data_init: &mut DataInit<'_, D>,
     ) {
         let xdg_toplevel_session_v1::Request::Rename { name } = request else {
@@ -529,13 +577,24 @@ where
             refuse_name_in_use(&data.session);
             return;
         }
-        with_window(&data.toplevel, |state| {
-            state
-                .named
-                .iter_mut()
-                .for_each(|named| named.name.clone_from(&name));
-        });
-        state.window_renamed(&session_id, &from, &name);
+        // The name is counted in its new length with the role's lock let
+        // go, as ending a client takes others.
+        let Some(mut named) = with_window(&data.toplevel, |state| state.named.take()).flatten()
+        else {
+            return;
+        };
+        let renamed = named.name.replace(
+            client,
+            handle,
+            Name {
+                session: session_id.clone(),
+                name: name.clone(),
+            },
+        );
+        with_window(&data.toplevel, |state| state.named = Some(named));
+        if renamed {
+            state.window_renamed(&session_id, &from, &name);
+        }
     }
 
     fn destroyed(

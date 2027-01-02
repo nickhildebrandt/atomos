@@ -18,7 +18,11 @@
 //! own). The translated description, `set_toplevel_description`, which the
 //! protocol offers for a list of windows a person reads, is not kept: no
 //! part of the atomos Desktop shows one. A tag set on a window whose
-//! `xdg_toplevel` is no longer alive changes nothing.
+//! `xdg_toplevel` is no longer alive changes nothing. A tag is counted
+//! against its client's [`quota::RETAINED_BYTES`] while it is kept, as a
+//! window's title is ([`crate::retained`]): a client is ended with
+//! `wl_display.no_memory` rather than have the compositor keep a tag of
+//! every one of its windows past that bound.
 
 use atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::{
     self, XdgToplevelTagManagerV1,
@@ -28,7 +32,8 @@ use atomos_wayland_server::{
 };
 
 use crate::quota;
-use crate::xdg::ToplevelData;
+use crate::retained::{Kept, RetainedHandler};
+use crate::xdg::{ToplevelData, ToplevelState};
 
 /// The version of `xdg_toplevel_tag_manager_v1` served: 1, the only one.
 pub const TOPLEVEL_TAG_VERSION: u32 = 1;
@@ -80,15 +85,15 @@ where
 
 impl<D> Dispatch<XdgToplevelTagManagerV1, (), D> for ToplevelTagState
 where
-    D: Dispatch<XdgToplevelTagManagerV1, ()> + 'static,
+    D: Dispatch<XdgToplevelTagManagerV1, ()> + RetainedHandler + 'static,
 {
     fn request(
-        _state: &mut D,
-        _client: &Client,
+        state: &mut D,
+        client: &Client,
         _manager: &XdgToplevelTagManagerV1,
         request: xdg_toplevel_tag_manager_v1::Request,
         _data: &(),
-        _handle: &DisplayHandle,
+        handle: &DisplayHandle,
         _data_init: &mut DataInit<'_, D>,
     ) {
         if let xdg_toplevel_tag_manager_v1::Request::SetToplevelTag { toplevel, tag } = request
@@ -96,10 +101,15 @@ where
         {
             let tag = String::from(tag);
             let tag = (tag.len() <= quota::TAG_BYTES).then_some(tag);
-            data.with_state(|state| state.tag = tag);
+            data.put(state.retained(), client, handle, tag_field, tag);
         }
         // The description is not kept, and destroy ends nothing else.
     }
+}
+
+/// A window's tag, as [`ToplevelData::put`] sets it.
+const fn tag_field(state: &mut ToplevelState) -> &mut Option<Kept<String>> {
+    &mut state.tag
 }
 
 /// Delegates xdg-toplevel-tag's interface to [`ToplevelTagState`] for the

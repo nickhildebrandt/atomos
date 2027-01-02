@@ -247,7 +247,6 @@ where
         acknowledged: None,
         acknowledged_serial: None,
         capabilities,
-        retained: None,
     }));
     let toplevel = ToplevelSurface {
         surface: data.surface.clone(),

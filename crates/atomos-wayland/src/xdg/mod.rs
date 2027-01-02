@@ -47,6 +47,7 @@ use crate::compositor::{BufferAssignment, with_inner};
 use crate::geometry::{Logical, Rectangle, Size};
 use crate::locking::locked;
 use crate::quota;
+use crate::retained::Kept;
 use crate::serial::{Serial, SerialCounter};
 
 pub use popup::PopupData;
@@ -276,12 +277,17 @@ pub(crate) enum Kind {
 #[derive(Debug)]
 pub(crate) struct ToplevelState {
     pub(crate) resource: Option<XdgToplevel>,
-    pub(crate) title: Option<WireString>,
-    pub(crate) app_id: Option<WireString>,
-    /// The tag its client gave it ([`crate::toplevel_tag`]).
-    pub(crate) tag: Option<String>,
+    /// Its title, counted against its client's [`quota::RETAINED_BYTES`]
+    /// as each value its client sizes is ([`crate::retained`]).
+    pub(crate) title: Option<Kept<WireString>>,
+    /// Its application id, counted as its title is.
+    pub(crate) app_id: Option<Kept<WireString>>,
+    /// The tag its client gave it ([`crate::toplevel_tag`]), counted as its
+    /// title is.
+    pub(crate) tag: Option<Kept<String>>,
     /// Its name in a session of its client's
-    /// ([`crate::session_management`]).
+    /// ([`crate::session_management`]), whose session's id and name are
+    /// counted as its title is.
     pub(crate) named: Option<crate::session_management::Named>,
     pub(crate) parent: Option<WlSurface>,
     /// What the next configure will say.
@@ -295,9 +301,6 @@ pub(crate) struct ToplevelState {
     /// What `wm_capabilities` tells the window it may ask ([`offered`]),
     /// as the compositor answered when the window was made.
     pub(crate) capabilities: Vec<u8>,
-    /// What its title and application id are counted as against its
-    /// client's [`quota::RETAINED_BYTES`], from the first set.
-    pub(crate) retained: Option<crate::retained::Charge>,
 }
 
 /// A popup's role state.
@@ -424,20 +427,23 @@ impl ToplevelSurface {
     /// Its title, cut to [`quota::TITLE_BYTES`].
     #[must_use]
     pub fn title(&self) -> Option<WireString> {
-        self.with_state(|state| state.title.clone()).flatten()
+        self.with_state(|state| state.title.as_deref().cloned())
+            .flatten()
     }
 
     /// Its application id.
     #[must_use]
     pub fn app_id(&self) -> Option<WireString> {
-        self.with_state(|state| state.app_id.clone()).flatten()
+        self.with_state(|state| state.app_id.as_deref().cloned())
+            .flatten()
     }
 
     /// Its tag, which of its application's windows it is
     /// ([`crate::toplevel_tag`]).
     #[must_use]
     pub fn tag(&self) -> Option<String> {
-        self.with_state(|state| state.tag.clone()).flatten()
+        self.with_state(|state| state.tag.as_deref().cloned())
+            .flatten()
     }
 
     /// The session it is named in, by the session's id, and its name in it
@@ -446,8 +452,8 @@ impl ToplevelSurface {
     pub fn session_name(&self) -> Option<SessionName> {
         self.with_state(|state| {
             state.named.as_ref().map(|named| SessionName {
-                session: named.session.clone(),
-                name: named.name.clone(),
+                session: named.name.session.clone(),
+                name: named.name.name.clone(),
                 restoring: named.restoring,
             })
         })
@@ -460,12 +466,12 @@ impl ToplevelSurface {
     pub fn read_names<T>(&self, read: impl FnOnce(Names<'_>) -> T) -> Option<T> {
         self.with_state(|state| {
             read(Names {
-                app_id: state.app_id.as_ref().map(WireString::as_str),
-                tag: state.tag.as_deref(),
+                app_id: state.app_id.as_deref().map(WireString::as_str),
+                tag: state.tag.as_deref().map(String::as_str),
                 session: state
                     .named
                     .as_ref()
-                    .map(|named| (named.session.as_str(), named.name.as_str())),
+                    .map(|named| (named.name.session.as_str(), named.name.name.as_str())),
             })
         })
     }

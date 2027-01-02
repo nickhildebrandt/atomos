@@ -30,6 +30,7 @@ use crate::compositor::{
 };
 use crate::geometry::Point;
 use crate::quota;
+use crate::retained::RetainedHandler;
 
 /// What a `wl_subsurface` carries: the surface it makes a subsurface of.
 #[derive(Debug)]
@@ -183,7 +184,7 @@ where
 
 impl<D> Dispatch<WlSubsurface, SubsurfaceData, D> for CompositorState
 where
-    D: Dispatch<WlSubsurface, SubsurfaceData> + CompositorHandler + 'static,
+    D: Dispatch<WlSubsurface, SubsurfaceData> + CompositorHandler + RetainedHandler + 'static,
 {
     fn request(
         state: &mut D,

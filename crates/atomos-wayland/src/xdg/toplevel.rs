@@ -19,7 +19,7 @@ use crate::compositor::with_inner;
 use crate::geometry::Size;
 use crate::locking::locked;
 use crate::quota;
-use crate::retained::{RetainedHandler, hold};
+use crate::retained::{Footprint, Kept, Retained, RetainedHandler, put};
 use crate::serial::Serial;
 use crate::xdg::{
     Kind, RoleState, ToplevelState, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
@@ -51,6 +51,27 @@ impl ToplevelData {
         match &mut locked(&self.role.inner).kind {
             Kind::Toplevel(state) => Some(action(state)),
             _ => None,
+        }
+    }
+
+    /// The window's `field` -- a value its client sized: its title,
+    /// application id or tag -- holds `value` from now on, or nothing,
+    /// counted as [`put`] counts it: past [`quota::RETAINED_BYTES`], the
+    /// client is ended with `wl_display.no_memory` and the field left as it
+    /// was. The count is taken with the role's lock let go, as ending a
+    /// client takes others. Nothing is held where the role is no window's.
+    pub(crate) fn put<T: Footprint>(
+        &self,
+        retained: &Retained,
+        client: &Client,
+        handle: &DisplayHandle,
+        field: fn(&mut ToplevelState) -> &mut Option<Kept<T>>,
+        value: Option<T>,
+    ) {
+        if let Some(mut slot) = self.with_state(|held| field(held).take()) {
+            // Past the bound the slot is left as it was: its client is ended.
+            let _kept = put(retained, &mut slot, client, handle, value);
+            self.with_state(|held| *field(held) = slot);
         }
     }
 }
@@ -90,12 +111,12 @@ where
             }
             xdg_toplevel::Request::SetTitle { title } => {
                 let title = title.truncated(quota::TITLE_BYTES);
-                named(state, client, handle, data, |held| held.title = Some(title));
+                data.put(state.retained(), client, handle, title_field, Some(title));
                 return;
             }
             xdg_toplevel::Request::SetAppId { app_id } => {
                 let app_id = (app_id.as_str().len() <= quota::APP_ID_BYTES).then_some(app_id);
-                named(state, client, handle, data, |held| held.app_id = app_id);
+                data.put(state.retained(), client, handle, app_id_field, app_id);
                 return;
             }
             xdg_toplevel::Request::SetMaxSize { width, height } => {
@@ -138,16 +159,28 @@ where
         locked(&data.role.inner).mapped = false;
         let handle = data.handle(state.xdg_shell_state());
         state.toplevel_destroyed(handle);
-        // Its title and application id are let go of with it -- the
-        // compositor told of its end first --, though a handle of the window
-        // may outlive it, as a surface's stores are: what its client had the
-        // compositor keep is given back as the client goes.
+        // Its title, application id, tag and name in a session are let go
+        // of with it -- the compositor told of its end first --, though a
+        // handle of the window may outlive it, as a surface's stores are:
+        // what its client had the compositor keep is given back as the
+        // window goes.
         data.with_state(|held| {
             held.title = None;
             held.app_id = None;
-            held.retained = None;
+            held.tag = None;
+            held.named = None;
         });
     }
+}
+
+/// A window's title, as [`ToplevelData::put`] sets it.
+const fn title_field(state: &mut ToplevelState) -> &mut Option<Kept<WireString>> {
+    &mut state.title
+}
+
+/// A window's application id, as [`ToplevelData::put`] sets it.
+const fn app_id_field(state: &mut ToplevelState) -> &mut Option<Kept<WireString>> {
+    &mut state.app_id
 }
 
 /// The window's smallest or largest size, whose dimensions may not be
@@ -187,34 +220,6 @@ fn would_loop(window: &WlSurface, parent: &WlSurface) -> bool {
     false
 }
 
-/// The window's title or application id changed by `change`, and what
-/// the two hold counted again against its client's
-/// [`quota::RETAINED_BYTES`]: past it, the client is ended with
-/// `wl_display.no_memory`. The count is taken with the role's lock let go,
-/// as ending a client takes others. None where the role is no window's.
-fn named<D: RetainedHandler>(
-    state: &D,
-    client: &Client,
-    handle: &DisplayHandle,
-    data: &ToplevelData,
-    change: impl FnOnce(&mut ToplevelState),
-) -> Option<()> {
-    // Each as it is kept: its text and the string that holds it.
-    let length = |text: &Option<WireString>| {
-        text.as_ref()
-            .map_or(0, |text| size_of::<WireString>() + text.as_str().len())
-    };
-    let (bytes, mut kept) = data.with_state(|held| {
-        change(held);
-        (
-            length(&held.title) + length(&held.app_id),
-            held.retained.take(),
-        )
-    })?;
-    let _held = hold(state.retained(), &mut kept, client, handle, bytes);
-    data.with_state(|held| held.retained = kept)
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
@@ -232,6 +237,6 @@ mod tests {
             role: undecided(&handle),
             surface: WlSurface::from_id(&handle, ObjectId::null()).expect("an inert object"),
         };
-        assert_eq!(data.with_state(|state| state.title.clone()), None);
+        assert!(data.with_state(|state| state.title.is_none()).is_none());
     }
 }

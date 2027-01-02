@@ -40,11 +40,10 @@
 //! ever with nothing to accept and turn the loop without end -- the
 //! accepting path's own check, said as it ends.
 
-use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixListener;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use atomos_event_loop::{EventSource, Generic, Poll, PostAction, Readiness, Token, TokenFactory};
 use atomos_serving::accepting::Accepting;
@@ -59,51 +58,56 @@ use atomos_wayland_protocols::security_context::server::wp_security_context_v1::
 use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
-use atomos_wayland_server::{ClientId, GlobalId};
+use atomos_wayland_server::{GlobalId, Ticket};
 
 use crate::access::{Privilege, SandboxIdentity, permits};
-use crate::compositor::NO_MEMORY;
 use crate::locking::locked;
 use crate::naming::ClientName;
-use crate::quota;
+use crate::quota::{self, Count, Ending, refuse};
 use crate::socket::{Accepted, process};
 
 /// The version of `wp_security_context_manager_v1` served.
 pub const SECURITY_CONTEXT_VERSION: u32 = 1;
 
 /// How many contexts accept, over all and per client that made them.
-#[derive(Debug, Default)]
-struct Counts {
-    total: usize,
-    by_client: BTreeMap<ClientId, usize>,
-}
-
-/// A context's place among the counted: given back when the context stops
-/// accepting, by its [`ContextListenerSource`] or by the context itself
-/// where it never became one.
 #[derive(Debug)]
-struct Live {
-    counts: Arc<Mutex<Counts>>,
-    client: ClientId,
+struct Counts {
+    /// Over all, against [`quota::SECURITY_CONTEXTS`]: one holder, the
+    /// compositor.
+    total: Count<()>,
+    /// Of each client, against [`quota::SECURITY_CONTEXTS_PER_CLIENT`].
+    by_client: Count,
 }
 
-impl Drop for Live {
-    fn drop(&mut self) {
-        let mut counts = locked(&self.counts);
-        counts.total = counts.total.saturating_sub(1);
-        let held = counts.by_client.entry(self.client.clone()).or_default();
-        *held = held.saturating_sub(1);
-        if *held == 0 {
-            counts.by_client.remove(&self.client);
+impl Default for Counts {
+    fn default() -> Self {
+        Self {
+            total: Count::new(
+                quota::SECURITY_CONTEXTS,
+                "security contexts accepting at once over all clients",
+            ),
+            by_client: Count::new(
+                quota::SECURITY_CONTEXTS_PER_CLIENT,
+                "security contexts accepting at once of one client",
+            ),
         }
     }
+}
+
+/// A context's place among the counted, over all and of its client: given
+/// back when the context stops accepting, by its [`ContextListenerSource`]
+/// or by the context itself where it never became one.
+#[derive(Debug)]
+struct Live {
+    /// Held for their drop alone.
+    _tickets: (Ticket<()>, Ticket),
 }
 
 /// The `wp_security_context_manager_v1` global.
 #[derive(Debug)]
 pub struct SecurityContextState {
     global: GlobalId,
-    counts: Arc<Mutex<Counts>>,
+    counts: Counts,
 }
 
 impl SecurityContextState {
@@ -116,7 +120,7 @@ impl SecurityContextState {
         Self {
             global: display
                 .create_global::<D, WpSecurityContextManagerV1, ()>(SECURITY_CONTEXT_VERSION, ()),
-            counts: Arc::default(),
+            counts: Counts::default(),
         }
     }
 
@@ -130,7 +134,7 @@ impl SecurityContextState {
     /// stopped, or made and not yet committed.
     #[must_use]
     pub fn live(&self) -> usize {
-        locked(&self.counts).total
+        self.counts.total.held(&())
     }
 }
 
@@ -269,26 +273,13 @@ where
                 "the listening descriptor is no listening Unix stream socket",
             );
         }
-        let counts = state.security_context_state().counts.clone();
-        let mut held = locked(&counts);
-        let of_client = held.by_client.get(&client.id()).copied().unwrap_or(0);
-        if held.total >= quota::SECURITY_CONTEXTS
-            || of_client >= quota::SECURITY_CONTEXTS_PER_CLIENT
-        {
-            drop(held);
-            return data_init.refuse_on_display(
-                id,
-                NO_MEMORY,
-                format!(
-                    "at most {} security contexts accept at once, {} of one client's",
-                    quota::SECURITY_CONTEXTS,
-                    quota::SECURITY_CONTEXTS_PER_CLIENT
-                ),
-            );
-        }
-        held.total += 1;
-        *held.by_client.entry(client.id()).or_default() += 1;
-        drop(held);
+        let counts = &state.security_context_state().counts;
+        let Some(of_client) = counts.by_client.take(&client.id()) else {
+            return refuse(data_init, id, &counts.by_client, Ending::NoMemory);
+        };
+        let Some(of_all) = counts.total.take(&()) else {
+            return refuse(data_init, id, &counts.total, Ending::NoMemory);
+        };
         data_init
             .init(
                 id,
@@ -298,8 +289,7 @@ where
                         close_fd,
                         identity: SandboxIdentity::default(),
                         live: Live {
-                            counts,
-                            client: client.id(),
+                            _tickets: (of_all, of_client),
                         },
                     })),
                 },

@@ -793,10 +793,15 @@ fn a_client_past_its_data_devices_is_ended_with_no_memory() {
                 .manager
                 .get_data_device(&world.seat, &world.queue(), ());
         }
+        let kind = if primary {
+            "primary selection devices"
+        } else {
+            "data devices"
+        };
         assert_eq!(
             world.assert_refused("wl_display", NO_MEMORY),
             format!(
-                "a client may make {} data devices of a seat",
+                "at most {} {kind} of one client on a seat",
                 quota::DATA_DEVICES
             ),
             "the primary selection's: {primary}"
