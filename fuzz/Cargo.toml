@@ -1259,6 +1259,10 @@ atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
 # The table of public test collections (decision 0442), and the releases
 # a page or a repository's tags list by its rows (`read_suites`).
 atomos-suites = { path = "../crates/atomos-suites" }
+# The picture library's reference lab (roadmap M22.685): its tables read,
+# its corpus table written again by its survey, a run's readings held to
+# them and its targets judged (`read_picture_lab_tables`).
+atomos-picture-lab = { path = "../crates/atomos-picture-lab" }
 
 # The one PDF writer (decision 0254 section 6): an overlay of operations
 # saved by an incremental update and read back (`apply_pdf_overlay`).
@@ -3733,6 +3737,10 @@ path = "targets/read_pdf_encryption.rs"
 [[bin]]
 name = "read_pdf_lab_manifest"
 path = "targets/read_pdf_lab_manifest.rs"
+
+[[bin]]
+name = "read_picture_lab_tables"
+path = "targets/read_picture_lab_tables.rs"
 
 [[bin]]
 name = "read_suites"

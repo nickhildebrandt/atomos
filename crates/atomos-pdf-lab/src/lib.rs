@@ -14,6 +14,8 @@
 //! - [`survey`]: the corpus table written from the sources table, each
 //!   source listed at its pinned version and each file's digest taken
 //!   from its bytes.
+//! - [`words`]: the words every lab's tables hold -- a name, a URL, a
+//!   file's origin, a path, a size -- judged one way for every lab.
 //! - [`raster`]: a page as an engine drew it.
 //! - [`agreement`]: how far two drawings of a page agree -- the
 //!   shift-tolerant fraction that decides, and the strict fraction, PSNR
@@ -55,3 +57,4 @@ pub mod manifest;
 pub mod raster;
 pub mod survey;
 pub mod text;
+pub mod words;

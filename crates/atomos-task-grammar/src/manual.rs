@@ -303,6 +303,45 @@ pub static CORPUS: Command = Command {
     ..Command::named("corpus", "The PDF engine's corpus, pinned file by file")
 };
 
+/// `picture-corpus update`: the picture library's corpus table written
+/// again from its sources, each file pinned by its SHA-256.
+pub static PICTURE_CORPUS_UPDATE: Command = Command {
+    description: "Writes the picture library's corpus table again from its sources table and \
+                  the files named one by one -- every source listed at its pinned version, \
+                  every file fetched for its SHA-256 -- to \
+                  crates/atomos-picture-lab/data/corpus.tsv, where --output names no other \
+                  file (roadmap M22.685).",
+    flags: &[&OUTPUT],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "update",
+        "Pin every file of the picture corpus's sources by its SHA-256",
+    )
+};
+
+/// `build picture-corpus`: the picture library's files fetched into a
+/// store.
+pub static BUILD_PICTURE_CORPUS: Command = Command {
+    description: "Fetches every file the picture library's corpus table pins into a store, each \
+                  kept only where it is that file: picture-corpus beneath the target \
+                  directory, where --into names no other directory.",
+    flags: &[&INTO],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "picture-corpus",
+        "Fetch every file the picture corpus table pins into a store",
+    )
+};
+
+/// `picture-corpus`: the picture library's corpus, pinned file by file.
+pub static PICTURE_CORPUS: Command = Command {
+    commands: &[&PICTURE_CORPUS_UPDATE],
+    ..Command::named(
+        "picture-corpus",
+        "The picture library's corpus, pinned file by file",
+    )
+};
+
 /// `--store`: the store the corpus's files are fetched into.
 pub static STORE: Flag = Flag::long("store", "fetch the files into the store in DIRECTORY first")
     .takes(Argument::new("DIRECTORY", Kind::Path));
@@ -669,6 +708,8 @@ mod tests {
                 "setup", "corpora", "--tier", "release", "--within", "6300", "--taken", "f",
             ],
             &["build", "seeds"],
+            &["picture-corpus", "update"],
+            &["build", "picture-corpus"],
             &["compliance", "update", "--commit", "0"],
             &["validate", "compliance"],
             &["rust-release", "verify", "--signature", "m.asc", "m"],
