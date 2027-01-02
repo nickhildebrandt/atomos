@@ -129,10 +129,10 @@ pub(super) fn step() -> Step {
 /// a failure is one too, within its start limit -- a start that hangs is
 /// ended at its try's timeout and tried [`TRIED`]'s count of times --,
 /// past which the socket fails and its callers say the service is not
-/// there. It keeps the profile a person chose in [`KEPT`], writable to it
-/// alone where the image carries it (`ReadWritePaths=-`), a gap of the
-/// state model ([`atomos_config::state::GAPS`]): lost at a start, the
-/// machine is balanced.
+/// there. It keeps the profile a person chose in `/var/lib/atomos-power`,
+/// writable to it alone where the image carries it (`ReadWritePaths=-`), a
+/// gap of the state model ([`atomos_config::state::GAPS`]): lost at a
+/// start, the machine is balanced.
 ///
 /// **In the agent's layer** (decision 0152, [`Layer::Agent`]): the empty
 /// battery's guard looks after the machine, as the health watchers beside
