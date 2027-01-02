@@ -13,6 +13,8 @@
 
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
@@ -28,13 +30,17 @@ use atomos_document_scanner::settings::{SCHEMA, keys};
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::export::{self, JpegEncoder as _};
-use atomos_document_scanner_model::pixels::{Colour, Pixels};
+use atomos_document_scanner_model::page::{Page, Scan};
+use atomos_document_scanner_model::pixels::{Colour, Decoded, Decoder, Pixels, Undecodable};
 use atomos_drafts::{INDEX, Store};
 use atomos_journal::Priority;
-use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED;
+use atomos_journal::message::document_scanner::{
+    DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED, DOCUMENT_SCANNER_DRAFT_NOT_KEPT,
+    DOCUMENT_SCANNER_DRAFT_NOT_RESTORED,
+};
 
 use super::editing::with_pages;
-use super::service::{ScanService, Script, Shade};
+use super::service::{ScanService, Script, Shade, grey_png};
 use super::{
     act, alert, chooser_answered, descendants, dialog_of, dismissed, documents, drained,
     fresh_settings, idle, opened, registered, respond, said, scanned, scratch, text, until,
@@ -95,8 +101,24 @@ pub(crate) fn document_tests() -> Vec<Test> {
         ),
         Test::new("the_draft_brings_the_document_back", drafted),
         Test::new(
+            "a_change_made_while_a_keep_is_asked_is_kept_once_it_is_answered",
+            changed_while_keeping,
+        ),
+        Test::new(
             "a_draft_that_cannot_be_read_is_left_alone",
             draft_unreadable,
+        ),
+        Test::new(
+            "a_held_draft_joins_the_document_s_head_once_the_helper_answers",
+            draft_held_joined,
+        ),
+        Test::new(
+            "a_held_draft_the_helper_fails_again_is_said_kept_for_later_once",
+            draft_held_again,
+        ),
+        Test::new(
+            "a_held_draft_refused_when_read_again_is_said_lost_once",
+            draft_held_replaced,
         ),
         Test::new(
             "a_draft_that_cannot_be_written_leaves_the_document_whole",
@@ -210,14 +232,18 @@ fn toasted(window: &Window) -> bool {
         .any(|widget| widget.type_().name() == "AdwToastWidget")
 }
 
-/// A change made while the document is saved is not taken as saved: the
-/// document stays changed, and its draft is kept, holding the change.
+/// Verifies: a change made while the document is saved keeps the document
+/// changed, and its draft holds the change (R22.13). Technique: a
+/// scenario on the headless display against the tests' scan service, its
+/// pages decoded by the decode helper's stand-in. Oracle: the window's
+/// changed state
+/// and the draft read back.
 fn changed_while_saving() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-saving-");
     let directory = root.path().join("draft");
     let scanning =
-        Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
+        crate::scanning_at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
@@ -717,19 +743,25 @@ fn draft_pages(directory: &Path) -> usize {
 
 /// The pages of the draft in the store at `directory`, read back.
 fn restored_at(directory: &Path) -> Result<Vec<Drafted>, drafting::Error> {
-    drafting::restored(&Store::in_directory(directory.to_owned()))
+    drafting::restored(
+        &Store::in_directory(directory.to_owned()),
+        &crate::decode_helper(),
+    )
+    .map(|read| read.into_iter().map(|(drafted, _)| drafted).collect())
 }
 
-/// A document scanned and turned is kept in its draft a moment later; a
-/// window opened again on the draft takes its pages back, turned, with
-/// their changes not saved, and keeps a page scanned then beside them; the
-/// document saved, the draft is gone.
+/// Verifies: a document scanned and turned is kept in its draft a moment
+/// later; a window opened again on the draft takes its pages back, turned
+/// and changed, beside a page scanned then; the document saved, the draft
+/// is gone (R22.13). Technique: a scenario on the headless display, two
+/// windows on one draft, its pages decoded by the decode helper's
+/// stand-in. Oracle: the draft read back and the window's pages.
 fn drafted() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-");
     let directory = root.path().join("draft");
     let scanning =
-        Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
+        crate::scanning_at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
@@ -748,7 +780,8 @@ fn drafted() {
     let before = window.pages();
     window.destroy();
     scanning.finish();
-    let again = Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
+    let again =
+        crate::scanning_at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), again.clone());
     window.present();
     idle(&window);
@@ -767,8 +800,280 @@ fn drafted() {
     assert_eq!(draft_pages(&directory), 0);
 }
 
-/// A draft whose index is no draft's is not taken: the window opens
-/// empty, and the draft is left as it is until the document changes.
+/// Verifies: a draft read back at the start by a decode helper that could
+/// not be started is held, and joins the document once the helper answers:
+/// the window opens empty, and after a page is scanned with the helper
+/// there, the draft's pages come before it, in their order, and the draft
+/// holds all three (R22.13; decision 0246 as amended 2027-01-01, review
+/// 3's decision 1, as recommended (a); the coordinator's ruling 2 of 2027-01-01).
+/// Technique: a scenario on the
+/// headless display, two windows on one draft, the second's helper linked
+/// only after it opened. Oracle: the window's pages and the draft read
+/// back.
+fn draft_held_joined() {
+    let service = ScanService::serving(Script::one_scanner());
+    let root = scratch("draft-held-");
+    let directory = root.path().join("draft");
+    let scanning =
+        crate::scanning_at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
+    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    window.present();
+    idle(&window);
+    scanned(&window, "single");
+    scanned(&window, "single");
+    drafted_until("the draft holds both pages", &directory, || {
+        draft_pages(&directory) == 2
+    });
+    let earlier = window.pages();
+    window.destroy();
+    scanning.finish();
+    let helpers = scratch("draft-held-helper-");
+    let later = Scanning::at(service.socket())
+        .decoding_by(crate::decode_helper_in(helpers.path()))
+        .drafting_in(Store::in_directory(directory.clone()));
+    let window = Window::new(&registered(), &fresh_settings(), later.clone());
+    window.present();
+    idle(&window);
+    assert_eq!(window.pages(), []);
+    atomos_desktop_testkit::decode_helper::linked(helpers.path())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    scanned(&window, "single");
+    until("the draft's pages join the document", || {
+        window.pages().len() == 3
+    });
+    assert!(window.pages().starts_with(&earlier));
+    assert!(window.changed());
+    drafted_until("the draft holds the three pages", &directory, || {
+        restored_at(&directory).is_ok_and(|pages| {
+            pages.into_iter().map(|(page, _)| page).collect::<Vec<_>>() == window.pages()
+        })
+    });
+    window.destroy();
+    later.finish();
+}
+
+/// A decoder that answers every page with the same pixels, in the test's
+/// process: what builds a draft's page the stand-in will not decode.
+struct Stored(Pixels);
+
+impl Decoder for Stored {
+    fn decoded(&self, _media: &str, _bytes: &[u8]) -> Result<Decoded, Undecodable> {
+        Ok(Decoded::stored(self.0.clone()))
+    }
+}
+
+/// The draft in the store at `directory` made a document of one page of
+/// `bytes`, a PNG's, taken by a decoder in the test's process -- one the
+/// decode helper's stand-in need not decode.
+fn drafted_page(directory: &Path, bytes: Vec<u8>) {
+    let pixels = Pixels {
+        width: 8,
+        height: 8,
+        colour: Colour::Grey,
+        samples: vec![128; 64],
+    };
+    let (scan, _) = Scan::taken(&Stored(pixels), "image/png", bytes, 300)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drafting::keep(
+        &Store::in_directory(directory.to_owned()),
+        &[Page::new(scan)],
+        &mut Vec::new(),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// A window opened on a draft at `directory` whose one page ends the
+/// decode helper's stand-in, so that the draft is held, with one page
+/// scanned and the alert that the earlier pages are kept for later
+/// dismissed: the window, its scanning, and the draft's index as it was
+/// before the window opened.
+fn held_and_said(service: &ScanService, directory: &Path) -> (Window, Scanning, Vec<u8>) {
+    let ending = atomos_desktop_testkit::decode_helper::ending(&grey_png(8, 8, &[128; 64]))
+        .unwrap_or_else(|| panic!("a PNG's framing"));
+    drafted_page(directory, ending);
+    let index = std::fs::read(directory.join(DOCUMENT).join(INDEX))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let scanning =
+        crate::scanning_at(service.socket()).drafting_in(Store::in_directory(directory.to_owned()));
+    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    window.present();
+    idle(&window);
+    assert_eq!(window.pages(), []);
+    scanned(&window, "single");
+    assert_eq!(
+        alert(&window),
+        (text(advice::DRAFT_HELD), text(advice::DRAFT_HELD_KEPT))
+    );
+    let _ = journal::awaited(Sought::Message(&DOCUMENT_SCANNER_DRAFT_NOT_KEPT));
+    dismissed(&window);
+    (window, scanning, index)
+}
+
+/// A decoder that holds the draft's worker: it says it was entered, on the
+/// main context -- where the test's wait is told of it --, then waits
+/// until it is let go, and answers every page with the same pixels.
+struct Gate {
+    /// Told once the worker is in it, by a dispatch on the main context.
+    entered: Sender<()>,
+    /// Let go by the test.
+    released: Mutex<Receiver<()>>,
+}
+
+impl Decoder for Gate {
+    fn decoded(&self, media: &str, bytes: &[u8]) -> Result<Decoded, Undecodable> {
+        let entered = self.entered.clone();
+        glib::MainContext::default().invoke(move || {
+            let _ = entered.send(());
+        });
+        let _ = self
+            .released
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .recv();
+        Stored(Pixels {
+            width: 8,
+            height: 8,
+            colour: Colour::Grey,
+            samples: vec![128; 64],
+        })
+        .decoded(media, bytes)
+    }
+}
+
+/// Verifies: the document changed while a keep of its draft is asked and
+/// not yet answered is kept once that keep is answered -- the window asks
+/// one keep at a time, and a change in between waits for the answer
+/// rather than being dropped (R22.13; review 3's decision 1, as
+/// recommended (a); the coordinator's ruling 2 of 2027-01-01). Technique: state
+/// transition -- the draft's worker held by a reading back through a
+/// decoder that waits until it is let go, a page scanned so that its keep
+/// is asked behind it, another page scanned while that keep waits, then
+/// the worker let go. Oracle: the window's keep as it reports it, and the
+/// draft read back holding every page scanned.
+fn changed_while_keeping() {
+    let service = ScanService::serving(Script::one_scanner());
+    let root = scratch("draft-keeping-");
+    let directory = root.path().join("draft");
+    let scanning =
+        crate::scanning_at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
+    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    window.present();
+    idle(&window);
+    scanned(&window, "single");
+    drafted_until("the draft holds the first page", &directory, || {
+        draft_pages(&directory) == 1
+    });
+    let drafts = scanning
+        .drafts()
+        .cloned()
+        .unwrap_or_else(|| panic!("the window keeps a draft"));
+    let (entered, in_gate) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let gate = Arc::new(Gate {
+        entered,
+        released: Mutex::new(released),
+    });
+    glib::spawn_future_local(async move {
+        let _ = drafts.restored(gate).await;
+    });
+    until("the worker is held", || in_gate.try_recv().is_ok());
+    scanned(&window, "single");
+    until("the second page's keep is asked", || {
+        window.draft_keeping() == (true, false)
+    });
+    scanned(&window, "single");
+    until("the third page waits for that keep", || {
+        window.draft_keeping() == (true, true)
+    });
+    let _ = release.send(());
+    // A later decode through the gate passes at once.
+    drop(release);
+    drafted_until("the draft holds the three pages", &directory, || {
+        restored_at(&directory).is_ok_and(|pages| {
+            pages.into_iter().map(|(page, _)| page).collect::<Vec<_>>() == window.pages()
+        })
+    });
+    assert_eq!(window.pages().len(), 3);
+    until("no keep is asked", || {
+        window.draft_keeping() == (false, false)
+    });
+    window.destroy();
+    scanning.finish();
+}
+
+/// Verifies: a draft whose page the decode helper fails on -- a picture
+/// that takes the helper's decoder over, so that it ends -- is held at the
+/// start, and when it fails again on the keep of a page scanned, the
+/// window says once that the earlier pages are kept for later; the draft
+/// stays as it was, and the page scanned stays in the document (R22.13;
+/// decision 0246 as amended 2027-01-01, review 3's decision 1, as
+/// recommended (a); the coordinator's ruling 2 of 2027-01-01). Technique: error
+/// guessing, a draft of one page that ends the helper's stand-in, then two
+/// pages scanned. Oracle: the alert's words, the journal's entries, the
+/// window's pages and the draft's index.
+fn draft_held_again() {
+    let service = ScanService::serving(Script::one_scanner());
+    let root = scratch("draft-held-again-");
+    let directory = root.path().join("draft");
+    let index = directory.join(DOCUMENT).join(INDEX);
+    let (window, scanning, before) = held_and_said(&service, &directory);
+    scanned(&window, "single");
+    let _ = journal::awaited(Sought::Message(&DOCUMENT_SCANNER_DRAFT_NOT_KEPT));
+    idle(&window);
+    assert!(window.visible_dialog().is_none(), "said once");
+    assert_eq!(window.pages().len(), 2);
+    window.destroy();
+    scanning.finish();
+    assert_eq!(
+        std::fs::read(&index).unwrap_or_else(|error| panic!("{}", said(&error))),
+        before
+    );
+}
+
+/// Verifies: a held draft the window said is kept for later, refused when
+/// it is read again on a later keep -- its page one the decode helper
+/// judges damaged --, is replaced by the pages scanned, and the window
+/// says so once, in its alert; the next keep is done as asked, and says
+/// nothing (R22.13; decision 0246 as amended 2027-01-01, interdiff 5's
+/// decision 1, as recommended (a); the coordinator's ruling 2 of 2027-01-01).
+/// Technique: state transition -- the draft in the store replaced, while
+/// held, by one whose page the stand-in refuses as corrupt, then two pages
+/// scanned. Oracle: the alert's words, the journal's entries, the window's
+/// pages and the draft read back.
+fn draft_held_replaced() {
+    let service = ScanService::serving(Script::one_scanner());
+    let root = scratch("draft-held-replaced-");
+    let directory = root.path().join("draft");
+    let (window, scanning, _) = held_and_said(&service, &directory);
+    drafted_page(&directory, b"\x89PNG\r\n\x1a\nno picture".to_vec());
+    journal::passed_over();
+    scanned(&window, "single");
+    assert_eq!(
+        alert(&window),
+        (text(advice::DRAFT_UNREAD), text(advice::DRAFT_UNREAD_KEPT))
+    );
+    let _ = journal::awaited(Sought::Message(&DOCUMENT_SCANNER_DRAFT_NOT_RESTORED));
+    dismissed(&window);
+    assert_eq!(window.pages().len(), 2);
+    drafted_until("the draft holds the pages scanned", &directory, || {
+        restored_at(&directory).is_ok_and(|pages| {
+            pages.into_iter().map(|(page, _)| page).collect::<Vec<_>>() == window.pages()
+        })
+    });
+    scanned(&window, "single");
+    drafted_until("the draft holds the third page", &directory, || {
+        draft_pages(&directory) == 3
+    });
+    idle(&window);
+    assert!(window.visible_dialog().is_none(), "said once");
+    window.destroy();
+    scanning.finish();
+}
+
+/// Verifies: a draft whose index is another's opens an empty window and
+/// stays as it is until the document changes (R22.13). Technique: error
+/// guessing, an index of foreign text. Oracle: the window's pages and the
+/// index's bytes.
 fn draft_unreadable() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-unreadable-");
@@ -776,8 +1081,8 @@ fn draft_unreadable() {
     std::fs::create_dir_all(root.path().join(DOCUMENT))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::write(&index, b"no draft at all\n").unwrap_or_else(|error| panic!("{}", said(&error)));
-    let scanning =
-        Scanning::at(service.socket()).drafting_in(Store::in_directory(root.path().to_owned()));
+    let scanning = crate::scanning_at(service.socket())
+        .drafting_in(Store::in_directory(root.path().to_owned()));
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
@@ -791,17 +1096,18 @@ fn draft_unreadable() {
     );
 }
 
-/// A draft whose directory cannot be made -- a file stands in its way --
-/// is neither read nor kept, as the journal says; the document is scanned
-/// and saved all the same.
+/// Verifies: a draft whose directory is blocked by a file is said in the
+/// journal, and the document is scanned and saved all the same (R22.13).
+/// Technique: error guessing, a file where the directory would be.
+/// Oracle: the journal's lines and the file saved.
 fn draft_unwritable() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-unwritable-");
     let blocking = root.path().join("file");
     std::fs::write(&blocking, b"not a directory\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let scanning =
-        Scanning::at(service.socket()).drafting_in(Store::in_directory(blocking.join("draft")));
+    let scanning = crate::scanning_at(service.socket())
+        .drafting_in(Store::in_directory(blocking.join("draft")));
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
@@ -824,7 +1130,7 @@ fn draft_unwritable() {
 fn draft_of_no_place() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-of-no-place-");
-    let scanning = Scanning::at(service.socket()).drafting_in(Store::nowhere());
+    let scanning = crate::scanning_at(service.socket()).drafting_in(Store::nowhere());
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
@@ -838,8 +1144,8 @@ fn draft_of_no_place() {
     window.destroy();
     scanning.finish();
     assert_eq!(starts(&root.path().join("letter.pdf")), PDF);
-    let kept =
-        Scanning::at(service.socket()).drafting_in(Store::in_directory(root.path().join("drafts")));
+    let kept = crate::scanning_at(service.socket())
+        .drafting_in(Store::in_directory(root.path().join("drafts")));
     let window = Window::new(&registered(), &fresh_settings(), kept.clone());
     window.present();
     idle(&window);
@@ -858,14 +1164,17 @@ fn revealed_banners(window: &Window) -> Vec<String> {
         .collect()
 }
 
-/// A change made while the draft is read back -- before the window has
-/// taken its pages -- asks nothing of the draft: the pages read back are
-/// the document, and the draft keeps them.
+/// Verifies: a change made while the draft is read back leaves the draft
+/// as it was, the pages read back are the document, and the draft keeps
+/// them (R22.13). Technique: a scenario on the headless display, the
+/// change made before the window takes the pages. Oracle: the draft read
+/// back and the window's pages.
 fn changed_while_restoring() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-restoring-");
     let directory = root.path().join("draft");
-    let first = Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
+    let first =
+        crate::scanning_at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), first.clone());
     window.present();
     idle(&window);
@@ -875,7 +1184,8 @@ fn changed_while_restoring() {
     });
     window.destroy();
     first.finish();
-    let again = Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
+    let again =
+        crate::scanning_at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), again.clone());
     assert!(window.is_busy());
     window.reorder("reverse");
@@ -888,12 +1198,14 @@ fn changed_while_restoring() {
     assert_eq!(draft_pages(&directory), 1);
 }
 
-/// A draft whose worker has ended answers nothing: the window opens empty.
+/// Verifies: a draft whose worker has ended opens an empty window
+/// (R22.13). Technique: error guessing, the worker finished before the
+/// window opens. Oracle: the window's pages.
 fn draft_ended() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-ended-");
-    let scanning =
-        Scanning::at(service.socket()).drafting_in(Store::in_directory(root.path().join("draft")));
+    let scanning = crate::scanning_at(service.socket())
+        .drafting_in(Store::in_directory(root.path().join("draft")));
     scanning.finish();
     let window = Window::new(&registered(), &fresh_settings(), scanning);
     window.present();

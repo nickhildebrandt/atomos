@@ -37,30 +37,21 @@ atomos-pdf-syntax = { workspace = true }
 # §6): PDF/A-2b, its pages' images deflated or passed through, proven by a
 # fresh read. Apache-licensed and GTK-free.
 atomos-pdf-write = { workspace = true }
+# A page's frame as the decode helper answers it, and why it refused one
+# (decisions 0246 and 0247): the model decodes no page itself.
+atomos-picture = { workspace = true }
 # The one catalogue of paper sizes a crop is named and sized by, keyed by
 # PWG 5101.1's names (§5d rule 55): toolkit-free, so the model stays free
 # of GTK.
 atomos-quantity-notation = { workspace = true }
-# A scanned PNG decoded, and a page saved as PNG: the memory-safe decoder
-# and encoder glycin's loaders use (decision 0235).
+# A page saved as PNG, by the encoder glycin's loaders use, until the one
+# picture writer takes it (08-picturewriteusers).
 png = { workspace = true }
 thiserror = { workspace = true }
-# A scanned JPEG decoded, memory-safe, as Files decodes one (decision
-# 0235).
-zune-jpeg = { workspace = true }
 
 [dev-dependencies]
-# A test's PNG rows deflated by zlib through the one encoder of a
-# compressed stream, as the bounded decoder inflates them.
-atomos-archive-encoder = { features = ["deflate"], workspace = true }
-# The compression methods' names, the one type of each, which the encoder
-# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
-atomos-archive-methods = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# A test's PNG chunks framed by the one writer of a PNG's framing, its
-# CRC-32 atomos-checksum's (decisions 0251 and 0234).
-atomos-png = { workspace = true }
 # The workspace's one seeded stream, which a test's noisy page is drawn
 # from (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }

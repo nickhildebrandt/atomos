@@ -297,6 +297,49 @@ fn the_whole_picture_and_a_space_asked_for_are_held_to() {
     ));
 }
 
+/// Verifies: attack-r30-1, the request's bound held by the program too.
+/// Technique: boundary value analysis at the request's mebibyte. Oracle:
+/// the header's stride times its height against the request's bytes.
+#[test]
+fn a_whole_frame_past_the_bytes_its_request_holds_is_the_breach() {
+    let most = std::num::NonZeroU16::MIN;
+    let request = Request::whole(Colour::Native).holding_at_most(most);
+    // 592 rows of 1,770 bytes: 1,047,840, within 1,048,576 ...
+    let within = Header {
+        stored_width: 590,
+        stored_height: 592,
+        width: 590,
+        height: 592,
+        stride: 1_770,
+        ..header()
+    };
+    let frame = exchanged(
+        request,
+        fake(
+            &vec![0; 1_770 * 592],
+            vec![no_metadata(), Message::Frame(within)],
+        ),
+    )
+    .expect("a frame within the bound");
+    assert_eq!(frame.header().length(), 1_047_840);
+    // ... and a row more past it, the frame's memory never read.
+    let past = Header {
+        stored_height: 593,
+        height: 593,
+        ..within
+    };
+    assert!(matches!(
+        breach(exchanged(
+            request,
+            fake(&[0; 1], vec![no_metadata(), Message::Frame(past)])
+        )),
+        Breach::Bound {
+            length: 1_049_610,
+            most: 1_048_576
+        }
+    ));
+}
+
 #[test]
 fn a_refusal_unreadable_metadata_and_a_helper_that_failed_are_said() {
     assert!(matches!(
@@ -315,8 +358,8 @@ fn a_refusal_unreadable_metadata_and_a_helper_that_failed_are_said() {
             "{block:?}"
         );
     }
-    // The longest metadata reads whole: its block reaches the metadata
-    // reader, which finds no EXIF in noughts.
+    // The longest metadata reads whole: its block reaches the orientation's
+    // reader, which finds no orientation in noughts.
     let mut longest = no_metadata().bytes();
     longest.resize(LONGEST_MESSAGE, 0);
     let message = Answers::read(&longest).expect("the longest message");

@@ -615,7 +615,6 @@ pub const GUARDED: &[Guarded] = &[
     // confidentiality): the flakes stage's first run found one of its
     // tests flaky, and the list held no part of it (flakesbase, 2026-12-25).
     module("atomos-syscall", "net", PERMISSIONS),
-    program("atomos-files-thumbnailer", "confined", PERMISSIONS),
     // Certificates.
     program("atomos-node", "shipped", SIGNATURES),
     // The publish barrier: a machine takes only a generation proven first.

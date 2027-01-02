@@ -298,6 +298,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Η σελίδα είναι πολύ μεγάλη για να διατηρηθεί. Σαρώστε την ξανά σε χαμηλότερη ανάλυση, την οποία επιλέγετε στις Προτιμήσεις."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Η σελίδα είναι πολύ μεγάλη για να διατηρηθεί. Σαρώστε την ξανά σε ανάλυση %i dpi ή χαμηλότερη, την οποία επιλέγετε στις Προτιμήσεις."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Δεν ήταν δυνατή η εγγραφή του αρχείου. Επιλέξτε άλλον φάκελο ή ελευθερώστε χώρο και αποθηκεύστε ξανά."
 
@@ -308,6 +313,22 @@ msgstr "Δεν ήταν δυνατή η κωδικοποίηση της σελί
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Σαρώστε μια σελίδα πριν αποθηκεύσετε το έγγραφο."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Οι προηγούμενες σελίδες δεν εμφανίζονται ακόμη"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Οι σελίδες που σαρώθηκαν την τελευταία φορά δεν ήταν δυνατό να εμφανιστούν ακόμη. Παραμένουν διατηρημένες και θα εμφανιστούν μόλις μπορέσουν να διαβαστούν. Μέχρι τότε, αποθηκεύστε το έγγραφο για να διατηρήσετε τις σελίδες που σαρώνονται τώρα."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Δεν ήταν δυνατή η ανάγνωση των προηγούμενων σελίδων"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Οι σελίδες που σαρώθηκαν την τελευταία φορά δεν διατηρούνται πλέον. Στη θέση τους διατηρούνται οι σελίδες που σαρώθηκαν από τότε."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

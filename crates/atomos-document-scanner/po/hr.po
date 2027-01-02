@@ -305,6 +305,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Stranica je prevelika za pohranu. Ponovno je skenirajte s nižom razlučivošću, odabranom u Osobitostima."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Stranica je prevelika za pohranu. Ponovno je skenirajte s razlučivošću od %i dpi ili nižom, odabranom u Osobitostima."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Datoteku nije moguće zapisati. Odaberite drugu mapu ili oslobodite malo prostora i ponovno spremite."
 
@@ -315,6 +320,22 @@ msgstr "Stranicu nije moguće kôdirati u odabranom formatu. Odaberite drugi for
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Skenirajte stranicu prije spremanja dokumenta."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Ranije stranice još nisu prikazane"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Stranice skenirane prošli put još se nisu mogle prikazati. Ostaju pohranjene i prikazat će se čim ih bude moguće pročitati; do tada spremite dokument kako biste zadržali stranice skenirane sada."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Ranije stranice nije bilo moguće pročitati"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Stranice skenirane prošli put više se ne čuvaju. Umjesto njih čuvaju se stranice skenirane od tada."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keyboard Shortcuts"

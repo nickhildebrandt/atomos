@@ -508,3 +508,133 @@ The block helperstart, on [decision
   same picture after its end. Whether an idle time ends it is
   24-picturehelper2's to measure.
 
+
+### 2026-12-30 (picturehelper2): a bound refused by its kind; Files and the Scanner its programs
+
+Rows M22.112 and M22.140, in block 24-picturehelper2:
+
+- **A bound refused by its kind** (the clarity round's A46-2). The one
+  refusal of a picture past the bounds is two: `Refusal::SideTooLong`
+  (code 9), a side longer than `LONGEST_SIDE`, and
+  `Refusal::TooManyPixels` (code 5), more than `MOST_PIXELS` in all or a
+  decode its budget does not hold. Each carries the width and height the
+  picture's header declares (`protocol::Sides`); the count's carries none
+  where the decode stopped before the header. A refusal's message is
+  fourteen bytes -- its code and the two sides, little-endian, nought
+  where none are carried -- and the reader refuses sides a code does not
+  carry (`Malformed::Sides`), so that a refusal reads one way alone. The
+  client's texts name the kind and never format the numbers; a program
+  that says them reads them from the refusal.
+- **Files's thumbnails and the Document Scanner's pages are requests of
+  this helper** (decisions 0235 and 0246 as amended today). Files asks a
+  frame fitted to the thumbnail's box in sRGB, one helper a picture, and
+  turns it by the record's orientation in its own process (§5: the helper
+  never turns pixels); the Scanner asks a page whole in sRGB of a sealed
+  copy of its bytes. `atomos-files-thumbnailer` is gone, and no product
+  crate decodes PNG or JPEG outside this helper and `atomos-jpeg` (the
+  PDF engine's `DCTDecode`, decision 0254); the Scanner's model keeps
+  `png` for the PNG it writes until the one picture writer takes it
+  (08-picturewriteusers); the manual builder, never shipped (decision
+  0070), reads the website's pictures by a decoder of its own until the
+  same block moves it.
+- **The resize stays in the helper for a thumbnail** until 02-pictureraster
+  builds the answer at the codec's reduced scale that the amendment of
+  2026-12-27 names (§6 and §8: the helper never resizes) and Files scales
+  on the card (02-uirenderer3, 25-thumbnailcache): Files asks `Fitted`, as
+  the Image Viewer does today. The resize's share is small: in the
+  helper's own work on a photo of 24 megapixels, the answer takes 53.8 ms
+  for a box of 256 and of 128, against 52.8 and 52.5 ms for the reduced
+  decode alone, so the resize and the conversion into sRGB take 1.0 ms
+  (1.9 %) and 1.3 ms (2.4 %), the median of nine.
+- The amendment of 2026-12-29's "(Files' thumbnailer refuses in a
+  protocol of its own)": that protocol is gone with the thumbnailer.
+- **An idle time does not end a kept `Loader`**, measured as the
+  amendment of 2026-12-29 asks. A helper kept idle holds 15.6 MB resident
+  after a thumbnail's frame, 30.3 MB after a frame fitted to 2560 by
+  1600 and 14.4 MB after a whole frame (`VmRSS`, the median of nine). A
+  helper started again costs 8 to 28 ms more for its first frame than a
+  kept helper's frame: 76.4, 163.7 and 174.3 ms against 68.6, 144.0 and
+  146.8 ms, the start alone 0.4 to 1.7 ms. Files, the Document Scanner
+  and the Settings each end their helper with its answer, so no program
+  keeps one idle today. The question returns when the Image Viewer keeps
+  helpers of the pictures it shows (M22.27).
+
+### 2026-12-31 (picturehelper2, attack-r30-1): a request no person made bounds its decode
+
+Row M22.112, in block 24-picturehelper2, on attack-r30-1:
+
+- **The finding.** Moving Files's thumbnails onto this helper raised what
+  a picture the person only lets a folder show may hold. The thumbnailer
+  held one to 2^27 pixels at eight bits RGBA, an address space of 1.25 GiB
+  and 4 s; the helper's whole-picture bound (`MOST_PIXELS`, at up to
+  sixteen bits) let a PNG of 2.0 MB stating 16,384 by 16,384 RGBA at
+  sixteen bits, BT.2020 with PQ's transfer, hold 4.07 GiB resident for a
+  thumbnail of 256. Two at once passed a seat session's account on an
+  8 GiB laptop, and the helper, the largest process in the account's
+  slice, would be killed first, and Files's unit stopped with it.
+- **The bound travels in the request.** A request may carry the most its
+  decode may hold (`Request::holding_at_most`), in whole mebibytes in the
+  two bytes after the colour's code, which were reserved until now; nought
+  is none. The helper counts what the frame holds at once -- the pixels
+  decoded at the scale it decodes them, their colours converted beside
+  them, at the decoded size where the conversion comes before the resize,
+  the frame resized, and a profile the picture embeds, its bytes as the
+  profile's one door gathered them (attack-r75-1), the conversion then
+  counted as made into the widest memory at the larger size, so that no
+  profile is read before the count -- from the picture's header and its
+  gathered profile, before the pixels are allocated, and refuses a picture
+  past the bound by its count (`Refusal::TooManyPixels`, with the sides it
+  declares). The decoders' own budgets are held to the bound as well. The
+  program holds the answer to it too: a frame of more bytes than the
+  request lets the decode hold is a breach of the protocol
+  (`Breach::Bound`), since a whole picture's sides are the helper's word
+  alone, and a helper taken over would otherwise hand the program a frame
+  as large as its own bound. §9
+  stays as it is: the address space is still sized from `MOST_PIXELS`,
+  whichever program asks, and the Image Viewer's whole and screen-sized
+  requests keep it.
+- **Files's bound is the thumbnailer's**: 512 MiB
+  (`thumbnail::MOST_MEBIBYTES`), 2^27 pixels at eight bits RGBA. The
+  attack's picture is refused from its header, before its pixels are
+  allocated, and the peak of that refusal -- the larger of the asker's and
+  its reaped helper's, as the kernel counts it -- stays under the bound.
+  That is all the test measures: a picture just within the bound (11,580 a
+  side) and one just past it (11,590) are held to it by the count's
+  arithmetic, not decoded, so no peak of an accepted decode at the bound
+  is measured; the count is what holds it.
+- **The Document Scanner's bound is the size of the largest page the
+  app kept before**: 768 MiB (`pixels::MOST_MEBIBYTES`), `MOST_PIXELS` at
+  eight bits RGB, on each of its requests (`pixels::request`). A page's
+  frame lands in the app's own memory, so the attack's picture as a
+  scanned page is refused by its count from its header as well, and the
+  app lets its page's own frame go before it asks the page converted into
+  sRGB, holding never two at once. The bound counts what the helper holds,
+  not the page the app keeps, and the coordinator kept it so (the
+  interdiff review's decision 1, (a), 2026-12-31 15:3x).
+  Each request is counted by itself: the decoded pixels' bytes, and
+  beside them the bytes of their colours converted, where it asks them
+  converted. The
+  first, in the page's own colours, holds a page naming no profile, or
+  sRGB's or Display P3's, as it is, and converts any other into BT.2020 at
+  sixteen bits (six bytes a pixel); the second, for a page not in sRGB,
+  converts it into sRGB (three bytes a pixel from eight bits, six from
+  sixteen). Of the pages a scanner sends, these are refused that the app
+  took when it decoded them itself: RGB at sixteen bits naming no profile
+  or sRGB's, past 2^27 pixels (six bytes; A4 at 1200 dpi in 48-bit RGB,
+  9,921 by 14,031, holds 835,209,306 bytes, and `tests/scanned.rs` refuses
+  it by its count); RGB at eight bits in Display P3 or another profile,
+  on the sRGB request, past 2^27 (three and three; A4 at 1200 dpi in
+  24-bit Display P3 among them); grey at eight bits of a profile not
+  sRGB's, past 115,043,766 (one and six); grey at sixteen bits of such a
+  profile, past 100,663,296 (two and six); RGB at eight bits of a profile
+  neither sRGB's nor Display P3's, past 89,478,485 (three and six); and RGB
+  at sixteen bits in Display P3 or another profile, past 2^26, 67,108,864
+  (six and six; A4 at 900 dpi in 48-bit Adobe RGB among them). Grey at
+  either depth and RGB at eight bits, naming no profile or sRGB's, are
+  never refused by it before `MOST_PIXELS`. Each is said as "the page is
+  too large to keep", with a resolution at which it is taken whatever its
+  colour depth and profile (`pixels::fitting`, sixteen bytes a pixel) where
+  the refusal names its sides.
+- **The helper's processor time is named once**, in the protocol
+  (`protocol::PROCESSOR_SECONDS`): the helper's limits and the Scanner's
+  deadline for a frame both take it.

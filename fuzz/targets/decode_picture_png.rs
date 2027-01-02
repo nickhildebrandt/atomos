@@ -82,7 +82,10 @@ fn exercise(data: &[u8]) {
         Err(refusal) => assert!(
             matches!(
                 refusal,
-                Refusal::TooManyPixels | Refusal::Corrupt | Refusal::Colour
+                Refusal::SideTooLong(_)
+                    | Refusal::TooManyPixels(_)
+                    | Refusal::Corrupt
+                    | Refusal::Colour
             ),
             "a refusal of the work: {refusal:?}"
         ),

@@ -12,16 +12,17 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_document_scanner::messages;
-use atomos_document_scanner::scanning::{Call, Scanning};
+use atomos_document_scanner::scanning::Call;
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::scanner::{Condition, Key, Refusal};
+use atomos_document_scanner_model::text::Text;
 use atomos_journal::Priority;
 use atomos_json::{Value, json};
 use atomos_varlink::message::Reply;
 
 use super::service::{
-    PAPER_DPI, ScanService, Script, Step, capabilities, key_shown, refusal, source,
+    PAPER_DPI, ScanService, Script, Step, capabilities, grey_png, key_shown, refusal, source,
 };
 use super::{
     act, advice_text, alert, dialog_of, dismissed, idle, opened, registered, respond, scratch,
@@ -35,6 +36,10 @@ pub(crate) fn refusals_tests() -> Vec<Test> {
         Test::new(
             "a_refusal_of_what_a_scanner_can_do_is_said",
             capabilities_refused,
+        ),
+        Test::new(
+            "a_page_too_large_is_said_with_a_resolution_from_the_one_it_was_scanned_at",
+            too_large_named,
         ),
         Test::new(
             "an_unconfirmed_key_is_confirmed_and_the_scan_begun_again",
@@ -210,8 +215,11 @@ fn every_refusal() {
     window.destroy();
 }
 
-/// A scanner that cannot say what it can do is said so, in the window and
-/// in the journal as a warning, and cannot scan.
+/// Verifies: a scanner whose capabilities the service refuses is said so,
+/// in the window and in the journal as a warning, and its scan stays
+/// disabled. Technique: error guessing, the tests' service refusing the
+/// capabilities. Oracle: the alert's advice, the journal's warning and
+/// the scan action's state.
 fn capabilities_refused() {
     let mut script = Script::one_scanner();
     script.answer_capabilities(
@@ -222,7 +230,7 @@ fn capabilities_refused() {
     let window = Window::new(
         &registered(),
         &super::fresh_settings(),
-        atomos_document_scanner::scanning::Scanning::at(service.socket()),
+        crate::scanning_at(service.socket()),
     );
     window.present();
     assert_eq!(alert(&window), advised(&Refusal::Unreachable));
@@ -294,8 +302,10 @@ fn confirmation_cancelled() {
     window.destroy();
 }
 
-/// A scanner whose key changed is shown with the key it shows now; once
-/// confirmed, it is asked again what it can do, and the window is ready.
+/// Verifies: a scanner whose key changed is shown with the key it shows
+/// now; once confirmed, it is asked again what it can do, and the window
+/// is ready (decision 0224). Technique: a scenario against the tests'
+/// service. Oracle: the key shown and the service's calls.
 fn changed_key() {
     let mut script = Script::one_scanner();
     let mut changed = key_shown("office");
@@ -314,7 +324,7 @@ fn changed_key() {
     let window = Window::new(
         &registered(),
         &super::fresh_settings(),
-        atomos_document_scanner::scanning::Scanning::at(service.socket()),
+        crate::scanning_at(service.socket()),
     );
     window.present();
     let dialog = dialog_of::<adw::AlertDialog>(&window);
@@ -341,8 +351,11 @@ fn changed_key() {
     window.destroy();
 }
 
-/// A confirmation the service refuses is said with what to do; the
-/// journal holds the key's refusal and the confirmation's, as warnings.
+/// Verifies: a confirmation the service refuses is said with what to do,
+/// and the journal holds the key's refusal and the confirmation's as
+/// warnings (decision 0224). Technique: error guessing, the tests'
+/// service refusing the confirmation. Oracle: the alert's advice, the
+/// journal's warnings and the service's calls.
 fn confirmation_refused() {
     let mut script = Script::one_scanner();
     script.capabilities = vec![(
@@ -360,7 +373,7 @@ fn confirmation_refused() {
     let window = Window::new(
         &registered(),
         &super::fresh_settings(),
-        atomos_document_scanner::scanning::Scanning::at(service.socket()),
+        crate::scanning_at(service.socket()),
     );
     window.present();
     // The key nobody confirmed, said before the confirmation is asked.
@@ -379,7 +392,7 @@ fn opened_panicking(service: &ScanService, call: Call) -> Window {
     let window = Window::new(
         &registered(),
         &super::fresh_settings(),
-        Scanning::at(service.socket()).panicking_in(call),
+        crate::scanning_at(service.socket()).panicking_in(call),
     );
     window.present();
     window
@@ -431,8 +444,9 @@ fn worker_panics() {
     dismissed(&window);
     assert_eq!(window.pages(), []);
     window.destroy();
-    // A page's picture: the page is no page of the document.
-    let window = opened_panicking(&service, Call::Preview);
+    // A page decoded as it is taken in: the page is no page of the
+    // document, the scan ended as the scanner ends it.
+    let window = opened_panicking(&service, Call::Take);
     idle(&window);
     scan_once(&window);
     assert_eq!(
@@ -458,5 +472,51 @@ fn worker_panics() {
     assert!(window.changed());
     assert_eq!(window.pages().len(), 1);
     assert!(!directory.path().join("letter.pdf").exists());
+    window.destroy();
+}
+
+/// Verifies: the coordinator's ruling of 2026-12-31 on the interdiff
+/// review's decision 1, as the window says it (interdiff review 3, finding
+/// 1): a page the decode helper refuses for its size is said with the
+/// resolution at which it is taken, worked out from the resolution the
+/// page was scanned at -- the text type's, 150 dpi, of a scanner offering
+/// 50, 150 and 600 -- and dropped. Technique: a scenario against the
+/// tests' service, the helper's stand-in refusing a grey page of 70,000 by
+/// 10 for its side, as the helper does. Oracle: the scan the service was
+/// asked, at 150 dpi, and the arithmetic of `pixels::fitting`: at 140 dpi
+/// the page's longer side is 65,333 pixels, within 65,535, at 141 65,800.
+fn too_large_named() {
+    let mut script = Script::one_scanner();
+    script.answer_capabilities(
+        "office",
+        capabilities(&[source("platen", false, true, &[50, 150, 600])]),
+    );
+    script.scans.push_back(vec![
+        Step::Page("image/png", grey_png(70_000, 10, &vec![0; 700_000])),
+        Step::Finished(false),
+    ]);
+    let service = ScanService::serving(script);
+    let window = opened(&service);
+    act(&window, "win.document-type", Some(&"text".to_variant()));
+    act(&window, "win.scan", Some(&"single".to_variant()));
+    assert_eq!(
+        alert(&window),
+        (
+            text(advice::FAILED_TO_SCAN),
+            advice_text(&Text::with(advice::PAGE_TOO_LARGE_AT, &["140"]))
+        )
+    );
+    assert_eq!(
+        service
+            .calls("Scan")
+            .first()
+            .and_then(|call| call.get("resolution"))
+            .and_then(Value::as_u64),
+        Some(150)
+    );
+    dismissed(&window);
+    until("the scan ends", || !window.scanning());
+    idle(&window);
+    assert_eq!(window.pages(), []);
     window.destroy();
 }

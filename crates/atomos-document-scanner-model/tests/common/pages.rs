@@ -2,11 +2,21 @@
 
 //! Pages as a scanner sends them, for the tests of what the app does with
 //! one: JPEGs made by `cjpeg` (`tests/fixtures/pages/make-fixtures.sh`),
-//! PNGs encoded here by the `png` crate in each of its colour types, and
-//! pixels of a pattern in which a turn or a crop shows.
+//! pixels of a pattern in which a turn or a crop shows, and the stand-in
+//! the model's tests decode pages by ([`StandIn`]).
+//!
+//! The model decodes no page itself: the program hands it the decode
+//! helper (`pixels::Helper`), whose decoding is held by the helper's own
+//! tests (`atomos-picture-loader`'s `tests/scanned.rs`, which run it on
+//! real pages). What the model does with a page's pixels -- its header,
+//! its turn, its crop, its file -- is held here, with pages whose bytes
+//! the stand-in reads back as the pixels they were made of.
 
 use atomos_document_scanner_model::page::{Page, Scan};
-use atomos_document_scanner_model::pixels::{Colour, Pixels};
+use atomos_document_scanner_model::pixels::{
+    Colour, Decoded, Decoder, Format, Pixels, Undecodable,
+};
+use atomos_picture::protocol::Refusal;
 
 /// A grey JPEG of 16 by 8 pixels, a gradient.
 pub(crate) const GREY_JPEG: &[u8] = include_bytes!("../fixtures/pages/grey.jpg");
@@ -14,45 +24,78 @@ pub(crate) const GREY_JPEG: &[u8] = include_bytes!("../fixtures/pages/grey.jpg")
 /// A colour JPEG of 16 by 8 pixels, a gradient.
 pub(crate) const RGB_JPEG: &[u8] = include_bytes!("../fixtures/pages/rgb.jpg");
 
-/// `samples` of a `width` by `height` PNG of `colour` and `depth`, with
-/// `palette` where it is indexed.
-pub(crate) fn png_of(
-    (width, height): (u32, u32),
-    (colour, depth): (png::ColorType, png::BitDepth),
-    palette: Option<&[u8]>,
-    samples: &[u8],
-) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, width, height);
-    encoder.set_color(colour);
-    encoder.set_depth(depth);
-    if let Some(palette) = palette {
-        encoder.set_palette(palette.to_vec());
+/// The bytes a stand-in page begins with.
+const MAGIC: &[u8; 4] = b"PAGE";
+
+/// The stand-in decoder of the model's tests: a page of [`encoded`]'s
+/// bytes is the pixels they were made of, [`GREY_JPEG`] and [`RGB_JPEG`]
+/// are their pattern of 16 by 8 in grey and in colour, a media type the
+/// app takes nothing of is refused by name as the helper's client is, and
+/// every other page is refused as corrupt.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct StandIn;
+
+impl Decoder for StandIn {
+    fn decoded(&self, media: &str, bytes: &[u8]) -> Result<Decoded, Undecodable> {
+        StandIn::pixels(media, bytes).map(Decoded::stored)
     }
-    let mut writer = encoder
-        .write_header()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    writer
-        .write_image_data(samples)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    writer
-        .finish()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    bytes
 }
 
-/// `pixels` as an eight-bit PNG.
-pub(crate) fn png(pixels: &Pixels) -> Vec<u8> {
-    let colour = match pixels.colour {
-        Colour::Grey => png::ColorType::Grayscale,
-        Colour::Rgb => png::ColorType::Rgb,
-    };
-    png_of(
-        (pixels.width, pixels.height),
-        (colour, png::BitDepth::Eight),
-        None,
-        &pixels.samples,
-    )
+impl StandIn {
+    /// The pixels of `bytes` in `media`, as [`StandIn`] reads them.
+    pub(crate) fn pixels(media: &str, bytes: &[u8]) -> Result<Pixels, Undecodable> {
+        let format = Format::of(media).ok_or_else(|| Undecodable::Format {
+            media: media.to_owned(),
+        })?;
+        let refused = Undecodable::Refused {
+            format,
+            refusal: Refusal::Corrupt,
+        };
+        if bytes == GREY_JPEG {
+            return Ok(pattern(16, 8, Colour::Grey));
+        }
+        if bytes == RGB_JPEG {
+            return Ok(pattern(16, 8, Colour::Rgb));
+        }
+        let Some(rest) = bytes.strip_prefix(MAGIC) else {
+            return Err(refused);
+        };
+        let word = |at: usize| {
+            rest.get(at..at + 4)
+                .and_then(|four| four.try_into().ok())
+                .map(u32::from_le_bytes)
+        };
+        let (Some(width), Some(height)) = (word(0), word(4)) else {
+            return Err(refused);
+        };
+        let colour = match rest.get(8) {
+            Some(1) => Colour::Grey,
+            Some(3) => Colour::Rgb,
+            _ => return Err(refused),
+        };
+        let samples = rest.get(9..).unwrap_or_default().to_vec();
+        let count = |length: usize| u64::try_from(length).expect("a length");
+        if count(samples.len()) != u64::from(width) * u64::from(height) * count(colour.samples()) {
+            return Err(refused);
+        }
+        Ok(Pixels {
+            width,
+            height,
+            colour,
+            samples,
+        })
+    }
+}
+
+/// `pixels` as the bytes of a stand-in page: [`MAGIC`], the width and
+/// height little-endian, the samples of a pixel, and the samples.
+pub(crate) fn encoded(pixels: &Pixels) -> Vec<u8> {
+    let mut bytes = MAGIC.to_vec();
+    bytes.extend_from_slice(&pixels.width.to_le_bytes());
+    bytes.extend_from_slice(&pixels.height.to_le_bytes());
+    bytes.push(u8::try_from(pixels.colour.samples()).expect("one or three"));
+    bytes.extend_from_slice(&pixels.samples);
+    bytes
 }
 
 /// Pixels of `width` by `height` in `colour`, each sample different from
@@ -75,18 +118,20 @@ pub(crate) fn pattern(width: u32, height: u32, colour: Colour) -> Pixels {
     }
 }
 
+/// The page of `bytes` in `media`, taken in by the stand-in at
+/// `resolution`.
+pub(crate) fn taken(media: &str, bytes: &[u8], resolution: u32) -> Page {
+    let (scan, _) = Scan::taken(&StandIn, media, bytes.to_vec(), resolution)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    Page::new(scan)
+}
+
 /// `pixels` scanned at `resolution`, as a page of the document.
 pub(crate) fn page_of(pixels: &Pixels, resolution: u32) -> Page {
-    Page::new(
-        Scan::new("image/png", png(pixels), resolution)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-    )
+    taken("image/png", &encoded(pixels), resolution)
 }
 
 /// The JPEG `bytes` as a page scanned at `resolution`.
 pub(crate) fn jpeg_page(bytes: &[u8], resolution: u32) -> Page {
-    Page::new(
-        Scan::new("image/jpeg", bytes.to_vec(), resolution)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-    )
+    taken("image/jpeg", bytes, resolution)
 }

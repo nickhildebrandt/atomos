@@ -894,7 +894,7 @@ impl Program {
 
 /// The name of the table's constant of the program or tool named `name`:
 /// its name without `atomos-`, in capitals, `-` as `_` --
-/// `atomos-files-thumbnailer`'s is `FILES_THUMBNAILER`. The table's
+/// `atomos-picture-loader`'s is `PICTURE_LOADER`. The table's
 /// derivation names each constant by it, and the CI's driver knows a
 /// constant of the table by it.
 #[must_use]
@@ -1433,10 +1433,10 @@ mod tests {
     /// name, by one rule its derivation and the CI's driver share.
     /// Technique: partition (a name of one word and of several after
     /// `atomos-`, and one without it). Oracle: the table's constants
-    /// `FILES_THUMBNAILER` and `INIT`.
+    /// `PICTURE_LOADER` and `INIT`.
     #[test]
     fn a_program_s_constant_is_its_name_in_capitals_without_atomos() {
-        assert_eq!(constant("atomos-files-thumbnailer"), "FILES_THUMBNAILER");
+        assert_eq!(constant("atomos-picture-loader"), "PICTURE_LOADER");
         assert_eq!(constant("atomos-init"), "INIT");
         assert_eq!(constant("example-tool"), "EXAMPLE_TOOL");
     }

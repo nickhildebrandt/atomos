@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer asked, every input bounded"
+description = "Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and a thumbnail asked of the decode helper and turned by its picture's orientation, every input bounded"
 
 [package.metadata.atomos]
 domain = "desktop/apps/files"
@@ -35,18 +35,12 @@ atomos-arguments = { workspace = true }
 # The moment of a snapshot of the backup's, read from its name by the one
 # reader both sides share: when an earlier version was kept.
 atomos-backup-moment = { workspace = true }
-# The thumbnailer started with an explicit map of descriptors, waited for
-# with a deadline and ended with its value (decision 0139).
-atomos-confinement = { workspace = true }
 # The session bus the person's search service is asked on, through
 # atomos's own client (decision 0150).
 atomos-dbus = { workspace = true }
 # The service that could not be asked, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
-# The protocol the thumbnailer is asked in, a crate of its own so that
-# the helper links nothing of the model (decision 0139).
-atomos-files-thumbnailer-interface = { workspace = true }
 # The one message type of the desktop: what the model says, by upstream's
 # identifiers (decision 0105).
 atomos-gettext = { workspace = true }
@@ -57,15 +51,20 @@ atomos-journal = { workspace = true }
 # by the desktop's one folding, as every list and search of it matches,
 # and a view's sort by name in the one order of names (decision 0205).
 atomos-matching = { workspace = true }
+# The orientation a thumbnail is shown in, as the one metadata engine
+# names it (decisions 0233 and 0315).
+atomos-metadata = { workspace = true }
 # The kernel's mount table, whose mounts a person reached are the
 # sidebar's drives.
 atomos-mounts = { workspace = true }
+# A thumbnail asked of the decode helper, through its client (decision
+# 0247): Files decodes no picture itself.
+atomos-picture = { workspace = true }
 # A folder's search asked of the person's search service by Files' own
 # question `Find` (roadmap M22.54): the service's interface crate, never
 # the service (§5d rule 4).
 atomos-search-interface = { workspace = true }
-# The descriptors the thumbnailer is handed, and the calls an operation
-# reaches its folders with.
+# The calls an operation reaches its folders with.
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200); the starred list replaced whole, a copy's files written
@@ -87,6 +86,9 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The launcher's and the parent's refusals a thumbnail's client says,
+# matched by the tests (decision 0350).
+atomos-confinement = { workspace = true }
 # How long a test waits for a listing read on a thread of its own: the
 # categories every test of atomos waits by (§5d rule 35).
 atomos-testkit = { workspace = true }

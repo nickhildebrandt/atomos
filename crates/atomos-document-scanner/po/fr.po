@@ -297,6 +297,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "La page est trop grande pour être conservée. Numérisez-la à nouveau à une résolution plus basse, choisie dans les Préférences."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "La page est trop grande pour être conservée. Numérisez-la à nouveau à une résolution de %i ppp ou moins, choisie dans les Préférences."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Impossible d’écrire le fichier. Choisissez un autre dossier ou libérez de l’espace, puis enregistrez à nouveau."
 
@@ -307,6 +312,22 @@ msgstr "Impossible d’encoder la page dans le format choisi. Choisissez un autr
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Numérisez une page avant d’enregistrer le document."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Pages précédentes pas encore affichées"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Les pages numérisées la dernière fois n’ont pas encore pu être affichées. Elles restent conservées et seront affichées dès qu’elles pourront être lues. D’ici là, enregistrez le document pour conserver les pages numérisées maintenant."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Impossible de lire les pages précédentes"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Les pages numérisées la dernière fois ne sont plus conservées. Les pages numérisées depuis sont conservées à leur place."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

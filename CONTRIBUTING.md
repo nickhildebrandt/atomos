@@ -2308,9 +2308,10 @@ power profiles -- the one writer of a processor's governor, preference,
 bias, boost and floor and of the firmware's platform profile, the holds and
 the low battery's -- a program of atomos's own on the target, in place of
 power-profiles-daemon; and the
-Files port, roadmap M22.23, an app's two crates and the helper that
-decodes the images its thumbnails are made of -- a program of its own, as
-decision 0139 asks of every reader of untrusted input;
+Files port, roadmap M22.23, an app's two crates, the pictures its
+thumbnails are made of decoded in a confined helper -- the decode helper
+of decision 0247 since 2026-12-30 -- as decision 0139 asks of every
+reader of untrusted input;
 and [decision
 0215](docs/decisions/0215-the-settings-daemon-without-glib.md), which made
 the settings daemon of a person's session -- GNOME's power policy, on
@@ -2946,10 +2947,8 @@ can test.
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137), with the realisers of the file (its lines, a download's bytes), the directory and the download (M3.139, M3.144), each kind's realiser's epoch worked out of the code its module reaches, and the content key of a computed resource and of a command (M15.78); and the judgement over claimants (decision 0276, M3.167): where two holders' claims meet and what follows, one finding a root cause; the accounts' composer and the identifiers it gives, each kept once given (M3.140) -- pure, no input or output |
 | `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set, whether an image carries it yet and whether it opens files beneath a directory with `openat2(2)` -- the one table, derived from the workspace's manifests by its test and never typed by hand, the sets the Desktop root and the release derive from it, and the owner's closed list of the acts a program does by itself with the other kinds of change of persistent state its code may hold; systemd's escape of a string or a path into a unit's name, the one a program names a unit by; and the words of the one command that builds every program, read by one reader; and each program's settings, declared beside it by the one model of settings and held by its table test (decision 0410) |
 | `atomos-objects` | The owned objects of decision 0275 and the words they are spelled in, for both sides of the workspace: the validated names and paths of the vocabulary, a socket's key as the kernel decides whether two binds overlap, a bus name, the one table of namespaces, every object in one spelling with containment and the locked core's mark -- pure, no input or output; the composition keys an image's declarations in them, and the test daemon a booted machine's sockets and bus names (roadmap M3.170) |
-| `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer asked, every input bounded |
+| `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and a thumbnail asked of the decode helper and turned by its picture's orientation, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
-| `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
-| `atomos-files-thumbnailer-interface` | What Files's model and its confined thumbnailer speak (decision 0139): the request and the answer, a thumbnail or a refusal, written and read within their bounds |
 | `atomos-trash` | The freedesktop.org Trash Specification 1.0, the one way a file is put in the trash, listed there and restored: the home trash and each other file system's top directory trash, information files written first and read as key files, nothing in a trash followed, without a toolkit |
 | `atomos-operations` | The operations service of the atomos Desktop: the long work of every app of a person's, described and handed over with its folders, run beyond the app's process in one service of the person's, each job in a confined helper, journaled, staged and published whole, so that it survives the app's crash, its own and the machine's restart |
 | `atomos-checksum` | atomos's non-cryptographic checksums and hashes, each computed once: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's an append-only file's record checks with, from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, which the cache epochs, a cache root's file, a USB device's mark, a test's directory, the flakes' draws and the synthetic project are named by |
@@ -6228,7 +6227,7 @@ inherited from the workspace, each by the crate it is:
   file's metadata (decisions 0233 and 0315), on `atomos-png`,
   `atomos-xml` with `atomos-yaml`'s place, `atomos-cryptography`'s MD5
   and `atomos-error` alone and Apache-2.0, which the decode helper and
-  Files's thumbnailer link too, as no app's helper may link another
+  Files's model link too, as no app's helper may link another
   app's model, and a model that reads or writes a `file` URI or a
   percent-encoded text -- Files', the Console's, the Text Editor's -- on
   `atomos-uri`, the one percent-encoding and `file` URI (decision 0366) --
@@ -16556,7 +16555,7 @@ atomos Desktop's applications (roadmap M22.298). A desktop takes every
 application by default, the atomos Desktop Utilities an image carries;
 `without` leaves some out, an application atomos adds later still coming;
 `applications` names the ones taken alone. The Clocks bring their alarm
-service and the broker that wakes the machine, Files its thumbnailer --
+service and the broker that wakes the machine, Files the decode helper --
 never named. The session itself -- the compositor, the Secret Service,
 the Settings -- is no choice: no desktop works without it.
 
