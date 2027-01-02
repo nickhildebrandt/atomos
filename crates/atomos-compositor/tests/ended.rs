@@ -290,11 +290,15 @@ fn a_client_whose_connection_a_copy_still_holds_keeps_its_picture_until_the_copy
 #[test]
 fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
     let mut world = World::new(60_000);
-    let pid = std::process::id();
     for on in [false, true] {
         world.session.set_debug_detail(on);
         assert_eq!(world.session.is_debug_detailed(), on);
-        let mut guest = world.guest();
+        // A client of a process of the test's own, which the kernel names
+        // as the session accepts its connection: the process the end is
+        // said by.
+        let (held, [connection]) = common::world::held_connections();
+        let pid = held.id();
+        let mut guest = world.guest_by(connection);
         world.as_guest(&mut guest, |world| {
             let _window = world.shown(100, 80, GREEN);
         });
@@ -349,4 +353,11 @@ fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
             "{debug:?}"
         );
     }
+}
+
+/// The part of a process held still that clients connect as
+/// ([`common::world::Held`]): nothing in a run of the tests.
+#[test]
+fn a_held_process_connects_when_it_is_one() {
+    common::world::hold_where_asked();
 }

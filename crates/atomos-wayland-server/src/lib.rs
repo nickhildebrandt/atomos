@@ -42,19 +42,18 @@
 //! use atomos_wayland_server::Display;
 //!
 //! // A display whose handlers act on a state of `()`, and one client.
-//! let mut display = Display::<()>::new().expect("an epoll instance");
+//! let mut display = Display::<()>::new();
 //! let (ours, theirs) = UnixStream::pair().expect("a socket pair");
 //! let client = display
 //!     .handle()
 //!     .insert_client(ours, Arc::new(()))
 //!     .expect("served");
-//! // Nothing said yet: nothing to read.
-//! assert!(display.ready_clients().expect("asked").is_empty());
-//! // The client hangs up: its socket is ready, and its dispatch ends it.
+//! // Nothing said yet: nothing read of the client its caller names.
+//! assert_eq!(display.dispatch_clients(&mut (), &[client.id()]), 0);
+//! // The client hangs up: its dispatch ends it, and it is gone.
 //! drop(theirs);
-//! assert_eq!(display.ready_clients().expect("asked"), [client.id()]);
 //! assert!(display.dispatch_client(&mut (), &client.id(), &()).is_err());
-//! assert!(display.ready_clients().expect("asked").is_empty());
+//! assert!(display.handle().backend_handle().get_client_data(&client.id()).is_err());
 //! ```
 
 #![forbid(unsafe_code)]
@@ -78,7 +77,7 @@ pub mod wire;
 
 pub use crate::core::{WL_CALLBACK_INTERFACE, WL_DISPLAY_INTERFACE, WL_REGISTRY_INTERFACE};
 pub use dispatch::{DataInit, Dispatch, Make, New, Parsed, Permit, ResourceData, Served, Taken};
-pub use display::{Display, DisplayHandle, Unmade};
+pub use display::{Display, DisplayHandle};
 pub use global::GlobalDispatch;
 pub use id::{ClientId, DisconnectReason, GlobalId, InvalidId, ObjectId, Unsent};
 pub use ledger::{Descriptors, Kept};

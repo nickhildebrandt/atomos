@@ -190,7 +190,9 @@ impl<S: Screen> Session<S> {
             focused: self.desktop.focused_client(),
         };
         let clients = &self.clients;
-        questions.tell_presence(&presence, |client| clients.peer_pidfd(client)?.ok());
+        questions.tell_presence(&presence, |client| {
+            clients.peer_pidfd(client)?.try_clone_to_owned().ok()
+        });
         if let Err(error) = questions.flush() {
             self.said.push((
                 Priority::Warning,

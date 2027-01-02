@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn a_shell_object_of_no_client_s_is_neither_pinged_nor_asked_to_forget() {
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new();
         let handle = display.handle();
         let wm_base = XdgWmBase::from_id(&handle, ObjectId::null()).expect("an inert object");
         let xdg_surface = XdgSurface::from_id(&handle, ObjectId::null()).expect("an inert object");

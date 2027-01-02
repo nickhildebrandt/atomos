@@ -107,7 +107,7 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
 
 /// The test binary started again as the client of the test `test`, on the
 /// display in `runtime`, launched by `session`'s launcher.
-fn client_started<S: atomos_compositor::session::Screen>(
+fn client_started<S: atomos_compositor::session::Screen + 'static>(
     session: &mut Session<S>,
     runtime: &tempfile::TempDir,
     test: &str,
@@ -169,19 +169,28 @@ fn rerun_as_client(
         .expect("the client started")
 }
 
-/// One turn of `session`: a client `listener` brought served, the
-/// clients' requests read, the frame due drawn.
+/// One turn of `session` ([`turned_on`]), on a loop made for it: the
+/// clients' sockets its sources for the turn.
+fn turn(session: &mut Session<Headless>, listener: &UnixListener) {
+    turned_on(&mut SessionLoop::new(session), session, listener);
+}
+
+/// One turn of `session` on `session_loop`: a client `listener` brought
+/// served, the requests of the clients the loop names ready read, the
+/// frame due drawn.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
-fn turn(session: &mut Session<Headless>, listener: &UnixListener) {
+fn turned_on(
+    session_loop: &mut SessionLoop<Headless>,
+    session: &mut Session<Headless>,
+    listener: &UnixListener,
+) {
     if let Ok((stream, _)) = listener.accept() {
         session.insert_client(stream).expect("the client served");
     }
-    session
-        .dispatch_clients(now_us().expect("the clock"))
-        .expect("the clients read");
+    session_loop.dispatched(session, now_us().expect("the clock"));
     session
         .advance(now_us().expect("the clock"))
         .expect("the session's frame");
@@ -633,8 +642,9 @@ impl Woken {
         mut done: impl FnMut(&mut Session<Headless>) -> bool,
     ) -> bool {
         let until = Instant::now() + PATIENCE;
+        let mut session_loop = SessionLoop::new(session);
         loop {
-            self.served_turn(session);
+            self.served_turn(&mut session_loop, session);
             if done(session) {
                 return true;
             }
@@ -651,15 +661,17 @@ impl Woken {
         clippy::disallowed_methods,
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
-    fn served_turn(&mut self, session: &mut Session<Headless>) {
+    fn served_turn(
+        &mut self,
+        session_loop: &mut SessionLoop<Headless>,
+        session: &mut Session<Headless>,
+    ) {
         while let Ok((stream, _)) = self.listener.accept() {
             self.streams
                 .push(stream.try_clone().expect("a copy of the client's stream"));
             session.insert_client(stream).expect("the client served");
         }
-        session
-            .dispatch_clients(now_us().expect("the clock"))
-            .expect("the clients read");
+        session_loop.dispatched(session, now_us().expect("the clock"));
         session
             .advance(now_us().expect("the clock"))
             .expect("the session's frame");
@@ -1477,7 +1489,7 @@ fn turned_within(
         session_loop.woken_by_count(said.try_clone().expect("a copy of the eventfd"));
     }
     loop {
-        turn(session, listener);
+        turned_on(&mut session_loop, session, listener);
         if done(session) {
             return true;
         }

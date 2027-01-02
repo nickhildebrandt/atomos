@@ -103,6 +103,7 @@ use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 
 /// Where a service reads who asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -570,16 +571,61 @@ impl User {
     /// [`Refusal::Untold`] where the kernel cannot say who connected, as
     /// for a descriptor that is no socket.
     pub fn of(stream: &impl AsFd) -> Result<Self, Refusal> {
-        let credentials = atomos_syscall::net::sockopt::socket_peercred(stream).map_err(untold)?;
-        Ok(Self {
-            uid: credentials.uid.as_raw(),
-        })
+        named(stream).map(|(user, _)| user).map_err(untold)
     }
 
     /// The user's ID.
     #[must_use]
     pub fn uid(self) -> u32 {
         self.uid
+    }
+}
+
+/// The user at the other end of `stream`, and the rest of what the kernel
+/// kept of the peer at `connect(2)` (`SO_PEERCRED`): the one reader of it,
+/// for [`User`] and [`Caller`] alike.
+fn named(stream: &impl AsFd) -> Result<(User, atomos_syscall::net::sockopt::UCred), Errno> {
+    let peer = atomos_syscall::net::sockopt::socket_peercred(stream)?;
+    Ok((
+        User {
+            uid: peer.uid.as_raw(),
+        },
+        peer,
+    ))
+}
+
+/// What the kernel answered asked for the process at the other end of a
+/// socket (`SO_PEERPIDFD`), told apart once for every reader of it:
+/// [`Caller`]'s judgment.
+#[derive(Debug)]
+enum Pidfd {
+    /// The process, held by its pidfd.
+    Held(OwnedFd),
+    /// The process ended and was waited for before the kernel was asked --
+    /// its number free for any other: Linux 6.12 answers `EINVAL` then
+    /// (`pidfd_prepare` finds no task), later kernels `ESRCH`.
+    Gone,
+    /// No descriptor is left to hold it by (`EMFILE`, the process's own
+    /// limit, or `ENFILE`, the machine's).
+    Unheld(Errno),
+    /// Any other answer of the kernel's.
+    Untold(Errno),
+}
+
+impl Pidfd {
+    /// The process at the other end of `stream`, as the kernel answers.
+    fn of(stream: &impl AsFd) -> Self {
+        Self::answered(atomos_syscall::net::sockopt::socket_peerpidfd(stream))
+    }
+
+    /// What the kernel's `answer` is.
+    fn answered(answer: Result<OwnedFd, Errno>) -> Self {
+        match answer {
+            Ok(pidfd) => Self::Held(pidfd),
+            Err(Errno::SRCH | Errno::INVAL) => Self::Gone,
+            Err(errno @ (Errno::MFILE | Errno::NFILE)) => Self::Unheld(errno),
+            Err(errno) => Self::Untold(errno),
+        }
     }
 }
 
@@ -590,21 +636,28 @@ impl User {
 /// ([`Caller::admitted`]): the power service, the Network Manager, the wake
 /// broker, the location service and the login daemon; or that places its
 /// process: the keyring and the Secret Service. A placement takes the
-/// caller and closes its pidfd as it ends; an admission borrows it, and a
-/// service that judges once drops it with the judgment, so that the
-/// process is held no longer than it is judged -- what is left is the
-/// [`Admitted`] or [`Judged`] caller --, while one that judges each call anew holds it as
+/// caller and closes its pidfd as it ends; an admission and a judgment of
+/// its system unit borrow it, and a service that judges once drops it with
+/// the judgment, so that the process is held no longer than it is judged --
+/// what is left is the [`Admitted`] or [`Judged`] caller --, while one that
+/// judges each call anew, or ends the process by its pidfd, holds it as
 /// long as the connection.
 ///
 /// The kernel keeps both from the moment of `connect(2)`: a caller named
 /// after its process ended is still the user that connected, and a
-/// judgment of its process refuses it ([`Refusal::Gone`]).
+/// judgment of its process refuses it ([`Refusal::Gone`]). So it keeps the
+/// process's number as it was then ([`Caller::pid`]): what a bound a
+/// service holds each process to is keyed by, never a judgment.
 #[derive(Debug)]
 pub struct Caller {
     /// The user it ran as when it connected.
     user: User,
+    /// Its number, as the kernel gave it at the connection (`SO_PEERCRED`):
+    /// none where it gave none, the process being in no namespace of the
+    /// reader's.
+    pid: Option<Pid>,
     /// Its pidfd, or what the kernel answered where it named none.
-    process: Result<OwnedFd, Errno>,
+    process: Pidfd,
 }
 
 impl Caller {
@@ -617,9 +670,11 @@ impl Caller {
     /// connected is no error here: its user still speaks for the
     /// connection, and a judgment of the process refuses it.
     pub fn of(stream: &impl AsFd) -> Result<Self, Refusal> {
+        let (user, peer) = named(stream).map_err(untold)?;
         Ok(Self {
-            user: User::of(stream)?,
-            process: atomos_syscall::net::sockopt::socket_peerpidfd(stream),
+            user,
+            pid: peer.pid,
+            process: Pidfd::of(stream),
         })
     }
 
@@ -631,7 +686,21 @@ impl Caller {
         self.user
     }
 
-    /// The process's pidfd.
+    /// The process's number, as the kernel gave it when the process
+    /// connected (`SO_PEERCRED`): what a bound a service holds each process
+    /// to is keyed by -- a number the process may since have left for
+    /// another, so never what a judgment reads, which names the process by
+    /// its pidfd --; none where the kernel gave none, the process being in
+    /// no namespace of the service's (`PrivatePIDs=`, a container).
+    #[must_use]
+    pub const fn pid(&self) -> Option<Pid> {
+        self.pid
+    }
+
+    /// The process's pidfd, as the kernel named it when the process
+    /// connected: what names that process for as long as it is open --
+    /// whatever takes its number since --, for a service that ends it or
+    /// hands it on (`SCM_RIGHTS`) rather than judges it here.
     ///
     /// # Errors
     ///
@@ -640,18 +709,18 @@ impl Caller {
     /// answers `EINVAL` then (`pidfd_prepare` finds no task), later
     /// kernels `ESRCH` --, and [`Refusal::Untold`] for any other answer of
     /// the kernel's, as for a table of descriptors that is full.
-    fn pidfd(&self) -> Result<BorrowedFd<'_>, Refusal> {
+    pub fn pidfd(&self) -> Result<BorrowedFd<'_>, Refusal> {
         match &self.process {
-            Ok(pidfd) => Ok(pidfd.as_fd()),
-            Err(Errno::SRCH | Errno::INVAL) => Err(Refusal::Gone),
-            Err(errno) => Err(untold(*errno)),
+            Pidfd::Held(pidfd) => Ok(pidfd.as_fd()),
+            Pidfd::Gone => Err(Refusal::Gone),
+            Pidfd::Unheld(errno) | Pidfd::Untold(errno) => Err(untold(*errno)),
         }
     }
 
     /// What `judgment` says of the process, as the process numbered when
     /// it was said, and still there once said ([`alive`]).
     fn judged_by<T>(
-        self,
+        &self,
         judgment: impl FnOnce(u32, u32) -> Result<T, Refusal>,
     ) -> Result<Judged<T>, Refusal> {
         let uid = self.user.uid;
@@ -723,6 +792,23 @@ impl Caller {
     /// process, [`Refusal::Unreadable`] where its control group's file
     /// cannot be read, [`Refusal::Unplaced`] where that does not read.
     pub fn system_unit(self, processes: &Path) -> Result<Judged<Option<unit::Placement>>, Refusal> {
+        self.system_unit_kept(processes)
+    }
+
+    /// [`Caller::system_unit`], the caller kept rather than taken: for a
+    /// service that keeps it for as long as the connection -- the
+    /// compositor, which ends the process by its pidfd at the person's word
+    /// -- and judges it as it accepts it, naming it no second time. Its
+    /// pidfd is held until the caller is dropped, as a rule's borrowed
+    /// judgment holds it (decision 0216 as amended 2026-12-23, point 1).
+    ///
+    /// # Errors
+    ///
+    /// As [`Caller::system_unit`]'s.
+    pub fn system_unit_kept(
+        &self,
+        processes: &Path,
+    ) -> Result<Judged<Option<unit::Placement>>, Refusal> {
         self.judged_by(|_, pid| unit::of_process(processes, pid, |group| Ok(group.system())))
     }
 
@@ -1067,8 +1153,8 @@ mod tests {
     use atomos_testkit::peers::written;
 
     use super::{
-        Account, Caller, InSession, Refusal, Roots, Rule, SessionKind, SystemUnit, User, UserUnit,
-        absent, group_of, judged_session_process, manager_group, present, unit,
+        Account, Caller, InSession, Pidfd, Refusal, Roots, Rule, SessionKind, SystemUnit, User,
+        UserUnit, absent, group_of, judged_session_process, manager_group, present, unit,
     };
 
     /// Verifies: REQ-PERM-172. Technique: fault-injection. Oracle: specification.
@@ -1514,10 +1600,11 @@ mod tests {
     }
 
     // Requirement: a caller whose process the kernel cannot name is judged
-    // by nothing of its process (R22.35). Technique: each answer of
-    // getsockopt(SO_PEERPIDFD) a connection can have; oracle: socket(7)
-    // and pidfd_open(2) -- no task is a process gone, anything else is
-    // untold.
+    // by nothing of its process (R22.35), and one the kernel gave no number
+    // keeps none (R-P1). Technique: each answer of getsockopt(SO_PEERPIDFD)
+    // a connection can have, with the number SO_PEERCRED gives as none (its
+    // process in no namespace of the reader's); oracle: socket(7) and
+    // pidfd_open(2) -- no task is a process gone, anything else is untold.
     #[test]
     fn a_caller_whose_process_is_not_named_is_gone_or_untold_by_the_kernel_s_answer() {
         for (errno, gone) in [
@@ -1528,9 +1615,10 @@ mod tests {
         ] {
             let caller = Caller {
                 user: User { uid: 1000 },
-                process: Err(errno),
+                pid: None,
+                process: Pidfd::answered(Err(errno)),
             };
-            assert_eq!(caller.user().uid(), 1000);
+            assert_eq!((caller.user().uid(), caller.pid()), (1000, None));
             let refusal = caller.pidfd().map(drop).expect_err("no process");
             assert_eq!(matches!(refusal, Refusal::Gone), gone, "{errno:?}");
             assert_eq!(matches!(refusal, Refusal::Untold(_)), !gone, "{errno:?}");

@@ -17,9 +17,11 @@ mod common;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
+use std::time::Duration;
 
+use atomos_event_loop::EventLoop;
+use atomos_peer::Caller;
 use atomos_syscall::net::UNREAD_DESCRIPTORS;
-use atomos_syscall::net::sockopt::socket_peerpidfd;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::passing;
 use atomos_wayland::clients::{Clients, Dropped, Unserved};
@@ -138,20 +140,46 @@ impl Client {
     }
 }
 
-/// The compositor of a run: its display, its state and its clients.
+/// The compositor of a run: its display, its state, its clients and the
+/// loop whose one wait names them ready.
 struct Compositor {
     display: Display<Server>,
     server: Server,
     clients: Clients,
+    event_loop: EventLoop<()>,
 }
 
 impl Compositor {
+    /// `display` and `server`, its clients served on a loop of their own.
+    fn new(display: Display<Server>, server: Server) -> Self {
+        let mut clients = Clients::new();
+        let event_loop = EventLoop::new().expect("a loop");
+        clients
+            .serve_on(&event_loop.handle())
+            .expect("the clients served on the loop");
+        Self {
+            display,
+            server,
+            clients,
+            event_loop,
+        }
+    }
+
+    /// The loop turned without a wait: whether its wait named a client
+    /// readable.
+    fn ready(&mut self) -> bool {
+        self.event_loop
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the loop turned");
+        self.clients.ready()
+    }
+
     /// Every client's requests read and answered, `ROUNDS` times and on
     /// while a client is ready, and what each heard read.
     fn pump(&mut self, served: &mut [Client]) {
         for round in 0.. {
             flushed(served);
-            if round >= ROUNDS && self.display.ready_clients().expect("asked").is_empty() {
+            if !self.ready() && round >= ROUNDS {
                 return;
             }
             assert!(
@@ -166,6 +194,7 @@ impl Compositor {
     /// heard read -- a client in lockstep with the compositor.
     fn round(&mut self, served: &mut [Client]) {
         flushed(served);
+        let _ready = self.ready();
         self.clients
             .dispatch(&mut self.display, &mut self.server)
             .expect("the clients dispatched");
@@ -206,6 +235,8 @@ fn joined(
     dmabuf: u32,
 ) -> Result<Client, Unserved> {
     let pair = UnixStream::pair().expect("a socket pair");
+    // With its caller, as an accept takes it: this process.
+    let access = access.with_caller(Caller::of(&pair.0).ok());
     joined_on(compositor, pair, access, sandboxed, dmabuf)
 }
 
@@ -293,13 +324,9 @@ fn a_client_that_reads_nothing_is_passed_a_message_s_worth_and_ended_past_what_m
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new().expect("a display");
+    let display = Display::<Server>::new();
     let server = Server::made(&display.handle());
-    let mut compositor = Compositor {
-        display,
-        server,
-        clients: Clients::new().expect("the clients"),
-    };
+    let mut compositor = Compositor::new(display, server);
     // Feedback is the global's from its version 4.
     let mut hoarding = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
     let other = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
@@ -339,6 +366,190 @@ fn a_client_that_reads_nothing_is_passed_a_message_s_worth_and_ended_past_what_m
     );
 }
 
+/// Verifies: R22.33, R22.64. Technique: state-transition, boundary -- its
+/// breaker is the connection's third descriptor left out of
+/// `quota::CONNECTION_DESCRIPTORS`, or opened while nothing waits.
+/// Oracle: the process's own table of descriptors.
+///
+/// A connection holds its socket, shared by the display and the loop, and
+/// its caller's pidfd; while a send waits for its peer's reading, a second
+/// descriptor of its socket too, watched by its edge -- all three of
+/// `quota::CONNECTION_DESCRIPTORS` at once. A client that reads nothing
+/// asks a message's worth of format tables and one more: the one more
+/// waits, and the third is open. Read, the send that waited goes, and the
+/// third is closed again.
+#[test]
+fn a_connection_whose_reading_is_awaited_holds_its_three_descriptors_and_then_two() {
+    atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new();
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor::new(display, server);
+    let before = descriptors_open();
+    let mut hoarding = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
+    // Its socket and its caller's pidfd, and the client's end of it.
+    let at_rest = (quota::CONNECTION_DESCRIPTORS - 1) + 1;
+    assert_eq!(descriptors_open() - before, at_rest, "at rest");
+    let handle = hoarding.queue.handle();
+    for _ in 0..=UNREAD_DESCRIPTORS {
+        hoarding.dmabuf.get_default_feedback(&handle, ());
+    }
+    let flushed = hoarding.connection.flush();
+    hoarding.judged(flushed);
+    assert!(hoarding.failed.is_none(), "its requests written");
+    compositor.pump(&mut []);
+    assert_eq!(compositor.clients.take_dropped(), []);
+    // The tables passed are in flight, no descriptor of this process's
+    // table until read; the one more waits, and its reading is watched.
+    assert_eq!(
+        descriptors_open() - before,
+        quota::CONNECTION_DESCRIPTORS + 1,
+        "its reading awaited"
+    );
+    // Read, each table closed as it is read: the send that waited goes.
+    let mut told = 0;
+    let since = std::time::Instant::now();
+    while told <= UNREAD_DESCRIPTORS {
+        told += tables_told(&mut hoarding);
+        hoarding.heard.events.clear();
+        compositor.pump(&mut []);
+        assert!(
+            since.elapsed() < atomos_testkit::timeout::Timeout::Answer.duration(),
+            "{told} tables told"
+        );
+    }
+    assert_eq!(told, UNREAD_DESCRIPTORS + 1);
+    assert_eq!(descriptors_open() - before, at_rest, "read, at rest again");
+    assert_eq!(compositor.clients.take_dropped(), []);
+}
+
+/// Verifies: R22.64; decision 0149 (the clients' sockets sources of the
+/// one loop). Technique: state transition -- the clients moved to a
+/// second loop while a connection's reading is awaited. Oracle: the count
+/// of this process's descriptors, `quota::CONNECTION_DESCRIPTORS`; the
+/// tables the client is told.
+///
+/// The watch of its reading leaves with the loop the clients leave, its
+/// descriptor closed; the next turn, on the second loop, makes it anew
+/// there, and once the client read, the send that waited goes.
+#[test]
+fn a_connection_whose_reading_is_awaited_is_watched_anew_on_the_loop_the_clients_move_to() {
+    atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new();
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor::new(display, server);
+    let second = EventLoop::new().expect("a loop");
+    let before = descriptors_open();
+    let mut hoarding = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
+    let handle = hoarding.queue.handle();
+    for _ in 0..=UNREAD_DESCRIPTORS {
+        hoarding.dmabuf.get_default_feedback(&handle, ());
+    }
+    let flushed = hoarding.connection.flush();
+    hoarding.judged(flushed);
+    compositor.pump(&mut []);
+    // Its socket, its caller's pidfd and its reading's watch, and the
+    // client's end of it.
+    let awaited = quota::CONNECTION_DESCRIPTORS + 1;
+    assert_eq!(descriptors_open() - before, awaited, "its reading awaited");
+    compositor
+        .clients
+        .serve_on(&second.handle())
+        .expect("served on the second loop");
+    let _first = std::mem::replace(&mut compositor.event_loop, second);
+    assert_eq!(
+        descriptors_open() - before,
+        awaited - 1,
+        "its reading's watch gone with the first loop"
+    );
+    compositor.pump(&mut []);
+    assert_eq!(
+        descriptors_open() - before,
+        awaited,
+        "its reading awaited on the second loop"
+    );
+    let mut told = 0;
+    let since = std::time::Instant::now();
+    while told <= UNREAD_DESCRIPTORS {
+        told += tables_told(&mut hoarding);
+        hoarding.heard.events.clear();
+        compositor.pump(&mut []);
+        assert!(
+            since.elapsed() < atomos_testkit::timeout::Timeout::Answer.duration(),
+            "{told} tables told"
+        );
+    }
+    assert_eq!(told, UNREAD_DESCRIPTORS + 1);
+    assert_eq!(descriptors_open() - before, awaited - 1, "read, at rest");
+    assert_eq!(compositor.clients.take_dropped(), []);
+}
+
+/// Verifies: R22.64 (the bound per holder). Technique: state transition
+/// -- a connection whose send waits for its holder's bound, which its
+/// holder's other connections hold whole, hangs up with nothing of its own
+/// unread. Oracle: the count of this process's descriptors.
+///
+/// Nothing of it is kept: its socket, its caller's pidfd and the watch of
+/// its reading are all closed as it is forgotten.
+#[test]
+fn a_connection_that_hangs_up_while_its_send_waits_for_its_holder_closes_all_it_held() {
+    atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new();
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor::new(display, server);
+    let app = SandboxIdentity {
+        engine: Some("org.atomos.sandbox".to_owned()),
+        app_id: Some("org.example.Hoarder".to_owned()),
+        instance_id: Some("1".to_owned()),
+    };
+    // Its holder's bound passed whole, a message's worth at most on each
+    // connection, none of it read.
+    let mut hoarders = Vec::new();
+    let mut left = passing::HOLDER_UNREAD;
+    while left > 0 {
+        let asked = left.min(UNREAD_DESCRIPTORS);
+        let access = ClientAccess::sandboxed(app.clone());
+        let mut hoarder = joined(&mut compositor, access, true, 4).expect("served");
+        let handle = hoarder.queue.handle();
+        for _ in 0..asked {
+            hoarder.dmabuf.get_default_feedback(&handle, ());
+        }
+        let flushed = hoarder.connection.flush();
+        hoarder.judged(flushed);
+        compositor.pump(&mut []);
+        left -= asked;
+        hoarders.push(hoarder);
+    }
+    let before = descriptors_open();
+    let access = ClientAccess::sandboxed(app);
+    let mut waiting = joined(&mut compositor, access, true, 4).expect("served");
+    let handle = waiting.queue.handle();
+    waiting.dmabuf.get_default_feedback(&handle, ());
+    let flushed = waiting.connection.flush();
+    waiting.judged(flushed);
+    compositor.pump(&mut []);
+    assert_eq!(compositor.clients.take_dropped(), []);
+    assert_eq!(tables_told(&mut waiting), 0, "its table waits");
+    assert_eq!(
+        descriptors_open() - before,
+        quota::CONNECTION_DESCRIPTORS + 1,
+        "its reading awaited"
+    );
+    drop(waiting);
+    compositor.pump(&mut []);
+    assert_eq!(descriptors_open(), before, "all it held closed");
+    assert_eq!(compositor.clients.take_dropped(), []);
+    assert!(hoarders.iter().all(|hoarder| hoarder.failed.is_none()));
+}
+
 /// Verifies: R22.64 (review inflightdescriptors2, finding 2). Technique:
 /// scenario -- a client in lockstep, answered at every turn. Oracle: the
 /// tables it asked for, every one told.
@@ -354,13 +565,9 @@ fn a_client_answered_at_every_turn_that_reads_all_is_passed_without_end() {
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new().expect("a display");
+    let display = Display::<Server>::new();
     let server = Server::made(&display.handle());
-    let mut compositor = Compositor {
-        display,
-        server,
-        clients: Clients::new().expect("the clients"),
-    };
+    let mut compositor = Compositor::new(display, server);
     let client = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
     let mut clients = [client];
     let asked = UNREAD_DESCRIPTORS + passing::HELD_PASSES + 2;
@@ -395,13 +602,9 @@ fn a_hoarder_over_several_connections_holds_its_holder_s_bound_and_the_shell_and
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new().expect("a display");
+    let display = Display::<Server>::new();
     let server = Server::made(&display.handle());
-    let mut compositor = Compositor {
-        display,
-        server,
-        clients: Clients::new().expect("the clients"),
-    };
+    let mut compositor = Compositor::new(display, server);
     let hoarder = SandboxIdentity {
         engine: Some("org.atomos.sandbox".to_owned()),
         app_id: Some("org.example.Hoarder".to_owned()),
@@ -492,13 +695,9 @@ fn a_keyboard_whose_keymap_waits_is_told_nothing_before_it() {
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new().expect("a display");
+    let display = Display::<Server>::new();
     let server = Server::made(&display.handle());
-    let mut compositor = Compositor {
-        display,
-        server,
-        clients: Clients::new().expect("the clients"),
-    };
+    let mut compositor = Compositor::new(display, server);
     let mut client = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
     let handle = client.queue.handle();
     for _ in 0..UNREAD_DESCRIPTORS {
@@ -570,13 +769,9 @@ proptest! {
         let _alone = DESCRIPTORS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let display = Display::<Server>::new().expect("a display");
+        let display = Display::<Server>::new();
         let server = Server::made(&display.handle());
-        let mut compositor = Compositor {
-            display,
-            server,
-            clients: Clients::new().expect("the clients"),
-        };
+        let mut compositor = Compositor::new(display, server);
         let file = memory(64);
         let page = udmabuf_page();
         let instance = SandboxIdentity {
@@ -595,12 +790,13 @@ proptest! {
                     } else {
                         ClientAccess::public()
                     };
-                    // With the pidfd of its process, as a listening socket
-                    // hands a connection over: one of the connection's own
-                    // descriptors (`quota::CONNECTION_DESCRIPTORS`).
+                    // With the caller of its socket, as an accept takes it:
+                    // its process's pidfd one of the connection's own
+                    // descriptors (`quota::CONNECTION_DESCRIPTORS`), and its
+                    // number the key of the bound per process.
                     let (near, far) = UnixStream::pair().expect("a socket pair");
-                    let process = socket_peerpidfd(&near).expect("a pidfd of this process");
-                    let access = access.with_process(Some(Arc::new(process)));
+                    let caller = Caller::of(&near).expect("this process at the other end");
+                    let access = access.with_caller(Some(caller));
                     let held = served.iter().filter(|client| client.sandboxed == sandboxed).count();
                     match joined_on(&mut compositor, (near, far), access, sandboxed, 3) {
                         Ok(client) => {
@@ -707,7 +903,12 @@ fn settled(
         }
         let held = compositor.server.descriptors.held(&client.id);
         prop_assert_eq!(held, client.keeping.len());
-        counted += held + quota::CONNECTION_DESCRIPTORS + 1;
+        // Its socket, which the display and the loop share, and its
+        // process's pidfd, and its far end: the third of the connection's
+        // own (`quota::CONNECTION_DESCRIPTORS`), a second descriptor of its
+        // socket, is open only while its reading is awaited, which a client
+        // that read all it was told is not.
+        counted += held + (quota::CONNECTION_DESCRIPTORS - 1) + 1;
     }
     prop_assert_eq!(descriptors_open() - before, counted);
     prop_assert!(counted - served.len() <= quota::HELD_DESCRIPTORS);

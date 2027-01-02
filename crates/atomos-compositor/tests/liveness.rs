@@ -38,14 +38,16 @@ use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::seat::{AxisFrame, AxisValue};
-use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_toplevel, xdg_wm_base};
 
 use common::named;
-use common::world::{Guest, Window, World, heard_by, location, stepped_headless, told_shell};
+use common::world::{
+    Guest, HeldConnection, Window, World, heard_by, held_connections, location, stepped_headless,
+    told_shell,
+};
 
 /// The key the person presses: `KEY_A`.
 const KEY_A: u32 = 30;
@@ -487,8 +489,8 @@ impl Places {
     }
 
     /// The process `child` placed in `unit`, as the kernel says it is.
-    fn place(&self, child: &std::process::Child, unit: &str) {
-        atomos_testkit::peers::placed(self.processes.path(), child.id(), &unit_group(unit));
+    fn place(&self, pid: u32, unit: &str) {
+        atomos_testkit::peers::placed(self.processes.path(), pid, &unit_group(unit));
     }
 }
 
@@ -518,15 +520,12 @@ enum WindowSays<'a> {
     Title(&'a str),
 }
 
-/// An application whose process is `process`, connected on a socket pair
-/// of the test's own, its window 100 x 80 and white, saying what `says` says,
-/// left silent.
-fn application_of(world: &mut World, process: OwnedFd, says: WindowSays<'_>) -> Guest {
-    let (near, far) = UnixStream::pair().expect("a socket pair");
-    world.session.accept(Accepted::Client {
-        stream: far,
-        process: Some(process),
-    });
+/// An application connected as `connection` -- by a process of the test's
+/// own, which the kernel names its caller ([`held_connections`]) --, its
+/// window 100 x 80 and white, saying what `says` says, left silent.
+fn application_of(world: &mut World, connection: HeldConnection, says: WindowSays<'_>) -> Guest {
+    let (accepted, near) = connection.into_parts();
+    world.session.accept(accepted);
     let mut app = world.guest_on(near);
     world.as_guest(&mut app, |world| {
         let _seat = world.seat();
@@ -620,11 +619,6 @@ const BREAKING_TITLE: &str = "Notes\n\x1b[2J\u{202e}";
 /// its title, quoted, in each line).
 #[test]
 fn the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_is_no_app_s() {
-    const TEST: &str =
-        "the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_is_no_app_s";
-    if held_still() {
-        return;
-    }
     // State transitions of the close dialog's choices (atomos-desktop-shell-v1.xml:
     // wait_for_window, force_quit_window): Wait hides the dialog and asks
     // again; Force Quit ends the app. A number not the dialog's, or a
@@ -638,13 +632,9 @@ fn the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_
     let places = Places::of(&mut world);
     let named = "atomos-liveness.scope";
     let kill = places.group(named, true);
-    let (mut process, pidfd) = a_process(TEST);
-    places.place(&process, named);
-    let mut app = application_of(
-        &mut world,
-        Arc::into_inner(pidfd).expect("the one pidfd"),
-        WindowSays::Title(BREAKING_TITLE),
-    );
+    let (mut process, [connection]) = held_connections();
+    places.place(process.id(), named);
+    let mut app = application_of(&mut world, connection, WindowSays::Title(BREAKING_TITLE));
     let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
     // A number other than the dialog's is ignored.
     shell.wait_for_window(number + 1);
@@ -689,7 +679,7 @@ fn the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_
     let _said = world.session.take_said();
     another_component_ends_nothing(&mut world, number);
     assert!(
-        process.try_wait().expect("its state").is_none(),
+        process.process().try_wait().expect("its state").is_none(),
         "the process ended"
     );
     // Force Quit: SIGKILL through its pidfd to its process alone, and the
@@ -708,16 +698,12 @@ fn the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_
             )
         )]
     );
-    assert!(killed(&mut process), "not ended by SIGKILL");
+    assert!(killed(process.process()), "not ended by SIGKILL");
     assert_eq!(written(&kill), "");
 }
 
 #[test]
 fn force_quit_ends_an_app_s_whole_unit_by_its_group_and_nothing_beside_it() {
-    const TEST: &str = "force_quit_ends_an_app_s_whole_unit_by_its_group_and_nothing_beside_it";
-    if held_still() {
-        return;
-    }
     // Requirement: Force Quit ends the app's whole unit, in one write to
     // its group's `cgroup.kill`, read from the control group the kernel
     // names for the client's process, never from what the client says:
@@ -733,11 +719,11 @@ fn force_quit_ends_an_app_s_whole_unit_by_its_group_and_nothing_beside_it() {
     let own = "app-de.ts13.atomos.Storm-4c1d.scope";
     let beside = "app-de.ts13.atomos.Neighbour.service";
     let [kill, neighbours] = [own, beside].map(|unit| places.group(unit, true));
-    let (mut process, pidfd) = a_process(TEST);
-    places.place(&process, own);
+    let (mut process, [connection]) = held_connections();
+    places.place(process.id(), own);
     let mut app = application_of(
         &mut world,
-        Arc::into_inner(pidfd).expect("the one pidfd"),
+        connection,
         WindowSays::AppId("de.ts13.atomos.Neighbour"),
     );
     let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
@@ -755,18 +741,13 @@ fn force_quit_ends_an_app_s_whole_unit_by_its_group_and_nothing_beside_it() {
         )]
     );
     assert_eq!(written(&kill), "1");
-    assert!(killed(&mut process), "not ended by SIGKILL");
+    assert!(killed(process.process()), "not ended by SIGKILL");
     // Nothing beside it: the app it said it is.
     assert_eq!(written(&neighbours), "");
 }
 
 #[test]
 fn force_quit_of_an_app_whose_group_cannot_be_killed_ends_its_process_and_says_an_error() {
-    const TEST: &str =
-        "force_quit_of_an_app_whose_group_cannot_be_killed_ends_its_process_and_says_an_error";
-    if held_still() {
-        return;
-    }
     // Breaker of the whole unit's end: its group's `cgroup.kill` is not
     // there to write -- a hierarchy not bound into the compositor's
     // namespace, the person's manager started anew under it. Requirement:
@@ -777,11 +758,11 @@ fn force_quit_of_an_app_whose_group_cannot_be_killed_ends_its_process_and_says_a
     let places = Places::of(&mut world);
     let own = "app-de.ts13.atomos.Storm.service";
     let kill = places.group(own, false);
-    let (mut process, pidfd) = a_process(TEST);
-    places.place(&process, own);
+    let (mut process, [connection]) = held_connections();
+    places.place(process.id(), own);
     let mut app = application_of(
         &mut world,
-        Arc::into_inner(pidfd).expect("the one pidfd"),
+        connection,
         WindowSays::AppId("de.ts13.atomos.Storm"),
     );
     let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
@@ -802,17 +783,12 @@ fn force_quit_of_an_app_whose_group_cannot_be_killed_ends_its_process_and_says_a
         ),
         "{said:?}"
     );
-    assert!(killed(&mut process), "not ended by SIGKILL");
+    assert!(killed(process.process()), "not ended by SIGKILL");
     assert!(!kill.exists());
 }
 
 #[test]
 fn force_quit_ends_the_whole_unit_of_a_client_whose_connecting_process_forked_and_ended() {
-    const TEST: &str =
-        "force_quit_ends_the_whole_unit_of_a_client_whose_connecting_process_forked_and_ended";
-    if held_still() {
-        return;
-    }
     // Requirement: an app whose process connected, handed its connection
     // to a process it forked and ended (mutter#1822) is still ended whole:
     // the unit it ran in is read once, as it connected, and its run is
@@ -825,18 +801,18 @@ fn force_quit_ends_the_whole_unit_of_a_client_whose_connecting_process_forked_an
     let places = Places::of(&mut world);
     let own = "app-de.ts13.atomos.Forking.service";
     let kill = places.group(own, true);
-    let (mut process, pidfd) = a_process(TEST);
-    places.place(&process, own);
+    let (mut process, [connection]) = held_connections();
+    places.place(process.id(), own);
     let mut app = application_of(
         &mut world,
-        Arc::into_inner(pidfd).expect("the one pidfd"),
+        connection,
         WindowSays::AppId("de.ts13.atomos.Forking"),
     );
     // The process that connected ends; its connection lives on.
-    drop(process.stdin.take());
+    process.let_go();
     assert!(
-        atomos_testkit::run::ended(&process, Timeout::Answer).expect("waited")
-            && process.wait().expect("its status").success(),
+        atomos_testkit::run::ended(process.process(), Timeout::Answer).expect("waited")
+            && process.process().wait().expect("its status").success(),
         "the connecting process did not end by itself"
     );
     let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
@@ -874,14 +850,10 @@ fn a_program_of_a_terminal_ends_alone_and_its_shell_stays() {
     let named = format!("{}{:032x}.service", atomos_peer::unit::TERMINAL_PREFIX, 7);
     let kill = places.group(&named, true);
     let (mut shell_process, _shells) = a_process(TEST);
-    let (mut program, pidfd) = a_process(TEST);
-    places.place(&shell_process, &named);
-    places.place(&program, &named);
-    let mut app = application_of(
-        &mut world,
-        Arc::into_inner(pidfd).expect("the one pidfd"),
-        WindowSays::Title("vim"),
-    );
+    let (mut program, [connection]) = held_connections();
+    places.place(shell_process.id(), &named);
+    places.place(program.id(), &named);
+    let mut app = application_of(&mut world, connection, WindowSays::Title("vim"));
     let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
     // A program of no app (the rulebook's R22.88), Force Quit by its
     // window's number all the same.
@@ -906,7 +878,7 @@ fn a_program_of_a_terminal_ends_alone_and_its_shell_stays() {
             )
         )]
     );
-    assert!(killed(&mut program), "not ended by SIGKILL");
+    assert!(killed(program.process()), "not ended by SIGKILL");
     // Its shell runs on, and its unit is not killed.
     assert!(
         shell_process.try_wait().expect("its state").is_none(),
@@ -1806,10 +1778,8 @@ fn a_second_of(world: &mut World, hertz: i64, event: impl Fn(i64, i64) -> Event)
         // The ping told, and answered where the client answers.
         world.pump();
         let started = Instant::now();
-        world
-            .session
-            .dispatch_clients(world.now_us())
-            .expect("the clients read");
+        let now_us = world.now_us();
+        world.dispatch_once(now_us);
         spent += started.elapsed();
     }
     let events = u128::try_from(hertz).unwrap_or(1);
@@ -1920,4 +1890,11 @@ fn a_scroll_or_a_resize_asks_a_client_at_most_once_a_refresh_and_once_a_wait() {
          session's an event; held, {held} ping, {held_ns} ns"
     );
     world.button(BTN_LEFT, false);
+}
+
+/// The part of a process held still that clients connect as
+/// ([`common::world::Held`]): nothing in a run of the tests.
+#[test]
+fn a_held_process_connects_when_it_is_one() {
+    common::world::hold_where_asked();
 }

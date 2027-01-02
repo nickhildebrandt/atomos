@@ -35,8 +35,8 @@ version = "0.31.14"
 
 [dependencies]
 # The sockets' messages and the descriptors beside them (recvmsg(2),
-# sendmsg(2)), and the epoll instance the clients are watched by: every
-# call through atomos's one interface to the kernel (decision 0125).
+# sendmsg(2)): every call through atomos's one interface to the kernel
+# (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }

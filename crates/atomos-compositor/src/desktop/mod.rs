@@ -890,10 +890,10 @@ impl Desktop {
     /// ([`termination::placed`]).
     pub(crate) fn placed_as_connected(
         &self,
-        process: Option<&std::os::fd::OwnedFd>,
+        process: Option<std::os::fd::BorrowedFd<'_>>,
         uid: u32,
     ) -> Option<atomos_wayland::access::Placed> {
-        process.and_then(|process| termination::placed(process, uid, &self.unit_placing))
+        process.and_then(|process| termination::placed(&process, uid, &self.unit_placing))
     }
 
     /// Whether the windows are laid out as a kiosk's.

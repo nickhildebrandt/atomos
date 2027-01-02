@@ -42,7 +42,7 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use atomos_syscall::net::{SendFlags, sendmsg};
 use atomos_wayland_server::bounds::DESCRIPTORS;
@@ -352,16 +352,38 @@ fn counted(handle: &Handle, client: &ClientId, fuzzer: &Fuzzer) {
     }
 }
 
-/// The display dispatches `client` while it is ready, by the reader the
-/// compositor calls for each client ready, as the compositor's loop turns:
-/// one dispatch reads it once (`bounds::READS`).
-fn drained(display: &mut Display<Fuzzer>, fuzzer: &mut Fuzzer, client: &ClientId) {
+/// Whether the socket the display serves the client by, `socket`, is
+/// readable now -- something to read, hung up, or shut --, as the
+/// compositor's loop names a client ready: never once the display let the
+/// client go, and its socket with it.
+fn ready(socket: &Weak<UnixStream>) -> bool {
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    let Some(socket) = socket.upgrade() else {
+        return false;
+    };
+    let mut asked = [PollFd::new(&*socket, PollFlags::IN)];
+    let now = atomos_syscall::time::Timespec::from(std::time::Duration::ZERO);
+    match poll(&mut asked, Some(&now)) {
+        Ok(_) => asked[0]
+            .revents()
+            .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERROR),
+        Err(error) => panic!("the client's socket could not be asked: {error}"),
+    }
+}
+
+/// The display dispatches `client` while it is ready, as the compositor's
+/// loop names it at each turn, by the reader the compositor calls for each
+/// client its loop named: one dispatch reads it once (`bounds::READS`).
+fn drained(
+    display: &mut Display<Fuzzer>,
+    fuzzer: &mut Fuzzer,
+    client: &ClientId,
+    socket: &Weak<UnixStream>,
+) {
     for _ in 0..MOST_DISPATCHES {
         let _dispatched = display.dispatch_client(fuzzer, client, &());
-        match display.ready_clients() {
-            Ok(ready) if ready.is_empty() => return,
-            Ok(_) => {}
-            Err(error) => panic!("the clients ready could not be asked: {error}"),
+        if !ready(socket) {
+            return;
         }
     }
     panic!("the client stayed ready past {MOST_DISPATCHES} dispatches");
@@ -372,15 +394,15 @@ fn drained(display: &mut Display<Fuzzer>, fuzzer: &mut Fuzzer, client: &ClientId
 fn exercise(data: &[u8], spare: &File) {
     let before = open();
     {
-        let Ok(mut display) = Display::<Fuzzer>::new() else {
-            return;
-        };
+        let mut display = Display::<Fuzzer>::new();
         let handle = display.handle().backend_handle();
         let mut fuzzer = Fuzzer::default();
         let _global = display.handle().create_global::<Fuzzer, Sink, ()>(3, ());
         let Ok((theirs, ours)) = UnixStream::pair() else {
             return;
         };
+        let theirs = Arc::new(theirs);
+        let socket = Arc::downgrade(&theirs);
         let Ok(client) = display.handle().insert_client(theirs, Arc::new(())) else {
             return;
         };
@@ -405,11 +427,11 @@ fn exercise(data: &[u8], spare: &File) {
                 );
             }
             // The reader the compositor calls for each client ready.
-            drained(&mut display, &mut fuzzer, &client);
+            drained(&mut display, &mut fuzzer, &client, &socket);
             counted(&handle, &client, &fuzzer);
         }
         drop(ours);
-        drained(&mut display, &mut fuzzer, &client);
+        drained(&mut display, &mut fuzzer, &client, &socket);
         display.clean_up(&mut fuzzer, &());
         // What the handler kept, it lets go of as its client goes.
         fuzzer.kept.clear();

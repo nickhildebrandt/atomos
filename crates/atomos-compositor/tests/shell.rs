@@ -27,9 +27,6 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::desktop::{BAR_AWAITED_US, Drawn, Mode, ShellChange, ShellSurface};
-use atomos_compositor::headless::Headless;
-use atomos_compositor::session::{Session, serve_clients, turn};
-use atomos_event_loop::EventLoop;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1;
@@ -1326,13 +1323,14 @@ fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_w
 fn a_component_ended_for_a_connection_that_takes_nothing_is_forgotten_by_the_loop_which_then_rests()
 {
     // State transition through the compositor's own loop -- `session::turn`
-    // on the sources `session::serve_clients` adds -- and not the harness's
-    // pump, which dispatches every client at every step: the top bar shuts
-    // its reading, so that its socket polls writable while nothing sent it
-    // can be written. The flush that fails ends it; the display forgets an
-    // ended client only at a dispatch's clean-up, while the connection,
-    // still awaited for room, keeps the loop's room source ready. The loop forgets
-    // the component without any other client speaking, and then rests.
+    // on the sources `session::serve_clients` adds, the world's own loop --
+    // and not the harness's pump, which dispatches the clients at every
+    // step: the top bar shuts its reading, so that its socket polls
+    // writable while nothing sent it can be written. The flush that fails
+    // ends it; the display forgets an ended client only at a dispatch's
+    // clean-up, while the connection, still awaited for room, keeps its
+    // socket's source ready. The loop forgets the component without any
+    // other client speaking, and then rests.
     // Oracle: the components the shell waits on, and the turns the loop
     // takes in a fifth of a second against the ten-millisecond turns it is
     // given.
@@ -1351,8 +1349,6 @@ fn a_component_ended_for_a_connection_that_takes_nothing_is_forgotten_by_the_loo
     UnixStream::from(socket)
         .shutdown(std::net::Shutdown::Read)
         .expect("its reading shut");
-    let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
-    serve_clients(&event_loop.handle(), &mut world.session).expect("the clients' sources");
     // Titles changed, a turn each, until one cannot be told: the top bar's
     // flush failed, and it was ended.
     let since = Instant::now();
@@ -1370,7 +1366,7 @@ fn a_component_ended_for_a_connection_that_takes_nothing_is_forgotten_by_the_loo
             .connection
             .flush()
             .expect("the application's requests sent");
-        turn(&mut event_loop, &mut world.session, LONGEST).expect("a turn");
+        world.turn_on_its_loop(LONGEST);
         count += 1;
     }
     // Nothing more is sent by any client: the loop alone forgets it.
@@ -1380,12 +1376,12 @@ fn a_component_ended_for_a_connection_that_takes_nothing_is_forgotten_by_the_loo
             since.elapsed() < Timeout::Answer.duration(),
             "the ended top bar was never forgotten"
         );
-        turn(&mut event_loop, &mut world.session, LONGEST).expect("a turn");
+        world.turn_on_its_loop(LONGEST);
     }
     let since = Instant::now();
     let mut turns = 0;
     while since.elapsed() < Duration::from_millis(200) {
-        turn(&mut event_loop, &mut world.session, LONGEST).expect("a turn");
+        world.turn_on_its_loop(LONGEST);
         turns += 1;
     }
     assert!(turns < 100, "{turns} turns in 200 ms: the loop never rests");
@@ -2911,4 +2907,11 @@ fn a_window_closed_from_the_overview_keeps_its_caption_while_it_fades_and_comes_
     world.pump();
     let held = captions(&world.session.desktop().whole_shell_state()).expect("captions");
     assert_eq!(held, vec![(numbers[1], width_of(&world, 1))]);
+}
+
+/// The part of a process held still that clients connect as
+/// ([`common::world::Held`]): nothing in a run of the tests.
+#[test]
+fn a_held_process_connects_when_it_is_one() {
+    common::world::hold_where_asked();
 }

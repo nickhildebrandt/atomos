@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn a_window_s_data_over_another_role_holds_no_window_state() {
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new();
         let handle = display.handle();
         let data = ToplevelData {
             role: undecided(&handle),

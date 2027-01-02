@@ -424,7 +424,7 @@ mod tests {
     /// or one before the last -- hands the keyboard to nobody.
     #[test]
     fn a_frame_presented_for_another_showing_hands_no_question_the_keyboard() {
-        let display = Display::<Desktop>::new().expect("a display");
+        let display = Display::<Desktop>::new();
         let output = Output::new(
             Identity {
                 name: WireString::new("HEADLESS-1").expect("no NUL"),

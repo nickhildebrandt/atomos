@@ -48,8 +48,11 @@
 //! state ([`World::until`]), both over a channel the loop wakes for; what
 //! it shows ([`Shown`]) is judged after every turn.
 
+use std::cell::OnceCell;
 use std::num::NonZeroUsize;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -57,7 +60,8 @@ use std::time::{Duration, Instant};
 
 use atomos_display_scale::Scale;
 use atomos_event_loop::{
-    EventLoop, Generic, PostAction, Readiness, Received, Refused, Sender, TimeoutAction, Timer,
+    EventLoop, Generic, LoopHandle, PostAction, Readiness, Received, Refused, RegistrationToken,
+    Sender, TimeoutAction, Timer,
 };
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ClientAccess;
@@ -490,6 +494,13 @@ struct Compositor {
 struct Served {
     display: Display<Compositor>,
     compositor: Compositor,
+    /// The loop, of which each client's socket is a source from its
+    /// connection to its end, as the compositor's are: its wait names the
+    /// clients ready.
+    handle: LoopHandle<Served>,
+    /// Each client's source, by the client: taken out of the loop once the
+    /// display let the client go.
+    sources: Vec<(ClientId, RegistrationToken)>,
     /// The world's states waited for.
     waits: Vec<Wait>,
     /// Whether the test is gone.
@@ -566,15 +577,10 @@ fn served(
     ready: &mpsc::Sender<Result<Sender<Asked>, String>>,
     said: &Arc<Mutex<Vec<String>>>,
 ) -> Result<(), Failed> {
-    let display = Display::<Compositor>::new().map_err(failed("its display"))?;
+    let display = Display::<Compositor>::new();
     let compositor = compositor(&display.handle(), role)?;
     let mut event_loop = EventLoop::<Served>::new().map_err(failed("its loop"))?;
     let handle = event_loop.handle();
-    let clients = display.poll_fd().try_clone_to_owned();
-    let clients = Generic::new(clients.map_err(failed("its display's descriptor"))?);
-    handle
-        .insert_source(clients, dispatched)
-        .map_err(failed("its clients"))?;
     let socket = ListeningSocketSource::bind(directory, NAME).map_err(failed("its socket"))?;
     let accepting = {
         let said = Arc::clone(said);
@@ -600,6 +606,8 @@ fn served(
     let mut served = Served {
         display,
         compositor,
+        handle,
+        sources: Vec::new(),
         waits: Vec::new(),
         ended: false,
     };
@@ -639,13 +647,33 @@ enum Failed {
     },
 }
 
-/// The clients' requests dispatched, as the display's descriptor says
-/// there are some.
-fn dispatched(_: Readiness, served: &mut Served) -> Result<PostAction, std::io::Error> {
-    let dispatched = served.display.dispatch_clients(&mut served.compositor);
-    dispatched
-        .map(|_| PostAction::Continue)
-        .map_err(std::io::Error::other)
+/// The client the display served a socket as, `inserted`; or, where the
+/// display refused it, the socket's source `token` taken out of the loop
+/// of `handle`, and the socket closed with it.
+///
+/// # Errors
+///
+/// The display's refusal.
+fn served_as(
+    handle: &LoopHandle<Served>,
+    token: RegistrationToken,
+    inserted: Result<Client, std::io::Error>,
+) -> Result<Client, std::io::Error> {
+    match inserted {
+        Ok(client) => Ok(client),
+        Err(error) => {
+            let _gone = handle.remove(token);
+            Err(error)
+        }
+    }
+}
+
+/// The requests of the client `id` dispatched, as its socket's source
+/// says there are some, or that it hung up.
+fn dispatched(served: &mut Served, id: &ClientId) {
+    let _read = served
+        .display
+        .dispatch_clients(&mut served.compositor, std::slice::from_ref(id));
 }
 
 impl Served {
@@ -653,11 +681,11 @@ impl Served {
     /// role -- and said.
     fn accepted(&mut self, accepted: Accepted) -> String {
         match accepted {
-            Accepted::Client { stream, process } => {
+            Accepted::Client { stream, caller } => {
                 let access = ClientAccess::shell(self.compositor.role);
-                let access = Arc::new(access.with_process(process.map(Arc::new)));
-                let inserted = self.display.handle().insert_client(stream, access);
-                failure(inserted, "a client could not be served")
+                let access = Arc::new(access.with_caller(caller.ok()));
+                let served = self.serve(stream, access);
+                failure(served, "a client could not be served")
                     .unwrap_or_else(|| String::from("a client connected"))
             }
             Accepted::Resumed((_, _, line)) | Accepted::Shut((_, _, line)) => line,
@@ -666,6 +694,37 @@ impl Served {
                 |(_, _, line)| line,
             ),
         }
+    }
+
+    /// `stream` served as a client of `access`, its socket a source of the
+    /// loop from now on: watched first, so that a socket the loop refuses
+    /// is never served -- closed at once, its peer told so --, and served
+    /// then, its watch taken out where the display refuses it.
+    fn serve(
+        &mut self,
+        stream: UnixStream,
+        access: Arc<ClientAccess>,
+    ) -> Result<(), std::io::Error> {
+        let socket = Arc::new(stream);
+        // The client's id, set once the display served it: the loop
+        // dispatches nothing before, so none is told without it.
+        let id: Rc<OnceCell<ClientId>> = Rc::new(OnceCell::new());
+        let told = Rc::clone(&id);
+        let token = self
+            .handle
+            .insert_source(
+                Generic::<_, std::io::Error>::new(Arc::clone(&socket)),
+                move |_: Readiness, served: &mut Served| {
+                    told.get().into_iter().for_each(|id| dispatched(served, id));
+                    Ok(PostAction::Continue)
+                },
+            )
+            .map_err(std::io::Error::other)?;
+        let inserted = self.display.handle().insert_client(socket, access);
+        let client = served_as(&self.handle, token, inserted)?;
+        let _first = id.set(client.id());
+        self.sources.push((client.id(), token));
+        Ok(())
     }
 
     /// What the test asked, done.
@@ -686,6 +745,7 @@ impl Served {
 /// under it now, the shell's state told, what the world said to its
 /// clients flushed, and each state waited for that holds told.
 fn turned(served: &mut Served, said: &Mutex<Vec<String>>) {
+    served.forget_gone();
     served.compositor.repick();
     served.compositor.shell.tell(|_| PIECE_BYTES);
     // Said before it is flushed: a client that hears the world's answer
@@ -705,6 +765,20 @@ fn turned(served: &mut Served, said: &Mutex<Vec<String>>) {
 }
 
 impl Served {
+    /// The sources of the clients the display let go taken out of the
+    /// loop, their sockets closed with them.
+    fn forget_gone(&mut self) {
+        let backend = self.display.handle().backend_handle();
+        let handle = &self.handle;
+        self.sources.retain(|(id, token)| {
+            let served = backend.get_client_data(id).is_ok();
+            if !served {
+                let _gone = handle.remove(*token);
+            }
+            served
+        });
+    }
+
     /// A refresh: every frame callback waiting answered, and the next
     /// refresh due ([`FRAME`]).
     fn refreshed(_: Instant, served: &mut Self) -> TimeoutAction {
@@ -1191,7 +1265,7 @@ mod tests {
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::Duration;
 
-    use atomos_event_loop::Refused;
+    use atomos_event_loop::{Generic, PostAction, Readiness, Refused};
     use atomos_journal::Priority;
     use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
     use atomos_testkit::timeout::Timeout;
@@ -1267,7 +1341,7 @@ mod tests {
     /// no copy standing in for a program gone.
     #[test]
     fn the_clipboard_s_history_is_answered_as_the_world_has_none() {
-        let display = Display::<Compositor>::new().expect("a display");
+        let display = Display::<Compositor>::new();
         let compositor = compositor(&display.handle(), ShellRole::Panel).expect("a compositor");
         let (stream, _other) = UnixStream::pair().expect("a pair");
         let client = display
@@ -1338,11 +1412,14 @@ mod tests {
     /// socket says it.
     #[test]
     fn a_connection_not_accepted_is_said() {
-        let display = Display::new().expect("a display");
+        let display = Display::new();
         let compositor = compositor(&display.handle(), ShellRole::Panel).expect("a compositor");
+        let event_loop = atomos_event_loop::EventLoop::<Served>::new().expect("a loop");
         let mut served = Served {
             display,
             compositor,
+            handle: event_loop.handle(),
+            sources: Vec::new(),
             waits: Vec::new(),
             ended: false,
         };
@@ -1364,6 +1441,75 @@ mod tests {
             served.accepted(Accepted::Refused { pause, said }),
             "no descriptor left"
         );
+    }
+
+    /// The world's state as its thread holds it, on `event_loop`.
+    fn served(event_loop: &atomos_event_loop::EventLoop<Served>) -> Served {
+        let display = Display::new();
+        let compositor = compositor(&display.handle(), ShellRole::Panel).expect("a compositor");
+        Served {
+            display,
+            compositor,
+            handle: event_loop.handle(),
+            sources: Vec::new(),
+            waits: Vec::new(),
+            ended: false,
+        }
+    }
+
+    /// Verifies: M0.308. Technique: fault-injection -- a stream the loop
+    /// refuses to watch: a regular file, which epoll refuses. Oracle:
+    /// specification -- a client served is a source of the loop; one the
+    /// loop refuses is never served: the display holds nothing of it, and
+    /// the refusal is said.
+    #[test]
+    fn a_client_the_loop_refuses_is_never_served() {
+        let event_loop = atomos_event_loop::EventLoop::<Served>::new().expect("a loop");
+        let mut served = served(&event_loop);
+        let (stream, _other) = UnixStream::pair().expect("a pair");
+        let access = Arc::new(ClientAccess::shell(ShellRole::Panel));
+        served.serve(stream, Arc::clone(&access)).expect("served");
+        assert_eq!(served.sources.len(), 1);
+        assert_eq!(Arc::strong_count(&access), 2, "the display holds it");
+        let file = std::fs::File::open("/proc/self/stat").expect("a file");
+        let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
+        let access = Arc::new(ClientAccess::shell(ShellRole::Panel));
+        let refused = served
+            .serve(stream, Arc::clone(&access))
+            .expect_err("a file is no source");
+        assert!(
+            atomos_error::said(&refused).starts_with("the kernel refused the event loop's "),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(served.sources.len(), 1);
+        assert_eq!(Arc::strong_count(&access), 1, "the display holds nothing");
+        assert!(!access.is_disconnected(), "never served");
+    }
+
+    /// Verifies: M0.308. Technique: fault-injection -- the display's
+    /// refusal, which no connection reaches short of `u32::MAX` clients.
+    /// Oracle: specification -- the socket's source leaves the loop: the
+    /// loop holds no source of its token after.
+    #[test]
+    fn a_socket_the_display_refused_leaves_the_loop() {
+        let event_loop = atomos_event_loop::EventLoop::<Served>::new().expect("a loop");
+        let served = served(&event_loop);
+        let (stream, _other) = UnixStream::pair().expect("a pair");
+        let token = served
+            .handle
+            .insert_source(
+                Generic::<_, std::io::Error>::new(stream),
+                |_: Readiness, _: &mut Served| Ok(PostAction::Continue),
+            )
+            .expect("watched");
+        let refused = std::io::Error::from(std::io::ErrorKind::OutOfMemory);
+        let said = super::served_as(&served.handle, token, Err(refused)).expect_err("refused");
+        assert_eq!(said.kind(), std::io::ErrorKind::OutOfMemory);
+        assert!(matches!(
+            served.handle.remove(token),
+            Err(atomos_event_loop::Error::Stale)
+        ));
     }
 
     /// Verifies: M0.308. Technique: partition. Oracle: specification.

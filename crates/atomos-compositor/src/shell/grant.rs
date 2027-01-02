@@ -55,7 +55,6 @@
 //! (CONTRIBUTING §15.18). The greeter's account has no person's processes:
 //! its compositor and its login screen are all that run as it.
 
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use atomos_journal::Priority;
@@ -138,20 +137,30 @@ pub fn role_of(placement: &Placement, uid: u32, served: Served) -> Option<Handed
         .find(|role| unit_of(*role).as_deref() == Some(unit))
 }
 
-/// The access of the client that connected on `stream`, judged for the
+/// The access of the client `caller` names -- the process the kernel named
+/// as its connection was accepted, or why it named none --, judged for the
 /// compositor that runs as user `uid` and serves `served`, the processes'
 /// files read under `processes` -- `None` for a client a greeter's
 /// compositor refuses: every one that is not the greeter's --; and the
 /// line to say of it, where there is one: a role's grant, a refusal, or a
-/// judgment that could not be made.
+/// judgment that could not be made. The caller is the one the connection
+/// is served with: who connected is named once (decision 0216).
 #[must_use]
 pub fn access(
-    stream: &UnixStream,
+    caller: Result<&Caller, &Refusal>,
     uid: u32,
     served: Served,
     processes: &Path,
 ) -> (Option<Access>, Option<atomos_journal::Said>) {
-    let judged = granted(stream, uid, served, processes);
+    let refused;
+    let judged = match caller.map(|caller| granted(caller, uid, served, processes)) {
+        Ok(Ok(verdict)) => Ok(verdict),
+        Ok(Err(refusal)) => {
+            refused = refusal;
+            Err(&refused)
+        }
+        Err(refusal) => Err(refusal),
+    };
     let said = match (&judged, served) {
         (Ok(Some((role, pid))), _) => Some((
             Priority::Info,
@@ -208,25 +217,23 @@ fn said_of(role: HandedRole) -> String {
     }
 }
 
-/// The role the process at the other end of `stream` is granted by a
-/// compositor that serves `served`, and its number while it was judged:
-/// `None` for a process of another user than `uid` or of a unit that is
-/// no such role's.
+/// The role the process `caller` names is granted by a compositor that
+/// serves `served`, and its number while it was judged: `None` for a
+/// process of another user than `uid` or of a unit that is no such role's.
 ///
 /// # Errors
 ///
 /// [`Refusal`] where the process or its group cannot be told.
 fn granted(
-    stream: &UnixStream,
+    caller: &Caller,
     uid: u32,
     served: Served,
     processes: &Path,
 ) -> Result<Option<(HandedRole, u32)>, Refusal> {
-    let caller = Caller::of(stream)?;
     if caller.user().uid() != uid {
         return Ok(None);
     }
-    let judged = caller.system_unit(processes)?;
+    let judged = caller.system_unit_kept(processes)?;
     Ok(judged
         .verdict()
         .as_ref()
@@ -256,6 +263,7 @@ mod tests {
         COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_CONNECTION_CLOSED_UNREAD,
         COMPOSITOR_SHELL_PART_SERVED,
     };
+    use atomos_peer::Caller;
     use atomos_peer::unit::Placement;
     use atomos_wayland::access::Access;
     use atomos_wayland_protocols::role::ShellRole;
@@ -473,7 +481,7 @@ mod tests {
         }
         let (near, _far) =
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        access(&near, uid, served, processes.path())
+        access(Caller::of(&near).as_ref(), uid, served, processes.path())
     }
 
     #[test]
@@ -627,6 +635,22 @@ mod tests {
             line.starts_with(&format!(
                 "{GREETER_ALONE}, and the unit of this one could not be told: "
             )),
+            "{line}"
+        );
+        // Nobody named at the connection -- the kernel's refusal, for a
+        // descriptor that is no socket --: public, and that refusal said.
+        let file =
+            tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let (access, said) = super::access(
+            Caller::of(&file).as_ref(),
+            uid,
+            Served::Desktop,
+            Path::new(super::PROCESSES),
+        );
+        assert_eq!(access, Some(Access::Public));
+        let (_, _, line) = said.unwrap_or_else(|| panic!("no line"));
+        assert!(
+            line.ends_with("as its unit could not be told: the kernel could not say who connected: Socket operation on non-socket (os error 88)"),
             "{line}"
         );
         assert!(Path::new(super::PROCESSES).is_absolute());

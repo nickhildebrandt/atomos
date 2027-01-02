@@ -1141,7 +1141,7 @@ mod tests {
 
     #[test]
     fn a_client_exhausted_is_told_on_its_display_and_one_gone_is_told_nothing() {
-        let mut display = Display::<()>::new().expect("a display");
+        let mut display = Display::<()>::new();
         let mut handle = display.handle();
         let (theirs, mut ours) = UnixStream::pair().expect("a socket pair");
         ours.set_nonblocking(true)
@@ -1160,9 +1160,7 @@ mod tests {
         // Gone -- its end closed, and the display done with it -- the client
         // has no display object left to be told on.
         drop(ours);
-        display
-            .dispatch_clients(&mut ())
-            .expect("the client let go");
+        display.dispatch_clients(&mut (), &[client.id()]);
         assert!(
             handle
                 .backend_handle()
@@ -1175,7 +1173,7 @@ mod tests {
     #[test]
     fn a_buffer_of_none_of_this_crate_s_kinds_has_each_hold_as_its_last() {
         // No count to keep: each hold let go releases it, as Smithay did.
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new();
         let inert =
             WlBuffer::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
         let held = Held::new(inert.clone());
@@ -1205,7 +1203,7 @@ mod tests {
 
     #[test]
     fn a_surface_of_no_client_s_commits_nothing() {
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new();
         let mut handle = display.handle();
         let (theirs, _ours) = UnixStream::pair().expect("a socket pair");
         let client = handle
@@ -1222,7 +1220,7 @@ mod tests {
 
     #[test]
     fn a_compositor_that_watches_no_fence_takes_a_fence_and_a_commit_unready_as_nothing() {
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new();
         let surface =
             WlSurface::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
         let mut applied = Counting(0);

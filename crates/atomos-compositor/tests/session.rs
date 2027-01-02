@@ -1035,10 +1035,8 @@ fn frame_callbacks_past_the_bound_are_answered_at_the_next_frame() {
     // at once.
     for _ in 0..50 {
         let _flushed = world.connection.flush();
-        world
-            .session
-            .dispatch_clients(world.now_us())
-            .expect("the clients read");
+        let now_us = world.now_us();
+        world.dispatch_once(now_us);
         if let Some(guard) = world.connection.prepare_read() {
             let _read = guard.read();
         }
@@ -2016,6 +2014,9 @@ fn first_presented(world: &mut World) -> Vec<String> {
 #[test]
 fn an_application_s_window_is_said_once_at_its_first_presentation() {
     let mut world = World::new(60_000);
+    // The client connected by a process of the test's own, which the
+    // kernel names as the session accepts the connection.
+    let held = world.as_held();
     let first = world.window();
     first
         .toplevel
@@ -2044,7 +2045,7 @@ fn an_application_s_window_is_said_once_at_its_first_presentation() {
         .collect();
     let prefix = format!(
         "a window was first presented: process {}, application org.example.Started, at ",
-        std::process::id()
+        held.id()
     );
     assert_eq!(said.len(), 1, "{said:?}");
     let (at, spent) = said[0]
@@ -2142,13 +2143,13 @@ fn a_client_filling_its_reads_with_the_costliest_requests_is_read_once_a_dispatc
         // client ready; the second takes the rest.
         for ready in [true, false] {
             let now_us = world.now_us();
-            world.session.dispatch_clients(now_us).expect("dispatched");
+            world.dispatch_once(now_us);
             dispatches += 1;
             let ended = world.session.take_dropped();
             if !ended.is_empty() {
                 return ended_for_its_commits(&ended, dispatches * commits);
             }
-            assert_eq!(world.session.clients_ready().expect("polled"), ready);
+            assert_eq!(world.clients_ready(), ready);
         }
     }
 }
@@ -2177,11 +2178,14 @@ fn ended_for_its_commits(ended: &[atomos_wayland::clients::Dropped], read: usize
 
 /// Verifies: decision 0256 §2 (what a reader acts on is a field of the
 /// entry, never its words). Technique: the client makes regions past the
-/// objects one may hold. Oracle: the entry's fields, this process and the
-/// word of the bound it passed.
+/// objects one may hold. Oracle: the entry's fields, the process it
+/// connected as and the word of the bound it passed.
 #[test]
 fn a_client_past_its_objects_is_said_disconnected_with_its_process_and_its_bound_as_fields() {
     let mut world = World::new(60_000);
+    // The client connected by a process of the test's own, which the
+    // kernel names as the session accepts the connection.
+    let held = world.as_held();
     let handle = world.handle();
     let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", COMPOSITOR_VERSION);
     let mut regions = Vec::new();
@@ -2202,7 +2206,14 @@ fn a_client_past_its_objects_is_said_disconnected_with_its_process_and_its_bound
         disconnected.fields,
         [
             (BOUND.word().to_owned(), "objects".to_owned()),
-            (CLIENT_PID.word().to_owned(), std::process::id().to_string())
+            (CLIENT_PID.word().to_owned(), held.id().to_string())
         ]
     );
+}
+
+/// The part of a process held still that clients connect as
+/// ([`common::world::Held`]): nothing in a run of the tests.
+#[test]
+fn a_held_process_connects_when_it_is_one() {
+    common::world::hold_where_asked();
 }

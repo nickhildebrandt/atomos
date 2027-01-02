@@ -15,19 +15,23 @@
 //! The clients speak the wire by hand: a hostile client is one no library
 //! would let a program be, and what it sends is what the test says.
 
+#[path = "clients/room.rs"]
+mod room;
 #[path = "clients/stalling.rs"]
 mod stalling;
 #[path = "clients/ticking.rs"]
 mod ticking;
 
 use std::io::{ErrorKind, Read as _, Write as _};
+use std::os::fd::AsRawFd as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use atomos_event_loop::EventLoop;
 use atomos_monotonic::Moved;
-use atomos_syscall::net::sockopt::socket_send_buffer_size;
+use atomos_peer::Caller;
 use atomos_syscall::thread;
 use atomos_syscall::time::{self, ClockId};
 use atomos_syscall_process::Errno;
@@ -442,6 +446,9 @@ struct Served {
     display: Display<Hostile>,
     state: Hostile,
     clients: Clients,
+    /// The test's loop, the clients' sockets its sources: its one wait
+    /// names the clients ready, as the compositor's does.
+    event_loop: EventLoop<()>,
     /// The clock the clients' windows are counted on: it stands still
     /// until the test moves it, so that which dispatches share a window is
     /// what the test says, however long the machine keeps a dispatch from
@@ -481,19 +488,52 @@ impl Served {
     /// The display, its clients' time judged on `machine` and read on
     /// `processor`.
     fn counted(state: Hostile, machine: Machine, processor: impl ProcessorClock + 'static) -> Self {
-        let display = Display::<Hostile>::new().expect("a display");
+        let display = Display::<Hostile>::new();
         let handle = display.handle();
         let _compositor = handle.create_global::<Hostile, WlCompositor, ()>(6, ());
         let _output = handle.create_global::<Hostile, WlOutput, ()>(4, ());
         let _data = handle.create_global::<Hostile, WlDataDeviceManager, ()>(3, ());
         let clock = Arc::new(Moved::new());
+        let mut clients = Clients::on(machine, Arc::clone(&clock), processor);
+        let event_loop = EventLoop::new().expect("a loop");
+        clients
+            .serve_on(&event_loop.handle())
+            .expect("the clients served on the loop");
         Self {
             display,
             state,
-            clients: Clients::on(machine, Arc::clone(&clock), processor).expect("the clients"),
+            clients,
+            event_loop,
             clock,
             instances: 0,
         }
+    }
+
+    /// The loop turned without a wait: whether its wait named a client
+    /// readable -- something to read, hung up, or ended.
+    fn ready(&mut self) -> bool {
+        self.event_loop
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the loop turned");
+        self.clients.ready()
+    }
+
+    /// Whether the loop is woken now -- a client readable, room on one
+    /// awaited, or a peer's reading --, what it held before taken by a
+    /// turn, as the compositor's turn takes it.
+    fn woken(&mut self) -> bool {
+        self.event_loop
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the loop turned");
+        if self.clients.woken() {
+            self.clients
+                .dispatch(&mut self.display, &mut self.state)
+                .expect("the clients dispatched");
+        }
+        self.event_loop
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the loop turned");
+        self.clients.woken()
     }
 
     /// `duration` passed on the clock the clients' windows are counted on.
@@ -521,6 +561,8 @@ impl Served {
     /// own process, one holder.
     fn connect_as(&mut self, access: ClientAccess) -> (UnixStream, ClientId) {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+        // With its caller, as an accept takes it: this process.
+        let access = access.with_caller(Caller::of(&ours).ok());
         let client = self
             .clients
             .insert(&mut self.display.handle(), ours, Arc::new(access))
@@ -536,15 +578,17 @@ impl Served {
         for _ in 0..turns {
             self.turn().expect("a turn");
             dropped.extend(self.clients.take_dropped());
-            if self.display.ready_clients().expect("polled").is_empty() {
+            if !self.ready() {
                 return dropped;
             }
         }
         panic!("clients still had something to read after {turns} turns: {dropped:?}");
     }
 
-    /// One turn: every client dispatched, the events sent.
+    /// One turn: every client the loop names ready dispatched, the events
+    /// sent.
     fn turn(&mut self) -> Result<(), Error> {
+        let _ready = self.ready();
         let dispatched = self.clients.dispatch(&mut self.display, &mut self.state);
         let _flushed = self.display.flush_clients();
         dispatched
@@ -1423,18 +1467,59 @@ fn a_holder_whose_connections_are_ready_together_is_ended_and_said_once() {
 }
 
 /// Verifies: R22.33 (a connection's holder is the process at its other
-/// end). Technique: scenario -- a client connected over a socket pair of
-/// the test's own process. Oracle: specification -- the client served is
-/// named by a pidfd of the process at its other end.
+/// end), coretech-r23 F-5 (the peer read once). Technique: scenario -- a
+/// client whose caller was taken of its socket, as an accept takes it, and
+/// one of a socket pair the compositor made, which has none. Oracle:
+/// specification -- the client served is named by the very descriptor its
+/// caller took, no second one; the other by none.
 #[test]
-fn a_client_served_is_named_by_a_pidfd_of_the_process_at_its_other_end() {
+fn a_client_served_is_named_by_the_pidfd_its_caller_took_and_by_no_second() {
     let mut served = Served::new(Hostile::default());
-    let (_peer, id) = served.connect_known();
-    let _pidfd = served
+    let (ours, _theirs) = UnixStream::pair().expect("a socket pair");
+    let caller = Caller::of(&ours).expect("this process at the other end");
+    let took = caller.pidfd().expect("a process that lives").as_raw_fd();
+    let access = sandboxed_instance("called").with_caller(Some(caller));
+    let id = served
+        .clients
+        .insert(&mut served.display.handle(), ours, Arc::new(access))
+        .expect("served")
+        .id();
+    let named = served
         .clients
         .peer_pidfd(&id)
+        .expect("named by its caller's pidfd");
+    assert_eq!(named.as_raw_fd(), took, "the descriptor its caller took");
+    let (pair, _far) = UnixStream::pair().expect("a socket pair");
+    let made = served
+        .clients
+        .insert(
+            &mut served.display.handle(),
+            pair,
+            Arc::new(sandboxed_instance("made")),
+        )
         .expect("served")
-        .expect("named by the kernel");
+        .id();
+    assert!(served.clients.peer_pidfd(&made).is_none());
+}
+
+/// Verifies: decision 0149 (a client's socket a source of the loop from
+/// its insertion to its end). Technique: scenario -- a client hangs up
+/// beside one that stays. Oracle: specification -- the wake that names
+/// the hang-up forgets the client, and the loop names it no more.
+#[test]
+fn a_client_that_hung_up_is_forgotten_on_the_wake_that_names_it() {
+    let mut served = Served::new(Hostile::default());
+    let (hung_up, _) = served.connect_known();
+    let (_stays, stays) = served.connect_known();
+    assert!(!served.ready(), "nothing to read yet");
+    drop(hung_up);
+    assert!(served.ready(), "the hang-up named by the loop's wait");
+    served
+        .clients
+        .dispatch(&mut served.display, &mut served.state)
+        .expect("the clients dispatched");
+    assert_eq!(served.clients.ids().collect::<Vec<_>>(), [&stays]);
+    assert!(!served.ready(), "the client forgotten is named no more");
 }
 
 /// Verifies: R22.33 (a dispatch charged to its holder however it ended).
@@ -1990,12 +2075,13 @@ fn the_clean_up_of_a_client_ended_in_another_s_dispatch_is_charged_to_neither() 
     let (ours, mut stalled) = UnixStream::pair().expect("a socket pair");
     atomos_syscall::net::sockopt::set_socket_send_buffer_size(&ours, 1)
         .expect("the least send buffer");
+    let caller = Caller::of(&ours).ok();
     let _stalled = served
         .clients
         .insert(
             &mut served.display.handle(),
             ours,
-            Arc::new(ClientAccess::public()),
+            Arc::new(ClientAccess::public().with_caller(caller)),
         )
         .expect("served");
     let mut bytes = regions(FIRST, REGIONS);
@@ -2098,12 +2184,13 @@ fn a_flood_whose_clean_up_failed_in_another_client_s_destructor_is_ended_for_its
     let (ours, mut stalled) = UnixStream::pair().expect("a socket pair");
     atomos_syscall::net::sockopt::set_socket_send_buffer_size(&ours, 1)
         .expect("the least send buffer");
+    let caller = Caller::of(&ours).ok();
     let _stalled = served
         .clients
         .insert(
             &mut served.display.handle(),
             ours,
-            Arc::new(ClientAccess::public()),
+            Arc::new(ClientAccess::public().with_caller(caller)),
         )
         .expect("served");
     let mut bytes = regions(FIRST, 1);
@@ -2158,12 +2245,13 @@ fn a_panic_as_the_objects_of_a_client_ended_in_another_s_dispatch_are_destroyed_
     let (ours, mut stalled) = UnixStream::pair().expect("a socket pair");
     atomos_syscall::net::sockopt::set_socket_send_buffer_size(&ours, 1)
         .expect("the least send buffer");
+    let caller = Caller::of(&ours).ok();
     let _stalled = served
         .clients
         .insert(
             &mut served.display.handle(),
             ours,
-            Arc::new(ClientAccess::public()),
+            Arc::new(ClientAccess::public().with_caller(caller)),
         )
         .expect("served");
     let mut bytes = regions(FIRST, 1);
@@ -2290,9 +2378,14 @@ proptest! {
                 atomos_syscall::net::sockopt::set_socket_send_buffer_size(&ours, 1)
                     .expect("the least send buffer");
             }
+            let caller = Caller::of(&ours).ok();
             let client = served
                 .clients
-                .insert(&mut served.display.handle(), ours, Arc::new(ClientAccess::public()))
+                .insert(
+                    &mut served.display.handle(),
+                    ours,
+                    Arc::new(ClientAccess::public().with_caller(caller)),
+                )
                 .expect("served");
             let mut theirs = theirs;
             let mut bytes = regions(FIRST, *count);
@@ -2378,7 +2471,7 @@ fn written(
     // What the socket still holds, one read a turn.
     for _ in 0..turns_for(bytes.len()) {
         served.turn().expect("a turn");
-        if served.display.ready_clients().expect("polled").is_empty() {
+        if !served.ready() {
             break;
         }
     }
@@ -2789,171 +2882,15 @@ fn a_machine_that_takes_nothing_is_said_once_however_long_the_compositor_works()
     assert_eq!(stalling.times, 1);
 }
 
-/// Whether `descriptor` is readable now, asked without a wait.
-fn readable(descriptor: std::os::fd::BorrowedFd<'_>) -> bool {
-    let mut asked = [atomos_syscall::event::PollFd::new(
-        &descriptor,
-        atomos_syscall::event::PollFlags::IN,
-    )];
-    let look = time::Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    atomos_syscall::event::poll(&mut asked, Some(&look)).expect("polled") == 1
-}
-
-#[test]
-fn a_connection_awaited_wakes_the_loop_while_it_has_room_and_never_once_full_or_let_be() {
-    // State transitions of one connection's room: awaited with room -- a
-    // quarter of its socket's send buffer -- the waker readable; filled by
-    // answers it does not read past that quarter (no room, the waker
-    // quiet); read empty (room again); and no longer awaited (quiet though
-    // it has room); a client not served has none. Oracle: Linux's
-    // `unix_writable`, the socket's send buffer as the kernel keeps it, and
-    // the backend's flush.
-    let mut served = Served::new(Hostile::default());
-    let (mut client, id) = served.connect_known();
-    let (other_end, other) = served.connect_known();
-    let handle = served.display.handle();
-    // A socket pair's ends are made with the same send buffer.
-    let quarter = socket_send_buffer_size(&client).expect("its send buffer") / 4;
-    assert_eq!(served.clients.room(&handle, &id), quarter);
-    assert!(!readable(served.clients.room_waker()));
-    served.clients.await_room(std::slice::from_ref(&id));
-    assert!(readable(served.clients.room_waker()));
-    // Callbacks answered, 24 bytes each with their `delete_id`: half again
-    // a quarter of the send buffer, unread.
-    let count = u32::try_from(quarter * 3 / 2 / 24).expect("a count");
-    let syncs: Vec<u8> = (0..count)
-        .flat_map(|index| wire::sync(NEXT + index))
-        .collect();
-    client.write_all(&syncs).expect("written");
-    assert_eq!(served.drained(turns_for(syncs.len())), []);
-    assert_eq!(served.clients.room(&handle, &id), 0);
-    assert!(!readable(served.clients.room_waker()));
-    let events = wire::read_events(&mut client).expect("its events");
-    assert_eq!(
-        events.len(),
-        2 * usize::try_from(count).expect("a count"),
-        "every answer read, none lost"
-    );
-    assert_eq!(served.clients.room(&handle, &id), quarter);
-    assert!(readable(served.clients.room_waker()));
-    served.clients.await_room(&[]);
-    assert!(!readable(served.clients.room_waker()));
-    // A client not served has no room; one gone is not awaited.
-    drop(other_end);
-    let since = Instant::now();
-    while served.clients.len() > 1 {
-        assert!(
-            since.elapsed() < Timeout::Answer.duration(),
-            "the client gone was never forgotten"
-        );
-        served.turn().expect("a turn");
-    }
-    assert_eq!(served.clients.room(&handle, &other), 0);
-    served.clients.await_room(&[other]);
-    assert!(!readable(served.clients.room_waker()));
-}
-
-#[test]
-fn a_connection_whose_peer_shut_its_reading_is_ended_at_the_flush_that_fails_and_wakes_the_loop_no_more()
- {
-    // State transition of a connection that takes nothing any more: its
-    // peer shut its reading, so that its socket still polls writable, and
-    // the backend holds an answer it cannot write. Asked for room, the
-    // client is ended -- it has none -- and the next dispatch forgets it,
-    // after which the waker, which awaited it, is quiet. Oracle: Linux's
-    // `shutdown(2)` (`EPIPE` to the writer, `EPOLLOUT` still), and the
-    // backend's end of the client.
-    let mut served = Served::new(Hostile::default());
-    let (mut client, id) = served.connect_known();
-    let handle = served.display.handle();
-    served.clients.await_room(std::slice::from_ref(&id));
-    client
-        .shutdown(std::net::Shutdown::Read)
-        .expect("its reading shut");
-    client.write_all(&wire::sync(NEXT)).expect("written");
-    served.turn().expect("a turn");
-    // The answer waits in the backend: the turn's flush failed.
-    assert!(readable(served.clients.room_waker()));
-    assert_eq!(served.clients.room(&handle, &id), 0);
-    let since = Instant::now();
-    while !served.clients.is_empty() {
-        assert!(
-            since.elapsed() < Timeout::Answer.duration(),
-            "the client ended was never forgotten"
-        );
-        served.turn().expect("a turn");
-    }
-    assert!(!readable(served.clients.room_waker()));
-    assert_eq!(served.clients.room(&handle, &id), 0);
-}
-
-#[test]
-fn a_connection_whose_socket_is_full_holds_the_rest_in_the_backend_and_has_no_room_until_read() {
-    // Boundary of the backend's own buffer: a socket of the least send
-    // buffer the kernel keeps (SOCK_MIN_SNDBUF, some 4.5 KB), sent some
-    // 7 KB of answers -- more than the socket takes, less than it and the
-    // backend's 4 KB together. The rest waits in the backend, which a
-    // flush cannot write: no room, the client not ended; read empty, the
-    // rest is written, and once that is read too, room. Oracle: the
-    // backend's flush and Linux's `unix_writable`.
-    let mut served = Served::new(Hostile::default());
-    let (ours, mut client) = UnixStream::pair().expect("a socket pair");
-    atomos_syscall::net::sockopt::set_socket_send_buffer_size(&ours, 1)
-        .expect("the least send buffer");
-    let id = served
-        .clients
-        .insert(
-            &mut served.display.handle(),
-            ours,
-            Arc::new(ClientAccess::public()),
-        )
-        .expect("served")
-        .id();
-    let handle = served.display.handle();
-    let syncs: Vec<u8> = (0..300)
-        .flat_map(|index| wire::sync(NEXT + index))
-        .collect();
-    client.write_all(&syncs).expect("written");
-    assert_eq!(served.drained(turns_for(syncs.len())), []);
-    assert_eq!(served.clients.room(&handle, &id), 0);
-    // Read as bytes, and parsed once: a read may end inside a message.
-    let mut bytes = Vec::new();
-    client.set_nonblocking(true).expect("non-blocking");
-    let mut read = |bytes: &mut Vec<u8>| {
-        let mut chunk = [0; 4096];
-        while let Ok(count @ 1..) = client.read(&mut chunk) {
-            bytes.extend_from_slice(&chunk[..count]);
-        }
-    };
-    let since = Instant::now();
-    loop {
-        read(&mut bytes);
-        if served.clients.room(&handle, &id) > 0 {
-            break;
-        }
-        assert!(
-            since.elapsed() < Timeout::Answer.duration(),
-            "the connection never had room again"
-        );
-    }
-    read(&mut bytes);
-    let events = wire::events(&bytes);
-    assert_eq!(events.len(), 600, "every answer read, none lost");
-    assert!(wire::error(&events).is_none());
-}
-
 /// Verifies: M22.5 (archreview-r70: the order of two clients' requests
 /// kept). Technique: scenario -- two clients ready on one wake, the one
 /// that connected second written to first, each binding two outputs.
 /// Oracle: specification -- on one wake the clients ready are dispatched
-/// in the order they connected, as they were before the display's epoll
-/// named them, each read whole before the next and its own requests in the
+/// in the order they connected, whatever order the loop's one wait named
+/// them in, each read whole before the next and its own requests in the
 /// order it sent them. The protocol orders no two clients' requests, and
 /// the kernel promises no order of its ready list: a dispatch in the order
-/// the epoll names them reads the client written to first, here the second.
+/// the wait names them reads the client written to first, here the second.
 #[test]
 fn two_clients_ready_on_one_wake_are_dispatched_in_the_order_they_connected() {
     let mut served = Served::new(Hostile::default());

@@ -73,9 +73,10 @@ file that follows one of the upstream files says so in its header.
 - **A new object is made or refused.** The refusal of a new object
   (`DataInit::refuse`) and the receipt (`Taken`) that makes a handler make
   or refuse each new object, checked by the compiler, are atomos's own.
-- **One client dispatched at a time** on the one epoll instance that names
-  the clients ready, which is atomos's own, the display's lock let go
-  before a handler runs (`display`, `state`).
+- **One client dispatched at a time**, of the clients its caller's loop
+  names ready -- the display watches no socket of its own --, which is
+  atomos's own, the display's lock let go before a handler runs
+  (`display`, `state`).
 - **A global hidden from a client stays unnamed to it**, by two departures
   from upstream (`registry`). A bind of a hidden global is refused first,
   byte for byte as a name no global has, whatever interface and version it
@@ -188,7 +189,6 @@ followed declares it.
 - `wayland-backend:src/rs/server_impl/registry.rs` `Registry::remove_global` -> `src/registry.rs` `Registry::remove`
 - `wayland-backend:src/rs/server_impl/registry.rs` `send_global_to` -> `src/registry.rs` `tell_global`
 - `wayland-backend:src/rs/socket.rs` `BufferedSocket` -> `src/connection/mod.rs` `Connection`
-- `wayland-backend:src/types/server.rs` `InitError` -> `src/display/mod.rs` `Unmade` -- an I/O error alone
 - `wayland-backend:src/rs/wire.rs` `MessageParseError` -> `src/wire/mod.rs` `Malformed`
 - `wayland-backend:src/rs/wire.rs` `MessageWriteError` -> `src/wire/mod.rs` `Unwritable`
 - `wayland-backend:src/server_api.rs` `ClientData::initialized` -> `src/state.rs` `ClientData::initialised`
@@ -208,7 +208,7 @@ followed declares it.
 - `wayland-backend:src/core_interfaces.rs` -> `src/core.rs` -- the tables of `wl_display`, `wl_registry` and `wl_callback`, with the error codes and opcodes the server answers by beside them: the server serves these three interfaces itself, rather than a handler
 - `wayland-backend:src/rs/map.rs` -> `src/map/mod.rs` -- a client's objects by their ids, the id reserved while a handler makes or refuses its object, `Object` named `Entry`: no object without its data is ever served, where upstream held one of no data from the request's parse until its handler gave it some, and panicked under its lock where the handler gave none; not-forwarded: waits for the owner
 - `wayland-backend:src/rs/server_impl/client.rs` -> `src/client/mod.rs` -- a client's next request judged in libwayland's order, the reserved ids, and an event of an opcode or signature its object's interface does not have, or naming an object of another client, refused in place of a panic: a request is judged as libwayland's `wl_client_connection_data` judges it, and nothing panics under the display's lock; not-forwarded: waits for the owner
-- `wayland-backend:src/rs/server_impl/common_poll.rs` -> `src/display/mod.rs` -- the dispatch of one client at a time on the one epoll instance, and the clean-up of its own: a client is dispatched on its own, each handler called with the display's lock let go
+- `wayland-backend:src/rs/server_impl/common_poll.rs` -> `src/display/mod.rs` -- the dispatch of one client at a time, of the clients the caller's loop names ready, and the clean-up of its own: a client is dispatched on its own, each handler called with the display's lock let go, and no epoll instance of the display's own, as the program's one loop watches every socket (decision 0149)
 - `wayland-backend:src/rs/server_impl/handle.rs` -> `src/state.rs` -- the display's state behind a lock that no panic poisons, let go before a handler runs, the refusals in place of its panics and the descriptors counted: upstream panicked under its lock, which poisoned it, and every later call panicked in turn, which ended the session; not-forwarded: waits for the owner
 - `wayland-backend:src/rs/server_impl/mod.rs` -> `src/id.rs` -- the ids of objects, clients and globals, without the inner ids the interface's wrap: the crate has one backend, the `sys` one over libwayland's C library left out
 - `wayland-backend:src/rs/server_impl/registry.rs` -> `src/registry.rs` -- the globals held whatever the state's type, a bind of a hidden global refused first, as a name no global has, and a global disabled told removed only to the clients that may see it: a global hidden from a client is never named to it, where libwayland 1.23.1's `registry_bind` and upstream's `check_bind` judge the interface and the version before whether the client may see the global, and upstream's `disable_global` tells every registry; not-forwarded: waits for the owner
@@ -217,9 +217,8 @@ followed declares it.
 - `wayland-backend:src/rs/wire.rs` -> `src/wire/mod.rs` -- the server's half, a request read from its frame alone, as libwayland 1.23's `wl_connection_demarshal` reads it, and an event written: a malformed request ends its client at the turn that reads it, where upstream read an argument past the frame as bytes still to come and a descriptor none came for as one still to come, and waited at both; not-forwarded: waits for the owner
 - `wayland-backend:src/server_api.rs` -> `src/id.rs` -- why an id names nothing, and why a client went, beside the ids: the names of what a server holds are one module
 - `wayland-backend:src/server_api.rs` -> `src/state.rs` -- the handle the display's objects reach it by, beside the state, `ClientData::initialized` named `initialised`: the handle is the state's own way in, and identifiers are British English (C-NAMES-1)
-- `wayland-backend:src/types/server.rs` -> `src/id.rs` -- `InvalidId`, an id that names nothing, and `DisconnectReason`, why a client went, beside the ids, without `Credentials`: the compositor reads its peer by `SO_PEERCRED` as it serves a client
+- `wayland-backend:src/types/server.rs` -> `src/id.rs` -- `InvalidId`, an id that names nothing, and `DisconnectReason`, why a client went, beside the ids, without `Credentials`: the compositor names its peer by atomos-peer's `Caller` as it accepts a client
 - `wayland-backend:src/types/server.rs` -> `src/registry.rs` -- `GlobalInfo`, a global's description, beside the globals it describes, `Clone` and `Copy`: what a global is is read from the registry that holds it
-- `wayland-backend:src/types/server.rs` -> `src/display/mod.rs` -- `InitError` named `Unmade`, an I/O error alone: the crate has no backend over libwayland's C library to fail to load
 - `wayland-backend:src/test/destroy_object.rs` -> `src/display/tests.rs` -- each case written anew against this crate's interface: none is a copy
 - `wayland-backend:src/test/destructors.rs` -> `src/display/tests.rs` -- each case written anew against this crate's interface: none is a copy
 - `wayland-backend:src/test/many_args.rs` -> `src/wire/tests.rs` -- each case written anew against this crate's interface: none is a copy

@@ -23,8 +23,9 @@
 //! [`IN_FLIGHT`]. Else it waits, in the compositor's own queue of that
 //! client, [`HELD_PASSES`] at most, past which the client is ended -- its
 //! own end, never another's ([`super::Dropped::Waiting`]). A client's
-//! reading is seen by its connection's watch in the compositor's waker, by
-//! its edge, while something waits for it ([`super::Clients::dispatch`]).
+//! reading is seen by a watch of its connection in the compositor's loop,
+//! by its edge, while something waits for it
+//! ([`super::Clients::dispatch`]).
 //!
 //! A part's bound reached is put down to the holder of that part that
 //! holds the most: its connection that holds the most ended for it
@@ -735,7 +736,7 @@ mod tests {
     /// `N` clients of one display of the test's, told apart: their ids,
     /// which outlive it.
     fn askers<const N: usize>() -> [ClientId; N] {
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new();
         let mut handle = display.handle();
         std::array::from_fn(|_| {
             let (theirs, _ours) = UnixStream::pair().expect("a pair");

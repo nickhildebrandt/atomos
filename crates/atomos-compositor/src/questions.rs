@@ -768,7 +768,7 @@ mod tests {
     /// cookie of this session served.
     #[test]
     fn a_connection_is_admitted_once_for_a_live_question_of_this_session_alone() {
-        let display = atomos_wayland_server::Display::<()>::new().expect("a display");
+        let display = atomos_wayland_server::Display::<()>::new();
         let (_ours, theirs) = UnixStream::pair().expect("a pair");
         let client = display
             .handle()
@@ -879,7 +879,7 @@ mod tests {
     /// nothing and tells nothing.
     #[test]
     fn presence_is_read_and_told_only_where_it_differs_from_what_was_told() {
-        let display = atomos_wayland_server::Display::<()>::new().expect("a display");
+        let display = atomos_wayland_server::Display::<()>::new();
         let (_ours, theirs) = UnixStream::pair().expect("a pair");
         let client = display
             .handle()

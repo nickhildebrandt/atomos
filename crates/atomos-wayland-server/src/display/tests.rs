@@ -493,9 +493,42 @@ pub(crate) fn string(text: &str) -> Vec<u32> {
     words
 }
 
+/// The clients of `display` whose sockets are readable now -- something
+/// to read, hung up, or shut for reading as a client is ended -- in the
+/// order of their slots: what a loop with each client's socket a source of
+/// it names at a wait, looked at here without one.
+pub(crate) fn readable<D>(display: &Display<D>) -> Vec<ClientId> {
+    let state = locked(&display.state);
+    let served: Vec<_> = state.clients.iter().flatten().collect();
+    let mut asked: Vec<PollFd<'_>> = served
+        .iter()
+        .map(|client| PollFd::new(client.connection.socket(), PollFlags::IN))
+        .collect();
+    let now = Timespec::from(std::time::Duration::ZERO);
+    poll(&mut asked, Some(&now)).expect("looked at");
+    served
+        .iter()
+        .zip(&asked)
+        .filter(|(_, asked)| {
+            asked
+                .revents()
+                .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERROR)
+        })
+        .map(|(client, _)| client.id.clone())
+        .collect()
+}
+
+/// The clients of `display` whose sockets are readable now dispatched with
+/// `data` ([`Display::dispatch_clients`]), as a loop's wait names them:
+/// how many requests were read.
+pub(crate) fn dispatched<D>(display: &mut Display<D>, data: &mut D) -> usize {
+    let ready = readable(display);
+    display.dispatch_clients(data, &ready)
+}
+
 /// A display serving `making`, its factory a global of version 3.
 fn display() -> Display<Served> {
-    let display = Display::<Served>::new().expect("a display");
+    let display = Display::<Served>::new();
     let _global = display.handle().backend_handle().create_global::<Served>(
         &TEST_FACTORY,
         3,
@@ -511,7 +544,7 @@ fn a_client_syncs_lists_the_globals_binds_one_and_makes_and_destroys_a_thing() {
     let mut served = Served::new(Making::Make);
     let mut peer = Peer::new(&display);
     peer.send(1, 0, &[2]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     // wl_callback.done, then wl_display.delete_id of the callback.
     let events = peer.events();
@@ -522,7 +555,7 @@ fn a_client_syncs_lists_the_globals_binds_one_and_makes_and_destroys_a_thing() {
         (1, 1, &2_u32.to_ne_bytes()[..])
     );
     peer.send(1, 1, &[2]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let events = peer.events();
     assert_eq!(events.len(), 1);
@@ -543,10 +576,7 @@ fn a_client_syncs_lists_the_globals_binds_one_and_makes_and_destroys_a_thing() {
     peer.send(3, MAKE, &[4]);
     peer.send(3, LATE, &[]);
     peer.send(4, 0, &[]);
-    assert_eq!(
-        display.dispatch_clients(&mut served).expect("dispatched"),
-        4
-    );
+    assert_eq!(dispatched(&mut display, &mut served), 4);
     display.flush_clients().expect("flushed");
     assert_eq!(
         served.seen,
@@ -561,9 +591,28 @@ fn a_client_syncs_lists_the_globals_binds_one_and_makes_and_destroys_a_thing() {
     assert_eq!(events, [(1, 1, 4_u32.to_ne_bytes().to_vec())]);
     // The id is free again.
     peer.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(served.seen.len(), 4);
     assert_eq!(peer.reasons(), Vec::<String>::new());
+}
+
+/// Verifies: R22.32. Technique: partition -- a display made by `Default`
+/// and by `Display::new`. Oracle: specification -- each is one of no
+/// global: a registry asked for announces none before a sync asked after
+/// it is done.
+#[test]
+fn a_display_made_by_default_holds_no_global_as_a_new_one() {
+    for mut display in [Display::<Served>::default(), Display::<Served>::new()] {
+        let mut served = Served::new(Making::Make);
+        let mut peer = Peer::new(&display);
+        peer.send(1, 1, &[2]);
+        peer.send(1, 0, &[3]);
+        dispatched(&mut display, &mut served);
+        display.flush_clients().expect("flushed");
+        let events = peer.events();
+        assert_eq!(events.first().map(|(sender, _, _)| *sender), Some(3));
+        assert_eq!(peer.reasons(), Vec::<String>::new());
+    }
 }
 
 /// Verifies: R22.32. Technique: partition. Oracle: specification.
@@ -578,7 +627,7 @@ fn a_thing_refused_ends_its_client_with_the_handler_s_error_and_another_goes_on(
     refused.send(3, PAIR, &[1, 2]);
     other.bind(3);
     other.send(3, PAIR, &[1, 2]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let events = refused.events();
     assert_eq!(Peer::error(&events), Some((4, 7, "refused".to_owned())));
@@ -589,7 +638,7 @@ fn a_thing_refused_ends_its_client_with_the_handler_s_error_and_another_goes_on(
     assert_eq!(served.seen, ["test_factory@3[0].0", "test_factory@3[1].2"]);
     assert!(Peer::error(&other.events()).is_none());
     other.send(3, PAIR, &[3, 4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(served.seen.len(), 3);
     // The refused client's factory was destroyed with it.
     assert_eq!(served.destroyed, ["test_factory@3[0]"]);
@@ -718,7 +767,7 @@ fn each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_wh
         // A descriptor is there for no request: the other client's, which
         // its request takes.
         other.send_raw(&Peer::request(3, TAKE, &[]), &[file.as_fd()]);
-        display.dispatch_clients(&mut served).expect("dispatched");
+        dispatched(&mut display, &mut served);
         let events = refused.events();
         assert_eq!(
             Peer::error(&events),
@@ -808,7 +857,7 @@ fn each_bind_libwayland_refuses_is_refused_on_the_registry_with_libwayland_s_cod
         };
         refused.send(1, 1, &[2]);
         refused.send_raw(&request, &[]);
-        display.dispatch_clients(&mut served).expect("dispatched");
+        dispatched(&mut display, &mut served);
         assert_eq!(
             Peer::error(&refused.events()),
             Some((object, code, said.to_owned())),
@@ -854,7 +903,7 @@ fn a_global_hidden_from_a_client_is_refused_byte_for_byte_as_one_that_does_not_e
         words.extend(string(interface));
         words.extend([version, 3]);
         peer.send(2, 0, &words);
-        display.dispatch_clients(&mut served).expect("dispatched");
+        dispatched(&mut display, &mut served);
         let events = peer.events();
         assert!(peer.ended_once_closed(), "{interface} {version}");
         assert_eq!(served.seen, Vec::<String>::new(), "{interface} {version}");
@@ -862,12 +911,7 @@ fn a_global_hidden_from_a_client_is_refused_byte_for_byte_as_one_that_does_not_e
     };
     for (interface, version) in asked {
         let hidden = answered(display(), Some(Arc::new(Hidden)), interface, version);
-        let absent = answered(
-            Display::<Served>::new().expect("a display"),
-            None,
-            interface,
-            version,
-        );
+        let absent = answered(Display::<Served>::new(), None, interface, version);
         assert_eq!(hidden, absent, "{interface} {version}");
         assert_eq!(
             Peer::error(&hidden),
@@ -897,7 +941,7 @@ fn a_request_newer_than_its_object_s_version_and_a_bind_past_the_global_s_are_re
     words.extend(string("test_thing"));
     words.extend([1, 3]);
     misnamed.send(2, 0, &words);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(
         Peer::error(&old.events()),
         Some((
@@ -947,7 +991,7 @@ fn globals_of_one_interface_at_several_versions_are_each_told_and_bound_by_their
     }
     let mut peer = Peer::new(&display);
     peer.send(1, 1, &[2]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     assert_eq!(
         peer.events(),
@@ -964,7 +1008,7 @@ fn globals_of_one_interface_at_several_versions_are_each_told_and_bound_by_their
         words.extend([version, id]);
         peer.send(2, 0, &words);
     }
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     assert!(Peer::error(&peer.events()).is_none());
     // One past its own, though another global of the interface has it.
@@ -972,7 +1016,7 @@ fn globals_of_one_interface_at_several_versions_are_each_told_and_bound_by_their
     words.extend(string("test_factory"));
     words.extend([2, 6]);
     peer.send(2, 0, &words);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(
         Peer::error(&peer.events()),
         Some((
@@ -1001,7 +1045,7 @@ fn a_global_made_above_its_interface_s_version_is_bound_as_made_and_its_table_ho
     words.extend(string("test_factory"));
     words.extend([4, 3]);
     peer.send(2, 0, &words);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     assert_eq!(
         peer.events(),
@@ -1012,7 +1056,7 @@ fn a_global_made_above_its_interface_s_version_is_bound_as_made_and_its_table_ho
     );
     let opcode = u16::try_from(TEST_FACTORY.requests.len()).expect("few requests");
     peer.send(3, opcode, &[]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     let (object, code, _) = Peer::error(&peer.events()).expect("refused");
     assert_eq!((object, code), (1, INVALID_METHOD));
 }
@@ -1030,7 +1074,7 @@ fn a_descriptor_a_handler_keeps_stays_counted_and_the_bound_holds_across_its_kee
     let file = File::open("/dev/null").expect("a descriptor");
     keeper.bind(3);
     keeper.send_raw(&Peer::request(3, TAKE, &[]), &[file.as_fd()]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     // Kept by the handler: still its client's.
     assert_eq!(served.kept.len(), 1);
     assert_eq!(ledger.held(&keeper.id), 1);
@@ -1042,13 +1086,13 @@ fn a_descriptor_a_handler_keeps_stays_counted_and_the_bound_holds_across_its_kee
     }
     // The kernel hands one sending a read: a dispatch each.
     for _ in 0..left.len().div_ceil(28) {
-        display.dispatch_clients(&mut served).expect("dispatched");
+        dispatched(&mut display, &mut served);
     }
-    assert_eq!(display.ready_clients().expect("asked"), []);
+    assert_eq!(readable(&display), []);
     assert!(Peer::error(&keeper.events()).is_none());
     assert_eq!(ledger.held(&keeper.id), DESCRIPTORS);
     keeper.send_raw(&Peer::request(3, PAIR, &[1, 2]), &[file.as_fd()]);
-    let _ = display.dispatch_clients(&mut served);
+    let _ = dispatched(&mut display, &mut served);
     assert_eq!(
         Peer::error(&keeper.events()).map(|(_, code, _)| code),
         Some(NO_MEMORY)
@@ -1074,7 +1118,7 @@ fn descriptors_sent_beside_no_request_past_the_bound_end_that_client_alone() {
     let batches = DESCRIPTORS / 28 + 1;
     for _ in 0..batches {
         stray.send_raw(&Peer::request(1, 0, &[2]), &batch);
-        display.dispatch_clients(&mut served).expect("dispatched");
+        dispatched(&mut display, &mut served);
         display.flush_clients().expect("flushed");
         let held = display.handle().descriptors().held(&stray.id);
         assert!(held <= DESCRIPTORS);
@@ -1093,7 +1137,7 @@ fn descriptors_sent_beside_no_request_past_the_bound_end_that_client_alone() {
     assert_eq!(display.handle().descriptors().held(&stray.id), 0);
     other.bind(3);
     other.send_raw(&Peer::request(3, TAKE, &[]), &[file.as_fd()]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(served.seen, ["test_factory@3[1].1"]);
     // Its one descriptor, kept by the handler, is its own count alone.
     assert_eq!(display.handle().descriptors().held(&other.id), 1);
@@ -1111,7 +1155,7 @@ fn a_client_that_reads_nothing_is_ended_past_the_outgoing_bound_and_one_that_rea
     for peer in [&late, &deaf] {
         peer.bind(3);
     }
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _late = late.events();
     let _deaf = deaf.events();
@@ -1178,7 +1222,7 @@ fn a_client_that_hung_up_and_is_told_past_the_outgoing_bound_is_ended_as_closed(
     let mut served = Served::new(Making::Make);
     let gone = Peer::new(&display);
     gone.bind(3);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     let handle = display.handle().backend_handle();
     let factory = handle
         .object_for_protocol_id(&gone.id, &TEST_FACTORY, 3)
@@ -1217,15 +1261,12 @@ fn a_client_that_hangs_up_has_its_objects_destroyed_at_the_next_clean_up() {
     let peer = Peer::new(&display);
     peer.bind(3);
     peer.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     let id = peer.id.clone();
     let ending = Arc::clone(&peer.ending);
     peer.hang_up();
-    assert_eq!(
-        display.ready_clients().expect("asked"),
-        std::slice::from_ref(&id)
-    );
-    display.dispatch_clients(&mut served).expect("dispatched");
+    assert_eq!(readable(&display), std::slice::from_ref(&id));
+    dispatched(&mut display, &mut served);
     assert!(matches!(
         &locked(&ending.0)[..],
         [DisconnectReason::ConnectionClosed]
@@ -1233,7 +1274,7 @@ fn a_client_that_hangs_up_has_its_objects_destroyed_at_the_next_clean_up() {
     let mut destroyed = served.destroyed.clone();
     destroyed.sort();
     assert_eq!(destroyed, ["test_factory@3[0]", "test_thing@4[0]"]);
-    assert_eq!(display.ready_clients().expect("asked"), []);
+    assert_eq!(readable(&display), []);
     assert!(
         display
             .handle()
@@ -1260,7 +1301,7 @@ fn a_client_s_dispatch_runs_no_destructor_of_another_ended_meanwhile() {
         client.bind(3);
         client.send(3, MAKE, &[4]);
     }
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display
         .handle()
         .backend_handle()
@@ -1291,23 +1332,18 @@ fn a_client_ended_reads_its_end_only_once_its_objects_are_destroyed() {
     let mut peer = Peer::new(&display);
     peer.bind(3);
     peer.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     display
         .handle()
         .backend_handle()
         .kill_client(&peer.id, DisconnectReason::ConnectionClosed);
     // Ended, its objects not yet destroyed: its connection is open still,
-    // and the display's wait is woken for its clean-up.
+    // and its socket readable -- what watches it is woken for its
+    // clean-up.
     assert!(served.destroyed.is_empty(), "{:?}", served.destroyed);
     assert!(!peer.ended());
-    {
-        let waits = display.poll_fd();
-        let mut woken = [PollFd::new(&waits, PollFlags::IN)];
-        let now = Timespec::from(std::time::Duration::ZERO);
-        let ready = poll(&mut woken, Some(&now)).expect("polled");
-        assert_eq!(ready, 1);
-    }
+    assert_eq!(readable(&display), [peer.id.clone()]);
     display.clean_up(&mut served, &());
     let mut destroyed = served.destroyed.clone();
     destroyed.sort();
@@ -1447,7 +1483,7 @@ fn a_global_disabled_is_told_removed_and_bound_until_removed_and_one_hidden_is_n
         .expect("inserted");
     hidden.write_all(&Peer::request(1, 1, &[2])).expect("sent");
     peer.send(1, 1, &[2]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     assert_eq!(peer.events().len(), 1);
     hidden.set_nonblocking(true).expect("not waiting");
@@ -1474,7 +1510,7 @@ fn a_global_disabled_is_told_removed_and_bound_until_removed_and_one_hidden_is_n
     words.extend(string("test_thing"));
     words.extend([1, 3]);
     peer.send(2, 0, &words);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert!(Peer::error(&peer.events()).is_none());
     assert_eq!(peer.reasons(), Vec::<String>::new());
     handle.remove_global(&second);
@@ -1484,7 +1520,7 @@ fn a_global_disabled_is_told_removed_and_bound_until_removed_and_one_hidden_is_n
     words.extend(string("test_thing"));
     words.extend([1, 4]);
     peer.send(2, 0, &words);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(
         Peer::error(&peer.events()),
         Some((
@@ -1535,7 +1571,7 @@ fn a_name_a_removed_global_had_binds_nothing_though_another_of_its_interface_cam
     words.extend(string("test_thing"));
     words.extend([1, 3]);
     late.send(2, 0, &words);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(
         Peer::error(&late.events()),
         Some((
@@ -1552,7 +1588,7 @@ fn a_name_a_removed_global_had_binds_nothing_though_another_of_its_interface_cam
     words.extend(string("test_thing"));
     words.extend([1, 3]);
     bound.send(2, 0, &words);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert!(Peer::error(&bound.events()).is_none());
     assert_eq!(bound.reasons(), Vec::<String>::new());
 }
@@ -1576,7 +1612,7 @@ fn an_event_newer_than_its_object_s_version_is_refused_and_one_of_it_is_sent() {
     new.bind(2);
     old.send(3, MAKE, &[4]);
     new.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _made = (old.events(), new.events());
     let handle = display.handle().backend_handle();
@@ -1621,7 +1657,7 @@ fn an_event_newer_than_its_object_s_version_is_refused_and_one_of_it_is_sent() {
     // Refused, the old client is served on.
     assert_eq!(old.reasons(), Vec::<String>::new());
     old.send(3, PAIR, &[1, 2]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert!(Peer::error(&old.events()).is_none());
 }
 
@@ -1657,7 +1693,7 @@ fn a_handler_s_event_newer_than_its_object_stops_a_test_build_and_the_display_se
     let mut old = Peer::new(&display);
     old.bind(1);
     old.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _made = old.events();
     let handle = display.handle().backend_handle();
@@ -1700,7 +1736,7 @@ fn a_client_killed_for_a_protocol_error_is_told_it_and_one_killed_as_closed_is_n
     for peer in [&on_factory, &on_nothing, &closed] {
         peer.bind(3);
     }
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _bound = (on_factory.events(), on_nothing.events(), closed.events());
     let handle = display.handle().backend_handle();
@@ -1755,7 +1791,7 @@ fn a_client_whose_socket_the_compositor_shut_is_told_why_as_its_end_is_read() {
     let hung_up = Peer::new(&display);
     let ending = Arc::clone(&hung_up.ending);
     shut.bind(3);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _bound = shut.events();
     // Shut for reading on the server's side, as the deadline shuts its
@@ -1770,7 +1806,7 @@ fn a_client_whose_socket_the_compositor_shut_is_told_why_as_its_end_is_read() {
             .expect("shut");
     }
     hung_up.hang_up();
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(
         Peer::error(&shut.events()),
         Some((1, NO_MEMORY, "kept the compositor too long".to_owned()))
@@ -1792,7 +1828,7 @@ fn an_event_the_object_s_interface_does_not_have_is_refused_and_nothing_is_sent(
     peer.bind(3);
     other.bind(3);
     peer.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _events = peer.events();
     let handle = display.handle().backend_handle();
@@ -1875,7 +1911,7 @@ fn an_object_made_and_destroyed_by_its_handler_at_once_is_as_any_destroyed() {
     let mut peer = Peer::new(&display);
     peer.bind(3);
     peer.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     assert_eq!(served.destroyed, ["test_thing@4[0]"]);
     let events = peer.events();
@@ -1883,7 +1919,7 @@ fn an_object_made_and_destroyed_by_its_handler_at_once_is_as_any_destroyed() {
     assert!(events.contains(&(1, 1, 4_u32.to_ne_bytes().to_vec())));
     // The id is the client's again.
     peer.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert!(Peer::error(&peer.events()).is_none());
 }
 
@@ -1914,10 +1950,7 @@ fn a_dispatch_says_what_it_read_and_of_whom() {
         .dispatch_client(&mut served, &id, &())
         .expect_err("gone");
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
-    assert_eq!(
-        display.dispatch_clients(&mut served).expect("none ready"),
-        0
-    );
+    assert_eq!(display.dispatch_clients(&mut served, &[id]), 0);
 }
 
 /// Verifies: R22.33 (F-14: no client holds the compositor's thread past
@@ -1948,7 +1981,7 @@ fn a_dispatch_reads_a_client_once_and_names_it_ready_again_while_its_socket_hold
     );
     assert!(per_read <= crate::bounds::MESSAGES);
     // Both are ready: the rest of the one, the request of the other.
-    let mut ready = display.ready_clients().expect("polled");
+    let mut ready = readable(&display);
     ready.sort_by_key(|id| id.index);
     let mut both = vec![flooding.id.clone(), other.id.clone()];
     both.sort_by_key(|id| id.index);
@@ -1957,7 +1990,7 @@ fn a_dispatch_reads_a_client_once_and_names_it_ready_again_while_its_socket_hold
     // brought whole, a request cut at a read's end among them.
     let mut turns = Vec::new();
     loop {
-        let read = display.dispatch_clients(&mut served).expect("dispatched");
+        let read = dispatched(&mut display, &mut served);
         if read == 0 {
             break;
         }
@@ -1966,7 +1999,7 @@ fn a_dispatch_reads_a_client_once_and_names_it_ready_again_while_its_socket_hold
     assert_eq!(turns.first(), Some(&(per_read + 1)));
     assert!(turns.iter().all(|read| *read <= per_read + 1), "{turns:?}");
     assert_eq!(turns.iter().sum::<usize>(), per_read * 2 + 1);
-    assert_eq!(display.ready_clients().expect("polled"), []);
+    assert_eq!(readable(&display), []);
 }
 
 /// Verifies: R22.32. Technique: partition. Oracle: specification.
@@ -1976,7 +2009,7 @@ fn the_handle_reaches_clients_objects_and_data_and_ends_a_client_said_so() {
     let mut served = Served::new(Making::Make);
     let mut peer = Peer::new(&display);
     peer.bind(3);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     let handle = display.handle().backend_handle();
     let factory = handle
         .object_for_protocol_id(&peer.id, &TEST_FACTORY, 3)
@@ -2069,7 +2102,7 @@ fn a_request_s_array_reaches_its_handler_whole() {
             u32::from_ne_bytes(*b"e\0\0\0"),
         ],
     );
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(served.seen, ["test_factory@3[0].6", "abcde"]);
     assert!(Peer::error(&peer.events()).is_none());
 }
@@ -2087,7 +2120,7 @@ fn a_bind_to_an_id_the_client_may_not_take_ends_it_with_invalid_method() {
     // The next id is 3: 9 is past it.
     words.extend([3, 9]);
     peer.send(2, 0, &words);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     assert_eq!(
         Peer::error(&peer.events()),
         Some((
@@ -2107,7 +2140,7 @@ fn an_event_naming_no_object_or_one_of_another_interface_is_refused_and_one_of_i
     let mut peer = Peer::new(&display);
     peer.bind(3);
     peer.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _made = peer.events();
     let handle = display.handle().backend_handle();
@@ -2140,7 +2173,7 @@ fn an_event_longer_than_the_wire_carries_ends_its_client_and_one_after_is_droppe
     let mut served = Served::new(Making::Make);
     let mut peer = Peer::new(&display);
     peer.bind(3);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _bound = peer.events();
     let handle = display.handle().backend_handle();
@@ -2186,7 +2219,7 @@ fn the_server_destroys_an_object_it_serves_itself_and_runs_no_destructor() {
     let mut served = Served::new(Making::Make);
     let mut peer = Peer::new(&display);
     peer.send(1, 1, &[2]);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _globals = peer.events();
     let handle = display.handle().backend_handle();
@@ -2215,7 +2248,7 @@ fn the_handle_answers_for_a_client_gone_and_a_global_removed_and_changes_nothing
     for peer in [&gone, &other] {
         peer.send(1, 1, &[2]);
     }
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _globals = other.events();
     let handle = display.handle().backend_handle();
@@ -2261,7 +2294,7 @@ fn the_display_and_its_handles_say_what_they_hold() {
     let mut served = Served::new(Making::Make);
     let peer = Peer::new(&display);
     peer.bind(3);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     let said = format!("{display:?}");
     for part in [
         "State { clients: [Client { id: ClientId",
@@ -2285,11 +2318,11 @@ fn the_display_and_its_handles_say_what_they_hold() {
 /// out of descriptors.
 const OUT_OF_DESCRIPTORS: &str = "ATOMOS_WAYLAND_SERVER_TEST_OUT_OF_DESCRIPTORS";
 
-/// Verifies: R22.33. Technique: error guessing. Oracle: specification (a
-/// display that cannot make its epoll instance is unmade; an event whose
-/// descriptor cannot be duplicated ends its client with `implementation`).
+/// Verifies: R22.33. Technique: error guessing. Oracle: specification (an
+/// event whose descriptor cannot be duplicated ends its client with
+/// `implementation`).
 #[test]
-fn a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send_to() {
+fn a_server_out_of_descriptors_ends_a_client_it_cannot_send_to() {
     if std::env::var_os(OUT_OF_DESCRIPTORS).is_some() {
         out_of_descriptors();
         return;
@@ -2298,7 +2331,7 @@ fn a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send
     let out = atomos_testkit::run::Run::new(std::env::current_exe().expect("this test"))
         .args([
             "--exact",
-            "display::tests::a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send_to",
+            "display::tests::a_server_out_of_descriptors_ends_a_client_it_cannot_send_to",
             "--test-threads=1",
         ])
         .env(OUT_OF_DESCRIPTORS, "1")
@@ -2312,7 +2345,7 @@ fn a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send
 }
 
 /// The out-of-descriptors test's own process: no descriptor may be opened
-/// while a display is made and a descriptor sent.
+/// while a descriptor is sent.
 fn out_of_descriptors() {
     use atomos_syscall_process::limit::{Resource as Limited, Rlimit, getrlimit, setrlimit};
 
@@ -2320,7 +2353,7 @@ fn out_of_descriptors() {
     let mut served = Served::new(Making::Make);
     let mut peer = Peer::new(&display);
     peer.bind(3);
-    display.dispatch_clients(&mut served).expect("dispatched");
+    dispatched(&mut display, &mut served);
     display.flush_clients().expect("flushed");
     let _bound = peer.events();
     let handle = display.handle().backend_handle();
@@ -2337,14 +2370,12 @@ fn out_of_descriptors() {
         },
     )
     .expect("lowered");
-    let unmade = Display::<Served>::new();
     let sent = handle.send_event(Message {
         sender_id: factory,
         opcode: HANDED,
         args: [Argument::Fd(file.as_fd())].into_iter().collect(),
     });
     setrlimit(Limited::Nofile, limit).expect("raised again");
-    assert!(unmade.is_err());
     sent.expect("its client ended");
     assert_eq!(
         Peer::error(&peer.events()),

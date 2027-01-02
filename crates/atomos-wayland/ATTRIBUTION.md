@@ -358,6 +358,7 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/clients/mod.rs`
 - own -> `src/clients/passing.rs` -- the descriptors passed each client and not yet read, bounded per client and over all (rulebook R22.64)
 - own -> `src/clients/room.rs` -- room on a client's connection: whether what is sent it now is taken without waiting
+- own -> `src/clients/sources.rs` -- each client's socket a source of the program's one loop, which names the clients ready
 - own -> `src/clients/spent.rs`
 - own -> `src/clipboard_history.rs` -- the clipboard history's stand-in for a copy whose program has closed, its role alone
 - own -> `src/commit_timing.rs`

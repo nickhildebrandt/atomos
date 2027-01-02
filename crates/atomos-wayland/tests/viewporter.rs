@@ -254,7 +254,7 @@ fn a_surface_with_no_viewport_is_held_to_nothing() {
 
 #[test]
 fn the_global_is_served_at_its_version() {
-    let display = atomos_wayland_server::Display::<Server>::new().expect("a display");
+    let display = atomos_wayland_server::Display::<Server>::new();
     let state = ViewporterState::new::<Server>(&display.handle());
     let info = display
         .handle()

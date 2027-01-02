@@ -22,8 +22,10 @@ pub(crate) mod typist;
 use std::fs::File;
 use std::os::fd::{AsFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
 
+use atomos_event_loop::EventLoop;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_wayland::access::{Access, ClientAccess};
 use atomos_wayland::clients::{Clients, Dropped};
@@ -36,7 +38,7 @@ use atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner;
 use atomos_wayland_protocols::xdg_shell::client::xdg_surface::XdgSurface;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::XdgToplevel;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
-use atomos_wayland_server::{Client, Display, DisplayHandle, Resource};
+use atomos_wayland_server::{Client, ClientId, Display, DisplayHandle, Resource};
 use wayland_client::backend::ObjectId;
 use wayland_client::backend::protocol::{Argument, Message, ProtocolError};
 use wayland_client::protocol::wl_buffer::WlBuffer;
@@ -76,10 +78,8 @@ const MOST_ROUNDS: usize = 1024;
 pub(crate) struct World<S: Served = Server> {
     pub(crate) display: Display<S>,
     pub(crate) server: S,
-    /// The clients as the compositor serves them, each on its own with its
-    /// bounds and its endings said, where the world was made so
-    /// ([`World::through_clients`]); else the display dispatches them.
-    clients: Option<Clients>,
+    /// How the clients are served, and named ready.
+    serving: Serving,
     /// The client, as the server holds it.
     pub(crate) client: Client,
     /// Why the server let the client go, once it did.
@@ -150,6 +150,120 @@ enum Admitted {
     Clients,
 }
 
+/// `access`, with the caller at the other end of `socket` as an accept
+/// takes it -- this process --, as the compositor takes a client of its
+/// public socket in.
+fn called(socket: &UnixStream, access: Access) -> Arc<ClientAccess> {
+    Arc::new(ClientAccess::new(access).with_caller(atomos_peer::Caller::of(socket).ok()))
+}
+
+/// How a world's clients are served, and named ready as the compositor's
+/// loop names them.
+struct Serving {
+    /// The clients as the compositor serves them, each on its own with its
+    /// bounds and its endings said, where the world was made so
+    /// ([`World::through_clients`]); else the display dispatches them.
+    clients: Option<Clients>,
+    /// The test's loop, whose one wait names the clients ready that are
+    /// served through `atomos_wayland::clients`, their sockets its sources.
+    event_loop: EventLoop<()>,
+    /// Each client the display serves alone, by its socket as the display
+    /// holds it -- looked at without a wait, as the loop's wait would: gone
+    /// once the display let the client go.
+    sockets: Vec<(ClientId, Weak<UnixStream>)>,
+}
+
+impl Serving {
+    /// The clients served as `clients` says, on a loop of the test's.
+    fn new(mut clients: Option<Clients>) -> Self {
+        let event_loop = EventLoop::new().expect("a loop");
+        if let Some(clients) = clients.as_mut() {
+            clients
+                .serve_on(&event_loop.handle())
+                .expect("the clients served on the loop");
+        }
+        Self {
+            clients,
+            event_loop,
+            sockets: Vec::new(),
+        }
+    }
+
+    /// `socket`, of a client the display serves alone as `id`, looked at
+    /// from now on.
+    fn display_serves(&mut self, id: ClientId, socket: &Arc<UnixStream>) {
+        self.sockets.push((id, Arc::downgrade(socket)));
+    }
+
+    /// The clients of the display alone whose sockets are readable now:
+    /// something to read, hung up, or shut.
+    fn readable(&self) -> Vec<ClientId> {
+        use atomos_syscall::event::{PollFd, PollFlags};
+        let sockets: Vec<_> = self
+            .sockets
+            .iter()
+            .filter_map(|(id, socket)| Some((id, socket.upgrade()?)))
+            .collect();
+        let mut asked: Vec<PollFd<'_>> = sockets
+            .iter()
+            .map(|(_, socket)| PollFd::new(&**socket, PollFlags::IN))
+            .collect();
+        let now = atomos_syscall::time::Timespec::from(Duration::ZERO);
+        atomos_syscall::event::poll(&mut asked, Some(&now)).expect("looked at");
+        sockets
+            .iter()
+            .zip(&asked)
+            .filter(|(_, asked)| {
+                asked
+                    .revents()
+                    .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERROR)
+            })
+            .map(|((id, _), _)| (*id).clone())
+            .collect()
+    }
+
+    /// Whether a client is ready: the loop turned without a wait where the
+    /// clients are served through `atomos_wayland::clients`.
+    fn ready(&mut self) -> bool {
+        match self.clients.as_ref() {
+            Some(clients) => {
+                self.event_loop
+                    .dispatch(Some(Duration::ZERO), &mut ())
+                    .expect("the loop turned");
+                clients.ready()
+            }
+            None => !self.readable().is_empty(),
+        }
+    }
+
+    /// The clients ready dispatched, with `server`.
+    fn dispatch<S: 'static>(&mut self, display: &mut Display<S>, server: &mut S) {
+        if let Some(clients) = self.clients.as_mut() {
+            clients
+                .dispatch(display, server)
+                .expect("the clients dispatched");
+        } else {
+            let ready = self.readable();
+            display.dispatch_clients(server, &ready);
+        }
+    }
+
+    /// A wake the loop holds and no dispatch took -- a peer's reading, or
+    /// room --, taken as the compositor's turn takes it: by a dispatch.
+    fn settle<S: 'static>(&mut self, display: &mut Display<S>, server: &mut S) {
+        if let Some(clients) = self.clients.as_mut() {
+            self.event_loop
+                .dispatch(Some(Duration::ZERO), &mut ())
+                .expect("the loop turned");
+            if clients.woken() {
+                clients
+                    .dispatch(display, server)
+                    .expect("the clients dispatched");
+            }
+        }
+    }
+}
+
 /// A second client of a world's display, which binds nothing: what a test
 /// of one client's end asks after.
 pub(crate) struct Neighbour {
@@ -200,7 +314,7 @@ pub(crate) struct Seated {
 fn pumped<S: 'static>(
     display: &mut Display<S>,
     server: &mut S,
-    mut clients: Option<&mut Clients>,
+    serving: &mut Serving,
     connection: &Connection,
     queue: &mut EventQueue<Heard>,
     heard: &mut Heard,
@@ -209,23 +323,14 @@ fn pumped<S: 'static>(
         // A client the server ended can neither write nor read: what it was
         // told is in its connection's protocol error.
         let _ = connection.flush();
-        if round >= ROUNDS && display.ready_clients().expect("asked").is_empty() {
+        if !serving.ready() && round >= ROUNDS {
             return;
         }
         assert!(
             round < MOST_ROUNDS,
             "a client was still ready after {MOST_ROUNDS} rounds"
         );
-        match clients.as_deref_mut() {
-            Some(clients) => clients
-                .dispatch(display, server)
-                .expect("the clients dispatched"),
-            None => {
-                display
-                    .dispatch_clients(server)
-                    .expect("the display dispatched its clients");
-            }
-        }
+        serving.dispatch(display, server);
         let _ = display.flush_clients();
         if let Some(guard) = queue.prepare_read() {
             // Nothing to read is no failure.
@@ -342,30 +447,37 @@ impl<S: Served> World<S> {
     /// The compositor made by `made`, and the client taken in as `admitted`
     /// says, else by the display with `kept`.
     fn served_with(made: impl FnOnce(&DisplayHandle) -> S, admitted: Option<Admitted>) -> Self {
-        let mut display = Display::<S>::new().expect("a display");
+        let mut display = Display::<S>::new();
         let mut server = made(&display.handle());
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
         let kept = Arc::new(Kept::default());
-        let mut clients = None;
-        let client = match admitted {
-            Some(Admitted::As(access)) => display
-                .handle()
-                .insert_client(theirs, Arc::new(ClientAccess::new(access)))
-                .expect("the client taken by the display"),
-            Some(Admitted::Clients) => {
-                let admitting = clients.insert(Clients::new().expect("the clients served"));
-                admitting
-                    .insert(
-                        &mut display.handle(),
-                        theirs,
-                        Arc::new(ClientAccess::new(Access::Public)),
-                    )
+        let mut serving =
+            Serving::new(matches!(admitted, Some(Admitted::Clients)).then(Clients::new));
+        let client = match (admitted, serving.clients.as_mut()) {
+            (Some(Admitted::Clients), Some(clients)) => {
+                let access = called(&theirs, Access::Public);
+                clients
+                    .insert(&mut display.handle(), theirs, access)
                     .expect("the client taken in")
             }
-            None => display
-                .handle()
-                .insert_client(theirs, kept.clone())
-                .expect("the client taken by the display"),
+            (Some(Admitted::As(access)), _) => {
+                let theirs = Arc::new(theirs);
+                let client = display
+                    .handle()
+                    .insert_client(Arc::clone(&theirs), Arc::new(ClientAccess::new(access)))
+                    .expect("the client taken by the display");
+                serving.display_serves(client.id(), &theirs);
+                client
+            }
+            _ => {
+                let theirs = Arc::new(theirs);
+                let client = display
+                    .handle()
+                    .insert_client(Arc::clone(&theirs), kept.clone())
+                    .expect("the client taken by the display");
+                serving.display_serves(client.id(), &theirs);
+                client
+            }
         };
         let connection = Connection::from_socket(ours).expect("the client connected");
         let mut queue = connection.new_event_queue();
@@ -375,7 +487,7 @@ impl<S: Served> World<S> {
         pumped(
             &mut display,
             &mut server,
-            clients.as_mut(),
+            &mut serving,
             &connection,
             &mut queue,
             &mut heard,
@@ -388,7 +500,7 @@ impl<S: Served> World<S> {
         let mut world = Self {
             display,
             server,
-            clients,
+            serving,
             client,
             kept,
             connection,
@@ -413,17 +525,18 @@ impl<S: Served> World<S> {
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
         let kept = Arc::new(Kept::default());
         let mut handle = self.display.handle();
-        let client = match self.clients.as_mut() {
-            Some(clients) => clients
-                .insert(
-                    &mut handle,
-                    theirs,
-                    Arc::new(ClientAccess::new(Access::Public)),
-                )
-                .expect("the neighbour taken in"),
-            None => handle
-                .insert_client(theirs, kept.clone())
-                .expect("the neighbour taken by the display"),
+        let client = if let Some(clients) = self.serving.clients.as_mut() {
+            let access = called(&theirs, Access::Public);
+            clients
+                .insert(&mut handle, theirs, access)
+                .expect("the neighbour taken in")
+        } else {
+            let theirs = Arc::new(theirs);
+            let client = handle
+                .insert_client(Arc::clone(&theirs), kept.clone())
+                .expect("the neighbour taken by the display");
+            self.serving.display_serves(client.id(), &theirs);
+            client
         };
         let connection = Connection::from_socket(ours).expect("the neighbour connected");
         let queue = connection.new_event_queue();
@@ -437,6 +550,24 @@ impl<S: Served> World<S> {
         }
     }
 
+    /// A client of the display alone on `socket`, with `data` -- a raw one
+    /// a test writes bytes to --, served beside the world's own and named
+    /// ready as they are.
+    pub(crate) fn raw_client(
+        &mut self,
+        socket: UnixStream,
+        data: Arc<dyn atomos_wayland_server::ClientData>,
+    ) -> Client {
+        let socket = Arc::new(socket);
+        let client = self
+            .display
+            .handle()
+            .insert_client(Arc::clone(&socket), data)
+            .expect("the raw client taken");
+        self.serving.display_serves(client.id(), &socket);
+        client
+    }
+
     /// Asserts that `neighbour` is still served: its `wl_display.sync`
     /// answered, no protocol error, and no reason to end it.
     pub(crate) fn assert_neighbour_served(&mut self, neighbour: &mut Neighbour) {
@@ -447,7 +578,7 @@ impl<S: Served> World<S> {
         pumped(
             &mut self.display,
             &mut self.server,
-            self.clients.as_mut(),
+            &mut self.serving,
             &neighbour.connection,
             &mut neighbour.queue,
             &mut neighbour.heard,
@@ -532,7 +663,7 @@ impl<S: Served> World<S> {
         pumped(
             &mut self.display,
             &mut self.server,
-            self.clients.as_mut(),
+            &mut self.serving,
             &neighbour.connection,
             &mut neighbour.queue,
             &mut neighbour.heard,
@@ -553,7 +684,10 @@ impl<S: Served> World<S> {
     /// The endings of clients said since the last call, taken: none where
     /// the world's clients are not served through `atomos_wayland::clients`.
     pub(crate) fn take_dropped(&mut self) -> Vec<Dropped> {
-        self.clients.as_mut().map_or_default(Clients::take_dropped)
+        self.serving
+            .clients
+            .as_mut()
+            .map_or_default(Clients::take_dropped)
     }
 
     /// The room the compositor finds on the client's connection now
@@ -561,27 +695,25 @@ impl<S: Served> World<S> {
     /// is awaited -- awaited no longer after. Of a world served through
     /// `atomos_wayland::clients` alone.
     pub(crate) fn room(&mut self) -> (usize, bool) {
-        let clients = self
-            .clients
+        self.serving.settle(&mut self.display, &mut self.server);
+        let Serving {
+            clients,
+            event_loop,
+            ..
+        } = &mut self.serving;
+        let clients = clients
             .as_mut()
             .expect("the world's clients served through atomos_wayland::clients");
         let handle = self.display.handle();
         let id = self.client.id();
         let room = clients.room(&handle, &id);
         clients.await_room(std::slice::from_ref(&id));
-        let woken = {
-            let waker = clients.room_waker();
-            let mut asked = [atomos_syscall::event::PollFd::new(
-                &waker,
-                atomos_syscall::event::PollFlags::IN,
-            )];
-            let look = atomos_syscall::time::Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            };
-            atomos_syscall::event::poll(&mut asked, Some(&look)).expect("polled") == 1
-        };
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the loop turned");
+        let woken = clients.woken();
         clients.await_room(&[]);
+        self.serving.settle(&mut self.display, &mut self.server);
         (room, woken)
     }
 
@@ -590,7 +722,7 @@ impl<S: Served> World<S> {
         pumped(
             &mut self.display,
             &mut self.server,
-            self.clients.as_mut(),
+            &mut self.serving,
             &self.connection,
             &mut self.queue,
             &mut self.heard,
@@ -604,23 +736,14 @@ impl<S: Served> World<S> {
     pub(crate) fn pump_unread(&mut self) {
         for round in 0.. {
             let _ = self.connection.flush();
-            if round >= ROUNDS && self.display.ready_clients().expect("asked").is_empty() {
+            if !self.serving.ready() && round >= ROUNDS {
                 return;
             }
             assert!(
                 round < MOST_ROUNDS,
                 "a client was still ready after {MOST_ROUNDS} rounds"
             );
-            match self.clients.as_mut() {
-                Some(clients) => clients
-                    .dispatch(&mut self.display, &mut self.server)
-                    .expect("the clients dispatched"),
-                None => {
-                    self.display
-                        .dispatch_clients(&mut self.server)
-                        .expect("the display dispatched its clients");
-                }
-            }
+            self.serving.dispatch(&mut self.display, &mut self.server);
             let _ = self.display.flush_clients();
         }
     }

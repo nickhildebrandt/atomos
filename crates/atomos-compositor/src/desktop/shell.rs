@@ -777,7 +777,7 @@ mod tests {
 
         use crate::cursor;
 
-        let display = Display::<Desktop>::new().expect("a display");
+        let display = Display::<Desktop>::new();
         let output = Output::new(
             Identity {
                 name: WireString::new("TEST-1").expect("no NUL"),
@@ -932,7 +932,7 @@ mod tests {
         // clients each within their own bound; the one after is answered
         // with its number, client and bound, and told once a window told
         // closes -- the desktop's bound full again after.
-        let display = Display::<Desktop>::new().expect("a display");
+        let display = Display::<Desktop>::new();
         let mut shell = ShellState::new::<Desktop>(&display.handle());
         let connected: Vec<(ClientId, UnixStream)> = (0..TOLD_WINDOWS / TOLD_WINDOWS_PER_CLIENT)
             .map(|_| client(&display))
