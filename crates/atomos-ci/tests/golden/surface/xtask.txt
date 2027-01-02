@@ -48,11 +48,13 @@ cargo xtask build branch  exits 0 1 3
     --tests
     one of --branch
     one of --onto
+    one of --structure --tests
 
 cargo xtask build layout  exits 0 1 3
     --structure
     --tests
     --into=DIRECTORY (path)
+    one of --structure --tests
 
 cargo xtask build manual  exits 0 1 3
     --into=DIRECTORY (path)
@@ -213,10 +215,13 @@ cargo xtask validate fold  exits 0 1 3
 
 cargo xtask validate layout  exits 0 1 3
     [CHECK]... (V5|V6|V11)
+    --structure
+    --tests
     --before=DIRECTORY (path)
     --after=DIRECTORY (path)
     one of --before
     one of --after
+    one of --structure --tests
 
 cargo xtask validate schedule  exits 0 1 3
     [JOB] (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
@@ -404,10 +409,14 @@ cargo xtask layout
 cargo xtask layout show  exits 0 1 3
     --structure
     --tests
+    one of --structure --tests
 
 cargo xtask layout why  beyond  exits 0 1 3
     FILE... (path)
     -n, --dry-run
+    --structure
+    --tests
+    one of --structure --tests
 
 cargo xtask machine
 

@@ -1660,12 +1660,7 @@ fn the_driver_exits_with_what_each_command_line_comes_to() {
     // The move's comparison of two checkouts that are not there fails.
     assert_eq!(
         exits(&[
-            "validate",
-            "layout",
-            "--before",
-            "/nonexistent/before",
-            "--after",
-            "/nonexistent/after",
+            "validate", "layout", "--tests", "--before", "/absent", "--after", "/absent",
         ]),
         ExitCode::FAILURE
     );
