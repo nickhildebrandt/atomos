@@ -3901,7 +3901,16 @@ The unit -- started by the spool's `DirectoryNotEmpty=` path unit, which
 starts it again after a run while a move waits, and by a timer of its own
 every hour, so that an unjudged run is run again with no move to start it
 -- the clone, the spool, the record and the attention file are the
-coordinator's to install; `cargo xtask __after-landing overdue --develop
+coordinator's to install: the coordination's user units
+`atomos-after-landing.service`, `.path` and `.timer`, on the machine where
+the landing moves `develop`, start each run on a build VM of the landing
+pool through its one VM runner, the clone copied there with the record and
+the moves, and the record brought home after it, whole or not at all; the
+landing writes each move after its record of the lanes it landed, a block
+a lane with its own commits of the move or their twins by patch-id or by
+subject where the twin holds its work, a commit two lanes claim neither's
+but a block's before its train's, the top alone where they cannot be
+worked out; `cargo xtask __after-landing overdue --develop
 RECORD --spool SPOOL [--attention FILE]` says a move no judging run started after within
 three hours of its taking, whatever order the batches' rows are in, and
 one still in the spool that no run took (exit 4).
