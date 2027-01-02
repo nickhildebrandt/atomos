@@ -3,7 +3,8 @@
 //! Follows `rustix`: `src/backend/libc/io/syscalls.rs`; the descriptors taken
 //! by their numbers and the typed ioctl are atomos's own.
 //!
-//! A descriptor's own calls: reading, duplicating, its flags.
+//! A descriptor's own calls: reading -- at its own offset or at one given
+//! --, duplicating, its flags.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 
@@ -16,6 +17,16 @@ pub(crate) fn read(file: BorrowedFd<'_>, buffer: &mut [u8]) -> Result<usize, Err
     let (pointer, length) = (buffer.as_mut_ptr().cast(), buffer.len());
     // SAFETY: SC-2; SC-3 -- the buffer and its length.
     let read = counted(unsafe { libc::read(file.as_raw_fd(), pointer, length) })?;
+    Ok(read.min(length))
+}
+
+/// `pread(2)` into `buffer`, from `offset`; the descriptor's own offset
+/// stays.
+pub(crate) fn pread(file: BorrowedFd<'_>, buffer: &mut [u8], offset: i64) -> Result<usize, Errno> {
+    let (pointer, length) = (buffer.as_mut_ptr().cast(), buffer.len());
+    // SAFETY: SC-2; SC-3 -- the buffer and its length; SC-16 for the
+    // offset, an integer the kernel checks.
+    let read = counted(unsafe { libc::pread64(file.as_raw_fd(), pointer, length, offset) })?;
     Ok(read.min(length))
 }
 
