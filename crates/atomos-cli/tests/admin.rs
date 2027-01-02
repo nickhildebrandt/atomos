@@ -25,6 +25,8 @@ mod reference;
 mod seeded;
 #[path = "admin/sheet.rs"]
 mod sheet;
+#[path = "admin/taken_out.rs"]
+mod taken_out;
 
 use std::path::Path;
 
@@ -2181,6 +2183,12 @@ fn built_to_its_init(at: &Path) -> String {
     built_to_its_init_as(at, &common::administrator_key(at))
 }
 
+/// Whether a build that said `said` went past the project's vault to its
+/// machine's init ([`built_to_its_init`]): never where the vault refused.
+fn reached_its_init(said: &str) -> bool {
+    said.contains("Bring the machine's vault") && said.contains("atomos-init is not in")
+}
+
 /// [`built_to_its_init`], with the administrator key at `key`.
 fn built_to_its_init_as(at: &Path, key: &Path) -> String {
     let programs = common::stand_ins_but(at, &["atomos-init"]);
@@ -2358,9 +2366,6 @@ fn a_removal_the_one_removed_puts_back_is_refused_where_it_was_written() {
     as_committed_in(&carl_s, &before);
     let (ok, said) = run_as(&carl_s, &carl, &["admin", "remove", "ada"], &[PHRASE]);
     assert!(ok, "{said}");
-    let reached_its_init = |said: &str| {
-        said.contains("Bring the machine's vault") && said.contains("atomos-init is not in")
-    };
     let said = built_to_its_init_as(&carl_s, &carl);
     assert!(reached_its_init(&said), "past the vault: {said}");
     // What carl commits and pushes: the removal and what the build wrote.
@@ -2388,6 +2393,34 @@ fn a_removal_the_one_removed_puts_back_is_refused_where_it_was_written() {
         ),
         "{said}"
     );
+    // The acceptance names ada, when and by whom she was removed, and
+    // gives her nothing where nobody can type her name (acceptnamed).
+    let untouched = common::every_file(&carl_s);
+    // The day of the removal, as the record keeps it, is the test's own.
+    let sealed = [
+        format!("is sealed to ada ({fingerprint}), taken out here on "),
+        "by carl: accepting gives it the vault back, which the word ada typed at a terminal \
+         alone confirms, and nothing was accepted"
+            .to_owned(),
+    ];
+    let (ok, said) = run_as(&carl_s, &carl, &["vault", "accept"], &[]);
+    assert!(
+        !ok && says_whole(&said, "there is no terminal to ask at")
+            && sealed.iter().all(|words| says_whole(&said, words))
+            && says_whole(&said, "-- run `atomos vault accept -p "),
+        "{said}"
+    );
+    for dry_run in [false, true] {
+        let arguments = ["--yes", "vault", "accept", "-n"];
+        let (ok, said) = run_as(&carl_s, &carl, &arguments[..3 + usize::from(dry_run)], &[]);
+        assert!(
+            !ok && says_whole(&said, "--yes says nobody is there")
+                && sealed.iter().all(|words| says_whole(&said, words))
+                && says_whole(&said, "at a terminal, without --yes"),
+            "{said}"
+        );
+    }
+    assert!(common::every_file(&carl_s) == untouched, "nothing accepted");
     // The revert reverted: the build goes on past the vault.
     as_committed_in(&carl_s, &removed);
     assert!(reached_its_init(&built_to_its_init_as(&carl_s, &carl)));

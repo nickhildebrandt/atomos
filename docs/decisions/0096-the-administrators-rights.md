@@ -154,6 +154,51 @@ keys a removal took out kept where it was written)
 > The sentence "**The anchor keeps every admission.** ... put back by
 > hand, it would grant again" below is read with this note.
 
+> **Amended 2027-01-01** (acceptnamed; the coordinator's brief and its
+> addenda of 08:40 and 09:51, from putbackremoved's report and joinread's
+> read of it): **a removed person is given the vault back only by their
+> name typed, and the record is never lost in silence.** Where `atomos
+> vault accept` would give the vault back to a key on the record, it
+> names the person, the day they were taken out and by whom as far as
+> the record knows -- each row keeps the day and the administrator whose
+> key the write was made with -- says that every secret opens with that
+> key again, and goes on only once that person's name is typed at a
+> terminal, the same letters in the same case (`recovery` for the
+> recovery key, the fingerprint where nobody is named); with no terminal
+> and under `--yes` it refuses, naming the next step. The record is
+> written whenever a copy of the vault is kept, a table without a row
+> where no key was taken out, so that the copies witness it: not there
+> beside them it is refused as lost, never read as "nobody was removed".
+> It ends with a closing line counting its rows and holding their
+> SHA-256, so that a file cut off at a line's end is refused as damaged,
+> as one cut inside a line is; a record in the form written before this
+> note is refused at its first line and never read (decision 0082). A
+> lost record's one way out but a backup is `atomos vault accept`, which
+> writes it anew only once the record's file name is typed at a terminal
+> -- in step or not, refused under `--yes` and with no terminal -- with
+> each key a copy kept before the newest is sealed to and the newest is
+> not, and gives the vault back, each by the name typed, to every key
+> the vault is sealed to that the vault this computer wrote last is not
+> (the independent review's finding 1; the coordinator's ruling,
+> 2027-01-01 14:30). `atomos vault restore`, which writes a lost record
+> anew too -- with the same keys, and each the vault it puts back takes
+> out -- asks for the same word first, before the passphrase, and
+> refuses alike (the interdiff review's decision 1). A write that takes
+> a key out lets go every copy sealed to it, so the copies show one only
+> where an acceptance kept such a copy: every other key the record kept
+> is given up, and the typed name is what stops a script from giving it
+> up unseen. This guards against loss and accident: who can write the
+> person's own files at will writes a closing line too.
+> **Its limits:** a project that kept copies before this note, and so
+> never had a record, is not told apart from one whose record was taken
+> away -- both are refused as lost and led through the same accept, once;
+> a row of the earlier form is not carried over, so a removal written
+> before this note is known only where the vault of before is still
+> sealed to the key, as that accept names it. Where the record is lost,
+> the holder a key given back is named for is read from the project's
+> file as it is now, which a revert may have put back; the fingerprint
+> beside the name is what the vault is sealed to.
+
 ## Context
 
 Until now every administrator of a project could do everything: sign a

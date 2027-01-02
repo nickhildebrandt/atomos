@@ -747,11 +747,21 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     ),
     (
         "atomos vault accept",
-        &[Example {
-            does: "Say what keeping the vault as it is would keep and let go.",
-            line: "atomos vault accept --dry-run",
-            runs: Runs::InTheProject,
-        }],
+        &[
+            Example {
+                does: "Say what keeping the vault as it is would keep and let go, and which \
+                       words the run asks you to type: the name of each person taken out it \
+                       gives the vault back, and of a lost list of the keys taken out.",
+                line: "atomos vault accept --dry-run",
+                runs: Runs::InTheProject,
+            },
+            Example {
+                does: "Keep the vault as it is; where that gives a person taken out the vault \
+                       back, type their name at the terminal when asked.",
+                line: "atomos vault accept",
+                runs: Runs::Elsewhere(ATTENDED),
+            },
+        ],
     ),
     (
         "atomos vault delete",

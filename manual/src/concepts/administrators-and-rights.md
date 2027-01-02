@@ -395,12 +395,16 @@ out of the vault ([The vault this computer wrote
 last](trust-and-keys.md#the-vault-this-computer-wrote-last)), and refuses a
 vault sealed to one of them again: at a build, a test, a publication that
 builds and every command that writes the vault, though not at `atomos
-validate`, which opens no vault. What neither finds is a removal put back
-on a computer that never wrote it -- a clone made afterwards, or another
-administrator's -- and a vault the removed person, who holds the vault of
-before, seals anew to another key of their own. No guard for that is built
-yet: take a removed person's write access to the repository away at once,
-and read the repository's history for a revert before you build.
+validate`, which opens no vault. Where the person was admitted again on
+purpose, `atomos vault accept` gives them the vault back, but only once you
+type their name at a terminal: it names them, the day they were removed and
+by whom, and refuses under `--yes` and where there is no terminal. What
+neither finds is a removal put back on a computer that never wrote it -- a
+clone made afterwards, or another administrator's -- and a vault the
+removed person, who holds the vault of before, seals anew to another key of
+their own. No guard for that is built yet: take a removed person's write
+access to the repository away at once, and read the repository's history
+for a revert before you build.
 
 ## What each machine does with it
 

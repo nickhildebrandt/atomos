@@ -222,23 +222,55 @@ What such a write takes out of the vault is kept all the same, by the key's
 fingerprint alone, in the clear:
 `atomos.project.keys/atomos.project.vault.taken-out` names every key a
 command on this computer took out of the vault, with the administrator who
-held it or the recovery key. It never rotates with the copies. A vault
-sealed to one of those keys again -- the removal reverted, the vault of
-before laid back, or the person admitted again on another computer, which
-this computer cannot tell apart -- stops a build, a test and every command
-that writes the vault with one sentence that names the key and its holder.
+held it or the recovery key, the day, and the administrator whose key the
+command was run with. It never rotates with the copies. A vault sealed to
+one of those keys again -- the removal reverted, the vault of before laid
+back, or the person admitted again on another computer, which this
+computer cannot tell apart -- stops a build, a test and every command that
+writes the vault with one sentence that names the key and its holder.
 `atomos vault restore` puts the vault this computer wrote last back in its
 place; where the project's file was put back with the vault, as a revert of
 the removal puts both back, the restore asks for that file to be put back
 first. Where the person was admitted again on purpose, `atomos vault
-accept` gives the key the vault back, and its summary names the key. A key
-leaves the list only that way, or when a command on this computer admits
-the same key again. A computer that never wrote the removal -- a clone made
-afterwards, another administrator's -- keeps no such list and finds
-nothing, and no computer finds a vault the removed person, who holds the
-vault of before, seals anew to another key of their own. No guard for that
-is built yet: take a removed person's write access to the repository away
-at once.
+accept` gives the key the vault back -- but never by a habit of confirming:
+it names the person, the day they were taken out and by whom, says that
+every secret in the vault opens with their key again, and goes on only
+once you type their name at a terminal, in the same letters and the same
+case (`recovery` for the recovery key, and the key's fingerprint where the
+list names nobody for it). Under `--yes`, and where there is no terminal,
+it refuses and says to run it at a terminal; `--dry-run` says which name
+the run asks for. A key leaves the list only that way, or when a command on
+this computer admits the same key again. A computer that never wrote the
+removal -- a clone made afterwards, another administrator's -- keeps no
+such list and finds nothing, and no computer finds a vault the removed
+person, who holds the vault of before, seals anew to another key of their
+own. No guard for that is built yet: take a removed person's write access
+to the repository away at once.
+
+The list is written every time a copy is, as a table without a row where no
+key was ever taken out, and it ends with a line that counts its rows and
+holds their SHA-256. So a list taken away beside the copies, cut off --
+inside a line or at a line's end -- or with a row taken out or changed is
+never read as "nobody was removed": every command that writes the vault, and
+a build, stops with one sentence that names the file and the two ways out.
+(Where the vault is not the one this computer wrote last either, the
+sentence says that instead.) Put the keys directory back from your backup,
+or run `atomos vault accept` -- or, where the vault is not the last one,
+`atomos vault restore` -- at a terminal. Each asks you first to type the
+list's filename, `atomos.project.vault.taken-out`, and refuses under `--yes`
+and with no terminal -- the acceptance even where the vault is the one this
+computer wrote last. It writes the list anew from the copies kept -- with
+each key an older copy is sealed to and the newest is not, and, for the
+restore, each key the vault it puts back takes out -- and gives up every
+other key the list kept. A copy sealed to a key you took out is let go when
+you take it out, so the copies rarely show one: what the list held is gone
+for good unless you put it back from your backup. The acceptance then names
+every key the vault is sealed to that the vault this computer wrote last is
+not, and gives it the vault back only once its holder's name is typed. A
+list written by atomos before 2027-01-01, which has no closing line, is
+refused the same way, at its first line. This guards against loss and
+accident, not against a person: whoever can write any of your own files can
+write a closing line too.
 
 A copy that is not this project's vault is refused by the restore and put
 back nowhere: one whose first administrator or recovery key is another, or

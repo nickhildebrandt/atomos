@@ -469,7 +469,7 @@ fn secrets(
             vault::written::restore(&found(&project.project)?, *rehearsal, &asking, output)
         }
         Secrets::Accept { project, rehearsal } => {
-            vault::written::accept(&found(&project.project)?, *rehearsal, output)
+            vault::written::accept(&found(&project.project)?, *rehearsal, yes, output)
         }
         Secrets::List { config } => vault::list(&found(config)?, output),
     }

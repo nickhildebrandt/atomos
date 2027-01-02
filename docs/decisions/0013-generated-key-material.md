@@ -263,3 +263,9 @@ the authority on every machine.
   keeps the fingerprint of every key a write took out of the vault, with
   its holder, in the clear; it never rotates with the copies, and a vault
   sealed to one of those keys again is refused as put back.
+- **Amended 2027-01-01** (acceptnamed, roadmap M4.351, REQ-VAULT-373):
+  that file is written with every copy, without a row where no key was
+  taken out, with the day and by whom in each row and a closing line that
+  counts the rows and holds their SHA-256; not there beside the copies,
+  cut off or in an older form it is refused as lost, and written anew
+  from the copies kept only once its file's name is typed at a terminal.

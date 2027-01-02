@@ -1304,6 +1304,11 @@ pub enum Secrets {
     /// none is kept nothing is put back. A copy that is not this project's
     /// vault, as its file says it now, is refused and put back nowhere.
     ///
+    /// Where the list of the keys taken out is lost, it is written anew --
+    /// from the copies kept and what the vault put back takes out -- only
+    /// once you type its file's name at a terminal, before the passphrase
+    /// is asked; under `--yes` and with no terminal that is refused.
+    ///
     /// The copies are no backup: they lie in the project's folder.
     Restore {
         /// The project.
@@ -1320,11 +1325,23 @@ pub enum Secrets {
     /// purpose -- or it was taken away to start anew -- it is kept as it
     /// is, or that there is none, as the vault this computer wrote last,
     /// and the one written last before is kept as an older copy: the other
-    /// way a vault `atomos vault restore` would put back is settled. Where
-    /// it is sealed to a key a command on this computer took out of it,
-    /// admitted again on another computer on purpose, that key is given the
-    /// vault back, and named. Opens nothing and asks nothing: no vault is
-    /// written, and no copy is sealed to a key it was not sealed to.
+    /// way a vault `atomos vault restore` would put back is settled. Opens
+    /// nothing: no vault is written, and no copy is sealed to a key it was
+    /// not sealed to.
+    ///
+    /// Where the vault is sealed to a key a command on this computer took
+    /// out of it -- a person removed, admitted again on another computer on
+    /// purpose -- that key is given the vault back only once you type its
+    /// holder's name at a terminal, the same letters in the same case:
+    /// each is named first, with the day it was taken out and by whom, and
+    /// what accepting does. `recovery` is typed for the recovery key, and
+    /// the key's fingerprint where nobody is named for it. Under `--yes`,
+    /// and with no terminal, that is refused. Where the list of the keys
+    /// taken out is lost, it is written anew only once you type its file's
+    /// name at a terminal, refused under `--yes` and with no terminal too:
+    /// from the copies kept, giving up every key it kept that no copy
+    /// shows. Each key the vault is sealed to that the vault this computer
+    /// wrote last is not is then named and asked for by its holder's name.
     Accept {
         /// The project.
         #[command(flatten)]

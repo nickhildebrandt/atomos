@@ -134,6 +134,13 @@ impl Asking {
         asking
     }
 
+    /// It, without `--yes`: a person there, as a test's restore asks one
+    /// to type a word at a terminal.
+    #[cfg(test)]
+    pub(crate) fn attended(self) -> Self {
+        Self { yes: false, ..self }
+    }
+
     /// Whether `--yes` says nobody is there to ask.
     pub(crate) fn yes(&self) -> bool {
         self.yes
@@ -485,6 +492,10 @@ pub(crate) struct Guard {
     written: written::Written,
     /// The copies as the lock found them, which a take-back puts back.
     found: written::Written,
+    /// The fingerprint of the key the vault was first opened with through
+    /// the guard: whose write it is, which the record of the keys a write
+    /// takes out keeps ([`written::Taking`]).
+    acting: std::sync::OnceLock<String>,
     /// The lock, let go when the guard is dropped.
     _lock: atomos_syscall_process::locked::Locked,
 }
@@ -528,8 +539,23 @@ impl Guard {
             made,
             found: written.clone(),
             written,
+            acting: std::sync::OnceLock::new(),
             _lock: lock,
         })
+    }
+
+    /// `key` the one the guard's writes are made with, where the vault was
+    /// opened with no other before: whose write it is.
+    ///
+    /// # Errors
+    ///
+    /// A key whose public half cannot be had.
+    pub(crate) fn acting(&self, key: &PrivateKey) -> Result<(), Error> {
+        let fingerprint = key.public()?.fingerprint();
+        // The first stays: a command's writes are made with the key it
+        // opened the vault with first.
+        let _ = self.acting.set(fingerprint);
+        Ok(())
     }
 
     /// The vault's file.
@@ -589,7 +615,9 @@ impl Guard {
                 self.path.display()
             )
         })?;
-        unsealed(&self.path, written, key)
+        let opened = unsealed(&self.path, written, key)?;
+        self.acting(key)?;
+        Ok(opened)
     }
 
     /// `vault` sealed, to be written in the place of the vault the lock
@@ -707,16 +735,30 @@ impl Guard {
     /// The files that keep `text`, the vault about to be written in the
     /// place of the one the lock found, as the newest vault this computer
     /// wrote, and the keys it takes out of the vault, each with its holder
-    /// as the project's file names them before the write
-    /// ([`written::Written::keeping`]).
+    /// as the project's file names them before the write, today, and by
+    /// whom: the administrator the file names for the key the guard's
+    /// writes are made with ([`Guard::acting`]) -- nobody where the vault
+    /// was opened with none ([`written::Written::keeping`]).
     ///
     /// # Errors
     ///
     /// As [`written::Written::keeping`], or a project's file that does not
     /// read where a key is taken out.
     fn keeping(&self, text: &str) -> Result<Vec<Replacement>, Error> {
-        self.written
-            .keeping(text, self.read.as_deref(), || holders(&self.project))
+        self.written.keeping(text, self.read.as_deref(), || {
+            let holders = holders(&self.project)?;
+            let by = self
+                .acting
+                .get()
+                .and_then(|acting| holders.get(acting))
+                .cloned()
+                .unwrap_or_default();
+            Ok(written::Taking {
+                holders,
+                by,
+                on: atomos_vault::administrator::Day::today(),
+            })
+        })
     }
 
     /// `vault`, made anew, written where there is no vault, as
@@ -731,8 +773,11 @@ impl Guard {
     }
 
     /// `replacements` of the guarded vault and its copies put in place, and
-    /// from then what the guard holds the vault to.
+    /// from then what the guard holds the vault to. A record of the keys
+    /// taken out that holds no UTF-8 text, written anew, is taken away
+    /// first ([`written::Written::unreadable_taken_away`]).
     fn put_in_place(&mut self, replacements: &[Replacement]) -> Result<(), Error> {
+        self.written.unreadable_taken_away(replacements)?;
         crate::writing::replaced(replacements)
             .with_context(|| format!("writing the vault at {}", self.path.display()))?;
         self.wrote(replacements);

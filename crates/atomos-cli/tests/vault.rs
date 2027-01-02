@@ -786,13 +786,15 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
         .collect();
     files.sort();
     // And the lock the vault was written under, which no other build held,
-    // and the vaults written here, as they were sealed: the first
-    // administrator's, and the build's.
+    // the vaults written here, as they were sealed -- the first
+    // administrator's, and the build's -- and the record of the keys taken
+    // out, written with them, without a row.
     assert_eq!(
         files,
         [
             "atomos.project.vault.1",
             "atomos.project.vault.2",
+            "atomos.project.vault.taken-out",
             "ca-issuing-gw.crt",
             "ca-root.crt",
             "receiver-gw.pem",
