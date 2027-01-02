@@ -263,10 +263,15 @@ fn joins_with(at: &Path) -> [String; 2] {
 /// given, by each file's path from it: the keys `atomos init` makes a
 /// project, which the test's build lays in their place first -- the key its
 /// UKI's Secure Boot database names, with its certificate and the lock it
-/// is made under, and the key its PCR policy is signed with -- and root's
-/// pair, which its file asks the build to make (decision 0013). Of the
-/// devices its accesses let in, nothing (D-20261229-2152-19).
+/// is made under, and the two keys its PCR policy is signed with, the
+/// first phase's and the `ready` phase's (decision 0065), each the test's
+/// own and never a machine's or a person's secret (Q-489 holds for a
+/// private key atomos keeps; these are laid by the test kit, as `atomos
+/// init` lays a project's) -- and root's pair, which its file asks the
+/// build to make (decision 0013). Of the devices its accesses let in,
+/// nothing (D-20261229-2152-19).
 const KEPT_BY_THE_BUILD: &[&str] = &[
+    "pcr-policy-ready.key",
     "pcr-policy.key",
     "secure-boot-db.crt",
     "secure-boot-db.key",
@@ -277,6 +282,8 @@ const KEPT_BY_THE_BUILD: &[&str] = &[
 
 /// What the build adds beside the project's keys, by each file's path
 /// from them: what the project derives and trusts (roadmap M3.5) -- the
+/// certificate of the machine's issuing intermediate (Q-485, roadmap
+/// M4.59), public, whose private half lies in no folder here, the
 /// internal CA's root, the certificate the machine's receiver answers with
 /// (decision 0098), the SSH host authority's public half, and the public
 /// half of each access's server key, which it makes into the project's
@@ -285,6 +292,7 @@ const KEPT_BY_THE_BUILD: &[&str] = &[
 /// the machine's own vault as the project keeps it (Q-489). Of the devices
 /// the accesses let in, nothing (D-20261229-2152-19).
 const KEPT_FOR_THE_PROJECT: &[&str] = &[
+    "ca-issuing-vaulted.crt",
     "ca-root.crt",
     "receiver-vaulted.pem",
     "secure-boot-db.crt",
