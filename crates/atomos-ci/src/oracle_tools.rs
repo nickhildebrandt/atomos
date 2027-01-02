@@ -85,6 +85,11 @@ const KERNEL: [&str; 2] = ["/proc", "/sys"];
 /// What the list's base brings before any row: cargo, by rustup.
 const BASE: [&str; 1] = ["cargo"];
 
+/// The package of Debian's that brings [`BASE`] where rustup is Debian's
+/// own, as the README's first step installs it. No row names it: a machine
+/// whose rustup came from rustup.rs needs no second one.
+const BASE_PACKAGE: &str = "rustup";
+
 /// The links followed from a program to its file, at most.
 const HOPS: usize = 16;
 
@@ -622,6 +627,7 @@ pub fn undeclared(
         .iter()
         .filter(|tool| tool.kind == Kind::Package)
         .map(|tool| tool.name.as_str())
+        .chain([BASE_PACKAGE])
         .collect();
     let declared = Declared {
         owners: owners(&packages, look),
@@ -998,6 +1004,41 @@ mod tests {
                       atomos-d\tpinned /usr/sbin/kea-dhcp4 unbound /usr/sbin/absent\twhy d\n\
                       atomos-e\t\tnot a group\n";
         assert_eq!(lacked(groups), []);
+    }
+
+    /// Verifies: REQ-CI-787. Technique: example (the machine the README's
+    /// first step makes: Debian's rustup, and no cargo of the person's).
+    /// Oracle: specification (the list's base is Git, a C compiler, rustup
+    /// and OpenSSL's development files; what its rustup owns is declared).
+    #[test]
+    fn a_cargo_of_debian_s_own_rustup_is_the_base_s() {
+        let (machine, tools) = machine();
+        let machine = machine
+            .file(
+                "/var/lib/dpkg/status",
+                &(status() + &installed("rustup", "Priority: optional")),
+            )
+            .file(
+                "/var/lib/dpkg/info/rustup.list",
+                "/usr/bin/cargo\n/usr/bin/rustup\n",
+            )
+            .file("/usr/bin/cargo", "");
+        let groups = "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n\
+                      atomos-a\tcargo nmap\twhy a\n";
+        let named: Vec<String> = undeclared(
+            groups,
+            PINNED_LIST,
+            &tools,
+            &[Stage::Mechanism],
+            &[PathBuf::from("/usr/bin")],
+            &machine,
+        )
+        .expect("read")
+        .into_iter()
+        .map(|one| one.need)
+        .collect();
+        // The judge still names what no row brings beside it.
+        assert_eq!(named, ["nmap"]);
     }
 
     /// Verifies: REQ-CI-787. Technique: partition (a directory a row's
