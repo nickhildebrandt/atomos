@@ -385,6 +385,44 @@ fn a_plan_reads_the_sysroot_where_a_job_compiles_or_the_bindings_read_it() {
     }
 }
 
+/// Verifies: REQ-CI-34. Technique: equivalence partitioning -- a whole
+/// tier's run, named stages one of which builds into a build directory,
+/// named stages none of which does. Oracle: specification (CONTRIBUTING
+/// §10, the sweep): a whole run sweeps, whether its tier builds or not,
+/// and so does every named run one of whose jobs builds -- QA's
+/// `affected`, `coverage` and `docbuild`, a block's stage 2 -- and a
+/// named run that builds nothing does not.
+#[test]
+fn a_run_sweeps_where_it_is_whole_or_one_of_its_jobs_builds() {
+    let planned = |tier, stages: &[Stage]| {
+        let asked = Asked {
+            tier: Some(tier),
+            stages: stages.to_vec(),
+            ..Asked::default()
+        };
+        plan(&asked, &machine(8, 16), Inputs::default())
+    };
+    for (plan, sweeps) in [
+        (planned(Tier::Commit, &[]), true),
+        (planned(Tier::Feature, &[]), true),
+        (planned(Tier::Commit, &[Stage::Affected]), true),
+        (planned(Tier::Feature, &[Stage::Coverage]), true),
+        (planned(Tier::Commit, &[Stage::Docbuild]), true),
+        (
+            planned(
+                Tier::Commit,
+                &[Stage::Contract, Stage::Clippy, Stage::Docbuild],
+            ),
+            true,
+        ),
+        (planned(Tier::Commit, &[Stage::Format, Stage::Deps]), false),
+        (planned(Tier::Commit, &[Stage::Models]), false),
+    ] {
+        let ids: Vec<String> = plan.jobs.iter().map(super::Job::id).collect();
+        assert_eq!(plan.sweeps(), sweeps, "{ids:?}");
+    }
+}
+
 /// Verifies: REQ-CI-601. Technique: partition (strict or not).
 /// Oracle: specification (the list of gaps is written by the coverage
 /// stage alone, in no tier, its job handed the writer's mode by the
