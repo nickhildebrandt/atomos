@@ -1271,18 +1271,17 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
             &temporary.path().join(format!("form-{index}")),
             Some(administrator.as_str()),
         );
-        if let Some((machine, change)) = form.machine {
-            let file = project.join(machine);
-            let text = std::fs::read_to_string(&file).expect("the machine");
-            std::fs::write(&file, change(&text)).expect("the machine, changed");
-        }
         if let Some(change) = form.project {
             let file = project.join("atomos.project.yaml");
             let text = std::fs::read_to_string(&file).expect("the project");
             std::fs::write(&file, change(&text)).expect("the project, changed");
         }
         match form.machine {
-            Some((machine, _)) => {
+            Some((machine, change)) => {
+                let file = project.join(machine);
+                let text = std::fs::read_to_string(&file).expect("the machine");
+                std::fs::write(&file, change(&text)).expect("the machine, changed");
+                common::fixtures::sized_where_unsized(&project, machine);
                 common::administrator::acknowledging(&project, machine, form.acknowledges);
             }
             None => assert!(

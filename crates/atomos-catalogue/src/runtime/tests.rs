@@ -11,7 +11,7 @@ use std::str::FromStr as _;
 
 use super::entries::ENTRIES;
 use super::rows::{THRESHOLDS, row};
-use super::{Bound, Check, Exact, Judged, Measure, Observed, Reader, Rule, Threshold, Worse};
+use super::{Bound, Check, Exact, Judged, Measure, Observed, Rule, Threshold, Worse};
 use crate::status::{Category, Verdict};
 use crate::{Kind, Known};
 
@@ -284,7 +284,7 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
         Observed::Exact(_) | Observed::Marked(_) | Observed::Unreadable => None,
     };
     Some(match evaluator {
-        "pool_room" => pool_room("tank", Some((whole(), denominator - whole()))),
+        "pool_room" => pool_room("tank", Some((whole(), 0, denominator - whole()))),
         "file_system_room" => file_system_room("/var", Some((whole(), denominator))),
         "pool_health" => pool_health("tank", word),
         "unit_failed" => unit_failed("kea.service", word),
@@ -468,16 +468,31 @@ fn a_pool_s_room_is_one_row_the_status_judges_by_and_the_watch_reads() {
     assert_eq!(room.judge(Exact::decimal(9, 1)), Verdict::Fault);
     assert_eq!(room.judge(Exact::whole(1)), Verdict::Fault);
     assert!(room.source.contains("measurement 0203"), "{}", room.source);
+    // One sense of the root's `used` in the row (M19.83): what it holds
+    // is read of it less the headroom and what reservations keep
+    // unwritten; its `used` whole, each reservation counted whole, is
+    // what the row is not of.
+    assert!(
+        room.quantity
+            .contains("the root dataset's `used` less the headroom's reservation"),
+        "{}",
+        room.quantity
+    );
+    assert!(
+        room.source
+            .contains("not of the root dataset's `used` whole, which counts each reservation"),
+        "{}",
+        room.source
+    );
     let check = super::entries::POOL_ROOM.check.expect("a check");
     assert!(matches!(check.rule, Rule::Bounds(by) if std::ptr::eq(by, room)));
     assert_eq!(check.evaluator, "pool_room");
     assert_eq!(
-        room.readers,
-        [Reader {
-            name: "atomos-modules",
-            reads: "the storage module's room watch, `atomos-pool-room-<pool>`, fails at its \
-                    fault, said at the journal's warning priority",
-        }]
+        room.readers
+            .iter()
+            .map(|reader| reader.name)
+            .collect::<Vec<_>>(),
+        ["atomos-modules", "atomos-config"]
     );
     assert_eq!(
         THRESHOLDS

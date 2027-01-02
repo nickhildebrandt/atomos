@@ -43,13 +43,20 @@ impl super::Config {
             .iter()
             .map(|pool| Partition {
                 pool: pool.name.value.clone(),
-                bytes: pool
-                    .capacity
-                    .as_ref()
-                    .map_or(MINIMUM_POOL, |size| size.value.bytes()),
+                bytes: laid(pool),
             })
             .collect()
     }
+}
+
+/// The bytes of the partition a virtual machine's pool `pool` is laid on
+/// ([`super::Config::virtual_partitions`]): its `capacity`, or the least a
+/// pool is ([`MINIMUM_POOL`]) where it writes none.
+#[must_use]
+pub fn laid(pool: &super::storage::Pool) -> u64 {
+    pool.capacity
+        .as_ref()
+        .map_or(MINIMUM_POOL, |size| size.value.bytes())
 }
 
 /// The smallest partition a pool may be given: 640 MiB.
@@ -65,8 +72,9 @@ impl super::Config {
 /// most (Q-509, [`atomos_hardware::headroom`]). They fit in what is left of
 /// 613 MiB, [`super::storage::reservable`], so the machine that creates the
 /// pool at its first start (Q-370) can keep it; the floor is the next 64 MiB
-/// above. What the services keep may need more:
-/// [`super::Config::least_member`].
+/// above. What the services keep, with room left beside it, may need more:
+/// [`super::Config::least_member`], which a virtual machine's state pool is
+/// held to as well.
 pub const MINIMUM_POOL: u64 = 640 * 1024 * 1024;
 
 /// The most the pools of one virtual machine may come to together: a

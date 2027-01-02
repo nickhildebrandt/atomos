@@ -101,7 +101,7 @@ pub(super) fn binding_held_where_zfs_is(at: &Path, port: u16, root: &Path) {
         "",
     );
     assert!(
-        ran && said.contains("ZFS DEVICE") && said.contains("test result: ok. 8 passed"),
+        ran && said.contains("ZFS DEVICE") && said.contains("test result: ok. 9 passed"),
         "atomos-zfs's tests on pools of their own did not pass where /dev/zfs is:\n{said}"
     );
     // The pools' own look before every write, on a real disk: nothing

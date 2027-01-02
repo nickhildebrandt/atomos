@@ -337,7 +337,9 @@ messages! {
         kind: Information,
         category: Build,
         title: "How full a pool is",
-        explanation: "The watch over the pool's room says how full its root dataset is.",
+        explanation: "The watch over the pool's room says how full its datasets are: what \
+                      they hold against what they hold and what is left, the part of each \
+                      reservation its dataset has not written counted in neither.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -349,14 +351,37 @@ messages! {
         kind: Operational,
         category: Reliability,
         title: "A pool is nearly full",
-        explanation: "The pool's datasets are as full as the share its configuration warns \
-                      from, or fuller, of the room its headroom leaves them: the watch fails. A \
-                      pool that fills stops taking writes, and ZFS slows before it does; a \
-                      file deleted frees nothing while a snapshot holds it.",
-        remedy: "Destroy the oldest snapshots its backup already sent, or give the pool \
+        explanation: "What the pool's datasets hold is as large a share as its configuration \
+                      warns from, or larger, of what they hold and what is left beside the \
+                      headroom, the part of each reservation its dataset has not written \
+                      counted in neither: the watch fails. A pool that fills stops taking \
+                      writes, and ZFS slows before it does; a file deleted frees nothing while \
+                      a snapshot holds it.",
+        remedy: "Where the entry says snapshots keep part of it, destroy the oldest its backup \
+                 already sent; otherwise delete what is no longer needed; or give the pool \
                  more disks. Only last, as a weakening of your own, let the headroom's \
                  reservation go as the entry names it, and give it back by the command the \
                  entry names once there is room.",
+        finding: None,
+    };
+
+    /// A pool's reservations keep its room.
+    POOL_PROMISED = {
+        id: "pool-promised",
+        message_id: 0x0e4f_2c0a_e69d_4767_9e14_95e8_28e5_7781,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's reservations keep its room",
+        explanation: "The reservations of the pool's own datasets -- the journal's, the \
+                      device vault's, each place the services keep state in -- keep unwritten \
+                      as large a share of its room beside the headroom as its configuration \
+                      warns from, or larger: what they keep is theirs alone, and what is left \
+                      is all any other dataset can write. The pool is too small for what it \
+                      keeps; nothing deleted and no snapshot destroyed gives that room back. \
+                      The watch fails.",
+        remedy: "Give the pool more disk: a larger disk, or more of them, in the project's \
+                 configuration. `atomos validate` and atomos Setup hold every disk to the \
+                 least that keeps all of it with room left.",
         finding: None,
     };
 
@@ -367,9 +392,9 @@ messages! {
         kind: Operational,
         category: Reliability,
         title: "A pool's room could not be read",
-        explanation: "ZFS said the pool's root dataset has no room, used or available, which \
-                      it never says of a pool imported: the watch fails. The entry says what \
-                      ZFS said.",
+        explanation: "ZFS said the pool's root dataset has no room beside its headroom, \
+                      used or available, which it never says of a pool imported: the watch \
+                      fails. The entry says what ZFS said.",
         remedy: "Read the pool's other entries; report it as a fault of atomos where the pool \
                  is well.",
         finding: None,

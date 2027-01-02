@@ -1127,18 +1127,60 @@ pub fn reservable(partition: u64, devices: u64) -> u64 {
     pool_room(partition, devices).saturating_sub(POOL_METADATA)
 }
 
+/// What a state pool reserves on its members and the room it has, as
+/// [`super::Config::promised_on`] reckons it for a partition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Promised {
+    /// What its datasets reserve, in bytes ([`super::Config::reserved_on`]).
+    pub kept: u64,
+    /// What its headroom keeps at most, in bytes.
+    pub headroom: u64,
+    /// The room its datasets have beside that headroom, in bytes.
+    pub room: u64,
+    /// What its datasets can reserve between them ([`reservable`]).
+    pub reservable: u64,
+}
+
+impl Promised {
+    /// What the reservations keep of [`Promised::room`], in whole per cent
+    /// rounded down, as the room watch reckons it; a hundred of a room of
+    /// nothing.
+    #[must_use]
+    pub fn percent(self) -> u64 {
+        if self.room == 0 {
+            return 100;
+        }
+        u64::try_from(u128::from(self.kept) * 100 / u128::from(self.room)).unwrap_or(u64::MAX)
+    }
+
+    /// Whether the pool keeps it with room left: ZFS can reserve it beside
+    /// the headroom, and it stays below the warning of the catalogue's row
+    /// `pool-room-used` ([`warned_from`]).
+    #[must_use]
+    pub fn leaves_room(self) -> bool {
+        self.reservable >= self.kept.saturating_add(self.headroom) && self.percent() < warned_from()
+    }
+}
+
+/// The share of a pool's room from which the catalogue's row
+/// `pool-room-used` warns, in whole per cent: its warning, which no state
+/// pool's reservations may reach on a pool just made
+/// ([`Promised::leaves_room`]).
+#[must_use]
+pub fn warned_from() -> u64 {
+    atomos_catalogue::runtime::rows::POOL_ROOM_USED
+        .warning
+        .map_or(100, |bound| bound.at.hundredths().unsigned_abs())
+}
+
 /// The least whole number of mebibytes a partition is, from
-/// [`super::vm::MINIMUM_POOL`] up, on which a pool of `devices` top-level
-/// devices, each on such a partition, holds what `reserved` says its
-/// datasets reserve there. Where none does, the most whole mebibytes a
-/// `u64` says, which no disk is.
-fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> u64 {
+/// [`super::vm::MINIMUM_POOL`] up, of which `holds` says that a pool, each
+/// of its devices on such a partition, holds what it is to hold. Where
+/// none does, the most whole mebibytes a `u64` says, which no disk is.
+fn least_holding(holds: impl Fn(u64) -> bool) -> u64 {
     const MEBIBYTE: u64 = 1 << 20;
     const MOST: u64 = u64::MAX / MEBIBYTE;
-    let holds = |mebibytes: u64| {
-        let partition = mebibytes * MEBIBYTE;
-        reservable(partition, devices) >= reserved(partition)
-    };
+    let holds = |mebibytes: u64| holds(mebibytes * MEBIBYTE);
     let mut low = super::vm::MINIMUM_POOL / MEBIBYTE;
     if holds(low) {
         return low * MEBIBYTE;
@@ -1901,31 +1943,58 @@ impl super::Config {
 
     /// The least partition each member of the pool `pool` is, in bytes, so
     /// that the machine can create it and keep what it reserves there
-    /// (Q-287) beside its headroom (Q-509): [`super::vm::MINIMUM_POOL`] --
-    /// and of the state pool, the least whole mebibytes on which its
-    /// [`reservable`] room, every member that size, holds
-    /// [`Self::reserved_on`] it and the most headroom its members' medium
-    /// may ask of its room ([`Pool::headroom_most`]): a mirror's room is a
-    /// member's, a stripe's the room of all its devices, each member held
-    /// to its share; where no partition does, one no disk is. What a virtual
-    /// machine's partition is held to by `validate`, what `atomos install`
-    /// holds every disk of the pool to, and what each disk `atomos test`
-    /// stands in for a member is made.
+    /// (Q-287) beside its headroom (Q-509) with room left:
+    /// [`super::vm::MINIMUM_POOL`] -- and of the state pool, the least
+    /// whole mebibytes on which it does, every member that size
+    /// ([`Self::keeps_with_room_left`]); where no partition does, one no
+    /// disk is. What a virtual machine's partition is held to by
+    /// `validate`, what `atomos install` holds every disk of the pool to,
+    /// and what each disk `atomos test` stands in for a member is made.
     #[must_use]
     pub fn least_member(&self, pool: &str) -> u64 {
         match self.journal_pool() {
             Some(first) if first.name.value == pool => {
-                let devices = u64::from(first.layout().data_members());
-                least_holding(devices, |partition| {
-                    let headroom = atomos_hardware::headroom::bytes(
-                        pool_room(partition, devices),
-                        first.headroom_most(),
-                    );
-                    self.reserved_on(partition).saturating_add(headroom)
-                })
+                least_holding(|partition| self.keeps_with_room_left(partition))
             }
             _ => super::vm::MINIMUM_POOL,
         }
+    }
+
+    /// What the state pool reserves on members of `partition` bytes each
+    /// ([`Self::reserved_on`]) and the room its datasets have beside the
+    /// most headroom its members' medium may ask of it
+    /// ([`Pool::headroom_most`]): a mirror's room is a member's, a stripe's
+    /// the room of all its devices, each member held to its share
+    /// ([`pool_room`]). As a pool just made has them, every reservation
+    /// unwritten; none without a pool.
+    #[must_use]
+    pub fn promised_on(&self, partition: u64) -> Option<Promised> {
+        let first = self.journal_pool()?;
+        let devices = u64::from(first.layout().data_members());
+        let room = pool_room(partition, devices);
+        let headroom = atomos_hardware::headroom::bytes(room, first.headroom_most());
+        Some(Promised {
+            kept: self.reserved_on(partition),
+            headroom,
+            room: room.saturating_sub(headroom),
+            reservable: reservable(partition, devices),
+        })
+    }
+
+    /// Whether a state pool on members of `partition` bytes each keeps what
+    /// it reserves there with room left (M19.83, row 3021f61746):
+    /// ZFS can reserve it all beside the most headroom ([`reservable`]),
+    /// and what it reserves stays below the warning of the catalogue's row
+    /// `pool-room-used` of the room beside that headroom -- the share the
+    /// room watch judges what the reservations keep unwritten by
+    /// (`atomos_zfs_model::state::Filled::promised_percent`), in whole per
+    /// cent rounded down -- so that no pool starts warned of as nearly
+    /// full, and what keeps no room of its own has room to write. True of
+    /// any partition on a machine without a pool.
+    #[must_use]
+    pub fn keeps_with_room_left(&self, partition: u64) -> bool {
+        self.promised_on(partition)
+            .is_none_or(Promised::leaves_room)
     }
 
     /// The datasets the early key opens (Q-399), as ZFS names them: the

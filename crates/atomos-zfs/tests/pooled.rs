@@ -651,6 +651,112 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
     read_whole_past_one_read(&zfs, &pool, &opened);
 }
 
+/// What `zfs` with `arguments` says, held to have done it: the oracle's
+/// own listing.
+fn zfs_said(arguments: &[&str]) -> String {
+    let output = Run::new("zfs")
+        .args(arguments)
+        .timeout(Timeout::Scenario)
+        .output()
+        .unwrap_or_else(|error| panic!("zfs {arguments:?}: {}", atomos_error::said(&error)));
+    assert!(output.status.success(), "zfs {arguments:?}");
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// Verifies: REQ-ZFS-11, ZF-2 and ZF-11 for the listing of a dataset's
+/// children, and M19.83 (row 3021f61746). Technique: equivalence
+/// partitioning of what a pool holds -- a filesystem with a
+/// `refreservation`, one below it with a `reservation`, a volume, a
+/// snapshot -- each listed once, a snapshot never. Oracle: `zfs list -o
+/// space -r` of OpenZFS 2.4.5 itself: each dataset's `used`,
+/// `usedbysnapshots`, `usedbyrefreservation` and `reservation` as it
+/// lists them; what the reservations keep unwritten, every
+/// `usedbyrefreservation` and the part of the `reservation` the dataset
+/// below does not take; and held, the root's `used` less that, at least
+/// what every dataset holds of its own and its snapshots keep
+/// (`usedbydataset`, `usedbysnapshots`) -- the pool's own metadata, which
+/// the root's `used` counts too, held with it.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
+fn what_every_dataset_of_a_pool_takes_is_read_as_zfs_lists_it() {
+    use atomos_zfs_model::state::{Filled, Held};
+
+    let Some(mut scratch) = Scratch::handed() else {
+        return;
+    };
+    let zfs = Zfs::open().expect("ZFS opens where it is");
+    let pool = scratch.named("atomos-scratch-held");
+    let disk = scratch.disk(4).to_owned();
+    zfs.create(&pool, &striped(&[&disk]), MADE, &[("mountpoint", "none")])
+        .expect("the pool made");
+    let kept = format!("{pool}/kept");
+    let below = format!("{kept}/below");
+    let volume = format!("{kept}/volume");
+    zfs.make(&kept, None, &[Made::Refreservation(8 << 20)])
+        .expect("made with its refreservation");
+    zfs.make(&below, None, &[]).expect("made");
+    zfs.dataset(&below)
+        .and_then(|dataset| dataset.set("reservation", &(16_u64 << 20).to_string()))
+        .expect("its reservation set");
+    zfs_did(&["create", "-V", "4M", &volume]);
+    zfs_did(&["snapshot", &format!("{kept}@one")]);
+    let root = zfs.dataset(&pool).expect("the root");
+    let mut held = root.held().expect("what the pool takes");
+    assert_eq!(held[0].name, pool, "the dataset itself first");
+    held.sort_by(|a, b| a.name.cmp(&b.name));
+    let listed = zfs_said(&[
+        "list",
+        "-Hp",
+        "-r",
+        "-t",
+        "filesystem,volume",
+        "-o",
+        "name,used,usedbysnapshots,usedbyrefreservation,reservation,usedbydataset",
+        &pool,
+    ]);
+    let number = |text: &str| -> u64 { text.parse().expect("a number of bytes") };
+    let mut oracle = Vec::new();
+    let (mut written, mut unwritten) = (0_u64, 0_u64);
+    for line in listed.lines() {
+        let [name, used, snapshots, refreserved, reservation, itself] =
+            line.split('\t').collect::<Vec<_>>()[..]
+        else {
+            panic!("zfs listed {line:?}");
+        };
+        oracle.push(Held {
+            name: name.to_owned(),
+            used: number(used),
+            snapshots: number(snapshots),
+            refreserved: number(refreserved),
+            reservation: number(reservation),
+        });
+        written += number(itself) + number(snapshots);
+        unwritten += number(refreserved) + number(reservation).saturating_sub(number(used));
+    }
+    oracle.sort_by(|a, b| a.name.cmp(&b.name));
+    assert_eq!(held, oracle);
+    assert_eq!(
+        held.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(),
+        [
+            pool.as_str(),
+            kept.as_str(),
+            below.as_str(),
+            volume.as_str()
+        ]
+    );
+    let filled = Filled::of(
+        root.room().expect("its room"),
+        ("none/atomos-headroom", 0),
+        &held,
+    );
+    assert_eq!(filled.promised, unwritten, "{filled:?}\n{listed}");
+    assert!(filled.promised >= 16 << 20, "{filled:?}\n{listed}");
+    assert!(filled.written >= written, "{filled:?}\n{listed}");
+}
+
 /// The variable a search without the right to override a node's mode is
 /// asked in, by the device it is to look at: set, the test of
 /// [`a_device_a_search_may_not_open_is_said_and_never_taken_for_no_pool`]

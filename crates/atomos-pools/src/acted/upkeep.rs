@@ -15,6 +15,7 @@ use atomos_pools_model::acts::{Told, properties};
 use atomos_pools_model::headroom::{self, Share};
 use atomos_zfs::Zfs;
 use atomos_zfs::dataset::Property;
+use atomos_zfs_model::state::Filled;
 
 /// The room each dataset of `room` keeps on the pool `pool` set as its
 /// `reservation`, the journal's for `journals` journals -- and the one
@@ -252,22 +253,26 @@ pub(super) fn checked(zfs: &Zfs, pool: &str, told: &mut Told) -> Result<(), Stri
     Ok(())
 }
 
-/// How full the datasets of the pool `pool` are, read of its root
-/// dataset beside what its headroom keeps -- nothing where it has none --,
-/// checked against `full` per cent.
+/// How full the datasets of the pool `pool` are ([`Filled`]), read of
+/// its root dataset's room and of what it and every dataset below it hold
+/// ([`atomos_zfs::dataset::Dataset::held`]) beside what its headroom keeps
+/// -- nothing where it has none --, checked against `full` per cent.
 ///
 /// # Errors
 ///
 /// What is said at the journal's error level, the unit failed with it.
 pub(super) fn watched(zfs: &Zfs, (pool, full): (&str, u64), told: &mut Told) -> Result<(), String> {
-    let room = zfs.dataset(pool).map_err(|why| said(&why))?.room();
-    let room = roomed(&format!("the pool {pool}"), room)?;
+    let dataset = zfs.dataset(pool).map_err(|why| said(&why))?;
+    let room = roomed(&format!("the pool {pool}"), dataset.room())?;
+    let held = dataset.held().map_err(|why| said(&why))?;
     // Its reservation, not its use: an empty dataset uses a few blocks of
     // its own once its reservation is let go, which it keeps for nobody.
-    let kept = reservation_of(zfs, &headroom::dataset(pool))
+    let headroom = headroom::dataset(pool);
+    let kept = reservation_of(zfs, &headroom)
         .map_err(|why| format!("{why}: the pool is not watched"))?
         .unwrap_or(0);
-    told.heard_from(upkeep::watched(pool, (room, kept), full));
+    let filled = Filled::of(room, (&headroom, kept), &held);
+    told.heard_from(upkeep::watched(pool, (filled, kept), full));
     Ok(())
 }
 

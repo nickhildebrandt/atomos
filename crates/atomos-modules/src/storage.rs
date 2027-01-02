@@ -2173,15 +2173,22 @@ fn full() -> i64 {
 ///   info level, or whole -- the pool's health, each device that is not
 ///   online or met an error, the data it lost and ZFS's status with the
 ///   message of its knowledge base -- at the error level, the unit failing.
-/// - The room watch reads the root dataset's `used`, each reservation
-///   within it counted whole, against `used` and `available` together,
-///   ZFS's own reserve (its slop space) left out -- not `zpool list`'s
-///   `capacity`, the share of the pool's blocks written: a pool nothing
-///   more can be written to still has that reserve and every reservation
-///   not yet written to unwritten, on a pool of a few gibibytes more than a
-///   tenth of it, so that a full one never reached nine tenths (a mirror
-///   filled on a running machine, 2026-12-22). From [`full`] per cent on it
-///   is said at the warning level, the unit failing.
+/// - The room watch reads what the pool's datasets hold -- the root
+///   dataset's `used` less the headroom's reservation and less the part of
+///   each reservation its dataset has not written, what no dataset lists
+///   counted held -- against that and the root dataset's `available`,
+///   ZFS's own reserve (its slop space) left out, and the part of each
+///   reservation its dataset has not written in neither -- not `zpool
+///   list`'s `capacity`, the share of the pool's blocks written: a pool
+///   nothing more can be written to still has that reserve and every
+///   reservation not yet written to unwritten, on a pool of a few
+///   gibibytes more than a tenth of it, so that a full one never reached
+///   nine tenths (a mirror filled on a running machine, 2026-12-22); nor
+///   the root's `used` whole, which counts each reservation whole and said
+///   a pool made a minute before 92 % full (row 3021f61746). From
+///   [`full`] per cent on it is said at the warning level, the unit
+///   failing; so is a pool whose reservations keep that share of its room
+///   unwritten, too small for what it keeps.
 ///
 /// The two that look end by [`LOOK_LIMIT`], killed at once past it and
 /// given up twenty seconds after at most where the kernel holds them
@@ -2375,42 +2382,52 @@ mod tests {
         );
     }
 
-    /// Whether the room watch fails on a root dataset of `used` and
-    /// `available` in a pool that keeps `headroom` free, and what
-    /// `atomos status`'s check of a pool's room judges of the same room
-    /// beside that headroom.
+    /// Whether the room watch fails on a pool whose datasets hold `held`
+    /// bytes, whose reservations keep `promised` unwritten and which has
+    /// `left` left beside its headroom, and what `atomos status`'s check
+    /// of a pool's room judges of the same room.
     fn watched_and_judged(
-        used: u64,
-        available: u64,
-        headroom: u64,
+        held: u64,
+        promised: u64,
+        left: u64,
     ) -> (bool, atomos_catalogue::status::Verdict) {
-        let room = atomos_zfs_model::state::Room { used, available };
+        let filled = atomos_zfs_model::state::Filled {
+            written: held,
+            snapshots: 0,
+            promised,
+            left,
+        };
         let watched = atomos_pools_model::acts::upkeep::watched(
             "data",
-            (room, headroom),
+            (filled, 0),
             super::full().unsigned_abs(),
         );
-        let beside = room.beside(headroom);
-        let judged = atomos_catalogue::runtime::evaluate::pool_room(
-            "data",
-            Some((beside.used, beside.available)),
-        );
+        let judged =
+            atomos_catalogue::runtime::evaluate::pool_room("data", Some((held, promised, left)));
         (watched.failed(), judged.verdict)
     }
 
-    /// Verifies: REQ-ZFS-11, REQ-OBSERVE-389. Technique: boundary value
-    /// analysis. Oracle: specification -- a pool of no room fails the
-    /// watch and is unknown to the check; nine tenths fails it and is a
-    /// fault, a byte below does not and is a warning.
+    /// Verifies: REQ-ZFS-11, REQ-OBSERVE-389 and M19.83. Technique:
+    /// boundary value analysis. Oracle: specification -- a pool of no room
+    /// fails the watch and is unknown to the check; nine tenths held fails
+    /// it and is a fault, a byte below does not and is a warning, whatever
+    /// the reservations keep below nine tenths of the room; kept at nine
+    /// tenths, the watch fails and the check says a fault alike, a byte
+    /// below neither does (row 3021f61746).
     #[test]
     fn the_room_watch_and_the_status_agree_at_a_room_of_nought_and_at_the_bound() {
         use atomos_catalogue::status::Verdict::{Fault, Unknown, Warning};
         assert_eq!(watched_and_judged(0, 0, 0), (true, Unknown));
-        assert_eq!(watched_and_judged(900, 100, 0), (true, Fault));
-        assert_eq!(watched_and_judged(899, 101, 0), (false, Warning));
-        // A headroom the pool keeps is no room its datasets filled.
-        assert_eq!(watched_and_judged(1_000, 100, 100), (true, Fault));
-        assert_eq!(watched_and_judged(1_000, 101, 101), (false, Warning));
+        assert_eq!(watched_and_judged(900, 0, 100), (true, Fault));
+        assert_eq!(watched_and_judged(899, 0, 101), (false, Warning));
+        // What a reservation keeps unwritten is neither held nor left.
+        assert_eq!(watched_and_judged(900, 8_000, 100), (true, Fault));
+        assert_eq!(watched_and_judged(899, 8_000, 101), (false, Warning));
+        // A pool its reservations keep nine tenths of: too small for what
+        // it keeps, as full as a full one.
+        assert_eq!(watched_and_judged(1, 900, 99), (true, Fault));
+        assert_eq!(watched_and_judged(1, 899, 100), (false, Warning));
+        assert_eq!(watched_and_judged(0, 7, 0), (true, Fault));
     }
 
     proptest::proptest! {
@@ -2420,10 +2437,9 @@ mod tests {
         /// Oracle: specification -- one row of a pool's room, whose fault
         /// the watch says and the status judges by: for any room up to
         /// `i64::MAX` bytes -- 8 EiB, past which the check says unknown of
-        /// a room the watch still counts -- and any headroom up to what is
-        /// used, the watch fails exactly where `atomos status`'s check,
-        /// given the room beside the headroom, says a fault or reads no
-        /// room.
+        /// a room the watch still counts -- held, kept by reservations and
+        /// left, the watch fails exactly where `atomos status`'s check,
+        /// given the same three, says a fault or reads no room.
         #[test]
         fn the_room_watch_fails_exactly_where_the_status_says_a_pool_full(
             room in 0..=i64::MAX.unsigned_abs(),
@@ -2431,17 +2447,19 @@ mod tests {
             kept in 0..=1_000_u64,
         ) {
             use atomos_catalogue::status::Verdict;
-            let used = u64::try_from(u128::from(room) * u128::from(share) / 1_000)
+            let promised = u64::try_from(u128::from(room) * u128::from(kept) / 1_000)
                 .expect("a part of the room");
-            let headroom = u64::try_from(u128::from(used) * u128::from(kept) / 1_000)
-                .expect("a part of what is used");
-            let (failed, judged) = watched_and_judged(used, room - used, headroom);
+            let rest = room - promised;
+            let held = u64::try_from(u128::from(rest) * u128::from(share) / 1_000)
+                .expect("a part of the rest");
+            let (failed, judged) = watched_and_judged(held, promised, rest - held);
             proptest::prop_assert_eq!(
                 failed,
                 matches!(judged, Verdict::Fault | Verdict::Unknown),
-                "{} of {}: {:?}",
-                used,
-                room,
+                "{} of {} beside {}: {:?}",
+                held,
+                rest,
+                promised,
                 judged
             );
         }

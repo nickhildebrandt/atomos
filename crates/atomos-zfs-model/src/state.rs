@@ -138,8 +138,8 @@ pub struct Errors {
 ///
 /// The one reckoning of a pool's room: what its datasets may fill beside
 /// the headroom (Q-509; [`Room::beside`]), how full they are of it
-/// ([`Room::percent`], the room watch's) and a share of it
-/// ([`Room::shared`], a backup hub's for each machine it pulls).
+/// ([`Filled`], the room watch's) and a share of it ([`Room::shared`], a
+/// backup hub's for each machine it pulls).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Room {
     /// The root dataset's `used`, in bytes.
@@ -149,14 +149,6 @@ pub struct Room {
 }
 
 impl Room {
-    /// How much of the room is taken, in whole per cent rounded down; none
-    /// for a pool of no room, which ZFS never says of one imported.
-    #[must_use]
-    pub fn percent(self) -> Option<u64> {
-        let whole = u128::from(self.used) + u128::from(self.available);
-        (whole > 0).then(|| u64::try_from(u128::from(self.used) * 100 / whole).unwrap_or(u64::MAX))
-    }
-
     /// The room the pool's datasets may fill, the headroom (Q-509) kept
     /// free of every one of them: `headroom` the bytes its dataset holds
     /// back, its own `used` -- its `refreservation`, which the root's
@@ -196,6 +188,130 @@ impl Room {
 /// The part of a backup hub's room its machines' shares divide between
 /// them, as a fraction: nine tenths ([`Room::shared`]; roadmap M10.24).
 pub const SHARED: (u64, u64) = (9, 10);
+
+/// What one dataset takes of its pool, as ZFS breaks its `used` down
+/// (`zfs list -o space`): what of it its reservations keep unwritten, and
+/// what its snapshots alone keep.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// Its name, `<pool>/<path>`.
+    pub name: String,
+    /// `used`: all it takes, its children's with it, its `refreservation`
+    /// counted whole -- but not its own `reservation`, which its parent's
+    /// `used` counts as the larger of the two.
+    pub used: u64,
+    /// `usedbysnapshots`: the bytes its snapshots alone keep, freed were
+    /// every one of them destroyed.
+    pub snapshots: u64,
+    /// `usedbyrefreservation`: the part of its `refreservation` it has not
+    /// written.
+    pub refreserved: u64,
+    /// `reservation`: the room kept for it and its children, nought for
+    /// none.
+    pub reservation: u64,
+}
+
+impl Held {
+    /// What its reservations keep unwritten, in bytes: the part of its
+    /// `refreservation` it has not written, and the part of its
+    /// `reservation` that it and its children have not taken -- what ZFS
+    /// counts in its parent's `used` beyond what it holds.
+    #[must_use]
+    pub fn unwritten(&self) -> u64 {
+        self.refreserved
+            .saturating_add(self.reservation.saturating_sub(self.used))
+    }
+}
+
+/// How full a pool is, as its room watch judges it (Q-296; M19.83,
+/// row 3021f61746): what its datasets hold, what their reservations keep
+/// unwritten, and what is left -- three parts of the room beside the
+/// headroom ([`Room::beside`]). A reservation's unwritten part is free for
+/// its own dataset alone: neither held, which would say a pool full that
+/// holds nothing, nor left, which would say room no other dataset can
+/// write to. How full the pool is ([`Filled::percent`]) is what is held
+/// against what is held and left; what the reservations keep is judged on
+/// its own ([`Filled::promised_percent`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Filled {
+    /// What the datasets hold, with what their snapshots alone keep, in
+    /// bytes: the room's `used` beside the headroom less
+    /// [`Filled::promised`] -- and so whatever ZFS counts there that no
+    /// dataset listed holds, a receive's hidden clone or what a destroy
+    /// still frees, counted held, never reserved.
+    pub written: u64,
+    /// Of [`Filled::written`], what snapshots alone keep, in bytes.
+    pub snapshots: u64,
+    /// What the reservations keep unwritten, in bytes, each for its own
+    /// dataset ([`Held::unwritten`]), the headroom's left out: at most the
+    /// room's `used` beside the headroom.
+    pub promised: u64,
+    /// What any dataset may still write, in bytes: the root's `available`.
+    pub left: u64,
+}
+
+impl Filled {
+    /// The room `room` of a pool, read of its root dataset, judged beside
+    /// the headroom `headroom` -- its dataset's name and the bytes its
+    /// `refreservation` keeps -- and what every one of its datasets takes,
+    /// `held`, the root's and the headroom's among them: the headroom's
+    /// is left out, as its reservation is.
+    #[must_use]
+    pub fn of(room: Room, (headroom, kept): (&str, u64), held: &[Held]) -> Self {
+        let beside = room.beside(kept);
+        let others = held.iter().filter(|one| one.name != headroom);
+        let promised = others
+            .clone()
+            .fold(0_u64, |sum, one| sum.saturating_add(one.unwritten()))
+            .min(beside.used);
+        let written = beside.used - promised;
+        let snapshots = others.fold(0_u64, |sum, one| sum.saturating_add(one.snapshots));
+        Self {
+            written,
+            snapshots: snapshots.min(written),
+            promised,
+            left: beside.available,
+        }
+    }
+
+    /// All of the room beside the headroom, in bytes: held, kept by
+    /// reservations, and left.
+    #[must_use]
+    pub fn whole(self) -> u64 {
+        self.written
+            .saturating_add(self.promised)
+            .saturating_add(self.left)
+    }
+
+    /// How full the pool is, in whole per cent rounded down: what is held
+    /// against what is held and left, the reservations' unwritten part in
+    /// neither; none where nothing is held or left -- a pool its
+    /// reservations keep whole, or of no room, which ZFS never says of one
+    /// imported.
+    #[must_use]
+    pub fn percent(self) -> Option<u64> {
+        share(
+            self.written,
+            u128::from(self.written) + u128::from(self.left),
+        )
+    }
+
+    /// What the reservations keep unwritten of the whole room
+    /// ([`Filled::whole`]), in whole per cent rounded down; none for a
+    /// room of nothing.
+    #[must_use]
+    pub fn promised_percent(self) -> Option<u64> {
+        share(
+            self.promised,
+            u128::from(self.written) + u128::from(self.promised) + u128::from(self.left),
+        )
+    }
+}
+
+/// `part` of `whole`, in whole per cent rounded down; none of nothing.
+fn share(part: u64, whole: u128) -> Option<u64> {
+    (whole > 0).then(|| u64::try_from(u128::from(part) * 100 / whole).unwrap_or(u64::MAX))
+}
 
 /// A vdev's health, as `zpool_state_to_name()` (`libzfs_pool.c`) names
 /// each `vdev_state_t` and `vdev_aux_t`.
@@ -572,7 +688,9 @@ fn collect<'a>(device: &'a Device, found: &mut Vec<&'a Device>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Device, Errors, Health, Incomplete, PoolState, Room, Scan, Scanned, read};
+    use super::{
+        Device, Errors, Filled, Health, Held, Incomplete, PoolState, Room, Scan, Scanned, read,
+    };
     use crate::nvlist::{NvList, Value};
 
     /// A `vdev_stat_t` of the state `state`, the reason `aux`, and
@@ -781,19 +899,140 @@ mod tests {
         assert_eq!(read(&child), Err(Incomplete::Missing("type")));
     }
 
-    /// Verifies: REQ-ZFS-11. Technique: boundary value analysis of the
-    /// room. Oracle: specification (the room watch's: `used` against
-    /// `used` and `available` of the root dataset, rounded down).
+    /// The dataset `name` taking `used` bytes, `snapshots` of them its
+    /// snapshots', with a `refreservation` of which `refreserved` is
+    /// unwritten and a `reservation` of `reservation`.
+    fn held(name: &str, used: u64, snapshots: u64, (refreserved, reservation): (u64, u64)) -> Held {
+        Held {
+            name: name.to_owned(),
+            used,
+            snapshots,
+            refreserved,
+            reservation,
+        }
+    }
+
+    /// Verifies: REQ-ZFS-11 and M19.83 (row 3021f61746). Technique:
+    /// boundary value analysis of the shares, in whole per cent. Oracle:
+    /// specification (what is held against what is held and left, the
+    /// reservations' unwritten part in neither; what they keep of the
+    /// whole, each rounded down).
     #[test]
     fn the_room_is_said_in_whole_per_cent_rounded_down() {
-        let percent = |used, available| Room { used, available }.percent();
-        assert_eq!(percent(0, 0), None);
-        assert_eq!(percent(0, 1), Some(0));
-        assert_eq!(percent(899, 101), Some(89));
-        assert_eq!(percent(900, 100), Some(90));
-        assert_eq!(percent(1, 0), Some(100));
-        assert_eq!(percent(u64::MAX, u64::MAX), Some(50));
-        assert_eq!(percent(u64::MAX, 0), Some(100));
+        let filled = |written, promised, left| Filled {
+            written,
+            snapshots: 0,
+            promised,
+            left,
+        };
+        assert_eq!(filled(0, 0, 0).percent(), None);
+        assert_eq!(filled(0, 0, 0).promised_percent(), None);
+        assert_eq!(filled(0, 7, 0).percent(), None);
+        assert_eq!(filled(0, 7, 0).promised_percent(), Some(100));
+        assert_eq!(filled(0, 0, 1).percent(), Some(0));
+        assert_eq!(filled(899, 5000, 101).percent(), Some(89));
+        assert_eq!(filled(900, 5000, 100).percent(), Some(90));
+        assert_eq!(filled(1, 5000, 0).percent(), Some(100));
+        assert_eq!(filled(10, 899, 91).promised_percent(), Some(89));
+        assert_eq!(filled(10, 900, 90).promised_percent(), Some(90));
+        assert_eq!(filled(u64::MAX, 0, u64::MAX).percent(), Some(50));
+        assert_eq!(filled(u64::MAX, u64::MAX, 0).percent(), Some(100));
+        assert_eq!(filled(0, u64::MAX, u64::MAX).promised_percent(), Some(50));
+        assert_eq!(filled(u64::MAX, u64::MAX, u64::MAX).whole(), u64::MAX);
+    }
+
+    /// Verifies: M19.83 (row 3021f61746: a pool made a minute
+    /// before said 92 % full). Technique: equivalence partitioning of
+    /// what a room holds -- the row's fresh pool, every reservation
+    /// unwritten; one full of what a dataset without a reservation wrote;
+    /// one whose snapshots keep what fills it; one whose `used` counts what
+    /// no dataset listed holds, a receive's hidden clone -- and error
+    /// guessing: a reading of more kept than the root's `used` counts.
+    /// Oracle: the row's own figures (a pool of 1 GiB, the headroom
+    /// 90,596,966 bytes, what the state datasets keep 92 % of the rest)
+    /// and OpenZFS's accounting (`used` counts a child's `reservation` as
+    /// the larger of it and what the child takes, and a `refreservation`
+    /// whole).
+    #[test]
+    fn a_pool_whose_reservations_are_unwritten_is_nearly_empty_and_promised() {
+        const MIB: u64 = 1 << 20;
+        let headroom = ("state/atomos-headroom", 90_596_966);
+        // The row's pool: 864 MiB beside the slop, the headroom's
+        // reservation and six datasets', unwritten but for a few blocks.
+        let whole = 864 * MIB;
+        let promised = (whole - headroom.1) * 92 / 100;
+        let used = headroom.1 + promised + 3 * MIB;
+        let room = Room {
+            used,
+            available: whole - used,
+        };
+        let fresh = Filled::of(
+            room,
+            headroom,
+            &[
+                held("state", used, 0, (0, 0)),
+                held("state/atomos-kea", MIB, 0, (0, promised + MIB)),
+                held("state/atomos-headroom", 98_304, 0, (headroom.1 - 98_304, 0)),
+            ],
+        );
+        assert_eq!(fresh.written, 3 * MIB);
+        assert_eq!(fresh.promised, promised);
+        assert_eq!(fresh.left, whole - used);
+        assert_eq!(fresh.whole(), whole - headroom.1);
+        assert_eq!(fresh.promised_percent(), Some(91));
+        assert_eq!(fresh.percent(), Some(4));
+        // Full of what a dataset without a reservation wrote: everything
+        // but a reservation of 170 MiB held, nothing left.
+        let full = Room {
+            used: whole,
+            available: 0,
+        };
+        let written = Filled::of(
+            full,
+            headroom,
+            &[held("state/atomos-journal", 0, 0, (0, 170 * MIB))],
+        );
+        assert_eq!(written.percent(), Some(100));
+        assert_eq!(written.promised, 170 * MIB);
+        assert_eq!(written.written, whole - headroom.1 - 170 * MIB);
+        assert_eq!(written.snapshots, 0);
+        // Its snapshots keep what fills it, each counted once; a
+        // `refreservation` unwritten is kept, written past it nothing is.
+        let kept = Filled::of(
+            full,
+            headroom,
+            &[
+                held("state/srv", 700 * MIB, 600 * MIB, (0, 0)),
+                held("state/srv/a", 9, 7, (0, 0)),
+                held("state/volume", 40 * MIB, 0, (32 * MIB, 0)),
+                held("state/past", 40 * MIB, 0, (0, 16 * MIB)),
+            ],
+        );
+        assert_eq!(kept.snapshots, 600 * MIB + 7);
+        assert_eq!(kept.promised, 32 * MIB);
+        assert_eq!(kept.written, whole - headroom.1 - 32 * MIB);
+        // What `used` counts and no dataset listed holds -- a receive's
+        // hidden clone, a destroy still freeing -- is held, never kept.
+        let hidden = Filled::of(
+            Room {
+                used: headroom.1 + 50 * MIB,
+                available: 100 * MIB,
+            },
+            headroom,
+            &[held("state/srv", 10 * MIB, 0, (0, 0))],
+        );
+        assert_eq!((hidden.written, hidden.promised), (50 * MIB, 0));
+        // More kept than `used` counts -- a reading racing a write -- is
+        // held to `used`: nothing is held then.
+        let raced = Filled::of(
+            Room {
+                used: 100,
+                available: 5,
+            },
+            ("data/atomos-headroom", 10),
+            &[held("data/kept", 0, 200, (95, 0))],
+        );
+        assert_eq!((raced.written, raced.snapshots, raced.promised), (0, 0, 90));
     }
 
     proptest::proptest! {
@@ -821,8 +1060,63 @@ mod tests {
             );
             proptest::prop_assert_eq!(beside.available, available);
             proptest::prop_assert_eq!(room.beside(0), room);
-            if let (Some(whole), Some(left)) = (room.percent(), beside.percent()) {
-                proptest::prop_assert!(left <= whole);
+        }
+
+        /// Verifies: M19.83 (row 3021f61746) and Q-296. Technique:
+        /// property over any sizes, reservations and use: datasets each
+        /// keeping a `reservation` or a `refreservation` and writing below
+        /// or past it, one without either holding data and snapshots, what
+        /// `used` counts and no dataset listed holds, a headroom, and room
+        /// left -- the root's `used` as ZFS counts it, each reservation the
+        /// larger of it and what its dataset wrote. Oracle: invariant (what
+        /// is held is what was written, the unlisted with it; what the
+        /// reservations keep is what each did not write of its own; how
+        /// full the pool is, what is held against what is held and left,
+        /// whatever the reservations keep -- a pool that holds nothing is
+        /// empty however much is reserved).
+        #[test]
+        fn what_reservations_keep_unwritten_is_neither_held_nor_left(
+            reserved in proptest::collection::vec((0_u64..1 << 40, 0_u64..1 << 40), 0..6),
+            refreserved in proptest::collection::vec((0_u64..1 << 40, 0_u64..1 << 40), 0..6),
+            data in 0_u64..1 << 40,
+            snapshots in 0_u64..1 << 40,
+            hidden in 0_u64..1 << 40,
+            headroom in 0_u64..1 << 40,
+            available in 0_u64..1 << 44,
+        ) {
+            let mut listed = vec![
+                held("data/srv", data + snapshots, snapshots, (0, 0)),
+                held("data/atomos-headroom", headroom, 0, (headroom - headroom / 2, 0)),
+            ];
+            let (mut charged, mut unwritten, mut wrote) = (0_u64, 0_u64, data + snapshots + hidden);
+            for (index, (reservation, written)) in reserved.iter().enumerate() {
+                listed.push(held(&format!("data/kept-{index}"), *written, 0, (0, *reservation)));
+                charged += (*reservation).max(*written);
+                unwritten += reservation.saturating_sub(*written);
+                wrote += written;
+            }
+            for (index, (refreservation, written)) in refreserved.iter().enumerate() {
+                let left = refreservation.saturating_sub(*written);
+                listed.push(held(&format!("data/volume-{index}"), written + left, 0, (left, 0)));
+                charged += written + left;
+                unwritten += left;
+                wrote += written;
+            }
+            let used = headroom + charged + data + snapshots + hidden;
+            let room = Room { used, available };
+            let filled = Filled::of(room, ("data/atomos-headroom", headroom), &listed);
+            proptest::prop_assert_eq!(filled.written, wrote);
+            proptest::prop_assert_eq!(filled.snapshots, snapshots);
+            proptest::prop_assert_eq!(filled.promised, unwritten);
+            proptest::prop_assert_eq!(filled.left, available);
+            proptest::prop_assert_eq!(filled.whole(), used - headroom + available);
+            let whole = u128::from(wrote) + u128::from(available);
+            proptest::prop_assert_eq!(
+                filled.percent(),
+                (whole > 0).then(|| u64::try_from(u128::from(wrote) * 100 / whole).unwrap_or(100))
+            );
+            if wrote == 0 && available > 0 {
+                proptest::prop_assert_eq!(filled.percent(), Some(0));
             }
         }
 
@@ -857,12 +1151,22 @@ mod tests {
             used,
             available: 1000 - used,
         };
+        // What the pool's one dataset wrote, the headroom of `kept` beside
+        // it, judged.
+        let percent = |kept: u64, written: u64| {
+            Filled::of(
+                room(kept + written),
+                ("data/atomos-headroom", kept),
+                &[held("data/srv", written, 0, (0, 0))],
+            )
+            .percent()
+        };
         // A tenth held back: 900 bytes for the datasets, full at 810.
-        assert_eq!(room(100 + 809).beside(100).percent(), Some(89));
-        assert_eq!(room(100 + 810).beside(100).percent(), Some(90));
-        assert_eq!(room(100 + 900).beside(100).percent(), Some(100));
+        assert_eq!(percent(100, 809), Some(89));
+        assert_eq!(percent(100, 810), Some(90));
+        assert_eq!(percent(100, 900), Some(100));
         // Without it, the same pool is full at 900.
-        assert_eq!(room(900).percent(), Some(90));
+        assert_eq!(percent(0, 900), Some(90));
         assert_eq!(room(100).beside(100).whole(), 900);
         assert_eq!(room(100).beside(100).shared(2), 405);
         assert_eq!(room(100).beside(1000).whole(), 900);

@@ -4,13 +4,13 @@
 //! dataset of the state pool keeps, the trim of the disks ZFS can write to
 //! and the health of a pool's devices -- read from the pool's state, the
 //! one reading of it ([`atomos_zfs_model::state`]) -- and how full its
-//! datasets may get beside its headroom ([`atomos_zfs_model::state::Room`],
-//! Q-509).
+//! datasets may get beside its headroom and their reservations
+//! ([`atomos_zfs_model::state::Filled`], Q-509).
 
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
-    POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED, POOL_ROOM_READ,
-    POOL_ROOM_UNREAD,
+    POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED, POOL_PROMISED,
+    POOL_ROOM_READ, POOL_ROOM_UNREAD,
 };
 use atomos_zfs_model::state::{self, Device, Health, PoolState};
 
@@ -254,37 +254,59 @@ fn troubled(device: &Device) -> String {
     )
 }
 
-/// What the watch over the pool `pool`'s room says, `room` its root
-/// dataset's and `headroom` the bytes its headroom keeps (Q-509): how full
-/// its datasets are of what is left beside the headroom
-/// ([`state::Room::beside`], [`state::Room::percent`]) -- at the warning
-/// level, and the watch failed, from `full` per cent on, naming what gives
-/// room at once: the headroom's reservation let go, which deleting files
-/// does not where a snapshot holds them; a room of nothing, which ZFS never
-/// says of a pool imported, at the error level.
+/// What the watch over the pool `pool`'s room says (Q-296), `filled` how
+/// full it is beside its headroom ([`state::Filled`]; Q-509) and
+/// `headroom` the bytes the headroom keeps, from `full` per cent on:
+///
+/// - the reservations of its own datasets keeping `full` per cent of its
+///   room or more unwritten ([`state::Filled::promised_percent`]): a pool
+///   too small for what it keeps (row 3021f61746), said as that at the
+///   warning level and the watch failed -- what they keep, what is left,
+///   and more disk, which no file deleted and no snapshot destroyed gives;
+/// - otherwise what its datasets hold `full` per cent or more of what they
+///   hold and what is left ([`state::Filled::percent`]): full, at the
+///   warning level and the watch failed, naming what gives room at once --
+///   the oldest snapshots where snapshots keep any of it, which deleting
+///   files does not free, files deleted where none do, and more disks --
+///   and last the headroom's reservation let go;
+/// - otherwise how full it is, at the info level.
+///
+/// A room of nothing beside the headroom, which ZFS never says of a pool
+/// imported, at the error level.
 #[must_use]
-pub fn watched(pool: &str, (room, headroom): (state::Room, u64), full: u64) -> Told {
+pub fn watched(pool: &str, (filled, headroom): (state::Filled, u64), full: u64) -> Told {
     let mut told = Told::default();
-    let Some(percent) = room.beside(headroom).percent() else {
+    let Some(promised) = filled.promised_percent() else {
         told.fail(
             &POOL_ROOM_UNREAD,
             format!(
-                "the room of the pool {pool} is said as {} bytes used and {} available",
-                room.used, room.available
+                "ZFS says the pool {pool} has 0 bytes beside its headroom, held, reserved or left"
             ),
         );
         return told;
     };
+    if promised >= full {
+        return promised_too_much(pool, filled, promised);
+    }
+    // Nothing held and nothing left is a room its reservations keep
+    // whole: as full as a pool is.
+    let percent = filled.percent().unwrap_or(100);
     let line = format!("the pool {pool} is {percent} % full");
     if percent < full {
         told.say(Priority::Info, &POOL_ROOM_READ, line);
         return told;
     }
-    let first = format!(
-        "deleting a file frees nothing a snapshot holds: destroy the oldest snapshots its \
-         backup already sent (`zfs list -t snapshot -s createtxg -o name,used -r {pool}` \
-         lists them, the oldest first), or give it more disks"
-    );
+    let first = if filled.snapshots > 0 {
+        format!(
+            "its snapshots keep {} bytes of it, which deleting a file does not free: destroy \
+             the oldest snapshots its backup already sent (`zfs list -t snapshot -s createtxg \
+             -o name,used -r {pool}` lists them, the oldest first), or give it more disks",
+            filled.snapshots
+        )
+    } else {
+        "no snapshot keeps any of it: delete what it no longer needs, or give it more disks"
+            .to_owned()
+    };
     let freed = if headroom == 0 {
         format!("{first}; it keeps no headroom")
     } else {
@@ -300,11 +322,32 @@ pub fn watched(pool: &str, (room, headroom): (state::Room, u64), full: u64) -> T
     told
 }
 
+/// What the watch says of the pool `pool` whose reservations keep
+/// `promised` per cent of its room unwritten, `filled` how full it is: what
+/// they keep and what is left, and more disk, at the warning level, the
+/// watch failed.
+fn promised_too_much(pool: &str, filled: state::Filled, promised: u64) -> Told {
+    let mut told = Told::default();
+    told.say(
+        Priority::Warning,
+        &POOL_PROMISED,
+        format!(
+            "the pool {pool} keeps {} bytes reserved for its datasets, {promised} % of its room \
+             beside its headroom, and has {} bytes left: give it more disk",
+            filled.promised, filled.left
+        ),
+    );
+    told.failing();
+    told
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
-    use atomos_journal::message::pools::{POOL_FULL, POOL_ROOM_READ, POOL_UNHEALTHY};
-    use atomos_zfs_model::state::{Device, Errors, Health, PoolState, Room as Space, Scan};
+    use atomos_journal::message::pools::{
+        POOL_FULL, POOL_PROMISED, POOL_ROOM_READ, POOL_UNHEALTHY,
+    };
+    use atomos_zfs_model::state::{Device, Errors, Filled, Health, PoolState, Scan};
 
     use super::{Room, checked, kept, trimmed, unbounded, unreserved, watched};
 
@@ -588,18 +631,28 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-ZFS-11, Q-509. Technique: boundary value analysis of
-    /// `full`, with a headroom and without, and a room of nothing. Oracle:
-    /// specification (Q-296; the root dataset's `used` and `available`,
+    /// How full a pool is of `written` bytes held, `snapshots` of them
+    /// kept by snapshots alone, `promised` kept unwritten by reservations
+    /// and `left` left.
+    fn filled(written: u64, snapshots: u64, promised: u64, left: u64) -> Filled {
+        Filled {
+            written,
+            snapshots,
+            promised,
+            left,
+        }
+    }
+
+    /// Verifies: REQ-ZFS-11, Q-509 and M19.83 (row 3021f61746: no
+    /// snapshot advised where none keeps the room). Technique: boundary
+    /// value analysis of `full`, with a headroom and without, snapshots
+    /// keeping some of it and none, and a room of nothing. Oracle:
+    /// specification (Q-296; what is held against what is held and left,
     /// of which the headroom's is never the datasets', Q-509; zfs-tuning
     /// §5.1: the warning names the one command that lets it go).
     #[test]
     fn a_pool_as_full_as_its_limit_is_warned_of() {
-        let room = |used| Space {
-            used,
-            available: 100 - used,
-        };
-        let below = watched("data", (room(89), 0), 90);
+        let below = watched("data", (filled(89, 0, 50, 11), 0), 90);
         assert!(!below.failed());
         assert_eq!(
             below.lines(),
@@ -609,40 +662,45 @@ mod tests {
                 "the pool data is 89 % full".to_owned()
             )]
         );
-        let at = watched("data", (room(90), 0), 90);
+        let at = watched("data", (filled(90, 3, 50, 10), 0), 90);
         assert!(at.failed());
         assert_eq!(
             at.lines(),
             vec![(
                 Priority::Warning,
                 &POOL_FULL,
-                "the pool data is 90 % full: deleting a file frees nothing a snapshot holds: \
-                 destroy the oldest snapshots its backup already sent (`zfs list -t snapshot -s \
-                 createtxg -o name,used -r data` lists them, the oldest first), or give it more \
-                 disks; it keeps no headroom"
+                "the pool data is 90 % full: its snapshots keep 3 bytes of it, which deleting a \
+                 file does not free: destroy the oldest snapshots its backup already sent (`zfs \
+                 list -t snapshot -s createtxg -o name,used -r data` lists them, the oldest \
+                 first), or give it more disks; it keeps no headroom"
                     .to_owned()
             )]
         );
-        // A tenth kept: 90 bytes for the datasets, of which 80 are 88 %
-        // and 81 are 90 %.
-        let kept = |used: u64| Space {
-            used: 10 + used,
-            available: 90 - used,
-        };
-        assert!(!watched("data", (kept(80), 10), 90).failed());
-        let held = watched("data", (kept(81), 10), 90);
+        // No snapshot keeps any of it: none is named.
+        let unsnapped = watched("data", (filled(100, 0, 0, 0), 0), 90);
+        assert!(unsnapped.failed());
+        assert_eq!(
+            said(&unsnapped),
+            [(
+                Priority::Warning,
+                "the pool data is 100 % full: no snapshot keeps any of it: delete what it no \
+                 longer needs, or give it more disks; it keeps no headroom"
+            )]
+        );
+        // A headroom of 10 bytes beside it.
+        let held = watched("data", (filled(81, 40, 0, 9), 10), 90);
         assert!(held.failed());
         assert_eq!(
             said(&held),
             [(
                 Priority::Warning,
-                "the pool data is 90 % full: deleting a file frees nothing a snapshot holds: \
-                 destroy the oldest snapshots its backup already sent (`zfs list -t snapshot -s \
-                 createtxg -o name,used -r data` lists them, the oldest first), or give it more \
-                 disks; only last, as a weakening of its own: `zfs set refreservation=none \
-                 data/atomos-headroom` gives its datasets the 10 bytes its headroom keeps, and \
-                 `zfs set refreservation=10 data/atomos-headroom` gives them back to it once \
-                 there is room"
+                "the pool data is 90 % full: its snapshots keep 40 bytes of it, which deleting a \
+                 file does not free: destroy the oldest snapshots its backup already sent (`zfs \
+                 list -t snapshot -s createtxg -o name,used -r data` lists them, the oldest \
+                 first), or give it more disks; only last, as a weakening of its own: `zfs set \
+                 refreservation=none data/atomos-headroom` gives its datasets the 10 bytes its \
+                 headroom keeps, and `zfs set refreservation=10 data/atomos-headroom` gives them \
+                 back to it once there is room"
             )]
         );
         // The snapshots and the disks first, the headroom's release last,
@@ -652,24 +710,187 @@ mod tests {
         let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part}: {text}"));
         assert!(at("destroy the oldest snapshots") < at("refreservation=none"));
         assert!(at("refreservation=none") < at("refreservation=10 "));
-        let nothing = watched(
-            "data",
-            (
-                Space {
-                    used: 0,
-                    available: 0,
-                },
-                0,
-            ),
-            90,
-        );
+        let nothing = watched("data", (filled(0, 0, 0, 0), 0), 90);
         assert!(nothing.failed());
         assert_eq!(
             said(&nothing),
             [(
                 Priority::Error,
-                "the room of the pool data is said as 0 bytes used and 0 available"
+                "ZFS says the pool data has 0 bytes beside its headroom, held, reserved or left"
             )]
         );
+    }
+
+    /// Verifies: M19.83 (row 3021f61746: a pool made 62 s before
+    /// said 92 % full, and advised to destroy snapshots it did not have).
+    /// Technique: boundary value analysis of what the reservations keep
+    /// unwritten, at `full` per cent of the room and a per cent below, the
+    /// row's pool among them; and of a room they keep whole. Oracle:
+    /// specification (M19.83: what the pool keeps and what it has left,
+    /// and to give it more disk, never snapshots).
+    #[test]
+    fn a_pool_its_reservations_keep_is_said_promised_never_full() {
+        // The row's pool: 3 MiB written, 715 MiB kept, 59 MiB left.
+        const MIB: u64 = 1 << 20;
+        let row = watched(
+            "state",
+            (filled(3 * MIB, 0, 715 * MIB, 59 * MIB), 90_596_966),
+            90,
+        );
+        assert!(row.failed());
+        assert_eq!(
+            row.lines(),
+            vec![(
+                Priority::Warning,
+                &POOL_PROMISED,
+                format!(
+                    "the pool state keeps {} bytes reserved for its datasets, 92 % of its room \
+                     beside its headroom, and has {} bytes left: give it more disk",
+                    715 * MIB,
+                    59 * MIB
+                )
+            )]
+        );
+        assert!(!said(&row)[0].1.contains("snapshot"));
+        // A per cent below, the same pool is as full as what it holds.
+        let below = watched("state", (filled(1, 0, 89, 10), 0), 90);
+        assert!(!below.failed());
+        assert_eq!(
+            said(&below),
+            [(Priority::Info, "the pool state is 9 % full")]
+        );
+        // Kept whole: nothing held, nothing left -- promised at any bound
+        // a per cent can reach, and as full as a pool is past it.
+        let whole = watched("state", (filled(0, 0, 7, 0), 0), 100);
+        assert_eq!(
+            said(&whole),
+            [(
+                Priority::Warning,
+                "the pool state keeps 7 bytes reserved for its datasets, 100 % of its room \
+                 beside its headroom, and has 0 bytes left: give it more disk"
+            )]
+        );
+        let past = watched("state", (filled(0, 0, 7, 0), 0), 101);
+        assert!(!past.failed());
+        assert_eq!(
+            said(&past),
+            [(Priority::Info, "the pool state is 100 % full")]
+        );
+    }
+
+    /// Verifies: M19.83's breaker "reservations counted as used again".
+    /// Technique: fault injection -- the row's pool read as ZFS lists it,
+    /// its datasets each with its `reservation` and what it wrote, through
+    /// the one reckoning ([`Filled::of`], [`Held::unwritten`]); and the same
+    /// rows with each `reservation` read as written, which is what the
+    /// root's `used` counts. Oracle: the row (3021f61746: "92 % full", told
+    /// to destroy snapshots it did not have) -- said of the rows read as
+    /// used, never of the rows as listed, which say what the reservations
+    /// keep.
+    #[test]
+    fn reservations_counted_as_held_again_say_the_row_s_pool_full() {
+        use atomos_zfs_model::state::{Held, Room as Space};
+
+        const MIB: u64 = 1 << 20;
+        const HEADROOM: u64 = 90_596_966;
+        // The row's pool: the journal's tenth, the device vault, the
+        // clock's and the timers' records and two places of the router,
+        // 718 MiB reserved, 3 MiB of it written; 59 MiB left.
+        let kept = [
+            ("state/atomos-journal", 286 * MIB, 2 * MIB),
+            ("state/atomos-keyring", 64 * MIB, MIB),
+            ("state/atomos-timesync", 64 * MIB, 0),
+            ("state/atomos-timers", 64 * MIB, 0),
+            ("state/atomos-leases", 120 * MIB, 0),
+            ("state/atomos-feeds", 120 * MIB, 0),
+        ];
+        let row = |name: &str, used: u64, reservation: u64| Held {
+            name: name.to_owned(),
+            used,
+            snapshots: 0,
+            refreserved: 0,
+            reservation,
+        };
+        let charged: u64 = kept.iter().map(|(_, reserved, _)| *reserved).sum();
+        let room = Space {
+            used: HEADROOM + charged,
+            available: 59 * MIB,
+        };
+        let listed = |as_used: bool| {
+            let mut held = vec![
+                row("state", HEADROOM + charged, 0),
+                Held {
+                    refreserved: HEADROOM,
+                    ..row("state/atomos-headroom", HEADROOM, 0)
+                },
+            ];
+            held.extend(kept.iter().map(|(name, reserved, wrote)| {
+                if as_used {
+                    row(name, *reserved, 0)
+                } else {
+                    row(name, *wrote, *reserved)
+                }
+            }));
+            Filled::of(room, ("state/atomos-headroom", HEADROOM), &held)
+        };
+        let told = watched("state", (listed(false), HEADROOM), 90);
+        assert_eq!(told.lines()[0].1, &POOL_PROMISED, "{:?}", told.lines());
+        assert!(
+            told.lines()[0].2.contains(", 92 % of its room"),
+            "{:?}",
+            told.lines()
+        );
+        let broken = watched("state", (listed(true), HEADROOM), 90);
+        let (priority, message, text) = &broken.lines()[0];
+        assert_eq!((*priority, *message), (Priority::Warning, &POOL_FULL));
+        assert!(text.starts_with("the pool state is 92 % full: "), "{text}");
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: M19.83 (row 3021f61746). Technique: property
+        /// over any room held, kept by reservations and left, and any
+        /// bound. Oracle: invariant (the watch fails exactly where what
+        /// the reservations keep, or what is held of what is held and
+        /// left, reaches the bound; the reservations' unwritten part never
+        /// makes a pool full, and a pool no snapshot keeps any of is never
+        /// told to destroy one).
+        #[test]
+        fn the_watch_fails_where_what_is_held_or_what_is_kept_reaches_its_bound(
+            written in 0_u64..1 << 42,
+            snapshots in 0_u64..1 << 42,
+            promised in 0_u64..1 << 42,
+            left in 0_u64..1 << 42,
+            full in 1_u64..=100,
+        ) {
+            let filled = filled(written, snapshots.min(written), promised, left);
+            let told = watched("data", (filled, 0), full);
+            let kept = filled.promised_percent();
+            let held = filled.percent();
+            let whole = written + promised + left;
+            if whole == 0 {
+                proptest::prop_assert!(told.failed());
+                return Ok(());
+            }
+            let kept = kept.unwrap_or(0);
+            proptest::prop_assert_eq!(
+                told.failed(),
+                kept >= full || held.unwrap_or(100) >= full
+            );
+            let lines = said(&told);
+            proptest::prop_assert_eq!(lines.len(), 1);
+            proptest::prop_assert_eq!(told.lines()[0].1 == &POOL_PROMISED, kept >= full);
+            if filled.snapshots == 0 {
+                proptest::prop_assert!(!lines[0].1.contains("destroy"));
+            }
+            // Below the bound of what the reservations keep, the pool is
+            // full, or said how full, exactly as what is held reaches it.
+            if kept < full {
+                let full_said = held.unwrap_or(100) >= full;
+                proptest::prop_assert_eq!(told.lines()[0].1 == &POOL_FULL, full_said);
+                proptest::prop_assert_eq!(told.lines()[0].1 == &POOL_ROOM_READ, !full_said);
+            }
+        }
     }
 }

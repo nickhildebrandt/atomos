@@ -693,6 +693,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`pool-unhealthy`](#pool-unhealthy) | `atomos-pools` | A pool is not healthy |
 | [`pool-room-read`](#pool-room-read) | `atomos-pools` | How full a pool is |
 | [`pool-full`](#pool-full) | `atomos-pools` | A pool is nearly full |
+| [`pool-promised`](#pool-promised) | `atomos-pools` | A pool's reservations keep its room |
 | [`pool-room-unread`](#pool-room-unread) | `atomos-pools` | A pool's room could not be read |
 | [`pool-as-given`](#pool-as-given) | `atomos-pools` | A pool is as atomos gives it |
 | [`pool-property-departed`](#pool-property-departed) | `atomos-pools` | A pool's property is not as atomos gives it |
@@ -9403,7 +9404,7 @@ Read the entries: replace a failing disk, bring back one that is away, and resto
 
 ### What it says
 
-The watch over the pool's room says how full its root dataset is.
+The watch over the pool's room says how full its datasets are: what they hold against what they hold and what is left, the part of each reservation its dataset has not written counted in neither.
 
 ### What to do
 
@@ -9415,11 +9416,23 @@ Nothing.
 
 ### What it says
 
-The pool's datasets are as full as the share its configuration warns from, or fuller, of the room its headroom leaves them: the watch fails. A pool that fills stops taking writes, and ZFS slows before it does; a file deleted frees nothing while a snapshot holds it.
+What the pool's datasets hold is as large a share as its configuration warns from, or larger, of what they hold and what is left beside the headroom, the part of each reservation its dataset has not written counted in neither: the watch fails. A pool that fills stops taking writes, and ZFS slows before it does; a file deleted frees nothing while a snapshot holds it.
 
 ### What to do
 
-Destroy the oldest snapshots its backup already sent, or give the pool more disks. Only last, as a weakening of your own, let the headroom's reservation go as the entry names it, and give it back by the command the entry names once there is room.
+Where the entry says snapshots keep part of it, destroy the oldest its backup already sent; otherwise delete what is no longer needed; or give the pool more disks. Only last, as a weakening of your own, let the headroom's reservation go as the entry names it, and give it back by the command the entry names once there is room.
+
+## pool-promised
+
+**A pool's reservations keep its room.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0e4f2c0ae69d47679e1495e828e57781`
+
+### What it says
+
+The reservations of the pool's own datasets -- the journal's, the device vault's, each place the services keep state in -- keep unwritten as large a share of its room beside the headroom as its configuration warns from, or larger: what they keep is theirs alone, and what is left is all any other dataset can write. The pool is too small for what it keeps; nothing deleted and no snapshot destroyed gives that room back. The watch fails.
+
+### What to do
+
+Give the pool more disk: a larger disk, or more of them, in the project's configuration. `atomos validate` and atomos Setup hold every disk to the least that keeps all of it with room left.
 
 ## pool-room-unread
 
@@ -9427,7 +9440,7 @@ Destroy the oldest snapshots its backup already sent, or give the pool more disk
 
 ### What it says
 
-ZFS said the pool's root dataset has no room, used or available, which it never says of a pool imported: the watch fails. The entry says what ZFS said.
+ZFS said the pool's root dataset has no room beside its headroom, used or available, which it never says of a pool imported: the watch fails. The entry says what ZFS said.
 
 ### What to do
 

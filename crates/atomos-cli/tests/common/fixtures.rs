@@ -622,12 +622,69 @@ pub(crate) fn gateway_on_a_pool(shipped: &str) -> String {
 /// memory is acknowledged no more, an acknowledgement nothing answers being
 /// refused (decision 0154) -- and the share of its memory its file cache
 /// may take written, as every machine with a pool writes it. What the pool
-/// raises, its test acknowledges ([`ON_A_POOL`]). The neighbours' router is
-/// built so: the project's test reboots it while the prober holds a lease
-/// of it, which a router in memory forgets.
+/// raises, its test acknowledges ([`ON_A_POOL`]); its pool is sized in its
+/// project ([`sized_in_its_project`]). The neighbours' router is built so:
+/// the project's test reboots it while the prober holds a lease of it,
+/// which a router in memory forgets.
 pub(crate) fn kept_on_a_pool(machine: &str) -> String {
     let kept = withdrawn(machine, "state-in-memory");
     format!("{kept}\n{POOL}file_cache: 50%\n")
+}
+
+/// The state pool of the machine `file` of the project at `at`, written
+/// with no capacity ([`POOL`], [`kept_on_a_pool`]), given its least member
+/// (`Config::least_member`; M19.83): the disk atomos Setup holds a
+/// real machine of the same configuration to at the least, so that what
+/// its test proves holds of that least, its reservations kept with room
+/// left -- a figure of the rule's, never of the test's own. The least is
+/// the configuration's, whatever the pool's size: the machine is read once
+/// with its pool at the most a virtual machine's pools may come to
+/// (`atomos_config::schema::vm::LARGEST_DISK`), which nothing it keeps can
+/// refuse, and written at its least.
+///
+/// # Panics
+///
+/// Where the machine holds [`POOL`] other than once -- a capacity written
+/// before among it.
+pub(crate) fn sized_in_its_project(at: &Path, file: &str) {
+    use atomos_config::schema::vm::LARGEST_DISK;
+
+    let project = at.join(atomos_config::project::FILE);
+    let path = at.join(file);
+    let text = std::fs::read_to_string(&path).expect("the machine");
+    let sized = |bytes: u64| {
+        edited(
+            &text,
+            POOL,
+            &POOL.replace(
+                "    disks: 1\n",
+                &format!("    capacity: {}MiB\n    disks: 1\n", bytes >> 20),
+            ),
+        )
+    };
+    std::fs::write(&path, sized(LARGEST_DISK)).expect("the machine, read at the most");
+    let (_, config) = super::administrator::every_machine(&project)
+        .into_iter()
+        .find(|(read, _)| read.ends_with(file))
+        .unwrap_or_else(|| panic!("{file} is no machine of {}", project.display()));
+    let pool = config.journal_pool().expect("a state pool");
+    let least = config.least_member(&pool.name.value);
+    assert!(
+        least.is_multiple_of(1 << 20) && least < LARGEST_DISK,
+        "{least}"
+    );
+    std::fs::write(&path, sized(least)).expect("the machine, its pool sized");
+}
+
+/// The machine `file` of the project at `at` [`sized_in_its_project`]
+/// where it keeps its state on [`POOL`], and as it is where it keeps no
+/// pool or sizes its own: a pool its test sizes is sized so wherever the
+/// test's project is read.
+pub(crate) fn sized_where_unsized(at: &Path, file: &str) {
+    let text = std::fs::read_to_string(at.join(file)).expect("the machine");
+    if text.contains(POOL) {
+        sized_in_its_project(at, file);
+    }
 }
 
 /// What [`kept_on_a_pool`] raises, and why its test builds it anyway.

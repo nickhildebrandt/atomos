@@ -603,16 +603,24 @@ fn full_share(line: &str) -> Option<u64> {
 /// written, and the share of what its datasets may fill, which the room
 /// watch reads (M19.49) and which a full pool reaches nine tenths of where
 /// the former does not -- and what the catalogue's check of a pool's room,
-/// which `atomos status` is to call, judges of the root dataset's room as
-/// root reads it, before, full and emptied; the room watch failing on the
-/// pool full, saying how full, and passing once it is emptied
-/// (REQ-OBSERVE-389, REQ-STORAGE-207).
+/// which `atomos status` is to call, judges of the room as root reads it
+/// and the watch reckons it, before, full and emptied; the room watch
+/// failing on the pool full, saying how full, and passing once it is
+/// emptied (REQ-OBSERVE-389, REQ-STORAGE-207).
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn filled_by_hand(start: &Start) {
-    let room = format!("zfs get -Hp -o name,property,value used,available {POOL}");
+    // The room as the watch reckons it (M19.83): the root's
+    // `available`, and each dataset's `used`, the unwritten part of its
+    // `refreservation`, its `reservation` and its `refreservation`, each on
+    // a line of its own ([`watched_room`]).
+    let room = format!(
+        "{{ zfs get -Hp -o value available {POOL} | sed 's/^/AVAILABLE /'; \
+         zfs list -Hp -r -t filesystem,volume -o name,used,usedbyrefreservation,reservation,\
+         refreservation {POOL} | sed 's/^/HELD /'; }}"
+    );
     // The room watch started now, by hand, as `when`: whether it failed,
     // and what it said, each on a line of its own.
     let watch = |when: &str| {
@@ -628,31 +636,19 @@ fn filled_by_hand(start: &Start) {
         "the pool's room, filled by hand: zpool list's capacity, its root dataset's room and \
          the room watch; and emptied",
         &format!(
-            "{room} | sed 's/^/BEFORE /'; \
+            "{room} | sed 's/^/BEFORE ROOM /'; \
              f=/srv/.atomos-measured; dd if=/dev/urandom of=$f bs=1M 2>/dev/null; sync; \
              zpool list -Hp -o size,allocated,free,capacity {POOL}; \
              zfs get -Hp -o name,property,value used,available,reservation,refreservation \
-             {POOL} {POOL}/atomos-journal {POOL}/atomos-keyring | sed 's/^/FULL /'; {}; \
-             rm -f $f; sync; zpool wait -t free {POOL}; {room} | sed 's/^/AFTER /'; {}",
+             {POOL} {POOL}/atomos-journal {POOL}/atomos-keyring | sed 's/^/FULL /'; \
+             {room} | sed 's/^/FULL ROOM /'; {}; \
+             rm -f $f; sync; zpool wait -t free {POOL}; {room} | sed 's/^/AFTER ROOM /'; {}",
             watch("FULL"),
             watch("AFTER")
         ),
     );
-    // The root dataset's `used` and `available` on the lines `prefix`
-    // begins: `BEFORE `, `FULL ` or `AFTER `.
-    let room = |prefix: &str| -> (u64, u64) {
-        let property = |property: &str| -> u64 {
-            measured
-                .lines()
-                .filter_map(|line| line.strip_prefix(prefix))
-                .find_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-                    [POOL, named, value] if named == property => value.parse().ok(),
-                    _ => None,
-                })
-                .unwrap_or_else(|| panic!("zfs said no {property} of {POOL}:\n{measured}"))
-        };
-        (property("used"), property("available"))
-    };
+    // The room as the watch reckons it, on the lines `prefix` begins.
+    let room = |prefix: &str| watched_room(&measured, prefix);
     // How full the watch started as `when` said the pool was, in per cent,
     // by its line ([`full_share`]).
     let said_full = |when: &str| -> u64 {
@@ -688,6 +684,53 @@ fn filled_by_hand(start: &Start) {
         measured.lines().any(|line| line == "AFTER WATCH PASSED") && said_full("AFTER") < 90,
         "the room watch did not pass on the pool emptied:\n{measured}"
     );
+}
+
+/// The room of the pool as its watch reckons it (M19.83), read of
+/// `measured` on the lines `prefix` begins -- `BEFORE `, `FULL ` or
+/// `AFTER ` -- as `(held, promised, available)`, the way
+/// `atomos_zfs_model::state::Filled::of` reckons it: what the reservations
+/// keep unwritten, each dataset's `usedbyrefreservation` and its
+/// `reservation` beyond its `used`, the headroom's left out; what the
+/// datasets hold, the root dataset's `used` less the headroom's
+/// `refreservation` and less that, so that what no dataset lists -- a
+/// receive's hidden clone, what a destroy still frees, the pool's own
+/// metadata -- counts held; and the root dataset's `available`.
+fn watched_room(measured: &str, prefix: &str) -> (u64, u64, u64) {
+    let lines = |what: &str| {
+        let at = format!("{prefix}ROOM {what} ");
+        measured
+            .lines()
+            .filter_map(move |line| line.strip_prefix(&at).map(str::to_owned))
+            .collect::<Vec<_>>()
+    };
+    let available = lines("AVAILABLE")
+        .first()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or_else(|| panic!("zfs said no available of {POOL}:\n{measured}"));
+    let headroom = format!("{POOL}/atomos-headroom");
+    let bytes = |value: &str| value.parse::<u64>().expect("bytes");
+    let (mut whole, mut kept, mut promised) = (None, 0, 0);
+    for line in lines("HELD") {
+        let [name, used, refreserved, reservation, refreservation] =
+            line.split('\t').collect::<Vec<_>>()[..]
+        else {
+            panic!("zfs listed {line:?}:\n{measured}");
+        };
+        if name == POOL {
+            whole = Some(bytes(used));
+        }
+        if name == headroom {
+            kept = bytes(refreservation);
+        } else {
+            promised += bytes(refreserved) + bytes(reservation).saturating_sub(bytes(used));
+        }
+    }
+    let beside = whole
+        .unwrap_or_else(|| panic!("zfs listed no {POOL}:\n{measured}"))
+        .saturating_sub(kept);
+    let promised = promised.min(beside);
+    (beside - promised, promised, available)
 }
 
 /// The machine of `start` powered off, as an operator would.
@@ -988,7 +1031,7 @@ fn healed(start: &Start) {
 
 #[cfg(test)]
 mod tests {
-    use super::{POOL, full_share};
+    use super::{POOL, full_share, watched_room};
 
     /// Verifies: REQ-OBSERVE-389. Technique: decision-table (each message
     /// of the watch, with and without what goes after the share; another
@@ -1024,5 +1067,32 @@ mod tests {
         ] {
             assert_eq!(full_share(&line), share, "{line}");
         }
+    }
+
+    /// Verifies: REQ-STORAGE-207 and REQ-OBSERVE-389 (M19.83), the room
+    /// the mirror's test judges the watch by. Technique: equivalence
+    /// partitioning of what a pool's root counts -- the headroom's
+    /// reservation, a dataset's unwritten `refreservation`, a `reservation`
+    /// beyond what its dataset takes, and what no dataset lists. Oracle:
+    /// `atomos_zfs_model::state::Filled::of`'s reckoning, worked by hand.
+    ///
+    /// What no dataset lists -- here 650 bytes of a receive's hidden
+    /// clone -- is held, as the watch counts it; a reservation's unwritten
+    /// part is neither held nor left; the headroom is in nothing.
+    #[test]
+    fn the_watch_s_room_holds_what_no_dataset_lists_and_no_reservation_s_unwritten_part() {
+        let measured = [
+            "FULL ROOM AVAILABLE 100".to_owned(),
+            format!("FULL ROOM HELD {POOL}\t1000\t0\t0\t0"),
+            format!("FULL ROOM HELD {POOL}/atomos-headroom\t50\t50\t0\t50"),
+            format!("FULL ROOM HELD {POOL}/kept\t200\t150\t0\t200"),
+            format!("FULL ROOM HELD {POOL}/below\t10\t0\t100\t0"),
+            "BEFORE ROOM AVAILABLE 7".to_owned(),
+        ]
+        .join("\n");
+        // 1000 less the headroom's 50 is 950; the reservations keep 150
+        // and 90 of it unwritten; the other 710, the 650 no dataset lists
+        // among them, is held. Another prefix's lines are not read.
+        assert_eq!(watched_room(&measured, "FULL "), (710, 240, 100));
     }
 }

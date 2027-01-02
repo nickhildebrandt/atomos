@@ -1208,10 +1208,75 @@ fn updates_name_its_networks(path: &str, config: &Config) -> Result<(), Error> {
 fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> {
     a_pool_is_sized_on_a_vm_alone(path, config)?;
     if config.target.value == Target::Vm {
+        the_state_pool_keeps_its_reservations_with_room_left(path, config)?;
         every_vm_pool_is_one_sized_partition(path, config)?;
         no_vm_pool_is_external(path, config)?;
     }
     Ok(())
+}
+
+/// A virtual machine's state pool is given the room to keep what its
+/// datasets reserve with room left (REQ-STORAGE-317): its `capacity` at
+/// least the least member a disk of a real machine is held to by atomos
+/// Setup ([`Config::least_member`]), so that no pool is made that its
+/// reservations alone fill, warned of as nearly full a minute after it was
+/// made. A virtual machine's pool with no capacity is refused, as it
+/// needs one ([`every_vm_pool_is_one_sized_partition`]); where its least
+/// is above the least a pool is ([`crate::schema::vm::MINIMUM_POOL`],
+/// what [`crate::schema::vm::laid`] counts for it), it is refused here
+/// first, told the least to write.
+fn the_state_pool_keeps_its_reservations_with_room_left(
+    path: &str,
+    config: &Config,
+) -> Result<(), Error> {
+    let Some(pool) = config.journal_pool() else {
+        return Ok(());
+    };
+    let bytes = crate::schema::vm::laid(pool);
+    let least = config.least_member(&pool.name.value);
+    let Some(promised) = config.promised_on(bytes).filter(|_| bytes < least) else {
+        return Ok(());
+    };
+    // The least member is whole mebibytes, as a capacity is written.
+    let least = format!("{}MiB", least >> 20);
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the pool {:?} is too small for what it keeps: its datasets reserve {} bytes of the \
+             {} bytes beside its headroom, {} %, where a pool just made is held below {} %, the \
+             share `atomos status` warns from",
+            pool.name.value,
+            promised.kept,
+            promised.room,
+            promised.percent(),
+            crate::schema::storage::warned_from()
+        ),
+        primary: pool.capacity.as_ref().map_or_else(
+            || Anchor {
+                file: None,
+                location: location(&pool.name),
+                field: "pools.name".to_owned(),
+                note: format!(
+                    "written with no capacity, which a virtual machine's pool needs; the least \
+                     it keeps its reservations in with room left is {least}"
+                ),
+            },
+            |capacity| Anchor {
+                file: None,
+                location: location(capacity),
+                field: "pools.capacity".to_owned(),
+                note: "how large the pool's partition is on the disk the installer writes"
+                    .to_owned(),
+            },
+        ),
+        related: Vec::new(),
+        remedy: format!(
+            "write `capacity: {least}` at least: what the journal, the device vault and each place \
+             the services keep state in reserve, beside the headroom and ZFS's own reserve, with \
+             room left for what keeps none"
+        ),
+    }
+    .at())
 }
 
 /// A virtual machine's pool is on the disk the installer writes, which the

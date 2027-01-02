@@ -2,13 +2,14 @@
 
 //! A dataset -- a filesystem, a volume or a snapshot -- open
 //! (`zfs_handle_t`, `<libzfs.h>`, OpenZFS 2.4.5): its native properties,
-//! the room a root dataset's pool has, its user properties -- a pool's
-//! root's `atomos:made`, a snapshot's `atomos:generation` -- and each set,
-//! and the names of those it holds as it received them.
+//! the room a root dataset's pool has, what it and the datasets below it
+//! hold, its user properties -- a pool's root's `atomos:made`, a
+//! snapshot's `atomos:generation` -- and each set, and the names of those
+//! it holds as it received them.
 
 use atomos_zfs_model::answer;
 use atomos_zfs_model::nvlist;
-use atomos_zfs_model::state::Room;
+use atomos_zfs_model::state::{Held, Room};
 
 use crate::raw::{self, ffi};
 use crate::snapshots::room_refused;
@@ -180,6 +181,50 @@ impl<'a> Dataset<'a> {
             used: bytes(Property::Used)?,
             available: bytes(Property::Available)?,
         })
+    }
+
+    /// What it and every dataset below it take ([`Held`]), each before
+    /// its children, as `zfs list -o space -r` reads it: each one's `used`,
+    /// `usedbysnapshots`, `usedbyrefreservation` and `reservation`
+    /// (`zfs_prop_get_int()`), its children -- filesystems and volumes,
+    /// never snapshots, whose room `usedbysnapshots` counts -- listed by
+    /// `zfs_iter_filesystems_v2()` (`<libzfs.h>`). What the room watch
+    /// judges a pool's room by beside its root's ([`Dataset::room`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] where the datasets below one cannot be listed.
+    #[doc(alias = "zfs_iter_filesystems_v2")]
+    #[doc(alias = "zfs_prop_get_int")]
+    pub fn held(&self) -> Result<Vec<Held>, Error> {
+        let mut held = Vec::new();
+        self.held_below(&self.handle, &mut held)?;
+        Ok(held)
+    }
+
+    /// What the dataset `handle` and every dataset below it take, each
+    /// appended to `held` ([`Dataset::held`]).
+    fn held_below(
+        &self,
+        handle: &raw::DatasetHandle<'a>,
+        held: &mut Vec<Held>,
+    ) -> Result<(), Error> {
+        let name = handle.name();
+        held.push(Held {
+            used: handle.number(ffi::ZFS_PROP_USED),
+            snapshots: handle.number(ffi::ZFS_PROP_USEDSNAP),
+            refreserved: handle.number(ffi::ZFS_PROP_USEDREFRESERV),
+            reservation: handle.number(ffi::ZFS_PROP_RESERVATION),
+            name: name.clone(),
+        });
+        let children = handle.children().map_err(|_| {
+            self.zfs
+                .refused(format!("listing the datasets below {name}"))
+        })?;
+        for child in &children {
+            self.held_below(child, held)?;
+        }
+        Ok(())
     }
 
     /// Its user property `name` -- a pool's root's `atomos:made`, a

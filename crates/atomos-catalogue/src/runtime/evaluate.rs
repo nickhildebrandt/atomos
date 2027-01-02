@@ -56,17 +56,43 @@ fn seconds_between(earlier: SystemTime, later: SystemTime) -> Observed<'static> 
     })
 }
 
-/// `pool-room`: a pool whose root dataset says `used` bytes -- each
-/// reservation within it counted whole -- and `available` beside them,
-/// read as `(used, available)`: the share of that room taken
-/// (measurement 0203), never the share of the pool's blocks written. A
-/// room of nought, a room past what a number of bytes says (`u64`) and a
-/// `used` past what a share's part holds (`i64`) are unknown.
+/// `pool-room`: a pool whose datasets hold `held` bytes -- its root
+/// dataset's `used` less the headroom's reservation and less what every
+/// reservation keeps unwritten, what no dataset lists, a receive's hidden
+/// clone or what a destroy still frees, counted held --, whose reservations
+/// keep `promised` bytes unwritten, each for its own dataset, and whose
+/// root dataset says `available` beside them, read as `(held, promised,
+/// available)`: the larger of two shares, as the room watch fails at
+/// either (`atomos_zfs_model::state::Filled`) -- what is held of what is
+/// held and available (`Filled::percent`), and what the reservations keep
+/// of all three (`Filled::promised_percent`), the room of a pool too small
+/// for what it keeps. Never the share of the pool's blocks written
+/// (measurement 0203) nor the root's `used` whole, which counts each
+/// reservation whole. A room of nought, a room past what a number of bytes
+/// says (`u64`) and a part past what a share's part holds (`i64`) are
+/// unknown.
 #[must_use]
-pub fn pool_room(pool: &str, read: Option<(u64, u64)>) -> Judged {
-    let observed = read.map_or(Observed::Unreadable, |(used, available)| {
-        used.checked_add(available)
-            .map_or(Observed::Unreadable, |room| share(used, room))
+pub fn pool_room(pool: &str, read: Option<(u64, u64, u64)>) -> Judged {
+    let observed = read.map_or(Observed::Unreadable, |(held, promised, available)| {
+        let Some(room) = held.checked_add(available) else {
+            return Observed::Unreadable;
+        };
+        let Some(whole) = room.checked_add(promised) else {
+            return Observed::Unreadable;
+        };
+        let kept = Exact::ratio(promised, whole);
+        // Nothing held and nothing available: the reservations keep it
+        // whole, which their share alone says.
+        let taken = if room == 0 {
+            kept
+        } else {
+            Exact::ratio(held, room)
+        };
+        taken
+            .zip(kept)
+            .map_or(Observed::Unreadable, |(taken, kept)| {
+                Observed::Exact(taken.max(kept))
+            })
     });
     Judged::of(&POOL_ROOM, Some(pool), &observed)
 }
@@ -388,22 +414,35 @@ mod tests {
     /// Oracle: specification -- the share of bytes, by hand.
     #[test]
     fn a_pool_and_a_file_system_are_judged_by_their_share_of_bytes() {
-        // Bounds of the pool's room at 80 % and 90 % of `used` and
+        // Bounds of the pool's room at 80 % and 90 % of what is held and
         // `available` together, of the file system's at 10 % and 5 %
-        // available; a room of nought, a room past `u64` and a `used` past
+        // available; a room of nought, a room past `u64` and a held past
         // `i64`, and a part above its whole, are no reading.
         assert_eq!(
-            said(&pool_room("tank", Some((799, 201)))),
+            said(&pool_room("tank", Some((799, 0, 201)))),
             ("pool-room", Some("storage.pool.tank".to_owned()), Fine)
         );
-        assert_eq!(pool_room("tank", Some((800, 200))).verdict, Warning);
-        assert_eq!(pool_room("tank", Some((899, 101))).verdict, Warning);
-        assert_eq!(pool_room("tank", Some((9, 1))).verdict, Fault);
-        assert_eq!(pool_room("tank", Some((1, 0))).verdict, Fault);
-        assert_eq!(pool_room("tank", Some((0, 1))).verdict, Fine);
-        assert_eq!(pool_room("tank", Some((0, 0))).verdict, Unknown);
-        assert_eq!(pool_room("tank", Some((u64::MAX, 1))).verdict, Unknown);
-        assert_eq!(pool_room("tank", Some((u64::MAX, 0))).verdict, Unknown);
+        assert_eq!(pool_room("tank", Some((800, 0, 200))).verdict, Warning);
+        assert_eq!(pool_room("tank", Some((899, 0, 101))).verdict, Warning);
+        assert_eq!(pool_room("tank", Some((9, 0, 1))).verdict, Fault);
+        assert_eq!(pool_room("tank", Some((1, 0, 0))).verdict, Fault);
+        assert_eq!(pool_room("tank", Some((0, 0, 1))).verdict, Fine);
+        assert_eq!(pool_room("tank", Some((0, 0, 0))).verdict, Unknown);
+        assert_eq!(pool_room("tank", Some((u64::MAX, 0, 1))).verdict, Unknown);
+        assert_eq!(pool_room("tank", Some((u64::MAX, 0, 0))).verdict, Unknown);
+        // What the reservations keep unwritten of all three, at the same
+        // bounds: a pool too small for what it keeps (M19.83), whatever
+        // little it holds; kept whole, nothing held or available, a fault.
+        assert_eq!(pool_room("tank", Some((1, 799, 200))).verdict, Fine);
+        assert_eq!(pool_room("tank", Some((1, 800, 199))).verdict, Warning);
+        assert_eq!(pool_room("tank", Some((1, 899, 100))).verdict, Warning);
+        assert_eq!(pool_room("tank", Some((1, 900, 99))).verdict, Fault);
+        assert_eq!(pool_room("tank", Some((0, 7, 0))).verdict, Fault);
+        assert_eq!(pool_room("tank", Some((1, u64::MAX, 0))).verdict, Unknown);
+        assert_eq!(
+            pool_room("tank", Some((1, i64::MAX.unsigned_abs() + 1, 0))).verdict,
+            Unknown
+        );
         assert_eq!(
             said(&file_system_room("/var", Some((100, 1_000)))),
             (
@@ -425,9 +464,10 @@ mod tests {
     /// its quotas make, and boundary value analysis at three magnitudes.
     /// Oracle: measurement 0203 -- a full pool's root dataset says its room
     /// all used where `zpool list` says 69 % -- and zfsprops(7), by which
-    /// each case's figures are written: `used` counts a child's
-    /// reservation whole, and `available` is what is left after ZFS's
-    /// reserve and the root's own quota. The check reads the figures alone;
+    /// each case's figures are written: `available` is what is left after
+    /// ZFS's reserve, every reservation's unwritten part and the root's own
+    /// quota, which part is counted held by no dataset (M19.83: a pool its
+    /// reservations keep is no full one). The check reads the figures alone;
     /// that ZFS states them so on a running machine is the QEMU scenario's
     /// to show (`filled_by_hand`, a pool filled by hand).
     #[test]
@@ -440,7 +480,7 @@ mod tests {
         let room = |size: u64| size - (size / 32).clamp(128 * MIB, 128 * GIB);
         // A pool whose datasets take `used` of the room a pool of `size`
         // leaves them.
-        let of = |size: u64, used: u64| pool_room("data", Some((used, room(size) - used)));
+        let of = |size: u64, used: u64| pool_room("data", Some((used, 0, room(size) - used)));
         let small = room(2 * GIB) / 10 * 9;
         let large = room(16 * TIB) * 9 / 10;
         assert_eq!(
@@ -448,10 +488,15 @@ mod tests {
             0,
             "nine tenths of the small room is whole"
         );
-        // Reservations not written to count whole in the root's `used`: a
+        // Reservations not written to are neither held nor available: a
         // pool whose datasets wrote a tenth of its room and keep three
-        // quarters of it reserved for the journal and the vault.
+        // quarters of it reserved for the journal and the vault holds two
+        // fifths of what they leave, and they keep less than eight tenths.
         let (written, reserved) = (room(2 * GIB) / 10, room(2 * GIB) / 4 * 3);
+        let promised = pool_room(
+            "data",
+            Some((written, reserved, room(2 * GIB) - written - reserved)),
+        );
         // A quota on a dataset below the root limits that dataset alone:
         // the child full at its quota of a third of the pool's room is a
         // third of the root's `used`.
@@ -462,12 +507,12 @@ mod tests {
             // the eleventh run's reading of it.
             (
                 "0203 full",
-                pool_room("data", Some((905_999_155, 0))),
+                pool_room("data", Some((905_999_155, 0, 0))),
                 Fault,
             ),
             (
                 "0203 again",
-                pool_room("data", Some((906_105_651, 0))),
+                pool_room("data", Some((906_105_651, 0, 0))),
                 Fault,
             ),
             // A small pool at the edge: its reserve the least, 128 MiB.
@@ -478,24 +523,24 @@ mod tests {
             // between two bytes, one each side.
             ("large below", of(16 * TIB, large), Warning),
             ("large past", of(16 * TIB, large + 1), Fault),
-            ("reserved", of(2 * GIB, written + reserved), Warning),
+            ("reserved", promised, Fine),
             ("child at its quota", of(2 * GIB, child), Fine),
             // A quota on the root dataset is the room of every dataset:
             // the root at eight tenths and nine tenths of its quota and at
             // it, on a pool far larger.
             (
                 "root near its quota",
-                pool_room("data", Some((400 * MIB, 100 * MIB))),
+                pool_room("data", Some((400 * MIB, 0, 100 * MIB))),
                 Warning,
             ),
             (
                 "root nine tenths",
-                pool_room("data", Some((450 * MIB, 50 * MIB))),
+                pool_room("data", Some((450 * MIB, 0, 50 * MIB))),
                 Fault,
             ),
             (
                 "root at its quota",
-                pool_room("data", Some((500 * MIB, 0))),
+                pool_room("data", Some((500 * MIB, 0, 0))),
                 Fault,
             ),
         ];
@@ -988,10 +1033,10 @@ mod tests {
         // an empty one; a row of one item given a subject it does not
         // name; a subject with dots of its own.
         assert_eq!(
-            pool_room("tank", Some((1, 2))).item(),
+            pool_room("tank", Some((1, 0, 2))).item(),
             Some("storage.pool.tank".to_owned())
         );
-        assert_eq!(pool_room("", Some((1, 2))).item(), None);
+        assert_eq!(pool_room("", Some((1, 0, 2))).item(), None);
         assert_eq!(
             file_system_room("/var", Some((1, 2))).item(),
             Some("storage.state".to_owned())

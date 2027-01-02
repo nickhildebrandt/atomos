@@ -9,15 +9,15 @@
 | Item of the machine's status | `storage.pool.<pool>`, a finding for each pool |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::pool_room`, on the machine |
-| Inputs | the pool's root dataset's `used`, in bytes; its `available`, in bytes |
+| Inputs | what the pool's datasets hold: its root dataset's `used` less the headroom's reservation and what every dataset's reservations keep unwritten, its `usedbyrefreservation` and its `reservation` beyond its `used`, in bytes; what every dataset's reservations keep unwritten, the headroom's left out, in bytes; its root dataset's `available`, in bytes |
 
 ## What it means
 
-A pool's datasets take a large share of the room they may fill: what they hold, each reservation counted whole, against what they could hold. ZFS keeps a reserve of its own beyond this room, so a pool whose blocks are far from all written may still be full. On a full pool nothing more can be written but into a dataset's own reservation; ZFS keeps its reserve for what frees room, such as a snapshot's removal.
+A pool's datasets hold a large share of what they hold and may still write, or its reservations keep a large share of its room unwritten, whichever is larger: the part of each reservation its dataset has not written is free for that dataset alone, so a pool too small for what its services reserve is as short of room as a full one, and only more disk gives it room. ZFS keeps a reserve of its own beyond this room, so a pool whose blocks are far from all written may still be full. On a full pool nothing more can be written but into a dataset's own reservation; ZFS keeps its reserve for what frees room, such as a snapshot's removal.
 
 ## How it is judged
 
-By the row `pool-room-used` of the [table of thresholds](README.md#the-table-of-thresholds): the share of the room a pool's datasets may fill that they take: its root dataset's `used` against `used` and `available`, in ratio (the higher, the worse), read now; the nine tenths a pool's room watch, `atomos-pool-room-<pool>`, says at since Q-296; the warning at eight tenths the study statusview's for a pool's written blocks, kept for this room as the share at which a person is to make room before it is full; of the root dataset, not of the pool's written blocks (`zpool list`'s `capacity`), whose share stays below nine tenths on a full pool of a few gibibytes (measurement 0203).
+By the row `pool-room-used` of the [table of thresholds](README.md#the-table-of-thresholds): the share of what a pool's datasets hold and may still write that they hold: the root dataset's `used` less the headroom's reservation and less the part of each reservation its dataset has not written, what no dataset lists counted held, against that and the root dataset's `available`, the part of each reservation its dataset has not written, and the headroom, in neither; or, where larger, the share of all three that the reservations keep unwritten, in ratio (the higher, the worse), read now; the nine tenths a pool's room watch, `atomos-pool-room-<pool>`, says at since Q-296; the warning at eight tenths the study statusview's for a pool's written blocks, kept for this room as the share at which a person is to make room before it is full; of the datasets, not of the pool's written blocks (`zpool list`'s `capacity`), whose share stays below nine tenths on a full pool of a few gibibytes (measurement 0203), and not of the root dataset's `used` whole, which counts each reservation whole and said a pool made a minute before 92 % full (M19.83, row 3021f61746).
 
 | Verdict | From |
 | --- | --- |
@@ -27,7 +27,7 @@ By the row `pool-room-used` of the [table of thresholds](README.md#the-table-of-
 ## What to do
 
 - **warning:** Make room before the pool fills: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. Its datasets have a fifth of their room left, or less.
-- **fault:** Make room now: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. The rest of this room is all a dataset without a reservation of its own can still write: what ZFS keeps for itself is not in it, and a reservation counts as taken whole.
+- **fault:** Make room now: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. What is left is all a dataset can still write beyond a reservation of its own: what ZFS keeps for itself is not in it, nor what a reservation keeps unwritten for its own dataset.
 - **unknown:** The pool's state could not be read: see whether it is imported -- the journal of its import's unit says how its import ended -- and the machine's messages say why its state was not read.
 
 ## Test vectors

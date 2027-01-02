@@ -6,8 +6,8 @@ use atomos_journal::room::{FILLED_MOST, TESTED_JOURNALS, reservation};
 use proptest::prelude::{prop_assert, proptest};
 
 use super::{
-    KEYRING_RESERVATION, MODELLED_OPENZFS, hides_the_system, least_holding, metaslabs, pool_room,
-    pool_size, reservable,
+    KEYRING_RESERVATION, MODELLED_OPENZFS, Promised, hides_the_system, least_holding, metaslabs,
+    pool_room, pool_size, reservable, warned_from,
 };
 use crate::state::LEAST_ROOM;
 
@@ -523,12 +523,23 @@ fn a_pool_s_room_is_counted_by_its_layout() {
         );
     }
     // The journal's tenth and the device vault's 64 MiB: whatever the
-    // layout, the least partition a pool is keeps them.
-    for (layout, devices) in [((2, None), 1), ((2, Some(0)), 2), ((4, None), 2)] {
+    // layout, the least member keeps them with room left, and one
+    // mebibyte less does not -- but where the least a pool is keeps
+    // them, as a stripe of two does.
+    for (layout, devices, least) in [
+        ((2, None), 1, 677 * MIB),
+        ((2, Some(0)), 2, crate::schema::vm::MINIMUM_POOL),
+        ((4, None), 2, crate::schema::vm::MINIMUM_POOL),
+    ] {
         let kept = pooled(layout, true);
-        let least = crate::schema::vm::MINIMUM_POOL;
         assert_eq!(kept.least_member("data"), least, "{layout:?}");
         assert!(reservable(least, devices) >= kept.reserved_on(least));
+        assert!(kept.keeps_with_room_left(least), "{layout:?}");
+        assert_eq!(
+            kept.keeps_with_room_left(least - MIB),
+            least == crate::schema::vm::MINIMUM_POOL,
+            "{layout:?}"
+        );
     }
     // The size `zpool` says is every device's: the journal's with it,
     // and the least room each of the clock's saved time and the timers'
@@ -552,7 +563,16 @@ fn the_journal_s_tenth_fits_the_least_partition_a_pool_is() {
     // the least room each of the clock's saved time and the timers'
     // records keeps, which every machine keeps.
     let tenth = config(true);
-    assert_eq!(tenth.least_member("data"), crate::schema::vm::MINIMUM_POOL);
+    let least = tenth.least_member("data");
+    assert!(tenth.keeps_with_room_left(least));
+    assert!(!tenth.keeps_with_room_left(least - MIB));
+    // With room left (M19.83): the journal's and the services'
+    // in the least a pool is, the device vault's beside them in 677 MiB.
+    assert_eq!(
+        config(false).least_member("data"),
+        crate::schema::vm::MINIMUM_POOL
+    );
+    assert_eq!(least, 677 * MIB);
     assert_eq!(
         tenth.reserved_on(512 * MIB),
         reservation(496 * MIB, TESTED_JOURNALS) + KEYRING_RESERVATION + 2 * LEAST_ROOM
@@ -568,17 +588,51 @@ fn the_journal_s_tenth_fits_the_least_partition_a_pool_is() {
     // Without a pool, nothing is reserved and any pool is the least.
     let none = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("reads");
     assert_eq!(none.reserved_on(GIB), 0);
+    assert_eq!(none.promised_on(GIB), None);
+    assert!(none.keeps_with_room_left(0));
     assert_eq!(none.least_member("data"), crate::schema::vm::MINIMUM_POOL);
     // And a reservation no partition holds is said as one no disk is.
-    assert_eq!(least_holding(1, |_| u64::MAX), u64::MAX / MIB * MIB);
+    assert_eq!(least_holding(|_| false), u64::MAX / MIB * MIB);
     // A reservation the least partition does not hold is searched for:
     // the partition found holds it, and one mebibyte less does not.
     let reserved = |_| 3 * GIB;
-    let least = least_holding(1, reserved);
+    let least = least_holding(|partition| reservable(partition, 1) >= reserved(partition));
     assert!(least > crate::schema::vm::MINIMUM_POOL);
     assert!(least.is_multiple_of(MIB));
     assert!(reservable(least, 1) >= reserved(least));
     assert!(reservable(least - MIB, 1) < reserved(least - MIB));
+}
+
+/// Verifies: M19.83 (row 3021f61746: a pool made a minute before
+/// said nearly full by its reservations alone), REQ-OBSERVE-390.
+/// Technique: boundary value analysis of what a pool keeps of its
+/// room, at the row's warning and a per cent below it, of a room of
+/// nothing, and of what ZFS can reserve at and a byte below what is
+/// asked. Oracle: the catalogue's row `pool-room-used` (its warning at
+/// eight tenths), which names this crate as its reader.
+#[test]
+fn a_pool_keeps_its_reservations_with_room_left_below_the_row_s_warning() {
+    let row = &atomos_catalogue::runtime::rows::POOL_ROOM_USED;
+    assert_eq!(warned_from(), 80);
+    assert!(
+        row.readers
+            .iter()
+            .any(|reader| reader.name == env!("CARGO_PKG_NAME"))
+    );
+    let promised = |kept, room, reservable| Promised {
+        kept,
+        headroom: 10,
+        room,
+        reservable,
+    };
+    assert!(promised(79, 100, u64::MAX).leaves_room());
+    assert!(!promised(80, 100, u64::MAX).leaves_room());
+    assert_eq!(promised(80, 100, u64::MAX).percent(), 80);
+    assert_eq!(promised(5, 0, u64::MAX).percent(), 100);
+    assert!(!promised(0, 0, u64::MAX).leaves_room());
+    // What ZFS cannot reserve beside the headroom is never left room.
+    assert!(promised(10, 1000, 20).leaves_room());
+    assert!(!promised(10, 1000, 19).leaves_room());
 }
 
 #[test]
@@ -691,7 +745,9 @@ proptest! {
             (pool_size(partition, devices) / 10).min(FILLED_MOST)
                 + mebibytes * MIB
         };
-        let least = least_holding(devices, reserved);
+        let least = least_holding(|partition| {
+            reservable(partition, devices) >= reserved(partition)
+        });
         prop_assert!(least.is_multiple_of(MIB));
         prop_assert!(reservable(least, devices) >= reserved(least));
         prop_assert!(
@@ -717,5 +773,9 @@ proptest! {
         let devices = u64::from(kept.journal_pool().expect("a pool").layout().data_members());
         let least = kept.least_member("data");
         prop_assert!(reservable(least, devices) >= kept.reserved_on(least));
+        prop_assert!(kept.keeps_with_room_left(least));
+        prop_assert!(
+            least == crate::schema::vm::MINIMUM_POOL || !kept.keeps_with_room_left(least - MIB)
+        );
     }
 }

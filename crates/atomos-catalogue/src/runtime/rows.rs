@@ -17,13 +17,19 @@
 use super::{Action, Bound, Exact, Measure, Reader, Threshold, Worse};
 use crate::status::Verdict::{Fault, Fine, Warning};
 
-/// How much of the room a pool's datasets may fill they take, as its root
-/// dataset says it: what `atomos status` judges a pool's room by, and the
-/// pool's room watch says a full pool at.
+/// How much of what a pool's datasets hold and may still write they hold,
+/// the part of each reservation its dataset has not written counted in
+/// neither: what `atomos status` judges a pool's room by, and the pool's
+/// room watch says a full pool at -- and, of what the reservations keep
+/// unwritten, a pool too small for them.
 pub static POOL_ROOM_USED: Threshold = Threshold {
     name: "pool-room-used",
-    quantity: "the share of the room a pool's datasets may fill that they take: its root \
-               dataset's `used` against `used` and `available`",
+    quantity: "the share of what a pool's datasets hold and may still write that they hold: \
+               the root dataset's `used` less the headroom's reservation and less the part of \
+               each reservation its dataset has not written, what no dataset lists counted \
+               held, against that and the root dataset's `available`, the part of each \
+               reservation its dataset has not written, and the headroom, in neither; or, where \
+               larger, the share of all three that the reservations keep unwritten",
     measure: Measure::Ratio,
     worse: Worse::Higher,
     notice: None,
@@ -39,18 +45,21 @@ pub static POOL_ROOM_USED: Threshold = Threshold {
         at: Exact::decimal(9, 1),
         remedy: Action::said(
             "Make room now: delete what is no longer needed, older snapshots first, or give \
-                 the pool more or larger disks in the project's configuration. The rest of this \
-                 room is all a dataset without a reservation of its own can still write: what \
-                 ZFS keeps for itself is not in it, and a reservation counts as taken whole.",
+                 the pool more or larger disks in the project's configuration. What is left is \
+                 all a dataset can still write beyond a reservation of its own: what ZFS keeps \
+                 for itself is not in it, nor what a reservation keeps unwritten for its own \
+                 dataset.",
         ),
     }),
     window: "now",
     source: "the nine tenths a pool's room watch, `atomos-pool-room-<pool>`, says at since \
              Q-296; the warning at eight tenths the study statusview's for a pool's written \
              blocks, kept for this room as the share at which a person is to make room before \
-             it is full; of the root dataset, not of the pool's written blocks (`zpool list`'s \
+             it is full; of the datasets, not of the pool's written blocks (`zpool list`'s \
              `capacity`), whose share stays below nine tenths on a full pool of a few \
-             gibibytes (measurement 0203)",
+             gibibytes (measurement 0203), and not of the root dataset's `used` whole, which \
+             counts each reservation whole and said a pool made a minute before 92 % full \
+             (M19.83, row 3021f61746)",
     vectors: &[
         (Exact::decimal(799, 3), Fine),
         (Exact::decimal(8, 1), Warning),
@@ -58,11 +67,20 @@ pub static POOL_ROOM_USED: Threshold = Threshold {
         (Exact::decimal(9, 1), Fault),
         (Exact::whole(1), Fault),
     ],
-    readers: &[Reader {
-        name: "atomos-modules",
-        reads: "the storage module's room watch, `atomos-pool-room-<pool>`, fails at its fault, \
-                said at the journal's warning priority",
-    }],
+    readers: &[
+        Reader {
+            name: "atomos-modules",
+            reads: "the storage module's room watch, `atomos-pool-room-<pool>`, fails at its \
+                    fault, said at the journal's warning priority, as it does where what the \
+                    reservations keep unwritten reaches it",
+        },
+        Reader {
+            name: "atomos-config",
+            reads: "the least disk of a state pool, which the build and atomos Setup hold its \
+                    disks to: what its reservations keep stays below the warning's share of its \
+                    room, so that no pool starts warned of",
+        },
+    ],
 };
 
 /// How much of a file system is still available.

@@ -834,6 +834,7 @@ pub(crate) fn kept_through_a_reboot(at: &Path) {
     std::fs::write(&project, fixtures::allowing_project(&declared))
         .expect("the project, with its name let through");
     admitted(at.as_os_str());
+    fixtures::sized_in_its_project(at, "gateway.atomos.yaml");
     crate::common::administrator::acknowledging(at, "gateway.atomos.yaml", fixtures::ON_A_POOL);
     let claims = [LEASES, FEEDS].map(|place| format!("state:outlived{}", place.path));
     // Every kind of claim but the state model's answered and not broken:

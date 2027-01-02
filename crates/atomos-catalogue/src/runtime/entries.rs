@@ -37,16 +37,24 @@ pub static POOL_ROOM: Entry = Entry {
         item: "storage.pool.<pool>",
         evaluator: "pool_room",
         inputs: &[
-            "the pool's root dataset's `used`, in bytes",
-            "its `available`, in bytes",
+            "what the pool's datasets hold: its root dataset's `used` less the headroom's \
+             reservation and what every dataset's reservations keep unwritten, its \
+             `usedbyrefreservation` and its `reservation` beyond its `used`, in bytes",
+            "what every dataset's reservations keep unwritten, the headroom's left out, in \
+             bytes",
+            "its root dataset's `available`, in bytes",
         ],
         rule: Rule::Bounds(&rows::POOL_ROOM_USED),
-        explanation: "A pool's datasets take a large share of the room they may fill: what \
-                      they hold, each reservation counted whole, against what they could \
-                      hold. ZFS keeps a reserve of its own beyond this room, so a pool whose \
-                      blocks are far from all written may still be full. On a full pool \
-                      nothing more can be written but into a dataset's own reservation; ZFS \
-                      keeps its reserve for what frees room, such as a snapshot's removal.",
+        explanation: "A pool's datasets hold a large share of what they hold and may still \
+                      write, or its reservations keep a large share of its room unwritten, \
+                      whichever is larger: the part of each reservation its dataset has not \
+                      written is free for that dataset alone, so a pool too small for what \
+                      its services reserve is as short of room as a full one, and only more \
+                      disk gives it room. ZFS keeps a reserve of \
+                      its own beyond this room, so a pool whose blocks are far from all \
+                      written may still be full. On a full pool nothing more can be written \
+                      but into a dataset's own reservation; ZFS keeps its reserve for what \
+                      frees room, such as a snapshot's removal.",
         unreadable: POOL_UNREAD,
     }),
     message_id: None,

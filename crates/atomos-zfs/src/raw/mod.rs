@@ -77,7 +77,8 @@
 //! - **ZF-11** A function the library calls back is handed, as its data,
 //!   a pointer to a value the calling function owns, lends to nothing else
 //!   while the call runs and outlives it; the callback reads it as that
-//!   type alone, and closes the handle it is handed once.
+//!   type alone, and closes the handle it is handed once -- itself, or by
+//!   keeping it in that value, which closes it once when dropped.
 //! - **ZF-12** A file descriptor handed to the library is open for the
 //!   whole call: it is borrowed (`BorrowedFd`) from its owner for it, and
 //!   the library neither closes nor keeps it -- but a hold's cleanup
@@ -97,11 +98,13 @@
 //! [`PoolHandle`] and a [`DatasetHandle`], opened and closed on a pool;
 //! ZF-5 for the lists libzfs itself answers, `zpool_get_config`'s borrowed
 //! and `zpool_search_import`'s handed over; ZF-9, an `lzc_*` call through
-//! one library after another was let go; and ZF-10's read of the features'
+//! one library after another was let go; ZF-10's read of the features'
 //! table after an init has filled it, every pool it makes created with
-//! them. On a host without ZFS those tests return at once, having asked
-//! nothing: each first holds that `/dev/zfs` is not there either, and fails
-//! where it is and no disks were handed to it.
+//! them; and ZF-11 for the children `zfs_iter_filesystems_v2` hands over,
+//! each kept, read and closed once, every one of a pool listed. On a host
+//! without ZFS those tests return at once, having asked nothing: each first
+//! holds that `/dev/zfs` is not there either, and fails where it is and no
+//! disks were handed to it.
 
 // The one place this crate lifts the lint, and the reason §3 names this module.
 #![expect(
@@ -757,6 +760,26 @@ impl<'a> DatasetHandle<'a> {
         (error == 0).then_some(listed).ok_or(error)
     }
 
+    /// Its children, filesystems and volumes alike, each open with its
+    /// properties as [`each_child`] keeps it, `zfs_iter_filesystems_v2()`;
+    /// the library's error where the listing failed.
+    pub(crate) fn children(&self) -> Result<Vec<Self>, c_int> {
+        let mut children: Vec<Self> = Vec::new();
+        // SAFETY: ZF-1, ZF-2, ZF-11: a live dataset, the callback of the
+        // generated type, and as its data the local `children`, which
+        // nothing else borrows until the call has returned; each child
+        // fetched with its properties (nought: not `ZFS_ITER_SIMPLE`).
+        let error = unsafe {
+            ffi::zfs_iter_filesystems_v2(
+                self.as_ptr(),
+                0,
+                Some(each_child),
+                (&raw mut children).cast::<c_void>(),
+            )
+        };
+        (error == 0).then_some(children).ok_or(error)
+    }
+
     /// The grants `grants` added to the dataset's delegation,
     /// `zfs_set_fsacl()`.
     pub(crate) fn allow(&self, grants: &List) -> c_int {
@@ -850,9 +873,31 @@ unsafe extern "C" fn each_snapshot(handle: *mut ffi::zfs_handle_t, data: *mut c_
     0
 }
 
+/// What `zfs_iter_filesystems_v2()` calls for each child: its handle kept
+/// in the listing `data` lends, which closes it once when it drops it.
+/// Always nought: the listing goes on.
+// SAFETY: ZF-11: called by `zfs_iter_filesystems_v2()` alone, with `data`
+// the listing `DatasetHandle::children` lends for the call, and a handle
+// the library hands over, owned from here on and closed once when dropped.
+unsafe extern "C" fn each_child(handle: *mut ffi::zfs_handle_t, data: *mut c_void) -> c_int {
+    let Some(handle) = NonNull::new(handle) else {
+        return 0;
+    };
+    // The handle is the callback's to close (`zfs_iter_filesystems_v2`,
+    // `libzfs_iter.c`): owned by the listing, closed once when dropped
+    // (ZF-2).
+    let child: DatasetHandle<'_> = DatasetHandle(handle, PhantomData);
+    // SAFETY: ZF-11: `data` is the `Vec<DatasetHandle>` the listing lends
+    // for the call, alive and borrowed by nothing else while it runs.
+    let children = unsafe { &mut *data.cast::<Vec<DatasetHandle<'_>>>() };
+    children.push(child);
+    0
+}
+
 impl Drop for DatasetHandle<'_> {
     fn drop(&mut self) {
-        // SAFETY: ZF-2: the handle `zfs_open` made, closed once, here.
+        // SAFETY: ZF-2, ZF-11: the handle `zfs_open` made, or one
+        // `zfs_iter_filesystems_v2` handed to `each_child`, closed once, here.
         unsafe { ffi::zfs_close(self.as_ptr()) };
     }
 }

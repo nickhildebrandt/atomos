@@ -571,6 +571,9 @@ zfs_get_user_props
 zfs_handle
 zfs_handle_t
 zfs_iter_f
+# libzfs: a dataset's children, filesystems and volumes alike, which the
+# room watch reads what each holds of.
+zfs_iter_filesystems_v2
 zfs_iter_snapshots_v2
 zfs_keyformat
 zfs_open

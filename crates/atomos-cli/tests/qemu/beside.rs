@@ -17,7 +17,7 @@ use crate::acceptance::projects::{
 };
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::administrator::acknowledging;
-use crate::common::fixtures::{ON_A_POOL, kept_on_a_pool};
+use crate::common::fixtures::{ON_A_POOL, kept_on_a_pool, sized_in_its_project};
 
 /// The prober's card on a project's wire, as the test world's plan draws
 /// it -- the first hardware address of the prober's kind
@@ -191,6 +191,7 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     let router = project.join("router.atomos.yaml");
     let shipped = std::fs::read_to_string(&router).expect("the router's file");
     std::fs::write(&router, kept_on_a_pool(&shipped)).expect("the router on a pool");
+    sized_in_its_project(&project, "router.atomos.yaml");
     acknowledging(&project, "router.atomos.yaml", ON_A_POOL);
     let deep = at.join("a-cache-that-lies-deeper-than-a-socket-s-address-holds".repeat(2));
     assert!(deep.join("cache").as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);

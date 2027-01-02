@@ -222,12 +222,16 @@ const WAITS: &str = "`wait`: the pool suspended, each write and each read it can
                      and goes on; atomos clears nothing (decision 0054, measurement 0529)";
 
 /// Full, for every pool.
-const FULL: &str = "the room watch warns from nine tenths of the room the headroom leaves, \
-                    where deleting frees nothing a snapshot holds naming first the oldest \
-                    snapshots its backup sent, to destroy, and more disks; last, as a weakening \
-                    a person takes on, `zfs set refreservation=none <pool>/atomos-headroom` and \
-                    the bytes it gives, with the command that gives them back (Q-296, Q-509, \
-                    archreview R28-9)";
+const FULL: &str = "the room watch warns from nine tenths held of what its datasets hold and \
+                    may still write beside the headroom, the part of each reservation its \
+                    dataset has not written counted in neither: where snapshots keep some of it, \
+                    which deleting does not free, naming first the oldest its backup sent, to \
+                    destroy, otherwise what is no longer needed, to delete, and more disks; \
+                    last, as a weakening a person takes on, `zfs set refreservation=none \
+                    <pool>/atomos-headroom` and the bytes it gives, with the command that gives \
+                    them back (Q-296, Q-509, archreview R28-9); where its reservations keep nine \
+                    tenths of its room unwritten, it says what they keep and what is left, and \
+                    more disk (M19.83)";
 
 /// Its key not loaded, for every encrypted pool.
 const KEY_NOT_LOADED: &str = "its datasets stay shut and what keeps its state there does not \

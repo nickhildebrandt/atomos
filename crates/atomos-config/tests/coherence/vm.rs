@@ -176,6 +176,81 @@ fn the_smallest_pool_holds_what_the_first_pool_keeps() {
     const { assert!(MINIMUM_POOL >= 64 << 20) };
 }
 
+/// A pool is as large as what its datasets reserve with room left: what
+/// they promise of a pool just made stays below the share `atomos status`
+/// warns from (REQ-STORAGE-317). An encrypted pool whose vault the
+/// hypervisor unlocks keeps the device vault's 64 MiB beside the
+/// journal's tenth, which 640 MiB holds only at 80 % and more: its least
+/// is 677 MiB. Boundary-value analysis: the least accepted, a mebibyte
+/// below it refused at the capacity's own line, with the least to write;
+/// and the pool that writes no capacity, which a virtual machine's pool
+/// needs: refused, told that it needs one and the least to write.
+#[test]
+fn a_pool_too_small_for_its_own_reservations_with_room_left_is_refused() {
+    use atomos_config::error::Error;
+
+    let encrypted = |capacity: &str| {
+        format!(
+            "{}vault:\n  unlock: hypervisor\n",
+            VM.replace("disks: 1", "disks: 1\n    encrypted: true")
+                .replace("capacity: 8GiB", &format!("capacity: {capacity}"))
+        )
+    };
+    alone(&encrypted("677MiB")).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let Err(Error::Contradiction(refused)) = alone(&encrypted("676MiB")) else {
+        panic!("676MiB keeps its reservations at 80 % and more");
+    };
+    assert_eq!(refused.primary.field, "pools.capacity");
+    assert_eq!(
+        (refused.path.as_str(), refused.primary.location.line),
+        (crate::common::projects::FILE, 4)
+    );
+    assert!(
+        refused
+            .problem
+            .starts_with("the pool \"data\" is too small for what it keeps"),
+        "{}",
+        refused.problem
+    );
+    assert!(
+        refused.problem.contains("held below 80 %"),
+        "{}",
+        refused.problem
+    );
+    assert!(
+        refused
+            .remedy
+            .starts_with("write `capacity: 677MiB` at least"),
+        "{}",
+        refused.remedy
+    );
+    // The least written is one the check accepts, and the pool without a
+    // vault keeps less: 640 MiB, the least of every pool, holds it.
+    alone(&VM.replace("capacity: 8GiB", "capacity: 640MiB")).expect("a pool with no vault");
+    // Written with no capacity, which a virtual machine's pool needs:
+    // refused at its own entry, told so and the least it keeps its
+    // reservations in with room left, above the least a pool is.
+    let Err(Error::Contradiction(laid)) =
+        alone(&encrypted("8GiB").replace("    capacity: 8GiB\n", ""))
+    else {
+        panic!("a virtual machine's pool with no capacity is refused");
+    };
+    assert_eq!(
+        (laid.primary.field.as_str(), laid.primary.location.line),
+        ("pools.name", 3)
+    );
+    assert_eq!(
+        laid.primary.note,
+        "written with no capacity, which a virtual machine's pool needs; the least it keeps \
+         its reservations in with room left is 677MiB"
+    );
+    assert!(
+        laid.remedy.starts_with("write `capacity: 677MiB` at least"),
+        "{}",
+        laid.remedy
+    );
+}
+
 /// The journal is sized by its pool (decision 0100: no field), so the
 /// least partition a virtual machine's pool is keeps it.
 #[test]
