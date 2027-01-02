@@ -1309,6 +1309,14 @@ mod tests {
     pub(super) const PLAN: &str =
         "// SPDX-License-Identifier: Apache-2.0\n\n//! A plan.\n\nfn f() {}\n";
 
+    /// The preferences' model with the one way of R1.8's words, whose
+    /// home the rule reads whole.
+    const DEFINITION: &str = "//! The model.\n\n/// The way people differ.\npub enum Way {\n    \
+                              /// Each person's.\n    Own,\n}\n\nimpl Way {\n    /// The \
+                              way's word.\n    #[must_use]\n    pub const fn word(self) -> \
+                              &'static str {\n        match self {\n            Self::Own => \
+                              \"own\",\n        }\n    }\n}\n";
+
     /// The program manifest's baseline of one directive, which the unit
     /// module writes (\u{a7}12, decision 0323).
     const UNITS: &str = "//! The baseline.\n\n/// The directives every unit gets.\npub const BASELINE: \
@@ -1369,11 +1377,7 @@ mod tests {
             // R1.8's words have one home, which the rule reads whole.
             (
                 "crates/atomos-preferences-model/src/definition.rs",
-                "//! The model.\n\n/// The way people differ.\npub enum Way {\n    /// Each person's.\n    \
-                 Own,\n}\n\nimpl Way {\n    /// The way's word.\n    #[must_use]\n    \
-                 pub const fn word(self) -> &'static str {\n        match self {\n            \
-                 Self::Own => \"own\",\n        }\n    }\n}\n"
-                    .to_owned(),
+                DEFINITION.to_owned(),
             ),
             (
                 "crates/atomos-program-manifest/src/baseline.rs",
