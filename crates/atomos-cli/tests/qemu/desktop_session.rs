@@ -80,6 +80,7 @@ use crate::acceptance::desktop::{
     the_compositor_s_cost, until_logged_in,
 };
 use crate::acceptance::desktop_apps::{an_alarm_opens_the_clocks, an_ended_app_leaves_no_picture};
+use crate::acceptance::desktop_bar_first::{AfterServing, after_serving, after_serving_across};
 use crate::acceptance::desktop_hostile::{
     hostile_clients_end_alone, the_shell_draws_beside_a_hoarding_app,
 };
@@ -1637,17 +1638,20 @@ fn a_desktop_machine_resolves_the_faces_its_text_goldens_were_laid_out_in() {
 
 /// The shell of her first session (D-20261222-2030): its first overview
 /// whole at once, the overview's component held ready before the press;
-/// each component a unit of ada's session, granted its role by it; the bar drawn and its
-/// quick settings opened and closed, its power menu showing what the
-/// session manager answers her (M22.377); a setting she changes in this, her
-/// first session, followed by the bar, and not without her settings bound;
-/// a killed component started again at its wait and served, a crash loop's
-/// waits growing to 5 s and never given up, a component that fails at
-/// every start paced and back once it runs, and one whose loop hangs ended
-/// by the compositor and started again by its unit; and the first overview
-/// broken by its component stopped, and whole again once it is started.
-/// The restarts counted of the killed component, which a new session
-/// counts afresh.
+/// each component a unit of ada's session, granted its role by it; the
+/// bar drawn and its quick settings opened and closed, its power menu
+/// showing what the session manager answers her (M22.377); a setting
+/// she changes in this, her first session, followed by the bar, and not
+/// without her settings bound; a killed component started again at its
+/// wait and served, a crash loop's waits growing to 5 s and never given
+/// up, a component that fails at every start paced and back once it
+/// runs, and one whose loop hangs ended by the compositor and started
+/// again by its unit; the first overview broken by its component
+/// stopped, and whole again once it is started; and the parts after the
+/// bar waiting for its first frame within their bound and no longer,
+/// the session started again for each case (block barbeside). The
+/// restarts counted of the killed component, which a new session counts
+/// afresh.
 fn the_shell_of_her_first_session(
     machine: &Machine,
     port: u16,
@@ -1687,6 +1691,9 @@ fn the_shell_of_her_first_session(
     a_hung_part_is_ended_and_its_unit_starts_it_again(machine, port, root);
     acceptance::desktop_shell::first_overview::the_first_overview_breaks_without_its_component_held_ready(
         machine, port, root,
+    );
+    acceptance::desktop_bar_first::the_parts_after_the_bar_wait_for_it_within_their_bound(
+        port, root,
     );
     counted
 }
@@ -2150,6 +2157,18 @@ fn time_to_serve(processors: std::num::NonZeroU32) {
             &all,
         );
     }
+}
+
+/// Verifies: R22.45, M22.838. Technique: scenario. Oracle: observation.
+/// The top bar on a slow disk (speed-r17-3, block barbeside).
+#[test]
+fn a_desktop_started_again_from_a_slow_disk_shows_its_bar_and_fails_no_part() {
+    let at = workspace();
+    let DesktopMachine { machine, port, .. } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop_bar_first::a_start_from_a_slow_disk_shows_the_bar_and_fails_no_part(
+        &machine, port, &root,
+    );
 }
 
 #[test]
@@ -2729,13 +2748,15 @@ fn every_machine_kept_and_weighed(
 }
 
 /// One boot of the machine built in `at`, from its disk and TPM in `one`,
-/// on `processors`, said as `named`: when the compositor served, its slowest stretch, the
-/// load it met, the time its TPM's manufacture took before it
-/// (`swtpm_setup`, which makes nothing where a TPM is kept), the span
-/// before the kernel's clock, and its phases and units as systemd stamped
-/// them ([`acceptance::boot_phases`]), read once its daemon said its claims,
-/// each said as it is read; where the firmware's and the loader's times
-/// come from said too on the `first` boot of a run. Powered off after.
+/// on `processors`, said as `named`: when the compositor served, its
+/// slowest stretch, the load it met, the time its TPM's manufacture took
+/// before it (`swtpm_setup`, which makes nothing where a TPM is kept), the
+/// span before the kernel's clock, and its phases and units as systemd
+/// stamped them ([`acceptance::boot_phases`]), read once its daemon said
+/// its claims, each said as it is read, with the moments after the
+/// compositor served ([`after_serving`]); where the firmware's and the
+/// loader's times come from said too on the `first` boot of a run. Powered
+/// off after.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -2776,8 +2797,10 @@ fn one_boot(
         ..
     } = powered_on.session();
     let said = plain(told.said());
+    let after = after_serving(&said).unwrap_or_default();
+    println!("{}", after.said());
     if first {
-        the_firmware_s_records(port, &root);
+        acceptance::boot_phases::the_firmware_s_records(port, &root);
     }
     let before = before_the_kernel(&said);
     let split = split_of(port, &root);
@@ -2807,41 +2830,14 @@ fn one_boot(
         before,
         compositor,
         split,
+        after,
     }
 }
 
-/// Where the split's times come from, said once, of the machine reached
-/// through `port` as root by `root`'s key: the firmware's own table of its
-/// times, where it has one (ACPI's FPDT, which systemd prefers); the
-/// variables the loader and the stub left; and why systemd's own split is
-/// not asked for -- the jobs that keep it from finishing the boot.
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-fn the_firmware_s_records(port: u16, root: &Path) {
-    let listed = |command: &str, kept: fn(&str) -> bool| {
-        acceptance::pooled::as_root(port, root, command)
-            .split_whitespace()
-            .filter(|name| kept(name))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    println!(
-        "  the firmware's ACPI tables, where a firmware performance table would be: {}\n  the \
-         loader's and the stub's variables: {}\n  the jobs systemd has left, which keep it from \
-         finishing the boot:\n{}",
-        listed("ls /sys/firmware/acpi/tables", |_| true),
-        listed("ls /sys/firmware/efi/efivars", |name| {
-            name.starts_with("Loader") || name.starts_with("Stub")
-        }),
-        acceptance::pooled::as_root(port, root, "systemctl list-jobs --no-pager")
-    );
-}
-
 /// The spreads of `boots`, all `said` alike, each phase's: of every boot,
-/// and of those on a quiet host (`QUIET_PRESSURE`); and their units across
-/// them ([`acceptance::boot_phases::units_across`]).
+/// and of those on a quiet host (`QUIET_PRESSURE`); their units across
+/// them ([`acceptance::boot_phases::units_across`]); and each moment after
+/// the compositor served ([`after_serving_across`]).
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -2873,7 +2869,7 @@ fn said_across(said: &str, all: &[&Boot]) {
             "{said}, {host}:\n  served: {}\n  before the kernel's clock: {}\n  the firmware: \
              {}\n  the loader: {}\n  the kernel and atomos-init: {}\n  systemd to the \
              session's start: {}\n  the compositor's start to its serving: {}\n  the TPM's \
-             manufacture before it: {}\n{}",
+             manufacture before it: {}\n{}\n{}",
             of(|boot| Some(boot.took)),
             of(|boot| boot.before),
             of(|boot| boot.split.phases.firmware),
@@ -2884,7 +2880,8 @@ fn said_across(said: &str, all: &[&Boot]) {
             of(|boot| Some(boot.manufactured)),
             acceptance::boot_phases::units_across(
                 &boots.iter().map(|boot| &boot.split).collect::<Vec<_>>()
-            )
+            ),
+            after_serving_across(&boots.iter().map(|boot| &boot.after).collect::<Vec<_>>())
         );
     }
 }
@@ -2892,7 +2889,8 @@ fn said_across(said: &str, all: &[&Boot]) {
 /// One boot of [`time_to_serve`]: when the compositor served, by the
 /// kernel's clock, the load it met then, how long its TPM's manufacture
 /// took before it, the span before the kernel's clock, from the
-/// compositor's start to its serving, and its phases and units.
+/// compositor's start to its serving, its phases and units, and the
+/// moments after it served.
 struct Boot {
     took: Duration,
     met: atomos_testkit::contention::Contention,
@@ -2900,6 +2898,8 @@ struct Boot {
     before: Option<Duration>,
     compositor: Duration,
     split: acceptance::boot_phases::Split,
+    /// The moments after the compositor served.
+    after: AfterServing,
 }
 
 /// What a person's process does to the record of the verified layer's

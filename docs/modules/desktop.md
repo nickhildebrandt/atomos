@@ -255,6 +255,29 @@ opens, and **the browser** it opens in, offline.
     the apps, and are counted among the clients waited for; the desktop shell is
     to be stopped after the wait, its clients left out of the count
     (roadmap M0.209).
+- **The desktop shell's parts, the top bar first** (roadmap M22.838,
+  rulebook R22.45): each part of the shell's is a unit of the system's
+  service manager, run as the person in the session slice, started and
+  stopped with the session, and started again after the shell's waits
+  whenever it ends. The panel tells systemd it is ready once its first
+  frame is committed (`Type=notify`, `READY=1`). A point of the session's
+  start, `atomos-desktop-bar.target`, bound to the session and ordered
+  after the panel, is reached once the panel's start ended -- ready, or
+  failed, at the latest at the panel's start bound (`TimeoutStartSec=1min`,
+  sized for a slow disk: 22.1 s to the first frame on a boot disk held to
+  4 MiB/s, measurement 0607) --; the switcher, the close dialog and the
+  clipboard history want it and start after it, so that the bar's first
+  frame is drawn without their starts beside it. The point has no patience
+  of its own: systemd counts a job's `JobTimeoutSec=` from its queueing,
+  and the boot queues it with its first transaction, seconds before the
+  session serves. The overview does not wait: it is held ready before the
+  bar is revealed, as it opens whole at the first press. The point stays
+  reached while the session runs, so a part started again in a session
+  waits for nothing, whatever the panel does meanwhile; a panel whose start
+  never ends holds the others no longer than its bound, after which
+  systemd ends it and starts it again, and one that fails at once releases
+  them at once. The panel reaches the search providers and the quick
+  settings' owners on the bus once its first frame is committed (R12.4).
 - **The person's account's memory**: a drop-in over the account's slice,
   `user-<uid>.slice.d/30-atomos-seat-account.conf`, holds it to what every
   login together may -- three fifths of the memory, three twentieths more in
