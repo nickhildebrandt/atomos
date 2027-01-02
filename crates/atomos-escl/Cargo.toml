@@ -48,7 +48,7 @@ atomos-testkit = { workspace = true }
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
 # The readers of a scanner's documents held to any input (§7); the afl
-# targets are fuzz/targets/read_escl_*.rs.
+# targets are fuzz/src/bin/read_escl_*.rs.
 proptest = { workspace = true }
 
 [lints]

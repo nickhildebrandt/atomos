@@ -228,8 +228,9 @@ impl Program {
     /// its global `--locked`, before whatever subcommand a caller names, so
     /// that no call of the driver's resolves anew where one forgot it: a
     /// manifest changed without its lock is refused with cargo's own
-    /// message. The one program that writes the lock, the base's
-    /// `generate-lockfile` ([`crate::verdict`]), starts cargo by
+    /// message. The programs that write a lock -- the base's
+    /// `generate-lockfile` ([`crate::verdict`]) and the fuzz targets' lock's
+    /// derivation ([`crate::derive::fuzz_lock`]) -- start cargo by
     /// [`Program::new`].
     #[must_use]
     pub fn cargo() -> Self {

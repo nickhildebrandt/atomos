@@ -17,7 +17,7 @@ const FUZZ: [(&str, &str); 4] = [
     (
         "fuzz/Cargo.toml",
         "[package]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\
-         publish = false\n\n[workspace]\n\n[[bin]]\nname = \"waits\"\npath = \"targets/waits.rs\"\n",
+         publish = false\n\n[workspace]\n",
     ),
     (
         "fuzz/Cargo.lock",
@@ -25,7 +25,7 @@ const FUZZ: [(&str, &str); 4] = [
          editing.\nversion = 4\n\n[[package]]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\n",
     ),
     (
-        "fuzz/targets/waits.rs",
+        "fuzz/src/bin/waits.rs",
         "fn main() {\n    use std::io::Read as _;\n    \
          use std::os::unix::process::CommandExt as _;\n    let mut data = Vec::new();\n    \
          std::io::stdin().read_to_end(&mut data).ok();\n    if data == b\"wait\" {\n        \

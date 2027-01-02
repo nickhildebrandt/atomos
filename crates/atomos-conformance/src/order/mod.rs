@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn a_file_that_is_no_utf_8_is_a_finding_of_each_rule() {
         let mut tree = Tree::new();
-        tree.insert("fuzz/targets/a.rs", &b"\xff\xfe"[..]);
+        tree.insert("fuzz/src/bin/a.rs", &b"\xff\xfe"[..]);
         let found = crate::check(&[DERIVES, IMPORTS], &tree, crate::Scope::Whole);
         let said: Vec<(&str, usize, bool)> = found
             .iter()

@@ -1668,9 +1668,10 @@ ways, and the rule refuses a row that names none:
   line or a member; one the rule would not refuse is a finding, so that the
   column names what the code holds.
 - **Every format read is fuzzed through its owner** (C-FORMATS-2, §7): a
-  format the owner reads names at least one target of `fuzz/Cargo.toml`,
-  each a `[[bin]]` at `targets/<name>.rs` whose source names the owner's
-  crate; a format the owner only writes may name none.
+  format the owner reads names at least one fuzz target, each a program
+  cargo finds by itself at `fuzz/src/bin/<name>.rs` -- no manifest lists
+  them (M0.798) -- whose source names the owner's crate; a format the owner
+  only writes may name none.
 
 The C libraries atomos links for the compressions -- libbz2, liblzma,
 libzstd and zlib, the shared libraries of decision 0300 (zlib's and
@@ -1711,18 +1712,17 @@ package of the lock or builds on no package of its row; a crate of
 `tests:` that is not of the workspace, links a library in its built code
 or depends on none; the fuzz project in `tests:` where no fuzz target of
 its row uses a library of the row it depends on, and a library the fuzz
-project depends on whose row does not name it in `tests:`; and a debt of
-a package no technology names, of an owner that may take it, written
-twice, of no crate of the workspace or of a crate that depends on the
-package no longer -- a second crate that links a library or a replaced
-package is said with that crate named -- and C-FORMATS-2 (class T), which
-fails a format or protocol read without a fuzz target and a target that
-is no `[[bin]]` at its path, is not there, does not lex or names no crate
-of its owner. The rule of §7a rule 17 fails a `deny.toml` that is not what
-the two tables generate, `cargo xtask format` writes nothing while a row
-of either list is out of its form, and cargo-deny in the `deps` stage
-refuses each library and each replaced package to every crate its entry
-does not name.
+project depends on whose row does not name it in `tests:`; and a debt of a
+package no technology names, of an owner that may take it, written twice,
+of no crate of the workspace or of a crate that depends on the package no
+longer -- a second crate that links a library or a replaced package is
+said with that crate named -- and C-FORMATS-2 (class T), which fails a
+format or protocol read without a fuzz target and a target that is not in
+`fuzz/src/bin/`, does not lex or names no crate of its owner. The rule of
+§7a rule 17 fails a `deny.toml` that is not what the two tables generate,
+`cargo xtask format` writes nothing while a row of either list is out of
+its form, and cargo-deny in the `deps` stage refuses each library and each
+replaced package to every crate its entry does not name.
 
 What rests on review alone is what the rows' `review:` say where a row
 names no library, no replaced package, no primitive and no fence: the
@@ -7140,11 +7140,13 @@ rule.
 1. **Every dependency is versioned once** (C-DEPS-2). The root manifest's
    `[workspace.dependencies]` names each dependency with its version, the
    workspace's own crates included; a member writes `{ workspace = true }`
-   and adds only the features it needs. `fuzz/Cargo.lock` is refreshed in the
-   same commit, and resolves every crate it shares with the workspace's lock
-   at the workspace's version wherever Cargo counts the two compatible, so
-   that a parser is fuzzed with the dependencies an image links (the deps
-   stage holds it).
+   and adds only the features it needs. `fuzz/Cargo.lock` is derived from
+   the workspace's lock (`cargo xtask build derived`, M0.798): it
+   resolves every crate it shares with the workspace's lock at the
+   workspace's version wherever Cargo counts the two compatible, so that a
+   parser is fuzzed with the dependencies an image links, and keeps what
+   cargo resolved for the crates the fuzz targets alone use. The deps
+   stage's job `derived` holds it to its derivation.
 2. **A member manifest has one shape** (C-MANIFEST-1): `[package]`,
    `[package.metadata.atomos]` (the crate's place, and for a crate that
    builds a program its facts for atomos's one table of programs, §5's
@@ -11414,11 +11416,11 @@ Two rules govern them, and the second is the one that gets forgotten:
   0279's class T), fails a list that declares other columns than
   `reader raw beside why`, which it reads each row by; a reader whose
   first name begins not `atomos_` or one named twice, a target beside it
-  that `fuzz/Cargo.toml` does not build, a raw target that the manifest
-  does not build or whose code names not the reader's crate or the type or
+  that is no target cargo finds in `fuzz/src/bin/`, a raw target that is
+  none either or whose code names not the reader's crate or the type or
   module it is reached by, or calls not the reader by its last name; a row
   without a raw target that is no debt, and a debt whose raw target
-  stands; and a driver (`drive_*`) the manifest builds that no row names,
+  stands; and a driver (`drive_*`) of `fuzz/src/bin/` that no row names,
   as its reader's raw target -- where what it hands the reader is the
   fuzzer's bytes, as the bus broker's driver hands each connection's -- or
   beside it. A state machine only atomos's own parts speak to -- the
@@ -11519,7 +11521,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   `hold_the_fixed_stack`, reads the limit its input runs under, so that the
   replay fails a harness that sets none, and the owner table's rule holds
   every target's `main` to one call of the harness, so that none runs its
-  input without it.
+  input without it, and every target to one file directly in
+  `fuzz/src/bin/` -- not a folder's `main.rs`, which cargo would build and
+  the fuzz stage would never run -- so that every reader of the targets
+  reads the same set (M0.798).
 - **Every reader counts its recursion against a named bound** (C-DEPTH-1;
   learned from Jinja2, which refuses with one limit what would exhaust its
   stack). Every reader of untrusted or person-written input passes each
@@ -12338,7 +12343,11 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    the rulebook's rules among them, or `none:` and why: the inventory's
    yields are the converse of the book's Sources, so that from any
    decision its requirements are found, and from any requirement its
-   decisions. What the owner decides outside the repository reaches the
+   decisions. The yields, and a decision's and a settled question's
+   newest amendment and status, are derived (`cargo xtask build
+   derived`, M0.798) from the book and from the records' headers and rows
+   as C-RECORDS-1 reads them; a `none:` and its why are the one cell of
+   them written by hand. What the owner decides outside the repository reaches the
    specification through the decision record or question it is first
    written into.
 
@@ -12987,9 +12996,11 @@ matrix (class T); rule 19 is held by review, until the registry checks
 what a rule says of its class (the block ruleclasses, decision 0412
 point 10); rule 20 is held by review until 04-measureenv builds the
 environment record and its invalidation in the one result record. The
-test-kinds table and the lint
-stage's rule that holds it to the tree ("§7 test kinds") stay beside them. Where the gates and this section disagree, this section is the rule and
-the gates the debt.
+test-kinds table, derived from the tests the tree holds (`cargo xtask
+build derived`, M0.798) but for the whys of a kind a crate has none
+of, and the lint stage's rule that holds it to its derivation ("§7 test
+kinds") stay beside them. Where the gates and this section disagree, this
+section is the rule and the gates the debt.
 
 ## §8 Documentation
 
@@ -13861,13 +13872,17 @@ as authors, a checkable format is the only way to keep the history legible.
   which `fold` says in one line. A driver that could not run leaves ours's
   text in conflict without markers; `validate fold` finds a row of the
   block's that a `git add` of it lost. A file `ci/generated.tsv` marks
-  `derived:` is kept as ours at a merge, and **a fold runs `cargo xtask
-  build derived` as its last step**, after `cargo xtask validate fold --base BASE PIN`
-  (`BASE` the commit it was folded onto, `PIN` its top) has held every translation the
-  base holds kept before any generated file is made anew; the landing
-  queue will run it on each candidate (01-landqueue, roadmap M0.538, not
-  built yet). Until then every tier fails a derived file that is not as
-  derived.
+  `derived:` and not `part:` is kept as ours at a merge
+  (`merge=atomos-derived`); one derived in part (`part:`) keeps a part
+  written by hand, so it is merged by the driver of its form
+  (`atomos-rows`, `atomos-locks`) and derived after, never
+  `merge=atomos-derived` (decision 0252, amended 2026-12-31). **A fold
+  runs `cargo xtask build derived` as its last step**, after `cargo xtask
+  validate fold --base BASE PIN` (`BASE` the commit it was folded onto,
+  `PIN` its top) has held every translation the base holds kept before
+  any generated file is made anew; the landing queue will run it on each
+  candidate (01-landqueue, roadmap M0.538, not built yet). Until then
+  every tier fails a derived file that is not as derived.
   **No commit holds a conflict's marker** (C-COMMIT-1): a line that
   begins `<<<<<<<`, `|||||||` or `>>>>>>>`, or the old row merge's
   `<<<CONFLICT`, is a conflict nobody resolved.
@@ -14098,7 +14113,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask __shares SHARES RUN` | the measured machines' records read off their shares into a coverage run, each whole, an empty one too (§7); the coverage stage's machines start it |
 | `cargo xtask setup` | the repository's merge drivers written into its configuration, and what this machine lacks of `ci/tools.tsv`, installed (§2, §9); `cargo xtask doctor` says what it lacks, installing nothing |
 | `cargo xtask fold merge --kind rows PATH...` | a path a pick left in conflict, merged three ways from the versions the index holds, by its kind -- `rows`, `locks` or `numbers` -- as `.gitattributes` names its merge (§9, decision 0252); with `--ancestor %O --ours %A --theirs %B %P`, the same merge as Git's merge driver runs it |
-| `cargo xtask build derived` | every file `ci/generated.tsv` marks `derived:` written again from the tree, where a tree is put together (§9); with `--ancestor %O --ours %A --theirs %B %P`, Git's merge driver of a derived file, ours's version kept; `cargo xtask validate derived` writes nothing and fails a file that is not as derived |
+| `cargo xtask build derived` | every file `ci/generated.tsv` marks `derived:` written again from the tree, where a tree is put together (§9); with `--ancestor %O --ours %A --theirs %B %P`, Git's merge driver of a wholly derived file (`merge=atomos-derived`), ours's version kept; `cargo xtask validate derived` writes nothing and fails a file that is not as derived |
 | `cargo xtask validate fold --onto STACK COMMIT` | the index after a block's commit was picked onto the stack, checked (§9) |
 | `cargo xtask build golden --package PACKAGE --test TEST` | a test's golden files written again -- with `--ignored`, an oracle's; with `--only NAME`, the one test's -- and every file it wrote listed with its object; `cargo xtask validate golden --list LIST` holds them where they arrived |
 | `cargo xtask test --bound` | the seconds the deadlines of the jobs a run would start add up to, from the machine's history, with the runs again it may take (a slow stage that compiles nothing, a whole commit tier on a quiet machine): the bound a gate gives the run, with its margin -- nothing started |

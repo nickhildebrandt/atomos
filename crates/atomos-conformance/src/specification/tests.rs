@@ -560,11 +560,12 @@ proptest! {
     ///
     /// Over generated books -- requirements and rules each citing a set of
     /// five sources -- an inventory whose every row yields exactly the
-    /// requirements that cite it, and why it yields none where none does,
-    /// keeps §7a rule 2; one requirement left out of a row its Source
-    /// names, or one yielded by a row its Source does not name, is found
-    /// exactly once, at that row (the inventory's yields the converse of the
-    /// book's Sources).
+    /// requirements that cite it, in their ids' order, and why it yields
+    /// none where none does, keeps §7a rule 2; one requirement left out of
+    /// a row its Source names, or one yielded by a row its Source does not
+    /// name, is found at that row and nowhere else, as the line the
+    /// derivation writes otherwise (the inventory's yields the converse of
+    /// the book's Sources).
     #[test]
     fn the_inventory_yields_the_converse_of_the_book_s_sources(
         cites in proptest::collection::vec(proptest::collection::btree_set(0usize..5, 1..4), 1..8),
@@ -596,6 +597,10 @@ proptest! {
         let inventory = |yields: &[Vec<String>]| {
             let mut text = String::from("| Source | Newest amendment | Status | Yields |\n| --- | --- | --- | --- |\n");
             for (index, ids) in yields.iter().enumerate() {
+                // In the ids' order: the rulebook's `R1.` before `REQ-`, each
+                // kind by its number, as it was pushed.
+                let mut ids = ids.clone();
+                ids.sort_by_key(|id| !id.starts_with("R1."));
                 let cell = if ids.is_empty() { "none: a study".to_owned() } else { ids.join(", ") };
                 let _ = writeln!(text, "| {} | - | in force | {cell} |", source(index));
             }
@@ -619,20 +624,26 @@ proptest! {
             .flat_map(|(index, ids)| ids.iter().map(move |id| (index, id.clone())))
             .collect();
         let mut broken = yields.clone();
-        let (row, wanted) = if fault % 2 == 0 {
+        let row = if fault % 2 == 0 {
             let (index, id) = &all[fault / 2 % all.len()];
             broken[*index].retain(|other| other != id);
-            (*index, format!("yields no {id}"))
+            *index
         } else {
             // A first requirement cites three sources at most of five.
             let index = (0..5).find(|index| !cites[0].contains(index)).unwrap_or_default();
             broken[index].push("REQ-VAULT-1".to_owned());
-            (index, "yields REQ-VAULT-1, whose Source does not name".to_owned())
+            index
         };
         let findings = (super::sources::RULE.check)(&tree(&broken));
-        prop_assert_eq!(findings.len(), 1, "{:?}", findings);
-        prop_assert_eq!(findings[0].line, row + 3, "{:?}", findings);
-        prop_assert!(findings[0].message.starts_with(&wanted), "{:?}", findings);
+        // The line apart, and where the row then yields none, that it says
+        // no why.
+        prop_assert!(!findings.is_empty(), "{:?}", findings);
+        prop_assert!(findings.iter().all(|finding| finding.line == row + 3), "{:?}", findings);
+        prop_assert!(
+            findings[0].message.starts_with("is not as `cargo xtask build derived` writes it"),
+            "{:?}",
+            findings
+        );
     }
 }
 

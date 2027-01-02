@@ -371,7 +371,7 @@ mod tests {
     #[test]
     fn a_survivor_counts_to_its_crate_s_folder_or_to_its_first_part() {
         assert_eq!(package("crates/atomos-vault/src/lib.rs"), "atomos-vault");
-        assert_eq!(package("fuzz/targets/read_x.rs"), "fuzz");
+        assert_eq!(package("fuzz/src/bin/read_x.rs"), "fuzz");
         assert_eq!(package(""), "");
     }
 

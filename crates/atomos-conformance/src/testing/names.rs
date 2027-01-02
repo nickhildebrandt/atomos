@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn a_tree_without_rust_and_a_linked_file_are_found() {
         assert_eq!(
-            found(&[("fuzz/targets/a.rs", "#[test]\nfn short() {}\n")]),
+            found(&[("fuzz/src/bin/a.rs", "#[test]\nfn short() {}\n")]),
             [
                 "crates/:0:0: holds no Rust file to read: nothing to read is no pass \
                  (C-TESTCODE-1, \u{a7}5d rule 21)"

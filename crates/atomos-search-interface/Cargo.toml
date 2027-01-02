@@ -31,7 +31,7 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # Property tests over any question and answer of Find made and read back
 # (§7: every parser boundary); the afl target is
-# fuzz/targets/read_search_find.rs.
+# fuzz/src/bin/read_search_find.rs.
 proptest = { workspace = true }
 
 [lints]

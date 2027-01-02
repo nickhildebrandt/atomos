@@ -98,10 +98,11 @@ worked example for every step.
    - property tests;
    - an oracle test against Debian's build of the upstream program, for the
      cases on which Debian's version and the ported release agree;
-   - a fuzz target `fuzz/targets/read_<input>.rs` with seeds in
+   - a fuzz target `fuzz/src/bin/read_<input>.rs` with seeds in
      `fuzz/corpus/`. Its licence header is GPL-3.0-or-later, and the fuzz
-     package's licence becomes `Apache-2.0 AND GPL-3.0-or-later`. Refresh
-     `fuzz/Cargo.lock`.
+     package's licence becomes `Apache-2.0 AND GPL-3.0-or-later`.
+     `cargo xtask build derived` writes `fuzz/Cargo.lock` again, which is
+     derived, never edited by hand.
 6. **Cover every line** (§7), then fmt, then clippy.
 
 ## 3. The interface definitions

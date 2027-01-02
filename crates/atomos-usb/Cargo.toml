@@ -34,7 +34,7 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # The reader held to any bytes, and descriptors written read back as
 # themselves (§7: every parser boundary); the afl target is
-# fuzz/targets/read_usb_descriptors.rs.
+# fuzz/src/bin/read_usb_descriptors.rs.
 proptest = { workspace = true }
 # A sysfs of a test's own, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }

@@ -37,5 +37,8 @@ docs/cli.md merge=atomos-numbers
 /Cargo.lock merge=atomos-locks
 fuzz/Cargo.lock merge=atomos-locks
 # Derived where a tree is put together (`derived:` in ci/generated.tsv):
-# kept as ours, and derived again by `cargo xtask build derived`.
+# kept as ours, and derived again by `cargo xtask build derived`. A file
+# derived in part -- fuzz/Cargo.lock, docs/test-kinds.md and
+# docs/specification/sources.md -- is merged by its own driver above, and
+# derived again after.
 crates/atomos-epoch/data/resolved-features.tsv merge=atomos-derived

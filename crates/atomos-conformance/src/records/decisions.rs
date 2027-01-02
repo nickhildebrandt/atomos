@@ -89,7 +89,7 @@ impl State {
 
 /// A relation between two records, said by both of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Relation {
+pub(super) enum Relation {
     /// The newer replaces the older whole.
     Supersedes,
     /// The newer replaces a part of the older.
@@ -182,6 +182,13 @@ pub(super) struct Record {
     /// The relations whose inverse field names an owner's answer, or
     /// something that is no record's file.
     answered: BTreeSet<Relation>,
+    /// Each relation's field as the header writes it, by the field of each
+    /// direction as [`Record::related`] keys it.
+    values: BTreeMap<(Relation, bool), String>,
+    /// The day of its newest amendment, `YYYY-MM-DD`, as its header, a
+    /// heading or a line's mark says one (`amended 2026-12-20`, `##
+    /// Amended 2026-12-22: ...`, `*Amended (2026-12-20):*`).
+    amended: Option<String>,
 }
 
 impl Record {
@@ -203,6 +210,11 @@ impl Record {
                         .entry((relation, inverse))
                         .or_default()
                         .extend(named);
+                    let said = self.values.entry((relation, inverse)).or_default();
+                    if !said.is_empty() {
+                        said.push_str(", ");
+                    }
+                    said.push_str(value);
                 }
             }
         }
@@ -405,6 +417,8 @@ fn header(path: &str, number: &str, text: &str, findings: &mut Vec<Finding>) -> 
         status_line,
         related: BTreeMap::new(),
         answered: BTreeSet::new(),
+        values: BTreeMap::new(),
+        amended: None,
     };
     for segment in paragraph.split(" · ") {
         if let Some(words) = WORDS
@@ -446,6 +460,14 @@ fn header(path: &str, number: &str, text: &str, findings: &mut Vec<Finding>) -> 
         }
         record.relate(name, value);
     }
+    record.amended = newest_amendment(
+        &paragraph,
+        record
+            .values
+            .get(&(Relation::Amends, true))
+            .map(String::as_str),
+        &lines[end..],
+    );
     match status {
         None => findings.push(finding(
             path,
@@ -467,6 +489,223 @@ fn header(path: &str, number: &str, text: &str, findings: &mut Vec<Finding>) -> 
         }
     }
     record
+}
+
+/// The day `text` begins with, `YYYY-MM-DD`, if it does.
+pub(super) fn day_at(text: &str) -> Option<&str> {
+    let day = text.get(..10)?;
+    let shape = day.bytes().enumerate().all(|(at, byte)| {
+        if at == 4 || at == 7 {
+            byte == b'-'
+        } else {
+            byte.is_ascii_digit()
+        }
+    });
+    shape.then_some(day)
+}
+
+/// The days `text` says a word `amended` of, the word whole in any case
+/// and the day after it, past a space, an opening bracket or bold's and
+/// emphasis's asterisks.
+fn amendment_days(text: &str) -> Vec<&str> {
+    let lower = text.to_ascii_lowercase();
+    lower
+        .match_indices("amended")
+        .filter(|(at, _)| {
+            at.checked_sub(1)
+                .is_none_or(|before| !lower.as_bytes()[before].is_ascii_alphanumeric())
+        })
+        .filter_map(|(at, word)| {
+            let rest = &text[at + word.len()..];
+            day_at(rest.trim_start_matches([' ', '(', '*', ':']))
+        })
+        .collect()
+}
+
+/// Every day `text` holds, `YYYY-MM-DD`, that no digit stands before.
+fn days_in(text: &str) -> Vec<&str> {
+    text.char_indices()
+        .filter(|(at, _)| {
+            at.checked_sub(1)
+                .is_none_or(|before| !text.as_bytes()[before].is_ascii_digit())
+        })
+        .filter_map(|(at, _)| day_at(&text[at..]))
+        .collect()
+}
+
+/// The days `line` marks as an amendment's: an `amended <day>` whose word
+/// bold's or emphasis's asterisk opens, a bracket between them or not --
+/// `**Amended 2026-12-24**`, `*(Amended 2026-12-25: ...)*` -- as a record
+/// marks its own amendment inside its text.
+fn marked_days(line: &str) -> Vec<&str> {
+    let lower = line.to_ascii_lowercase();
+    lower
+        .match_indices("amended")
+        .filter(|(at, _)| lower[..*at].trim_end_matches('(').ends_with('*'))
+        .filter_map(|(at, word)| {
+            let rest = &line[at + word.len()..];
+            day_at(rest.trim_start_matches([' ', '(', '*', ':']))
+        })
+        .collect()
+}
+
+/// The day of a record's newest amendment: of every `amended <day>` its
+/// header `paragraph` says, every day its field `Amended by` (`amended_by`)
+/// gives the answer that amended it, every day a heading of its `body`
+/// that names an amendment gives, and every `amended <day>` a line of it
+/// marks with an asterisk, `**Amended <day>**` -- a quoted line's too --
+/// the places a record writes its amendments, never its prose about
+/// another's.
+fn newest_amendment(paragraph: &str, amended_by: Option<&str>, body: &[&str]) -> Option<String> {
+    let marked = body.iter().flat_map(|line| {
+        let line = line.trim_start_matches(['>', ' ', '\t']);
+        // A heading of an amendment, `## Amended 2026-12-28: ...` or `##
+        // Amendment 2026-12-24: ...`, is dated by every day it gives.
+        if line.starts_with('#') {
+            if line.to_ascii_lowercase().contains("amend") {
+                days_in(line)
+            } else {
+                Vec::new()
+            }
+        } else {
+            marked_days(line)
+        }
+    });
+    amendment_days(paragraph)
+        .into_iter()
+        .chain(amended_by.map_or_default(days_in))
+        .chain(marked)
+        .max()
+        .map(str::to_owned)
+}
+
+/// The decision `number` of `records` as the inventory of sources links it,
+/// from the specification's directory: `[0057](../decisions/0057-x.md)`.
+pub(super) fn link(records: &Records, number: &str) -> Option<String> {
+    records
+        .get(number)
+        .map(|record| format!("[{number}](../decisions/{})", record.file))
+}
+
+/// The decisions and the questions `value`, a relation's field, names, each
+/// as the inventory of sources writes it -- a decision linked to its record
+/// from the specification's directory, `[0057](../decisions/0057-x.md)`, a
+/// question by its id, `Q-403` -- the decisions in their numbers' order,
+/// then the questions in theirs.
+fn named(value: &str, records: &Records) -> Vec<String> {
+    let decisions = linked(value)
+        .into_iter()
+        .filter_map(|number| link(records, &number));
+    decisions
+        .chain(
+            super::questions::named(value)
+                .into_iter()
+                .map(super::questions::id),
+        )
+        .collect()
+}
+
+/// Every decision's state as the inventory of sources says it, by its
+/// number, read from its header alone: its status -- `in force` where it is
+/// accepted or amended; `in force in part; superseded in part by` and
+/// `superseded by`, `absorbed by`, each with what its field of the relation
+/// names; `proposed`; `withdrawn` -- and its newest amendment: `amended by`
+/// what its field `Amended by` names, and `amended <day>` of the newest day
+/// it says it was amended on, `; ` between them, or `-` where it says
+/// neither. A record whose Status says no state has none here: C-RECORDS-1
+/// says it.
+pub(super) fn stated(records: &Records) -> BTreeMap<String, super::Stated> {
+    let mut stated = BTreeMap::new();
+    for (number, record) in records {
+        // What a relation's inverse field names: its records, or where it
+        // names none -- an owner's answer, which C-RECORDS-1 lets the
+        // field name where no record did -- its words to the first
+        // bracket or semicolon.
+        let by = |relation: Relation| {
+            record
+                .values
+                .get(&(relation, true))
+                .map_or_default(|value| {
+                    let named = named(value, records);
+                    if named.is_empty() {
+                        value
+                            .split([';', '('])
+                            .next()
+                            .unwrap_or_default()
+                            .trim()
+                            .to_owned()
+                    } else {
+                        named.join(", ")
+                    }
+                })
+        };
+        let said = |word: &str, relation: Relation| {
+            let by = by(relation);
+            if by.is_empty() {
+                word.to_owned()
+            } else {
+                format!("{word} by {by}")
+            }
+        };
+        let status = match record.state {
+            None => continue,
+            Some(State::Accepted | State::Amended) => "in force".to_owned(),
+            Some(State::Proposed) => "proposed".to_owned(),
+            Some(State::Withdrawn) => "withdrawn".to_owned(),
+            Some(State::SupersededInPart) => format!(
+                "in force in part; {}",
+                said("superseded in part", Relation::SupersedesInPart)
+            ),
+            Some(State::Superseded) => said("superseded", Relation::Supersedes),
+            Some(State::Absorbed) => said("absorbed", Relation::Absorbs),
+        };
+        // The records that amended it alone: an answer's amendment is said
+        // by its day.
+        let amending = record
+            .values
+            .get(&(Relation::Amends, true))
+            .map_or_default(|value| named(value, records).join(", "));
+        let amendment = [
+            (!amending.is_empty()).then(|| format!("amended by {amending}")),
+            record.amended.as_ref().map(|day| format!("amended {day}")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("; ");
+        stated.insert(
+            number.clone(),
+            super::Stated {
+                amendment: if amendment.is_empty() {
+                    "-".to_owned()
+                } else {
+                    amendment
+                },
+                status,
+            },
+        );
+    }
+    stated
+}
+
+/// What a decision's forward field `relation` names of the questions:
+/// each question it supersedes, in part or whole, or amends, by number.
+pub(super) fn questions_overtaken(records: &Records) -> Vec<(String, u32, Relation)> {
+    let mut overtaken = Vec::new();
+    for (number, record) in records {
+        for relation in [
+            Relation::Supersedes,
+            Relation::SupersedesInPart,
+            Relation::Amends,
+        ] {
+            if let Some(value) = record.values.get(&(relation, false)) {
+                for question in super::questions::named(value) {
+                    overtaken.push((number.clone(), question, relation));
+                }
+            }
+        }
+    }
+    overtaken
 }
 
 /// Every state's words, as a list.
@@ -730,6 +969,73 @@ fn row(
 mod tests {
     use super::{State, cells, check, fields, linked, number_of, out_of_force, read};
     use crate::{Finding, Tree};
+
+    /// Verifies: REQ-CI-679. Technique: partition -- the places a record
+    /// writes its amendment's day (its header, its field `Amended by`, a
+    /// heading of an amendment, a mark quoted or bracketed) against prose
+    /// that names a day by another word; a relation to a record and to an
+    /// owner's answer alone, and to nothing named; a record whose Status
+    /// says no state. Oracle:
+    /// specification -- the inventory of sources' Newest amendment and
+    /// Status, as C-RECORDS-1's reader reads the header.
+    #[test]
+    fn a_record_s_state_and_newest_amendment_are_read_where_it_writes_them() {
+        let mut tree = Tree::new();
+        let mut put = |name: &str, text: &str| tree.insert(format!("docs/decisions/{name}"), text);
+        put(
+            "0001-a.md",
+            "# 0001 -- A\n\n**Date:** 2026-12-01 \u{b7} **Status:** amended; accepted \u{b7} \
+             **Amended by:** [0002](0002-b.md), Q-7 (2026-12-05: a part)\n\n## Context\n\n\
+             > **Amended 2026-12-09** (a block): more.\n\nOn 2026-12-30 nothing changed.\n",
+        );
+        put(
+            "0002-b.md",
+            "# 0002 -- B\n\n**Date:** 2026-12-02 \u{b7} **Status:** superseded in part \u{b7} \
+             **Amends:** [0001](0001-a.md) \u{b7} **Superseded in part by:** the owner's \
+             word (2026-12-20)\n\n## Amendment 2026-12-21: a heading\n\n\
+             It was *(amended 2026-12-22: a mark)* too.\n",
+        );
+        put(
+            "0003-c.md",
+            "# 0003 -- C\n\n**Date:** 2026-12-03 \u{b7} **Status:** superseded \u{b7} \
+             **Superseded by:** [0002](0002-b.md)\n",
+        );
+        put(
+            "0004-d.md",
+            "# 0004 -- D\n\n**Date:** 2026-12-04 \u{b7} **Status:** decided\n",
+        );
+        put(
+            "0005-e.md",
+            "# 0005 -- E\n\n**Date:** 2026-12-05 \u{b7} **Status:** absorbed\n",
+        );
+        let stated = super::stated(&read(&tree, &mut Vec::new()));
+        let said = |number: &str| {
+            stated
+                .get(number)
+                .map(|stated| (stated.status.as_str(), stated.amendment.as_str()))
+        };
+        assert_eq!(
+            said("0001"),
+            Some((
+                "in force",
+                "amended by [0002](../decisions/0002-b.md), Q-007; amended 2026-12-09"
+            ))
+        );
+        assert_eq!(
+            said("0002"),
+            Some((
+                "in force in part; superseded in part by the owner's word",
+                "amended 2026-12-22"
+            ))
+        );
+        assert_eq!(
+            said("0003"),
+            Some(("superseded by [0002](../decisions/0002-b.md)", "-"))
+        );
+        assert_eq!(said("0004"), None);
+        // A state with no field naming by what: the state's word alone.
+        assert_eq!(said("0005"), Some(("absorbed", "-")));
+    }
 
     /// Verifies: REQ-DEP-20. Technique: partition over the seven states
     /// and a Status of none. Oracle: specification (docs/decisions/README.md:

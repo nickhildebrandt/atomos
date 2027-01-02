@@ -25,7 +25,7 @@
 //!   printer, reached at the address `atomos-mdns` admits (roadmap M12.75).
 //!
 //! Every reader of what a printer sends has a fuzz target
-//! (`fuzz/targets/read_ipp_*.rs`).
+//! (`fuzz/src/bin/read_ipp_*.rs`).
 
 #![forbid(unsafe_code)]
 

@@ -87,7 +87,7 @@
 //! The service reads every call as a stranger's: each argument is held
 //! to its signature and to [`Work::checked`], and what fails is refused
 //! with the bus's `InvalidArgs` before anything is done
-//! (`fuzz/targets/operations_request.rs`).
+//! (`fuzz/src/bin/operations_request.rs`).
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;

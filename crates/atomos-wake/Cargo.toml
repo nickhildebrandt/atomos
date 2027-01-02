@@ -51,7 +51,7 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # The table of wakes held to any run of connections, requests, ends and
 # expiries (§7); the reader of a request, atomos-wake-interface's, is held
-# to any input by the afl target fuzz/targets/read_wake_request.rs.
+# to any input by the afl target fuzz/src/bin/read_wake_request.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

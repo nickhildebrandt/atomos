@@ -99,7 +99,7 @@ atomos-testkit = { workspace = true }
 # test judges.
 jiff = { workspace = true }
 # Property tests (§7): over the object seal's frame and layout, a parser
-# boundary whose afl target is fuzz/targets/read_sealed_object.rs, and
+# boundary whose afl target is fuzz/src/bin/read_sealed_object.rs, and
 # over the digests, the signatures and NTS's sealing.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

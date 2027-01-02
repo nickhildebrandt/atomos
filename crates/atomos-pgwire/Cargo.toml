@@ -25,7 +25,7 @@ thiserror = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Its readers and the lexer held to their laws over any input (§7); the afl
-# targets are fuzz/targets/read_pgwire_*.rs and lex_sql.rs.
+# targets are fuzz/src/bin/read_pgwire_*.rs and lex_sql.rs.
 proptest = { workspace = true }
 
 [lints]

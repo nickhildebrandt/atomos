@@ -21,10 +21,14 @@
 # only where their writer marks them. A file no person reads as a
 # statement, written from the tree's own files alone and sound when stale,
 # is derived where a tree is put together (`derived:`, saying why): by
-# `cargo xtask build derived`, a fold's last step (and the landing queue's, on
-# each candidate, once 01-landqueue is built); its merge
-# keeps ours's copy (`merge=atomos-derived` in .gitattributes, the same
-# set), and every tier fails a stale copy until the landing queue derives.
+# `cargo xtask build derived`, a fold's last step (and the landing queue's,
+# on each candidate, once 01-landqueue is built); its merge keeps ours's
+# copy (`merge=atomos-derived` in .gitattributes, the same set), and every
+# tier fails a stale copy until the landing queue derives. A file derived
+# in part (`part:` beside `derived:`) keeps a part written by hand -- a
+# why, or what cargo resolved for the fuzz targets alone -- which its
+# derivation keeps as written: it is merged by its own driver, as every
+# file of its form, and derived again after, never `merge=atomos-derived`.
 #
 # A row is a fact a rule needs: a list of data, each row with why.
 # kind: data
@@ -62,6 +66,9 @@ engine/web/protocol/protocol_unittest.cc	cargo xtask build generated web-protoco
 
 # Derived where a tree is put together, by `cargo xtask build derived`; every tier fails a stale copy until the landing queue derives.
 crates/atomos-epoch/data/resolved-features.tsv	cargo xtask build features	Cargo.toml, Cargo.lock and every member's manifest, as cargo tree resolves them offline	derived: read by the build scripts alone, never by a person; a stale copy makes the cache epochs take in every manifest, never a wrong epoch	what cargo resolves, the features each build root turns on, for the cache epochs, which no build script may ask cargo for (decision 0159)
+fuzz/Cargo.lock	cargo xtask build derived	Cargo.lock, fuzz/Cargo.toml and the manifests of the crates it names, as cargo metadata resolves them offline	part: every package it shares with the workspace's lock, as that lock holds it; the packages the fuzz targets alone use are cargo's resolution of them, kept	derived: read by cargo alone; a stale copy builds the fuzz targets against other versions of a crate than the workspace's until it is derived, never a target that does not build (cargo --locked refuses a lock its manifest outgrew)	the fuzz targets' dependencies, resolved at the workspace's versions wherever cargo counts the two compatible (CONTRIBUTING §5d rule 1, M0.798)
+docs/test-kinds.md	cargo xtask build derived	every crate's Rust under crates/, the fuzz targets under fuzz/src/bin/	part: every row's cells but the written whys of a kind a crate has none of, a row each crate and no other	derived: a `yes` says only that the tree holds a test of the kind, which nobody writes; a stale copy is the lint stage's finding (C-INVENTORY-3), with the line the derivation writes	which kinds of test each crate has, and why it has none of a kind (M0.17, M0.798)
+docs/specification/sources.md	cargo xtask build derived	the book's pages (docs/specification/), the desktop rulebook, the decision records' headers, docs/QUESTIONS.md	part: every row's Yields, and a decision's and a settled question's Newest amendment and Status; a `none:` and its why are written	derived: each cell is what the requirements' Sources and the records' headers say already, which nobody writes twice; a stale copy is the lint stage's finding (C-SPEC-2), with the line the derivation writes	every source of a requirement, its state and what it yields (CONTRIBUTING §7a rule 2, M0.798)
 
 # Written by a test through `cargo xtask build golden`; the test holds the file whenever it is not blessing.
 crates/atomos-calculator-answers/data/system-calls	cargo xtask build golden --package atomos-calculator-answers --test confined	crates/atomos-calculator-answers/src/	the system calls the confined answers helper makes, from its trace (decision 0139)
@@ -165,7 +172,6 @@ docs/schema/project.schema.json	cargo xtask build golden --package atomos-config
 # From outside the tree: an upstream's data, a package, the network. Each names what holds it, or is a debt.
 crates/atomos-text/tests/fixtures/character-database/properties.tsv	cargo xtask format	crates/atomos-terminal-text/data/character-database/	source: Unicode 18.0.0's Character Database	held: C-UNICODE-1, the lint stage, which makes it of the files and compares it byte for byte	every property of Unicode the text stack reads, of every code point, from the tree's one database: what atomos-text's tests hold ICU4X, harfrust and the bidirectional data source to (decision 0397)
 Cargo.lock	cargo update	Cargo.toml and every member's manifest, crates.io	held: cargo --locked, in every stage	the workspace's dependencies, resolved
-fuzz/Cargo.lock	cargo update --manifest-path fuzz/Cargo.toml	fuzz/Cargo.toml, Cargo.lock	held: check_fuzz_lock, the deps stage	the fuzz targets' dependencies, resolved
 crates/atomos-openssl/src/raw/probe.rs	cargo xtask build binding atomos-openssl	crates/atomos-openssl/probe.list and bindings.h, OpenSSL's headers as the build host's libssl-dev installs them	held: the deps stage's binding job (atomos_ci::binding), which writes it again and fails a byte of difference	the header probe of what raw/header_macros.rs writes by hand, held to OpenSSL's headers by its test (decision 0422 section 7.2)
 crates/atomos-epoch/data/release-set.tsv	cargo xtask build features	every member's manifest, crates/atomos-programs/programs.tsv	held: cargo xtask validate features, the deps stage	the release set, every program the release builds in its one cargo invocation, whose resolution is the root release of the resolved features beside it (decision 0159)
 crates/atomos-wayland-protocols/protocols/pins.yaml	cargo xtask protocol update	freedesktop.org's signed releases	held: cargo xtask validate generated, which holds each XML to its SHA-256	the releases the protocols' XML comes from, each file's SHA-256 (M22.74)

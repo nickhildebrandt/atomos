@@ -1871,7 +1871,7 @@ fn a_table_the_attribute_disagrees_with_and_a_derivation_not_run_fail() {
         underived.failed,
         [format!(
             "{FILE}: `derived:` names `cargo xtask other`, which `cargo xtask build derived` does not \
-             run: it runs cargo xtask build features"
+             run: it runs cargo xtask build features, cargo xtask build derived"
         )]
     );
     assert!(

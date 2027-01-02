@@ -66,7 +66,7 @@ atomos-cryptography = { workspace = true }
 atomos-testkit = { workspace = true }
 # The grant's bounds and the rate held to any input (§7); the reader of a
 # process's limits is held to any input by the afl target
-# fuzz/targets/read_realtime_files.rs.
+# fuzz/src/bin/read_realtime_files.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

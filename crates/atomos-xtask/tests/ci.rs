@@ -2577,7 +2577,7 @@ fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
 #[test]
 fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     let fixture = Fixture::new(TOOLS);
-    fixture.write("fuzz/targets/edit.rs", "");
+    fixture.write("fuzz/src/bin/edit.rs", "");
     fixture.write("fuzz/corpus/edit/a", "seed");
     // The processor the targets are built for, which the import's build
     // reads.
@@ -2694,7 +2694,7 @@ fn continuous_misused(fixture: &Fixture, results: &str) {
 fn the_survivors_of_code_that_is_gone_are_struck_without_the_results() {
     let fixture = Fixture::new(TOOLS);
     // The checkout's targets, which the import reads as it reads the tree.
-    fixture.write("fuzz/targets/edit.rs", "");
+    fixture.write("fuzz/src/bin/edit.rs", "");
     fixture.write("fuzz/corpus/edit/a", "seed");
     let survivors = fixture.root().join("ci/mutants-survived.tsv");
     let said = fixture.xtask(&["campaign", "prune"], &[]);

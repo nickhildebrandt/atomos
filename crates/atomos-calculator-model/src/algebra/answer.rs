@@ -10,7 +10,7 @@
 //! ([`DEEPEST`]), how many nodes the tree has ([`MOST_NODES`]) and how many
 //! digits a number's exponent may add ([`LARGEST_EXPONENT`]); what it reads
 //! is written back for Giac within the same bounds, and it never panics
-//! (`fuzz/targets/read_giac_answer.rs`).
+//! (`fuzz/src/bin/read_giac_answer.rs`).
 //! A name is a symbol of the request (`v0` .. `vn`, below the count it is
 //! given), one of Giac's constants, or a function of the allow-list
 //! followed by its arguments; any other name is refused, so that no answer
@@ -40,7 +40,7 @@
 //! product the reader makes is normalised the same way, so that reading
 //! an answer written again
 //! ([`crate::algebra::printing`]) gives the same expression: the property
-//! `fuzz/targets/read_giac_answer.rs` holds. The normalising is exact
+//! `fuzz/src/bin/read_giac_answer.rs` holds. The normalising is exact
 //! arithmetic, never a simplification that changes a value; an
 //! approximate number is never folded into an exact one.
 

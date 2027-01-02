@@ -19,7 +19,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_fnmatch::Flags;
 
-use crate::cargo_lock::Graph;
 use crate::domains::{crate_name, in_crate, is_crate_manifest};
 use crate::version_option::{
     CALLS_FOLLOWED, KIT, Reached, VERSION, answers_its_version, links, makes_the_kits_application,
@@ -568,18 +567,13 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
 };
 
 // ---------------------------------------------------------------------
-// §5d rule 1: every dependency from the workspace, the fuzz lock at the
-// workspace's versions.
+// §5d rule 1: every dependency from the workspace. The fuzz targets' lock
+// is derived from the workspace's (`cargo xtask build derived`), and the
+// deps stage holds it to its derivation.
 // ---------------------------------------------------------------------
 
 /// The id of the rule of §5d rule 1 (decision 0279).
 const ONCE: &str = "C-DEPS-2";
-
-/// The workspace's lock.
-const LOCK: &str = "Cargo.lock";
-
-/// The fuzz targets' lock.
-const FUZZ_LOCK: &str = "fuzz/Cargo.lock";
 
 /// The versions Cargo counts as compatible with `version`: the same major,
 /// or the same minor below 1.0, or the same patch below 0.1 -- as a key;
@@ -605,14 +599,9 @@ pub fn compatibility(version: &str) -> Option<(u64, u64, u64)> {
     })
 }
 
-/// §5d rule 1: every member's dependency written `{ workspace = true }`,
-/// and the fuzz targets' lock resolving each crate it shares with the
-/// workspace's at the workspace's version, wherever Cargo counts the two
-/// compatible.
+/// §5d rule 1: every member's dependency written `{ workspace = true }`.
 fn once(tree: &Tree) -> Vec<Finding> {
-    let mut found = inherited(tree);
-    found.extend(fuzz_lock(tree));
-    found
+    inherited(tree)
 }
 
 /// Every member's dependency written `{ workspace = true }`, naming no
@@ -662,173 +651,43 @@ fn inherited(tree: &Tree) -> Vec<Finding> {
     found
 }
 
-/// The fuzz targets' lock resolving each crate it shares with the
-/// workspace's at the workspace's version, wherever Cargo counts the two
-/// compatible.
-fn fuzz_lock(tree: &Tree) -> Vec<Finding> {
-    let mut found = Vec::new();
-    if tree.file(FUZZ).is_none() {
-        found.push(finding(
-            FUZZ,
-            0,
-            ONCE,
-            "fuzz/Cargo.toml is not there, and the fuzz lock's check reads it: a check with nothing to read holds nothing (§10)".to_owned(),
-        ));
-        return found;
-    }
-    if tree.file(FUZZ_LOCK).is_none() {
-        found.push(finding(
-            FUZZ_LOCK,
-            0,
-            ONCE,
-            "fuzz/Cargo.lock is missing, and fuzz/Cargo.toml resolves through it: cargo generate-lockfile --manifest-path fuzz/Cargo.toml, then commit it".to_owned(),
-        ));
-        return found;
-    }
-    let read = |path: &str| match Graph::of(tree, path) {
-        None => Err(finding(path, 0, ONCE, format!("{path} is not there"))),
-        Some(Err((line, message))) => Err(finding(path, line, ONCE, message)),
-        Some(Ok(graph)) => Ok(graph),
-    };
-    let (workspace, fuzz) = match (read(LOCK), read(FUZZ_LOCK)) {
-        (Ok(workspace), Ok(fuzz)) => (workspace, fuzz),
-        (Err(unread), _) | (_, Err(unread)) => {
-            found.push(unread);
-            return found;
-        }
-    };
-    let (workspace, fuzz) = (workspace.versions(), fuzz.versions());
-    for (name, theirs) in &fuzz {
-        let Some(ours) = workspace.get(name) else {
-            continue;
-        };
-        for version in theirs.difference(ours) {
-            let wanted: Vec<&str> = ours
-                .iter()
-                .filter(|other| {
-                    compatibility(other).is_some() && compatibility(other) == compatibility(version)
-                })
-                .copied()
-                .collect();
-            if !wanted.is_empty() {
-                found.push(finding(
-                    FUZZ_LOCK,
-                    0,
-                    ONCE,
-                    format!(
-                        "fuzz/Cargo.lock resolves {name} {version}, and the workspace's lock {}: cargo update --manifest-path fuzz/Cargo.toml -p {name}@{version} --precise {}",
-                        wanted.join(" "),
-                        wanted[0]
-                    ),
-                ));
-            }
-        }
-    }
-    found
-}
-
-/// A lock of one package, `syn` at 2.0.1.
-const LOCK_SYN_201: &str = "version = 4\n\n[[package]]\nname = \"syn\"\nversion = \"2.0.1\"\n";
-/// The fuzz targets' manifest.
-const FUZZ_MANIFEST: (&str, &str) = (FUZZ, "[package]\nname = \"atomos-fuzz\"\n");
-
 /// §5d rule 1's rule.
 pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
     id: ONCE,
     paragraph: "§5d.1",
-    holds: "every dependency versioned once, in the root manifest, and the fuzz targets' lock at the workspace's versions",
+    holds: "every dependency versioned once, in the root manifest",
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
-    places: &[LOCK, "crates/", "fuzz/Cargo.lock", FUZZ],
+    places: &["crates/"],
     reads: Reads::Text,
     check: once,
     breakers: &[
         Case {
             name: "a member's dependency with a version of its own",
-            files: &[
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nsyn = \"2\"\n",
-                ),
-                (LOCK, LOCK_SYN_201),
-                FUZZ_MANIFEST,
-                (FUZZ_LOCK, LOCK_SYN_201),
-            ],
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\n\n[dependencies]\nsyn = \"2\"\n",
+            )],
             links: &[],
         },
         Case {
             name: "a dependency inherited with a path of its own",
-            files: &[
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n\n[dev-dependencies]\nsyn = { workspace = true, path = \"../syn\" }\n",
-                ),
-                (LOCK, LOCK_SYN_201),
-                FUZZ_MANIFEST,
-                (FUZZ_LOCK, LOCK_SYN_201),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "the fuzz lock a compatible version behind",
-            files: &[
-                (LOCK, LOCK_SYN_201),
-                FUZZ_MANIFEST,
-                (
-                    FUZZ_LOCK,
-                    "version = 4\n\n[[package]]\nname = \"syn\"\nversion = \"2.0.0\"\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "no fuzz manifest to read",
-            files: &[(LOCK, LOCK_SYN_201)],
-            links: &[],
-        },
-        Case {
-            name: "no fuzz lock beside the fuzz manifest",
-            files: &[(LOCK, LOCK_SYN_201), FUZZ_MANIFEST],
-            links: &[],
-        },
-        Case {
-            name: "a lock Cargo does not write",
-            files: &[
-                (LOCK, "[[package]\n"),
-                FUZZ_MANIFEST,
-                (FUZZ_LOCK, LOCK_SYN_201),
-            ],
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\n\n[dev-dependencies]\nsyn = { workspace = true, path = \"../syn\" }\n",
+            )],
             links: &[],
         },
     ],
-    passers: &[
-        Case {
-            name: "inherited dependencies and one version of a shared crate",
-            files: &[
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nsyn = { workspace = true, features = [\"full\"] }\n",
-                ),
-                (LOCK, LOCK_SYN_201),
-                FUZZ_MANIFEST,
-                (FUZZ_LOCK, LOCK_SYN_201),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a version of the fuzz harness's own, incompatible with the workspace's",
-            files: &[
-                (LOCK, LOCK_SYN_201),
-                FUZZ_MANIFEST,
-                (
-                    FUZZ_LOCK,
-                    "version = 4\n\n[[package]]\nname = \"syn\"\nversion = \"1.0.109\"\n\n[[package]]\nname = \"arbitrary\"\nversion = \"1.4.2\"\n",
-                ),
-            ],
-            links: &[],
-        },
-    ],
+    passers: &[Case {
+        name: "inherited dependencies",
+        files: &[(
+            "crates/atomos-a/Cargo.toml",
+            "[package]\nname = \"atomos-a\"\n\n[dependencies]\nsyn = { workspace = true, features = [\"full\"] }\n",
+        )],
+        links: &[],
+    }],
 };
 
 // ---------------------------------------------------------------------

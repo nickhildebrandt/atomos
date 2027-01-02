@@ -75,7 +75,7 @@ fn licence_of<'a>(workspace: &'a Workspace, path: &str, text: &str) -> Option<&'
     if let Some(member) = workspace.holding(path) {
         return workspace.licence(member);
     }
-    if path.starts_with("fuzz/targets/") {
+    if path.starts_with(crate::FUZZ_TARGETS) {
         for member in &workspace.members {
             let licence = workspace.licence(member);
             if licence == general
@@ -239,7 +239,7 @@ pub(crate) const RULE: Rule = Rule {
                 APACHE,
                 GPL,
                 (
-                    "fuzz/targets/read_alarm.rs",
+                    "fuzz/src/bin/read_alarm.rs",
                     "// SPDX-License-Identifier: Apache-2.0\nuse atomos_clocks::alarm;\n",
                 ),
             ],
@@ -311,11 +311,11 @@ pub(crate) const RULE: Rule = Rule {
                     "// SPDX-License-Identifier: GPL-3.0-or-later\n",
                 ),
                 (
-                    "fuzz/targets/read_alarm.rs",
+                    "fuzz/src/bin/read_alarm.rs",
                     "// SPDX-License-Identifier: GPL-3.0-or-later\nuse atomos_clocks::alarm;\n",
                 ),
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "// SPDX-License-Identifier: Apache-2.0\nuse atomos_a::b;\nuse other_atomos_clocks::c;\n",
                 ),
                 (
@@ -342,7 +342,7 @@ pub(crate) const RULE: Rule = Rule {
                     "// SPDX-License-Identifier: MIT OR Apache-2.0\n",
                 ),
                 (
-                    "fuzz/targets/read_shared.rs",
+                    "fuzz/src/bin/read_shared.rs",
                     "// SPDX-License-Identifier: Apache-2.0\nuse atomos_shared::read;\n",
                 ),
             ],
@@ -397,7 +397,7 @@ mod tests {
               GPL-3.0-or-later (C-LICENCE-2, §11 headers)"
             ]
         );
-        assert!(said(2)[0].starts_with("fuzz/targets/read_alarm.rs:1:0: carries another licence"));
+        assert!(said(2)[0].starts_with("fuzz/src/bin/read_alarm.rs:1:0: carries another licence"));
         assert_eq!(
             said(3),
             [

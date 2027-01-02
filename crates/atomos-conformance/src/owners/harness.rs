@@ -13,16 +13,17 @@
 //! path in full, and nothing else; which file may call `run_on` is the
 //! table's (Clippy's refusal of the function, granted by file).
 //!
-//! A target is a Rust file directly under `fuzz/targets/`, as the fuzz
-//! manifest's `[[bin]]` entries name them; a finding's line is the `main`
-//! that is something else, or the file's first for a target with none.
+//! A target is a Rust file directly in `fuzz/src/bin/`, where cargo finds
+//! it with no manifest naming it; a finding's line is the `main` that is
+//! something else, or the file's first for a target with none. Cargo would
+//! build a folder's `main.rs` there as a target too, and the fuzz stage and
+//! the manual count only the files directly in it: so a file in a folder
+//! of `fuzz/src/bin/` is found, at its first line, and every target is of
+//! the one form every reader of the set reads.
 
 use super::ID;
 use crate::syntax;
-use crate::{Finding, Tree};
-
-/// Where the fuzz targets are.
-pub(super) const TARGETS: &str = "fuzz/targets/";
+use crate::{FUZZ_TARGETS, Finding, Tree};
 
 /// The harness's crate, as a target names it.
 const HARNESS: &str = "atomos_fuzz";
@@ -31,13 +32,29 @@ const HARNESS: &str = "atomos_fuzz";
 const ENTRIES: [&str; 3] = ["run", "run_with", "run_on"];
 
 /// Every fuzz target of `tree` whose `main` is not one call of the harness,
-/// and every target that is no Rust the rule can read.
+/// every target that is no Rust the rule can read, and every file in a
+/// folder of the targets' directory.
 pub(super) fn unharnessed(tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for (path, bytes) in tree.under(&[TARGETS]) {
+    for (path, bytes) in tree.under(&[FUZZ_TARGETS]) {
         // Under the targets' directory, as `under` gives it.
-        let name = path.strip_prefix(TARGETS).unwrap_or(path);
-        if name.contains('/') || !syntax::is_rust(path) {
+        let name = path.strip_prefix(FUZZ_TARGETS).unwrap_or(path);
+        if name.contains('/') {
+            findings.push(Finding {
+                path: path.to_owned(),
+                line: 1,
+                column: 0,
+                rule: ID,
+                message: format!(
+                    "is in a folder of {FUZZ_TARGETS}: cargo builds a folder's main.rs there as \
+                     a target, and the fuzz stage and the manual read only the files directly \
+                     in it -- write the target as one file, {FUZZ_TARGETS}<name>.rs, and what \
+                     it shares in the fuzz project's library (CONTRIBUTING.md \u{a7}7, C-FUZZ-1)"
+                ),
+            });
+            continue;
+        }
+        if !syntax::is_rust(path) {
             continue;
         }
         let file = match syntax::read(path, bytes, ID) {

@@ -391,7 +391,7 @@ and the pool imported again after its power is cut, its host ID the same
 The readers of a
 table's entries, a member's name, the labels, their configuration, the
 signatures, the arguments and the record are fuzzed
-(`fuzz/targets/read_esp.rs`). Each act's words are read in
+(`fuzz/src/bin/read_esp.rs`). Each act's words are read in
 `crates/atomos-pools-model/src/acts/`, and what each act decides of ZFS's
 answers is tested there without ZFS; the program's arguments that ask for
 nothing in `crates/atomos-pools/tests/program.rs`, and what it is linked

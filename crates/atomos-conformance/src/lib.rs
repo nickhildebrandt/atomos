@@ -1183,7 +1183,73 @@ fn checked<T>(
 
 /// Where the repository's Rust is, every file of it: the workspace's crates,
 /// and the fuzz project's targets.
-pub const RUST_SOURCES: &[&str] = &["crates/", "fuzz/targets/"];
+pub const RUST_SOURCES: &[&str] = &["crates/", FUZZ_TARGETS];
+
+/// The pages the lint stage holds to their derivation by a rule of its own,
+/// as `cargo xtask build derived` writes them: the rule reads the tree whole
+/// for its other findings, and its derivation is the same reading (decision
+/// 0252, amended 2026-12-31). Each page keeps a part a person writes -- why
+/// a crate has none of a kind of test, why a source yields no requirement --
+/// which the derivation keeps as written.
+pub mod derivations {
+    use crate::{Finding, Tree};
+
+    /// The test kinds' page (C-INVENTORY-3).
+    pub const TEST_KINDS_PAGE: &str = crate::inventory::kinds::TABLE;
+
+    /// The places the test kinds' page is derived from, the page among
+    /// them.
+    pub const TEST_KINDS_PLACES: &[&str] = crate::inventory::kinds::PLACES;
+
+    /// The places the inventory of sources is derived from, the inventory
+    /// among them.
+    pub const INVENTORY_OF_SOURCES_PLACES: &[&str] = crate::specification::PLACES;
+
+    /// The test kinds' page of `tree`, as derived from the tests it holds.
+    ///
+    /// # Errors
+    ///
+    /// The rule's findings where there is no page to derive, or no crate.
+    pub fn test_kinds(tree: &Tree) -> Result<String, Vec<Finding>> {
+        crate::inventory::kinds::derived(tree)
+    }
+
+    /// The inventory of sources of `tree`, its derived cells as derived
+    /// from the book's requirements and the records; none where the tree
+    /// holds no inventory.
+    #[must_use]
+    pub fn inventory_of_sources(tree: &Tree) -> Option<String> {
+        crate::specification::sources::derived(tree)
+    }
+}
+
+/// Where the fuzz targets are: the folder in which cargo finds a package's
+/// programs by itself (§7), so that the files there are the one list of
+/// the targets and no manifest names them again.
+pub const FUZZ_TARGETS: &str = "fuzz/src/bin/";
+
+/// A fuzz target, as cargo finds it in [`FUZZ_TARGETS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FuzzTarget<'a> {
+    /// Its name, the program's: the file's name without `.rs`.
+    pub name: &'a str,
+    /// Its file, from the repository's root.
+    pub path: &'a str,
+    /// The file's bytes.
+    pub bytes: &'a [u8],
+}
+
+/// Every fuzz target of `tree`, in their paths' order: each Rust file
+/// directly in [`FUZZ_TARGETS`], named by the file. That is the one form a
+/// target has here; cargo would build a folder's `main.rs` there too, which
+/// C-OWNERS-1 refuses, so that every reader of the set -- the replay, the
+/// fuzz stage, the manual's count -- reads the same targets.
+pub fn fuzz_targets(tree: &Tree) -> impl Iterator<Item = FuzzTarget<'_>> {
+    tree.under(&[FUZZ_TARGETS]).filter_map(|(path, bytes)| {
+        let name = path.strip_prefix(FUZZ_TARGETS)?.strip_suffix(".rs")?;
+        (!name.is_empty() && !name.contains('/')).then_some(FuzzTarget { name, path, bytes })
+    })
+}
 
 /// Every symbolic link of `tree` among the repository's Rust -- below the
 /// crates' and the fuzz targets' sources, or one of those places itself or
@@ -1942,7 +2008,7 @@ mod tests {
             "[package]\nname = \"atomos-ci\"\n",
         );
         tree.insert(
-            "fuzz/targets/read.rs",
+            "fuzz/src/bin/read.rs",
             "#![no_main]\n\nfn read(input: &[u8]) { let _ = input; }\n",
         );
         for (list, text) in [
@@ -2511,7 +2577,7 @@ mod tests {
                 ("crates/atomos-ci/src/lib.rs", root),
                 ("crates/atomos-ci/src/read.rs", module),
                 ("crates/atomos-ci/tests/read.rs", test),
-                ("fuzz/targets/read.rs", target),
+                ("fuzz/src/bin/read.rs", target),
             ] {
                 let text: String = pieces.into_iter().map(|piece| PIECES[piece]).collect();
                 tree.insert(path, text);
@@ -2570,7 +2636,7 @@ mod tests {
                     "crates/atomos-ci/src/lib.rs",
                     "crates/atomos-ci/src/read.rs",
                     "crates/atomos-ci/tests/read.rs",
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "ci/macros.tsv",
                 ],
                 0..=5,
@@ -2718,5 +2784,45 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Verifies: REQ-CI-679. Technique: partition -- a tree without the
+    /// pages, and one whose test kinds' page is as derived. Oracle:
+    /// specification (the derivations `cargo xtask build derived` runs are
+    /// the rules' own): where there is no page the test kinds' derivation is
+    /// refused with C-INVENTORY-3's findings and the inventory of sources has
+    /// none to derive; a page as derived is derived again alike.
+    #[test]
+    fn the_derivations_atomos_ci_runs_are_the_rules_own() {
+        let empty = Tree::new();
+        let refused = super::derivations::test_kinds(&empty).expect_err("no page to derive");
+        assert!(
+            refused
+                .iter()
+                .any(|finding| finding.rule == "C-INVENTORY-3")
+        );
+        assert!(
+            refused
+                .iter()
+                .all(|finding| finding.rule == "C-INVENTORY-3")
+        );
+        assert_eq!(super::derivations::inventory_of_sources(&empty), None);
+        let mut tree = Tree::new();
+        tree.insert(
+            "crates/atomos-a/Cargo.toml",
+            "[package]\nname = \"atomos-a\"\n",
+        );
+        tree.insert("crates/atomos-a/src/lib.rs", "");
+        tree.insert(
+            "docs/test-kinds.md",
+            "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
+             | atomos-a | no -- none | no -- none | no -- none | no -- none |\n",
+        );
+        let page = super::derivations::test_kinds(&tree).expect("a page to derive");
+        assert_eq!(
+            page,
+            "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
+             | atomos-a | no -- none | no -- none | no -- none | no -- none |\n"
+        );
     }
 }

@@ -29,8 +29,8 @@
 //!   `ci/fuzz-checksums.tsv` with its last day and the roadmap row whose
 //!   work ends it (C-LISTS-1 holds both).
 //!
-//! The record is held total: every target `fuzz/Cargo.toml` builds says
-//! it, once, and a row of the list names a target that does not recompute
+//! The record is held total: every target cargo finds in `fuzz/src/bin/`
+//! says it, once, and a row of the list names a target that does not recompute
 //! what it says it carries. That the target keeps one path that hands the
 //! input on unchanged, so that the checks themselves stay fuzzed, and that
 //! `none` is true of the format, are the review's: no reading of a target
@@ -43,14 +43,13 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::visit::Visit;
 
 use crate::lists::listed;
-use crate::manifests::toml_of;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, FUZZ_TARGETS, Finding, Reach, Reads, Rule, Set, Tree, fuzz_targets};
 
 /// The paragraph the rule holds.
 const PARAGRAPH: &str = "\u{a7}7 outer layers";
 
-/// The fuzz targets' manifest, whose `[[bin]]` tables are the targets.
+/// The fuzz targets' project, whose targets cargo finds in `fuzz/src/bin/`.
 const MANIFEST: &str = "fuzz/Cargo.toml";
 
 /// The targets of checksummed formats that do not recompute them yet.
@@ -92,19 +91,19 @@ pub(crate) const RULE: Rule = Rule {
             by a function it calls, calls the reader behind it directly, or stands as a debt",
     // A property of the inventory of the tests (decision 0279's class T,
     // CONTRIBUTING §7): each target's record, and the debts' list, held to
-    // the targets the manifest builds.
+    // the targets cargo finds.
     class: Class::TestRegistry,
     set: Set::Lint,
     reach: Reach::Tree,
-    places: &[MANIFEST, "fuzz/targets/", DEBTS],
+    places: &[MANIFEST, FUZZ_TARGETS, DEBTS],
     reads: Reads::Rust,
     check,
     breakers: &[
         Case {
             name: "a target that says nothing of its format's checksums",
             files: &[
-                MANIFEST_A,
-                ("fuzz/targets/read_a.rs", "//! A reader.\nfn main() {}\n"),
+                PROJECT,
+                ("fuzz/src/bin/read_a.rs", "//! A reader.\nfn main() {}\n"),
                 EMPTY,
             ],
             links: &[],
@@ -112,9 +111,9 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a target that says it twice",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: none.\n//!\n//! Checksums: none.\nfn main() {}\n",
                 ),
                 EMPTY,
@@ -124,9 +123,9 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a recomputation the target does not define",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: a CRC32, recomputed by `sealed`.\nfn main() {}\n",
                 ),
                 EMPTY,
@@ -136,9 +135,9 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a recomputation the target defines and never calls",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: a CRC32, recomputed by `sealed`.\n\
                      fn sealed(data: &[u8]) -> Vec<u8> { data.to_vec() }\nfn main() {}\n",
                 ),
@@ -149,9 +148,9 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a checksummed format neither recomputed nor a debt",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: a CRC32 of each record.\nfn main() {}\n",
                 ),
                 EMPTY,
@@ -161,9 +160,9 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a reader behind its layer named and never called",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: a signature; the reader behind it called \
                      directly, `read`.\nfn main() {}\n",
                 ),
@@ -174,9 +173,9 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a debt for a target that recomputes",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: a CRC32, recomputed by `sealed`.\n\
                      fn sealed(data: &[u8]) -> Vec<u8> { data.to_vec() }\n\
                      fn main() { let _ = sealed(&[]); }\n",
@@ -190,11 +189,11 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a debt for a target the manifest does not build",
+            name: "a debt for no target",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: none.\nfn main() {}\n",
                 ),
                 (
@@ -206,34 +205,18 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a target the manifest builds from no file",
-            files: &[MANIFEST_A, EMPTY],
-            links: &[],
-        },
-        Case {
-            name: "a target the manifest names without its path",
-            files: &[
-                (
-                    MANIFEST,
-                    "[package]\nname = \"f\"\n\n[[bin]]\nname = \"read_a\"\n",
-                ),
-                EMPTY,
-            ],
-            links: &[],
-        },
-        Case {
             name: "no list of the debts",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: none.\nfn main() {}\n",
                 ),
             ],
             links: &[],
         },
         Case {
-            name: "no manifest of the fuzz targets",
+            name: "no project of the fuzz targets",
             files: &[EMPTY],
             links: &[],
         },
@@ -242,19 +225,14 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a format without checksums, one recomputed, and a debt",
             files: &[
+                PROJECT,
                 (
-                    MANIFEST,
-                    "[package]\nname = \"f\"\n\n[[bin]]\nname = \"read_a\"\npath = \"targets/read_a.rs\"\n\n\
-                     [[bin]]\nname = \"read_b\"\npath = \"targets/read_b.rs\"\n\n\
-                     [[bin]]\nname = \"read_c\"\npath = \"targets/read_c.rs\"\n",
-                ),
-                (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "// SPDX-License-Identifier: Apache-2.0\n\n//! A reader of lines.\n//!\n\
                      //! Checksums: none.\nfn main() {}\n",
                 ),
                 (
-                    "fuzz/targets/read_b.rs",
+                    "fuzz/src/bin/read_b.rs",
                     "//! A reader of a table.\n//!\n//! Checksums: the CRC32 of its header,\n\
                      //! recomputed by `sealed` over the input, which is read as it is too.\n\
                      fn sealed(data: &[u8]) -> Vec<u8> { data.to_vec() }\n\
@@ -262,7 +240,7 @@ pub(crate) const RULE: Rule = Rule {
                      fn main() { exercise(&[]); }\n",
                 ),
                 (
-                    "fuzz/targets/read_c.rs",
+                    "fuzz/src/bin/read_c.rs",
                     "//! A reader of an archive.\n//!\n//! Checksums: the CRC32 of each member.\n\
                      fn main() {}\n",
                 ),
@@ -277,9 +255,9 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a recomputation called in the fuzzing harness's macro",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: a CRC32, recomputed by `sealed`.\n\
                      fn sealed(data: &[u8]) -> Vec<u8> { data.to_vec() }\n\
                      fn main() { afl::fuzz!(|data: &[u8]| { let _ = read(&sealed(data)); }); }\n",
@@ -291,19 +269,15 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a sealed store's reader called directly, and a tag applied under a key",
             files: &[
+                PROJECT,
                 (
-                    MANIFEST,
-                    "[package]\nname = \"f\"\n\n[[bin]]\nname = \"read_a\"\npath = \"targets/read_a.rs\"\n\n\
-                     [[bin]]\nname = \"read_b\"\npath = \"targets/read_b.rs\"\n",
-                ),
-                (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A store.\n//!\n//! Checksums: its seal, an AEAD's tag; the reader behind \
                      it called directly, `read`.\n\
                      fn main() { let _ = store::Store::read(&[]); }\n",
                 ),
                 (
-                    "fuzz/targets/read_b.rs",
+                    "fuzz/src/bin/read_b.rs",
                     "//! A packet.\n//!\n//! Checksums: its MAC, applied by `signed` under the \
                      target's own key.\nfn signed(data: &[u8]) -> Vec<u8> { data.to_vec() }\n\
                      fn main() { let _ = signed(&[]); }\n",
@@ -315,9 +289,9 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a recomputation called as a method's argument, in a closure",
             files: &[
-                MANIFEST_A,
+                PROJECT,
                 (
-                    "fuzz/targets/read_a.rs",
+                    "fuzz/src/bin/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: a CRC32, recomputed by `sealed`.\n\
                      #![forbid(unsafe_code)]\n\
                      fn sealed(data: &[u8]) -> Vec<u8> { data.to_vec() }\n\
@@ -330,11 +304,8 @@ pub(crate) const RULE: Rule = Rule {
     ],
 };
 
-/// A manifest of one target, `read_a`.
-const MANIFEST_A: (&str, &str) = (
-    MANIFEST,
-    "[package]\nname = \"f\"\n\n[[bin]]\nname = \"read_a\"\npath = \"targets/read_a.rs\"\n",
-);
+/// The fuzz targets' project, of no dependency.
+const PROJECT: (&str, &str) = (MANIFEST, "[package]\nname = \"f\"\n");
 
 /// The list of debts, without a row.
 const EMPTY: (&str, &str) = (DEBTS, "# kind: exceptions\n# columns:\ttarget\twhy\n");
@@ -547,49 +518,30 @@ impl Functions {
     }
 }
 
-/// Every target of `tree`'s fuzz manifest whose record is wrong, or that a
-/// debt names wrongly.
+/// Every fuzz target of `tree` whose record is wrong, or that a debt names
+/// wrongly.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let manifest = match toml_of(tree, MANIFEST, ID) {
-        Ok(manifest) => manifest,
-        Err(finding) => return vec![finding],
-    };
     let mut findings = Vec::new();
     let mut owed: BTreeSet<String> = BTreeSet::new();
     let mut targets: BTreeSet<String> = BTreeSet::new();
-    let bins = manifest
-        .get("bin")
-        .and_then(toml::Value::as_array)
-        .map_or_default(Vec::as_slice);
-    for bin in bins {
-        let name = bin.get("name").and_then(toml::Value::as_str);
-        let file = bin.get("path").and_then(toml::Value::as_str);
-        let (Some(name), Some(file)) = (name, file) else {
-            findings.push(finding(
-                MANIFEST,
-                0,
-                "has a [[bin]] without its name or its path: name both, as every target does"
-                    .to_owned(),
-            ));
-            continue;
-        };
-        let path = format!("fuzz/{file}");
-        targets.insert(name.to_owned());
-        let Some(bytes) = tree.file(&path) else {
-            findings.push(finding(
-                MANIFEST,
-                0,
-                format!("builds {name} from {path}, which the tree does not hold"),
-            ));
-            continue;
-        };
-        match said(&path, bytes) {
+    for target in fuzz_targets(tree) {
+        targets.insert(target.name.to_owned());
+        match said(target.path, target.bytes) {
             Ok(Said::Owed) => {
-                owed.insert(name.to_owned());
+                owed.insert(target.name.to_owned());
             }
             Ok(Said::None | Said::Recomputed | Said::Direct) => {}
             Err(wrong) => findings.push(wrong),
         }
+    }
+    if tree.file(MANIFEST).is_none() {
+        findings.push(finding(
+            MANIFEST,
+            0,
+            "is not there, and the rule reads the targets of the project it makes: nothing to \
+             read is no pass (\u{a7}10)"
+                .to_owned(),
+        ));
     }
     let Some(debts) = tree.file(DEBTS) else {
         findings.push(finding(
@@ -614,7 +566,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             findings.push(finding(
                 DEBTS,
                 row.line,
-                format!("names {target}, which fuzz/Cargo.toml builds not: take the row off"),
+                format!("names {target}, which is no target of {FUZZ_TARGETS}: take the row off"),
             ));
         } else if !owed.contains(target) {
             findings.push(finding(
@@ -667,7 +619,7 @@ mod tests {
     /// Oracle: specification (CONTRIBUTING §7's grammar of the record).
     #[test]
     fn a_target_s_record_is_read_in_its_four_forms() {
-        let read = |text: &str| said("fuzz/targets/read_a.rs", text.as_bytes());
+        let read = |text: &str| said("fuzz/src/bin/read_a.rs", text.as_bytes());
         assert_eq!(
             read("//! A reader.\n//!\n//! Checksums: none.\nfn main() {}\n"),
             Ok(Said::None)

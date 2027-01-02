@@ -1,9 +1,9 @@
 # Fuzz targets
 
 One target per surface that takes input from outside the project (§7: every
-parser boundary), each a file of [`targets/`](targets/) whose module
-comment (§5d rule 5) is the one place it is described: what it reads and
-what of it the fuzzer reaches.
+parser boundary), each a file of [`src/bin/`](src/bin/), where cargo finds
+it by itself, whose module comment (§5d rule 5) is the one place it is
+described: what it reads and what of it the fuzzer reaches.
 
 The seeds of `read_pdf_cross_reference` named `corpus-<source>-<name>` are files of the PDF engine's corpus (decision 0254 section 8): the small ones of terms that let them be redistributed, which the corpus's survey marks as seeds and `cargo xtask build seeds` writes here as the whole set, removing a `corpus-` file the table no longer makes a seed. Each one's source, origin and SHA-256 are its row of `crates/atomos-pdf-lab/data/corpus.tsv`, which atomos-pdf-lab's test `the_committed_seeds_are_the_seed_rows_files` holds them to, and its terms -- the Apache License 2.0 of pdf.js's and PDFBox's repositories, the BSD 3-Clause licence of PDFium's, the veraPDF corpus's Creative Commons Attribution 4.0 -- are `terms.tsv` beside it, which is their attribution.
 

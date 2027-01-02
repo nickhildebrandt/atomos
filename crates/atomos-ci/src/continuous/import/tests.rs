@@ -1544,7 +1544,7 @@ fn the_same_results_imported_twice_change_nothing_the_second_time() {
     let directory = tempfile::tempdir().expect("a directory");
     let checkout = directory.path().join("checkout");
     let results = directory.path().join("results");
-    put(&checkout, "fuzz/targets/edit.rs", b"");
+    put(&checkout, "fuzz/src/bin/edit.rs", b"");
     put(&checkout, "fuzz/corpus/edit/a", b"seed");
     std::fs::create_dir_all(checkout.join("ci")).expect("made");
     put(&results, "crashes/edit/c1", b"crash one");
@@ -1577,6 +1577,23 @@ fn the_same_results_imported_twice_change_nothing_the_second_time() {
     assert_eq!(second.crashes, first.crashes);
 }
 
+/// Verifies: REQ-CI-6263. Technique: partition. Oracle: specification
+/// (C-OWNERS-1's one form of a target): the targets the import reads are
+/// the Rust files directly in `fuzz/src/bin/`, named by the file; a
+/// folder's `main.rs`, which cargo would build and the fuzz stage never
+/// runs, and a file that is no Rust are none.
+#[test]
+fn the_targets_read_are_the_rust_files_directly_in_the_targets_folder() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    put(root, "fuzz/src/bin/edit.rs", b"");
+    put(root, "fuzz/src/bin/nested/main.rs", b"");
+    put(root, "fuzz/src/bin/README.md", b"");
+    put(root, "fuzz/corpus/edit/a", b"seed");
+    let repository = Repository::read(root, "73472ece".to_owned(), &BTreeSet::new()).expect("read");
+    assert_eq!(repository.targets, BTreeSet::from(["edit".to_owned()]));
+}
+
 /// Verifies: REQ-CI-792. Technique: equivalence partitioning of a row
 /// of `ci/sanitizer-regressions.tsv` -- its test there, its test not
 /// there. Oracle: the list's form: each find's key, and whether the
@@ -1585,7 +1602,7 @@ fn the_same_results_imported_twice_change_nothing_the_second_time() {
 fn the_sanitizers_regressions_are_read_with_whether_their_tests_are_there() {
     let directory = tempfile::tempdir().expect("a directory");
     let root = directory.path();
-    put(root, "fuzz/targets/edit.rs", b"");
+    put(root, "fuzz/src/bin/edit.rs", b"");
     put(root, "fuzz/corpus/edit/a", b"seed");
     put(root, "crates/a/tests/t.rs", b"#[test]\nfn held() {}\n");
     put(
@@ -1632,8 +1649,8 @@ fn the_sanitizers_regressions_are_read_with_whether_their_tests_are_there() {
 /// naming a held, a gone and a missing test, the survivors naming a
 /// present and a gone source, the crashes, and a manifest.
 fn put_checkout(root: &Path) {
-    put(root, "fuzz/targets/edit.rs", b"");
-    put(root, "fuzz/targets/README", b"");
+    put(root, "fuzz/src/bin/edit.rs", b"");
+    put(root, "fuzz/src/bin/README", b"");
     put(root, "fuzz/corpus/edit/a", b"seed");
     put(root, "fuzz/corpus/edit/sub/deeper", b"no seed");
     put(root, "fuzz/corpus/stray", b"no target's");
@@ -2006,9 +2023,9 @@ fn what_cannot_be_read_or_written_is_said() {
     let said = |error: Error| atomos_error::said(&error);
     assert!(
         said(Repository::read(root, String::new(), &BTreeSet::new()).expect_err("no targets"))
-            .contains("fuzz/targets could not be read")
+            .contains("fuzz/src/bin could not be read")
     );
-    put(root, "fuzz/targets/edit.rs", b"");
+    put(root, "fuzz/src/bin/edit.rs", b"");
     put(root, survivors::PATH, b"x\n");
     assert!(
         said(Repository::read(root, String::new(), &BTreeSet::new()).expect_err("a bad table"))
@@ -2423,7 +2440,7 @@ fn a_place_two_parts_tested_is_one_survivor_and_the_next_pass_clears_a_moved_one
 fn the_table_of_levels_is_read_from_the_checkout_and_never_through_a_link() {
     let directory = tempfile::tempdir().expect("a directory");
     let root = directory.path();
-    std::fs::create_dir_all(root.join("fuzz/targets")).expect("made");
+    std::fs::create_dir_all(root.join("fuzz/src/bin")).expect("made");
     std::fs::create_dir_all(root.join("fuzz/corpus")).expect("made");
     let absent = Repository::read(root, "0349a0d1".to_owned(), &BTreeSet::new()).expect("read");
     assert_eq!(absent.levels.of("crates/v/src/key.rs"), None);
@@ -2642,7 +2659,7 @@ fn the_import_holds_a_levelled_checkout_to_its_levels_end_to_end() {
     let directory = tempfile::tempdir().expect("a directory");
     let checkout = directory.path().join("checkout");
     let results = directory.path().join("results");
-    put(&checkout, "fuzz/targets/edit.rs", b"");
+    put(&checkout, "fuzz/src/bin/edit.rs", b"");
     put(&checkout, "fuzz/corpus/edit/a", b"seed");
     put(
         &checkout,

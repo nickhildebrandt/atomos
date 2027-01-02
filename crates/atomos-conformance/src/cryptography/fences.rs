@@ -88,7 +88,7 @@ const FUZZ: &str = "fuzz/Cargo.toml";
 
 /// The places C-CRYPTO-2 reads Rust under: every crate's, and the fuzz
 /// targets'.
-const RUST: &[&str] = &["crates/", "fuzz/targets/"];
+const RUST: &[&str] = crate::RUST_SOURCES;
 
 /// The directories whose Rust may name `tls::audit`: the policy, which
 /// defines it, and the auditor.
@@ -640,7 +640,7 @@ pub(crate) const AUDIT: Rule = Rule {
     // Who enables the feature and names the handshake, matched to the
     // tree: an absence across every manifest and source.
     reach: Reach::Tree,
-    places: &[ROOT, "crates/", FUZZ, "fuzz/targets/"],
+    places: &[ROOT, "crates/", FUZZ, crate::FUZZ_TARGETS],
     reads: Reads::Tokens,
     check: audited,
     breakers: &[
@@ -747,7 +747,7 @@ pub(crate) const AUDIT: Rule = Rule {
         Case {
             name: "a fuzz target naming it",
             files: &[(
-                "fuzz/targets/check_tls.rs",
+                "fuzz/src/bin/check_tls.rs",
                 "fn main() { let _ = atomos_cryptography::tls::audit::handshake; }\n",
             )],
             links: &[],

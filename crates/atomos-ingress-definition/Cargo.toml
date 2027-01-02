@@ -33,7 +33,7 @@ thiserror = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The readers of an attachment, of a statement and of Kea's leases held to
-# any input (§7); the afl targets are fuzz/targets/read_xdp_attachment.rs,
+# any input (§7); the afl targets are fuzz/src/bin/read_xdp_attachment.rs,
 # read_protection.rs and read_kea_leases.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

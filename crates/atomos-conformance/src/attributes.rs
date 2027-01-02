@@ -23,7 +23,7 @@
 //! workspace uses; the rest no lint holds.
 //!
 //! Both read a file's tokens, as the compiler lexes them, read flat
-//! ([`crate::flat`]), under `crates/` and `fuzz/targets/` -- where all of
+//! ([`crate::flat`]), under `crates/` and `fuzz/src/bin/` -- where all of
 //! the repository's Rust is today; the shell read every `.rs` of the
 //! index, so a Rust file put elsewhere is a
 //! narrowing this rule does not see, and the places to widen: an attribute
@@ -56,7 +56,7 @@ const EXPLICIT_ID: &str = "C-FORM-5";
 
 /// Where the repository's Rust is: the workspace's crates, and the fuzz
 /// project's targets.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
+const PLACES: &[&str] = crate::RUST_SOURCES;
 
 /// What a suppression without its reason is told.
 const UNREASONED: &str = "suppresses a lint without its reason: write #[expect(lint, reason = \
@@ -173,7 +173,7 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
                     "macro_rules! m { () => { #[allow(dead_code)] fn f() {} } }\n",
                 ),
                 (
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "fn main() { #[expect(unused_variables)] let x = 1; }\n",
                 ),
             ],
@@ -191,7 +191,7 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
         },
         Case {
             name: "no Rust file of the crates to read",
-            files: &[("fuzz/targets/read.rs", "fn main() {}")],
+            files: &[("fuzz/src/bin/read.rs", "fn main() {}")],
             links: &[],
         },
     ],
@@ -285,7 +285,7 @@ pub(crate) const EXPLICIT: Rule = Rule {
                     "pub use libfuzzer_sys::fuzz_target;\n",
                 ),
                 (
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "#[macro_use(fuzz_target)]\nextern crate libfuzzer_sys;\n",
                 ),
             ],
@@ -319,7 +319,7 @@ pub(crate) const EXPLICIT: Rule = Rule {
         },
         Case {
             name: "no Rust file of the crates to read",
-            files: &[("fuzz/targets/read.rs", "fn main() {}")],
+            files: &[("fuzz/src/bin/read.rs", "fn main() {}")],
             links: &[],
         },
     ],

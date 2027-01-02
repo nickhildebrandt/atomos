@@ -1200,7 +1200,7 @@ mod tests {
         for (link, inside) in [
             ("crates/a/src", "lib.rs"),
             ("crates", "a/src/lib.rs"),
-            ("fuzz", "targets/x.rs"),
+            ("fuzz", "src/bin/x.rs"),
         ] {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
             let root = directory.path();

@@ -5,7 +5,7 @@
 //! its own inside logic.
 //!
 //! What the tree can hold of the rule is where macros are, not what they
-//! mean: every Rust file under `crates/` and `fuzz/targets/` that defines a
+//! mean: every Rust file under `crates/` and `fuzz/src/bin/` that defines a
 //! `macro_rules!` is a row of `ci/macros.tsv`, which names the file, how
 //! many it defines -- met exactly -- and why: `generated:` for code a
 //! generator's macro writes, `repetition:` for the same item written for
@@ -48,14 +48,14 @@ const ID: &str = "C-MACROS-1";
 const LIST: &str = "ci/macros.tsv";
 
 /// Where the Rust files held to the list are.
-const SOURCES: &[&str] = &["crates/", "fuzz/targets/"];
+const SOURCES: &[&str] = crate::RUST_SOURCES;
 
 /// Where the manifests of the workspace's crates are.
 const CRATES: &str = "crates/";
 
 /// What the rule reads: the sources, the crates' manifests among them, and
 /// the list.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/", LIST];
+const PLACES: &[&str] = &["crates/", crate::FUZZ_TARGETS, LIST];
 
 /// The list's columns, as its header declares them: read by the lists'
 /// reader, for a row whose reason is `debt:` carries a debt's columns
@@ -206,7 +206,7 @@ pub(crate) const RULE: Rule = Rule {
                 (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
                 (
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "fuzz_target!(|d: &[u8]| {\n    macro_rules! each { () => {} }\n});\n",
                 ),
             ],
@@ -249,7 +249,7 @@ pub(crate) const RULE: Rule = Rule {
             name: "no Rust file of the crates to read",
             files: &[
                 (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
-                ("fuzz/targets/read.rs", "fn main() {}\n"),
+                ("fuzz/src/bin/read.rs", "fn main() {}\n"),
             ],
             links: &[],
         },
@@ -264,7 +264,7 @@ pub(crate) const RULE: Rule = Rule {
                     "# The files that define macros.\n# kind: data\n\
                      # columns:\tpath\tmacros\twhy\n\n\
                      crates/atomos-a/src/lib.rs\t2\trepetition: each arity\n\
-                     fuzz/targets/read.rs\t1\tuntil: 2027-02-28\trow: M0.166\tdebt: to be a \
+                     fuzz/src/bin/read.rs\t1\tuntil: 2027-02-28\trow: M0.166\tdebt: to be a \
                      function\n\
                      crates/atomos-a/tests/common/server.rs\t1\tgenerated: the delegations\n",
                 ),
@@ -272,7 +272,7 @@ pub(crate) const RULE: Rule = Rule {
                     "crates/atomos-a/src/lib.rs",
                     "macro_rules! a { () => {} }\nmod m {\n    macro_rules! b ( () => {} );\n}\n",
                 ),
-                ("fuzz/targets/read.rs", "macro_rules! c [ () => {} ];\n"),
+                ("fuzz/src/bin/read.rs", "macro_rules! c [ () => {} ];\n"),
                 (
                     "crates/atomos-a/tests/common/server.rs",
                     "m! { macro_rules! d { () => {} } }\n",
@@ -298,7 +298,7 @@ pub(crate) const RULE: Rule = Rule {
                      [lib]\n# proc-macro = true\nproc-macro = false\n",
                 ),
                 ("crates/atomos-a/data/Cargo.toml.in", "proc-macro = true\n"),
-                ("fuzz/targets/Cargo.toml", "[lib]\nproc-macro = true\n"),
+                ("fuzz/src/bin/Cargo.toml", "[lib]\nproc-macro = true\n"),
                 ("examples/a.rs", "macro_rules! elsewhere { () => {} }\n"),
             ],
             links: &[],
@@ -753,7 +753,7 @@ mod tests {
             ),
             (
                 "a macro on no row in a fuzz target, in another macro's body",
-                vec![unlisted("fuzz/targets/read.rs", 2, 5)],
+                vec![unlisted("fuzz/src/bin/read.rs", 2, 5)],
             ),
             (
                 "crates of procedural macros by a quoted key, a dotted key and an inline table",

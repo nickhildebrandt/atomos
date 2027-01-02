@@ -27,7 +27,7 @@ atomos-error = { workspace = true }
 # differential oracle (decision 0077).
 atomos-testkit = { workspace = true }
 # Any name written and any answer read held to their invariants (§7); the
-# afl target is fuzz/targets/read_unbound_control_reply.rs.
+# afl target is fuzz/src/bin/read_unbound_control_reply.rs.
 proptest = { workspace = true }
 
 [lints]

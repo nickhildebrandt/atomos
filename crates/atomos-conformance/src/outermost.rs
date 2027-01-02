@@ -21,8 +21,8 @@
 //!
 //! - the reader is a path of two names or more whose first begins
 //!   `atomos_`, as a crate of atomos's does, named once in the list;
-//! - its raw target is a `[[bin]]` of `fuzz/Cargo.toml` at a file the tree
-//!   holds, whose code names the reader's crate and the name before the
+//! - its raw target is a target cargo finds in `fuzz/src/bin/`, whose code
+//!   names the reader's crate and the name before the
 //!   reader's last -- the type or module it is reached by, so that a target
 //!   calling another `read` of the crate is no raw target of this one --
 //!   and calls the reader by its last name -- by a path or as a method, in
@@ -36,10 +36,10 @@
 //!   own parts speak to -- the desktop shell's model of what the compositor
 //!   tells it, a simulation -- whose drivers stand alone, its why saying
 //!   who speaks to it: it names a driver, and is no debt;
-//! - each target it names beside the raw one is a `[[bin]]` of the
-//!   manifest;
+//! - each target it names beside the raw one is a target of
+//!   `fuzz/src/bin/`;
 //!
-//! and every driver the manifest builds stands in a row, as its reader's
+//! and every driver of `fuzz/src/bin/` stands in a row, as its reader's
 //! raw target or beside it, so that no target that writes its requests well
 //! framed is the only one at its boundary. That the raw target hands the
 //! reader the fuzzer's bytes unchanged -- split into a socket's reads, or a
@@ -56,18 +56,14 @@ use syn::visit::Visit;
 use crate::checksums::Functions;
 use crate::flat::{Stream, Token};
 use crate::lists::{Listed, columns_declared, listed};
-use crate::manifests::toml_of;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, FUZZ_TARGETS, Finding, Reach, Reads, Rule, Set, Tree, fuzz_targets};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-FUZZ-2";
 
 /// The list of the outermost readers.
 const LIST: &str = "ci/outermost-readers.tsv";
-
-/// The fuzz targets' manifest, whose `[[bin]]` tables are the targets.
-const MANIFEST: &str = "fuzz/Cargo.toml";
 
 /// The beginning of a driver's name: a target that plays a peer of a
 /// server that keeps state (§7, "A protocol a server keeps state for is
@@ -94,22 +90,21 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}7 outermost readers",
     holds: "every outermost reader of ci/outermost-readers.tsv has a raw fuzz target that names \
-            its crate and calls it, or stands as a debt, and every driver of fuzz/Cargo.toml \
+            its crate and calls it, or stands as a debt, and every driver of fuzz/src/bin/ \
             stands in a row",
     // A property of the inventory of the tests (decision 0279's class T,
-    // CONTRIBUTING §7): the list held to the targets the manifest builds
-    // and to what each raw target calls.
+    // CONTRIBUTING §7): the list held to the targets cargo finds and to
+    // what each raw target calls.
     class: Class::TestRegistry,
     set: Set::Lint,
     reach: Reach::Tree,
-    places: &[MANIFEST, "fuzz/targets/", LIST],
+    places: &[FUZZ_TARGETS, LIST],
     reads: Reads::Rust,
     check,
     breakers: &[
         Case {
             name: "a listed reader without a raw target, and no debt",
             files: &[
-                MANIFEST_RAW,
                 RAW,
                 (
                     LIST,
@@ -122,9 +117,8 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a raw target that calls not the reader it is listed for",
             files: &[
-                MANIFEST_RAW,
                 (
-                    "fuzz/targets/read_wire.rs",
+                    "fuzz/src/bin/read_wire.rs",
                     "use atomos_wire::frame;\nfn main() { let _ = frame(&[]); }\n",
                 ),
                 LISTED,
@@ -134,9 +128,8 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a raw target that calls a read of another crate",
             files: &[
-                MANIFEST_RAW,
                 (
-                    "fuzz/targets/read_wire.rs",
+                    "fuzz/src/bin/read_wire.rs",
                     "fn main() { let _ = atomos_other::read(&[]); }\n",
                 ),
                 LISTED,
@@ -144,24 +137,18 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a raw target the manifest does not build",
-            files: &[(MANIFEST, "[package]\nname = \"f\"\n"), RAW, LISTED],
-            links: &[],
-        },
-        Case {
-            name: "a raw target the manifest builds from no file",
-            files: &[MANIFEST_RAW, LISTED],
+            name: "a raw target that is no target of the fuzz project",
+            files: &[LISTED],
             links: &[],
         },
         Case {
             name: "a driver in no row",
-            files: &[MANIFEST_BOTH, RAW, DRIVE, LISTED],
+            files: &[RAW, DRIVE, LISTED],
             links: &[],
         },
         Case {
-            name: "a target named beside the raw one that the manifest does not build",
+            name: "a target named beside the raw one that is no target of the fuzz project",
             files: &[
-                MANIFEST_RAW,
                 RAW,
                 (
                     LIST,
@@ -174,7 +161,6 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a reader of no crate of atomos's",
             files: &[
-                MANIFEST_RAW,
                 RAW,
                 (
                     LIST,
@@ -187,7 +173,6 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a reader named twice",
             files: &[
-                MANIFEST_RAW,
                 RAW,
                 (
                     LIST,
@@ -201,7 +186,6 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a debt whose raw target stands",
             files: &[
-                MANIFEST_RAW,
                 RAW,
                 (
                     LIST,
@@ -214,7 +198,6 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a list declared without the columns of the raw target and those beside it",
             files: &[
-                MANIFEST_RAW,
                 RAW,
                 (
                     LIST,
@@ -226,7 +209,6 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a list that declares the raw and the beside columns swapped",
             files: &[
-                MANIFEST_BOTH,
                 RAW,
                 DRIVE,
                 (
@@ -240,9 +222,8 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a raw target that calls a read of another module of the reader's crate",
             files: &[
-                MANIFEST_RAW,
                 (
-                    "fuzz/targets/read_wire.rs",
+                    "fuzz/src/bin/read_wire.rs",
                     "fn main() { let _ = atomos_wire::message::read(&[]); }\n",
                 ),
                 (
@@ -255,17 +236,12 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "a raw target that is no Rust",
-            files: &[
-                MANIFEST_RAW,
-                ("fuzz/targets/read_wire.rs", "fn main( {"),
-                LISTED,
-            ],
+            files: &[("fuzz/src/bin/read_wire.rs", "fn main( {"), LISTED],
             links: &[],
         },
         Case {
             name: "a state machine reached from inside that names no driver",
             files: &[
-                MANIFEST_RAW,
                 RAW,
                 (
                     LIST,
@@ -278,7 +254,6 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a state machine reached from inside that is a debt",
             files: &[
-                MANIFEST_BOTH,
                 RAW,
                 DRIVE,
                 (
@@ -293,12 +268,7 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "no list",
-            files: &[MANIFEST_RAW, RAW],
-            links: &[],
-        },
-        Case {
-            name: "no manifest of the fuzz targets",
-            files: &[RAW, LISTED],
+            files: &[RAW],
             links: &[],
         },
     ],
@@ -308,30 +278,20 @@ pub(crate) const RULE: Rule = Rule {
                    harness's macro, one fed by a driver, a state machine reached from inside, \
                    and a debt",
             files: &[
-                (
-                    MANIFEST,
-                    "[package]\nname = \"f\"\n\n[[bin]]\nname = \"read_wire\"\n\
-                     path = \"targets/read_wire.rs\"\n\n[[bin]]\nname = \"drive_wire\"\n\
-                     path = \"targets/drive_wire.rs\"\n\n[[bin]]\nname = \"read_stream\"\n\
-                     path = \"targets/read_stream.rs\"\n\n[[bin]]\nname = \"drive_display\"\n\
-                     path = \"targets/drive_display.rs\"\n\n[[bin]]\nname = \"drive_broker\"\n\
-                     path = \"targets/drive_broker.rs\"\n\n[[bin]]\nname = \"drive_model\"\n\
-                     path = \"targets/drive_model.rs\"\n",
-                ),
                 RAW,
                 DRIVE,
                 (
-                    "fuzz/targets/read_stream.rs",
+                    "fuzz/src/bin/read_stream.rs",
                     "use atomos_bus::Connection;\nfn main() { afl::fuzz!(|data: &[u8]| { \
                      let mut connection = Connection::new(); connection.receive(data); }); }\n",
                 ),
                 (
-                    "fuzz/targets/drive_display.rs",
+                    "fuzz/src/bin/drive_display.rs",
                     "fn main() { let _ = atomos_display::Display::new(); }\n",
                 ),
-                ("fuzz/targets/drive_model.rs", "fn main() {}\n"),
+                ("fuzz/src/bin/drive_model.rs", "fn main() {}\n"),
                 (
-                    "fuzz/targets/drive_broker.rs",
+                    "fuzz/src/bin/drive_broker.rs",
                     "use atomos_broker::Broker;\nfn main() { Broker::new().readable(&[]); }\n",
                 ),
                 (
@@ -349,9 +309,8 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a manifest of no driver and a list of no row",
+            name: "no driver and a list of no row",
             files: &[
-                MANIFEST_RAW,
                 RAW,
                 (LIST, "# kind: data\n# columns:\treader\traw\tbeside\twhy\n"),
             ],
@@ -360,28 +319,15 @@ pub(crate) const RULE: Rule = Rule {
     ],
 };
 
-/// A manifest of the raw target `read_wire`.
-const MANIFEST_RAW: (&str, &str) = (
-    MANIFEST,
-    "[package]\nname = \"f\"\n\n[[bin]]\nname = \"read_wire\"\npath = \"targets/read_wire.rs\"\n",
-);
-
-/// A manifest of the raw target `read_wire` and the driver `drive_wire`.
-const MANIFEST_BOTH: (&str, &str) = (
-    MANIFEST,
-    "[package]\nname = \"f\"\n\n[[bin]]\nname = \"read_wire\"\npath = \"targets/read_wire.rs\"\n\n\
-     [[bin]]\nname = \"drive_wire\"\npath = \"targets/drive_wire.rs\"\n",
-);
-
 /// The raw target, which calls `atomos_wire`'s `read`.
 const RAW: (&str, &str) = (
-    "fuzz/targets/read_wire.rs",
+    "fuzz/src/bin/read_wire.rs",
     "use atomos_wire::message::Message;\nfn main() { let _ = Message::read(&[]); }\n",
 );
 
 /// The structured target, which writes its requests itself.
 const DRIVE: (&str, &str) = (
-    "fuzz/targets/drive_wire.rs",
+    "fuzz/src/bin/drive_wire.rs",
     "fn main() { let _ = atomos_wire::message::Message::new(); }\n",
 );
 
@@ -517,19 +463,8 @@ fn feeds(reader: &Reader<'_>, path: &str, bytes: &[u8]) -> Option<Finding> {
 /// Every place in `tree` where an outermost reader is not fed raw, or the
 /// list says it wrongly.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let manifest = match toml_of(tree, MANIFEST, ID) {
-        Ok(manifest) => manifest,
-        Err(finding) => return vec![finding],
-    };
-    let targets: BTreeMap<&str, Option<&str>> = manifest
-        .get("bin")
-        .and_then(toml::Value::as_array)
-        .map_or_default(Vec::as_slice)
-        .iter()
-        .filter_map(|bin| {
-            let name = bin.get("name").and_then(toml::Value::as_str)?;
-            Some((name, bin.get("path").and_then(toml::Value::as_str)))
-        })
+    let targets: BTreeMap<&str, (&str, &[u8])> = fuzz_targets(tree)
+        .map(|target| (target.name, (target.path, target.bytes)))
         .collect();
     let Some(text) = tree.file(LIST) else {
         return vec![finding(
@@ -562,7 +497,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let mut named: BTreeSet<&str> = BTreeSet::new();
     for row in &rows {
         let reader = Reader::of(row);
-        findings.extend(judged(tree, &targets, &reader, &mut readers));
+        findings.extend(judged(&targets, &reader, &mut readers));
         named.extend(reader.beside.iter().copied());
         named.extend(reader.raw);
     }
@@ -574,7 +509,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             LIST,
             0,
             format!(
-                "names not {name}, a driver fuzz/Cargo.toml builds: list it beside the \
+                "names not {name}, a driver of {FUZZ_TARGETS}: list it beside the \
                  outermost reader its peer's bytes reach first, with that reader's raw target, \
                  or as that raw target where it hands the reader the fuzzer's bytes"
             ),
@@ -583,11 +518,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
-/// The findings of one row, `reader`, of the list against `tree`'s
+/// The findings of one row, `reader`, of the list against the fuzz
 /// `targets`, and its reader counted in `readers`.
 fn judged<'a>(
-    tree: &Tree,
-    targets: &BTreeMap<&str, Option<&str>>,
+    targets: &BTreeMap<&str, (&str, &[u8])>,
     reader: &Reader<'a>,
     readers: &mut BTreeSet<&'a str>,
 ) -> Vec<Finding> {
@@ -607,7 +541,7 @@ fn judged<'a>(
     for name in &reader.beside {
         if !targets.contains_key(name) {
             findings.push(at(format!(
-                "names {name} beside its raw target, a target fuzz/Cargo.toml builds not"
+                "names {name} beside its raw target, which is no target of {FUZZ_TARGETS}"
             )));
         }
     }
@@ -638,25 +572,10 @@ fn judged<'a>(
             reader.path
         )));
     }
-    let Some(file) = targets.get(raw) else {
-        findings.push(at(format!(
-            "names {raw} the raw target of {}, which fuzz/Cargo.toml builds not",
-            reader.path
-        )));
-        return findings;
-    };
-    let Some(file) = file else {
-        findings.push(at(format!(
-            "names {raw} the raw target of {}, which fuzz/Cargo.toml builds from no path",
-            reader.path
-        )));
-        return findings;
-    };
-    let path = format!("fuzz/{file}");
-    match tree.file(&path) {
-        Some(bytes) => findings.extend(feeds(reader, &path, bytes)),
+    match targets.get(raw) {
+        Some((path, bytes)) => findings.extend(feeds(reader, path, bytes)),
         None => findings.push(at(format!(
-            "names {raw} the raw target of {}, whose file {path} the tree does not hold",
+            "names {raw} the raw target of {}, which is no target of {FUZZ_TARGETS}",
             reader.path
         ))),
     }
@@ -727,24 +646,18 @@ mod tests {
     fn each_finding_is_at_its_row() {
         let found = found(&[
             (
-                "fuzz/Cargo.toml",
-                "[package]\nname = \"f\"\n\n[[bin]]\nname = \"read_wire\"\n\
-                 path = \"targets/read_wire.rs\"\n\n[[bin]]\nname = \"drive_alone\"\n\
-                 path = \"targets/drive_alone.rs\"\n\n[[bin]]\nname = \"read_gone\"\n\
-                 path = \"targets/read_gone.rs\"\n\n[[bin]]\nname = \"read_pathless\"\n",
-            ),
-            (
-                "fuzz/targets/read_wire.rs",
+                "fuzz/src/bin/read_wire.rs",
                 "fn main() { let _ = atomos_wire::read(&[]); }\n",
             ),
-            ("fuzz/targets/drive_alone.rs", "fn main() {}\n"),
+            ("fuzz/src/bin/drive_alone.rs", "fn main() {}\n"),
+            ("fuzz/src/bin/read_folded/read.rs", "fn main() {}\n"),
             (
                 "ci/outermost-readers.tsv",
                 "# kind: data\n# columns:\treader\traw\tbeside\twhy\n\
                  atomos_wire::read\tread_wire\t-\tfine\n\
                  other::read\tread_wire\tdrive_gone, -\ttwo faults\n\
-                 atomos_wire::read\tread_gone\t-\tagain, from no file\n\
-                 atomos_bare::read\tread_pathless\t-\ta target of no path\n\
+                 atomos_wire::read\tread_gone\t-\tagain, of no target\n\
+                 atomos_bare::read\tread_folded\t-\ta file of a target's folder\n\
                  atomos_wire::write\tread_wire\t-\tnot called\n\
                  atomos_wire::frame::Frame::read\tread_wire\t-\tnot reached by its type\n",
             ),
@@ -756,12 +669,12 @@ mod tests {
                 (
                     list.clone(),
                     0,
-                    "names not drive_alone, a driver fuzz/Cargo.toml builds".to_owned()
+                    "names not drive_alone, a driver of fuzz/src/bin/".to_owned()
                 ),
                 (
                     list.clone(),
                     4,
-                    "names drive_gone beside its raw target, a target fuzz/Cargo.toml builds not"
+                    "names drive_gone beside its raw target, which is no target of fuzz/src/bin/"
                         .to_owned()
                 ),
                 (list.clone(), 4, "names other".to_owned()),
@@ -774,7 +687,7 @@ mod tests {
                 (
                     list.clone(),
                     6,
-                    "names read_pathless the raw target of atomos_bare".to_owned()
+                    "names read_folded the raw target of atomos_bare".to_owned()
                 ),
                 (
                     list.clone(),
@@ -801,10 +714,7 @@ mod tests {
             "# columns:\treader\traw\tbeside\tnote\twhy\n",
         ] {
             let list = format!("# kind: data\n{declaration}atomos_wire::read\t-\t-\tx\n");
-            let found = found(&[
-                ("fuzz/Cargo.toml", "[package]\nname = \"f\"\n"),
-                ("ci/outermost-readers.tsv", &list),
-            ]);
+            let found = found(&[("ci/outermost-readers.tsv", &list)]);
             assert_eq!(found.len(), 1, "{declaration}: {found:?}");
             assert_eq!(found[0].1, 0, "{declaration}");
             assert!(found[0].2.starts_with("declares the columns"), "{found:?}");

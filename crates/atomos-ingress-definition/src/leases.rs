@@ -18,7 +18,7 @@
 //! end still to come. [`leases`] reads them, purely, into the leases held,
 //! each whole -- what `atomos-lease-names` names -- and [`read`] who holds
 //! them, from the same records; the afl target
-//! `fuzz/targets/read_kea_leases.rs` feeds both.
+//! `fuzz/src/bin/read_kea_leases.rs` feeds both.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;

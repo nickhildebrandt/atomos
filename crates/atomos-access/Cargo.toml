@@ -31,7 +31,7 @@ atomos-journal-export = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Presence and the verdict held to any facts, and a record to any entry
-# (§7); the afl target is fuzz/targets/read_access_record.rs.
+# (§7); the afl target is fuzz/src/bin/read_access_record.rs.
 proptest = { workspace = true }
 
 [lints]

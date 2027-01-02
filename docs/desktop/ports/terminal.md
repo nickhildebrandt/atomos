@@ -118,7 +118,7 @@ UUID of `uuid-test.cc` (2 of 8; the crate makes no UUID). Beside them:
   (REQ-TERMINAL-2, REQ-TERMINAL-4);
 - the generated tables held to their sources byte for byte
   (REQ-TERMINAL-5, `atomos_conformance::terminal_tables`);
-- six fuzz targets in `fuzz/targets/`, each with its seeds in
+- six fuzz targets in `fuzz/src/bin/`, each with its seeds in
   `fuzz/corpus/<target>/`:
   - `drive_terminal_parser`: the parser, against the sequence builder
     (REQ-TERMINAL-1, REQ-TERMINAL-2);

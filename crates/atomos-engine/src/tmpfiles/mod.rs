@@ -10,7 +10,7 @@
 //! ([`crate::audit`]): where a line stands decides whether it sets state
 //! again at every start ([`reach`]). It reads what any package, recipe or
 //! person wrote, so it is a parser of foreign input, fuzzed
-//! (`fuzz/targets/read_tmpfiles.rs`), bounded by the file it is given and
+//! (`fuzz/src/bin/read_tmpfiles.rs`), bounded by the file it is given and
 //! never panicking. The one writer of these files, which writes the lines
 //! atomos itself needs and nothing on a persistent place, is
 //! `atomos_modules::tmpfiles`; its lines are read back by this reader in

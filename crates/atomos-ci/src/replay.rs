@@ -9,9 +9,10 @@
 //!
 //! What it holds, each a finding of its own, and all of them said:
 //!
-//! - every file of `fuzz/targets/` is a target cargo builds by its name --
-//!   the build names each, so one that `fuzz/Cargo.toml` does not declare
-//!   fails it, and no program an earlier build left is run in its place;
+//! - every target is a program cargo finds in `fuzz/src/bin/` by itself
+//!   ([`atomos_conformance::fuzz_targets`]), built by its name -- the build
+//!   names each, so that no program an earlier build left is run in its
+//!   place;
 //! - every target has a committed corpus, and every corpus is a target's;
 //! - every input of a target's corpus, as the index holds it, runs to its
 //!   end and passes: a target that exits otherwise than with status 0, or
@@ -64,7 +65,7 @@ pub const MANIFEST: &str = "fuzz/Cargo.toml";
 pub const BUILD: &str = "fuzz/target";
 
 /// Where the targets' sources are: one file a target, named as the target.
-pub const TARGETS: &str = "fuzz/targets/";
+pub const TARGETS: &str = atomos_conformance::FUZZ_TARGETS;
 
 /// Where the corpora are: one directory a target, named as the target.
 pub const CORPUS: &str = "fuzz/corpus/";
@@ -333,19 +334,15 @@ fn reproduce(target: &str, input: &str) -> String {
     format!("; reproduce it: cargo run --manifest-path {MANIFEST} --bin {target} < {input}")
 }
 
-/// The targets the index holds -- each file directly under [`TARGETS`]
-/// ending in `.rs` -- each with the inputs of its corpus, and what is
-/// wrong with how targets and corpora pair.
+/// The targets the index holds -- each program cargo finds in [`TARGETS`]
+/// -- each with the inputs of its corpus, and what is wrong with how
+/// targets and corpora pair.
 #[must_use]
 pub fn targets(tree: &Tree) -> (Vec<Target<'_>>, Vec<Finding>) {
-    let mut targets: Vec<Target<'_>> = tree
-        .under(&[TARGETS])
-        .filter_map(|(path, _)| {
-            let name = path.strip_prefix(TARGETS)?.strip_suffix(".rs")?;
-            (!name.contains('/')).then(|| Target {
-                name,
-                inputs: Vec::new(),
-            })
+    let mut targets: Vec<Target<'_>> = atomos_conformance::fuzz_targets(tree)
+        .map(|target| Target {
+            name: target.name,
+            inputs: Vec::new(),
         })
         .collect();
     let mut findings = Vec::new();
@@ -717,13 +714,13 @@ mod tests {
             verdict(overran).ok(),
             Some(Some(Failure::Timeout(Bound::Clock)))
         );
-        let panicked = "\nthread 'main' (4711) panicked at targets/read_tar.rs:12:5:\n\
+        let panicked = "\nthread 'main' (4711) panicked at src/bin/read_tar.rs:12:5:\n\
                         a member past its archive\nnote: run with `RUST_BACKTRACE=1` \
                         environment variable to display a backtrace\n";
         assert_eq!(
             verdict(Ok(said(Exit::Code(101), panicked))).ok(),
             Some(Some(Failure::Crashed(
-                "exited 101: panicked at targets/read_tar.rs:12:5: a member past its archive"
+                "exited 101: panicked at src/bin/read_tar.rs:12:5: a member past its archive"
                     .to_owned()
             )))
         );
@@ -778,7 +775,7 @@ mod tests {
             input: format!("fuzz/corpus/{target}/{input}"),
             how: how.to_owned(),
         };
-        let panic = "exited 101: panicked at targets/read_tar.rs:12:5: boom";
+        let panic = "exited 101: panicked at src/bin/read_tar.rs:12:5: boom";
         let findings = [
             crashed("read_tar", "a", panic),
             crashed("read_tar", "b", panic),
@@ -821,13 +818,13 @@ mod tests {
             input: format!("fuzz/corpus/read_tar/{input}"),
             how: how.to_owned(),
         };
-        let at = "exited 101: panicked at targets/read_tar.rs:40:9";
+        let at = "exited 101: panicked at src/bin/read_tar.rs:40:9";
         let findings = [
             crashed("a", &format!("{at}: Truncated {{ at: 517 }}")),
             crashed("b", &format!("{at}: Truncated {{ at: 12 }}")),
             crashed(
                 "c",
-                "exited 101: panicked at targets/read_tar.rs:41:9: Truncated { at: 517 }",
+                "exited 101: panicked at src/bin/read_tar.rs:41:9: Truncated { at: 517 }",
             ),
             crashed("d", at),
             crashed("e", "was ended by signal 11"),
@@ -842,7 +839,7 @@ mod tests {
                      fuzz/corpus/read_tar/a: it {at}: Truncated {{ at: 517 }}"
                 ),
                 "fuzz target \"read_tar\" on fuzz/corpus/read_tar/c crashes: it exited 101: \
-                 panicked at targets/read_tar.rs:41:9: Truncated { at: 517 }"
+                 panicked at src/bin/read_tar.rs:41:9: Truncated { at: 517 }"
                     .to_owned(),
                 "fuzz target \"read_tar\" crashes on 2 input(s), first \
                  fuzz/corpus/read_tar/e: it was ended by signal 11"
@@ -853,12 +850,12 @@ mod tests {
             ]
         );
         assert_eq!(
-            cause("exited 101: panicked at targets/read_tar.rs:40:9: Truncated { at: 517 }"),
-            ("exited 101: ", Some("targets/read_tar.rs:40:9"))
+            cause("exited 101: panicked at src/bin/read_tar.rs:40:9: Truncated { at: 517 }"),
+            ("exited 101: ", Some("src/bin/read_tar.rs:40:9"))
         );
         assert_eq!(
             cause(at),
-            ("exited 101: ", Some("targets/read_tar.rs:40:9"))
+            ("exited 101: ", Some("src/bin/read_tar.rs:40:9"))
         );
         assert_eq!(
             cause("exited 1: error: no tar"),
@@ -914,14 +911,14 @@ mod tests {
     /// Verifies: REQ-CI-11. Technique: equivalence partitioning of how targets
     /// and corpora pair (paired, a target alone, a corpus alone, a file beside
     /// the corpora, a file that is no target's source). Oracle: the pairing by
-    /// name of `fuzz/targets/<name>.rs` and `fuzz/corpus/<name>/`.
+    /// name of `fuzz/src/bin/<name>.rs` and `fuzz/corpus/<name>/`.
     #[test]
     fn targets_and_corpora_pair_by_name() {
         let tree = tree(&[
-            "fuzz/targets/read_tar.rs",
-            "fuzz/targets/read_zip.rs",
-            "fuzz/targets/README.md",
-            "fuzz/targets/nested/read_deb.rs",
+            "fuzz/src/bin/read_tar.rs",
+            "fuzz/src/bin/read_zip.rs",
+            "fuzz/src/bin/README.md",
+            "fuzz/src/bin/nested/read_deb.rs",
             "fuzz/corpus/read_tar/empty",
             "fuzz/corpus/read_tar/members/two",
             "fuzz/corpus/read_gone/seed",
@@ -1024,18 +1021,18 @@ mod tests {
                 corpus: "fuzz/corpus/read_gone/".to_owned()
             }
             .to_string(),
-            "fuzz/corpus/read_gone/ is the corpus of no target: there is no fuzz/targets/read_gone.rs"
+            "fuzz/corpus/read_gone/ is the corpus of no target: there is no fuzz/src/bin/read_gone.rs"
         );
         // In the job's verdict, each is said without what to do of it.
         let crashed = Finding::Crashed {
             target: "read_tar".to_owned(),
             input: "fuzz/corpus/read_tar/empty".to_owned(),
-            how: "exited 101: panicked at targets/read_tar.rs:12:5: boom".to_owned(),
+            how: "exited 101: panicked at src/bin/read_tar.rs:12:5: boom".to_owned(),
         };
         assert_eq!(
             crashed.in_short(),
             "fuzz target \"read_tar\" on fuzz/corpus/read_tar/empty crashes: it exited 101: \
-             panicked at targets/read_tar.rs:12:5: boom"
+             panicked at src/bin/read_tar.rs:12:5: boom"
         );
         assert_eq!(
             crashed.to_string(),
@@ -1183,7 +1180,7 @@ mod tests {
         assert_eq!(said(Exit::Signal(9), &sanitizer, &sanitizers), on_purpose);
         // The replay's own form: its verdict names its target's panic.
         let crash = "fuzz target \"read_tar\" on fuzz/corpus/read_tar/x crashes: it exited 101: \
-                     panicked at targets/read_tar.rs:12:5: boom";
+                     panicked at src/bin/read_tar.rs:12:5: boom";
         let replay = format!(
             "  FAIL  {crash}; reproduce it: cargo run --manifest-path fuzz/Cargo.toml --bin \
              read_tar < fuzz/corpus/read_tar/x\nerror: 1 finding(s) of the fuzz targets and their \

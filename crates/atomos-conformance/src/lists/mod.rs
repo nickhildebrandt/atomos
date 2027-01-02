@@ -2477,7 +2477,7 @@ mod tests {
             crate_of("crates/desktop/apps/clocks/atomos-a/tests/x.rs"),
             "crates/desktop/apps/clocks/atomos-a"
         );
-        assert_eq!(crate_of("fuzz/targets/x.rs"), "fuzz");
+        assert_eq!(crate_of("fuzz/src/bin/x.rs"), "fuzz");
         assert_eq!(crate_of("x"), "x");
     }
 
@@ -2494,7 +2494,7 @@ mod tests {
             ("crates/foundation/atomos-b/src/x.rs", "atomos-b"),
             ("crates/atomos-a/src/x.rs", "atomos-alpha"),
             ("crates/foundation/atomos-alpha/src/x.rs", "atomos-alpha"),
-            ("fuzz/targets/x.rs", "fuzz"),
+            ("fuzz/src/bin/x.rs", "fuzz"),
         ] {
             assert_eq!(crate_named(path, &renames), named, "{path}");
         }

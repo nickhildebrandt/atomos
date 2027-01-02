@@ -67,7 +67,7 @@ const ID: &str = "C-TESTCODE-6";
 
 /// The crates and the fuzz targets: every Rust file a property test may be
 /// in.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
+const PLACES: &[&str] = crate::RUST_SOURCES;
 
 /// The places within a crate that hold data, not code it compiles (§5d
 /// rule 32).
@@ -609,7 +609,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "prop_compose! binding a float from a range of casts, in a fuzz target",
             files: &[(
-                "fuzz/targets/check_alpha.rs",
+                "fuzz/src/bin/check_alpha.rs",
                 "prop_compose! {\n    fn point(scale: f64)(x in 0..(9 as f32)) -> f32 { x * scale as f32 }\n}",
             )],
             links: &[],

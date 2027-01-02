@@ -2693,7 +2693,7 @@ outside the repository.
 2. Where it stops on a conflict: each conflicted index, lock, file of
    counts or derived file merged by its tool, `cargo xtask fold merge
    --kind rows`, `--kind locks` or `--kind numbers` with the paths, and a
-   derived file kept as ours's, as `.gitattributes` names it;
+   wholly derived file kept as ours's, as `.gitattributes` names it;
    whatever is left resolved by hand and staged. A lock that does not
    merge is made again by Cargo, from the manifests once they are settled.
 3. `cargo xtask validate fold --onto STACK COMMIT`, `STACK` the stack before
@@ -2704,9 +2704,10 @@ outside the repository.
    base holds kept, where the top's template still holds its message --
    before any of the train's generated files is made anew, catalogues and
    their lists of what is untranslated among them.
-5. Then `cargo xtask build derived`, and what it wrote
-   committed -- a derived file is kept as ours at every pick (below), and
-   every tier fails one that is not as derived.
+5. Then `cargo xtask build derived`, and what it wrote committed -- a
+   wholly derived file is kept as ours at every pick, and one derived in
+   part merged by its driver (below), and every tier fails one that is
+   not as derived.
 
 **The merges are three-way, from whole files.** While a pick stops, Git's
 index holds the three versions of each conflicted path whole -- the base,
@@ -2738,7 +2739,7 @@ it names each shared file's driver -- `atomos-rows` for the indices, the
 roadmap, `CONTRIBUTING.md` and the lists of `ci/`, `atomos-numbers` for
 the command reference whose counts each block raises, `atomos-locks` for
 the two Cargo locks, `atomos-derived` for each file `ci/generated.tsv`
-marks `derived:` -- and each driver is the fold's own merge of that kind,
+marks `derived:` and not `part:` -- and each driver is the fold's own merge of that kind,
 `timeout --kill-after=30 600 cargo --locked xtask fold merge --kind KIND
 --ancestor %O --ours %A --theirs %B %P` (a derived file's, `cargo --locked
 xtask build derived --ancestor %O --ours %A --theirs %B %P`): Git waits on a driver without a deadline of its own, so the
@@ -2779,22 +2780,39 @@ loses what theirs added, and `validate fold` after the pick finds each row
 of a table the block added that the result lost, so no row is lost
 silently.
 
-**Derived files.** A file no person reads as a statement, written from the
-tree's own files alone and sound when stale, is derived where a tree is
-put together rather than carried by every lane: its row of
-`ci/generated.tsv` says `derived:` and why, its merge keeps ours's copy,
-and `cargo xtask build derived` writes every such file again from the tree in one
-step (`cargo xtask validate derived` writes nothing and fails where one differs). A fold runs
-it as its last step; the landing queue will run it on each candidate
-before its run (01-landqueue, roadmap M0.538, not built yet). The deps
-stage's job `derived` holds the table and `.gitattributes` to one set, and
-fails a stale copy in every tier, with the change and the command that
+**Derived files.** A file written from the tree's own files alone and
+sound when stale is derived where a tree is put together rather than
+carried by every lane: its row of `ci/generated.tsv` says `derived:` and
+why, and `cargo xtask build derived` writes every such file again from
+the tree in one step (`cargo xtask validate derived` writes nothing and
+fails where one differs). A fold runs it as its last step; the landing
+queue will run it on each candidate before its run (01-landqueue, roadmap
+M0.538, not built yet). There are four:
+
+| File | Derived | Merged by | Held by |
+| --- | --- | --- | --- |
+| `crates/atomos-epoch/data/resolved-features.tsv` | wholly | `atomos-derived`: ours's copy | the deps stage's job `derived` |
+| `fuzz/Cargo.lock` | in part | `atomos-locks` | the deps stage's job `derived` |
+| `docs/test-kinds.md` | in part | `atomos-rows` | C-INVENTORY-3, in the lint stage |
+| `docs/specification/sources.md` | in part | `atomos-rows` | C-SPEC-2, in the lint stage |
+
+A wholly derived file's merge keeps ours's copy (`merge=atomos-derived`).
+A file derived in part keeps a part written by hand -- a why the pages
+give, what cargo resolved for the packages the workspace's lock does not
+hold -- which ours's copy would drop from theirs: its row says `part:`
+beside `derived:` and which part is derived, and it is merged by the
+driver of its form and derived after, never `merge=atomos-derived`.
+`build derived` refuses a table and attributes that say otherwise
+(decision 0252, amended 2026-12-31). The deps stage's job `derived` holds
+the table and `.gitattributes` to one set, and fails a stale copy of
+either file it holds in every tier, with the change and the command that
 writes it -- until the landing queue's derive step, which relaxes the
-check in the same commit (the coordinator's ruling of 2026-12-28). A test's golden file is a reviewed expectation, and a
-page a change of meaning alters is read by its reviewer: neither is
-derived, and C-GENERATED-1 refuses a `derived:` row of any generator
-`build derived` does not run. To start, the one derived file is the resolved
-features (`crates/atomos-epoch/data/resolved-features.tsv`), whose
+check in the same commit (the coordinator's ruling of 2026-12-28). The
+two pages it only notes: the lint stage's rules that read what they are
+derived from hold them. A test's golden file is a reviewed expectation,
+and a page a change of meaning alters is read by its reviewer: neither
+is derived, and C-GENERATED-1 refuses a `derived:` row of any generator
+`build derived` does not run. The resolved features came first, whose
 forgotten copy reddened 105 stage-2 runs of 94 lanes in a week.
 
 **The check after every pick.** Git applies a pick hunk by hunk, by the
@@ -3072,21 +3090,22 @@ pure function with its inverse (decemberplan §3.4.2).
   library -- is left where it is and said.
 - **S, the structure.** Every member moves to the place its
   `[package.metadata.atomos]` declares, renamed where the declaration
-  says; the fuzz targets' folder takes cargo-fuzz's name, `fuzz_targets`; the root
-  lists its members by globs; both locks have the renamed names; the
-  declarations of the place go -- `domain` and `renamed`, the program's
-  facts beside them staying -- since the path then says the place. Every path a text
-  names is rewritten: a relative one so that it reaches what it reached
-  before, a root-relative one and a renamed crate's name whole -- also as
-  the binary named after its package in Cargo's `CARGO_BIN_EXE_<name>`. A path
-  that climbs to nothing the tree holds but holds a moved crate's folder
-  -- a test laying a tree of its own as the repository is laid, or a path
-  one `../` short -- is rewritten as the root-relative path it holds; which
-  of the two it is no tree can tell, so `layout show` and `build layout` say each, with
-  its file, its line, and its text before and after, and how many there
-  are, for a person to read before the move. A record
-  -- a decision, a measurement, a plan, a question -- keeps its words; only
-  its links are rewritten, since they must resolve.
+  says; the fuzz targets stay in `fuzz/src/bin/`, where cargo finds them
+  by itself; the root lists its members by globs; both locks have the
+  renamed names; the declarations of the place go -- `domain` and
+  `renamed`, the program's facts beside them staying -- since the path
+  then says the place. Every path a text names is rewritten: a relative
+  one so that it reaches what it reached before, a root-relative one and a
+  renamed crate's name whole -- also as the binary named after its package
+  in Cargo's `CARGO_BIN_EXE_<name>`. A path that climbs to nothing the
+  tree holds but holds a moved crate's folder -- a test laying a tree of
+  its own as the repository is laid, or a path one `../` short -- is
+  rewritten as the root-relative path it holds; which of the two it is no
+  tree can tell, so `layout show` and `build layout` say each, with its
+  file, its line, and its text before and after, and how many there are,
+  for a person to read before the move. A record -- a decision, a
+  measurement, a plan, a question -- keeps its words; only its links are
+  rewritten, since they must resolve.
 - **The last step** is rustfmt over the tree written, since a dedented
   body and a longer path are laid out anew.
 

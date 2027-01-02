@@ -153,7 +153,7 @@ mod tests {
         // manifest, the workspace's, a manifest of a crate's data, a text.
         for path in [
             "crates/atomos-a/src/lib.rs",
-            "fuzz/targets/a.rs",
+            "fuzz/src/bin/a.rs",
             "crates/atomos-a/Cargo.toml",
         ] {
             assert!(writes(path), "{path}");

@@ -92,7 +92,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "no blank line between two groups",
             files: &[(
-                "fuzz/targets/plan.rs",
+                "fuzz/src/bin/plan.rs",
                 "use std::fmt;\nuse serde::Serialize;\n",
             )],
             links: &[],

@@ -28,7 +28,7 @@
 //! the crate's bounds -- a megabyte at most, 32 levels, 10,000 elements,
 //! 4 KiB of text in one, 64 attributes, 32 namespace declarations in
 //! scope, no document type and no entity but XML's own -- and each
-//! reader of one has a fuzz target (`fuzz/targets/read_escl_*.rs`, SC-6).
+//! reader of one has a fuzz target (`fuzz/src/bin/read_escl_*.rs`, SC-6).
 
 #![forbid(unsafe_code)]
 

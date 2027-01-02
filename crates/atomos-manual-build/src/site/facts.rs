@@ -22,7 +22,7 @@ pub(super) struct Facts {
     pub(super) rust_lines: usize,
     /// The `#[test]` functions among them, property tests included.
     pub(super) tests: usize,
-    /// The fuzz targets, `fuzz/targets/*.rs`.
+    /// The fuzz targets, `fuzz/src/bin/*.rs`.
     pub(super) fuzz_targets: usize,
     /// The recorded decisions, `docs/decisions/<number>-*.md`.
     pub(super) decisions: usize,
@@ -127,7 +127,7 @@ pub(super) fn counted(workspace: &Path) -> Result<Facts, Error> {
         crates: crates.len(),
         rust_lines,
         tests,
-        fuzz_targets: named(&workspace.join("fuzz/targets"), "rs", false)?,
+        fuzz_targets: named(&workspace.join("fuzz/src/bin"), "rs", false)?,
         decisions: named(&workspace.join("docs/decisions"), "md", true)?,
         measurements: named(&workspace.join("docs/measurements"), "md", true)?,
         safe_crates,
@@ -220,9 +220,9 @@ mod tests {
         put(root, "crates/two/src/main.rs", "fn main() {}\n");
         put(root, "crates/three/Cargo.toml", "");
         put(root, "crates/stray/src/lib.rs", "#[test]\n");
-        put(root, "fuzz/targets/read_a.rs", "");
-        put(root, "fuzz/targets/read_b.rs", "");
-        put(root, "fuzz/targets/README.md", "");
+        put(root, "fuzz/src/bin/read_a.rs", "");
+        put(root, "fuzz/src/bin/read_b.rs", "");
+        put(root, "fuzz/src/bin/README.md", "");
         put(root, "docs/decisions/0001-a.md", "");
         put(root, "docs/decisions/README.md", "");
         put(root, "docs/decisions/12-short.md", "");
@@ -277,7 +277,7 @@ mod tests {
         );
         put(root, "crates/desktop/apps/clocks/README.md", "");
         for directory in [
-            "fuzz/targets",
+            "fuzz/src/bin",
             "docs/decisions",
             "docs/measurements",
             "docs/modules",

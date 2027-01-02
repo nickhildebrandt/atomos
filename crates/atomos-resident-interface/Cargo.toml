@@ -25,7 +25,7 @@ thiserror = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The list read back from any paths it was written from (§7); the reader
-# is held to any input by the afl target fuzz/targets/read_resident_list.rs.
+# is held to any input by the afl target fuzz/src/bin/read_resident_list.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

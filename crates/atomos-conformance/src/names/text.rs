@@ -12,7 +12,7 @@
 //! it takes: it is `said`, the value's `Display`, or a name for what else
 //! it makes.
 //!
-//! Every Rust file under `crates/` and `fuzz/targets/` is read, its tests
+//! Every Rust file under `crates/` and `fuzz/src/bin/` is read, its tests
 //! too, as the compiler's lexer reads it, read flat ([`crate::flat`]) --
 //! comments and literals are no code -- and every `fn` with one of the
 //! names the rule judges is read as a signature by `syn`, from its tokens
@@ -43,7 +43,7 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 const ID: &str = "C-NAMES-3";
 
 /// Where the Rust files are.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
+const PLACES: &[&str] = crate::RUST_SOURCES;
 
 /// The names a variant's word has under another name than `word`.
 const WORD: [&str; 2] = ["as_str", "name"];
@@ -85,7 +85,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 ("crates/atomos-a/src/lib.rs", "fn f() {}"),
                 (
-                    "fuzz/targets/read_x.rs",
+                    "fuzz/src/bin/read_x.rs",
                     "trait Named { fn name(self) -> & 'static str; }",
                 ),
             ],
@@ -119,7 +119,7 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "no Rust file of the crates to read",
-            files: &[("fuzz/targets/read_x.rs", "fn main() {}")],
+            files: &[("fuzz/src/bin/read_x.rs", "fn main() {}")],
             links: &[],
         },
         Case {

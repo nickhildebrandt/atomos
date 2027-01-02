@@ -30,7 +30,7 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 const ID: &str = "C-ERROR-2";
 
 /// Where the repository's Rust is.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
+const PLACES: &[&str] = crate::RUST_SOURCES;
 
 /// The names no value is bound as.
 const NAMES: [&str; 2] = ["e", "err"];
@@ -72,7 +72,7 @@ pub(crate) const BINDINGS: Rule = Rule {
         Case {
             name: "a format string's inline argument alone",
             files: &[(
-                "fuzz/targets/read_plan.rs",
+                "fuzz/src/bin/read_plan.rs",
                 "fn f(error: u8) { let _ = format!(\"\u{7b}err:?} and \u{7b}e}\", err = error, e = error); }\n",
             )],
             links: &[],

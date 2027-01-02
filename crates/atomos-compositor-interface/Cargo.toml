@@ -29,7 +29,7 @@ thiserror = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # A record read back as itself, whatever its values (§7: every parser
-# boundary); the afl target is fuzz/targets/read_frame_records.rs.
+# boundary); the afl target is fuzz/src/bin/read_frame_records.rs.
 proptest = { workspace = true }
 
 [lints]

@@ -35,4 +35,4 @@ GNOME Shell is licensed GPL-2.0-or-later (`COPYING`, `meson.build`). This
 crate takes it under **GPL-3.0-or-later**, as its "or later" allows, and as
 decision 0103 requires of every crate that ports GNOME; the text is in
 `LICENSES/GPL-3.0-or-later.txt`. The fuzz target that feeds it
-(`fuzz/targets/read_notification_record.rs`) carries the same licence.
+(`fuzz/src/bin/read_notification_record.rs`) carries the same licence.

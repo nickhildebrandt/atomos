@@ -38,7 +38,7 @@ atomos-error = { workspace = true }
 # cases kept beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Every message drawn from the bounds of its fields, and any bytes, held to
-# the reader (§7); the afl targets are fuzz/targets/read_instance_*.rs.
+# the reader (§7); the afl targets are fuzz/src/bin/read_instance_*.rs.
 proptest = { workspace = true }
 
 [lints]

@@ -85,7 +85,7 @@ const VERIFIER_ID: &str = "C-HELPERS-5";
 
 /// The places the rules that read every Rust file read: the crates and
 /// the fuzz targets.
-const SOURCES: &[&str] = &["crates/", "fuzz/targets/"];
+const SOURCES: &[&str] = crate::RUST_SOURCES;
 
 /// The crates, which the rules of build scripts and of the product's code
 /// read.
@@ -1126,7 +1126,7 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
         Case {
             name: "the mount table named in a fuzz target, a process's own",
             files: &[(
-                "fuzz/targets/read_mounts.rs",
+                "fuzz/src/bin/read_mounts.rs",
                 "const TABLE: &str = \"/proc/1/mountinfo\";\n",
             )],
             links: &[],
@@ -1249,7 +1249,7 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
                     "pub const MOUNTINFO: &str = \"/proc/self/mountinfo\";\n",
                 ),
                 (
-                    "fuzz/targets/a.rs",
+                    "fuzz/src/bin/a.rs",
                     "const A: &str = \"/proc/thread-self/x\";\n",
                 ),
             ],
@@ -1296,7 +1296,7 @@ pub(crate) const RECORD: Rule = Rule {
         Case {
             name: "a record's key escaped in a string",
             files: &[(
-                "fuzz/targets/read_record.rs",
+                "fuzz/src/bin/read_record.rs",
                 "const R: &[u8] = b\"{\\\"initramfs\\\"\\n: 1}\";\n",
             )],
             links: &[],
@@ -1366,7 +1366,7 @@ pub(crate) const VERIFIER: Rule = Rule {
         Case {
             name: "a script that runs it with options",
             files: &[(
-                "fuzz/targets/a.rs",
+                "fuzz/src/bin/a.rs",
                 "const SCRIPT: &str = \"set -e;systemd-analyze --no-pager -q verify /a.service\";\n",
             )],
             links: &[],
@@ -1620,7 +1620,7 @@ mod tests {
         assert_eq!(
             said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[2].tree()),
             [
-                "fuzz/targets/read_mounts.rs:1:21: names the kernel's mount table, \
+                "fuzz/src/bin/read_mounts.rs:1:21: names the kernel's mount table, \
                  /proc/1/mountinfo, outside atomos-mounts: read it with atomos_mounts::table(), \
                  or a table in hand with atomos_mounts::read (C-HELPERS-3, \u{a7}5d rule 28)"
             ]

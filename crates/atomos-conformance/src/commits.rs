@@ -1817,7 +1817,7 @@ mod tests {
             forced.extend([
                 (PIN, true),
                 ("crates/atomos-a/src/lib.rs", true),
-                ("fuzz/targets/x.rs", true),
+                ("fuzz/src/bin/x.rs", true),
                 ("Cargo.lock", false),
             ]);
             let pair = |manifest: &str, key: &str| (manifest.to_owned(), key.to_owned());

@@ -31,7 +31,7 @@ const ID: &str = "C-DIGEST-1";
 const FRAMING: &str = "crates/atomos-cryptography/src/digest.rs";
 
 /// The places the rule reads: the crates and the fuzz targets.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
+const PLACES: &[&str] = crate::RUST_SOURCES;
 
 /// Whether the lexemes of `lexemes` from `index` on are `name` or one of
 /// `names`.
@@ -142,7 +142,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a length fed to a digest by hand, in a fuzz target",
             files: &[(
-                "fuzz/targets/a.rs",
+                "fuzz/src/bin/a.rs",
                 "fn f(h: &mut H, x: &[u8]) { h.update(&(x.len() as u64).to_le_bytes()); }\n",
             )],
             links: &[],
@@ -183,7 +183,7 @@ pub(crate) const RULE: Rule = Rule {
                  fn g(x: &[u8]) -> [u8; 32] { digest::standard(Standard::DmVerity, x) }\n",
             ),
             (
-                "fuzz/targets/a.rs",
+                "fuzz/src/bin/a.rs",
                 "fn g(x: &[u8]) { let _ = atomos_cryptography::digest::content(x); }\n",
             ),
         ],
@@ -230,7 +230,7 @@ mod tests {
         let by_hand = "feeds a length to a digest by hand".to_owned();
         assert_eq!(
             found("a length fed to a digest by hand, in a fuzz target"),
-            [("fuzz/targets/a.rs".to_owned(), 1, by_hand.clone())]
+            [("fuzz/src/bin/a.rs".to_owned(), 1, by_hand.clone())]
         );
         assert_eq!(
             found("a length fed big-endian, its value a call's"),

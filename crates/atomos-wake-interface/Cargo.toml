@@ -22,7 +22,7 @@ thiserror = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # A request read back as itself, whatever its moment (§7: every parser
-# boundary); the afl target is fuzz/targets/read_wake_request.rs.
+# boundary); the afl target is fuzz/src/bin/read_wake_request.rs.
 proptest = { workspace = true }
 
 [lints]

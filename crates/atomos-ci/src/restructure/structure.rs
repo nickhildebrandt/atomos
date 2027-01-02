@@ -260,7 +260,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{GLOBS, moved, relocked, returned, undeclared, with_members};
-    use crate::restructure::map::{FUZZ_TARGETS, Map};
+    use crate::restructure::map::Map;
     use crate::restructure::tree::{Entry, Tree};
 
     const ROOT: &str = "[workspace]\nmembers = [\n    \"crates/atomos-b\",\n    \"crates/atomos-a\",\n]\n\n[workspace.dependencies]\natomos-a = { path = \"crates/atomos-a\" }\natomos-b = { path = \"crates/atomos-b\" }\n";
@@ -281,9 +281,9 @@ mod tests {
                 "[package]\nname = \"atomos-b\"\n\n[package.metadata.atomos]\ndomain = \"tools\"\nrenamed = \"atomos-tools-b\"\n".to_owned(),
             ),
             ("crates/atomos-b/src/lib.rs", "pub fn x() {}\n".to_owned()),
-            (&format!("{}/read_a.rs", FUZZ_TARGETS.0), "fn main() {}\n".to_owned()),
+            ("fuzz/src/bin/read_a.rs", "fn main() {}\n".to_owned()),
             ("fuzz/corpus/read_a/1", "crates/atomos-a".to_owned()),
-            ("docs/x.md", format!("In `crates/atomos-b/src/lib.rs` and `{}/`.\n", FUZZ_TARGETS.0)),
+            ("docs/x.md", "In `crates/atomos-b/src/lib.rs` and `fuzz/src/bin/`.\n".to_owned()),
         ]
         .into_iter()
         .map(|(path, text): (&str, String)| (path.to_owned(), Entry::file(text)))
@@ -307,7 +307,7 @@ mod tests {
                 "crates/tools/atomos-tools-b/src/lib.rs",
                 "docs/x.md",
                 "fuzz/corpus/read_a/1",
-                "fuzz/fuzz_targets/read_a.rs",
+                "fuzz/src/bin/read_a.rs",
             ]
         );
         assert_eq!(
@@ -332,7 +332,7 @@ mod tests {
         );
         assert_eq!(
             after.text("docs/x.md"),
-            Some("In `crates/tools/atomos-tools-b/src/lib.rs` and `fuzz/fuzz_targets/`.\n")
+            Some("In `crates/tools/atomos-tools-b/src/lib.rs` and `fuzz/src/bin/`.\n")
         );
         assert_eq!(after.text("fuzz/corpus/read_a/1"), Some("crates/atomos-a"));
         assert!(

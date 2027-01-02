@@ -42,7 +42,7 @@ thiserror = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The tables' and the history's readers and the decision held to any input
-# (§7); the afl targets are fuzz/targets/read_permissions_*.rs.
+# (§7); the afl targets are fuzz/src/bin/read_permissions_*.rs.
 proptest = { workspace = true }
 
 [lints]

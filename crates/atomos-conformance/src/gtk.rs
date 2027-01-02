@@ -7,7 +7,7 @@
 //! (desktop-quality US-16). That is sound only for macros someone looked
 //! at, so the macros atomos writes are those `ci/gtk-macros.tsv` names,
 //! each on a row with its reason: a new one is a decision. Every Rust file
-//! under `crates/` and `fuzz/targets/` is held to the list, as its tokens
+//! under `crates/` and `fuzz/src/bin/` is held to the list, as its tokens
 //! -- comments and literals are no macro, and a macro's body is read like
 //! any code:
 //!
@@ -60,7 +60,7 @@ const MACROS: Form<2> = Form::new(["name", "why"]);
 const SOURCES: &[&str] = crate::RUST_SOURCES;
 
 /// What the rule reads: the sources and the list.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/", LIST];
+const PLACES: &[&str] = &["crates/", crate::FUZZ_TARGETS, LIST];
 
 /// The gtk-rs crates whose macros are held to the list.
 const CRATES: &[&str] = &["glib", "gtk", "gio", "gdk", "gsk", "adw", "sourceview5"];
@@ -153,7 +153,7 @@ pub(crate) const RULE: Rule = Rule {
                 FOUR,
                 ("crates/atomos-a/src/lib.rs", "fn f() {}"),
                 (
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "fuzz_target!(|d: &[u8]| { gtk::glib::g_print!(\"x\"); });",
                 ),
             ],
@@ -177,7 +177,7 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "no Rust file of the crates to read",
-            files: &[FOUR, ("fuzz/targets/read.rs", "fn main() {}")],
+            files: &[FOUR, ("fuzz/src/bin/read.rs", "fn main() {}")],
             links: &[],
         },
         Case {
@@ -697,7 +697,7 @@ mod tests {
             ),
             (
                 "a macro nobody allowed in a fuzz target, in another macro's body",
-                vec![("fuzz/targets/read.rs", 1, 27, uses("g_print"))],
+                vec![("fuzz/src/bin/read.rs", 1, 27, uses("g_print"))],
             ),
             (
                 "no list",

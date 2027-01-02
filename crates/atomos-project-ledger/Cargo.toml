@@ -46,7 +46,7 @@ atomos-syscall-process = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The ledger's laws over generated ledgers (§7); the afl target is
-# fuzz/targets/read_project_entry.rs.
+# fuzz/src/bin/read_project_entry.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

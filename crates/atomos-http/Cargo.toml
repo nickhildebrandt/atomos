@@ -73,7 +73,7 @@ atomos-testkit = { workspace = true }
 # never linked by the crate itself.
 httparse = { workspace = true }
 # Its readers and writers held to their laws over any head and any input
-# (§7); the afl targets are fuzz/targets/read_http_head.rs, the
+# (§7); the afl targets are fuzz/src/bin/read_http_head.rs, the
 # read_http_*.rs of its messages and read_names.rs of its challenges.
 proptest = { workspace = true }
 

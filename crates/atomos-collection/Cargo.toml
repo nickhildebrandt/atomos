@@ -42,7 +42,7 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # A collection's laws over generated histories and an adversarial server,
 # and its batch reader over any input (§7); the afl target is
-# fuzz/targets/read_collection_batch.rs.
+# fuzz/src/bin/read_collection_batch.rs.
 proptest = { workspace = true }
 
 [lints]

@@ -143,7 +143,7 @@ impl Frame {
 pub const RUNTIME: &str = "/compiler-rt/lib/";
 
 /// Where atomos's own sources are, from the checkout's root.
-pub const OWN: [&str; 2] = ["crates/", "fuzz/targets/"];
+pub const OWN: [&str; 2] = ["crates/", atomos_conformance::FUZZ_TARGETS];
 
 /// A report of a sanitizer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -908,7 +908,7 @@ SUMMARY: AddressSanitizer: 4128 byte(s) leaked in 2 allocation(s).
             #0 0x1 in f /home/p/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/flate2-1.1.2/src/lib.rs:7\n\
             #1 0x2 in g (/lib/x86_64-linux-gnu/libgiac.so.0+0x10)\n\
             #2 0x3  (<unknown module>)\n\
-            #3 0x4 in /srv/work/blocks/atomos/fuzz/targets/read_x.rs:3:1\n\
+            #3 0x4 in /srv/work/blocks/atomos/fuzz/src/bin/read_x.rs:3:1\n\
             #x 0x5 in nothing\n\
             #4\n\
             #5 0x6 in h (<unknown module>) (BuildId: 00)\n\
@@ -918,7 +918,7 @@ SUMMARY: AddressSanitizer: 4128 byte(s) leaked in 2 allocation(s).
             #9 0xa in n (+0x1)\n\
             #10 0xc in p (a.so+0x1) ( +0x2)\n\
             #11 0xb in o (/lib/x86_64-linux-gnu/libz.so.1/+0x2)\n\
-            SUMMARY: AddressSanitizer: SEGV /srv/work/blocks/atomos/fuzz/targets/read_x.rs:3:1\n";
+            SUMMARY: AddressSanitizer: SEGV /srv/work/blocks/atomos/fuzz/src/bin/read_x.rs:3:1\n";
         let reports = read(text, ROOT);
         assert_eq!(reports.len(), 1);
         let frames = &reports[0].frames;
@@ -939,7 +939,7 @@ SUMMARY: AddressSanitizer: 4128 byte(s) leaked in 2 allocation(s).
                 .as_ref()
                 .map(ToString::to_string)
                 .as_deref(),
-            Some("fuzz/targets/read_x.rs:3:1")
+            Some("fuzz/src/bin/read_x.rs:3:1")
         );
         assert_eq!(frames[4].function, "h");
         assert_eq!(frames[5].source, None);
@@ -952,7 +952,7 @@ SUMMARY: AddressSanitizer: 4128 byte(s) leaked in 2 allocation(s).
         // A module of blanks names none: the one before it is the frame's.
         assert_eq!(frames[9].module.as_deref(), Some("a.so"));
         assert_eq!(frames[10].module.as_deref(), Some("libz.so.1"));
-        assert_eq!(reports[0].place(), "fuzz/targets/read_x.rs:3");
+        assert_eq!(reports[0].place(), "fuzz/src/bin/read_x.rs:3");
         assert_eq!(Runtime::Thread.to_string(), "ThreadSanitizer");
     }
 

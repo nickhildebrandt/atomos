@@ -342,7 +342,7 @@ pub(crate) const RULE: Rule = Rule {
                      fn f() { m!(\"x/memory.events\"); }\n",
                 ),
                 (
-                    "fuzz/targets/read_peak.rs",
+                    "fuzz/src/bin/read_peak.rs",
                     "const P: &std::ffi::CStr = c\"g/memory.peak\";\n",
                 ),
             ],
@@ -442,7 +442,7 @@ mod tests {
                 "crates/atomos-alpha/src/ticks.rs:1:17",
                 "crates/atomos-alpha/src/ticks.rs:2:18",
                 "crates/atomos-alpha/src/ticks.rs:3:13",
-                "fuzz/targets/read_peak.rs:1:28",
+                "fuzz/src/bin/read_peak.rs:1:28",
             ]
         );
         assert_eq!(

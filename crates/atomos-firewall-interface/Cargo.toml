@@ -36,7 +36,7 @@ thiserror = { workspace = true }
 # description is held to, and the bounded run of it.
 atomos-testkit = { workspace = true }
 # A call written and read back (§7: every parser boundary); the afl target
-# is fuzz/targets/read_firewall_requests.rs.
+# is fuzz/src/bin/read_firewall_requests.rs.
 proptest = { workspace = true }
 
 [lints]

@@ -33,7 +33,7 @@ thiserror = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Generated fleets and courses held to the plan's invariants (§7); the afl
-# target is fuzz/targets/read_wave_plan.rs.
+# target is fuzz/src/bin/read_wave_plan.rs.
 proptest = { workspace = true }
 
 [lints]

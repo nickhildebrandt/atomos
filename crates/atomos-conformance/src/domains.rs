@@ -1726,7 +1726,7 @@ mod tests {
             "src/plan.rs",
             "Cargo.toml",
             "docs/crates/a/x.md",
-            "fuzz/targets/x.rs",
+            "fuzz/src/bin/x.rs",
             "crates",
             "crates/",
             "crates/foundation",

@@ -37,15 +37,17 @@
 //! each candidate once it is built -- and says why its derivation needs no
 //! reader: a file no person reads as a statement, written from the tree's
 //! own files alone, whose stale copy is sound. Such a file is held by its
-//! derivation, which the `deps` stage checks (decision 0252, amended
-//! 2026-12-28). Its generator is one of [`DERIVATIONS`], the commands
-//! `cargo xtask build derived` runs: a test's file is a reviewed expectation, and
-//! a page a change of meaning alters is read by its reviewer, so neither
-//! is derived. A test named as the generator is one the tree
-//! holds. The registry is a list of `ci/` and read as every list is: its
-//! rows' form, a debt's day and the roadmap row that ends it are the
-//! lists' rule's, C-LISTS-1, and a row out of its form is its finding and
-//! no row here.
+//! derivation, which the `deps` stage checks, or the rule of the lint
+//! stage that reads what it is derived from (decision 0252, amended
+//! 2026-12-28 and 2026-12-31). Its generator is one of [`DERIVATIONS`], the
+//! commands `cargo xtask build derived` runs: a test's file is a reviewed
+//! expectation, so it is not derived. A page derived in part says which
+//! part in `part:` too: the part a person writes, a why, the derivation
+//! keeps as written. A test named as the generator is one the tree holds.
+//! The registry is a list of `ci/` and read as every list is: its rows'
+//! form, a debt's day and the roadmap row that ends it are the lists'
+//! rule's, C-LISTS-1, and a row out of its form is its finding and no row
+//! here.
 //!
 //! A table of data a published source defines (§5d rule 7, learned from
 //! Microsoft Edit, which generates its Unicode tables from the Unicode
@@ -84,10 +86,15 @@ const HELD_BY_GENERATE: &str = "cargo xtask build generated ";
 /// The command that runs a test that writes a file under `ATOMOS_BLESS=1`.
 const HELD_BY_TEST: &str = "cargo xtask build golden ";
 
+/// The command that writes every derived file, and the generator of each
+/// that no command of its own writes: the fuzz targets' lock, derived from
+/// the workspace's, the test kinds and the inventory of sources.
+pub const DERIVED: &str = "cargo xtask build derived";
+
 /// The generators of the files derived where a tree is put together, the
-/// commands `cargo xtask build derived` runs: the only generators a `derived:`
-/// row may name.
-pub const DERIVATIONS: &[&str] = &["cargo xtask build features"];
+/// commands `cargo xtask build derived` runs: the only generators a
+/// `derived:` row may name.
+pub const DERIVATIONS: &[&str] = &["cargo xtask build features", DERIVED];
 
 /// Where seeds are, read for no mark.
 const SEEDS: &str = "fuzz/corpus/";
@@ -705,6 +712,9 @@ pub struct Registered {
     /// Whether it is derived where a tree is put together, `derived:`: by
     /// one of [`DERIVATIONS`].
     pub derived: bool,
+    /// Whether it is generated in part, `part:`: beside a part written by
+    /// hand.
+    pub part: bool,
 }
 
 /// Every row of the registry `text` that is in form, in its order: the
@@ -717,6 +727,7 @@ pub fn registered(text: &str) -> Vec<Registered> {
         .map(|row| Registered {
             held: row.keys.contains_key("held"),
             derived: row.keys.contains_key("derived"),
+            part: row.keys.contains_key("part"),
             path: row.path,
             generator: row.generator,
         })
@@ -872,8 +883,9 @@ mod tests {
                 vec![
                     "ci/generated.tsv:3:0: crates/a/po/LINGUAS: `derived:` marks a file derived \
                      where a tree is put together, and `cargo xtask build derived` runs no `cargo xtask \
-                     build golden --package a --test translations`: it runs cargo xtask build features -- a test's \
-                     file is a reviewed expectation, and stays one its change writes \
+                     build golden --package a --test translations`: it runs cargo xtask build features, \
+                     cargo xtask build derived -- a test's file is a reviewed expectation, and stays \
+                     one its change writes \
                      (C-GENERATED-1)"
                 ],
                 vec![
@@ -910,6 +922,7 @@ mod tests {
             generator: generator.to_owned(),
             held,
             derived,
+            part: false,
         };
         assert_eq!(
             registered(text),

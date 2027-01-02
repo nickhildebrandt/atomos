@@ -41,7 +41,7 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 const ID: &str = "C-ORDERING-1";
 
 /// The crates and the fuzz targets: every Rust file a site may be in.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
+const PLACES: &[&str] = crate::RUST_SOURCES;
 
 /// The places within a crate that hold data, not code it compiles (§5d
 /// rule 32).

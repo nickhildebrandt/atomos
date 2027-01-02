@@ -1,12 +1,13 @@
 # The test kinds of each crate
 
 Which kinds of test each crate has, and why it has none of a kind where it
-has none (M0.17). The lint stage holds this table to the tree, by the
-rule "§7 test kinds" of `atomos-conformance`: a crate without a row fails,
-and so do a row for no crate, a second row for one, a row of other than
-four kinds, a cell that is neither `yes` nor `no -- <why>`, and a row that
-says `yes` where the tree has no such test, or `no` where it has one. A
-kind a crate lacks is said here with its reason, which a reviewer reads.
+has none (M0.17). The table is derived from the tree by `cargo xtask build
+derived` (M0.798): a row for each crate, in the page's order and the
+crates without one after them by name, and of each kind `yes` where the
+tree holds a test of it. Where it holds none, the cell keeps its written
+`no -- <why>`, the one part written by hand, which a reviewer reads. The
+lint stage holds the table to its derivation, by the rule "§7 test kinds"
+of `atomos-conformance` (C-INVENTORY-3), and fails a `no --` with no why.
 
 What the tree is asked, kind by kind, read from the tokens of its files --
 a comment or a string is no test:
@@ -17,13 +18,16 @@ a comment or a string is no test:
   `tests/<name>.rs` or `tests/<name>/main.rs`.
 - **Property**: a `proptest!` invocation, or `proptest::proptest!`, in any
   Rust file of the crate.
-- **Fuzz**: a target directly under `fuzz/targets/` that names the crate's
-  library by a path -- `atomos_x::..`, `use atomos_x` -- the name whole:
-  a target of `atomos_x_model` fuzzes the model, not `atomos-x`.
+- **Fuzz**: a target cargo finds in `fuzz/src/bin/` -- a file of it, or a
+  folder's `main.rs` -- that names the crate's library by a path --
+  `atomos_x::..`, `use atomos_x` -- the name whole: a target of
+  `atomos_x_model` fuzzes the model, not `atomos-x`.
 
 The kinds of a module -- its golden cases, its oracle, its claims and their
 breakers, its scenario and its fault injections -- are each module's row in
 `crates/atomos-modules/tests/contract.rs`, held there.
+
+<!-- @generated in part by `cargo xtask build derived` from the tests the tree holds: every cell but a written why after `no --`. -->
 
 | Crate | Unit | Integration | Property | Fuzz |
 | --- | --- | --- | --- | --- |
@@ -35,7 +39,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-archive-read | yes | yes | yes | yes |
 | atomos-archive-encoder | yes | no -- one type over its libraries' encoders, each stream held byte for byte to its library's own and decoded by the one decoder in its unit tests, and every archive the engine writes in each compression by the Archive Manager's integration tests | yes | yes |
 | atomos-archive-methods | yes | no -- types alone, with no code of either side; held by their unit tests and by the encoder's and the decoder's tests, which write and read by them | no -- it holds no state | yes |
-| atomos-archive-manager | yes | yes | no -- an archive's bytes are atomos-archive-read's and the reader's to read, held by their property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-archive-manager-model |
+| atomos-archive-manager | yes | yes | no -- an archive's bytes are atomos-archive-read's and the reader's to read, held by their property tests and fuzz targets | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-archive-manager-model |
 | atomos-archive-manager-model | yes | yes | yes | yes |
 | atomos-archive-reader | yes | yes | yes | yes |
 | atomos-arguments | yes | yes | yes | yes |
@@ -44,10 +48,10 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-base-line | yes | yes | yes | yes |
 | atomos-brake | yes | no -- pure over what its executor hands it, held executed by atomos-update's tests of the brake and read from a project by atomos-config's | yes | yes |
 | atomos-cache | yes | yes | yes | yes |
-| atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-calculator-model |
-| atomos-calculator-answers | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the questions and answers it reads and writes are the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; read_calculator_question and read_calculator_answer fuzz atomos-calculator-model's reading of them |
+| atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-calculator-model |
+| atomos-calculator-answers | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the questions and answers it reads and writes are the model's, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; read_calculator_question and read_calculator_answer fuzz atomos-calculator-model's reading of them |
 | atomos-calculator-model | yes | yes | yes | yes |
-| atomos-camera | yes | yes | no -- what a camera, the portal and PipeWire hand it is GStreamer's and the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-camera-model |
+| atomos-camera | yes | yes | no -- what a camera, the portal and PipeWire hand it is GStreamer's and the model's to read, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-camera-model |
 | atomos-camera-model | yes | yes | yes | yes |
 | atomos-encoding | yes | yes | yes | yes |
 | atomos-code-coverage | yes | yes | yes | yes |
@@ -66,21 +70,21 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-task-grammar | yes | no -- the tree is data both programs read: `atomos-ci`'s and `atomos-xtask`'s tests run every command's words through it, and its help and surface are their goldens | no -- its words are closed lists and the reading of a word is `atomos-arguments`', whose property tests hold it; its own readings of a quantity and a trigger's name are held at their boundaries by unit tests | yes |
 | atomos-claims | yes | no -- a program the driver starts, held by its unit tests over records of the tests' own | no -- one count over records, each case a record of the unit tests | no -- it reads the records the test kit writes, never another's bytes; the transcript within them is read by atomos-test-world's fuzzed reader |
 | atomos-clipboard-history | yes | yes | yes | no -- it reads the compositor's events, which wayland-client reads and the compositor's side of which `drive_clipboard_history` and `drive_data_control` fuzz, and a copy's bytes, which it only counts against its bound and asks std whether they are UTF-8; any order of those events, and any bytes of a copy, are held by its property tests, and the bound by its unit tests |
-| atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |
+| atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-clocks-model |
 | atomos-clocks-model | yes | yes | yes | yes |
 | atomos-operations | yes | yes | yes | yes |
 | atomos-places | yes | yes | yes | yes |
 | atomos-sysroot | yes | yes | yes | yes |
 | atomos-sysroot-check | no -- its `main` is the whole program, a call of `atomos-sysroot`'s check and answer, run end to end by its integration test | yes | no -- it reads no input of its own but its one argument, whose three cases its integration test runs; the pins it holds the sysroot to are `atomos-sysroot`'s, held by that crate's property tests | no -- it reads no input of its own; the pins are read by `atomos-sysroot`, fuzzed as `read_sysroot_pin` |
 | atomos-watch | yes | no -- a program the driver starts, held by its unit tests over checkouts, archives and a stand-in of the network of the tests' own | yes | yes |
-| atomos-weather | yes | yes | no -- the forecasts, places and searches it shows are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-weather-model |
+| atomos-weather | yes | yes | no -- the forecasts, places and searches it shows are the model's to read, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-weather-model |
 | atomos-weather-model | yes | yes | yes | yes |
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |
 | atomos-clocks-alarms | yes | yes | no -- what follows a reading of the clocks is the model's schedule, held by its property tests across zones, daylight saving time and clocks set | no -- the records of its file and its calls are the model's to read, fuzzed in the model's target, and their bytes GLib's |
 | atomos-doc-model | yes | yes | yes | yes |
-| atomos-document-scanner | yes | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-document-scanner-model |
+| atomos-document-scanner | yes | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-document-scanner-model |
 | atomos-document-scanner-model | yes | yes | yes | yes |
-| atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model, atomos-files-thumbnailer and atomos-files-thumbnailer-interface |
+| atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-files-model, atomos-files-thumbnailer and atomos-files-thumbnailer-interface |
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-trash | yes | yes | yes | yes |
 | atomos-files-thumbnailer | yes | yes | no -- the protocol it speaks is atomos-files-thumbnailer-interface's, held by that crate's property tests and the read_thumbnail fuzz target | yes |
@@ -90,18 +94,18 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-patterns | yes | yes | yes | yes |
 | atomos-manual-build | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
 | atomos-manual-pictures | yes | no -- two small formats, held by their round trip and by both readers' tests: the manual's build over a workspace of its own, and the repository's rule's breakers | no -- a lock and a list, each line read whole; the round trip is the property | no -- reads only the repository's own manual/pictures.yaml and manual/pictures.lock |
-| atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | no -- no target under fuzz/targets/ names its library; they fuzz atomos-sound-recorder-model |
+| atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-sound-recorder-model |
 | atomos-sound-recorder-model | yes | yes | yes | yes |
 | atomos-compositor | yes | yes | yes | yes |
-| atomos-text-editor | yes | yes | no -- what a person or a file hands it is the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-text-editor-model |
+| atomos-text-editor | yes | yes | no -- what a person or a file hands it is the model's to read, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-text-editor-model |
 | atomos-text-editor-model | yes | yes | yes | yes |
 | atomos-text-location | yes | no -- a type and the index of a text's lines, held by its unit tests and by every reader's refusal tests that assert the place | no -- it reads nothing of its own: its places are counted over texts its unit tests write by hand, and over every input of the readers' property tests | yes |
-| atomos-system-monitor | yes | yes | no -- what the kernel hands it is the model's to read, held by the model's property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-system-monitor-model |
+| atomos-system-monitor | yes | yes | no -- what the kernel hands it is the model's to read, held by the model's property tests and fuzz target | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-system-monitor-model |
 | atomos-system-monitor-model | yes | yes | yes | yes |
-| atomos-system-settings | yes | yes | no -- what the services and the machine's files hand it is the model's to read, held by the model's property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-system-settings-model |
+| atomos-system-settings | yes | yes | no -- what the services and the machine's files hand it is the model's to read, held by the model's property tests and fuzz target | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-system-settings-model |
 | atomos-pulseaudio | yes | no -- held against PipeWire's own `PulseAudio` server by the Settings' `tests/pulse.rs`, whose test daemon the Sound page's window tests share | yes | yes |
 | atomos-system-settings-model | yes | yes | yes | yes |
-| atomos-console | yes | yes | no -- what a program writes into the terminal is VTE's to frame and the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-console-model and atomos-console-host |
+| atomos-console | yes | yes | no -- what a program writes into the terminal is VTE's to frame and the model's to read, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-console-model and atomos-console-host |
 | atomos-console-model | yes | yes | yes | yes |
 | atomos-console-host | yes | yes | yes | yes |
 | atomos-activation | no -- its whole surface is public and held by `tests/`: names, paths, platform data and each request's form, and the call on a private bus by the desktop kit's `activation` test | yes | yes | no -- it reads nothing: a desktop file ID is the caller's, checked against the D-Bus Specification's name rules, which the property tests cover |
@@ -223,10 +227,10 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-database-terms | yes | no -- pure functions over names, held through their callers' integration tests too: the configuration's, which shows `my-shop`'s roles, and `atomos-db`'s oracles, which grant them on a real server | yes | no -- it reads no input of a format: a name it is handed is the configuration's, checked where it is read |
 | atomos-db | yes | yes | yes | yes |
 | atomos-reactor | yes | yes | yes | no -- it reads no format of a peer's: what a connection sends goes to its service's handler as it came, and the one byte its steering reads of a datagram, at a fixed place, is held to the kernel's verdicts by a test of crafted datagrams and to its stamp over every input by a property test |
-| atomos-pools | yes | yes | no -- what it decides is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-pools-model |
+| atomos-pools | yes | yes | no -- what it decides is the model's, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-pools-model |
 | atomos-pool-members | yes | yes | yes | yes |
 | atomos-pools-model | yes | yes | yes | yes |
-| atomos-zfs | yes | yes | no -- what crosses is the model's to read and write, held by its property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-zfs-model |
+| atomos-zfs | yes | yes | no -- what crosses is the model's to read and write, held by its property tests and fuzz target | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-zfs-model |
 | atomos-zfs-model | yes | no -- pure over the bytes and lists it is handed, held through atomos-zfs against libnvpair itself | yes | yes |
 | atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codecs it reads with are atomos-pppoe's for PPPoE and PPP and atomos-packet's for Ethernet, ARP and IPv4, held by their property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's and atomos-packet's fuzzed readers |
 | atomos-pppoe | yes | no -- its two ends are its integration: atomos-network-pppoe's and atomos-provider-simulator's tests speak every layer and the automaton over it | yes | yes |
@@ -283,9 +287,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-build-signer | yes | no -- it is asked by atomos-engine's and atomos-cli's integration tests, whose builds sign through it | yes | yes |
 | atomos-device-signer | yes | yes | no -- the records it reads are atomos-signer's, held by its property tests and fuzz target | no -- what a caller sends is read by atomos-signer's reader, which read_signer_request fuzzes |
 | atomos-permissions | yes | yes | yes | yes |
-| atomos-polkit-agent | yes | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-polkit-agent-model |
+| atomos-polkit-agent | yes | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-polkit-agent-model |
 | atomos-polkit-agent-model | yes | no -- the model is held module by module in `src/`, and through its public interface by the agent's window tests | yes | yes |
-| atomos-greeter | yes | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; read_login_reply fuzzes atomos-greeter-model, which reads the login daemon's replies |
+| atomos-greeter | yes | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- no target under fuzz/src/bin/ names its library; read_login_reply fuzzes atomos-greeter-model, which reads the login daemon's replies |
 | atomos-greeter-model | yes | no -- the model is held module by module in `src/`, and through its public interface by the greeter's window tests | yes | yes |
 | atomos-login-client | no -- every module needs GTK on a display or a socket on GLib's main loop, and each is held through its public interface on a headless one: the password buffer by its own tests, the connection and the prompt by the greeter's window tests, as the greeter uses them | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- it reads nothing of its own: a reply is cut into messages by atomos-varlink and read by the model's reader, which `read_login_reply` fuzzes |
 | atomos-dhcp | no -- every module held through its public interface, by the tests of `tests/`, as the engine, the test daemon and the probe use it | yes | yes | yes |
@@ -375,7 +379,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-session-driver | yes | no -- its seams, a uinput device, the compositor's socket and the kernel's files, are each faked in its unit tests by what the kernel writes -- a socket pair, whose events tell a device attached as the compositor tells it once libinput added it, and a laid-out hierarchy -- and the whole is driven against a booted machine by the QEMU test of the session road (`atomos-cli`'s `session_road`) | no -- what it reads that varies is the observation's events, the interface crate's, whose property test holds their reader, and a rollup's or a listing's lines, read by a line's prefix and a number, held by unit tests at each edge | no -- reads the compositor's observation through the interface crate's reader, fuzzed there, and the kernel's files of a machine it drives, which the kernel alone writes |
 | atomos-shell-model | yes | yes | yes | yes |
 | atomos-shell-interface | yes | yes | yes | no -- the bytes of a call are GLib's to read into a value of its type, and the items it holds the model's, fuzzed in the model's target (`read_provided_items`); a desktop entry is GLib's key-file reader's, and the file action's keys the model's, fuzzed in `read_file_action` |
-| atomos-shell | yes | yes | no -- what the compositor tells and what apps send its dock are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-shell-model |
+| atomos-shell | yes | yes | no -- what the compositor tells and what apps send its dock are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/src/bin/ names its library; they fuzz atomos-shell-model |
 | atomos-notifications | yes | yes | yes | yes |
 | atomos-qr | yes | yes | yes | yes |
 | atomos-microphones | yes | yes | yes | no -- what a device says of a source is GStreamer's and the sound server's to read; the choice over the sources read is pure, held by its property tests |

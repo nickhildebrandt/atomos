@@ -425,7 +425,7 @@ pub(crate) const RULE: Rule = Rule {
                     "const MAGIC: &str = \"atomos-a 1\";\n",
                 ),
                 (
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "const MAGIC: &str = \"atomos-a 1\";\n",
                 ),
                 ("examples/a.rs", "const HEADER: &str = \"atomos-a 1\";\n"),

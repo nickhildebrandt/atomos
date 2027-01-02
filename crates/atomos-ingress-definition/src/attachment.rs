@@ -23,7 +23,7 @@
 //! subnet is the one Kea serves there, by its first
 //! address, which is Kea's number for it (atomos-modules' `kea`): given
 //! where, and only where, DHCP is limited. [`read`] reads one, purely; the
-//! afl target `fuzz/targets/read_xdp_attachment.rs` feeds it.
+//! afl target `fuzz/src/bin/read_xdp_attachment.rs` feeds it.
 
 use std::collections::BTreeSet;
 use std::fmt;

@@ -239,7 +239,7 @@ tape, which reproduce it: the same scenario gives the same bytes.
 
 ## The fuzz target, and the router's loop
 
-`fuzz/targets/drive_migrations.rs` makes a scenario of any input: its
+`fuzz/src/bin/drive_migrations.rs` makes a scenario of any input: its
 first eight bytes the seed, the rest a tape the run's chance reads first,
 a byte a draw -- the adversary's choices, the world's durations and the
 reconciler's jitter alike. It runs the planner and the reference

@@ -35,7 +35,7 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The anchors' file read back as written, from any anchors (§7); the afl
-# targets are fuzz/targets/read_trusted_list.rs and read_trust_anchors.rs.
+# targets are fuzz/src/bin/read_trusted_list.rs and read_trust_anchors.rs.
 proptest = { workspace = true }
 
 [lints]

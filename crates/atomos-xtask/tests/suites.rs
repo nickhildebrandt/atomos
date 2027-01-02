@@ -100,9 +100,9 @@ impl Planted {
             ("crates/atomos-beta/tests/booted.rs", "fn main() {}\n"),
             (
                 "fuzz/Cargo.toml",
-                "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[[bin]]\nname = \"read_a\"\npath = \"targets/read_a.rs\"\n\n[workspace]\n",
+                "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
             ),
-            ("fuzz/targets/read_a.rs", "fn main() {}\n"),
+            ("fuzz/src/bin/read_a.rs", "fn main() {}\n"),
         ] {
             planted.write(path, text);
         }

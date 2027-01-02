@@ -12,13 +12,6 @@ use std::collections::BTreeMap;
 
 use super::tree::Tree;
 
-/// Where the fuzz targets are before the move, and after it: the folder
-/// cargo-fuzz names (roadmap M3.82). The path before is spelt in two
-/// parts, as every path before the move is in the move's own program, so
-/// that the move, which rewrites every whole one, leaves its program as it
-/// is: it carries branches begun before the move after it.
-pub const FUZZ_TARGETS: (&str, &str) = (concat!("fuzz/", "targets"), "fuzz/fuzz_targets");
-
 /// Where paths go, and which crates are renamed.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Map {
@@ -53,8 +46,8 @@ impl Map {
     }
 
     /// The structure's map of `tree`: every member's directory to its
-    /// declared place, the renames its members declare, and the fuzz
-    /// targets' folder to cargo-fuzz's name where the tree has it.
+    /// declared place, and the renames its members declare. The fuzz
+    /// targets stay where cargo finds them, `fuzz/src/bin/`.
     ///
     /// # Errors
     ///
@@ -82,9 +75,6 @@ impl Map {
             if let Some(name) = &member.declaration.renamed {
                 renames.insert(member.package.clone(), name.clone());
             }
-        }
-        if tree.is_directory(FUZZ_TARGETS.0) {
-            moves.insert(FUZZ_TARGETS.0.to_owned(), FUZZ_TARGETS.1.to_owned());
         }
         if let Some(occupied) = moves.values().find(|target| tree.exists(target)) {
             return Err(Refused::Occupied(occupied.clone()));
@@ -161,7 +151,7 @@ impl Map {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{FUZZ_TARGETS, Map, Refused};
+    use super::{Map, Refused};
     use crate::restructure::tree::{Entry, Tree};
 
     fn pairs(list: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -193,7 +183,8 @@ mod tests {
 
     /// Verifies: REQ-CI-597. Technique: scenario. Oracle: specification.
     #[test]
-    fn the_map_is_every_member_to_its_declared_place_and_the_fuzz_targets_to_cargo_fuzz_s_folder() {
+    fn the_map_is_every_member_to_its_declared_place_and_the_fuzz_targets_stay_where_cargo_finds_them()
+     {
         let mut tree = workspace(&[
             ("atomos-alpha", "domain = \"foundation\""),
             (
@@ -201,7 +192,7 @@ mod tests {
                 "domain = \"desktop/apps/calculator\"\nrenamed = \"atomos-calculator-beta\"",
             ),
         ]);
-        tree.insert(format!("{}/read_x.rs", FUZZ_TARGETS.0), Entry::file("x"));
+        tree.insert("fuzz/src/bin/read_x.rs", Entry::file("x"));
         let map = Map::of(&tree).unwrap();
         assert_eq!(
             map.moves().collect::<Vec<_>>(),
@@ -211,7 +202,6 @@ mod tests {
                     "crates/atomos-beta",
                     "crates/desktop/apps/calculator/atomos-calculator-beta"
                 ),
-                FUZZ_TARGETS,
             ]
         );
         assert_eq!(

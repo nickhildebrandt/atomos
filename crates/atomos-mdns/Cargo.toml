@@ -57,7 +57,7 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # The reader held to any datagram, and a message written read back as itself
 # (§7: every parser boundary); the afl target is
-# fuzz/targets/read_mdns_message.rs.
+# fuzz/src/bin/read_mdns_message.rs.
 proptest = { workspace = true }
 
 [lints]

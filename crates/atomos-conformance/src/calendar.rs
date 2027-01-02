@@ -95,9 +95,9 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 /// The id of the rule (decision 0279), of §4.
 const ID: &str = "C-CALENDAR-1";
 
-/// The crates, the fuzz crate and its targets: every Rust file that may
-/// count a day.
-const PLACES: &[&str] = &["crates/", "fuzz/src/", "fuzz/targets/"];
+/// The crates, the fuzz crate and its targets, which are in its `src/`:
+/// every Rust file that may count a day.
+const PLACES: &[&str] = &["crates/", "fuzz/src/"];
 
 /// The places within a crate that hold data, not code it compiles (§5d
 /// rule 32).
@@ -849,7 +849,7 @@ pub(crate) const RULE: Rule = Rule {
                     "pub fn clock(seconds: u64) -> u64 {\n    seconds % 86_400\n}\n",
                 ),
                 (
-                    "fuzz/targets/check_alpha.rs",
+                    "fuzz/src/bin/check_alpha.rs",
                     "fn days(z: i64) -> i64 { z - 719_162 }\n",
                 ),
             ],
@@ -977,7 +977,7 @@ pub(crate) const RULE: Rule = Rule {
                  fn days(month: u8) -> u8 { match month { 4 | 6 | 9 | 11 => 30, _ => 31 } }\n",
             ),
             (
-                "fuzz/targets/check_alpha.rs",
+                "fuzz/src/bin/check_alpha.rs",
                 "fn clock(seconds: u64) -> u64 { seconds % 86_400 }\n",
             ),
             (
@@ -1060,7 +1060,7 @@ mod tests {
             places(2),
             [
                 alpha("crates/atomos-alpha/src/clock.rs", 2, 13),
-                alpha("fuzz/targets/check_alpha.rs", 1, 30),
+                alpha("fuzz/src/bin/check_alpha.rs", 1, 30),
             ]
         );
         assert_eq!(

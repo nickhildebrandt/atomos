@@ -1475,7 +1475,7 @@ mod tests {
                 ("clippy.toml", listed),
                 ("crates/a/src/lib.rs", "//! The VirtualBox guest.\n"),
                 ("crates/b/src/lib.rs", "//! Nothing listed.\n"),
-                ("fuzz/targets/z.rs", last),
+                ("fuzz/src/bin/z.rs", last),
             ])
         };
         let both = "doc-valid-idents = [\"VirtualBox\", \"PipeWire\", \"..\"]\n";
@@ -1586,7 +1586,7 @@ mod tests {
             assert!(held(lib, source), "{source}");
         }
         assert!(held("fuzz/src/lib.rs", "//! PipeWire's graph.\n"));
-        assert!(held("fuzz/targets/a.rs", "//! PipeWire's graph.\n"));
+        assert!(held("fuzz/src/bin/a.rs", "//! PipeWire's graph.\n"));
         for (path, source) in [
             (lib, "//// PipeWire\nfn f() {}\n"),
             (lib, "const S: &str = \"/// PipeWire\";\n"),

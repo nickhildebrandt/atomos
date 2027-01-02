@@ -51,7 +51,7 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The reader held to any input, and escaping to reading back (§7); the
-# afl target is fuzz/targets/read_xml.rs.
+# afl target is fuzz/src/bin/read_xml.rs.
 proptest = { workspace = true }
 
 [lints]

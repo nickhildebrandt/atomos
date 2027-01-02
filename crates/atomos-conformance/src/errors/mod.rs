@@ -398,7 +398,7 @@ mod tests {
             ("crates/a/src/notes.md", ""),
             ("crates/a/build.rs", ""),
             ("crates/a/tests/case.rs", ""),
-            ("fuzz/targets/read.rs", ""),
+            ("fuzz/src/bin/read.rs", ""),
         ] {
             tree.insert(path, text);
         }

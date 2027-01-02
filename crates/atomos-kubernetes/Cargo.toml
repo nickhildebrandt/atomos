@@ -52,7 +52,7 @@ atomos-pki = { workspace = true }
 # The tests' timeouts, and the configuration every property test runs by.
 atomos-testkit = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
-# fuzz/targets/read_kubernetes_*.rs.
+# fuzz/src/bin/read_kubernetes_*.rs.
 proptest = { workspace = true }
 
 [lints]

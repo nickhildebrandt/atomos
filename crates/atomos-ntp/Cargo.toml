@@ -51,7 +51,7 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The parsers and the selection held to any input (§7); the afl targets are
-# fuzz/targets/read_ntp_packet.rs, read_nts_key_exchange.rs,
+# fuzz/src/bin/read_ntp_packet.rs, read_nts_key_exchange.rs,
 # read_ntp_request.rs, read_sealed_ntp_request.rs and
 # read_nts_key_exchange_request.rs.
 proptest = { workspace = true }

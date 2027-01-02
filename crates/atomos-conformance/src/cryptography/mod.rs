@@ -1738,7 +1738,7 @@ mod tests {
         Scenario {
             name: "the fuzzer's edges and files are development",
             files: &[
-                ("fuzz/targets/t.rs", "use openssl::sha;\n"),
+                ("fuzz/src/bin/t.rs", "use openssl::sha;\n"),
                 ("crates/atomos-x/src/lib.rs", ""),
             ],
             policy: "pub fn f() {}\n",
@@ -1749,7 +1749,7 @@ mod tests {
             ],
             rows: &[
                 "dependency\tatomos-fuzz/openssl\tdev\ttest\twhy",
-                "file\tfuzz/targets/t.rs\ttest\ttest\twhy",
+                "file\tfuzz/src/bin/t.rs\ttest\ttest\twhy",
             ],
             edges: &[
                 ("atomos-x", "zeroize", "zeroize", None),

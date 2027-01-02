@@ -38,7 +38,7 @@ thiserror = { workspace = true }
 # A test's timeouts, and systemd's varlinkctl run as the interface's oracle.
 atomos-testkit = { workspace = true }
 # Property tests over a frame and a refusal read (§7: every parser
-# boundary); the afl target is fuzz/targets/read_feed_answers.rs.
+# boundary); the afl target is fuzz/src/bin/read_feed_answers.rs.
 proptest = { workspace = true }
 
 [lints]

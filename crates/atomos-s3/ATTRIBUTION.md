@@ -126,7 +126,7 @@ What the crate guarantees beyond s3s, each where it is made:
   partition of its refusals in its tests and fuzzed: the presigned query,
   `AmzDate`, the credential, `Range`, entity tags and their lists, path and
   host, RFC 2047 words, the `aws-chunked` framing and the five XML bodies
-  (the afl targets `fuzz/targets/read_s3_*.rs`, `verify_s3_request.rs` and
+  (the afl targets `fuzz/src/bin/read_s3_*.rs`, `verify_s3_request.rs` and
   `decode_s3_chunked.rs`).
 - **One cryptography**: HMAC-SHA-256, SHA-256 and the constant-time
   comparison through `atomos-cryptography` (decision 0074), where s3s uses

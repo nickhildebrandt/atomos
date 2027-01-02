@@ -935,6 +935,7 @@ mod tests {
             generator: generator.to_owned(),
             held: false,
             derived: false,
+            part: false,
         };
         let rows = [
             row("crates/atomos-camera/po/atomos-camera.pot", BLESS),

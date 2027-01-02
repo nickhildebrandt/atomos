@@ -90,7 +90,7 @@ atomos-statistics = { workspace = true }
 # the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Property tests over the index, its file and a result's identifier (§7:
-# every parser boundary); the afl targets are fuzz/targets/
+# every parser boundary); the afl targets are fuzz/src/bin/
 # read_search_names.rs and read_result_id.rs.
 proptest = { workspace = true }
 # A test's home, removed when the test ends (§5d rule 31, decision 0052).

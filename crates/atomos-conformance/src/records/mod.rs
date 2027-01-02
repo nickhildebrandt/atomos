@@ -46,6 +46,38 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 pub(crate) use decisions::{in_force, number_of, out_of_force};
 
+/// A decision's or a settled question's state, as the inventory of sources
+/// (`docs/specification/sources.md`) says it and its record holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Stated {
+    /// Its newest amendment: `amended by` what amends it and `amended
+    /// <day>`, `; ` between them, or `-`.
+    pub(crate) amendment: String,
+    /// Its status: `in force`, `in force in part; superseded in part by
+    /// ...`, `superseded by ...`, `absorbed by ...`, `proposed` or
+    /// `withdrawn`.
+    pub(crate) status: String,
+}
+
+/// Every decision's state, by its number (`0001`), and every settled
+/// question's, by its id (`Q-117`), as the records' one reader reads their
+/// headers and rows ([`decisions`], [`questions`]): what the inventory of
+/// sources derives its columns of a record's state from. What the records
+/// get wrong is this rule's to say, never the inventory's.
+pub(crate) fn states(tree: &Tree) -> std::collections::BTreeMap<String, Stated> {
+    let records = decisions::read(tree, &mut Vec::new());
+    let mut states = decisions::stated(&records);
+    if let Ok(text) = document(tree, questions::QUESTIONS) {
+        let linked = |number: &str| decisions::link(&records, number);
+        states.extend(questions::stated(
+            text,
+            &decisions::questions_overtaken(&records),
+            &linked,
+        ));
+    }
+    states
+}
+
 /// The rule's id (decision 0279).
 const ID: &str = "C-RECORDS-1";
 

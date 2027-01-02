@@ -32,7 +32,7 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Its reader held to any input, and its writing to its laws (§7); the afl
-# target is fuzz/targets/read_statement.rs.
+# target is fuzz/src/bin/read_statement.rs.
 proptest = { workspace = true }
 
 [lints]

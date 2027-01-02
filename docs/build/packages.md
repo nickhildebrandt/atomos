@@ -93,7 +93,7 @@ on every machine. `Conflicts` and `Breaks` are dpkg's to refuse.
 
 It is held to that by property tests (every relationship of what it chooses
 satisfied, the order dpkg needs, the same answer for the same input in any
-order) and fuzzed (`fuzz/targets/resolve.rs`). A **differential test**
+order) and fuzzed (`fuzz/src/bin/resolve.rs`). A **differential test**
 installs the same root through plain dpkg, one package at a time in the
 same order, and holds the two trees to each other
 (`crates/atomos-engine/tests/offline.rs`).

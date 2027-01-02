@@ -124,7 +124,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a link written over two lines, dead at its destination's line",
             files: &[(
-                "fuzz/targets/read_a.rs",
+                "fuzz/src/bin/read_a.rs",
                 "//! The reader ([decision\n//! 0001](../../docs/gone.md)).\nfn main() {}\n",
             )],
             links: &[],
@@ -507,8 +507,8 @@ mod tests {
                      heading, from crates/atomos-a/src/lib.rs's directory"
                 ],
                 vec![
-                    "fuzz/targets/read_a.rs:2 links to \"../../docs/gone.md\": no such file, \
-                     from fuzz/targets/read_a.rs's directory"
+                    "fuzz/src/bin/read_a.rs:2 links to \"../../docs/gone.md\": no such file, \
+                     from fuzz/src/bin/read_a.rs's directory"
                 ],
                 vec![
                     "crates/atomos-a/src/lib.rs:7 links to \"../../../docs/gone.md\": no such \

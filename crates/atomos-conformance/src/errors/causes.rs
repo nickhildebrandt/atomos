@@ -86,7 +86,7 @@ pub(crate) const CAUSES: Rule = Rule {
         Case {
             name: "a message in a fuzz target",
             files: &[(
-                "fuzz/targets/read_x.rs",
+                "fuzz/src/bin/read_x.rs",
                 "#[derive(Debug, thiserror::Error)]\n#[error(\"{0:?}\")]\nstruct Broken(#[source] Inner);\n",
             )],
             links: &[],
@@ -468,7 +468,7 @@ mod tests {
                 "crates/atomos-dyndns/src/update.rs:5:5: Refused prints {cause}",
             ]
         );
-        assert!(said(2)[0].starts_with("fuzz/targets/read_x.rs:2:1: Broken prints {0}"));
+        assert!(said(2)[0].starts_with("fuzz/src/bin/read_x.rs:2:1: Broken prints {0}"));
         assert!(said(3)[0].contains("is no Rust the rule can read"));
         assert!(said(4)[0].starts_with("crates/atomos-image/src/disk.rs:0:0: "));
     }

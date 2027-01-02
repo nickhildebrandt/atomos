@@ -76,7 +76,7 @@ atomos-hexadecimal = { workspace = true }
 # how long a test waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers held to any input, and the filter to the allowed set (§7);
-# the afl targets are fuzz/targets/read_reflect_table.rs,
+# the afl targets are fuzz/src/bin/read_reflect_table.rs,
 # read_ssdp_message.rs, reflect_mdns.rs and reflect_ssdp.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

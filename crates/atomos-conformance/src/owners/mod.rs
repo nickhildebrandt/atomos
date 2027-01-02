@@ -1512,9 +1512,9 @@ const ROOT_MANIFEST: &str = "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace
 /// A crate's manifest, its library's path no dependency.
 const ALPHA_MANIFEST: &str = "[package]\nname = \"atomos-alpha\"\n\n[lib]\npath = \"src/lib.rs\"\n";
 
-/// The fuzz targets' manifest, a crate of the workspace by its path and a
-/// target's path no dependency.
-const FUZZ_MANIFEST: &str = "[dependencies]\natomos-alpha = { path = \"../crates/atomos-alpha\" }\n\n[[bin]]\nname = \"read\"\npath = \"targets/read.rs\"\n";
+/// The fuzz targets' manifest, a crate of the workspace by its path.
+const FUZZ_MANIFEST: &str =
+    "[dependencies]\natomos-alpha = { path = \"../crates/atomos-alpha\" }\n";
 
 /// A fuzz target whose `main` reads its input itself, with no loop of
 /// AFL's: on the stack its runner left.
@@ -1608,7 +1608,8 @@ pub(crate) const RULE: Rule = Rule {
     holds: "clippy.toml's and deny.toml's refusals are what ci/owners.tsv generates, every lift \
             of a refusal stands in a file the table grants and names what the table grants it \
             alone, every granted file lifts one, every path dependency is a crate of the \
-            workspace, and every fuzz target's main is one call of the fuzz harness",
+            workspace, and every fuzz target is one file directly in fuzz/src/bin/ whose main \
+            is one call of the fuzz harness",
     // A construction (decision 0279): the refusals by resolved path and over
     // the dependency graph make the wrong call impossible; this holds them
     // to the one table, and the table's grants to the code.
@@ -1646,7 +1647,7 @@ pub(crate) const RULE: Rule = Rule {
                 (CLIPPY, PASSING_CLIPPY),
                 (DENY, PASSING_DENY),
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
-                ("fuzz/targets/read.rs", UNHARNESSED),
+                ("fuzz/src/bin/read.rs", UNHARNESSED),
             ],
             links: &[],
         },
@@ -1658,9 +1659,21 @@ pub(crate) const RULE: Rule = Rule {
                 (DENY, PASSING_DENY),
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
                 (
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "fn exercise(_: &[u8]) {}\nfn main() {\n    let _ = 1;\n    atomos_fuzz::run(exercise);\n}\n",
                 ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a fuzz target in a folder of its own, which cargo builds and the fuzz stage \
+                   never runs",
+            files: &[
+                (TABLE, PASSING_TABLE),
+                (CLIPPY, PASSING_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+                ("fuzz/src/bin/read/main.rs", HARNESSED),
             ],
             links: &[],
         },
@@ -1671,9 +1684,9 @@ pub(crate) const RULE: Rule = Rule {
                 (CLIPPY, PASSING_CLIPPY),
                 (DENY, PASSING_DENY),
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
-                ("fuzz/targets/read.rs", "fn exercise(_: &[u8]) {}\n"),
+                ("fuzz/src/bin/read.rs", "fn exercise(_: &[u8]) {}\n"),
                 (
-                    "fuzz/targets/write.rs",
+                    "fuzz/src/bin/write.rs",
                     "use atomos_fuzz::run;\nfn exercise(_: &[u8]) {}\nfn main() {\n    run(exercise);\n}\n",
                 ),
             ],
@@ -1751,7 +1764,7 @@ pub(crate) const RULE: Rule = Rule {
                 (DENY, PASSING_DENY),
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
                 (
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "#![cfg_attr(test, expect(clippy::disallowed_macros, reason = \"x\"))]\nmacro_rules! m { () => { #[expect(clippy::disallowed_methods, reason = \"y\")] fn g() {} }; }\n",
                 ),
             ],
@@ -2043,9 +2056,9 @@ pub(crate) const RULE: Rule = Rule {
                 (dependencies::ROOT, ROOT_MANIFEST),
                 ("crates/atomos-alpha/Cargo.toml", ALPHA_MANIFEST),
                 ("fuzz/Cargo.toml", FUZZ_MANIFEST),
-                ("fuzz/targets/read.rs", HARNESSED),
+                ("fuzz/src/bin/read.rs", HARNESSED),
                 (
-                    "fuzz/targets/read_with.rs",
+                    "fuzz/src/bin/read_with.rs",
                     "fn key() -> u8 { 1 }\nfn exercise(_: &u8, _: &[u8]) {}\n/// One call.\nfn main() {\n    atomos_fuzz::run_with(key, exercise)\n}\n",
                 ),
             ],

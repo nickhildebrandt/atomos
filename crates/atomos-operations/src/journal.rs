@@ -31,7 +31,7 @@
 //! bytes a checkpoint.
 //!
 //! Every length it reads is bounded, and every path and word is held to
-//! [`Work::checked`]; the reader is fuzzed (`fuzz/targets/operations_journal.rs`).
+//! [`Work::checked`]; the reader is fuzzed (`fuzz/src/bin/operations_journal.rs`).
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;

@@ -15,7 +15,7 @@
 //! The rule reads, as cited, every such id written in CONTRIBUTING, in a
 //! page of `docs/` -- the decisions' records aside, which keep the words
 //! they were accepted with, examples among them -- in a list of `ci/`, and
-//! in the Rust of `crates/` and `fuzz/targets/` outside the tests: its
+//! in the Rust of `crates/` and `fuzz/src/bin/` outside the tests: its
 //! comments, its strings and the messages its findings say. A test is a
 //! file under a `tests/` directory, or what follows a file's
 //! `#[cfg(test)] mod tests`, its last item (§5d rule 29); a test names the
@@ -61,7 +61,7 @@ const PLACES: &[&str] = &[
     "ci/",
     "crates/",
     "docs/",
-    "fuzz/targets/",
+    crate::FUZZ_TARGETS,
 ];
 
 /// Whether `byte` may stand in a word beside an id, so that the id is no
@@ -116,7 +116,7 @@ fn cites(path: &str) -> bool {
     path == "CONTRIBUTING.md"
         || (path.starts_with("docs/") && markdown && !path.starts_with(RECORDS))
         || (path.starts_with("ci/") && has_extension(path, "tsv"))
-        || ((path.starts_with("crates/") || path.starts_with("fuzz/targets/"))
+        || ((path.starts_with("crates/") || path.starts_with(crate::FUZZ_TARGETS))
             && is_rust(path)
             && !path.contains("/tests/")
             && path != OWN)
@@ -402,7 +402,7 @@ mod tests {
             "ci/a.tsv",
             "crates/a/src/lib.rs",
             "crates/a/build.rs",
-            "fuzz/targets/a.rs",
+            "fuzz/src/bin/a.rs",
         ] {
             assert!(cites(path), "{path}");
         }

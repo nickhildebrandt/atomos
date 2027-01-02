@@ -5,7 +5,7 @@
 //! `loca` is out of order or of a format the specification does not
 //! define, a bare CFF program drawing a glyph by `seac`, a CID-keyed CFF
 //! program, an OpenType program without `maxp` -- each framed as the target
-//! reads its input (`fuzz/targets/read_pdf_font.rs`: a selector byte
+//! reads its input (`fuzz/src/bin/read_pdf_font.rs`: a selector byte
 //! choosing the descriptor's key, the font dictionary, a NUL byte, the
 //! program), and held to what is made here now; `ATOMOS_BLESS=1 cargo test
 //! -p atomos-pdf-font --test seeds` writes them again. Without a program a

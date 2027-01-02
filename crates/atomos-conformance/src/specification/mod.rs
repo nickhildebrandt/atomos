@@ -69,7 +69,7 @@ pub(crate) const PLACES: &[&str] = &[
     "fuzz/README.md",
     "fuzz/corpus/",
     "fuzz/dict/",
-    "fuzz/targets/",
+    crate::FUZZ_TARGETS,
 ];
 
 /// The files and directories that hold records, which a link may name as

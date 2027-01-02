@@ -84,7 +84,7 @@ const FUZZ: &str = "fuzz/Cargo.toml";
 
 /// The places whose Rust the rule reads: every crate's, and the fuzz
 /// targets'.
-const RUST: &[&str] = &["crates/", "fuzz/targets/"];
+const RUST: &[&str] = crate::RUST_SOURCES;
 
 /// A finding of the rule at `path`.
 fn finding(path: &str, (line, column): (usize, usize), message: String) -> Finding {
@@ -337,7 +337,7 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
     // A row no Rust names any longer is a finding of the tree as a whole,
     // said at the table (OWN), which is one of the rule's places.
     reach: Reach::Tree,
-    places: &[ROOT, "crates/", FUZZ, "fuzz/targets/", OWN],
+    places: &[ROOT, "crates/", FUZZ, crate::FUZZ_TARGETS, OWN],
     reads: Reads::Tokens,
     check: matched,
     breakers: &[
@@ -442,7 +442,7 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
         Case {
             name: "a fuzz target naming it",
             files: &[(
-                "fuzz/targets/serve.rs",
+                "fuzz/src/bin/serve.rs",
                 "fn main() { let _ = wayland_backend::rs::server::Backend::<()>::new; }\n",
             )],
             links: &[],
@@ -548,8 +548,8 @@ mod tests {
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates"),
         ),
         (
-            "fuzz/targets",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../fuzz/targets"),
+            "fuzz/src/bin",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../fuzz/src/bin"),
         ),
     ];
     /// Each workspace's manifest, by its path from the root, named the

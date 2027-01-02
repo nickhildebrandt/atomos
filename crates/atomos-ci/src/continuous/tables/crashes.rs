@@ -160,7 +160,7 @@ mod tests {
             input: format!("crashes/{target}/{input}"),
             seen: "2026-12-22".parse().expect("a day"),
             revision: "73472ece".to_owned(),
-            says: "panicked at targets/edit.rs:277:13: the editor read its own result".to_owned(),
+            says: "panicked at src/bin/edit.rs:277:13: the editor read its own result".to_owned(),
         }
     }
 

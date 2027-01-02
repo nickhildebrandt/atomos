@@ -118,7 +118,7 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 const ID: &str = "C-JOURNAL-1";
 
 /// The crates the rule reads, every one, and the fuzz targets.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
+const PLACES: &[&str] = crate::RUST_SOURCES;
 
 /// The rule's own source, whose cases write what it finds.
 const ITSELF: &str = "crates/atomos-conformance/src/journal_readers.rs";
@@ -1353,7 +1353,7 @@ mod tests {
                     "fn f() { let _ = format!(\"-u {}\", crate::X); }\n",
                 ),
                 (
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "fn f() { let _ = format!(\"-u {}\", crate::X); }\n",
                 ),
             ],

@@ -440,3 +440,26 @@ than the code that runs now.
   the epochs its steps were kept under, so that a step run because an
   epoch moved says which epoch and which part -- "its crate `atomos-init`
   changed" -- apart from a step that changed (REQ-ENGINE-11).
+
+## Amended 2026-12-31: the resolved features keep their inputs line, and the fuzz targets' lock is derived
+
+The brief 03-derivedrest (the study qualityconcept A5, roadmap M0.798)
+asked to drop the resolved features' `inputs` line, the hash of the lock
+and the manifests the file was written from, and to write the file in the
+release tier alone if no program read it outside the release. Both are
+left: the build scripts of the cache epochs read the line at every build
+(`atomos-epoch`), and it is what keeps a stale copy sound as above -- an
+epoch takes the lock and the manifests themselves where the line is not
+theirs. The file is read by every build, so it stays in the tree, derived
+where a tree is put together; 171 of the last 300 commits that changed it
+changed that line alone, which the merge that keeps ours's copy and the
+derivation after it already take off the lanes' diffs.
+
+The fuzz targets' lock, which the deps stage held to the workspace's
+versions by comparing the two locks (C-DEPS-2), is derived from the
+workspace's lock instead (`cargo xtask build derived`): every package
+the two share at the workspace's version, cargo's resolution kept for the
+packages the fuzz targets alone use. It is derived in part (decision 0252,
+amended 2026-12-31): its merge is the locks' driver, and the derivation
+runs after it. The deps stage's job `derived` holds it to its derivation
+in every tier, as it holds the resolved features.

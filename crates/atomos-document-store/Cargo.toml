@@ -68,7 +68,7 @@ atomos-test-harness = { workspace = true }
 # A bus of the test's own, atomos's own broker (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The FUSE requests' reader and the documents' table held to any input
-# (§7); the afl target is fuzz/targets/read_document_store_input.rs.
+# (§7); the afl target is fuzz/src/bin/read_document_store_input.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

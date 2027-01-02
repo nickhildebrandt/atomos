@@ -78,7 +78,7 @@ atomos-ip-address = { workspace = true }
 # printer a test stands up; and systemd-analyze asked of the units.
 atomos-testkit = { workspace = true }
 # The readers of a request and of the directory held to any input (§7);
-# the afl target is fuzz/targets/read_print_request.rs.
+# the afl target is fuzz/src/bin/read_print_request.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

@@ -30,7 +30,7 @@
 //! dependency, which is the key even where `package` renames the package.
 //! The fuzz targets' manifest is read the same way: each key of its
 //! `[dependencies]` is named by a file under `fuzz/src/` or
-//! `fuzz/targets/`, but its link to `atomos-hardware`, which C-PROCESSOR-2
+//! `fuzz/src/bin/`, but its link to `atomos-hardware`, which C-PROCESSOR-2
 //! asks of it for the processor level's guards whether a target names the
 //! crate or not: the guards hold where cargo builds the crate. The tables are `[dependencies]`, `[dev-dependencies]`
 //! and `[build-dependencies]`, and each of the three under every
@@ -65,8 +65,9 @@ const PARAGRAPH: &str = "\u{a7}4";
 /// The fuzz targets' manifest.
 const FUZZ: &str = "fuzz/Cargo.toml";
 
-/// Where the fuzz targets' code is: their library and the targets.
-const FUZZ_CODE: [&str; 2] = ["fuzz/src/", "fuzz/targets/"];
+/// Where the fuzz targets' code is: their library and, in its `bin/`, the
+/// targets.
+const FUZZ_CODE: [&str; 1] = ["fuzz/src/"];
 
 /// The directories of a crate whose files are its tests'.
 const TEST_DIRECTORIES: [&str; 3] = ["tests/", "benches/", "examples/"];
@@ -139,7 +140,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Deps,
     // A finding in a manifest rests on the crate's Rust files.
     reach: Reach::Tree,
-    places: &["crates/", FUZZ, FUZZ_CODE[0], FUZZ_CODE[1]],
+    places: &["crates/", FUZZ, FUZZ_CODE[0]],
     // Its files' tokens, lexed once a run (the helpers' lexemes).
     reads: Reads::Tokens,
     check,
@@ -268,7 +269,7 @@ pub(crate) const RULE: Rule = Rule {
                      atomos-json = { path = \"../crates/atomos-json\" }\n",
                 ),
                 (
-                    "fuzz/targets/read_json.rs",
+                    "fuzz/src/bin/read_json.rs",
                     "#![no_main]\n\nfn main() {\n    \
                      afl::fuzz!(|input: &[u8]| { let _ = input; });\n}\n",
                 ),
@@ -430,7 +431,7 @@ pub(crate) const RULE: Rule = Rule {
                     "//! The entry.\n\nuse atomos_syscall_process::limit;\n",
                 ),
                 (
-                    "fuzz/targets/read_json.rs",
+                    "fuzz/src/bin/read_json.rs",
                     "#![no_main]\n\nfn main() {\n    afl::fuzz!(|input: &[u8]| {\n        \
                      let _ = atomos_json::read(input);\n    });\n}\n",
                 ),
@@ -836,9 +837,9 @@ mod tests {
         assert_eq!(
             paths(&[
                 ("fuzz/Cargo.toml", "[package]\nname = \"atomos-fuzz\"\n"),
-                ("fuzz/targets/read_a.rs", "fn open( {\n"),
+                ("fuzz/src/bin/read_a.rs", "fn open( {\n"),
             ]),
-            ["fuzz/targets/read_a.rs"]
+            ["fuzz/src/bin/read_a.rs"]
         );
     }
 

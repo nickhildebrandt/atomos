@@ -81,7 +81,7 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "a long test file outside a crate's src",
-            files: &[HEADER, ("fuzz/targets/read.rs", OVER)],
+            files: &[HEADER, ("fuzz/src/bin/read.rs", OVER)],
             links: &[],
         },
         Case {

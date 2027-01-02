@@ -43,7 +43,7 @@ atomos-cryptography = { workspace = true }
 # beside it (§5d rules 34 and 51).
 atomos-testkit = { workspace = true }
 # The snapshot's and the tree's laws over generated trees (§7); the afl
-# target is fuzz/targets/read_store_tree.rs.
+# target is fuzz/src/bin/read_store_tree.rs.
 proptest = { workspace = true }
 # A directory of a test's own under the target's (§7).
 tempfile = { workspace = true }

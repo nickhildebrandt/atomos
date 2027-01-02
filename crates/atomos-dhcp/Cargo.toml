@@ -59,7 +59,7 @@ atomos-syscall = { workspace = true }
 # (§7), and Debian's pinned Kea laid over the machine's own (decision 0077).
 atomos-testkit = { workspace = true }
 # The codec and the client held to their laws over any input (§7); the afl
-# targets are fuzz/targets/read_dhcp4_*.rs and drive_dhcp4_client.rs.
+# targets are fuzz/src/bin/read_dhcp4_*.rs and drive_dhcp4_client.rs.
 proptest = { workspace = true }
 
 [lints]

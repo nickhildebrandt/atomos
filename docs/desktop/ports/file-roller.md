@@ -425,10 +425,10 @@ Upstream has no other tests. The port adds:
   paired runs, judged in the affected and the coverage stage alike;
   measurement 0195, whose paired distribution an ignored test of the file
   measures);
-- fuzz targets `fuzz/targets/serve_archive.rs` (any bytes identified,
+- fuzz targets `fuzz/src/bin/serve_archive.rs` (any bytes identified,
   listed, read decoded, checked and as stored by the reader's own work,
   every answer reading and in its turn) and
-  `fuzz/targets/read_archive_answer.rs` (any bytes read as a message of
+  `fuzz/src/bin/read_archive_answer.rs` (any bytes read as a message of
   the protocol's answers, back to back, and one at a time where they lie,
   each answer's data borrowed from the message);
 - program: the window tests (`tests/window.rs`, `harness = false`) --

@@ -73,9 +73,8 @@
 //!   technology's primitives; and each row saying how a second
 //!   implementation is caught.
 //! - C-FORMATS-2 (class T, test registry) holds every format or protocol
-//!   read to the fuzz targets that read it: at least one, each a `[[bin]]`
-//!   of `fuzz/Cargo.toml` at `targets/<name>.rs` whose source names the
-//!   owner's crate.
+//!   read to the fuzz targets that read it: at least one, each a target
+//!   cargo finds in `fuzz/src/bin/` whose source names the owner's crate.
 //!
 //! The lists are read as every list of `ci/` is (`crate::lists`): a row out
 //! of its list's form is C-LISTS-1's finding and no row here.
@@ -93,7 +92,10 @@ use crate::flat::{Stream, Token};
 use crate::lists::finding as at;
 use crate::manifests;
 use crate::owners::{self, Row, is_crate};
-use crate::{Class, Finding, Reach, Reads, Rule, Set, Tree, syntax, technology_register};
+use crate::{
+    Class, FUZZ_TARGETS, Finding, Reach, Reads, Rule, Set, Tree, fuzz_targets, syntax,
+    technology_register,
+};
 
 /// The id of the rule over the owners.
 const OWNERSHIP: &str = "C-TECHNOLOGIES-1";
@@ -187,11 +189,8 @@ const NAMED_BACK: &str = "(ci/technologies.tsv: ";
 /// The workspace's lock, whose packages a library is one of.
 const LOCK: &str = "Cargo.lock";
 
-/// The fuzz project's manifest, whose `[[bin]]`s are its targets.
+/// The fuzz project's manifest.
 const FUZZ_MANIFEST: &str = "fuzz/Cargo.toml";
-
-/// Where the fuzz targets' sources are.
-const FUZZ_TARGETS: &str = "fuzz/targets/";
 
 /// The tables of a manifest whose dependencies its built code links.
 const BUILT_WITH: [&str; 2] = ["dependencies", "build-dependencies"];
@@ -213,7 +212,7 @@ const OWNERSHIP_PLACES: &[&str] = &[
 ];
 
 /// The places C-FORMATS-2 reads.
-const FUZZING_PLACES: &[&str] = &[TABLE, FUZZ_MANIFEST, FUZZ_TARGETS];
+const FUZZING_PLACES: &[&str] = &[TABLE, FUZZ_TARGETS];
 
 /// What a technology is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1271,21 +1270,19 @@ fn project(tree: &Tree) -> Option<Project> {
     Some(Project {
         name,
         depends,
-        targets: bins(&manifest),
+        targets: targets(tree),
     })
 }
 
 /// Whether the fuzz target `target` of `project` uses `package`: its
-/// source, at the path the manifest gives it, names the package's crate.
-/// A source that is not there or does not lex uses none; C-FORMATS-2 says
-/// why.
+/// source names the package's crate. A target that is not there or does
+/// not lex uses none; C-FORMATS-2 says why.
 fn uses(tree: &Tree, project: &Project, target: &str, package: &str) -> bool {
-    let Some(source) = project.targets.get(target) else {
+    let Some(path) = project.targets.get(target) else {
         return false;
     };
-    let path = format!("fuzz/{source}");
-    tree.file(&path)
-        .and_then(|bytes| syntax::lexed(&path, bytes, OWNERSHIP).ok())
+    tree.file(path)
+        .and_then(|bytes| syntax::lexed(path, bytes, OWNERSHIP).ok())
         .is_some_and(|(_, tokens)| names_identifier(tokens.stream(), &package.replace('-', "_")))
 }
 
@@ -1724,28 +1721,11 @@ fn owed(
     findings
 }
 
-/// The fuzz project's targets, by name with the path its manifest gives
-/// each; `None` where the manifest is not there or does not read.
-fn targets(tree: &Tree) -> Option<BTreeMap<String, String>> {
-    let text = std::str::from_utf8(tree.file(FUZZ_MANIFEST)?).ok()?;
-    let manifest = text.parse::<toml::Table>().ok()?;
-    Some(bins(&manifest))
-}
-
-/// The targets of the fuzz project's manifest `manifest`, by name with the
-/// path it gives each.
-fn bins(manifest: &toml::Table) -> BTreeMap<String, String> {
-    manifest
-        .get("bin")
-        .and_then(toml::Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|bin| {
-            Some((
-                bin.get("name")?.as_str()?.to_owned(),
-                bin.get("path")?.as_str()?.to_owned(),
-            ))
-        })
+/// The fuzz project's targets, as cargo finds them, by name with the path
+/// of each one's source.
+fn targets(tree: &Tree) -> BTreeMap<String, String> {
+    fuzz_targets(tree)
+        .map(|target| (target.name.to_owned(), target.path.to_owned()))
         .collect()
 }
 
@@ -1773,15 +1753,7 @@ fn fuzzed(tree: &Tree) -> Vec<Finding> {
     if technologies.is_empty() {
         return Vec::new();
     }
-    let Some(targets) = targets(tree) else {
-        return vec![at(
-            FUZZING,
-            FUZZ_MANIFEST,
-            0,
-            "is not there or does not read, and a format's fuzz targets are its [[bin]]s"
-                .to_owned(),
-        )];
-    };
+    let targets = targets(tree);
     let mut findings = Vec::new();
     for technology in &technologies {
         let refused = |message: String| at(FUZZING, TABLE, technology.line, message);
@@ -1802,22 +1774,17 @@ fn fuzzed(tree: &Tree) -> Vec<Finding> {
             .as_ref()
             .map_or_else(String::new, |owner| owner.package.replace('-', "_"));
         for target in &technology.fuzz {
-            let source = format!("targets/{target}.rs");
-            if targets.get(target) != Some(&source) {
+            let Some((path, bytes)) = targets
+                .get(target)
+                .and_then(|path| tree.file(path).map(|bytes| (path, bytes)))
+            else {
                 findings.push(refused(format!(
-                    "names the fuzz target {target}, which {FUZZ_MANIFEST} has no [[bin]] of at \
-                     {source}"
-                )));
-                continue;
-            }
-            let path = format!("fuzz/{source}");
-            let Some(bytes) = tree.file(&path) else {
-                findings.push(refused(format!(
-                    "names the fuzz target {target}, whose source {path} is not there"
+                    "names the fuzz target {target}, which is no target of {FUZZ_TARGETS}: no \
+                     {FUZZ_TARGETS}{target}.rs"
                 )));
                 continue;
             };
-            match syntax::lexed(&path, bytes, FUZZING) {
+            match syntax::lexed(path, bytes, FUZZING) {
                 Err(unlexed) => findings.push(unlexed),
                 Ok((_, tokens)) => {
                     if !names_identifier(tokens.stream(), &crate_identifier) {
@@ -1870,8 +1837,8 @@ pub(crate) const FUZZ: Rule = Rule {
     id: FUZZING,
     paragraph: "\u{a7}4",
     holds: "every format or protocol of ci/technologies.tsv its owner reads names a fuzz \
-            target, and each it names is a [[bin]] of fuzz/Cargo.toml at targets/<name>.rs that \
-            names the owner's crate",
+            target, and each it names is a target of fuzz/src/bin/ that names the owner's \
+            crate",
     // A property over the inventory of the tests (decision 0279 §2): every
     // reader of a format has a fuzz target.
     class: Class::TestRegistry,
@@ -2130,47 +2097,47 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-625. Technique: fault injection -- a target the
-    /// fuzz project's manifest does not name, and one it names whose source
-    /// is not there, then the source written. Oracle: specification (the
-    /// fuzz project stands in `tests:` only where a target of the row uses
-    /// the library: its source names the library's crate). Neither target
-    /// uses the library until its source names it.
+    /// Verifies: REQ-CI-625. Technique: fault injection -- a target whose
+    /// source is not in the tree, then its source written, and a file of
+    /// a target's folder that is no target's root. Oracle: specification
+    /// (the fuzz project stands in `tests:` only where a target of the row
+    /// uses the library: its source names the library's crate; a target is
+    /// a program cargo finds in `fuzz/src/bin/`). No target uses the
+    /// library until its source names it.
     #[test]
     fn a_fuzz_target_without_its_source_uses_no_library() {
         let mut tree = Tree::new();
         tree.insert(
             "fuzz/Cargo.toml",
-            "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\npng = \"0.18.0\"\n\n[[bin]]\n\
-             name = \"decode_png\"\npath = \"targets/decode_png.rs\"\n",
+            "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\npng = \"0.18.0\"\n",
         );
+        let uses_png = "fn main() {\n    let _ = png::Decoder::new(&[][..]);\n}\n";
+        tree.insert("fuzz/src/bin/read_png/part.rs", uses_png);
         let fuzz = project(&tree).expect("the fuzz project reads");
-        assert!(!uses(&tree, &fuzz, "read_png", "png"));
         assert!(!uses(&tree, &fuzz, "decode_png", "png"));
-        tree.insert(
-            "fuzz/targets/decode_png.rs",
-            "fn main() {\n    let _ = png::Decoder::new(&[][..]);\n}\n",
-        );
+        assert!(!uses(&tree, &fuzz, "read_png", "png"));
+        tree.insert("fuzz/src/bin/decode_png.rs", uses_png);
+        let fuzz = project(&tree).expect("the fuzz project reads");
         assert!(uses(&tree, &fuzz, "decode_png", "png"));
+        assert!(!uses(&tree, &fuzz, "read_png", "png"));
     }
 
     /// Verifies: REQ-CI-626. Technique: partition, by fault injection: a
     /// tree of a format read and its target, then the target taken out of
-    /// the manifest, made to read through another crate, and the format
-    /// left without a target. Oracle: specification (a format read is
-    /// fuzzed by a target of the fuzz project that names its owner's
-    /// crate). Each fault is said at the format's row with its cause, and
-    /// a format the owner only writes needs no target.
+    /// the tree, made to read through another crate, and the format left
+    /// without a target. Oracle: specification (a format read is fuzzed by
+    /// a target of the fuzz project that names its owner's crate). Each
+    /// fault is said at the format's row with its cause, and a format the
+    /// owner only writes needs no target.
     #[test]
     fn a_format_read_is_held_to_targets_of_the_fuzz_project_that_name_its_owner() {
-        let manifest = "[package]\nname = \"atomos-fuzz\"\n\n[[bin]]\nname = \"read_it\"\npath = \"targets/read_it.rs\"\n";
-        let tree = |table: &str, manifest: &str, source: &str| {
+        let tree = |table: &str, target: &str, source: &str| {
             let mut tree = Tree::new();
             tree.insert(TABLE, format!("{HEAD}{table}"));
-            tree.insert("fuzz/Cargo.toml", manifest);
-            tree.insert("fuzz/targets/read_it.rs", source);
+            tree.insert(format!("fuzz/src/bin/{target}"), source);
             tree
         };
+        let root = "read_it.rs";
         let said = |tree: &Tree| -> Vec<(usize, String)> {
             (FUZZ.check)(tree)
                 .into_iter()
@@ -2179,29 +2146,25 @@ mod tests {
         };
         let row = "PNG\tatomos-png\treads\t-\tread_it\treview: a reader by hand\tthe decision\n";
         let through_owner = "fn main() {\n    let _ = atomos_png::read(&[]);\n}\n";
-        assert_eq!(said(&tree(row, manifest, through_owner)), []);
+        assert_eq!(said(&tree(row, root, through_owner)), []);
         assert_eq!(
-            said(&tree(
-                row,
-                "[package]\nname = \"atomos-fuzz\"\n",
-                through_owner
-            )),
+            said(&tree(row, "read_it/read.rs", through_owner)),
             [(
                 3,
-                "names the fuzz target read_it, which fuzz/Cargo.toml has no [[bin]] of at \
-                 targets/read_it.rs"
+                "names the fuzz target read_it, which is no target of fuzz/src/bin/: no \
+                 fuzz/src/bin/read_it.rs"
                     .to_owned()
             )]
         );
         assert_eq!(
             said(&tree(
                 row,
-                manifest,
+                root,
                 "fn main() {\n    let _ = png::Decoder::new(&[][..]);\n}\n"
             )),
             [(
                 3,
-                "names the fuzz target read_it, whose source fuzz/targets/read_it.rs names no \
+                "names the fuzz target read_it, whose source fuzz/src/bin/read_it.rs names no \
                  atomos_png: a format's target reads it through its owner"
                     .to_owned()
             )]
@@ -2209,7 +2172,7 @@ mod tests {
         assert_eq!(
             said(&tree(
                 "PNG\tatomos-png\treads\t-\t-\treview: a reader by hand\tthe decision\n",
-                manifest,
+                root,
                 through_owner
             )),
             [(
@@ -2222,7 +2185,7 @@ mod tests {
         assert_eq!(
             said(&tree(
                 "WebP\tatomos-site\twrites\timage-webp\t-\tthe decision\n",
-                manifest,
+                root,
                 through_owner
             )),
             []

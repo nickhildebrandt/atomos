@@ -25,7 +25,7 @@ thiserror = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The router held to its laws over any history (§7); the afl target is
-# fuzz/targets/drive_vrrp_router.rs.
+# fuzz/src/bin/drive_vrrp_router.rs.
 proptest = { workspace = true }
 
 [lints]

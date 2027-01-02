@@ -427,3 +427,22 @@ added twice, and two rows that differ are neither.
   place -- and rows no side changed both of merge without one (a property
   test); the real row of train T, as the fold read it, stops the fold end
   to end.
+
+## Amended 2026-12-31: a file derived in part
+
+A derived file whose derivation keeps a part written by hand is derived
+in part (roadmap M0.798): `part:` beside `derived:` in `ci/generated.tsv`,
+saying which part is derived. The test kinds' page keeps the why of each
+kind a crate has none of, the inventory of sources the why of each source
+that yields none, and the fuzz targets' lock what cargo resolved for the
+packages the workspace's lock does not hold. Keeping ours's copy would
+drop theirs's written part, so such a file is merged by the driver of its
+form -- the rows' or the locks' -- and derived again after;
+`merge=atomos-derived` names the wholly derived files alone, and `cargo
+xtask build derived` refuses a table and attributes that say otherwise.
+The two pages are held to their derivations by the rules of the lint
+stage that read what they are derived from (C-INVENTORY-3, C-SPEC-2), the
+lock by the deps stage's job `derived`. No command of their own writes
+the three: their rows name `cargo xtask build derived`, which writes each
+with every other derived file, and `cargo xtask validate derived` holds
+them.

@@ -1146,7 +1146,7 @@ esac
             "ci/tools.tsv",
             &TOOLS.replace("/dev/null", "/dev/atomos-no-such-device"),
         );
-        put(&root, "fuzz/targets/edit.rs", "");
+        put(&root, "fuzz/src/bin/edit.rs", "");
         put(&root, "fuzz/corpus/edit/a", "seed");
         // The processor the targets are built for, which the build reads.
         put(
@@ -1212,7 +1212,7 @@ esac
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();
         let (output, kept) = Output::kept(false);
-        put(root, "fuzz/targets/edit.rs", "");
+        put(root, "fuzz/src/bin/edit.rs", "");
         put(root, "fuzz/corpus/edit/a", "seed");
         put(root, "crates/a/src/lib.rs", "fn kept() {}\n");
         put(

@@ -22,7 +22,7 @@ thiserror = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The codecs and the authenticator held to their laws over any input (§7);
-# the afl targets are fuzz/targets/read_eapol_pdu.rs and
+# the afl targets are fuzz/src/bin/read_eapol_pdu.rs and
 # drive_port_authenticator.rs.
 proptest = { workspace = true }
 

@@ -34,7 +34,7 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # Every code written and read back, and what a hand makes of it, against
 # the code's distance (§7: every parser boundary); the afl target is
-# fuzz/targets/read_recovery_code.rs.
+# fuzz/src/bin/read_recovery_code.rs.
 proptest = { workspace = true }
 
 [features]

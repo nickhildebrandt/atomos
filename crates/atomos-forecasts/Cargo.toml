@@ -108,7 +108,7 @@ atomos-catalogue = { workspace = true }
 # MET is stood for by, and the loopback server a test's MET is.
 atomos-testkit = { workspace = true }
 # Its readers and the cell held to any input (§7); the afl targets are
-# fuzz/targets/read_forecasts_*.rs.
+# fuzz/src/bin/read_forecasts_*.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052): the socket a test's service binds, and its cache.

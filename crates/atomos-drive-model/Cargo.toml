@@ -36,7 +36,7 @@ atomos-error = { workspace = true }
 # 51).
 atomos-testkit = { workspace = true }
 # The fold's laws over long logs (§7); the afl targets are
-# fuzz/targets/read_drive_entry.rs and fold_drive.rs.
+# fuzz/src/bin/read_drive_entry.rs and fold_drive.rs.
 proptest = { workspace = true }
 
 [lints]

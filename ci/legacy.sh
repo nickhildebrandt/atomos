@@ -1142,7 +1142,7 @@ check_released_ports() {
     # with a block its port leaves -- and asks itself its FIXED cases first.
     have_python "the released ports" || return
     local sources=() found
-    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
+    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/src/bin/*.rs')
     if ! found="$(python3 -I "$REPO_ROOT/ci/released-ports.py" "$REPO_ROOT" "${sources[@]}")"; then
         local line
         while IFS= read -r line; do
@@ -4500,11 +4500,11 @@ stage_fuzz() {
     local targets=()
     while IFS= read -r target; do
         targets+=("$(basename "$target" .rs)")
-    done < <(find "$fuzz_dir/targets" -maxdepth 1 -name '*.rs' 2>/dev/null | sort)
+    done < <(find "$fuzz_dir/src/bin" -maxdepth 1 -name '*.rs' 2>/dev/null | sort)
 
     if [ ${#targets[@]} -eq 0 ]; then
         fail "fuzz/ exists but declares no targets (§7)"
-        action "add one under fuzz/targets/, or remove the directory"
+        action "add one under fuzz/src/bin/, or remove the directory"
         return
     fi
 

@@ -1364,12 +1364,12 @@ fn glib_and_its_bindings_are_refused_outside_the_desktop() {
     }
 }
 
-/// Verifies: REQ-CI-609, C-FUZZ-1. Technique: equivalence classes of a
-/// target's `main`. Oracle: the rule -- a main that is one call of
-/// `atomos_fuzz::run`, `run_with` or `run_on` passes; one that reads its
-/// input itself, does more, names the harness by an import or is not
-/// there is found at its line, and a file below a target's directory
-/// is no target.
+/// Verifies: REQ-CI-609, REQ-CI-6263, C-FUZZ-1. Technique: equivalence classes
+/// of a target's `main`. Oracle: the rule -- a main that is one call of
+/// `atomos_fuzz::run`, `run_with` or `run_on` passes; one that reads its input
+/// itself, does more, names the harness by an import or is not there is found
+/// at its line, and a file in a folder of the targets' directory is found at
+/// its first.
 #[test]
 fn a_fuzz_target_whose_main_is_not_one_call_of_the_harness_is_found() {
     let base = [
@@ -1384,31 +1384,37 @@ fn a_fuzz_target_whose_main_is_not_one_call_of_the_harness_is_found() {
         said(&files)
     };
     assert_eq!(
-        with("fuzz/targets/read.rs", HARNESSED),
+        with("fuzz/src/bin/read.rs", HARNESSED),
         Vec::<String>::new()
     );
     assert_eq!(
         with(
-            "fuzz/targets/read.rs",
+            "fuzz/src/bin/read.rs",
             "fn exercise(_: &[u8]) {}\nfn main() {\n    atomos_fuzz::run_on(1 << 24, exercise)\n}\n",
         ),
         Vec::<String>::new()
     );
+    // A folder's file, a target cargo builds or a part of one: found at
+    // its first line, whatever it holds.
+    for path in ["fuzz/src/bin/read/main.rs", "fuzz/src/bin/common/shared.rs"] {
+        let found = with(path, HARNESSED);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].starts_with(&format!("{path}:1: is in a folder of fuzz/src/bin/")),
+            "{found:?}"
+        );
+    }
     assert_eq!(
-        with("fuzz/targets/common/shared.rs", "pub fn shared() {}\n"),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        with("fuzz/targets/seeds.txt", "fn main() {}\n"),
+        with("fuzz/src/bin/seeds.txt", "fn main() {}\n"),
         Vec::<String>::new()
     );
     // Found once: a target that does not parse, and one that does not
     // even lex, which the reading of every file's lifts finds.
     for text in ["fn main() { let }\n", "fn main( {\n"] {
-        let unread = with("fuzz/targets/read.rs", text);
+        let unread = with("fuzz/src/bin/read.rs", text);
         assert_eq!(unread.len(), 1, "{unread:?}");
         assert!(
-            unread[0].starts_with("fuzz/targets/read.rs:0: is no Rust the rule can read"),
+            unread[0].starts_with("fuzz/src/bin/read.rs:0: is no Rust the rule can read"),
             "{unread:?}"
         );
     }
@@ -1442,8 +1448,8 @@ fn a_fuzz_target_whose_main_is_not_one_call_of_the_harness_is_found() {
         ),
     ] {
         assert_eq!(
-            with("fuzz/targets/read.rs", text),
-            [format!("fuzz/targets/read.rs:{line}: {message}")],
+            with("fuzz/src/bin/read.rs", text),
+            [format!("fuzz/src/bin/read.rs:{line}: {message}")],
             "{text}"
         );
     }

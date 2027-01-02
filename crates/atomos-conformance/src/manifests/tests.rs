@@ -245,19 +245,6 @@ fn a_manifest_that_is_no_toml_is_one_finding_of_section_five() {
 }
 
 #[test]
-fn a_fuzz_lock_beside_no_workspace_lock_is_one_finding() {
-    // Boundary: the fuzz targets' lock there, the workspace's not.
-    // Oracle: §10 -- a place a check reads that is not there fails it.
-    let mut tree = Tree::new();
-    tree.insert(super::FUZZ_MANIFEST.0, super::FUZZ_MANIFEST.1);
-    tree.insert(super::FUZZ_LOCK, super::LOCK_SYN_201);
-    let found = super::fuzz_lock(&tree);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].path, super::LOCK);
-    assert_eq!(found[0].message, "Cargo.lock is not there");
-}
-
-#[test]
 fn a_root_manifest_that_is_no_toml_is_said_by_section_five_alone() {
     // One finding per cause: a root manifest that is no TOML is §5's
     // finding; C-WORKSPACE-1 and C-DEPS-1, which read the members it
@@ -662,26 +649,6 @@ const EXPECTED: &[(&str, &str, &str)] = &[
         "C-DEPS-2",
         "a dependency inherited with a path of its own",
         "[dev-dependencies] syn inherits from the workspace and names its own source as well",
-    ),
-    (
-        "C-DEPS-2",
-        "the fuzz lock a compatible version behind",
-        "fuzz/Cargo.lock resolves syn 2.0.0, and the workspace's lock 2.0.1",
-    ),
-    (
-        "C-DEPS-2",
-        "no fuzz manifest to read",
-        "fuzz/Cargo.toml is not there",
-    ),
-    (
-        "C-DEPS-2",
-        "no fuzz lock beside the fuzz manifest",
-        "fuzz/Cargo.lock is missing",
-    ),
-    (
-        "C-DEPS-2",
-        "a lock Cargo does not write",
-        "Cargo.lock is no lock Cargo writes",
     ),
     (
         "C-MANIFEST-1",

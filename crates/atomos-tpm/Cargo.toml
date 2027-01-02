@@ -77,7 +77,7 @@ atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # oracles run (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # A kept key's reader and the policy held to any input (§7); the afl
-# target is fuzz/targets/read_tpm_key.rs.
+# target is fuzz/src/bin/read_tpm_key.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }

@@ -1743,7 +1743,10 @@ impl Repository {
     ///
     /// A file that could not be read, or a table out of its form.
     pub fn read(root: &Path, revision: String, named: &BTreeSet<&str>) -> Result<Self, Error> {
-        let directory = root.join("fuzz/targets");
+        // The targets as every reader of the set reads them
+        // (`atomos_conformance::fuzz_targets`): each Rust file directly in
+        // the folder, the one form C-OWNERS-1 lets a target have.
+        let directory = root.join(atomos_conformance::FUZZ_TARGETS.trim_end_matches('/'));
         let targets = std::fs::read_dir(&directory)
             .and_then(|listing| {
                 listing
@@ -1753,7 +1756,7 @@ impl Repository {
                     .collect::<Result<Vec<String>, _>>()
             })
             .map_err(|source| Error::File {
-                path: directory,
+                path: directory.clone(),
                 source,
             })?
             .into_iter()

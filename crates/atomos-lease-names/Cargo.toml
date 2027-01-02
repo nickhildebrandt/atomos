@@ -57,7 +57,7 @@ atomos-serving = { workspace = true }
 atomos-testkit = { workspace = true }
 # The policy, the source's changes and the reader of what the program told
 # held to any input (§7); the afl target of the last is
-# fuzz/targets/read_lease_names_told.rs.
+# fuzz/src/bin/read_lease_names_told.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

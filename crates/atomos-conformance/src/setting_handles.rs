@@ -28,7 +28,7 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 const ID: &str = "C-SETTINGS-1";
 
 /// The places the rule reads: the crates and the fuzz targets.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
+const PLACES: &[&str] = crate::RUST_SOURCES;
 
 /// The model's own crate, which defines the handles and tests their
 /// panics at run time.
@@ -189,7 +189,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a setting made in a const fn, which runs at run time too",
             files: &[(
-                "fuzz/targets/a.rs",
+                "fuzz/src/bin/a.rs",
                 "const fn dark() -> Setting<bool> { Setting::new(&DEFINITIONS[0]) }\n",
             )],
             links: &[],
@@ -251,7 +251,7 @@ mod tests {
         assert_eq!(found(0), [(lib.clone(), 2, 19)]);
         let test = "crates/atomos-alpha/tests/a.rs".to_owned();
         assert_eq!(found(1), [(test.clone(), 2, 19), (test, 3, 36)]);
-        assert_eq!(found(2), [("fuzz/targets/a.rs".to_owned(), 1, 36)]);
+        assert_eq!(found(2), [("fuzz/src/bin/a.rs".to_owned(), 1, 36)]);
         assert_eq!(found(3), [(lib, 0, 0)]);
         let said = (RULE.check)(&RULE.breakers[0].tree())
             .iter()

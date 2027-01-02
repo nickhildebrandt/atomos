@@ -29,7 +29,7 @@ thiserror = { workspace = true }
 # every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The protocol's records, the admissions and the messages held to any
-# input (§7); the afl target is fuzz/targets/read_signer_request.rs.
+# input (§7); the afl target is fuzz/src/bin/read_signer_request.rs.
 proptest = { workspace = true }
 
 [lints]

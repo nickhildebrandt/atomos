@@ -38,7 +38,7 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # Every profile written and read back, and its equivalent spellings read
 # alike (§7: every parser boundary); the afl target is
-# fuzz/targets/read_app_profile.rs.
+# fuzz/src/bin/read_app_profile.rs.
 proptest = { workspace = true }
 # An image's root of its own for each test of how a profile is had from
 # it, the missing one among them.

@@ -189,7 +189,7 @@ pub(crate) const RULE: Rule = Rule {
             name: "unsafe in a macro's body outside the exceptions' modules",
             files: &[
                 (
-                    "fuzz/targets/a.rs",
+                    "fuzz/src/bin/a.rs",
                     "// SAFETY: none holds.\nm! { unsafe { f() } }",
                 ),
                 (
@@ -298,7 +298,7 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "no Rust file of the crates to read",
-            files: &[("fuzz/targets/read.rs", "fn main() {}")],
+            files: &[("fuzz/src/bin/read.rs", "fn main() {}")],
             links: &[],
         },
     ],
@@ -789,7 +789,7 @@ mod tests {
             "crates",
             "crates/atomos-a/src/sys",
             "fuzz",
-            "fuzz/targets",
+            "fuzz/src/bin",
             "fuzzy",
             "crates-old",
             "docs/linked",
@@ -802,7 +802,7 @@ mod tests {
             .collect();
         assert_eq!(
             found,
-            ["crates", "crates/atomos-a/src/sys", "fuzz", "fuzz/targets"]
+            ["crates", "crates/atomos-a/src/sys", "fuzz", "fuzz/src/bin"]
                 .map(|link| (link.to_owned(), ID))
         );
     }
@@ -833,7 +833,7 @@ mod tests {
             ),
             (
                 "unsafe in a macro's body outside the exceptions' modules",
-                vec![at("fuzz/targets/a.rs", 2, 6, OUTSIDE)],
+                vec![at("fuzz/src/bin/a.rs", 2, 6, OUTSIDE)],
             ),
             (
                 "unsafe without a SAFETY comment above it",
@@ -1164,7 +1164,7 @@ mod tests {
             "crates/atomos-a/mysrc/lib.rs",
             "crates/atomos-a/src/lib.rs.orig",
             "crates/atomos-a/src/xlib.rs",
-            "fuzz/targets/main.rs",
+            "fuzz/src/bin/main.rs",
         ] {
             assert!(!is_crate_root(path), "{path}");
         }
@@ -1247,10 +1247,10 @@ mod tests {
         // A use outside the exceptions is a use all the same: found, and
         // with nothing lifted, the lift is missed too.
         assert_eq!(
-            found(&[root, ("fuzz/targets/a.rs", "fn main() { unsafe {} }")]),
+            found(&[root, ("fuzz/src/bin/a.rs", "fn main() { unsafe {} }")]),
             [
-                at("fuzz/targets/a.rs", 1, 13, OUTSIDE),
-                at("fuzz/targets/a.rs", 1, 13, UNLIFTED)
+                at("fuzz/src/bin/a.rs", 1, 13, OUTSIDE),
+                at("fuzz/src/bin/a.rs", 1, 13, UNLIFTED)
             ]
         );
     }

@@ -1176,6 +1176,7 @@ mod tests {
                 generator: generator.to_owned(),
                 held: false,
                 derived: false,
+                part: false,
             };
             assert_eq!(
                 row_command(&row).expect(generator),

@@ -89,7 +89,7 @@ the field the File Systems page names as the device.
 Every file is the kernel's text, read as bytes; a name or a command line
 is any bytes a process chose, and is read as UTF-8 with the invalid bytes
 replaced, never trusted to be text. The parsers are fuzzed by one target,
-`fuzz/targets/read_proc.rs`, whose first byte chooses the parser.
+`fuzz/src/bin/read_proc.rs`, whose first byte chooses the parser.
 
 | File | Reference | What is read |
 |---|---|---|

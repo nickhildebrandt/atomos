@@ -1052,7 +1052,7 @@ mod tests {
     fn fuzz() -> Metadata {
         workspace(vec![package(
             "atomos-fuzz",
-            vec![target("read_a", "bin", "fuzz/targets/read_a.rs", &[])],
+            vec![target("read_a", "bin", "fuzz/src/bin/read_a.rs", &[])],
             &[],
         )])
     }

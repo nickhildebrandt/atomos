@@ -144,22 +144,18 @@ const DEBTS: (&str, &str) = (
     ),
 );
 
-/// The fuzz project, a target of each format.
-const FUZZ: (&str, &str) = (
-    "fuzz/Cargo.toml",
-    "[package]\nname = \"atomos-fuzz\"\n\n[[bin]]\nname = \"decode_png\"\npath = \
-     \"targets/decode_png.rs\"\n\n[[bin]]\nname = \"read_png\"\npath = \"targets/read_png.rs\"\n",
-);
+/// The fuzz project's manifest, of no dependency, which C-TECHNOLOGIES-1 reads.
+const FUZZ: (&str, &str) = ("fuzz/Cargo.toml", "[package]\nname = \"atomos-fuzz\"\n");
 
 /// The loader's target, which reads through it.
 const DECODE: (&str, &str) = (
-    "fuzz/targets/decode_png.rs",
+    "fuzz/src/bin/decode_png.rs",
     "fn main() {\n    let _ = atomos_loader::decode(&[]);\n}\n",
 );
 
 /// The framing's target, which reads through it.
 const READ: (&str, &str) = (
-    "fuzz/targets/read_png.rs",
+    "fuzz/src/bin/read_png.rs",
     "use atomos_frames::read;\n\nfn main() {\n    let _ = read(&[]);\n}\n",
 );
 
@@ -178,14 +174,12 @@ const TABLE_OF_FUZZ: (&str, &str) = (
 /// The fuzz project, depending on `png` to write its inputs by.
 const FUZZ_TAKING_PNG: (&str, &str) = (
     "fuzz/Cargo.toml",
-    "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\npng = \"0.18.0\"\n\n[[bin]]\nname = \
-     \"decode_png\"\npath = \"targets/decode_png.rs\"\n\n[[bin]]\nname = \"read_png\"\npath = \
-     \"targets/read_png.rs\"\n",
+    "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\npng = \"0.18.0\"\n",
 );
 
 /// The loader's target, which reads through it an input `png` wrote.
 const DECODE_WRITTEN_BY_PNG: (&str, &str) = (
-    "fuzz/targets/decode_png.rs",
+    "fuzz/src/bin/decode_png.rs",
     "fn main() {\n    let input = png::Encoder::new(Vec::new(), 1, 1);\n    let _ = \
      atomos_loader::decode(&input);\n}\n",
 );
@@ -1356,12 +1350,12 @@ pub(super) const OWNERS_PASSERS: &[Case] = &[
 pub(super) const FUZZ_BREAKERS: &[Case] = &[
     Case {
         name: "the table missing",
-        files: &[FUZZ, DECODE, READ],
+        files: &[DECODE, READ],
         links: &[],
     },
     Case {
-        name: "the fuzz project's manifest missing",
-        files: &[TABLE, DECODE, READ],
+        name: "a target named whose source is not there",
+        files: &[TABLE, READ],
         links: &[],
     },
     Case {
@@ -1374,14 +1368,13 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
                     "PNG's pixels\tatomos-loader\treads\tpng\t-\tdecision 0247\n"
                 ),
             ),
-            FUZZ,
             DECODE,
             READ,
         ],
         links: &[],
     },
     Case {
-        name: "a target that is no [[bin]] of the fuzz project",
+        name: "a target that is no target of the fuzz project",
         files: &[
             (
                 "ci/technologies.tsv",
@@ -1391,23 +1384,19 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
                      0247\n"
                 ),
             ),
-            FUZZ,
             DECODE,
             READ,
         ],
         links: &[],
     },
     Case {
-        name: "a target whose [[bin]] is at another path",
+        name: "a target in a folder of its own that is not where cargo finds it",
         files: &[
             TABLE,
             (
-                "fuzz/Cargo.toml",
-                "[package]\nname = \"atomos-fuzz\"\n\n[[bin]]\nname = \"decode_png\"\npath = \
-                 \"targets/decode.rs\"\n\n[[bin]]\nname = \"read_png\"\npath = \
-                 \"targets/read_png.rs\"\n",
+                "fuzz/src/bin/decode_png/decode.rs",
+                "fn main() {\n    let _ = atomos_loader::decode(&[]);\n}\n",
             ),
-            DECODE,
             READ,
         ],
         links: &[],
@@ -1416,9 +1405,8 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
         name: "a target that names no crate of its owner",
         files: &[
             TABLE,
-            FUZZ,
             (
-                "fuzz/targets/decode_png.rs",
+                "fuzz/src/bin/decode_png.rs",
                 "fn main() {\n    let _ = png::Decoder::new(&[][..]);\n}\n",
             ),
             READ,
@@ -1426,16 +1414,10 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
         links: &[],
     },
     Case {
-        name: "a target whose source is not there",
-        files: &[TABLE, FUZZ, READ],
-        links: &[],
-    },
-    Case {
         name: "a target whose source is no Rust",
         files: &[
             TABLE,
-            FUZZ,
-            ("fuzz/targets/decode_png.rs", "fn main() { \"unended }\n"),
+            ("fuzz/src/bin/decode_png.rs", "fn main() { \"unended }\n"),
             READ,
         ],
         links: &[],
@@ -1446,21 +1428,18 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
 pub(super) const FUZZ_PASSERS: &[Case] = &[
     Case {
         name: "every format read with a target of the fuzz project that names its owner",
-        files: &[TABLE, FUZZ, DECODE, READ],
+        files: &[TABLE, DECODE, READ],
         links: &[],
     },
     Case {
         name: "a format written alone, with no target",
-        files: &[
-            (
-                "ci/technologies.tsv",
-                concat!(
-                    columns!(),
-                    "WebP\tatomos-site\twrites\timage-webp\t-\tdecision 0070\n"
-                ),
+        files: &[(
+            "ci/technologies.tsv",
+            concat!(
+                columns!(),
+                "WebP\tatomos-site\twrites\timage-webp\t-\tdecision 0070\n"
             ),
-            FUZZ,
-        ],
+        )],
         links: &[],
     },
 ];

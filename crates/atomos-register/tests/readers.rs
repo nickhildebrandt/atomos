@@ -4,7 +4,7 @@
 //! bounded: every form written reads back as it was written, every line
 //! that is not in its one writing is refused at its number, and no input
 //! makes a reader fail otherwise (the afl targets are
-//! `fuzz/targets/read_register_*.rs`, and `read_statement.rs` for the one
+//! `fuzz/src/bin/read_register_*.rs`, and `read_statement.rs` for the one
 //! form an act is a statement of).
 
 mod common;

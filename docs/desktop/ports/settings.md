@@ -94,7 +94,7 @@ Program crate `atomos-system-settings`:
 ## 2. Formats
 
 The program reads no file of its own beyond its settings; what it reads
-from outside is read by the model and fuzzed (`fuzz/targets/read_settings_answers.rs`):
+from outside is read by the model and fuzzed (`fuzz/src/bin/read_settings_answers.rs`):
 
 - **The power service's state**: the parameters of `de.ts13.atomos.Power`'s
   `GetState` and `Subscribe` replies, `{"state": {...}}`, as the service's

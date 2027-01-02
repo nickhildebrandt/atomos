@@ -326,7 +326,7 @@ pub(crate) const RULE: Rule = Rule {
                     "fn main() { let _ = \"StartTransientUnit\"; }\n",
                 ),
                 (
-                    "fuzz/targets/read_unit.rs",
+                    "fuzz/src/bin/read_unit.rs",
                     "const M: &std::ffi::CStr = c\"StartTransientUnit\";\n",
                 ),
             ],
@@ -397,7 +397,7 @@ mod tests {
                 "crates/atomos-alpha/src/manager.rs:2:7",
                 "crates/atomos-alpha/src/manager.rs:3:13",
                 "crates/atomos-alpha/src/manager.rs:4:39",
-                "fuzz/targets/read_unit.rs:1:28",
+                "fuzz/src/bin/read_unit.rs:1:28",
             ]
         );
         assert_eq!(

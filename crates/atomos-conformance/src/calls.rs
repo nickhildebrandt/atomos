@@ -1575,7 +1575,7 @@ mod tests {
             "crates/a/examples/e.rs",
             "crates/a/build.rs",
             "crates/a/data/x.rs",
-            "fuzz/targets/x.rs",
+            "fuzz/src/bin/x.rs",
             "crates/a/src/x.txt",
         ] {
             assert!(

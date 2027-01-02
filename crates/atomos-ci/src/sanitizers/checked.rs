@@ -335,15 +335,14 @@ mod tests {
         write(
             &root,
             "fuzz/Cargo.toml",
-            "[package]\nname = \"fuzz\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[workspace]\n\n\
-             [[bin]]\nname = \"read_x\"\npath = \"targets/read_x.rs\"\n",
+            "[package]\nname = \"fuzz\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[workspace]\n",
         );
         write(
             &root,
             "fuzz/Cargo.lock",
             "version = 4\n\n[[package]]\nname = \"fuzz\"\nversion = \"0.0.0\"\n",
         );
-        write(&root, "fuzz/targets/read_x.rs", "fn main() {}\n");
+        write(&root, "fuzz/src/bin/read_x.rs", "fn main() {}\n");
     }
 
     /// [`laid`]'s workspace, of no binding, committed: the commit's name.

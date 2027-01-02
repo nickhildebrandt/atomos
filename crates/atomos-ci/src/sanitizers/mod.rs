@@ -1276,7 +1276,7 @@ fn main() {
     if data == b"read after free" {
         let options = std::env::var("ASAN_OPTIONS").expect("options");
         let path = options.split(':').find_map(|option| option.strip_prefix("log_path=")).expect("a log path");
-        let report = "==9==ERROR: AddressSanitizer: heap-use-after-free on address 0x1 at pc 0x2 bp 0x3 sp 0x4\n    #0 0x5 in read_x::main /r/fuzz/targets/read_x.rs:9:9\nSUMMARY: AddressSanitizer: heap-use-after-free /r/fuzz/targets/read_x.rs:9:9 in read_x::main\n";
+        let report = "==9==ERROR: AddressSanitizer: heap-use-after-free on address 0x1 at pc 0x2 bp 0x3 sp 0x4\n    #0 0x5 in read_x::main /r/fuzz/src/bin/read_x.rs:9:9\nSUMMARY: AddressSanitizer: heap-use-after-free /r/fuzz/src/bin/read_x.rs:9:9 in read_x::main\n";
         std::fs::write(format!("{path}.{}", std::process::id()), report).expect("written");
         std::process::exit(1);
     }
@@ -1345,15 +1345,14 @@ fn main() {
         write(
             root,
             "fuzz/Cargo.toml",
-            "[package]\nname = \"fuzz\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[workspace]\n\n\
-             [[bin]]\nname = \"read_x\"\npath = \"targets/read_x.rs\"\n",
+            "[package]\nname = \"fuzz\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[workspace]\n",
         );
         write(
             root,
             "fuzz/Cargo.lock",
             "version = 4\n\n[[package]]\nname = \"fuzz\"\nversion = \"0.0.0\"\n",
         );
-        write(root, "fuzz/targets/read_x.rs", TARGET);
+        write(root, "fuzz/src/bin/read_x.rs", TARGET);
         write(root, "fuzz/corpus/read_x/plain", "plain");
         write(root, "fuzz/corpus/read_x/after-free", "read after free");
         atomos_testkit::repository::made(root, &[]);
@@ -1411,7 +1410,7 @@ fn main() {
             why,
             "2 report(s) of the sanitizer, 2 find(s): heap-use-after-free at \
              crates/atomos-syscall/src/lib.rs:1 in atomos-syscall, heap-use-after-free at \
-             /r/fuzz/targets/read_x.rs:9 in fuzz/read_x; its breaker unseen: no stack-overflow \
+             /r/fuzz/src/bin/read_x.rs:9 in fuzz/read_x; its breaker unseen: no stack-overflow \
              report naming planted::descend, which the job planted, so that the job cannot find \
              what it is for",
             "{said}"
@@ -1423,7 +1422,7 @@ fn main() {
         );
         assert!(said.contains("the tests of 1 crate(s) of 2, by the decision table of decision 0259 §10: atomos-syscall"), "{said}");
         assert!(said.contains("  FAIL  AddressSanitizer: heap-use-after-free at crates/atomos-syscall/src/lib.rs:1 in atomos-syscall: "), "{said}");
-        assert!(said.contains("  FAIL  AddressSanitizer: heap-use-after-free at /r/fuzz/targets/read_x.rs:9 in fuzz/read_x: "), "{said}");
+        assert!(said.contains("  FAIL  AddressSanitizer: heap-use-after-free at /r/fuzz/src/bin/read_x.rs:9 in fuzz/read_x: "), "{said}");
         assert!(said.contains("  note  in a foreign library's code, no verdict (decision 0259 §10): AddressSanitizer: SEGV at libz.so.1 in atomos-syscall"), "{said}");
         assert!(
             said.contains("  note  planted failed with no report of the sanitizer"),
@@ -1465,7 +1464,7 @@ fn main() {
             rows,
             [
                 (Code::Foreign, "atomos-syscall", "libz.so.1"),
-                (Code::Rust, "fuzz/read_x", "/r/fuzz/targets/read_x.rs:9"),
+                (Code::Rust, "fuzz/read_x", "/r/fuzz/src/bin/read_x.rs:9"),
                 (
                     Code::Rust,
                     "atomos-syscall",

@@ -21,7 +21,7 @@
 //! run without. The object the loader reads is the one the build pinned
 //! (`layout::COMPILER`'s digest), and this reader holds it all the same to any
 //! input: [`read`] reads one, purely, and the afl target
-//! `fuzz/targets/read_xdp_object.rs` feeds it.
+//! `fuzz/src/bin/read_xdp_object.rs` feeds it.
 
 use std::collections::BTreeMap;
 

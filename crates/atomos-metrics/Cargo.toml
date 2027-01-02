@@ -43,7 +43,7 @@ atomos-testkit = { workspace = true }
 # The version a provider says to `GetInfo`, which a test holds it to.
 atomos-version = { workspace = true }
 # Its reader held to any input, and every family written read back (§7);
-# the afl target is fuzz/targets/read_metrics_record.rs.
+# the afl target is fuzz/src/bin/read_metrics_record.rs.
 proptest = { workspace = true }
 
 [lints]

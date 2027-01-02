@@ -792,7 +792,7 @@ The port adds:
   listed -- and a state model of saving, snapshotting, thinning, restoring
   and replacing); property tests where a law exists;
 - fuzz targets: `read_location`, `read_starred`,
-  `scan_hidden_names` and `read_thumbnail` (`fuzz/targets/`), each with
+  `scan_hidden_names` and `read_thumbnail` (`fuzz/src/bin/`), each with
   its corpus;
 - interface: `tests/protocol.rs` (requests and answers written and read
   back, every malformation, property tests over any bytes);

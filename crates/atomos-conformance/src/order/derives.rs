@@ -77,7 +77,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "serde's two in the other order, by their paths",
             files: &[(
-                "fuzz/targets/plan.rs",
+                "fuzz/src/bin/plan.rs",
                 "#[derive(serde::Deserialize, serde::Serialize)]\nstruct A;\n",
             )],
             links: &[],

@@ -911,7 +911,7 @@ mod tests {
             "crates/atomos-a/tests//main.rs",
             "crates/atomos-a/tests/a/b/main.rs",
             "crates/atomos-a/tests/a.txt",
-            "fuzz/targets/a.rs",
+            "fuzz/src/bin/a.rs",
             "crates/atomos-a/src/bin/a/lib.rs",
         ] {
             assert!(!is_root(module), "{module}");

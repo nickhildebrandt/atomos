@@ -48,7 +48,7 @@ use super::{document, finding};
 use crate::{Finding, Tree};
 
 /// The questions.
-const QUESTIONS: &str = "docs/QUESTIONS.md";
+pub(super) const QUESTIONS: &str = "docs/QUESTIONS.md";
 
 /// The questions' rows not yet marked, each a debt.
 const UNMARKED: &str = "ci/questions-unmarked.tsv";
@@ -96,13 +96,15 @@ enum Voice {
     Active,
 }
 
-/// A relation a row says: `later` overtakes `earlier`, by `verb`.
+/// A relation a row says: `later` overtakes `earlier`, by `verb`, in part
+/// where the row says so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Relation {
     later: u32,
     earlier: u32,
     voice: Voice,
     verb: &'static str,
+    in_part: bool,
 }
 
 /// A row: the line it is on, and its text after its id's cell.
@@ -113,7 +115,7 @@ struct Row<'a> {
 
 /// A question's id as written: three digits at least, as the index numbers
 /// them.
-fn id(number: u32) -> String {
+pub(super) fn id(number: u32) -> String {
     format!("Q-{number:03}")
 }
 
@@ -147,7 +149,7 @@ fn question_at(text: &str, at: usize) -> Option<(u32, usize)> {
 }
 
 /// Every question `text` names.
-fn named(text: &str) -> BTreeSet<u32> {
+pub(super) fn named(text: &str) -> BTreeSet<u32> {
     text.match_indices("Q-")
         .filter_map(|(at, _)| question_at(text, at).map(|(number, _)| number))
         .collect()
@@ -230,16 +232,19 @@ fn relations(row: u32, text: &str) -> Vec<Relation> {
             && let Some(start) = agent(&lower, at + verb.len())
         {
             let earlier = subject(text, at, row);
+            let in_part = lower[at + verb.len()..start].contains("in part");
             said.extend(listed(text, start).into_iter().map(|later| Relation {
                 later,
                 earlier,
                 voice: Voice::Passive,
                 verb,
+                in_part,
             }));
         }
         if let Some(verb) = word_at(&lower, at, &ACTIVE) {
             let mut start = at + verb.len();
-            if lower[start..].starts_with(" in part") {
+            let in_part = lower[start..].starts_with(" in part");
+            if in_part {
                 start += " in part".len();
             }
             if lower[start..].starts_with(' ') {
@@ -249,6 +254,7 @@ fn relations(row: u32, text: &str) -> Vec<Relation> {
                     earlier,
                     voice: Voice::Active,
                     verb,
+                    in_part,
                 }));
             }
         }
@@ -367,6 +373,157 @@ fn debts(tree: &Tree, said: &mut Said) -> BTreeMap<(u32, u32), usize> {
     debts
 }
 
+/// What overtakes a row, by what it makes of it and whether in part: each
+/// as the inventory of sources writes it, keyed so that decisions come
+/// first and rows by number.
+type Overtakers = BTreeMap<(Overtaken, bool), BTreeSet<(bool, u32, String)>>;
+
+/// What a relation's verb makes of the earlier row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Overtaken {
+    /// Superseded, in part or whole: `superseded`, `replaced`, `overtaken`,
+    /// `reversed` and their active forms.
+    Superseded,
+    /// Amended: `amended`, `changed`, `refined`, `extended` and theirs.
+    Amended,
+    /// Withdrawn: `withdrawn` and its.
+    Withdrawn,
+}
+
+impl Overtaken {
+    /// What `verb`, a word of [`PASSIVE`] or [`ACTIVE`], makes of the
+    /// earlier row.
+    fn of(verb: &str) -> Self {
+        if verb.starts_with("withdr") {
+            Self::Withdrawn
+        } else if ["amend", "chang", "refin", "extend"]
+            .iter()
+            .any(|stem| verb.starts_with(stem))
+        {
+            Self::Amended
+        } else {
+            Self::Superseded
+        }
+    }
+}
+
+/// The days a row's `marker` says it was amended on: the day after each
+/// word of the passive voice that amends -- `amended`, `changed`,
+/// `refined`, `extended` -- past spaces, brackets and asterisks.
+fn amended_on(marker: &str) -> Vec<&str> {
+    let lower = marker.to_ascii_lowercase();
+    lower
+        .char_indices()
+        .filter_map(|(at, _)| {
+            let verb = word_at(&lower, at, &PASSIVE)?;
+            (Overtaken::of(verb) == Overtaken::Amended).then_some(at + verb.len())
+        })
+        .filter_map(|after| {
+            super::decisions::day_at(marker[after..].trim_start_matches([' ', '(', '*', ':', '~']))
+        })
+        .collect()
+}
+
+/// Every settled question's state as the inventory of sources says it, by
+/// its id, read from the relations its rows say and the decisions'
+/// headers say of it (`overtaken`: each decision, the question it names in
+/// its field `Supersedes`, `Supersedes in part` or `Amends`, and which):
+/// its status -- `withdrawn`; `superseded by` the rows and decisions that
+/// supersede it whole; `in force in part; superseded in part by` those
+/// that supersede a part of it; or `in force` -- and its newest amendment,
+/// `amended by` the rows and decisions that amend it and `amended <day>`
+/// of the newest day its markers say it was amended on, `; ` between them,
+/// or `-`. Each list names the decisions first, linked to their records
+/// (`linked`: a decision's number to its link), then the rows. A relation
+/// the rows do not both say right -- of a row that is not there, or of a
+/// later row with the lower id -- is C-RECORDS-1's finding, and none here.
+pub(super) fn stated(
+    text: &str,
+    overtaken: &[(String, u32, super::decisions::Relation)],
+    linked: &dyn Fn(&str) -> Option<String>,
+) -> BTreeMap<String, super::Stated> {
+    use super::decisions::Relation as Decided;
+    let rows = rows(text);
+    // Of each row, by its number: what overtakes it, each as the inventory
+    // writes it, keyed so that decisions come first and rows by number.
+    let mut by: BTreeMap<u32, Overtakers> = BTreeMap::new();
+    for (number, row) in &rows {
+        for relation in relations(*number, row.text) {
+            if !rows.contains_key(&relation.earlier) || relation.later < relation.earlier {
+                continue;
+            }
+            by.entry(relation.earlier)
+                .or_default()
+                .entry((Overtaken::of(relation.verb), relation.in_part))
+                .or_default()
+                .insert((true, relation.later, id(relation.later)));
+        }
+    }
+    for (decision, question, relation) in overtaken {
+        let (Some(link), true) = (linked(decision), rows.contains_key(question)) else {
+            continue;
+        };
+        let kind = match relation {
+            Decided::Amends => (Overtaken::Amended, false),
+            Decided::SupersedesInPart => (Overtaken::Superseded, true),
+            Decided::Supersedes | Decided::Absorbs => (Overtaken::Superseded, false),
+        };
+        by.entry(*question)
+            .or_default()
+            .entry(kind)
+            .or_default()
+            .insert((false, 0, link));
+    }
+    let mut stated = BTreeMap::new();
+    for (number, row) in &rows {
+        let relations = by.remove(number).unwrap_or_default();
+        let named = |kinds: &[(Overtaken, bool)]| -> String {
+            let mut all: BTreeSet<&(bool, u32, String)> = BTreeSet::new();
+            for kind in kinds {
+                all.extend(relations.get(kind).into_iter().flatten());
+            }
+            all.into_iter()
+                .map(|(_, _, said)| said.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let whole = named(&[(Overtaken::Superseded, false)]);
+        let part = named(&[(Overtaken::Superseded, true)]);
+        let status =
+            if !named(&[(Overtaken::Withdrawn, false), (Overtaken::Withdrawn, true)]).is_empty() {
+                "withdrawn".to_owned()
+            } else if !whole.is_empty() {
+                format!("superseded by {whole}")
+            } else if !part.is_empty() {
+                format!("in force in part; superseded in part by {part}")
+            } else {
+                "in force".to_owned()
+            };
+        let amending = named(&[(Overtaken::Amended, false), (Overtaken::Amended, true)]);
+        let day = markers(row.text).into_iter().flat_map(amended_on).max();
+        let amendment = [
+            (!amending.is_empty()).then(|| format!("amended by {amending}")),
+            day.map(|day| format!("amended {day}")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("; ");
+        stated.insert(
+            id(*number),
+            super::Stated {
+                amendment: if amendment.is_empty() {
+                    "-".to_owned()
+                } else {
+                    amendment
+                },
+                status,
+            },
+        );
+    }
+    stated
+}
+
 /// Every finding of a relation between two rows not said by both.
 pub(super) fn check(tree: &Tree, findings: &mut Vec<Finding>) {
     // A questions file that is not there, or no UTF-8, is the `ids` rule's
@@ -478,6 +635,60 @@ mod tests {
         markers, named, question_at, relations, rows,
     };
     use crate::Tree;
+
+    /// Verifies: REQ-CI-679. Technique: partition over the marks of a
+    /// settled question's row -- amended, changed, refined and extended
+    /// with their day; superseded and withdrawn, which amend nothing;
+    /// another question's row overtaking it, and a decision; a relation to
+    /// a question the file holds no row of. Oracle:
+    /// specification -- the inventory of sources' Status and Newest
+    /// amendment of a settled question, as the questions' reader reads its
+    /// row.
+    #[test]
+    fn a_question_s_state_and_newest_amendment_are_read_from_its_marks() {
+        let text = "| Q-1 | a **Changed 2026-12-16:** b; **Superseded in part 2026-12-18 by \
+                    Q-2** |\n| Q-2 | c, superseding in part Q-1; **refined 2026-12-20** |\n\
+                    | Q-3 | d **Withdrawn 2026-12-21 by Q-4** |\n\
+                    | Q-4 | e, superseding in part Q-9 |\n";
+        let linked = |number: &str| Some(format!("[{number}](../decisions/{number}-x.md)"));
+        // A decision that amends Q-4, and one that amends Q-7, of which the
+        // file holds no row.
+        let overtaken = [
+            (
+                "0009".to_owned(),
+                4,
+                super::super::decisions::Relation::Amends,
+            ),
+            (
+                "0010".to_owned(),
+                7,
+                super::super::decisions::Relation::Amends,
+            ),
+        ];
+        let stated = super::stated(text, &overtaken, &linked);
+        let said = |id: &str| {
+            stated
+                .get(id)
+                .map(|stated| (stated.status.as_str(), stated.amendment.as_str()))
+        };
+        assert_eq!(
+            said("Q-001"),
+            Some((
+                "in force in part; superseded in part by Q-002",
+                "amended 2026-12-16"
+            ))
+        );
+        assert_eq!(said("Q-002"), Some(("in force", "amended 2026-12-20")));
+        assert_eq!(said("Q-003"), Some(("withdrawn", "-")));
+        assert_eq!(
+            said("Q-004"),
+            Some(("in force", "amended by [0009](../decisions/0009-x.md)"))
+        );
+        // A relation to a question of no row states nothing of it.
+        assert_eq!(said("Q-007"), None);
+        assert_eq!(said("Q-009"), None);
+        assert_eq!(stated.len(), 4);
+    }
 
     /// A questions file of one row a text, numbered from one.
     fn table(texts: &[String]) -> String {
@@ -609,7 +820,8 @@ mod tests {
                 later: 5,
                 earlier: 4,
                 voice: Voice::Active,
-                verb: "amending"
+                verb: "amending",
+                in_part: false,
             }
         );
         assert_eq!(
@@ -674,6 +886,7 @@ mod tests {
                     earlier: 1,
                     voice: Voice::Active,
                     verb,
+                    in_part: false,
                 }],
                 "{text}"
             );

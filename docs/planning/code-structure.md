@@ -69,7 +69,8 @@ functions (991 in `src/`, 2,164 in `tests/`), 95 property tests.
   only the features it needs. A version written in a member's manifest is an
   error.*
 - **Mend.** M. Move the 49 external and 22 internal names into the root, and
-  refresh `fuzz/Cargo.lock` in the same commit (fuzz has its own lock).
+  run `cargo xtask build derived` in the same commit, which derives
+  `fuzz/Cargo.lock` (fuzz has its own lock) from the moved manifests.
 - **CI guard.** `deps` stage: a member `Cargo.toml` with `version =` inside a
   dependency table fails. `cargo deny`'s duplicate check already catches drift
   across versions in the lock file, but not two minor versions that resolve to
@@ -448,7 +449,7 @@ functions (991 in `src/`, 2,164 in `tests/`), 95 property tests.
   definition (a §7 amendment the owner decides). A `from_text` that cannot
   fail by more than "not one of these" becomes `FromStr`.*
 - **Mend.** M, after the §7 decision.
-- **CI guard.** `contract`: each `fuzz/targets/read_*.rs` calls a function
+- **CI guard.** `contract`: each `fuzz/src/bin/read_*.rs` calls a function
   named `read`; a `pub fn parse` or `from_text` fails.
 
 #### S14 — An error is bound under four names

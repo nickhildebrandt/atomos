@@ -87,7 +87,7 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Every parser held to any input, and to reading back what it writes (§7);
-# the afl targets are fuzz/targets/read_s3_*.rs.
+# the afl targets are fuzz/src/bin/read_s3_*.rs.
 proptest = { workspace = true }
 
 [lints]

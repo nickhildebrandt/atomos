@@ -44,7 +44,7 @@ atomos-error = { workspace = true }
 # Everywhere printer a test stands up, over HTTP and over TLS.
 atomos-testkit = { workspace = true }
 # The readers of a printer's answers held to any input (§7); the afl
-# targets are fuzz/targets/read_ipp_*.rs.
+# targets are fuzz/src/bin/read_ipp_*.rs.
 proptest = { workspace = true }
 
 [lints]

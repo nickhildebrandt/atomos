@@ -52,7 +52,7 @@ use syn::visit::{self, Visit};
 use super::Exceptions;
 use crate::syntax::{self, is_punct_of, is_rust, is_test};
 use crate::unsafety::{streams_of, unread};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, FUZZ_TARGETS, Finding, Reach, Reads, Rule, Set, Tree, fuzz_targets};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-NAMES-2";
@@ -71,21 +71,21 @@ const REFUSED: [&str; 2] = ["parse", "from_text"];
 /// visibility and its `fn`; an `extern`'s ABI is a literal.
 const QUALIFIERS: [&str; 5] = ["const", "async", "safe", "unsafe", "extern"];
 
-/// The beginning of a fuzz target's path that feeds a parser.
-const TARGETS: &str = "fuzz/targets/read_";
+/// The beginning of the name of a fuzz target that feeds a parser.
+const TARGETS: &str = "read_";
 
 /// What the rule reads: the crates, the fuzz targets and the list.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/", LIST.path];
+const PLACES: &[&str] = &["crates/", FUZZ_TARGETS, LIST.path];
 
 /// The list of the breakers and passers: one target excepted.
 const LISTED: (&str, &str) = (
     LIST.path,
-    "# The cases' list.\nfuzz/targets/read_image.rs\tread through a Read + Seek\n",
+    "# The cases' list.\nfuzz/src/bin/read_image.rs\tread through a Read + Seek\n",
 );
 
 /// The excepted target, which reads through a function of another name.
 const IMAGE: (&str, &str) = (
-    "fuzz/targets/read_image.rs",
+    "fuzz/src/bin/read_image.rs",
     "fn main() { let _ = atomos_image::from_reader(&[][..]); }",
 );
 
@@ -161,7 +161,7 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
                 IMAGE,
                 ("crates/atomos-a/src/lib.rs", "pub fn read() {}"),
-                ("fuzz/targets/read_x.rs", "#![cfg(test)]\nfn main() {}"),
+                ("fuzz/src/bin/read_x.rs", "#![cfg(test)]\nfn main() {}"),
             ],
             links: &[],
         },
@@ -172,7 +172,7 @@ pub(crate) const RULE: Rule = Rule {
                 IMAGE,
                 ("crates/atomos-a/src/lib.rs", "pub fn read() {}"),
                 (
-                    "fuzz/targets/read_dns.rs",
+                    "fuzz/src/bin/read_dns.rs",
                     "fn main() { afl::fuzz!(|data| { let _ = dns::decode(data); }); }",
                 ),
             ],
@@ -186,7 +186,7 @@ pub(crate) const RULE: Rule = Rule {
                 IMAGE,
                 ("crates/atomos-a/src/lib.rs", "pub fn read() {}"),
                 (
-                    "fuzz/targets/read_dns.rs",
+                    "fuzz/src/bin/read_dns.rs",
                     "fn read(data: &[u8]) {}\nfn main() { afl::fuzz!(|data| { decode(data); \
                      \"read(\"; }); }",
                 ),
@@ -200,7 +200,7 @@ pub(crate) const RULE: Rule = Rule {
                 IMAGE,
                 ("crates/atomos-a/src/lib.rs", "pub fn read() {}"),
                 (
-                    "fuzz/targets/read_dns.rs",
+                    "fuzz/src/bin/read_dns.rs",
                     "fn main() { decode(&[]); }\nmod inner { fn f() { (g)(1); } }\n\
                      #[cfg(test)]\nmod tests { fn t() { let _ = dns::read(&[]); } }",
                 ),
@@ -212,7 +212,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 LISTED,
                 (
-                    "fuzz/targets/read_image.rs",
+                    "fuzz/src/bin/read_image.rs",
                     "fn main() { atomos_image::read(&[]); }",
                 ),
                 ("crates/atomos-a/src/lib.rs", "pub fn read() {}"),
@@ -222,7 +222,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a row without its reason",
             files: &[
-                (LIST.path, "fuzz/targets/read_image.rs\n"),
+                (LIST.path, "fuzz/src/bin/read_image.rs\n"),
                 IMAGE,
                 ("crates/atomos-a/src/lib.rs", "pub fn read() {}"),
             ],
@@ -249,7 +249,7 @@ pub(crate) const RULE: Rule = Rule {
         files: &[
             (
                 LIST.path,
-                "# The cases' list.\nfuzz/targets/read_image.rs\tread through a Read + Seek\n\
+                "# The cases' list.\nfuzz/src/bin/read_image.rs\tread through a Read + Seek\n\
                  crates/atomos-jinja/src/parser.rs\tthe compiler's, until slice 15\n",
             ),
             IMAGE,
@@ -275,23 +275,23 @@ pub(crate) const RULE: Rule = Rule {
             ),
             ("crates/atomos-a/tests/case.rs", "pub fn parse() {}\n"),
             (
-                "fuzz/targets/read_config.rs",
+                "fuzz/src/bin/read_config.rs",
                 "fn main() { let _ = atomos_config::read(\"\"); }",
             ),
             (
-                "fuzz/targets/read_head.rs",
+                "fuzz/src/bin/read_head.rs",
                 "fn main() { let _ = Head::read::<u8>(&[]); }",
             ),
             (
-                "fuzz/targets/read_bytes.rs",
+                "fuzz/src/bin/read_bytes.rs",
                 "fn main() { let _ = (&[][..]).read(&mut []); }",
             ),
             (
-                "fuzz/targets/read_dns.rs",
+                "fuzz/src/bin/read_dns.rs",
                 "fn main() { afl::fuzz!(|data| { let _ = dns::read(data); }); }",
             ),
-            ("fuzz/targets/check_x.rs", "fn main() {}"),
-            ("fuzz/targets/read_notes.txt", "nothing"),
+            ("fuzz/src/bin/check_x.rs", "fn main() {}"),
+            ("fuzz/src/bin/read_notes.txt", "nothing"),
         ],
         links: &[],
     }],
@@ -485,11 +485,16 @@ struct Named<'a> {
 fn named(tree: &Tree) -> (Vec<Named<'_>>, Vec<Finding>) {
     let mut named = Vec::new();
     let mut unparsed = Vec::new();
-    for (path, bytes) in tree.under(&["crates/", "fuzz/targets/"]) {
-        let source = syntax::within_crate(path).starts_with("src/");
-        if !is_rust(path) || !(source || path.starts_with(TARGETS)) {
-            continue;
-        }
+    // The crates' code, and the root file of each read_ target as cargo
+    // finds the fuzz targets.
+    let sources = tree
+        .under(&["crates/"])
+        .filter(|(path, _)| is_rust(path) && syntax::within_crate(path).starts_with("src/"))
+        .map(|(path, bytes)| (path, bytes, true));
+    let targets = fuzz_targets(tree)
+        .filter(|target| target.name.starts_with(TARGETS))
+        .map(|target| (target.path, target.bytes, false));
+    for (path, bytes, source) in sources.chain(targets) {
         let file = match syntax::read(path, bytes, ID) {
             Ok(file) => file,
             Err(unread) => {
@@ -615,7 +620,7 @@ mod tests {
         let found = found(&[
             (
                 "ci/parser-names.tsv",
-                "crates/atomos-a/src/listed.rs\tuntil slice 15\nfuzz/targets/read_gone.rs\tgone\n",
+                "crates/atomos-a/src/listed.rs\tuntil slice 15\nfuzz/src/bin/read_gone.rs\tgone\n",
             ),
             (
                 "crates/atomos-a/src/listed.rs",
@@ -625,7 +630,7 @@ mod tests {
                 "crates/atomos-a/src/lib.rs",
                 "fn f() {}\n\npub fn parse() {}\n",
             ),
-            ("fuzz/targets/read_x.rs", "fn main() {}"),
+            ("fuzz/src/bin/read_x.rs", "fn main() {}"),
         ]);
         assert_eq!(
             found,
@@ -633,7 +638,7 @@ mod tests {
                 (
                     "ci/parser-names.tsv".to_owned(),
                     2,
-                    "lists fuzz/targets/read_gone.rs, which names".to_owned()
+                    "lists fuzz/src/bin/read_gone.rs, which names".to_owned()
                 ),
                 (
                     "crates/atomos-a/src/lib.rs".to_owned(),
@@ -641,7 +646,7 @@ mod tests {
                     "names a parser parse:".to_owned()
                 ),
                 (
-                    "fuzz/targets/read_x.rs".to_owned(),
+                    "fuzz/src/bin/read_x.rs".to_owned(),
                     0,
                     "is a read_ fuzz".to_owned()
                 ),
@@ -697,10 +702,10 @@ mod tests {
                     "crates/atomos-a/src/lib.rs",
                     "#![cfg(test)]\npub fn parse() {}\n"
                 ),
-                ("fuzz/targets/read_x.rs", "#![cfg(test)]\nfn main() {}"),
+                ("fuzz/src/bin/read_x.rs", "#![cfg(test)]\nfn main() {}"),
             ]),
             [(
-                "fuzz/targets/read_x.rs".to_owned(),
+                "fuzz/src/bin/read_x.rs".to_owned(),
                 0,
                 "is a read_ fuzz".to_owned()
             )]

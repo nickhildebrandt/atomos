@@ -18,7 +18,7 @@
 //! a finding, so that the list only shrinks. One finding is said for an
 //! identifier, of its first word no row covers.
 //!
-//! Every Rust file under `crates/` and `fuzz/targets/` is read, its tests
+//! Every Rust file under `crates/` and `fuzz/src/bin/` is read, its tests
 //! too, as the compiler's lexer reads it: comments, literals, attributes
 //! and lifetimes are no identifier; a macro's name is read where it is
 //! defined, not where it is invoked, and a method's where it is defined,
@@ -57,10 +57,10 @@ const LIST: Exceptions = Exceptions {
 };
 
 /// Where the Rust files are.
-const SOURCES: &[&str] = &["crates/", "fuzz/targets/"];
+const SOURCES: &[&str] = crate::RUST_SOURCES;
 
 /// What the rule reads: the Rust files and the list.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/", LIST.path];
+const PLACES: &[&str] = &["crates/", crate::FUZZ_TARGETS, LIST.path];
 
 /// The abbreviations the glossary does not list.
 const ABBREVIATIONS: [&str; 6] = ["idx", "msg", "buf", "cfg", "err", "img"];
@@ -179,7 +179,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 LISTED,
                 RESULT,
-                ("fuzz/targets/read_x.rs", "const MAX_MSG_LEN: usize = 1;"),
+                ("fuzz/src/bin/read_x.rs", "const MAX_MSG_LEN: usize = 1;"),
             ],
             links: &[],
         },
@@ -236,7 +236,7 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "no Rust file of the crates to read",
-            files: &[LISTED, ("fuzz/targets/read_x.rs", "fn f() { Err(()) }")],
+            files: &[LISTED, ("fuzz/src/bin/read_x.rs", "fn f() { Err(()) }")],
             links: &[],
         },
         Case {

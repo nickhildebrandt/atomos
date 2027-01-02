@@ -41,7 +41,7 @@ atomos-error = { workspace = true }
 # configuration every property test runs by (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The credential's headers are a parser boundary (§7): asked for their
-# properties on every run, and fuzzed by fuzz/targets/check_sealed_key.rs.
+# properties on every run, and fuzzed by fuzz/src/bin/check_sealed_key.rs.
 proptest = { workspace = true }
 # A test's image root, removed when the test ends (§5d rule 31, decision
 # 0052).

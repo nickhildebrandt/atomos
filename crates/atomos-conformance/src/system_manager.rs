@@ -90,7 +90,7 @@ pub(crate) const SYSTEM_BUS: &[(&str, &str)] = &[
         "the test daemon's reading of a unit's run, on the system manager's private socket",
     ),
     (
-        "fuzz/targets/read_systemd_answers.rs",
+        "fuzz/src/bin/read_systemd_answers.rs",
         "the readings of the manager's answers, which ask no bus",
     ),
 ];

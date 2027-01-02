@@ -108,18 +108,6 @@ impl Graph {
         direct
     }
 
-    /// Every version of every package the lock pins, by its name.
-    pub(crate) fn versions(&self) -> BTreeMap<&str, BTreeSet<&str>> {
-        let mut versions: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-        for package in &self.lock.packages {
-            versions
-                .entry(&package.name)
-                .or_default()
-                .insert(&package.version);
-        }
-        versions
-    }
-
     /// The packages reached from the path packages, each edge from a path
     /// package to a package named `cut` left out.
     fn reached(&self, cut: Option<&str>) -> BTreeSet<usize> {
@@ -364,24 +352,11 @@ mod tests {
         assert_eq!(twice.resolved("dup"), None);
     }
 
-    /// Verifies: REQ-DEP-21. Technique: partition (a name in two
-    /// versions, a name in one; a package without its version, refused).
-    /// Oracle: specification -- the lock's packages by name, read by the
-    /// workspace's one reader, which refuses a package it cannot place.
+    /// Verifies: REQ-DEP-21. Technique: boundary (a package without its
+    /// version). Oracle: specification -- the workspace's one reader
+    /// refuses a package it cannot place, at its line.
     #[test]
-    fn a_lock_s_versions_are_its_packages_by_name() {
-        let graph = Graph::read(&lock(&[
-            ("a", "1.0.0", true, &[]),
-            ("a", "2.0.0", true, &[]),
-            ("b", "0.3.0", true, &[]),
-        ]))
-        .expect("a lock");
-        let read = graph.versions();
-        assert_eq!(
-            read["a"].iter().copied().collect::<Vec<_>>(),
-            ["1.0.0", "2.0.0"]
-        );
-        assert_eq!(read["b"].iter().copied().collect::<Vec<_>>(), ["0.3.0"]);
+    fn a_package_without_its_version_is_refused_at_its_line() {
         let refused =
             Graph::read("version = 4\n\n[[package]]\nname = \"b\"\n").expect_err("refused");
         assert_eq!(refused.line(), 4);

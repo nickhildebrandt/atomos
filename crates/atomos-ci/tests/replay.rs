@@ -16,32 +16,13 @@ use atomos_ci::run::Outcome;
 use atomos_syscall_process::supervision::Stop;
 use atomos_testkit::timeout::Timeout;
 
-/// The fixture's manifest: its five targets, each in `targets/`.
+/// The fixture's manifest: its five targets are each a file of `src/bin/`,
+/// which cargo finds by itself.
 const MANIFEST: &str = r#"[package]
 name = "fixture-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
-
-[[bin]]
-name = "passes"
-path = "targets/passes.rs"
-
-[[bin]]
-name = "crashes"
-path = "targets/crashes.rs"
-
-[[bin]]
-name = "spins"
-path = "targets/spins.rs"
-
-[[bin]]
-name = "waits"
-path = "targets/waits.rs"
-
-[[bin]]
-name = "hoards"
-path = "targets/hoards.rs"
 "#;
 
 /// Its lock, as cargo writes it for a package of no dependency.
@@ -105,7 +86,7 @@ impl Fixture {
         fixture.write("fuzz/Cargo.toml", MANIFEST);
         fixture.write("fuzz/Cargo.lock", LOCK);
         for (name, main) in TARGETS {
-            fixture.write(&format!("fuzz/targets/{name}.rs"), &format!("{READ}{main}"));
+            fixture.write(&format!("fuzz/src/bin/{name}.rs"), &format!("{READ}{main}"));
             fixture.write(&format!("fuzz/corpus/{name}/seed"), "a seed");
         }
         fixture.git(&["add", "."]);
@@ -287,7 +268,7 @@ fn an_input_that_crashes_its_target_fails_the_job_naming_it() {
         why.starts_with(
             "1 finding(s) of the fuzz targets and their corpora: fuzz target \"crashes\" on \
              fuzz/corpus/crashes/found-by-the-router crashes: it exited 101: panicked at \
-             targets/crashes.rs:"
+             src/bin/crashes.rs:"
         ) && why.ends_with(": a planted crash"),
         "{why}"
     );
@@ -296,7 +277,7 @@ fn an_input_that_crashes_its_target_fails_the_job_naming_it() {
     assert!(
         found[0].starts_with(
             "fuzz target \"crashes\" on fuzz/corpus/crashes/found-by-the-router crashes: it \
-             exited 101: panicked at targets/crashes.rs:"
+             exited 101: panicked at src/bin/crashes.rs:"
         ) && found[0].contains(": a planted crash; reproduce it: cargo run --manifest-path fuzz/Cargo.toml --bin crashes < fuzz/corpus/crashes/found-by-the-router"),
         "{log}"
     );
@@ -405,7 +386,7 @@ fn a_target_without_a_corpus_and_a_corpus_without_a_target_fail_the_job() {
         Outcome::Failed(
             "2 finding(s) of the fuzz targets and their corpora: fuzz target \"passes\" has no \
              committed corpus (§7); fuzz/corpus/read_gone/ is the corpus of no target: there is \
-             no fuzz/targets/read_gone.rs"
+             no fuzz/src/bin/read_gone.rs"
                 .to_owned()
         )
     );
@@ -415,7 +396,7 @@ fn a_target_without_a_corpus_and_a_corpus_without_a_target_fail_the_job() {
             "fuzz target \"passes\" has no committed corpus (§7): commit its seeds under \
              fuzz/corpus/passes/",
             "fuzz/corpus/read_gone/ is the corpus of no target: there is no \
-             fuzz/targets/read_gone.rs",
+             fuzz/src/bin/read_gone.rs",
         ],
         "{log}"
     );
@@ -425,28 +406,35 @@ fn a_target_without_a_corpus_and_a_corpus_without_a_target_fail_the_job() {
     );
 }
 
-/// Verifies: REQ-CI-9. Technique: two breakers of the build. Oracle:
-/// cargo's refusal -- a file of `fuzz/targets/` that the manifest does not
-/// declare is never left unbuilt, and the fuzz workspace's own lock is held
-/// (`--locked`).
+/// Verifies: REQ-CI-9 and roadmap M0.798. Technique: scenario -- a target
+/// added as a file of `fuzz/src/bin/` alone, the manifest untouched; and a
+/// breaker of the build. Oracle: cargo's discovery -- every file of
+/// `fuzz/src/bin/` is a program of its name, built and replayed with no
+/// manifest's edit -- and its refusal: the fuzz workspace's own lock is
+/// held (`--locked`).
 #[test]
-fn a_target_the_manifest_does_not_build_and_a_stale_lock_fail_the_build() {
+fn a_target_added_as_a_file_alone_is_built_and_a_stale_lock_fails_the_build() {
     let fixture = Fixture::new();
     fixture.stage(
-        "fuzz/targets/undeclared.rs",
+        "fuzz/src/bin/discovered.rs",
         &format!("{READ}fn main() {{}}\n"),
     );
-    fixture.stage("fuzz/corpus/undeclared/seed", "a seed");
+    fixture.stage("fuzz/corpus/discovered/seed", "a seed");
     let (outcome, log) = fixture.replayed(BOUNDS);
-    assert_eq!(
-        outcome,
-        Outcome::Failed(
-            "the fuzz targets do not build: cargo ended with status 101; what it said is above"
-                .to_owned()
-        ),
+    assert_eq!(outcome, Outcome::Passed, "{log}");
+    assert!(
+        log.contains("        6 fuzz target(s) built, 6 input(s) of their corpora replayed in "),
         "{log}"
     );
-    assert!(log.contains("no bin target named `undeclared`"), "{log}");
+    assert!(
+        fixture
+            .root()
+            .join(replay::BUILD)
+            .join("debug")
+            .join("discovered")
+            .is_file(),
+        "{log}"
+    );
 
     let fixture = Fixture::new();
     fixture.stage(
@@ -526,12 +514,12 @@ fn a_build_past_its_bound_and_a_program_not_found_fail_saying_why() {
 #[test]
 fn no_target_and_no_index_fail_saying_why() {
     let fixture = Fixture::new();
-    fixture.git(&["rm", "-q", "-r", "--cached", "fuzz/targets"]);
+    fixture.git(&["rm", "-q", "-r", "--cached", "fuzz/src/bin"]);
     let (outcome, _) = fixture.replayed(BOUNDS);
     assert_eq!(
         outcome,
         Outcome::Failed(
-            "the index holds no fuzz target: no file under fuzz/targets/ (§7)".to_owned()
+            "the index holds no fuzz target: no file under fuzz/src/bin/ (§7)".to_owned()
         )
     );
     let nowhere = tempfile::tempdir().expect("a directory of the test's own");

@@ -1577,7 +1577,7 @@ pub(crate) mod tests {
             "crates/one/src/lib.rs",
             "#![forbid(unsafe_code)]\n#[test]\nfn a() {}\n",
         );
-        put(root, "fuzz/targets/read_a.rs", "");
+        put(root, "fuzz/src/bin/read_a.rs", "");
         put(root, "docs/modules/ssh.md", "");
         put(root, "examples/office/atomos.project.yaml", "");
         put(root, "docs/decisions/0001-a.md", "a decision");

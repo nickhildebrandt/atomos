@@ -200,7 +200,7 @@ pub(crate) const RULE: Rule = Rule {
                     "target/debug/atomos-beta\n",
                 ),
                 (
-                    "fuzz/targets/read.rs",
+                    "fuzz/src/bin/read.rs",
                     "const A: &str = \"target/debug/a\";\n",
                 ),
             ],

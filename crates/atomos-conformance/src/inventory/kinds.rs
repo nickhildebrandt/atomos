@@ -3,13 +3,14 @@
 //! §7 and M0.17, the test kinds: `docs/test-kinds.md` says of each crate,
 //! kind by kind, what the tree holds.
 //!
-//! The table has a row for every crate -- a directory under `crates/` --
-//! and four cells after its name, unit, integration, property and fuzz,
-//! each `yes` or `no -- <why>`. A `yes` the tree has no such test for, a
-//! `no` it has one for, a crate without a row, a row for no crate, a
-//! second row for one, a row of other than four kinds and a cell of
-//! neither form are each a finding: the table is what a reviewer reads, so
-//! it may not drift from what is there.
+//! The table has a row for every crate -- a directory under `crates/` -- and
+//! four cells after its name, unit, integration, property and fuzz, each
+//! `yes` or `no -- <why>`. Every `yes` and every row is derived from the
+//! tree ([`derived`], written by `cargo xtask build derived`): the one fact
+//! a person writes is the why of a kind a crate has none of. The rule holds
+//! the page to its derivation -- a page that is not as derived is one
+//! finding, at its first line apart -- and asks the why of every kind whose
+//! cell says none (`no --`).
 //!
 //! What the tree holds is one inventory, read from the tokens of the files:
 //!
@@ -23,8 +24,8 @@
 //!   `tests/`, `tests/<name>.rs` or `tests/<name>/main.rs`;
 //! - **property**: an invocation of `proptest!`, by that path or by
 //!   `proptest::proptest!`, in any Rust file of the crate;
-//! - **fuzz**: a target, a Rust file directly under `fuzz/targets/`, that
-//!   names the crate's library by a path -- `atomos_x::..`, `use atomos_x`,
+//! - **fuzz**: a target cargo finds in `fuzz/src/bin/` that names the
+//!   crate's library by a path -- `atomos_x::..`, `use atomos_x`,
 //!   `extern crate atomos_x` -- the identifier whole.
 //!
 //! A Rust file that holds no `test` in its text is not lexed: no test's
@@ -40,25 +41,22 @@
 //! went unsaid, its missing cells read as empty, and a row whose name was
 //! no `atomos-` name was never held to a crate.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::flat::{Spacing, Stream, Token};
 use crate::syntax::{self, is_punct, is_test_function_attribute, unraw};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, FUZZ_TARGETS, Finding, Reach, Reads, Rule, Set, Tree, fuzz_targets};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-INVENTORY-3";
 
 /// The table.
-const TABLE: &str = "docs/test-kinds.md";
-
-/// Where the fuzz targets are.
-const TARGETS: &str = "fuzz/targets/";
+pub(crate) const TABLE: &str = "docs/test-kinds.md";
 
 /// What the rule reads: the table, the crates and the fuzz targets.
-const PLACES: &[&str] = &[TABLE, CRATES, TARGETS];
+pub(crate) const PLACES: &[&str] = &[TABLE, CRATES, FUZZ_TARGETS];
 
 /// The table's header, cell by cell.
 const HEADER: [&str; 5] = ["Crate", "Unit", "Integration", "Property", "Fuzz"];
@@ -99,7 +97,7 @@ impl Kind {
             }
             Self::Property => "a proptest! invocation in a Rust file of it".to_owned(),
             Self::Fuzz => format!(
-                "a target under {TARGETS} that names its library, {}",
+                "a target of {FUZZ_TARGETS} that names its library, {}",
                 library(name)
             ),
         }
@@ -119,7 +117,7 @@ const CRATE: &[(&str, &str)] = &[
         "#[cfg(test)]\nmod tests {\n    #[test]\n    fn f() {}\n    proptest::proptest! {}\n}\n",
     ),
     ("crates/atomos-a/tests/a.rs", "fn main() {}\n"),
-    ("fuzz/targets/read_a.rs", "use atomos_a::read;\n"),
+    ("fuzz/src/bin/read_a.rs", "use atomos_a::read;\n"),
 ];
 
 /// The table's head, before its rows.
@@ -129,9 +127,10 @@ const HEAD: &str = "# The test kinds\n\n| Crate | Unit | Integration | Property 
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}7 test kinds",
-    holds: "docs/test-kinds.md says of each crate, kind by kind, what tests the tree holds of it",
+    holds: "docs/test-kinds.md is as derived from the tests the tree holds of each crate, kind \
+            by kind, and says why of each kind a crate has none of",
     // A property over the inventory of the tests (decision 0279): the
-    // table equals what the tree holds of each kind.
+    // table derived from what the tree holds of each kind.
     class: Class::TestRegistry,
     set: Set::Lint,
     reach: Reach::Tree,
@@ -158,7 +157,7 @@ pub(crate) const RULE: Rule = Rule {
                     "crates/atomos-b/tests/window/common.rs",
                     "#[test]\nfn f() {}\n",
                 ),
-                ("fuzz/targets/read_b.rs", "use atomos_b_model::read;\n"),
+                ("fuzz/src/bin/read_b.rs", "use atomos_b_model::read;\n"),
             ],
             links: &[],
         },
@@ -196,6 +195,19 @@ pub(crate) const RULE: Rule = Rule {
                 CRATE[2],
                 ("crates/atomos-b/src/lib.rs", ""),
                 ("crates/atomos-c/src/lib.rs", "#[test]\nfn f() {}\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a kind a crate has none of, and no why",
+            files: &[
+                (
+                    TABLE,
+                    "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
+                     | atomos-a | yes | yes | yes | no -- |\n",
+                ),
+                CRATE[0],
+                CRATE[1],
             ],
             links: &[],
         },
@@ -261,10 +273,10 @@ pub(crate) const RULE: Rule = Rule {
                 "fn f() {}\n",
             ),
             (
-                "fuzz/targets/nested/read_a_model.rs",
+                "fuzz/src/bin/nested/read_a_model.rs",
                 "use atomos_a_model::read;\n",
             ),
-            ("fuzz/targets/README.md", "atomos_a_model::read\n"),
+            ("fuzz/src/bin/README.md", "atomos_a_model::read\n"),
         ],
         links: &[],
     }],
@@ -308,14 +320,9 @@ fn inventory(tree: &Tree) -> (Inventory, Vec<Finding>) {
             }
         }
     }
-    for (path, bytes) in tree.under(&[TARGETS]) {
-        let directly = path
-            .strip_prefix(TARGETS)
-            .is_some_and(|name| !name.contains('/'));
-        if !directly || !syntax::is_rust(path) {
-            continue;
-        }
-        let tokens = match syntax::lexed(path, bytes, ID) {
+    for target in fuzz_targets(tree) {
+        let path = target.path;
+        let tokens = match syntax::lexed(path, target.bytes, ID) {
             Ok((_, tokens)) => tokens,
             Err(unread) => {
                 findings.push(unread);
@@ -474,6 +481,150 @@ fn said(cell: &str) -> Option<bool> {
         .map(|_| false)
 }
 
+/// What a cell of a kind the crate has no test of says until its why is
+/// written: the derivation writes it so, and the rule asks for the why.
+const UNSAID: &str = "no --";
+
+/// The line under the table's header.
+const UNDER: &str = "| --- | --- | --- | --- | --- |";
+
+/// The command that writes the table's rows from the tree.
+pub(crate) const DERIVE: &str = crate::generated::DERIVED;
+
+/// The page and what the tree holds of each kind of test; the findings
+/// that keep the page from being derived where it cannot be.
+fn read(tree: &Tree) -> Result<(String, Inventory), Vec<Finding>> {
+    let Some(bytes) = tree.file(TABLE) else {
+        return Err(vec![at(
+            0,
+            0,
+            "is gone, and with it each crate's test kinds (M0.17): restore the table".to_owned(),
+        )]);
+    };
+    let text = String::from_utf8_lossy(bytes).into_owned();
+    if rows(&text).is_none() {
+        return Err(vec![at(
+            0,
+            0,
+            "has no table of the test kinds, whose header is | Crate | Unit | Integration | \
+             Property | Fuzz |: restore it"
+                .to_owned(),
+        )]);
+    }
+    // A file the rule cannot read may hold any kind of test: what it
+    // cannot read is the finding, not every cell it may decide.
+    let (crates, unread) = inventory(tree);
+    if unread.is_empty() {
+        Ok((text, crates))
+    } else {
+        Err(unread)
+    }
+}
+
+/// The page of the test kinds of `tree`, its table derived from the tests
+/// the tree holds: a row for every crate -- its rows in their order, a
+/// second row of one and the row of no crate left out, and the crates
+/// without one after them in their names' order -- each kind `yes` where
+/// the tree holds such a test, and where it holds none, the `no -- <why>`
+/// the row writes, or `no --` where it writes none, its why the one fact
+/// of the table a person writes. The rest of the page is as it is.
+///
+/// # Errors
+///
+/// The findings of a page that is not there or holds no table, and of
+/// each file whose tests cannot be read.
+pub(crate) fn derived(tree: &Tree) -> Result<String, Vec<Finding>> {
+    read(tree).map(|(text, crates)| derive(&text, &crates))
+}
+
+/// The page `text` with its table's rows derived from `crates`.
+fn derive(text: &str, crates: &Inventory) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let header = lines
+        .iter()
+        .position(|line| {
+            cells(line).is_some_and(|cells| cells.iter().map(|(_, cell)| *cell).eq(HEADER))
+        })
+        .unwrap_or(lines.len());
+    // The rows begin after the header and the line under it, and end at
+    // the first line that is no row.
+    let first = (header + 2).min(lines.len());
+    let end = lines[first..]
+        .iter()
+        .position(|line| cells(line).is_none())
+        .map_or(lines.len(), |offset| first + offset);
+    let mut rowed: BTreeSet<&str> = BTreeSet::new();
+    let mut table: Vec<String> = Vec::new();
+    for line in &lines[first..end] {
+        let written = cells(line).unwrap_or_default();
+        let Some((name, held)) = written
+            .first()
+            .and_then(|(_, name)| crates.get_key_value(*name))
+        else {
+            continue;
+        };
+        if rowed.insert(name) {
+            let kinds: Vec<&str> = written.iter().skip(1).map(|(_, cell)| *cell).collect();
+            table.push(row_of(name, held, &kinds));
+        }
+    }
+    for (name, held) in crates
+        .iter()
+        .filter(|(name, _)| !rowed.contains(name.as_str()))
+    {
+        table.push(row_of(name, held, &[]));
+    }
+    let mut page: Vec<&str> = lines[..first].to_vec();
+    if first == header + 1 {
+        // A header without the line under it, the page's last: the line
+        // the rows follow.
+        page.push(UNDER);
+    }
+    page.extend(table.iter().map(String::as_str));
+    page.extend(&lines[end..]);
+    let mut derived = page.join("\n");
+    if text.ends_with('\n') {
+        derived.push('\n');
+    }
+    derived
+}
+
+/// The row of the crate `name`, of which the tree `held` each kind, the
+/// row's own cells `written` after its name.
+fn row_of(name: &str, held: &[Option<String>; 4], written: &[&str]) -> String {
+    let mut row = format!("| {name} |");
+    for (kind, first) in held.iter().enumerate() {
+        let cell = if first.is_some() {
+            "yes"
+        } else {
+            written
+                .get(kind)
+                .copied()
+                .filter(|cell| said(cell) == Some(false))
+                .unwrap_or(UNSAID)
+        };
+        row.push(' ');
+        row.push_str(cell);
+        row.push_str(" |");
+    }
+    row
+}
+
+/// The first line `held` and `derived` hold apart, from one, with each
+/// one's text there: none where they are alike.
+fn apart<'a>(held: &'a str, derived: &'a str) -> Option<(usize, &'a str, &'a str)> {
+    let (mut held, mut derived) = (held.lines(), derived.lines());
+    let mut line = 0;
+    loop {
+        line += 1;
+        match (held.next(), derived.next()) {
+            (None, None) => return None,
+            (one, other) if one == other => {}
+            (one, other) => return Some((line, one.unwrap_or(""), other.unwrap_or(""))),
+        }
+    }
+}
+
 /// A finding at `line` and `column` of the table.
 fn at(line: usize, column: usize, message: String) -> Finding {
     Finding {
@@ -485,32 +636,14 @@ fn at(line: usize, column: usize, message: String) -> Finding {
     }
 }
 
-/// Every place where the table and the tree disagree, and every file the
-/// rule cannot read.
+/// The page where it is not as the tree derives it, and each kind a crate
+/// has no test of that says no why: the one fact of the table a person
+/// writes.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let Some(bytes) = tree.file(TABLE) else {
-        return vec![at(
-            0,
-            0,
-            "is gone, and with it each crate's test kinds (M0.17): restore the table".to_owned(),
-        )];
+    let (text, crates) = match read(tree) {
+        Ok(read) => read,
+        Err(findings) => return findings,
     };
-    let text = String::from_utf8_lossy(bytes);
-    let Some(rows) = rows(&text) else {
-        return vec![at(
-            0,
-            0,
-            "has no table of the test kinds, whose header is | Crate | Unit | Integration | \
-             Property | Fuzz |: restore it"
-                .to_owned(),
-        )];
-    };
-    // A file the rule cannot read may hold any kind of test: what it
-    // cannot read is the finding, not every cell it may decide.
-    let (crates, unread) = inventory(tree);
-    if !unread.is_empty() {
-        return unread;
-    }
     let mut findings = Vec::new();
     if crates.is_empty() {
         findings.push(Finding {
@@ -523,82 +656,35 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 .to_owned(),
         });
     }
-    let mut rowed: BTreeMap<&str, usize> = BTreeMap::new();
-    for row in &rows {
-        let (column, name) = row.name;
-        let kinds = row.kinds.as_slice();
-        if let Some(first) = rowed.get(name) {
-            findings.push(at(
-                row.line,
-                column,
-                format!("has a second row for {name}, the first on line {first}: one row a crate"),
-            ));
-            continue;
-        }
-        rowed.insert(name, row.line);
-        match crates.get(name) {
-            None => findings.push(at(
-                row.line,
-                column,
-                format!("has a row for {name}, which is no crate under {CRATES}: take the row out"),
-            )),
-            Some(_) if kinds.len() != Kind::ALL.len() => findings.push(at(
-                row.line,
-                column,
-                format!(
-                    "{name}'s row has {} kinds of 4 -- unit, integration, property and fuzz, each \
-                     yes or no -- with why",
-                    kinds.len()
-                ),
-            )),
-            Some(held) => findings.extend(row_said(name, row.line, kinds, held)),
-        }
-    }
-    for name in crates
-        .keys()
-        .filter(|name| !rowed.contains_key(name.as_str()))
-    {
+    let derived = derive(&text, &crates);
+    if let Some((line, held, fresh)) = apart(&text, &derived) {
+        // A line the derivation writes past the page's end is said at its
+        // last.
         findings.push(at(
+            line.min(text.lines().count().max(1)),
             0,
-            0,
-            format!("has no row for the crate {name}: add one, each kind yes or no -- with why"),
+            format!(
+                "is not as `{DERIVE}` writes it from the tests the tree holds: the line reads \
+                 \"{held}\", and the derivation writes \"{fresh}\""
+            ),
         ));
+        return findings;
     }
-    findings
-}
-
-/// The findings of the four `kinds` of the row at `line` for the crate
-/// `name`, against what the tree `held` of each.
-fn row_said(
-    name: &str,
-    line: usize,
-    kinds: &[(usize, &str)],
-    held: &[Option<String>; 4],
-) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    for ((kind, (column, cell)), first) in Kind::ALL.into_iter().zip(kinds).zip(held) {
-        let word = kind.word();
-        match (said(cell), first) {
-            (None, _) => findings.push(at(
-                line,
-                *column,
-                format!("{name}'s {word} is \"{cell}\", and is yes or no -- with why"),
-            )),
-            (Some(true), None) => findings.push(at(
-                line,
-                *column,
-                format!(
-                    "says {name} has {word} tests, and the tree has none -- {}: write one, or say \
-                     no -- with why",
-                    kind.asked(name)
-                ),
-            )),
-            (Some(false), Some(file)) => findings.push(at(
-                line,
-                *column,
-                format!("says {name} has no {word} tests, and {file} is one: say yes"),
-            )),
-            _ => {}
+    for row in rows(&text).unwrap_or_default() {
+        let (_, name) = row.name;
+        for (kind, (column, cell)) in Kind::ALL.into_iter().zip(&row.kinds) {
+            if *cell == UNSAID {
+                findings.push(at(
+                    row.line,
+                    *column,
+                    format!(
+                        "says {name} has no {} tests, and why not: the tree has none -- {}: \
+                         write one, or write why after the `no --`",
+                        kind.word(),
+                        kind.asked(name)
+                    ),
+                ));
+            }
         }
     }
     findings
@@ -608,7 +694,7 @@ fn row_said(
 mod tests {
     use proptest::prelude::*;
 
-    use super::{RULE, cells, check, inventory, libraries, tested};
+    use super::{CRATE, RULE, TABLE, cells, check, inventory, libraries, tested};
     use crate::Tree;
     use crate::syntax::is_test_function_attribute;
 
@@ -725,96 +811,103 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: REQ-CI-42. Technique: partition (each of the rule's
-    /// findings of a row or a cell). Oracle: specification -- M0.17's table
-    /// and the shell's messages.
+    /// Verifies: REQ-CI-42. Technique: partition (each way a page is not
+    /// as derived -- a yes of no test, a no of a test, a crate without a
+    /// row, a row of no crate and a second row -- and a kind of none whose
+    /// why is unwritten). Oracle: specification -- M0.17's table, derived
+    /// from the tree but for the whys.
     #[test]
-    fn each_breaker_is_found_at_the_cell_or_the_row_that_breaks_the_rule() {
+    fn each_breaker_is_found_at_its_first_line_apart_or_its_unsaid_cell() {
         let rule = "(C-INVENTORY-3, \u{a7}7 test kinds)";
+        let stale = |line: usize, held: &str, fresh: &str| {
+            format!(
+                "docs/test-kinds.md:{line}:0: is not as `cargo xtask build derived` writes it \
+                 from the tests the tree holds: the line reads \"{held}\", and the derivation \
+                 writes \"{fresh}\" {rule}"
+            )
+        };
         assert_eq!(
             breaker("a yes the tree has no test for"),
-            [
-                format!(
-                    "docs/test-kinds.md:6:14: says atomos-b has unit tests, and the tree has none \
-                     -- a #[test] in a Rust file under its src/: write one, or say no -- with why \
-                     {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:6:20: says atomos-b has integration tests, and the tree \
-                     has none -- a test target under its tests/, tests/<name>.rs or \
-                     tests/<name>/main.rs: write one, or say no -- with why {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:6:26: says atomos-b has property tests, and the tree has \
-                     none -- a proptest! invocation in a Rust file of it: write one, or say no -- \
-                     with why {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:6:32: says atomos-b has fuzz tests, and the tree has none \
-                     -- a target under fuzz/targets/ that names its library, atomos_b: write one, \
-                     or say no -- with why {rule}"
-                ),
-            ]
+            [stale(
+                6,
+                "| atomos-b | yes | yes | yes | yes |",
+                "| atomos-b | no -- | no -- | no -- | no -- |"
+            )]
         );
         assert_eq!(
             breaker("a no the tree has a test for"),
-            [
-                format!(
-                    "docs/test-kinds.md:5:14: says atomos-a has no unit tests, and \
-                     crates/atomos-a/src/lib.rs is one: say yes {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:5:24: says atomos-a has no integration tests, and \
-                     crates/atomos-a/tests/a.rs is one: say yes {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:5:34: says atomos-a has no property tests, and \
-                     crates/atomos-a/src/lib.rs is one: say yes {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:5:44: says atomos-a has no fuzz tests, and \
-                     fuzz/targets/read_a.rs is one: say yes {rule}"
-                ),
-            ]
+            [stale(
+                5,
+                "| atomos-a | no -- x | no -- x | no -- x | no -- x |",
+                "| atomos-a | yes | yes | yes | yes |"
+            )]
         );
         assert_eq!(
             breaker("a crate without a row"),
-            [format!(
-                "docs/test-kinds.md:0:0: has no row for the crate atomos-a: add one, each kind yes \
-                 or no -- with why {rule}"
-            )]
+            [stale(4, "", "| atomos-a | yes | yes | yes | yes |")]
         );
         assert_eq!(
             breaker(
                 "a row for no crate, a second row, a row of three kinds and a cell of neither form"
             ),
-            [
-                format!(
-                    "docs/test-kinds.md:6:3: has a second row for atomos-a, the first on line 5: \
-                     one row a crate {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:7:3: has a row for atomos-gone, which is no crate under \
-                     crates/: take the row out {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:8:3: atomos-b's row has 3 kinds of 4 -- unit, integration, \
-                     property and fuzz, each yes or no -- with why {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:9:20: atomos-c's integration is \"no\", and is yes or no \
-                     -- with why {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:9:25: atomos-c's property is \"no --\", and is yes or no \
-                     -- with why {rule}"
-                ),
-                format!(
-                    "docs/test-kinds.md:9:33: atomos-c's fuzz is \"maybe\", and is yes or no -- \
-                     with why {rule}"
-                ),
-            ]
+            [stale(
+                6,
+                "| atomos-a | yes | yes | yes | yes |",
+                "| atomos-b | no -- | no -- | no -- | no -- |"
+            )]
         );
+        assert_eq!(
+            breaker("a kind a crate has none of, and no why"),
+            [format!(
+                "docs/test-kinds.md:5:32: says atomos-a has no fuzz tests, and why not: the tree \
+                 has none -- a target of fuzz/src/bin/ that names its library, atomos_a: write \
+                 one, or write why after the `no --` {rule}"
+            )]
+        );
+    }
+
+    /// Verifies: REQ-CI-42. Technique: partition (a stale table of every
+    /// kind of fault, derived; the derivation derived again; a header
+    /// without the line under it). Oracle: specification -- each crate's
+    /// row in the page's order, the crates without one after them by name,
+    /// a `yes` of every kind the tree holds and a written why kept of every
+    /// other, the rest of the page as it was. Its golden is the page below.
+    #[test]
+    fn a_stale_table_is_derived_whole_and_a_derived_one_again_alike() {
+        let mut tree = Tree::new();
+        for (path, text) in CRATE {
+            tree.insert(*path, *text);
+        }
+        tree.insert("crates/atomos-b/src/lib.rs", "#[test]\nfn f() {}\n");
+        tree.insert("crates/atomos-c/src/lib.rs", "");
+        tree.insert(
+            TABLE,
+            "# The test kinds\n\nWords before.\n\n| Crate | Unit | Integration | Property | Fuzz \
+             |\n| --- | --- | --- | --- | --- |\n| atomos-b | no -- x | no -- its why | maybe | \
+             yes |\n| atomos-gone | yes | yes | yes | yes |\n| atomos-b | yes | yes | yes | yes \
+             |\n\nWords after.\n",
+        );
+        let derived = super::derived(&tree).expect("derived");
+        assert_eq!(
+            derived,
+            "# The test kinds\n\nWords before.\n\n| Crate | Unit | Integration | Property | Fuzz \
+             |\n| --- | --- | --- | --- | --- |\n| atomos-b | yes | no -- its why | no -- | no -- \
+             |\n| atomos-a | yes | yes | yes | yes |\n| atomos-c | no -- | no -- | no -- | no -- \
+             |\n\nWords after.\n"
+        );
+        tree.insert(TABLE, derived.clone());
+        assert_eq!(super::derived(&tree).expect("derived again"), derived);
+        tree.insert(TABLE, "| Crate | Unit | Integration | Property | Fuzz |");
+        let headed = super::derived(&tree).expect("derived under its header");
+        assert_eq!(
+            headed,
+            "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- \
+             |\n| atomos-a | yes | yes | yes | yes |\n| atomos-b | yes | no -- | no -- | no -- \
+             |\n| atomos-c | no -- | no -- | no -- | no -- |"
+        );
+        tree.insert(TABLE, headed.clone());
+        assert_eq!(super::derived(&tree).expect("derived again"), headed);
+        assert_eq!(super::derived(&Tree::new()).expect_err("no page").len(), 1);
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (each of the rule's
@@ -865,8 +958,8 @@ mod tests {
             ("crates/atomos-a-model/src/lib.rs", "fn f() {}\n"),
             ("crates/atomos-a/README.md", "#[test]\n"),
             ("crates/README.md", "#[test]\n"),
-            ("fuzz/targets/read.rs", "use atomos_a_model::read;\n"),
-            ("fuzz/targets/broken.rs", "fn f() { \"open }\n"),
+            ("fuzz/src/bin/read.rs", "use atomos_a_model::read;\n"),
+            ("fuzz/src/bin/broken.rs", "fn f() { \"open }\n"),
         ] {
             tree.insert(path, text);
         }
@@ -882,11 +975,11 @@ mod tests {
         );
         assert_eq!(
             crates.get("atomos-a-model").cloned(),
-            Some([None, None, None, Some("fuzz/targets/read.rs".to_owned())])
+            Some([None, None, None, Some("fuzz/src/bin/read.rs".to_owned())])
         );
         assert_eq!(crates.len(), 2);
         let unread: Vec<&str> = unread.iter().map(|finding| finding.path.as_str()).collect();
-        assert_eq!(unread, ["fuzz/targets/broken.rs"]);
+        assert_eq!(unread, ["fuzz/src/bin/broken.rs"]);
     }
 
     /// Verifies: REQ-CI-42, roadmap M3.82. Technique: partition (a crate
@@ -909,7 +1002,7 @@ mod tests {
             ),
             ("crates/foundation/atomos-b/src/lib.rs", "fn f() {}\n"),
             ("crates/foundation/README.md", "#[test]\n"),
-            ("fuzz/targets/read.rs", "use atomos_b::read;\n"),
+            ("fuzz/src/bin/read.rs", "use atomos_b::read;\n"),
         ] {
             tree.insert(path, text);
         }
@@ -929,7 +1022,7 @@ mod tests {
                 ),
                 (
                     "atomos-b".to_owned(),
-                    [None, None, None, Some("fuzz/targets/read.rs".to_owned())]
+                    [None, None, None, Some("fuzz/src/bin/read.rs".to_owned())]
                 ),
             ]
             .into_iter()

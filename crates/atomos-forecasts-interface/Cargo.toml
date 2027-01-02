@@ -32,7 +32,7 @@ atomos-error = { workspace = true }
 # Finite numbers drawn for the property tests.
 atomos-testkit = { workspace = true }
 # Property tests over a forecast written and read (§7: every parser
-# boundary); the afl targets are fuzz/targets/read_forecasts_*.rs and
+# boundary); the afl targets are fuzz/src/bin/read_forecasts_*.rs and
 # read_weather_forecast.rs.
 proptest = { workspace = true }
 

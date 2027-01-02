@@ -40,7 +40,7 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # The readers of a control group, a descriptor's information and logind's
 # record of a person held to any input (§7); the afl target is
-# fuzz/targets/read_wake_request.rs.
+# fuzz/src/bin/read_wake_request.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

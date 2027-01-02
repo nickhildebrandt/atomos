@@ -130,7 +130,9 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     // the graph's job.
     ("deps", "check_crate_table", "rules", "C-CRATES-1"),
     ("deps", "check_dependency_docs", "rules", "C-DEPS-1"),
-    ("deps", "check_fuzz_lock", "rules", "C-DEPS-2"),
+    // The fuzz targets' lock, derived from the workspace's since M0.798:
+    // held to its derivation by the deps stage's job of the derived files.
+    ("deps", "check_fuzz_lock", "derived", ""),
     ("deps", "check_manifests", "rules", "C-MANIFEST-1"),
     ("deps", "check_licence_boundary", "graph", ""),
     ("deps", "check_linked_from_debian", "graph", ""),
