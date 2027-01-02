@@ -1092,7 +1092,7 @@ mod tests {
     /// interval holds is at most the surfaces alive and one line for the
     /// client's surfaces gone) and specification (every commit and frame
     /// of the surfaces gone still counted, in that one line).
-    /// Escape: ESC-117.
+    /// Escape: ESC-132.
     #[test]
     fn a_client_making_and_destroying_surfaces_in_a_loop_leaves_one_line_of_them() {
         const MADE: u32 = 100_000;
