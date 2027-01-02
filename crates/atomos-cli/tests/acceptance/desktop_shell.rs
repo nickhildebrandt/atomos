@@ -1405,7 +1405,7 @@ pub(crate) fn said_in_the_journal(
 
 /// What the shell's parts' entries of their serving
 /// ([`COMPOSITOR_SHELL_PART_SERVED`]) start with for the panel.
-const PANEL_SERVED: &str = "the desktop shell's panel is served, process";
+pub(crate) const PANEL_SERVED: &str = "the desktop shell's panel is served, process";
 
 /// What they start with for the overview.
 const OVERVIEW_SERVED: &str = "the desktop shell's overview is served, process";
@@ -1535,23 +1535,34 @@ fn wait_before(restart: u32) -> f64 {
 /// restarts (`RestartUSecNext`, read as the microseconds of its D-Bus
 /// property): the wait its timer is armed with, which a loaded machine may
 /// fire late but systemd never shortens.
-fn next_wait(port: u16, root: &Path, unit: &str) -> f64 {
+pub(crate) fn next_wait(port: u16, root: &Path, unit: &str) -> f64 {
+    span_of(
+        port,
+        root,
+        unit,
+        "org.freedesktop.systemd1.Service RestartUSecNext",
+    )
+}
+
+/// A span `unit` says of itself, in seconds: its D-Bus `property` -- an
+/// interface and a property's name, `org.freedesktop.systemd1.Service
+/// TimeoutStartUSec` -- read as the microseconds systemd keeps it in.
+pub(crate) fn span_of(port: u16, root: &Path, unit: &str, property: &str) -> f64 {
     let said = as_root(
         port,
         root,
         &format!(
             "busctl get-property org.freedesktop.systemd1 \"$(busctl call \
              org.freedesktop.systemd1 /org/freedesktop/systemd1 \
-             org.freedesktop.systemd1.Manager GetUnit s {unit} | cut -d'\"' -f2)\" \
-             org.freedesktop.systemd1.Service RestartUSecNext"
+             org.freedesktop.systemd1.Manager LoadUnit s {unit} | cut -d'\"' -f2)\" {property}"
         ),
     );
-    let microseconds: u32 = said
+    let microseconds: u64 = said
         .trim()
         .strip_prefix("t ")
         .and_then(|microseconds| microseconds.parse().ok())
-        .unwrap_or_else(|| panic!("RestartUSecNext of {unit}: {said}"));
-    f64::from(microseconds) / 1e6
+        .unwrap_or_else(|| panic!("{property} of {unit}: {said}"));
+    Duration::from_micros(microseconds).as_secs_f64()
 }
 
 /// A killed panel's way back, in seconds from its unit's word of its end:
@@ -1571,7 +1582,9 @@ struct Back {
 /// earlier, and its process served within [`Timeout::Answer`], a liveness
 /// bound: how late a loaded machine's timer fires, and how long a start
 /// takes, is the laptop's to measure (M22.12), not a loaded build
-/// machine's.
+/// machine's. It is ready again before the next kill -- its first frame
+/// committed, its unit started (`Type=notify`) --, so that no kill of
+/// this test fails a start of its unit.
 fn killed_and_back(port: u16, root: &Path) -> Back {
     let unit = unit("panel");
     let armed = next_wait(port, root, &unit);
@@ -1604,6 +1617,13 @@ fn killed_and_back(port: u16, root: &Path) -> Back {
         root,
         scheduled,
         (&[&COMPOSITOR_SHELL_PART_SERVED], PANEL_SERVED),
+        Timeout::Answer.duration(),
+    );
+    let _ = said_in_the_journal(
+        port,
+        root,
+        scheduled,
+        &format!("systemd[1]: Started {unit} - "),
         Timeout::Answer.duration(),
     );
     let restarts = property(port, root, &unit, "NRestarts");
@@ -1824,8 +1844,17 @@ pub(crate) mod first_click;
 /// restart of the new session's panel is its first, scheduled after
 /// 100 ms again.
 pub(crate) fn a_new_session_starts_every_component_afresh(port: u16, root: &Path, before: u32) {
+    let since = session_started(port, root);
     for part in atomos_programs::SHELL_PARTS {
         let unit = unit(part);
+        // Started by now, those after the bar's first frame among them.
+        let _ = said_in_the_journal(
+            port,
+            root,
+            since,
+            &format!("systemd[1]: Started {unit} - "),
+            Timeout::Start.duration(),
+        );
         let state = property(port, root, &unit, "ActiveState");
         let restarts = property(port, root, &unit, "NRestarts");
         println!("{READ} the new session's {unit}: {state}, {restarts} restart(s) counted");

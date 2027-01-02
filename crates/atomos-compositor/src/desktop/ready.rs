@@ -106,12 +106,14 @@
 //!   takes it. Nothing held is said or printed, not even how much
 //!   -- only whether anything was, where it went, and why it was dropped
 //!   (`compositor-overview-held`).
-//! - **Said.** While the compositor's debug detail is on, the component's
-//!   first picture drawn unseen is said (`compositor-overview-ready`) --
-//!   the time from its connection to it is its start's cost --, and each
-//!   opening says whether its component's picture was ready or how long it
-//!   was awaited (`compositor-overview-opened`): what the claims of the
-//!   first overview after each start judge; and what was held is said as
+//! - **Said.** The component's first picture drawn unseen is said, once
+//!   for each window it shows (`compositor-overview-ready`) -- the time
+//!   from its connection to it is its start's cost, read at every start
+//!   beside the top bar's (block barbeside) --; while the compositor's
+//!   debug detail is on, each opening says whether its component's picture
+//!   was ready or how long it was awaited (`compositor-overview-opened`):
+//!   what the claims of the first overview after each start judge; and
+//!   what was held is said as
 //!   it is handed on -- whether keys went to the component, to the input
 //!   method's grab, presses to its surface or where it had none -- or as
 //!   it is dropped, and why (`compositor-overview-held`), never how much.
@@ -500,9 +502,9 @@ impl Desktop {
             self.opened(Opening::Awaited(waited.max(0), typed));
             // The areas it told as it first laid out are the slots'.
             self.lay_out_overview();
-        } else if !self.management.overview.shown && self.is_attributing() {
+        } else if !self.management.overview.shown {
             self.said.push((
-                Priority::Debug,
+                Priority::Info,
                 &COMPOSITOR_OVERVIEW_READY,
                 "the overview's component is held ready: its first picture drawn unseen".to_owned(),
             ));

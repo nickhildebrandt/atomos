@@ -8,6 +8,7 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture::{self, Renderer};
 use atomos_journal::message::shell::{SHELL_COMPONENT_NOT_STARTED, SHELL_SETTINGS_NOT_OWN};
+use atomos_journal::notify::Told;
 use atomos_journal::{Priority, Recording};
 use atomos_shell::application;
 use atomos_shell::calendar::Calendar;
@@ -44,6 +45,10 @@ pub(crate) fn panel_tests() -> Vec<Test> {
         test(
             "panel::a_refused_clock_ends_the_panel",
             a_refused_clock_ends_the_panel,
+        ),
+        test(
+            "panel::the_panel_is_ready_once_its_first_frame_is_committed",
+            the_panel_is_ready_once_its_first_frame_is_committed,
         ),
         test(
             "panel::a_cell_of_another_type_is_empty",
@@ -548,15 +553,19 @@ fn a_refused_clock_ends_the_panel() {
     let refused = atomos_system_clock::Error::Timer(std::io::Error::from_raw_os_error(24));
     let cause = atomos_error::said(&refused);
     let mut journal = Recording::default();
+    let systemd = Told::default();
     application::panel(
         &application,
         &state,
         None,
         Err(refused),
         atomos_shell::handed::Handed::HERS,
-        &mut journal,
+        (&mut journal, systemd.clone(), || ()),
     );
     assert!(application.windows().is_empty(), "a panel without a clock");
+    // Never ready: its unit's start fails as the component ends.
+    drained();
+    assert!(systemd.states().is_empty(), "{:?}", systemd.states());
     // The component did not start, which is said with why.
     assert_eq!(journal.said(), ["shell-component-not-started"]);
     let unstarted = &journal.of(&SHELL_COMPONENT_NOT_STARTED)[0];
@@ -574,7 +583,7 @@ fn a_refused_clock_ends_the_panel() {
         None,
         Ok(clock()),
         atomos_shell::handed::Handed::HERS,
-        &mut journal,
+        (&mut journal, Told::default(), || ()),
     );
     assert_eq!(
         journal,
@@ -586,6 +595,58 @@ fn a_refused_clock_ends_the_panel() {
     for window in windows {
         window.destroy();
     }
+}
+
+/// Verifies: R22.45, R12.4, M22.838. Technique: state-transition. Oracle: specification.
+///
+/// The panel tells systemd it is ready once its first frame is committed,
+/// and once alone, whatever it draws after; its unit waits for the word,
+/// and the parts that start after the bar for its unit (block barbeside);
+/// what waits for the first frame -- the providers, the menu's owners --
+/// runs once, after the word (R12.4): from a panel built and not yet drawn
+/// to its first frame and the frames after, by what systemd was told, in
+/// order, and what it had been told as the waiting work ran.
+fn the_panel_is_ready_once_its_first_frame_is_committed() {
+    let application = registered();
+    for window in application.windows() {
+        window.destroy();
+    }
+    let systemd = Told::default();
+    let ran: std::rc::Rc<std::cell::RefCell<Vec<Vec<String>>>> = std::rc::Rc::default();
+    let drawn = {
+        let ran = std::rc::Rc::clone(&ran);
+        let systemd = systemd.clone();
+        move || ran.borrow_mut().push(systemd.states())
+    };
+    application::panel(
+        &application,
+        &State::new(),
+        None,
+        Ok(clock()),
+        Handed::HERS,
+        (&mut Recording::default(), systemd.clone(), drawn),
+    );
+    let windows = application.windows();
+    let [window] = windows.as_slice() else {
+        panic!("one panel: {windows:?}");
+    };
+    let clock = window
+        .frame_clock()
+        .expect("the panel realized as it was shown");
+    let painted = std::rc::Rc::new(std::cell::Cell::new(0_u32));
+    let counted = std::rc::Rc::clone(&painted);
+    let _counting = clock.connect_after_paint(move |_| counted.set(counted.get() + 1));
+    until_undrained("the panel ready", || !systemd.states().is_empty());
+    assert_eq!(systemd.states(), ["READY=1"]);
+    // Frames drawn after tell nothing more.
+    window.queue_draw();
+    let before = painted.get();
+    until_undrained("a frame drawn after", || painted.get() > before);
+    window.queue_draw();
+    until_undrained("another frame", || painted.get() > before + 1);
+    assert_eq!(systemd.states(), ["READY=1"], "told once");
+    assert_eq!(*ran.borrow(), [["READY=1"]], "run once, after the word");
+    window.destroy();
 }
 
 fn a_cell_of_another_type_is_empty() {

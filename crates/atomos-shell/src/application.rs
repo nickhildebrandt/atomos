@@ -15,6 +15,7 @@
 //! the window tests on the harness's headless display -- a component
 //! still builds its window, and its state is fed by the test.
 
+use std::cell::{Cell, RefCell};
 use std::ops::ControlFlow;
 use std::path::Path;
 use std::rc::Rc;
@@ -27,6 +28,7 @@ use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 use atomos_journal::message::shell::{
     SHELL_BUS_NOT_REACHED, SHELL_COMPONENT_NOT_STARTED, SHELL_COMPOSITOR_CONNECTION_LOST,
 };
+use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_shell_interface::declaration;
@@ -128,7 +130,7 @@ fn component(
     handed: Handed,
 ) -> adw::Application {
     let application = application();
-    let socket = std::cell::RefCell::new(Some(socket));
+    let socket = RefCell::new(Some(socket));
     application.connect_activate(move |application| {
         // The windows hold the state: the program needs no handle.
         let _state = start(
@@ -228,16 +230,32 @@ pub fn start(
         Role::Panel => {
             let interface = handed.settings(INTERFACE).ok();
             let clock = WallClock::system(wall_clock::format_of(interface.as_ref()));
+            // The providers and the menu's owners are reached once the
+            // bar's first frame is committed (R12.4): what each reads --
+            // every app's entry, the buses' answers -- came before that
+            // frame at a session's start (block barbeside's trace).
+            let drawn = glib::clone!(
+                #[weak]
+                state,
+                #[to_owned]
+                installed,
+                move || {
+                    reach_providers(&state, Role::Panel, &installed);
+                    reach_quick_settings(&state);
+                }
+            );
             panel(
                 application,
                 &state,
                 interface,
                 clock,
                 handed,
-                &mut atomos_journal::Process,
+                (
+                    &mut atomos_journal::Process,
+                    Systemd::of_the_process(),
+                    drawn,
+                ),
             );
-            reach_providers(&state, Role::Panel, installed);
-            reach_quick_settings(&state);
         }
         Role::Overview => {
             let overview = Overview::new(application, &state);
@@ -290,15 +308,21 @@ pub fn start(
 
 /// The panel of `application` on `state`, with the system's `clock`
 /// following the desktop's `interface` settings, its calendar's as it was
-/// `handed` them; a clock the kernel refused ends the component, said to
-/// `journal`.
+/// `handed` them, `systemd` told it is ready once its first frame is
+/// committed and `drawn` run after (`ready_once_drawn`); a clock the
+/// kernel refused ends the component, said to `journal`, and `systemd` is
+/// told nothing.
 pub fn panel(
     application: &adw::Application,
     state: &State,
     interface: Option<gio::Settings>,
     clock: Result<WallClock, atomos_system_clock::Error>,
     handed: Handed,
-    journal: &mut dyn Journal,
+    (journal, systemd, drawn): (
+        &mut dyn Journal,
+        impl Supervisor + 'static,
+        impl FnOnce() + 'static,
+    ),
 ) {
     match clock {
         Ok(clock) => {
@@ -314,7 +338,9 @@ pub fn panel(
             }
             follow_format(&clock, interface);
             let calendar = calendar_of(&clock, handed.settings(CALENDAR).ok().as_ref());
-            Panel::new(application, state, &clock, &calendar).present();
+            let panel = Panel::new(application, state, &clock, &calendar);
+            ready_once_drawn(&panel, systemd, drawn);
+            panel.present();
         }
         Err(error) => {
             journal.say(
@@ -328,6 +354,67 @@ pub fn panel(
             failed(application);
         }
     }
+}
+
+/// Tells `systemd` that the panel is ready (`READY=1`) once its first
+/// frame is committed: as the first paint of its window's frame clock
+/// ended -- GTK commits the frame's surface in it --, the display flushed
+/// first, so that the compositor holds the commit before systemd hears the
+/// word. Its unit waits for it (`Type=notify`), and the parts that start
+/// after the bar wait for its unit: the bar's first frame is drawn without
+/// them beside it (block barbeside). Told once, whatever the window does
+/// after; `drawn`, what waits for the first frame, runs once after the
+/// word.
+fn ready_once_drawn(
+    panel: &Panel,
+    systemd: impl Supervisor + 'static,
+    drawn: impl FnOnce() + 'static,
+) {
+    let told = Rc::new(RefCell::new(Some((systemd, drawn))));
+    panel.connect_realize(move |window| {
+        let _watched = ready_after_first_paint(window.upcast_ref(), &told);
+    });
+}
+
+/// Watches the frame clock of `window`, just realized, for the end of its
+/// first paint, there to tell what `told` holds ([`told_once`]); `None`
+/// where the window has no clock yet, unrealized.
+fn ready_after_first_paint<S, D>(
+    window: &gtk::Widget,
+    told: &Rc<RefCell<Option<(S, D)>>>,
+) -> Option<()>
+where
+    S: Supervisor + 'static,
+    D: FnOnce() + 'static,
+{
+    let clock = window.frame_clock()?;
+    let told = Rc::clone(told);
+    let display = WidgetExt::display(window);
+    let painted: Rc<Cell<Option<glib::SignalHandlerId>>> = Rc::default();
+    let handler = Rc::clone(&painted);
+    painted.set(Some(clock.connect_after_paint(move |clock| {
+        let _told = told_once(clock, &display, &handler, &told);
+    })));
+    Some(())
+}
+
+/// A paint of the panel's window ended: the display flushed and the
+/// paint's `handler` disconnected from `clock`, whatever `told` holds;
+/// then, the first time, `READY=1` told to the supervisor `told` holds and
+/// what waits for the first frame run; `None` where either was taken
+/// already.
+fn told_once<S: Supervisor, D: FnOnce()>(
+    clock: &gtk::gdk::FrameClock,
+    display: &gtk::gdk::Display,
+    handler: &Cell<Option<glib::SignalHandlerId>>,
+    told: &RefCell<Option<(S, D)>>,
+) -> Option<()> {
+    display.flush();
+    clock.disconnect(handler.take()?);
+    let (mut systemd, drawn) = told.borrow_mut().take()?;
+    systemd.tell("READY=1");
+    drawn();
+    Some(())
 }
 
 /// The connection to the compositor on `socket`: each group applied to

@@ -102,7 +102,7 @@ pub use sealing::{
 };
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
-pub use targets::{Target, target};
+pub use targets::{Point, Target, point, target};
 pub use timers::{
     Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, marked_for,
     marked_for_by, timer, watch, watched_by, written_by_deadline,

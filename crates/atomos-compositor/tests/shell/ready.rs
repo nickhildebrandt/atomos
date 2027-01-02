@@ -49,6 +49,29 @@ fn overview_component_drawn(world: &World) -> bool {
     )
 }
 
+/// Verifies: M22.738, M22.838. Technique: partition. Oracle: specification.
+///
+/// The overview's component held ready is said at the journal's info
+/// priority without the debug detail: the harness of the desktop's time
+/// to serve reads it of the console at each boot (block barbeside).
+#[test]
+fn the_overview_s_component_held_ready_is_said_without_the_debug_detail() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    let (_guest, _overview) = component(world, ShellRole::Overview, 320, 240, 0x0000_0000);
+    let said = common::named(world.session.take_said());
+    assert!(
+        said.contains(&(
+            Priority::Info,
+            COMPOSITOR_OVERVIEW_READY.name,
+            "the overview's component is held ready: its first picture drawn unseen".to_owned()
+        )),
+        "{said:?}"
+    );
+}
+
 /// Verifies: R21.7, R22.29, M22.738. Technique: state-transition (left,
 /// opened, left). Oracle: specification (the frame callbacks and input the
 /// component hears, the desktop's drawn elements and the entry said).
@@ -74,7 +97,7 @@ fn the_overview_s_component_held_ready_draws_unseen_and_opens_with_the_overview(
     let said = common::named(world.session.take_said());
     assert!(
         said.contains(&(
-            Priority::Debug,
+            Priority::Info,
             COMPOSITOR_OVERVIEW_READY.name,
             "the overview's component is held ready: its first picture drawn unseen".to_owned()
         )),

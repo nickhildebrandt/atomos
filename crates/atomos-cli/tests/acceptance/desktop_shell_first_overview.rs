@@ -28,7 +28,8 @@ use super::{
 
 /// What the compositor says as the overview's component draws its first
 /// picture unseen, held ready (`atomos_compositor::desktop`'s `ready`).
-const HELD_READY: &str = "the overview's component is held ready: its first picture drawn unseen";
+pub(crate) const HELD_READY: &str =
+    "the overview's component is held ready: its first picture drawn unseen";
 
 /// What it says of an opening whose component's picture was there.
 const OPENED_READY: &str = "the overview opened with its component's picture ready";

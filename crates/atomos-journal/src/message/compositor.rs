@@ -1396,10 +1396,9 @@ messages! {
                       search, dock and workspaces showed its first picture \
                       while the overview was left: it is drawn unseen and \
                       held ready, so that the overview opens with it in its \
-                      first frame. Said at debug priority while the \
-                      compositor's debug detail is on; the time from the \
-                      part's connection to this entry is what its start \
-                      cost.",
+                      first frame. Said once for each window it shows; \
+                      the time from the part's connection to this entry \
+                      is what its start cost.",
         remedy: "Nothing.",
         finding: None,
     };

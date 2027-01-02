@@ -4375,7 +4375,7 @@ Nothing. An opening that awaited the part right after the session started, or af
 
 ### What it says
 
-The part of the shell that draws the overview's search, dock and workspaces showed its first picture while the overview was left: it is drawn unseen and held ready, so that the overview opens with it in its first frame. Said at debug priority while the compositor's debug detail is on; the time from the part's connection to this entry is what its start cost.
+The part of the shell that draws the overview's search, dock and workspaces showed its first picture while the overview was left: it is drawn unseen and held ready, so that the overview opens with it in its first frame. Said once for each window it shows; the time from the part's connection to this entry is what its start cost.
 
 ### What to do
 
