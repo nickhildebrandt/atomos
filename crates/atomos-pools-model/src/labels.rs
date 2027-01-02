@@ -1479,7 +1479,7 @@ pub(crate) mod tests {
 
         use super::super::{Holding, Step, clearing, label_places, marking, unmarking, written};
         use super::{SCRATCH, emptied, places_of, written_on, zpool};
-        use crate::datasets::{PROPERTY, Record};
+        use crate::datasets::{BEGUN, PROPERTY, Record};
         use crate::tests::cut_short;
         use crate::{Machine, Pool, Seen, Verdict};
 
@@ -1573,7 +1573,11 @@ pub(crate) mod tests {
 
         /// [`POOL`] created on the member `device` of `machine` as the act
         /// creates it: its block shift its disk's, the member looked at
-        /// once more, and its root carrying the record of its datasets.
+        /// once more, its root carrying the record of its datasets and the
+        /// pool its mark -- set in the same act right after, as `zpool
+        /// create` takes no user property of a pool, which libzfs's
+        /// `zpool_create()`, the act's, writes in the creating
+        /// transaction.
         fn created(machine: &Machine, device: &str) {
             let tree = Tree {
                 top: vec![Top::Partition(device.to_owned())],
@@ -1581,6 +1585,9 @@ pub(crate) mod tests {
             let shift = crate::ashift(machine, &tree).expect("its block shift");
             crate::readied(machine, &tree).expect("as the marking left it");
             let record = Record::begun(POOL).written();
+            let begun = Record::created(POOL, &[])
+                .expect("a creation's record")
+                .written();
             let (made, said) = zpool(&[
                 "create",
                 "-o",
@@ -1595,6 +1602,8 @@ pub(crate) mod tests {
                 device,
             ]);
             assert!(made, "{said}");
+            let (marked, said) = zpool(&["set", &format!("{BEGUN}={begun}"), POOL]);
+            assert!(marked, "{said}");
         }
 
         /// The first `acts` acts of a creation on the member `device` of
@@ -1745,6 +1754,17 @@ pub(crate) mod tests {
             assert_eq!(
                 String::from_utf8_lossy(&made.stdout).trim(),
                 Record::begun(POOL).written()
+            );
+            // The pool's mark, a property of the pool's own: the record a
+            // creation begins with.
+            let begun = atomos_testkit::run::Run::new("zpool")
+                .args(["get", "-H", "-o", "value", BEGUN, POOL])
+                .timeout(atomos_testkit::timeout::Timeout::Scenario)
+                .output()
+                .expect("zpool get");
+            assert_eq!(
+                Record::begun_with(POOL, String::from_utf8_lossy(&begun.stdout).trim()),
+                Record::created(POOL, &[])
             );
         }
 

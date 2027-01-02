@@ -122,6 +122,24 @@ messages! {
         finding: None,
     };
 
+    /// A pool's creation cut after the pool was made is finished.
+    POOL_CREATION_FINISHED = {
+        id: "pool-creation-finished",
+        message_id: 0x41ee_c248_cd53_4695_9604_da5f_ce94_e901,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's creation cut short was finished",
+        explanation: "The pool's creation was cut by a stop or a power loss after the pool \
+                      was made and before its record of the datasets it is given (the user \
+                      property atomos:made of its root dataset) was written. The pool \
+                      carries the mark atomos writes in the transaction that creates it \
+                      (atomos:begun), and nothing but its root dataset stands on it, so \
+                      nothing was made on it yet: its record is written now as its creation \
+                      began it, and the pool is given its datasets as a new pool is.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// The pool is being created.
     POOL_CREATING = {
         id: "pool-creating",
@@ -546,9 +564,11 @@ messages! {
         title: "The record of a pool's datasets was not read",
         explanation: "The pool's record of the datasets it was given -- the user property \
                       atomos:made of its root dataset -- could not be read, or does not read \
-                      as one: the entry says why. Nothing is made on the pool at this start, \
-                      as nothing tells a dataset never made from one lost; each that is there \
-                      is used as it is.",
+                      as one: the entry says why; or, where the root carries no record, the \
+                      pool's mark -- its own user property atomos:begun, the record its \
+                      creation began it with -- could not be read, or does not read as one. \
+                      Nothing is made on the pool at this start, as nothing tells a dataset \
+                      never made from one lost; each that is there is used as it is.",
         remedy: "Read why the entry gives. Where the property was changed by hand, set it back \
                  from the pool's backups.",
         finding: None,
@@ -563,9 +583,14 @@ messages! {
         title: "A pool carries no record of its datasets",
         explanation: "The pool's root dataset carries no record of the datasets it was given \
                       (the user property atomos:made), which atomos writes as it creates a \
-                      pool: the pool was made otherwise, or the property removed. Nothing is \
-                      made on it, as nothing tells a dataset never made from one lost; each \
-                      that is there is used as it is.",
+                      pool. A pool atomos begins always carries its mark (the pool's user \
+                      property atomos:begun), and a creation cut before the record is \
+                      finished at the next start where nothing but the root stands on the \
+                      pool. So this pool was not begun by this atomos -- made otherwise, \
+                      received or restored whole --, or a property was removed, or it carries \
+                      the mark and something besides its root. Nothing is made on it, as \
+                      nothing tells a dataset never made from one lost; each that is there \
+                      is used as it is.",
         remedy: "Restore the pool from its backups, or have atomos create it anew.",
         finding: None,
     };

@@ -423,7 +423,8 @@ fn a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_ne
     its_pool_created_during_a_stop_is_whole_or_made_anew(&workspace());
 }
 
-/// Verifies: REQ-ZFS-11, REQ-ZFS-19. Technique: state-transition. Oracle: observation.
+/// Verifies: REQ-ZFS-11, REQ-ZFS-19, REQ-ZFS-24, D-20261223-0423-2, D-20261225-0413-3.
+/// Technique: state-transition. Oracle: observation.
 #[test]
 fn a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it() {
     // Roadmap M0.358 and Q-370: a start that creates the pool but cannot
@@ -432,9 +433,12 @@ fn a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it() {
     // open and the SSH server held; the next start, the record writable
     // again, keeps the pool made before as this machine's, never creating it
     // again, makes the device vault the creation planned, and every claim
-    // holds; on it, the creation asked under a name a person took for a pool
-    // of their own is refused by ZFS for it, and on a disk saying a physical
-    // block of none is refused naming the file.
+    // holds; the pool carries the mark its creation began it with
+    // (D-20270101-1950); on it, the creation asked under a name a person
+    // took for a pool of their own is refused by ZFS for it, and on a disk
+    // saying a physical block of none is refused naming the file; and a cut
+    // creation's state, laid by hand, is finished only at a start that
+    // found its GUID not kept and nothing but its root on it.
     // Two: the first start's machine, powered off, is held -- its
     // reservation with it -- until the test ends, as the next is started.
     let _machines = qemu::declared(pooled(2, ORDINARY.memory));

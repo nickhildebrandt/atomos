@@ -265,6 +265,25 @@ impl<'a> Pool<'a> {
         Some(self.handle.property(ffi::ZPOOL_PROP_SIZE)).filter(|size| *size > 0)
     }
 
+    /// Its user property `name` -- a pool's `atomos:begun` -- as the pool
+    /// holds it now, read anew (`zpool_props_refresh()`, then
+    /// `zpool_get_userprop()`, `<libzfs.h>`; pool user properties since
+    /// OpenZFS 2.2): its value where it is set, none where it is not.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] where the pool's properties could not be read;
+    /// [`Error::Nul`].
+    #[doc(alias = "zpool_get_userprop")]
+    #[doc(alias = "zpool_props_refresh")]
+    pub fn user_property(&self, name: &str) -> Result<Option<String>, Error> {
+        let named = c_string(name)?;
+        let doing = format!("reading the pool {}'s user property {name}", self.name);
+        self.handle
+            .user_property(&named)
+            .map_err(|_| self.zfs.refused(doing))
+    }
+
     /// What it does when a write cannot reach any copy -- `wait`,
     /// `continue` or `panic` (`zpool_get_prop_int()` of
     /// `ZPOOL_PROP_FAILUREMODE`, `<libzfs.h>`; zpoolprops(7)); none for a

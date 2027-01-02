@@ -2369,6 +2369,7 @@ entered by the block that adds it.
 | M19.75 | - | in force | REQ-CONFIG-726 |
 | M19.78 | - | in force | REQ-COMPOSITOR-27, REQ-STORAGE-352, REQ-STORAGE-354, REQ-TIME-274, REQ-UPDATE-281 |
 | M19.79 | - | in force | none: a proof test of M19.69's refusal of a lost device vault, run on the tree before the mend too; no requirement of its own |
+| M19.85 | - | in force | REQ-ZFS-24 |
 | M20.1 | - | in force | REQ-BOOT-3, REQ-BOOT-4, REQ-BOOT-5, REQ-BOOT-25, REQ-CONFIG-457, REQ-IMAGE-47 |
 | M20.2 | - | in force | REQ-CONFIG-458, REQ-TEST-405 |
 | M20.3 | - | in force | REQ-TEST-406 |

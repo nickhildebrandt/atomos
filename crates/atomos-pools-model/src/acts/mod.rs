@@ -9,10 +9,14 @@
 //!
 //! - `create <pool> <disks> <survives> <internal|external>
 //!   [<property>=<value>...] [<dataset>#<thing>...]`: the pool created at
-//!   the machine's first start with the pool's own properties, on the
-//!   members [`crate::creation`] decides, its record planning each thing
-//!   named ([`crate::datasets::things`]), and its GUID kept
-//!   ([`crate::kept`]); nothing where it is kept already;
+//!   the machine's first start with the pool's own properties, its mark
+//!   among them ([`crate::datasets::BEGUN`]), on the members
+//!   [`crate::creation`] decides, its record planning each thing named
+//!   ([`crate::datasets::things`]), and its GUID kept ([`crate::kept`]);
+//!   where a start ended before its GUID was kept, the GUID kept late,
+//!   the pool imported and its creation finished where that start cut it
+//!   before its root's record ([`crate::datasets::finished`]); nothing
+//!   where it is kept already;
 //! - `import <pool> <internal|external> <standard|percent>
 //!   [<property>=<value>...] [<dataset> [<property>=<value>...]...]`: the
 //!   pool imported by the GUID the machine created it with, from its
@@ -405,20 +409,18 @@ impl Act {
                 // from the members' disks (decision 0054, amended
                 // 2026-12-24; roadmap M19.20), and the feature set, the
                 // two slots' older one (roadmap M19.24): one given too would
-                // be set twice. Beside the properties, things alone, each one its
-                // record may plan.
-                let begun = crate::datasets::Record::begun(pool);
+                // be set twice; so would the pool's mark, the act's own too.
+                // Beside the properties, things alone, each one its record
+                // may plan.
                 if properties.iter().any(|(name, _)| {
                     [
                         atomos_zfs_model::vdev::ASHIFT,
                         crate::AUTOTRIM,
                         atomos_zfs_model::compatibility::PROPERTY,
+                        crate::datasets::BEGUN,
                     ]
                     .contains(&name.as_str())
-                }) || planned
-                    .iter()
-                    .try_fold(begun, |record, key| record.with_planned(pool, key))
-                    .is_none()
+                }) || crate::datasets::Record::created(pool, &planned).is_none()
                 {
                     return None;
                 }
@@ -1190,8 +1192,8 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-ZFS-9. Technique: error guessing, each malformed
-    /// form of each act. Oracle: specification.
+    /// Verifies: REQ-ZFS-9, REQ-ZFS-24. Technique: error guessing, each
+    /// malformed form of each act. Oracle: specification.
     #[test]
     fn words_that_ask_no_act_ask_none() {
         for refused in [
@@ -1263,6 +1265,16 @@ mod tests {
                 "internal",
                 "cachefile=none",
                 "ashift=9",
+            ][..],
+            // So is the pool's mark, the record its creation begins with
+            // (D-20270101-1950).
+            &[
+                "create",
+                "data",
+                "1",
+                "0",
+                "internal",
+                "atomos:begun=data=made",
             ][..],
             &["data", "1", "0", "internal"][..],
             &["data", "internal"][..],

@@ -15,11 +15,12 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_pools_model::acts::Told;
 use atomos_pools_model::acts::properties::{self, Giving};
-use atomos_pools_model::datasets::{Given, Named, PROPERTY, Store, held, made_with};
+use atomos_pools_model::datasets::{BEGUN, Begun, Given, Named, PROPERTY, Store, held, made_with};
 use atomos_zfs::Zfs;
 use atomos_zfs::dataset::Property;
 use atomos_zfs_model::encryption::Encryption;
 use atomos_zfs_model::made::Made;
+use atomos_zfs_model::names::Dataset;
 
 /// A pool's record and datasets, through ZFS's libraries.
 pub(super) struct Pooled<'a> {
@@ -97,6 +98,48 @@ impl Store for Pooled<'_> {
         }
         self.zfs.make(name, self.key, &made)
     }
+}
+
+impl Begun for Pooled<'_> {
+    fn begun(&self) -> Result<Option<String>, Self::Error> {
+        self.zfs.pool(self.pool)?.user_property(BEGUN)
+    }
+
+    fn alone(&self) -> Result<bool, Self::Error> {
+        let root = Dataset::new(self.pool)?;
+        Ok(
+            none(self.zfs.children(&root).map(|below| below.is_empty()))?
+                && none(self.zfs.snapshots(&root).map(|taken| taken.is_empty()))?
+                && none(self.zfs.bookmarks(&root).map(|marked| marked.is_empty()))?,
+        )
+    }
+}
+
+/// Whether a listing of a pool's root found nothing there, as `listed`
+/// answers it: an answer that names an entry atomos does not take, or one
+/// whose entry or list cannot be read, lists something there all the same
+/// -- the root is not alone, and the finish leaves it untouched. Only a
+/// listing ZFS refused, or one never asked, fails.
+fn none(listed: Result<bool, atomos_zfs::Error>) -> Result<bool, atomos_zfs::Error> {
+    match listed {
+        Err(
+            atomos_zfs::Error::Name(_)
+            | atomos_zfs::Error::Answer(_)
+            | atomos_zfs::Error::Malformed(_),
+        ) => Ok(false),
+        listed => listed,
+    }
+}
+
+/// The creation of the pool `pool`, imported, finished where a cut left
+/// its root without its record ([`atomos_pools_model::datasets::finished`]):
+/// the pool's mark read of the pool, and what stands on it beside its root
+/// -- datasets below it (`zfs_iter_filesystems_v2()`), its snapshots and
+/// its bookmarks -- and the record written through its one writer,
+/// [`Store::record`]. Asked only by the start that found the pool made and
+/// its GUID not kept (`create::kept_late`).
+pub(super) fn finished(zfs: &Zfs, pool: &str, told: &mut Told) {
+    atomos_pools_model::datasets::finished(&mut Pooled::of(zfs, pool), pool, told);
 }
 
 /// Each of `named`, datasets of the pool `pool`, given to it as its record
@@ -239,4 +282,42 @@ pub(super) fn profiled(zfs: &Zfs, (named, given): (&[Named], &[Given]), told: &m
 /// ([`held::said`]).
 pub(super) fn lost(pool: &str, told: &mut Told) {
     held::said(Path::new(held::DIRECTORY), pool, told);
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_zfs::Error;
+    use atomos_zfs_model::answer::Unread;
+    use atomos_zfs_model::names::Dataset;
+    use atomos_zfs_model::nvlist;
+
+    use super::none;
+
+    /// Verifies: REQ-ZFS-24. Technique: equivalence partitioning, one
+    /// answer of each kind a listing of the root ends in -- found nothing,
+    /// found something, a name atomos does not take, an entry whose
+    /// properties are not read, a list not read, and a refusal. Oracle:
+    /// the rule that any answer naming an entry leaves the root not alone
+    /// and only a refused listing fails.
+    #[test]
+    fn a_root_is_alone_only_where_its_listing_found_nothing_and_fails_only_where_it_was_refused() {
+        assert!(matches!(none(Ok(true)), Ok(true)));
+        assert!(matches!(none(Ok(false)), Ok(false)));
+        let answered = [
+            Error::Name(Dataset::new("data/a%b").expect_err("atomos takes no %")),
+            Error::Answer(Unread::Missing {
+                what: "a snapshot's user properties",
+                name: "atomos:made".to_owned(),
+            }),
+            Error::Malformed(nvlist::read(&[]).expect_err("no bytes are no list")),
+        ];
+        for one in answered {
+            let said = one.to_string();
+            assert!(matches!(none(Err(one)), Ok(false)), "{said}");
+        }
+        let refused = Error::Gone {
+            doing: "listing the datasets below data".to_owned(),
+        };
+        assert!(matches!(none(Err(refused)), Err(Error::Gone { .. })));
+    }
 }

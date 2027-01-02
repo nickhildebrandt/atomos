@@ -156,6 +156,32 @@ impl Zfs {
         Ok(listed)
     }
 
+    /// The datasets right below `dataset` -- filesystems and volumes alike,
+    /// as libzfs lists a dataset's children; never a snapshot or a
+    /// bookmark -- each by its whole name, sorted by it
+    /// (`zfs_iter_filesystems_v2()`, `<libzfs.h>`; `libzfs_core` lists
+    /// none): what a hub's endpoint finds a machine's datasets and their
+    /// generations by.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] where the dataset cannot be opened or listed;
+    /// [`Error::Name`] for a name ZFS answered that atomos does not take.
+    #[doc(alias = "zfs_iter_filesystems_v2")]
+    pub fn children(&self, dataset: &Dataset) -> Result<Vec<Dataset>, Error> {
+        let opened = self.dataset(dataset.as_str())?;
+        let doing = format!("listing the datasets below {dataset}");
+        let answered = opened.handle().children();
+        let named = answered.map_err(|_| self.refused(doing))?;
+        let mut children = named
+            .iter()
+            .map(String::as_str)
+            .map(Dataset::new)
+            .collect::<Result<Vec<_>, _>>()?;
+        children.sort();
+        Ok(children)
+    }
+
     /// The hold `tag` put on `snapshot`, standing until it is let go
     /// ([`Zfs::release`]) -- what keeps a hub's newest snapshot of each
     /// dataset from its thinning (`lzc_hold()`, `<libzfs_core.h>`).

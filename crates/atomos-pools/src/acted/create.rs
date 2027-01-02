@@ -11,16 +11,21 @@
 //! each member is looked at once more, opened alone, right before libzfs is
 //! handed it ([`atomos_pools_model::readied`]), for `zpool_create()` looks at
 //! nothing a device holds -- that look is `zpool create`'s own.
-//! Nothing of the pool is mounted; its root dataset carries the record of
-//! the datasets it was given from its creation on, its root alone
+//! Nothing of the pool is mounted; the pool carries its mark
+//! ([`atomos_pools_model::datasets::BEGUN`]) from the transaction that
+//! creates it on, and its root dataset the record of the datasets it was
+//! given once its creation has ended, its root alone
 //! ([`atomos_pools_model::datasets`]); its other properties are the
 //! import's to set, at every start, before any dataset of it is made.
 //!
 //! A start cut short at any change is finished by the next: labels a
 //! creation wrote and never committed are cleared and the pool created
-//! again, and a pool committed whose GUID was not kept is this machine's
-//! (`made`) and kept then: a kill at any instant is such a cut, and so
-//! finished (`a_creation_killed_between_any_two_of_its_steps_is_finished_by_the_next_start`;
+//! again, a pool committed whose GUID was not kept is this machine's
+//! (`made`) -- imported, its root given its record where that start cut
+//! the creation before it
+//! ([`atomos_pools_model::datasets::finished`]), and its GUID kept
+//! then: a kill at any instant is such a cut, and so finished
+//! (`a_creation_killed_between_any_two_of_its_steps_is_finished_by_the_next_start`;
 //! on a real disk under OpenZFS, the creation's process killed after each
 //! of its acts,
 //! `a_creation_on_a_real_disk_killed_between_any_two_acts_is_finished_by_the_next_start`).
@@ -56,7 +61,7 @@ use atomos_journal::message::pools::{
     POOL_GUID_KEPT_LATE,
 };
 use atomos_pools_model::acts::Told;
-use atomos_pools_model::datasets::{PROPERTY, Record};
+use atomos_pools_model::datasets::{BEGUN, PROPERTY, Record};
 use atomos_pools_model::{Creation, Machine, Noticed, PATIENCE, Pool};
 use atomos_syscall_process::process::Signal;
 use atomos_zfs::Zfs;
@@ -149,15 +154,7 @@ pub(super) fn created(
             return Ok(());
         }
         Creation::Made(guid) => {
-            told.say(
-                Priority::Notice,
-                &POOL_GUID_KEPT_LATE,
-                format!(
-                    "the pool {name}, {guid}, was created at a start that ended before its GUID \
-                     was kept: it is kept now, as this machine's"
-                ),
-            );
-            return Ok(());
+            return kept_late(zfs, machine, (name, pool.external), guid, told);
         }
         Creation::Create(tree) => tree,
     };
@@ -170,6 +167,20 @@ pub(super) fn created(
         &POOL_CREATING,
         format!("creating the pool {name} on {}", tree.words().join(" ")),
     );
+    // Created with its record of the datasets it was given, its root made,
+    // its headroom planned and each thing planned -- the device vault --
+    // (atomos_pools_model::datasets; decision 0033 as amended 2026-12-27;
+    // atomos_pools_model::datasets::things), and its import makes its
+    // headroom. The record is its root's, which OpenZFS writes in a
+    // transaction after the one that creates the pool, so a cut between
+    // the two leaves the pool without it; the same record is the pool's
+    // mark, one of the pool's own properties, which OpenZFS writes in the
+    // creating transaction itself: a pool atomos began never lacks its
+    // mark, and the next start finishes a creation cut before its record
+    // (atomos_pools_model::datasets::finished).
+    let record = Record::created(name, planned)
+        .ok_or_else(|| format!("the pool {name} is not created: {planned:?} plans no thing of it"))?
+        .written();
     let properties: Vec<(&str, &str)> = properties
         .iter()
         .map(|(property, value)| (property.as_str(), value.as_str()))
@@ -177,20 +188,8 @@ pub(super) fn created(
             own.iter()
                 .map(|(property, value)| (*property, value.as_str())),
         )
+        .chain([(BEGUN, record.as_str())])
         .collect();
-    // Created with its record of the datasets it was given, its root made,
-    // its headroom planned and each thing planned -- the device vault --,
-    // in one property: a pool atomos made never lacks one, nor its plan
-    // (atomos_pools_model::datasets; decision 0033 as amended 2026-12-27;
-    // atomos_pools_model::datasets::things), and its import makes its
-    // headroom.
-    let record = planned
-        .iter()
-        .try_fold(Record::created(name), |record, key| {
-            record.with_planned(name, key)
-        })
-        .ok_or_else(|| format!("the pool {name} is not created: {planned:?} plans no thing of it"))?
-        .written();
     #[expect(
         clippy::disallowed_methods,
         reason = "made here: the pool this act creates, with its record of the datasets"
@@ -226,6 +225,52 @@ pub(super) fn created(
             ),
         );
     }
+    Ok(())
+}
+
+/// The pool `name` of the GUID `guid`, `external` whether its members may
+/// be on a disk anybody can take out, that the creation found made at a
+/// start that ended before its GUID was kept ([`Creation::Made`]): imported,
+/// its creation finished where that start cut it, and its GUID kept then.
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it.
+fn kept_late(
+    zfs: &Zfs,
+    machine: &Machine,
+    (name, external): (&str, bool),
+    guid: u64,
+    told: &mut Told,
+) -> Result<(), String> {
+    // Imported here -- taken as it is where the start cut short left it
+    // imported -- as a creation leaves the pool it creates, the import
+    // finding it imported, so that a creation that start cut before its
+    // root's record is finished: every such cut lies before the GUID is
+    // kept, as `zpool_create()` answers once the root's properties are on
+    // the disks, so here alone, never at a start that found the GUID kept
+    // (D-20270101-1950; atomos_pools_model::datasets::finished). The
+    // GUID is kept only then, so that a start cut or failed while it
+    // imports or finishes is found so again by the next. Its disks were
+    // just read; the import's own wait, bounded by its patience, holds a
+    // stop off no longer than it.
+    super::import::held(zfs, machine, (name, external), guid, told)?;
+    if told.failed() {
+        return Ok(());
+    }
+    super::datasets::finished(zfs, name, told);
+    if told.failed() {
+        return Ok(());
+    }
+    atomos_pools_model::kept(machine, name, guid).map_err(|why| said(&why))?;
+    told.say(
+        Priority::Notice,
+        &POOL_GUID_KEPT_LATE,
+        format!(
+            "the pool {name}, {guid}, was created at a start that ended before its GUID \
+             was kept: it is kept now, as this machine's"
+        ),
+    );
     Ok(())
 }
 
