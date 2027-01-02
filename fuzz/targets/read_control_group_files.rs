@@ -25,6 +25,25 @@ fn exercise(data: &[u8]) {
         );
         assert_eq!(cpu_stat::read(&again), Ok(time), "read again as written");
     }
+    if let (Ok(kernel), Ok(reclaimable)) = (
+        memory_stat::kernel_held(&text),
+        memory_stat::reclaimable(&text),
+    ) {
+        // Read again from the two lines it came from, the slab's taken as
+        // any amount apart from the kernel's: the reclaimable read.
+        let slab = reclaimable;
+        let again = format!(
+            "kernel {}\nactive_file 0\ninactive_file 0\nslab_reclaimable {slab}\n",
+            kernel.saturating_add(slab)
+        );
+        if kernel.checked_add(slab).is_some() {
+            assert_eq!(
+                memory_stat::kernel_held(&again),
+                Ok(kernel),
+                "read again as written"
+            );
+        }
+    }
     if let Ok(bytes) = memory_peak::read(&text) {
         assert_eq!(memory_peak::read(&format!("{bytes}\n")), Ok(bytes));
     }

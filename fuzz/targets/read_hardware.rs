@@ -13,7 +13,9 @@
 //! ticks of `/proc/stat` that `atomos test` sizes its boots by (roadmap
 //! M0.146) -- the memory free it reads by the one readers of
 //! `/proc/meminfo` and of a control group's files, fuzzed as `read_meminfo`
-//! and `read_control_group_files` -- and the record
+//! and `read_control_group_files` --, the ZFS cache's statistics, udev's
+//! copy of the memory modules' sizes the System Monitor reads (roadmap
+//! M22.828), and the record
 //! the hardware unit leaves in `/run` for the writer, which reads it
 //! confined. The input's first byte chooses the reader, the rest is its
 //! text. Whatever it is, each reader refuses it or reads what it says, the
@@ -68,6 +70,23 @@ fn exercise(data: &[u8]) {
             }
             if let Some(count) = sysfs::count(&text) {
                 assert_eq!(format!("{count}\n"), text);
+            }
+            // The ZFS cache, udev's modules and the stalls: each read again
+            // from its lines written as their writer writes them.
+            if let Some(arc) = atomos_hardware::zfs::read(&text) {
+                let again = format!(
+                    "name type data\nsize 4 {}\nc_min 4 {}\nc_max 4 {}\nhdr_size 4 {}\n",
+                    arc.size, arc.least, arc.most, arc.slab
+                );
+                assert_eq!(atomos_hardware::zfs::read(&again), Some(arc));
+                assert!(arc.shrinkable_in_slab() <= arc.shrinkable());
+            }
+            if let Ok(Some(sum)) = atomos_hardware::installed::udev_sizes(&text) {
+                let again = format!("E:MEMORY_DEVICE_0_SIZE={sum}\nE:MEMORY_DEVICE_0_LOCATOR=A\n");
+                assert_eq!(
+                    atomos_hardware::installed::udev_sizes(&again),
+                    Ok(Some(sum))
+                );
             }
             // A runtime power state: one of the kernel's words and a
             // line's end, asleep only as `suspended` or `suspending`.

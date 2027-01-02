@@ -137,6 +137,10 @@ fn gathered(
 #[derive(Debug)]
 struct Found {
     inventory: Inventory,
+    /// The memory as a person reads the machine's: installed, else usable,
+    /// with why the installed memory is not known where its word did not
+    /// read.
+    memory: atomos_hardware::installed::Reading,
     image: Option<(Requirements, Acknowledged, Image)>,
     judgement: Judgement,
     said: Vec<Said>,
@@ -168,6 +172,7 @@ fn found(
     let command_line = atomos_hardware::vulnerability::command_line_under(root);
     let inventory = Inventory::of(root, Some(&command_line), &processor)
         .context("reading this machine's hardware")?;
+    let memory = atomos_hardware::installed::said(root).context("reading this machine's memory")?;
     let (judgement, said) =
         image
             .as_ref()
@@ -178,6 +183,7 @@ fn found(
             });
     Ok(Found {
         inventory,
+        memory,
         image,
         judgement,
         said,
@@ -299,6 +305,16 @@ fn examined(
     })
 }
 
+/// What doctor notes where the firmware's word on the installed memory is
+/// there and did not read, `unread`: that the memory is said as what the
+/// system can use, and why.
+fn memory_unread(unread: &atomos_hardware::inventory::Unread) -> String {
+    format!(
+        "the memory installed is not known, so the memory the system can use is said: {}",
+        atomos_error::said(unread)
+    )
+}
+
 /// The machine as a target, `found`, said as `arguments` ask: whether it
 /// falls short.
 fn held_as_a_target(arguments: &DoctorArguments, found: &Found, output: &Output) -> bool {
@@ -307,7 +323,10 @@ fn held_as_a_target(arguments: &DoctorArguments, found: &Found, output: &Output)
         .as_ref()
         .map(|(requirements, _, _)| requirements);
     if !arguments.json {
-        output.summary(&table("As a target", &found.inventory.rows()));
+        output.summary(&table(
+            "As a target",
+            &found.inventory.rows(found.memory.said),
+        ));
         match requirements {
             Some(requirements) => {
                 output.summary(&table(crate::build::NEEDS, &requirements.rows()));
@@ -320,6 +339,9 @@ fn held_as_a_target(arguments: &DoctorArguments, found: &Found, output: &Output)
     }
     if let Some(said) = not_judged(&found.judgement.not_judged) {
         output.note(&said);
+    }
+    if let Some(unread) = &found.memory.unread {
+        output.note(&memory_unread(unread));
     }
     crate::reading::warned(output, &found.said);
     let unenforced = unenforced(found.inventory.secure_boot);
@@ -471,6 +493,9 @@ fn table(title: &str, rows: &[[String; 2]]) -> Summary {
 #[derive(serde::Serialize)]
 struct Examined<'a> {
     machine: &'a Inventory,
+    /// The memory as a person reads the machine's -- installed, else
+    /// usable -- beside the memory it is judged by, the machine's.
+    memory: Option<atomos_hardware::installed::Said>,
     requirements: Option<&'a Requirements>,
     shortfalls: &'a [Shortfall],
     raised: &'a [fitness::Finding],
@@ -562,6 +587,7 @@ fn answered(
         test: rows(Role::Test),
         target: target.map(|found| Examined {
             machine: &found.inventory,
+            memory: found.memory.said,
             requirements: found
                 .image
                 .as_ref()
@@ -620,7 +646,10 @@ pub(crate) mod tests {
     use atomos_hardware::sysfs::SecureBoot;
     use atomos_uefi_variables::{Attributes, Value, Variable, Variables};
 
-    use super::{SHORT, answered, examined, found, judged_roles, required, running, unenforced};
+    use super::{
+        SHORT, answered, examined, found, judged_roles, memory_unread, required, running,
+        unenforced,
+    };
     use crate::command_line::arguments::{DoctorArguments, DoctorRole};
 
     const GIB: u64 = 1 << 30;
@@ -780,6 +809,51 @@ pub(crate) mod tests {
         )
     }
 
+    /// Verifies: M22.828. Technique: fault-injection (udev's copy of the
+    /// modules says a size that is no number). Oracle: specification: the
+    /// memory is said as what the system can use, never not at all, and
+    /// why the installed memory is not known is noted.
+    #[test]
+    fn a_machine_whose_installed_memory_does_not_read_is_said_usable_and_why() {
+        let directory = tempfile::tempdir().expect("directory");
+        let root = directory.path().join("root");
+        a_machine(&root, 8);
+        std::fs::write(root.join("proc/meminfo"), b"MemTotal: 1048576 kB\n").expect("written");
+        let copy = root.join(atomos_hardware::installed::UDEV_COPY);
+        std::fs::create_dir_all(copy.parent().expect("a parent")).expect("made");
+        std::fs::write(
+            &copy,
+            b"E:MEMORY_DEVICE_0_SIZE=16G\nE:MEMORY_DEVICE_0_LOCATOR=A\n",
+        )
+        .expect("written");
+        let target = found(&told(None, false), (&root, processor())).expect("found");
+        assert_eq!(
+            target.memory.said,
+            Some(atomos_hardware::installed::Said::Usable(GIB))
+        );
+        let unread = target
+            .memory
+            .unread
+            .as_ref()
+            .expect("the copy did not read");
+        assert_eq!(
+            memory_unread(unread),
+            format!(
+                "the memory installed is not known, so the memory the system can use is said: {}",
+                atomos_error::said(unread)
+            )
+        );
+        let output = atomos_output::Output::new(false);
+        let code = examined(
+            &told(None, false),
+            Some(&target),
+            &atomos_engine::host::Found::default(),
+            &output,
+        )
+        .expect("examined");
+        assert_eq!(code, ExitCode::SUCCESS);
+    }
+
     #[test]
     fn a_machine_that_carries_the_image_passes_and_one_below_it_exits_short() {
         let directory = tempfile::tempdir().expect("directory");
@@ -877,6 +951,9 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("directory");
         let root = directory.path().join("root");
         a_machine(&root, 8);
+        // What its kernel can use, no module's size said: its memory as a
+        // person reads it is usable, beside the blocks it is judged by.
+        std::fs::write(root.join("proc/meminfo"), b"MemTotal: 1048576 kB\n").expect("written");
         let uki = directory.path().join("machine.efi");
         // A gibibyte against two at the minimum; one processor against four
         // recommended, which the configuration acknowledges.
@@ -897,6 +974,7 @@ pub(crate) mod tests {
         assert!(answer.get("version").is_none(), "no version before 1.0");
         assert_eq!(answer["result"]["target"]["machine"]["cores"], 1);
         assert_eq!(answer["result"]["target"]["machine"]["secure_boot"], "on");
+        assert_eq!(answer["result"]["target"]["memory"]["usable"], GIB);
         assert_eq!(
             answer["result"]["target"]["requirements"]["minimum"]["memory"],
             2 * GIB

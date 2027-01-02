@@ -71,6 +71,7 @@ Dialog AtomosSystemMonitorProcessProperties [named]
                                 Generic GtkBox
                                   Generic GtkBox
                                     Label GtkLabel "Speicher" [named]
+                                    Label GtkLabel "Sein eigener Speicher und der gemeinsam genutzte Speicher, den er einblendet; gemeinsam genutzter Speicher z\u{e4}hlt bei jedem Prozess mit, der ihn einblendet" [named]
                                   Generic GtkBox
                                     Label GtkLabel "1\u{a0}GiB" [named]
                               ListItem AdwActionRow [named] [described]

@@ -12,10 +12,10 @@
 //! taken as bytes and made text lossily, and nothing else is read from
 //! them. The files' bytes are read by [`crate::reader`], the one module that
 //! makes system calls. Two files have their one reader elsewhere, as every
-//! reader of them does (§5d rule 28): a process's status, whose users
-//! `atomos_peer::status` reads, and the machine's memory,
-//! `atomos_syscall_process::meminfo`, which [`meminfo`] takes its lines
-//! from.
+//! reader of them does (§5d rule 28): a process's status, whose users and
+//! private memory `atomos_peer::status` reads, and the machine's memory,
+//! which the hardware library's account reads with the rest of the memory
+//! (`atomos_hardware::usage`).
 
 pub mod cgroup;
 pub mod cmdline;
@@ -24,7 +24,6 @@ pub mod diskstats;
 pub mod inet;
 pub mod io;
 pub mod maps;
-pub mod meminfo;
 pub mod net_dev;
 pub mod stat;
 pub mod statm;
@@ -51,9 +50,6 @@ pub enum Error {
     /// A process's status names no users, as its one reader reads it.
     #[error("/proc/<pid>/status names no users")]
     Status(#[from] atomos_peer::status::Error),
-    /// The machine's memory is not as its one reader reads it.
-    #[error("/proc/meminfo is not as the kernel writes it")]
-    Meminfo(#[from] atomos_syscall_process::meminfo::Error),
 }
 
 /// The fields of `line`, as the kernel separates them: by runs of spaces

@@ -328,7 +328,8 @@ pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
             String::new()
         }
     };
-    let given = match atomos_hardware::inventory::memory(std::path::Path::new(machine.root)) {
+    let given = match atomos_hardware::inventory::judged_memory(std::path::Path::new(machine.root))
+    {
         Ok(given) => vec![("given".to_owned(), given)],
         Err(error) => {
             failed.push(atomos_error::said(&error));

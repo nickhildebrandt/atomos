@@ -4824,6 +4824,27 @@ cleared -- so that the target's later tests do not pay for it.
   | --- | --- | --- | --- | --- |
   | [0453](../decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md); M22.770 | in force | functional.correctness | major | test: property, partition, boundary, fault-injection; analysis: the fuzz targets' stage, the budget absolute-find-first-match of a literal's first match (measurement 0427), an expression's measured in decision 0453 |
 
+- **R23.20 Pressure first** (the owner's clarity round r12, item 4;
+  D-20261226-1736; the block monitormemory, 2027-01-01). Where an app
+  shows how much of a device is in use and its model carries the runtime
+  catalogue's verdict on the device's pressure, the verdict leads, as
+  Activity Monitor leads with its Memory Pressure: it is drawn first,
+  above the device's bar or graph, with the catalogue entry's sentence
+  beside it -- which says that pressure is not how much is in use --, and
+  the figures follow it. The verdict and its sentence are the
+  catalogue's, carried by the model from the one entry, never worded
+  again by the view. Where the model holds no verdict yet -- no time
+  between two readings --, nothing stands in its place; a verdict the
+  catalogue says is not known is said as not known, never as no pressure.
+  The System Monitor's Resources page draws the memory's
+  (`Resources::pressure`, the catalogue's `memory-pressure`) above the
+  Memory and Swap graph once the page is ported to the library (M22.542);
+  its GTK view gains no widget for it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.828 | in force; not met until M22.542 | interaction | minor | test: scenario |
+
 ## What this page adds to CONTRIBUTING
 
 | Rule | Extends | What it adds |

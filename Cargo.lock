@@ -6185,6 +6185,7 @@ dependencies = [
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
+ "atomos-hardware",
  "atomos-journal",
  "atomos-layout",
  "atomos-namespace",
@@ -6205,8 +6206,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-arguments",
+ "atomos-catalogue",
  "atomos-error",
  "atomos-gettext",
+ "atomos-hardware",
  "atomos-matching",
  "atomos-mounts",
  "atomos-peer",

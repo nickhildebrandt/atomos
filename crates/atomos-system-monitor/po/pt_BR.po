@@ -88,6 +88,11 @@ msgstr "CPU"
 msgid "Memory"
 msgstr "Memória"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: what the Memory column and this row count of a process: its anonymous memory and the shared memory it maps, not the files it maps; shared memory is counted in every process that maps it, so the rows can add up to more than the memory the programs hold.
+msgid "What it holds for itself and the shared memory it maps, which every process that maps it counts"
+msgstr "Sua própria memória e a memória compartilhada que mapeia; a memória compartilhada conta em cada processo que a mapeia"
+
 msgid "CPU Time"
 msgstr "Tempo da CPU"
 
@@ -652,9 +657,59 @@ msgstr "Objeto"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. Translators: %s is the size of the memory's cache.
+#. Translators: %s is the size of the memory's cache, which the system gives back when programs need it.
 msgid "Cache %s"
 msgstr "Cache %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s is the size of the memory installed, the figure on the box, such as 32 GiB; %2$s the size the system can use of it, such as 31.0 GiB.
+msgid "%1$s installed, %2$s usable"
+msgstr "%1$s instalada, %2$s utilizável"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the system can use, said where the memory installed is not known.
+msgid "%s usable"
+msgstr "%s utilizável"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the firmware, the integrated graphics and the kernel keep for themselves when the machine starts.
+msgid "%s reserved at start by the firmware, the graphics and the kernel"
+msgstr "%s reservada na inicialização pelo firmware, pelos gráficos e pelo kernel"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s is the size of the memory in use, %2$s its share of the memory the system can use with its percent sign, such as 5.9%.
+msgid "In use %1$s (%2$s)"
+msgstr "Em uso %1$s (%2$s)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the programs hold.
+msgid "Programs %s"
+msgstr "Programas %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory a graphics card's driver holds.
+msgid "Graphics %s"
+msgstr "Gráficos %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the operating system's kernel holds for itself.
+msgid "System %s"
+msgstr "Sistema %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory the kernel keeps free as a reserve, which it does not count as available.
+msgid "Kept free by the system %s"
+msgstr "Mantida livre pelo sistema %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory in use that no counter of the kernel names.
+msgid "Not named by the system %s"
+msgstr "Não nomeada pelo sistema %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the size of the memory free.
+msgid "Free %s"
+msgstr "Livre %s"
 
 msgid "not available"
 msgstr "não disponível"

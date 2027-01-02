@@ -36,11 +36,20 @@ point a second -- or as many points, as often, as the preferences say:
   colour and its current value, and wraps to as many rows as the window
   needs.
 - **Memory and Swap**: the memory in use and the swap in use, each in per
-  cent of what the machine has, with the amounts beside them. Memory in use
-  is what the kernel cannot give to a program without taking it from
-  another -- the total less what it reports as available, as `free` counts
-  it -- so the cache, which the kernel gives back when a program asks, is
-  shown apart and not counted as used.
+  cent, with the amounts beside them. The memory's legend first says how
+  much is installed and how much the system can use: the difference is
+  reserved as the computer starts, by the firmware, the graphics and the
+  kernel. Where the installed memory is not known, as in many virtual
+  machines, the usable memory is said alone. Memory in use is what the
+  kernel cannot give to a program without taking it from another -- the
+  total less what it reports as available, as `free` counts it -- and the
+  legend says what it is made of, each part set in under it: the
+  programs, the graphics, the system itself, a reserve the system keeps
+  free, and a part no counter of the system names; a part too small to
+  show to a tenth is left out. The cache, which the system gives back when
+  a program asks (with a ZFS pool, what its cache holds beyond its least),
+  is shown apart and not counted as used, and so is the free memory. The
+  parts add up to the whole, as written.
 - **Network**: what the computer receives and sends each second, and the
   totals since it started.
 - **Disk**: what the disks read and write each second, and the totals since
@@ -145,8 +154,13 @@ choices are:
 - **Active Processes**: the processes that are running or used the
   processor since the last update.
 
-The memory column is the memory a process holds in RAM that it does not
-share with others, as GNOME System Monitor counts it.
+The Memory column, and the Memory of a process's properties, is the memory
+a process holds in RAM for itself and the shared memory it maps, not the
+files it maps. Shared memory is in every process that maps it: a buffer
+two programs share is in both rows, so the rows can add up to more than
+Programs on the Resources page. It is not the process's share of what it
+shares with others, which only the owner of the process may read and which
+reading would hold the process up.
 
 The list holds up to 65,536 processes; where more run, System Monitor
 says that not every process is listed. A process whose files the system

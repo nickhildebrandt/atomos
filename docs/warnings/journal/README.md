@@ -11695,7 +11695,7 @@ See that the microphone is connected and the session's sound server runs, then o
 
 ### What it says
 
-The System Monitor reads the machine's processes, processors, memory, disks and network from /proc and /sys, and the names of the accounts from /etc/passwd. They could not be read, for the reason the entry says. Said as an error as the program starts -- its window then shows nothing of the machine -- and as a warning at a reading that failed later, after which the window keeps what it read last and a toast said so.
+The System Monitor reads the machine's processes, processors, memory, disks and network from /proc and /sys, and the names of the accounts from /etc/passwd. They could not be read, for the reason the entry says. Said as an error as the program starts -- its window then shows nothing of the machine -- and as a warning at a reading that failed later, after which the window keeps what it read last and a toast said so. A firmware's word on the memory installed that does not read is said as a warning as the program starts, after which the window says the memory the system can use alone.
 
 ### What to do
 

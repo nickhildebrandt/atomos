@@ -12,7 +12,8 @@ use atomos_journal::message::system_monitor::SYSTEM_MONITOR_SYSTEM_UNREAD;
 
 /// Says that the system could not be read, `text` saying what and why, at
 /// `priority`: an error where nothing can be shown, a warning where a
-/// sample is missed.
+/// sample is missed or the memory installed is said as what the system
+/// can use.
 #[track_caller]
 pub fn system_unread(priority: Priority, text: impl Display) {
     atomos_journal::say(priority, &SYSTEM_MONITOR_SYSTEM_UNREAD, text);

@@ -145,6 +145,7 @@
                   <object class="AdwActionRow">
                     <property name="use-markup">False</property>
                     <property name="title" translatable="yes">Memory</property>
+                    <property name="subtitle" translatable="yes" comments="Translators: what the Memory column and this row count of a process: its anonymous memory and the shared memory it maps, not the files it maps; shared memory is counted in every process that maps it, so the rows can add up to more than the memory the programs hold.">What it holds for itself and the shared memory it maps, which every process that maps it counts</property>
                     <child>
                       <object class="GtkLabel" id="memory_label">
                         <property name="selectable">True</property>

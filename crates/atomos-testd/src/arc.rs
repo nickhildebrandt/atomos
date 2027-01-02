@@ -4,8 +4,9 @@
 //! adaptive replacement cache took the most `atomos-pools arc` derived for it --
 //! `share` per cent of `MemTotal`, in whole bytes -- and holds the least
 //! OpenZFS 2.4.5 derives beside that most. Read from the cache's own
-//! statistics, `c_max` and `c_min` in `/proc/spl/kstat/zfs/arcstats`, and
-//! never from the module's parameter `zfs_arc_max`: OpenZFS ignores a most
+//! statistics, `c_max` and `c_min` in `/proc/spl/kstat/zfs/arcstats`, by
+//! their one reader (`atomos_hardware::zfs::statistic`), and never from
+//! the module's parameter `zfs_arc_max`: OpenZFS ignores a most
 //! below its floor of 64 MiB or not below all the memory, says so once in
 //! the kernel's log, and keeps its own -- while the parameter's file still
 //! shows the number written (`arc.c`, `arc_init` and `arc_tuning_update`).
@@ -74,8 +75,8 @@ fn limits(share: &str, meminfo: &str, arcstats: Result<String, String>) -> Answe
         Err(why) => return Answer::Failed(why),
     };
     let (Some(found_most), Some(found_least)) = (
-        statistic(&statistics, "c_max"),
-        statistic(&statistics, "c_min"),
+        atomos_hardware::zfs::statistic(&statistics, "c_max"),
+        atomos_hardware::zfs::statistic(&statistics, "c_min"),
     ) else {
         return Answer::Failed(format!("{ARCSTATS} says no c_max and c_min"));
     };
@@ -109,21 +110,9 @@ fn least_beside(memory: u64, most: u64) -> u64 {
     }
 }
 
-/// The value of `name` among OpenZFS's kernel statistics `statistics`: a
-/// line of its name, its type and its value, apart by blanks.
-fn statistic(statistics: &str, name: &str) -> Option<u64> {
-    statistics.lines().find_map(|line| {
-        let mut fields = line.split_whitespace();
-        match (fields.next(), fields.next(), fields.next(), fields.next()) {
-            (Some(said), Some(_), Some(value), None) if said == name => value.parse().ok(),
-            _ => None,
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{KIND, LEAST_FLOOR, about, least_beside, limits, read, statistic};
+    use super::{KIND, LEAST_FLOOR, about, least_beside, limits, read};
     use crate::answer::{Answer, value};
 
     /// `/proc/meminfo` as the kernel writes it, of a machine of 2 GiB less
@@ -230,18 +219,6 @@ mod tests {
             limits("50", MEMINFO, Ok("c_min 4 1\n".to_owned())),
             Answer::Failed("/proc/spl/kstat/zfs/arcstats says no c_max and c_min".to_owned())
         );
-    }
-
-    #[test]
-    fn a_statistic_is_the_value_of_its_own_line_of_three_fields() {
-        // Oracle: the SPL's kstat format, `name type data`.
-        let statistics = arcstats_of(7, 3);
-        assert_eq!(statistic(&statistics, "c_max"), Some(7));
-        assert_eq!(statistic(&statistics, "c_min"), Some(3));
-        assert_eq!(statistic(&statistics, "c"), Some(3));
-        assert_eq!(statistic("c_max 4 7 more\n", "c_max"), None);
-        assert_eq!(statistic("c_max 4 many\n", "c_max"), None);
-        assert_eq!(statistic(&statistics, "p"), None);
     }
 
     #[test]

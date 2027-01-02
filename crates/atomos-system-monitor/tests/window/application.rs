@@ -385,9 +385,26 @@ fn refused_translations() {
     );
 }
 
-/// The machine's own root reads; a root without `/proc` reads as none.
+/// The machine's own root reads; a root without `/proc` reads as none; a
+/// root whose firmware's word on the memory installed does not read --
+/// udev's copy saying a size that is no number -- reads, that word said to
+/// the journal and the memory said as what the system can use.
 fn machine() {
     assert!(application::machine(Path::new("/")).is_some());
     let empty = scratch("root-");
     assert!(application::machine(empty.path()).is_none());
+    let unread = scratch("root-");
+    let lay = |path: &str, bytes: &[u8]| {
+        let path = unread.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent"))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::write(&path, bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    lay("etc/passwd", b"root:x:0:0:root:/root:/bin/bash\n");
+    lay("proc/uptime", b"1000.50 3000.00\n");
+    lay(
+        atomos_hardware::installed::UDEV_COPY,
+        b"E:MEMORY_DEVICE_0_SIZE=1M\nE:MEMORY_DEVICE_0_LOCATOR=DIMM 0\n",
+    );
+    assert!(application::machine(unread.path()).is_some());
 }

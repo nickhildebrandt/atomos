@@ -80,11 +80,24 @@ pub fn run() -> glib::ExitCode {
 
 /// The state of the machine whose root is `root` -- the machine's own,
 /// `/` -- read: none where its `/proc` or `/etc/passwd` cannot be read,
-/// which the journal says.
+/// which the journal says, as it says a firmware's word on the memory
+/// installed that does not read.
 #[must_use]
 pub fn machine(root: &Path) -> Option<Box<dyn Source>> {
     match Reader::open(root) {
-        Ok(reader) => Some(Box::new(reader)),
+        Ok(reader) => {
+            if let Some(unread) = reader.installed_unread() {
+                crate::journal::system_unread(
+                    Priority::Warning,
+                    format_args!(
+                        "the memory installed could not be read, so the memory the system can \
+                         use is said: {}",
+                        atomos_desktop_kit::journal::said(unread)
+                    ),
+                );
+            }
+            Some(Box::new(reader))
+        }
         Err(error) => {
             crate::journal::system_unread(
                 Priority::Error,

@@ -47,6 +47,9 @@ atomos-error = { workspace = true }
 # message's placeholders, upstream's printf style (`%s`, `%d`), so that every
 # translation taken over from GNOME System Monitor fills as it was written.
 atomos-gettext = { workspace = true }
+# The memory's account, its parts and its pressure, read by the hardware
+# library and written by the legend (brief monitormemory, M22.828).
+atomos-hardware = { workspace = true }
 # The journal's one say and the program's messages of its catalogue (§5d rule 27,
 # decision 0256).
 atomos-journal = { workspace = true }

@@ -66,7 +66,7 @@ use crate::file_systems::{self, FileSystem, Usage};
 use crate::open_files::{self, OpenFile};
 use crate::proc::maps::{self, Map};
 use crate::proc::{
-    self, cgroup, cmdline, cpu, diskstats, inet, io, meminfo, net_dev, stat, statm, unix, uptime,
+    self, cgroup, cmdline, cpu, diskstats, inet, io, net_dev, stat, statm, unix, uptime,
 };
 use crate::sample::{
     Details, Extra, Extras, FileSystems, Found, ProcessFiles, ProcessSample, Sample, Source, Wanted,
@@ -131,6 +131,10 @@ pub enum Error {
         /// The bound.
         limit: usize,
     },
+    /// The machine's memory could not be read, as the hardware library
+    /// reads it ([`atomos_hardware::usage`], [`atomos_hardware::installed`]).
+    #[error("the machine's memory cannot be read")]
+    Memory(#[from] atomos_hardware::usage::Error),
     /// The mount table could not be read.
     #[error("the mount table cannot be read")]
     Mounts {
@@ -156,6 +160,12 @@ pub enum Error {
 #[derive(Debug)]
 pub struct Reader {
     root: PathBuf,
+    /// The memory installed, read once: no module comes or goes while the
+    /// machine runs.
+    installed: Option<u64>,
+    /// The firmware's word on the memory installed, there and not read:
+    /// the memory is then said as what the system can use.
+    installed_unread: Option<atomos_hardware::inventory::Unread>,
     directory: OwnedFd,
     proc: OwnedFd,
     own_uid: u32,
@@ -187,7 +197,10 @@ impl Reader {
     ///
     /// [`Error::Unreadable`] where `root`, its `proc` or its `etc/passwd`
     /// cannot be opened, [`Error::TooLarge`] where the accounts are beyond
-    /// the bound.
+    /// the bound. The firmware's word on the memory installed that is there
+    /// and does not read stops nothing: it is kept to be said
+    /// ([`Reader::installed_unread`]), and the memory is said as what the
+    /// system can use.
     pub fn open(root: &Path) -> Result<Self, Error> {
         let unreadable = |path: PathBuf| move |source| Error::Unreadable { path, source };
         let directory = atomos_syscall::fs::open(root, DIRECTORY, Mode::empty())
@@ -201,8 +214,14 @@ impl Reader {
             root: root.to_path_buf(),
             proc: open_proc()?,
         });
+        let (installed, installed_unread) = match atomos_hardware::installed::read(root) {
+            Ok(installed) => (installed, None),
+            Err(unread) => (None, Some(unread)),
+        };
         let mut reader = Self {
             root: root.to_path_buf(),
+            installed,
+            installed_unread,
             directory,
             proc,
             own_uid: atomos_syscall::process::getuid().as_raw(),
@@ -211,6 +230,14 @@ impl Reader {
         };
         reader.accounts = reader.read_accounts()?;
         Ok(reader)
+    }
+
+    /// The firmware's word on the memory installed where it is there and
+    /// did not read as the reader opened: the memory is said as what the
+    /// system can use, and the program says why.
+    #[must_use]
+    pub const fn installed_unread(&self) -> Option<&atomos_hardware::inventory::Unread> {
+        self.installed_unread.as_ref()
     }
 
     /// The accounts in `etc/passwd`.
@@ -340,6 +367,11 @@ impl Reader {
                 .map_err(proc::Error::from)
                 .map_err(malformed("status"))?
                 .real,
+            // A kernel's thread has no memory of its own.
+            private: atomos_peer::status::private(&status)
+                .map_err(proc::Error::from)
+                .map_err(malformed("status"))?
+                .unwrap_or(0),
             virtual_size: statm.size_pages.saturating_mul(page),
             resident: statm.resident_pages.saturating_mul(page),
             shared: statm.shared_pages.saturating_mul(page),
@@ -483,7 +515,7 @@ impl Source for Reader {
         };
         let uptime = self.proc_file("uptime", uptime::read)?;
         let cpus = self.proc_file("stat", cpu::read)?;
-        let memory = self.proc_file("meminfo", meminfo::read)?;
+        let memory = atomos_hardware::usage::read(&self.root, self.installed)?;
         let interfaces = self
             .proc_file("net/dev", net_dev::read)?
             .into_iter()
