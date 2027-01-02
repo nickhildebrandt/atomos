@@ -1,5 +1,6 @@
-.. Modified for atomos (the atomos Shell, aosh) on 2026-12-29: no language
-   subcommand; every message is English (GPLv2 2(a) notice).
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: no language
+   subcommand; every message is English; ``get-file`` and ``list-files``
+   read the data directory, as nothing is embedded (GPLv2 2(a) notice).
 
 status - query fish runtime information
 =======================================
@@ -114,12 +115,11 @@ The following operations (subcommands) are available:
 .. _status-get-file:
 
 **get-file** *FILE*
-    This prints a file embedded in the fish binary at compile time. This includes the default set of functions and completions,
-    as well as the man pages and themes. Which files are included depends on build settings.
-    Returns 0 if the file was included, 1 otherwise.
+    This prints a file of the Shell's data directory, ``/usr/share/aosh``: its default functions, completions and themes.
+    Returns 0 if the file is there, 1 otherwise.
 
 **list-files** *FILE...*
-    This lists the files embedded in the fish binary at compile time. Only files where the path starts with the optional *FILE* argument are shown.
+    This lists the files of the Shell's data directory. Only files where the path starts with the optional *FILE* argument are shown.
     Returns 0 if something was printed, 1 otherwise.
 
 .. _status-terminal:

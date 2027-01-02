@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation is its ``--help``, as there are no manual pages
+   (GPLv2 2(a) notice).
+
 read - read line of input into variables
 ========================================
 
@@ -14,7 +18,7 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish builtin ``read``.
-          To see the documentation on any non-fish versions, use ``command man read``.
+          To see the documentation of a program of the same name, run ``command read --help``.
 
 ``read`` reads from standard input and stores the result in shell variables. In an alternative mode, it can also print to its own standard output, for example for use in command substitutions.
 

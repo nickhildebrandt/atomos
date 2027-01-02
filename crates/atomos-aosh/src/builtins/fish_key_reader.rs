@@ -768,12 +768,15 @@ mod tests {
             );
         }
 
-        /// Verifies: REQ-SHELL-365. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-365, REQ-SHELL-476. Technique: partition. Oracle: specification.
+        /// `-h` prints the builtin's page, compiled in from `doc_src`.
         #[test]
         fn help_is_printed_without_reading() {
-            let ran = ran("function __fish_print_help; echo help for $argv; end; \
-                 echo | fish_key_reader -h; echo $status; functions -e __fish_print_help");
-            assert_eq!(ran.output, "help for fish_key_reader\n0\n");
+            let ran = ran("echo | fish_key_reader -h; echo $status");
+            assert_eq!(
+                ran.output,
+                format!("{}0\n", crate::builtins::page("fish_key_reader").text)
+            );
         }
     }
 }

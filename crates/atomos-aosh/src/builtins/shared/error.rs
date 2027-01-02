@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/shared/error.rs`; the message
-//! catalogue's look-up cut, English only; its names by atomos's rules, its
-//! items documented and tests added.
+//! catalogue's look-up cut, English only; the help a person is sent to is
+//! the command's `--help`; its names by atomos's rules, its items
+//! documented and tests added.
 //!
 //! The error a builtin reports: its message, the command and subcommand
 //! it is said for, and the trailers a person may be shown -- where in the
-//! script it happened and the `help` page to read -- with the texts the
-//! builtins share. A module of its own, since every builtin reports
+//! script it happened and the command's `--help` to read -- with the texts
+//! the builtins share. A module of its own, since every builtin reports
 //! through it.
 
 use std::borrow::Cow;
@@ -54,7 +55,7 @@ macro_rules! error_text {
 
 /// A builtin's error, said by [`Error::finish`] to its standard error as
 /// `<command>[ <subcommand>]: <message>`, then the script's line where
-/// [`Error::stacktrace`] gave the parser, and the `help` hint where
+/// [`Error::stacktrace`] gave the parser, and the `--help` hint where
 /// [`Error::hint`] asked for it.
 pub struct Error<'a> {
     /// What went wrong.
@@ -65,7 +66,7 @@ pub struct Error<'a> {
     subcommand: Option<&'a wstr>,
     /// The parser whose current line is said after the message.
     parser: Option<&'a Parser>,
-    /// Whether the `help` page of the command is named after it.
+    /// Whether the command's `--help` is named after it.
     hint: bool,
 }
 
@@ -89,10 +90,8 @@ impl<'a> Error<'a> {
     /// An option that takes no argument was given one: `%s` the option.
     pub const UNEXP_OPT_ARG: &wstr = L!("%s: option does not take an argument");
 
-    /// No manual page answers `--help`: `%s` the command.
-    pub const MISSING_HELP: &wstr = L!(
-        "missing man page\nDocumentation may not be installed.\n`help %s` will show an online version"
-    );
+    /// No page of help is compiled in for a command: `%s` the command.
+    pub const MISSING_HELP: &wstr = L!("no help for '%s'");
 
     /// More than one scope was given to `set` or `read`.
     pub const MULTIPLE_SCOPES: &wstr =
@@ -107,8 +106,10 @@ impl<'a> Error<'a> {
     /// An option the builtin does not know: `%s` the option.
     pub const UNKNOWN_OPT: &wstr = L!("%s: unknown option");
 
-    /// A bind mode's name that is no name: `%s` the name, `%s` the command.
-    pub const BIND_MODE: &wstr = L!("%s: invalid mode name. See `help %s`");
+    /// A bind mode's name that is no name: `%s` the name, with what a name
+    /// is said beside it, since no page of a command says it.
+    pub const BIND_MODE: &wstr =
+        L!("%s: invalid mode name: a name holds only letters, digits and underscores");
 
     /// More arguments than the builtin takes.
     pub const TOO_MANY_ARGUMENTS: &wstr = L!("too many arguments");
@@ -142,8 +143,10 @@ impl<'a> Error<'a> {
     /// More arguments than the most taken: `%d` the most, `%d` given.
     pub const MAX_ARG_COUNT: &wstr = L!("expected <= %d arguments; got %d");
 
-    /// A variable's name that is no name: `%s` the name, `%s` the command.
-    pub const INVALID_VARNAME: &wstr = L!("%s: invalid variable name. See `help %s`");
+    /// A variable's name that is no name: `%s` the name, with what a name
+    /// is said beside it, since no page of a command says it.
+    pub const INVALID_VARNAME: &wstr =
+        L!("%s: invalid variable name: a name holds only letters, digits and underscores");
 
     /// Options that cannot be given together.
     pub const INVALID_OPT_COMBO: &wstr = L!("invalid option combination");
@@ -206,14 +209,14 @@ impl<'a> Error<'a> {
         self
     }
 
-    /// The error followed by the command's `help` page to read.
+    /// The error followed by the command's `--help` to read.
     #[must_use]
     pub fn hint(mut self) -> Self {
         self.hint = true;
         self
     }
 
-    /// The error followed by both the script's line and the `help` hint.
+    /// The error followed by both the script's line and the `--help` hint.
     #[must_use]
     pub fn full_trailer(self, parser: &'a Parser) -> Self {
         self.stacktrace(parser).hint()
@@ -280,15 +283,12 @@ impl<'a> Error<'a> {
         }
     }
 
-    /// Names the command's `help` page, where asked and a command is given.
+    /// Names the command's `--help`, where asked and a command is given.
     fn write_hint(&self, output: &mut OutputStream) {
         let (true, Some(command)) = (self.hint, self.command) else {
             return;
         };
-        output.appendln(&sprintf!(
-            "(Type 'help %s' for related documentation)",
-            command
-        ));
+        output.appendln(&super::help::hint(command));
     }
 }
 
@@ -323,14 +323,14 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SHELL-235. Technique: decision-table. Oracle: specification.
-    /// The hint names the command's help page only where a command is
+    /// Verifies: REQ-SHELL-235, REQ-SHELL-477. Technique: decision-table. Oracle: specification.
+    /// The hint names the command's `--help` only where a command is
     /// given; text appended joins the message.
     #[test]
-    fn the_hint_names_the_command_s_help_page() {
+    fn the_hint_names_the_command_s_help() {
         assert_eq!(
             error_text!("wrong").cmd(L!("path")).hint().said(),
-            "path: wrong\n(Type 'help path' for related documentation)\n"
+            "path: wrong\n(Type 'path --help' for related documentation)\n"
         );
         assert_eq!(error_text!("wrong").hint().said(), "wrong\n");
         let mut error = error_text!("first").append_to_message(L!(", second"));
@@ -355,7 +355,7 @@ mod tests {
             .write_to(&mut output);
         assert_eq!(
             output.contents(),
-            "test: plain\n(Type 'help test' for related documentation)\n"
+            "test: plain\n(Type '__fish_print_help test' for related documentation)\n"
         );
         let debugged = format!("{:?}", error_text!("shown").stacktrace(&parser));
         assert!(debugged.contains("stacktrace: true"), "{debugged}");

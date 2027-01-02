@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/pwd.rs`; its panic on an unexpected
 //! option answer cut, its items documented and tests added.
 //!
@@ -132,13 +132,12 @@ mod tests {
         assert_eq!(ran.output, "1\n");
     }
 
-    /// Verifies: REQ-SHELL-364. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-364, REQ-SHELL-476. Technique: partition. Oracle: specification.
+    /// `-h` prints the builtin's page, compiled in from `doc_src`.
     #[test]
     fn help_shows_the_command_s_help() {
-        let ran = ran(
-            "function __fish_print_help; echo help for $argv; end; pwd -h\
-             ; set -l answered $status; functions -e __fish_print_help; echo $answered",
-        );
-        assert_eq!((ran.output.as_str(), ran.status), ("help for pwd\n0\n", 0));
+        let ran = ran("pwd -h; echo $status");
+        let shown = format!("{}0\n", crate::builtins::page("pwd").text);
+        assert_eq!((ran.output.as_str(), ran.status), (shown.as_str(), 0));
     }
 }

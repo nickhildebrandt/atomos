@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation is its ``--help``, as there are no manual pages
+   (GPLv2 2(a) notice).
+
 test - perform tests on files and text
 ======================================
 
@@ -15,7 +19,7 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish builtin ``test``.
-          To see the documentation on any non-fish versions, use ``command man test``.
+          To see the documentation of a program of the same name, run ``command test --help``.
 
 ``test`` checks the given conditions and sets the exit status to 0 if they are true, 1 if they are false.
 

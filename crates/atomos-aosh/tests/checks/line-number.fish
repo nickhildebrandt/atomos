@@ -31,4 +31,8 @@ bind -M
 # CHECKERR: {{.*}} (line 29):
 # CHECKERR: {{^}}bind -M
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help bind' for related documentation)
+# CHECKERR: (Type 'bind --help' for related documentation)
+
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice); this notice stands last, where it moves no line.

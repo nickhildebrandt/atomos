@@ -1,4 +1,7 @@
 #RUN: fish=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # Tests for string builtin. Mostly taken from man page examples.
 
 string
@@ -6,21 +9,21 @@ string
 # CHECKERR: {{.*}}checks/string.fish (line {{\d+}}):
 # CHECKERR: {{^}}string
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help string' for related documentation)
+# CHECKERR: (Type 'string --help' for related documentation)
 
 string abc
 # CHECKERR: string abc: invalid subcommand
 # CHECKERR: {{.*}}checks/string.fish (line {{\d+}}):
 # CHECKERR: {{^}}string abc
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help string' for related documentation)
+# CHECKERR: (Type 'string --help' for related documentation)
 
 string --abc
 # CHECKERR: string --abc: invalid subcommand
 # CHECKERR: {{.*}}checks/string.fish (line {{\d+}}):
 # CHECKERR: {{^}}string --abc
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help string' for related documentation)
+# CHECKERR: (Type 'string --help' for related documentation)
 
 string match -r -v "c.*" dog can cat diz; and echo "exit 0"
 # CHECK: dog
@@ -1327,7 +1330,7 @@ string match --unknown-opt
 # CHECKERR: {{.*}}checks/string.fish (line {{\d+}}):
 # CHECKERR: {{^}}string match --unknown-opt
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help string' for related documentation)
+# CHECKERR: (Type 'string --help' for related documentation)
 
 string match --regex=abc
 # CHECKERR: string match: --regex=abc: option does not take an argument

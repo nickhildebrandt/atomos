@@ -330,8 +330,7 @@ mod tests {
             "functions -e g3_typed; set -lx PATH {first_path} {second_path}; cd {first_path}; {script}"
         ));
         let back = shell.ran(&format!(
-            "cd '{before}'; functions -e g3_typed g3_kind g3_shown g3_filed g3_sourced g3_queried \
-             __fish_print_help"
+            "cd '{before}'; functions -e g3_typed g3_kind g3_shown g3_filed g3_sourced g3_queried"
         ));
         assert_eq!(back.status, 0, "{}", back.errors);
         (ran, first_path, second_path)
@@ -496,14 +495,15 @@ mod tests {
             assert_eq!(ran.errors, "");
         }
 
-        /// Verifies: REQ-SHELL-365. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-365, REQ-SHELL-476. Technique: partition. Oracle: specification.
+        /// `--help` prints the builtin's page, compiled in from `doc_src`.
         #[test]
         fn help_is_asked_and_succeeds() {
-            let (ran, _, _) = typed(
-                "function __fish_print_help; echo help for $argv; end; type --help; echo $status; \
-                 functions -e __fish_print_help",
+            let (ran, _, _) = typed("type --help; echo $status");
+            assert_eq!(
+                ran.output,
+                format!("{}0\n", crate::builtins::page("type").text)
             );
-            assert_eq!(ran.output, "help for type\n0\n");
         }
     }
 

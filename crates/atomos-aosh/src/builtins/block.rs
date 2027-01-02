@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/block.rs`; the held block found without
 //! `unwrap` or `panic!`, its names by atomos's rules and its test added.
 //!
@@ -209,13 +209,14 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SHELL-343. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-343, REQ-SHELL-476. Technique: partition. Oracle: specification.
+    /// `--help` prints the builtin's page, compiled in from `doc_src`.
     #[test]
-    fn block_help_asks_the_help_printer_for_block() {
-        let outcome = ran(
-            "function __fish_print_help; echo help for $argv; end; block --help; \
-             set -l answered $status; functions -e __fish_print_help; echo $answered",
+    fn block_help_prints_its_page() {
+        let outcome = ran("block --help; echo $status");
+        assert_eq!(
+            outcome.output,
+            format!("{}0\n", crate::builtins::page("block").text)
         );
-        assert_eq!(outcome.output, "help for block\n0\n");
     }
 }

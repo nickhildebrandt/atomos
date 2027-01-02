@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/fish_indent.rs`; a builtin alone without
 //! the separate program's start, its layout a fixed point for continued braces,
 //! split by concern without `unwrap`, write and read failures said, the message
@@ -1469,8 +1469,8 @@ mod tests {
         AstSizeMetrics, highlighted, html_class_name_for_colour, indent_levels, prettify,
         read_failure, write_to,
     };
-    use crate::builtins::SUCCESS;
     use crate::builtins::shared::tests::{Answer, run, script};
+    use crate::builtins::{SUCCESS, page};
     use crate::env::{EnvMode, EnvSetMode, EnvStack};
     use crate::highlight::{HighlightRole, HighlightSpec};
     use crate::io::{IoChain, IoStreams, OutputStream, StringOutputStream};
@@ -2211,23 +2211,15 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-SHELL-200. Technique: partition. Oracle: specification.
-    /// fish 4.10.0's check of `--help` (`tests/checks/indent.fish`): the help
-    /// is the function `__fish_print_help`'s, given the builtin's name.
+    /// Verifies: REQ-SHELL-200, REQ-SHELL-476. Technique: partition. Oracle: specification.
+    /// fish 4.10.0's check of `--help` (`tests/checks/indent.fish`): `-h`
+    /// and `--help` print the builtin's page, compiled in from `doc_src`.
     #[test]
     fn help_shows_the_builtin_s_help_and_reads_no_code() {
+        let shown = format!("{}0\n", page("fish_indent").text);
         for option in ["-h", "--help"] {
-            let answer = script(
-                &format!(
-                    "function __fish_print_help\n echo help for $argv\nend\nfish_indent {option}\necho $status\n\
-                     functions -e __fish_print_help"
-                ),
-                None,
-            );
-            assert_eq!(
-                (answer.status, answer.output.as_str()),
-                (0, "help for fish_indent\n0\n")
-            );
+            let answer = script(&format!("fish_indent {option}\necho $status"), None);
+            assert_eq!((answer.status, answer.output.as_str()), (0, shown.as_str()));
         }
     }
 

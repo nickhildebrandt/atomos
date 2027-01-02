@@ -1,4 +1,7 @@
 # RUN: fish_indent=%fish_indent %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # Test file for fish_indent
 # Note that littlecheck ignores leading whitespace, so we have to use {{^}} to explicitly match it.
 
@@ -695,11 +698,8 @@ printf %s\n a b c | builtin fish_indent | grep b
 fish_indent <&-
 # CHECKERR: fish_indent: stdin is closed
 
-function __fish_print_help
-    echo Help using PATH[1]=$PATH[1]
-end
-PATH=hello fish_indent --help
-# CHECK: Help using PATH[1]=hello
+PATH=hello fish_indent --help | head -n1
+# CHECK: fish_indent - indenter and prettifier
 
 printf '%s\n' '# comment \\' 'FOO= echo hi' | $fish_indent
 #CHECK: {{^}}# comment \

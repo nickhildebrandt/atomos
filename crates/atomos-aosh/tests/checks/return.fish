@@ -1,4 +1,7 @@
 #RUN: fish=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # Some tests of the "return" builtin.
 
 $fish -c 'return 5'
@@ -41,11 +44,11 @@ $fish -c "return 1 2"
 # CHECKERR: Standard input (line 1):
 # CHECKERR: {{^}}return 1 2
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help return' for related documentation)
+# CHECKERR: (Type 'return --help' for related documentation)
 
 $fish -c "return abc"
 # CHECKERR: return: abc: invalid integer
 # CHECKERR: Standard input (line 1):
 # CHECKERR: {{^}}return abc
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help return' for related documentation)
+# CHECKERR: (Type 'return --help' for related documentation)

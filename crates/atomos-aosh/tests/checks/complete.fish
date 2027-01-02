@@ -1,4 +1,7 @@
 #RUN: fish=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 
 function complete_test_alpha1
     echo $argv
@@ -419,7 +422,7 @@ complete banana bar
 #CHECKERR: {{^}}complete banana bar
 #CHECKERR: {{^}}^
 #CHECKERR:
-#CHECKERR: (Type 'help complete' for related documentation)
+#CHECKERR: (Type 'complete --help' for related documentation)
 
 # Multiple commands can be specified, in that case "-c" (or "-p") is mandatory.
 complete -c kapstachelbeere -c physalis -a arg

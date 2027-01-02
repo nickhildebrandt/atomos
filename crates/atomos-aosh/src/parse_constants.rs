@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/parse_constants.rs`; the message catalogue's
 //! look-up cut, English only; its offsets saturated and an empty source's error
 //! mended.
@@ -619,8 +619,8 @@ pub const FAILED_EXPANSION_VARIABLE_NAME_MESSAGE: &wstr = L!("Unable to expand v
 /// Error message when encountering an illegal file descriptor.
 pub const ILLEGAL_FD_MESSAGE: &wstr = L!("Illegal file descriptor in redirection '%s'");
 
-/// Error message for wildcards with no matches.
-pub const WILDCARD_MESSAGE: &wstr = L!("No matches for wildcard '%s'. See `help %s`.");
+/// Error message for wildcards with no matches: `%s` the wildcard.
+pub const WILDCARD_MESSAGE: &wstr = L!("No matches for wildcard '%s'.");
 
 /// Error when using break outside of loop.
 pub const INVALID_BREAK_MESSAGE: &wstr = L!("'break' while not inside of loop");

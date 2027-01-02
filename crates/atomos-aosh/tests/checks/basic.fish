@@ -1,4 +1,7 @@
 # RUN: fish=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 #
 # Test function, loops, conditionals and some basic elements
 #
@@ -442,14 +445,14 @@ eval continue
 #CHECKERR: continue: Not inside of loop
 #CHECKERR: continue: Not inside of loop
 
-break -h
-#CHECKERR: Documentation for break
-break --help
-#CHECKERR: Documentation for break
-$dyn_break -h
-#CHECKERR: Documentation for break
-continue -h
-#CHECKERR: Documentation for continue
+break -h | head -n1
+#CHECK: break - stop the current inner loop
+break --help | head -n1
+#CHECK: break - stop the current inner loop
+$dyn_break -h | head -n1
+#CHECK: break - stop the current inner loop
+continue -h | head -n1
+#CHECK: continue - skip the remainder of the current iteration of the current inner loop
 
 for i in abc
     break foo

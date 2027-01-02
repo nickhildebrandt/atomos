@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation is its ``--help``, as there are no manual pages
+   (GPLv2 2(a) notice).
+
 alias - create a function
 =========================
 
@@ -17,7 +21,7 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish builtin ``alias``.
-          To see the documentation on any non-fish versions, use ``command man alias``.
+          To see the documentation of a program of the same name, run ``command alias --help``.
 
 ``alias`` is a simple wrapper for the ``function`` builtin, which creates a function wrapping a command. It has similar syntax to POSIX shell ``alias``. For other uses, it is recommended to define a :doc:`function <function>`.
 

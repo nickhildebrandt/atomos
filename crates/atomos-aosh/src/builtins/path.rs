@@ -1788,7 +1788,7 @@ mod tests {
             assert!(
                 answer
                     .error
-                    .contains("(Type 'help path' for related documentation)"),
+                    .contains("(Type 'path --help' for related documentation)"),
                 "{}",
                 answer.error
             );
@@ -1825,7 +1825,7 @@ mod tests {
     }
 
     /// Verifies: REQ-SHELL-175. Technique: partition. Oracle: specification.
-    /// `doc_src/cmds/path.rst`: -h and --help ask for the help, before or after the subcommand.
+    /// `doc_src/cmds/path.rst`: -h and --help print its page, before or after the subcommand.
     #[test]
     fn help_is_asked_before_or_after_the_subcommand() {
         for argv in [
@@ -1835,7 +1835,11 @@ mod tests {
             &["sort", "--help"],
         ] {
             let answer = path_run(argv);
-            assert_eq!((answer.output.as_str(), answer.status), ("", 0), "{argv:?}");
+            assert_eq!(
+                (answer.output.as_str(), answer.status),
+                (crate::builtins::page("path").text, 0),
+                "{argv:?}"
+            );
         }
     }
 }

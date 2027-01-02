@@ -16,7 +16,7 @@ use std::fmt;
 use std::io::ErrorKind;
 use std::rc::Rc;
 
-use atomos_aosh_common::{ScopeGuard, escape, help_section, truncate_at_nul};
+use atomos_aosh_common::{ScopeGuard, escape, truncate_at_nul};
 use atomos_aosh_sys::Brand;
 use atomos_aosh_widestring::WExt as _;
 use libc::{EXIT_SUCCESS, STDERR_FILENO, STDOUT_FILENO, c_int};
@@ -108,16 +108,11 @@ pub struct ExecutionContext<'tree> {
     block_io: IoChain,
 }
 
-/// The error of a variable name `bad_name` that `command` refuses, with the
-/// section of the manual that says what a name may be.
+/// The error of a variable name `bad_name` that `command` refuses, with
+/// what a name may be.
 #[must_use]
 pub fn varname_error<'a>(command: &'a wstr, bad_name: &'a wstr) -> Error<'a> {
-    error_format!(
-        Error::INVALID_VARNAME,
-        bad_name,
-        help_section!("language#shell-variable-and-function-names")
-    )
-    .cmd(command)
+    error_format!(Error::INVALID_VARNAME, bad_name).cmd(command)
 }
 
 impl fmt::Debug for ExecutionContext<'_> {
@@ -503,8 +498,7 @@ impl<'tree> ExecutionContext<'tree> {
             node,
             sprintf!(
                 crate::parse_constants::WILDCARD_MESSAGE,
-                self.node_source(node),
-                help_section!("language#wildcards-globbing")
+                self.node_source(node)
             ),
         )
     }
@@ -1533,8 +1527,7 @@ impl<'tree> ExecutionContext<'tree> {
                         }
                 } {
                     eprintf!(
-                        "If you wish to use process substitution, consider the psub command, see: `help %s`\n",
-                        help_section!("cmds/psub")
+                        "If you wish to use process substitution, consider the psub command, see: `psub --help`\n"
                     );
                 }
                 return error_ret;
@@ -2541,7 +2534,7 @@ mod tests {
         /// Verifies: REQ-SHELL-443. Technique: scenario. Oracle: specification.
         ///
         /// A profiled script writes what it writes unprofiled, and each job it ran is an item
-        /// of the profile with its nesting level and its command (`doc_src/cmds/fish.rst`,
+        /// of the profile with its nesting level and its command (`doc_src/cmds/aosh.rst`,
         /// `--profile`): a block by its header up to the first job of its own, which for
         /// `begin` is nothing (fish 4.10.0 cuts it before the keyword), then `...`.
         #[test]

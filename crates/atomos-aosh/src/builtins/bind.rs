@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/bind.rs`; split by concern without
 //! `unwrap`, `assert!` or `panic!`, its names by atomos's rules and its tests
 //! added.
@@ -10,7 +10,7 @@
 
 use std::sync::MutexGuard;
 
-use atomos_aosh_common::{EscapeFlags, EscapeStringStyle, escape, escape_string, help_section};
+use atomos_aosh_common::{EscapeFlags, EscapeStringStyle, escape, escape_string};
 use atomos_aosh_widestring::bytes2wcstring;
 
 use super::prelude::*;
@@ -464,13 +464,9 @@ fn checked_mode_name(streams: &mut IoStreams, mode_name: &wstr) -> Result<(), Er
     if valid_var_name(mode_name) {
         return Ok(());
     }
-    error_format!(
-        Error::BIND_MODE,
-        mode_name,
-        help_section!("language#shell-variable-and-function-names")
-    )
-    .cmd(CMD)
-    .finish(streams);
+    error_format!(Error::BIND_MODE, mode_name)
+        .cmd(CMD)
+        .finish(streams);
     Err(STATUS_INVALID_ARGS)
 }
 
@@ -749,12 +745,15 @@ mod tests {
             assert_eq!(ran.output, "g3_mode_a\ng3_mode_b\n0\n");
         }
 
-        /// Verifies: REQ-SHELL-365. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-365, REQ-SHELL-476. Technique: partition. Oracle: specification.
+        /// `--help` prints the builtin's page, compiled in from `doc_src`.
         #[test]
         fn help_is_asked_and_succeeds() {
-            let ran = ran("function __fish_print_help; echo help for $argv; end; \
-                 bind --help; echo $status; functions -e __fish_print_help");
-            assert_eq!(ran.output, "help for bind\n0\n");
+            let ran = ran("bind --help; echo $status");
+            assert_eq!(
+                ran.output,
+                format!("{}0\n", crate::builtins::page("bind").text)
+            );
         }
     }
 
@@ -858,12 +857,14 @@ mod tests {
                 (
                     "bind -m 'bad bind mode' ctrl-x true",
                     2,
-                    "bind: bad bind mode: invalid mode name. See `help language#shell-variable-and-function-names`",
+                    "bind: bad bind mode: invalid mode name: a name holds only letters, digits \
+                     and underscores",
                 ),
                 (
                     "bind -M bind-mode ctrl-x true",
                     2,
-                    "bind: bind-mode: invalid mode name. See `help language#shell-variable-and-function-names`",
+                    "bind: bind-mode: invalid mode name: a name holds only letters, digits and \
+                     underscores",
                 ),
                 (
                     "bind -k nul 'echo foo'",

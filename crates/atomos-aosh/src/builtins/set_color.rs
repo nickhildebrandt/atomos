@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/set_color.rs`; its colour listing a type
 //! of its own, its assertion and translation cut, its names by atomos's rules
 //! and tests added.
@@ -391,7 +391,7 @@ mod tests {
                 assert_eq!(ran.errors.lines().next(), Some(first_line), "{script}");
                 assert!(
                     ran.errors
-                        .contains("(Type 'help set_color' for related documentation)"),
+                        .contains("(Type 'set_color --help' for related documentation)"),
                     "{script}: {}",
                     ran.errors
                 );
@@ -414,12 +414,15 @@ mod tests {
             assert_eq!((ran.output.as_str(), ran.errors.as_str()), ("2\n2\n", ""));
         }
 
-        /// Verifies: REQ-SHELL-365. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-365, REQ-SHELL-476. Technique: partition. Oracle: specification.
+        /// `--help` prints the builtin's page, compiled in from `doc_src`.
         #[test]
         fn help_is_asked_and_succeeds() {
-            let ran = ran("function __fish_print_help; echo help for $argv; end; \
-                 set_color --help; echo $status; functions -e __fish_print_help");
-            assert_eq!(ran.output, "help for set_color\n0\n");
+            let ran = ran("set_color --help; echo $status");
+            assert_eq!(
+                ran.output,
+                format!("{}0\n", crate::builtins::page("set_color").text)
+            );
         }
     }
 }

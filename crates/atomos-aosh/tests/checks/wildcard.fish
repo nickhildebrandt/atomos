@@ -1,4 +1,7 @@
 # RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 
 # Ensure that, if variable expansion results in multiple strings
 # and one of them fails a glob, that we don't fail the entire expansion.
@@ -12,7 +15,7 @@ touch ./b/file.txt
 set dirs ./a ./b
 echo $dirs/*.txt # CHECK: ./b/file.txt
 echo */foo/
-# CHECKERR: {{.*}}checks/wildcard.fish (line {{\d+}}): No matches for wildcard '*/foo/'. See `help language#wildcards-globbing`.
+# CHECKERR: {{.*}}checks/wildcard.fish (line {{\d+}}): No matches for wildcard '*/foo/'.
 # CHECKERR: {{^}}echo */foo/
 # CHECKERR: {{^}}     ^~~~~^
 

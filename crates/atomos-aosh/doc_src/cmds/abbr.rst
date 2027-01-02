@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the comment
+   beside an imported abbreviation names ``abbr --help``, as the Shell has no
+   help command (GPLv2 2(a) notice).
+
 abbr - manage fish abbreviations
 ================================
 
@@ -39,7 +43,7 @@ Combining these features, it is possible to create custom syntaxes, where a regu
    ::
 
      > abbr
-     abbr -a -- foo bar # imported from a universal variable, see `help abbr`
+     abbr -a -- foo bar # imported from a universal variable, see `abbr --help`
 
    In that case you should take the part before the ``#`` comment and save it in :ref:`config.fish <configuration>`,
    then you can run ``abbr --erase`` to remove the universal variable::

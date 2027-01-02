@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/history.rs`; its errors typed without
 //! `unwrap` or `panic!`, its names by atomos's rules and its tests added.
 //!
@@ -589,15 +589,20 @@ mod tests {
             }
         }
 
-        /// Verifies: REQ-SHELL-223, REQ-SHELL-425. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-223, REQ-SHELL-425, REQ-SHELL-476.
+        /// Technique: partition. Oracle: specification.
+        /// `-h` prints the builtin's page, compiled in from `doc_src`, once
+        /// every option is read.
         #[test]
-        fn help_is_printed_by_the_help_function_after_every_option_is_read() {
+        fn help_prints_the_page_after_every_option_is_read() {
             let ran = with_history(
                 &["a"],
-                "function __fish_print_help; echo help for $argv; end; \
-                 history -h; echo $status; history --help -n x; echo $status; functions -e __fish_print_help",
+                "history -h; echo $status; history --help -n x; echo $status",
             );
-            assert_eq!(ran.output, "help for history\n0\n2\n");
+            assert_eq!(
+                ran.output,
+                format!("{}0\n2\n", crate::builtins::page("history").text)
+            );
         }
     }
 

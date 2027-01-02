@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation is its ``--help``, as there are no manual pages
+   (GPLv2 2(a) notice).
+
 jobs - print currently running jobs
 ===================================
 
@@ -15,7 +19,7 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish builtin ``jobs``.
-          To see the documentation on any non-fish versions, use ``command man jobs``.
+          To see the documentation of a program of the same name, run ``command jobs --help``.
 
 ``jobs`` prints a list of the currently running :ref:`jobs <syntax-job-control>` and their status.
 

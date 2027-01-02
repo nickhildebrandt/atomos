@@ -587,18 +587,14 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-SHELL-290. Technique: partition. Oracle: specification.
-    /// `--help` asks `__fish_print_help` for the builtin's documentation
-    /// and ends well.
+    /// Verifies: REQ-SHELL-290, REQ-SHELL-476. Technique: partition. Oracle: specification.
+    /// `--help` prints the builtin's page, compiled in from `doc_src`, and
+    /// ends well.
     #[test]
     fn help_is_asked_for_and_ends_well() {
         assert_eq!(
-            script(
-                "function __fish_print_help; echo help for $argv; end; math --help; \
-                 echo $status; functions -e __fish_print_help",
-                None
-            ),
-            answered("help for math\n0\n")
+            script("math --help; echo $status", None),
+            answered(&format!("{}0\n", crate::builtins::page("math").text))
         );
     }
 

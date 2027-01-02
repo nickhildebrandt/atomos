@@ -1,4 +1,7 @@
 #RUN: fish=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 
 # A $status used as a command should not impact the location of other errors.
 $fish -c 'echo foo | exec grep # this exec is not allowed!
@@ -68,7 +71,7 @@ echo "bind -M" | $fish
 # CHECKERR: Standard input (line 1):
 # CHECKERR: {{^}}bind -M
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help bind' for related documentation)
+# CHECKERR: (Type 'bind --help' for related documentation)
 
 $fish -c 'if -e; end'
 # CHECKERR: fish: Unknown command: -e
@@ -82,8 +85,8 @@ $fish -c 'begin --notanoption; end'
 # CHECKERR: {{^}}begin --notanoption; end
 # CHECKERR: {{^}}      ^~~~~~~~~~~~^
 
-$fish -c 'begin --help'
-# CHECKERR: Documentation for begin
+$fish -c 'begin --help' | head -n1
+# CHECK: begin - start a new block of code
 
 $fish -c 'echo (for status in foo; end)'
 # CHECKERR: fish: for: status: cannot overwrite read-only variable
@@ -128,7 +131,7 @@ $fish -c 'echo (set -l foo 1 2 3; for $foo in foo; end)'
 # CHECKERR: {{^}}     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
 
 $fish -c 'echo (echo *nosuchname*)'
-# CHECKERR: fish: No matches for wildcard '*nosuchname*'. See `help language#wildcards-globbing`.
+# CHECKERR: fish: No matches for wildcard '*nosuchname*'.
 # CHECKERR: {{^}}echo *nosuchname*
 # CHECKERR: {{^}}     ^~~~~~~~~~~^
 # CHECKERR: in command substitution

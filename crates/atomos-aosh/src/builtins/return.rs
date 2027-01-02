@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/return.rs`; its panic cut, the refused
 //! value named after `--`, its items documented and tests added.
 //!
@@ -201,7 +201,7 @@ mod tests {
         assert!(
             outcome
                 .errors
-                .contains("(Type 'help return' for related documentation)")
+                .contains("(Type 'return --help' for related documentation)")
         );
         let outcome = ran(
             "function g2_refused; return abc; end; g2_refused; echo $status; functions -e g2_refused",
@@ -240,12 +240,16 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SHELL-343. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-343, REQ-SHELL-476. Technique: partition. Oracle: specification.
+    /// `-h` prints the builtin's page, compiled in from `doc_src`, and does
+    /// not return.
     #[test]
-    fn return_help_asks_the_help_printer_for_return() {
-        let outcome = ran("function __fish_print_help; echo help for $argv; end; \
-             function g2_help; return -h; echo after; end; g2_help; \
-             set -l answered $status; functions -e __fish_print_help g2_help; echo $answered");
-        assert_eq!(outcome.output, "help for return\nafter\n0\n");
+    fn return_help_prints_its_page() {
+        let outcome = ran("function g2_help; return -h; echo after; end; g2_help; \
+             set -l answered $status; functions -e g2_help; echo $answered");
+        assert_eq!(
+            outcome.output,
+            format!("{}after\n0\n", crate::builtins::page("return").text)
+        );
     }
 }

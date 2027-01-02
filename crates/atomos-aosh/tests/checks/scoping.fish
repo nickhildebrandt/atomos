@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # Test scoping rules for functions and status
 
 set -e smurf
@@ -241,7 +244,6 @@ echo 7 $status # no passthrough
 #CHECK: 7 4
 false
 set -h >/dev/null
-# CHECKERR: Documentation for set
 
 echo 8 $status # no passthrough
 #CHECK: 8 0

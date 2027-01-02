@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/abbr.rs`; its action one enumeration,
 //! its errors typed without `unwrap`, `expect` or `panic!`, the message
 //! catalogue's look-up cut, its names by atomos's rules and its tests added.
@@ -7,7 +7,7 @@
 //! The `abbr` builtin: adds, shows, lists, renames, queries and erases
 //! the abbreviations the command line expands (`doc_src/cmds/abbr.rst`).
 
-use atomos_aosh_common::{EscapeFlags, EscapeStringStyle, escape, escape_string, help_section};
+use atomos_aosh_common::{EscapeFlags, EscapeStringStyle, escape, escape_string};
 use atomos_aosh_pcre2::utf32::{Regex, RegexBuilder};
 use atomos_aosh_widestring::bytes2wcstring;
 
@@ -221,9 +221,8 @@ fn abbr_show(opts: &Options, streams: &mut IoStreams, parser: &mut Parser) {
                 add_arg(&escape_string(&abbr.replacement, style));
             }
             if abbr.from_universal {
-                add_arg(&sprintf!(
-                    "# imported from a universal variable, see `help %s`",
-                    help_section!("cmds/abbr")
+                add_arg(L!(
+                    "# imported from a universal variable, see `abbr --help`"
                 ));
             }
             result.push('\n');
@@ -755,7 +754,7 @@ mod tests {
             let outcome = shell.ran("abbr | string match '*g2a_cuckoo*'; abbr -e g2a_cuckoo");
             assert_eq!(
                 outcome.output,
-                "abbr -a -- g2a_cuckoo somevalue # imported from a universal variable, see `help cmds/abbr`\n"
+                "abbr -a -- g2a_cuckoo somevalue # imported from a universal variable, see `abbr --help`\n"
             );
         }
 
@@ -970,14 +969,15 @@ mod tests {
             );
         }
 
-        /// Verifies: REQ-SHELL-343. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-343, REQ-SHELL-476. Technique: partition. Oracle: specification.
+        /// `--help` prints the builtin's page, compiled in from `doc_src`.
         #[test]
-        fn abbr_help_asks_the_help_printer_for_abbr() {
-            let outcome = ran(
-                "function __fish_print_help; echo help for $argv; end; abbr --help; \
-             set -l answered $status; functions -e __fish_print_help; echo $answered",
+        fn abbr_help_prints_its_page() {
+            let outcome = ran("abbr --help; echo $status");
+            assert_eq!(
+                outcome.output,
+                format!("{}0\n", crate::builtins::page("abbr").text)
             );
-            assert_eq!(outcome.output, "help for abbr\n0\n");
         }
     }
 }

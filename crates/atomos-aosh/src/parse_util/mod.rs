@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/parse_util.rs`; the indenter moved to a module of
 //! its own, the message catalogue's look-up cut and long functions split;
 //! English only.
@@ -18,7 +18,7 @@ use std::{
     ops::{self, Range},
 };
 
-use atomos_aosh_common::{UnescapeFlags, UnescapeStringStyle, help_section, unescape_string};
+use atomos_aosh_common::{UnescapeFlags, UnescapeStringStyle, unescape_string};
 use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
 use atomos_aosh_wcstringutil::{count_newlines, truncate};
 use atomos_aosh_widestring::{
@@ -1449,10 +1449,7 @@ fn detect_errors_in_decorated_statement(
     let com = dst.command.source(buff_src);
     if com == "$status" {
         errored = append_syntax_error(parse_errors, source_start, source_length, || {
-            sprintf!(
-                "$status is not valid as a command. See `help %s`",
-                help_section!("language#conditions")
-            )
+            L!("$status is not valid as a command. See `if --help`").to_owned()
         });
     }
 
@@ -2189,7 +2186,7 @@ mod tests {
                 reports("begin ; end arg"),
                 [report(end, "begin ; end arg", 12, 3)]
             );
-            let status = "$status is not valid as a command. See `help language#conditions`";
+            let status = "$status is not valid as a command. See `if --help`";
             let script = "if $status; echo foo; end";
             assert_eq!(reports(script)[0], report(status, script, 3, 7));
         }

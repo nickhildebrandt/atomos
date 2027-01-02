@@ -1,12 +1,14 @@
-fish_config - start the web-based configuration interface
-=========================================================
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: no web-based
+   configuration, which the Shell does not carry (GPLv2 2(a) notice).
+
+fish_config - choose the prompt and the theme
+=============================================
 
 Synopsis
 --------
 
 .. synopsis::
 
-    fish_config [browse]
     fish_config prompt (choose | list | save | show)
     fish_config theme
     fish_config theme choose THEME [ --color-theme=(dark | light) ]
@@ -20,9 +22,7 @@ Description
 
 ``fish_config`` is used to configure fish.
 
-Without arguments or with the ``browse`` command it starts the web-based configuration interface. The web interface allows you to view your functions, variables and history, and to make changes to your prompt and color configuration. It starts a local web server and opens a browser window. When you are finished, close the browser window and press the Enter key to terminate the configuration session.
-
-If the ``BROWSER`` environment variable is set, it will be used as the name of the web browser to open instead of the system default.
+The atomos Shell has no web-based configuration: without arguments, or with ``browse``, ``fish_config`` says so and fails.
 
 With the ``prompt`` command ``fish_config`` can be used to view and choose a prompt from fish's sample prompts inside the terminal directly.
 
@@ -54,7 +54,7 @@ The **-h** or **--help** option displays help about using this command.
 Theme Files
 -----------
 
-``fish_config theme`` and the theme selector in the web config tool load their themes from theme files. These are stored in the fish configuration directory, typically ``~/.config/fish/themes``, with a .theme ending.
+``fish_config theme`` loads its themes from theme files. These are stored in the fish configuration directory, typically ``~/.config/fish/themes``, with a .theme ending.
 
 You can add your own theme by adding a file in that directory.
 
@@ -90,7 +90,7 @@ The format looks like this:
     fish_color_cancel -r
     fish_color_command --reset
 
-The comments provide name and background color to the web config tool.
+The comments provide the theme's name and background color.
 
 Themes can have three variants,
 one for light mode,
@@ -106,11 +106,9 @@ Other than that, .theme files can contain any variable with a name that matches 
 Example
 -------
 
-``fish_config`` or ``fish_config browse`` opens a new web browser window and allows you to configure certain fish settings.
-
 ``fish_config prompt show`` demos the available sample prompts.
 
-``fish_config prompt choose disco`` makes the disco prompt the prompt for the current session. This can also be used in :ref:`config.fish <configuration>` to set the prompt.
+``fish_config prompt choose default`` makes the default prompt the prompt for the current session. This can also be used in :ref:`config.fish <configuration>` to set the prompt.
 
 ``fish_config prompt save`` saves the current prompt to an :ref:`autoloaded <syntax-function-autoloading>` file.
 

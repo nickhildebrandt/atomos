@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # Test the `functions` builtin
 
 function f1
@@ -179,21 +182,21 @@ functions -c first
 # CHECKERR: {{.*}}/checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions -c first
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 
 functions -c first second third
 # CHECKERR: functions: Expected exactly two names (current function name, and new function name)
 # CHECKERR: {{.*}}/checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions -c first second third
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 
 functions -c unknown_function copy
 # CHECKERR: functions: Function 'unknown_function' does not exist
 # CHECKERR: {{.*}}/checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions -c unknown_function copy
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 
 function to_copy
 end
@@ -202,21 +205,21 @@ functions -c -- to_copy -invalid_name
 # CHECKERR: {{.*}}/checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions -c -- to_copy -invalid_name
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 
 functions -c -- to_copy function
 # CHECKERR: functions: Illegal function name 'function'
 # CHECKERR: {{.*}}/checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions -c -- to_copy function
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 
 functions -c -- to_copy to_copy
 # CHECKERR: functions: Function 'to_copy' already exists. Cannot create copy of 'to_copy'
 # CHECKERR: {{.*}}/checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions -c -- to_copy to_copy
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 
 echo "functions -c t t3" | source
 functions t3
@@ -244,7 +247,7 @@ functions --no-details --details t
 # CHECKERR: {{.*}}checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions --no-details --details t
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 # XXX FIXME ^ caret should point at --no-details --details
 
 function term1 --on-signal TERM
@@ -282,7 +285,7 @@ functions --description ""
 # CHECKERR: {{.*}}checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions --description ""
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 
 function foo --on-variable foo
 end
@@ -337,14 +340,14 @@ functions --names --query
 # CHECKERR: {{.*}}/checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions --names --query
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 
 functions -d desc unknown_function
 # CHECKERR: functions: Function 'unknown_function' does not exist
 # CHECKERR: {{.*}}/checks/functions.fish (line {{\d+}}):
 # CHECKERR: {{^}}functions -d desc unknown_function
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help functions' for related documentation)
+# CHECKERR: (Type 'functions --help' for related documentation)
 
 functions --details fish_config
 # CHECK: embedded:functions/fish_config.fish

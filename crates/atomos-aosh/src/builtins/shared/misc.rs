@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/shared/misc.rs`; the message catalogue's
-//! look-up cut, English only; the version line in atomos's form, its names by
-//! atomos's rules, its items documented and tests added.
+//! look-up cut, English only; the version line atomos-version's, the help
+//! each builtin's page compiled in, its names by atomos's rules, its items
+//! documented and tests added.
 //!
 //! What the builtins share beyond their errors: the table that finds a
 //! builtin by its name and runs it, the statuses a builtin ends with, the
@@ -14,9 +15,10 @@
 use std::ffi::c_int;
 use std::io::{BufRead as _, BufReader, Read as _};
 
-use atomos_aosh_common::{Named, assert_sorted_by_name, escape, get_by_sorted_name};
+use atomos_aosh_common::{Named, assert_sorted_by_name, get_by_sorted_name};
 use atomos_aosh_widestring::{L, bytes2wcstring};
 
+use super::help::{self, Page, page, print_page};
 use crate::builtins::prelude::*;
 use crate::builtins::{
     abbr, argparse, bg, bind, block, r#break, breakpoint, builtin, cd, command, commandline,
@@ -50,21 +52,21 @@ pub const FOREGROUND_MESSAGE: &wstr = L!("Send job %d (%s) to foreground");
 /// `atomos-version`'s form.
 const DESCENT: &str = "the atomos Shell, from fish";
 
-/// The version lines of `program`: `<program> <version> (<commit> <day>)`
-/// in `atomos-version`'s form (`unknown` in the brackets where no revision
-/// is stated), from `version`, the workspace's version and the revision,
-/// and below it the fish release the Shell follows, `fish_release`.
-fn version_lines(program: &wstr, version: &str, fish_release: &str) -> WString {
-    sprintf!("%s %s\n%s %s", program, version, DESCENT, fish_release)
+/// The version lines of `program`: `<program> <stated>`, `stated` what
+/// `atomos-version` states after a program's name -- the version and in
+/// brackets the commit and its day, or `unknown` --, and below it the fish
+/// release the Shell follows, `fish_release`.
+fn version_lines(program: &wstr, stated: &str, fish_release: &str) -> WString {
+    sprintf!("%s %s\n%s %s", program, stated, DESCENT, fish_release)
 }
 
-/// What `aosh --version` says: `version_lines` of `program`, with the
-/// version and revision the build stated (decision 0068; the coordinator's
-/// ruling 4 of 2026-12-29).
+/// What `aosh --version` says: `version_lines` of `program`, its first
+/// line atomos-version's (decision 0068, as every program of atomos says
+/// it; the coordinator's ruling 4 of 2026-12-29).
 pub fn version_string<'a>(program: impl atomos_aosh_printf::ToArg<'a>) -> WString {
     version_lines(
         &sprintf!("%s", program),
-        crate::AOSH_VERSION,
+        atomos_version::STATED,
         crate::BUILD_VERSION,
     )
 }
@@ -147,12 +149,16 @@ pub const STATUS_EXPAND_ERROR: c_int = 121;
 /// The status of `set --query` given no variable.
 pub const STATUS_NO_VARIABLES_GIVEN: c_int = 255;
 
-/// A builtin: its name and the function that runs it.
+/// A builtin: its name, the function that runs it and the page its
+/// `--help` prints.
 struct Builtin {
     /// The name a person types.
     name: &'static wstr,
     /// The function that runs it.
     function: BuiltinCmd,
+    /// The page of `doc_src/cmds` that documents it: its own, or the
+    /// command's whose other name it is (`!` is `not`).
+    page: &'static Page,
 }
 
 /// Every builtin, by its name, in the order of the names, which the search
@@ -162,258 +168,327 @@ const BUILTINS: &[Builtin] = &[
     Builtin {
         name: L!("!"),
         function: builtin_generic,
+        page: page("not"),
     },
     Builtin {
         name: L!("."),
         function: source::source,
+        page: page("source"),
     },
     Builtin {
         name: L!(":"),
         function: r#true::r#true,
+        page: page("true"),
     },
     Builtin {
         name: L!("["), // ]
         function: test::test,
+        page: page("test"),
     },
     Builtin {
         name: L!("_"),
         function: gettext::gettext,
+        page: page("_"),
+    },
+    Builtin {
+        name: L!("__fish_print_help"),
+        function: help::fish_print_help,
+        page: page("__fish_print_help"),
     },
     Builtin {
         name: L!("abbr"),
         function: abbr::abbr,
+        page: page("abbr"),
     },
     Builtin {
         name: L!("and"),
         function: builtin_generic,
+        page: page("and"),
     },
     Builtin {
         name: L!("argparse"),
         function: argparse::argparse,
+        page: page("argparse"),
     },
     Builtin {
         name: L!("begin"),
         function: builtin_generic,
+        page: page("begin"),
     },
     Builtin {
         name: L!("bg"),
         function: bg::bg,
+        page: page("bg"),
     },
     Builtin {
         name: L!("bind"),
         function: bind::bind,
+        page: page("bind"),
     },
     Builtin {
         name: L!("block"),
         function: block::block,
+        page: page("block"),
     },
     Builtin {
         name: L!("break"),
         function: r#break::r#break,
+        page: page("break"),
     },
     Builtin {
         name: L!("breakpoint"),
         function: breakpoint::breakpoint,
+        page: page("breakpoint"),
     },
     Builtin {
         name: L!("builtin"),
         function: builtin::builtin,
+        page: page("builtin"),
     },
     Builtin {
         name: L!("case"),
         function: builtin_generic,
+        page: page("case"),
     },
     Builtin {
         name: L!("cd"),
         function: cd::cd,
+        page: page("cd"),
     },
     Builtin {
         name: L!("command"),
         function: command::command,
+        page: page("command"),
     },
     Builtin {
         name: L!("commandline"),
         function: commandline::commandline,
+        page: page("commandline"),
     },
     Builtin {
         name: L!("complete"),
         function: complete::complete,
+        page: page("complete"),
     },
     Builtin {
         name: L!("contains"),
         function: contains::contains,
+        page: page("contains"),
     },
     Builtin {
         name: L!("continue"),
         function: r#continue::r#continue,
+        page: page("continue"),
     },
     Builtin {
         name: L!("count"),
         function: count::count,
+        page: page("count"),
     },
     Builtin {
         name: L!("disown"),
         function: disown::disown,
+        page: page("disown"),
     },
     Builtin {
         name: L!("echo"),
         function: echo::echo,
+        page: page("echo"),
     },
     Builtin {
         name: L!("else"),
         function: builtin_generic,
+        page: page("else"),
     },
     Builtin {
         name: L!("emit"),
         function: emit::emit,
+        page: page("emit"),
     },
     Builtin {
         name: L!("end"),
         function: builtin_generic,
+        page: page("end"),
     },
     Builtin {
         name: L!("eval"),
         function: eval::eval,
+        page: page("eval"),
     },
     Builtin {
         name: L!("exec"),
         function: builtin_generic,
+        page: page("exec"),
     },
     Builtin {
         name: L!("exit"),
         function: exit::exit,
+        page: page("exit"),
     },
     Builtin {
         name: L!("false"),
         function: r#false::r#false,
+        page: page("false"),
     },
     Builtin {
         name: L!("fg"),
         function: fg::fg,
+        page: page("fg"),
     },
     Builtin {
         name: L!("fish_indent"),
         function: fish_indent::fish_indent,
+        page: page("fish_indent"),
     },
     Builtin {
         name: L!("fish_key_reader"),
         function: fish_key_reader::fish_key_reader,
+        page: page("fish_key_reader"),
     },
     Builtin {
         name: L!("for"),
         function: builtin_generic,
+        page: page("for"),
     },
     Builtin {
         name: L!("function"),
         function: builtin_generic,
+        page: page("function"),
     },
     Builtin {
         name: L!("functions"),
         function: function_management::functions,
+        page: page("functions"),
     },
     Builtin {
         name: L!("history"),
         function: history::history,
+        page: page("history"),
     },
     Builtin {
         name: L!("if"),
         function: builtin_generic,
+        page: page("if"),
     },
     Builtin {
         name: L!("jobs"),
         function: jobs::jobs,
+        page: page("jobs"),
     },
     Builtin {
         name: L!("math"),
         function: math::math,
+        page: page("math"),
     },
     Builtin {
         name: L!("not"),
         function: builtin_generic,
+        page: page("not"),
     },
     Builtin {
         name: L!("or"),
         function: builtin_generic,
+        page: page("or"),
     },
     Builtin {
         name: L!("path"),
         function: path::path,
+        page: page("path"),
     },
     Builtin {
         name: L!("printf"),
         function: printf::printf,
+        page: page("printf"),
     },
     Builtin {
         name: L!("pwd"),
         function: pwd::pwd,
+        page: page("pwd"),
     },
     Builtin {
         name: L!("random"),
         function: random::random,
+        page: page("random"),
     },
     Builtin {
         name: L!("read"),
         function: read::read,
+        page: page("read"),
     },
     Builtin {
         name: L!("realpath"),
         function: realpath::realpath,
+        page: page("realpath"),
     },
     Builtin {
         name: L!("return"),
         function: r#return::r#return,
+        page: page("return"),
     },
     Builtin {
         name: L!("set"),
         function: set::set,
+        page: page("set"),
     },
     Builtin {
         name: L!("set_color"),
         function: set_color::set_color,
+        page: page("set_color"),
     },
     Builtin {
         name: L!("source"),
         function: source::source,
+        page: page("source"),
     },
     Builtin {
         name: L!("status"),
         function: status::status,
+        page: page("status"),
     },
     Builtin {
         name: L!("string"),
         function: string::string,
+        page: page("string"),
     },
     Builtin {
         name: L!("switch"),
         function: builtin_generic,
+        page: page("switch"),
     },
     Builtin {
         name: L!("test"),
         function: test::test,
+        page: page("test"),
     },
     Builtin {
         name: L!("time"),
         function: builtin_generic,
+        page: page("time"),
     },
     Builtin {
         name: L!("true"),
         function: r#true::r#true,
+        page: page("true"),
     },
     Builtin {
         name: L!("type"),
         function: r#type::r#type,
+        page: page("type"),
     },
     Builtin {
         name: L!("ulimit"),
         function: ulimit::ulimit,
+        page: page("ulimit"),
     },
     Builtin {
         name: L!("wait"),
         function: wait::wait,
+        page: page("wait"),
     },
     Builtin {
         name: L!("while"),
         function: builtin_generic,
+        page: page("while"),
     },
 ];
 assert_sorted_by_name!(BUILTINS);
@@ -435,19 +510,28 @@ pub fn builtin_exists(name: &wstr) -> bool {
     builtin_lookup(name).is_some()
 }
 
+/// The keywords whose `-h` and `--help` the builtins answer, since the
+/// parser hands them on as if they were commands.
+const HELP_KEYWORDS: [&wstr; 7] = [
+    L!("for"),
+    L!("while"),
+    L!("function"),
+    L!("if"),
+    L!("end"),
+    L!("switch"),
+    L!("case"),
+];
+
 /// Whether `command` is a keyword whose `-h` and `--help` the builtins
-/// answer, since the parser hands it on as if it were a command.
+/// answer.
 fn keyword_needs_help(command: &wstr) -> bool {
-    [
-        L!("for"),
-        L!("while"),
-        L!("function"),
-        L!("if"),
-        L!("end"),
-        L!("switch"),
-        L!("case"),
-    ]
-    .contains(&command)
+    HELP_KEYWORDS.contains(&command)
+}
+
+/// The page the builtin `name` prints for `--help`, where it is one.
+#[must_use]
+pub(crate) fn builtin_page(name: &wstr) -> Option<&'static Page> {
+    builtin_lookup(name).map(|builtin| builtin.page)
 }
 
 /// The status a builtin's numeric `code` is said as: past 255 it is 255,
@@ -518,9 +602,13 @@ fn resolved_status(
     }
 }
 
-/// The names of every builtin.
+/// The names of every builtin a person calls: a name that begins with
+/// `__` is the Shell's own, as a function so named is, and is not listed.
 pub fn builtin_get_names() -> impl Iterator<Item = &'static wstr> {
-    BUILTINS.iter().map(|builtin| builtin.name)
+    BUILTINS
+        .iter()
+        .map(|builtin| builtin.name)
+        .filter(|name| !name.as_char_slice().starts_with(&['_', '_']))
 }
 
 /// The one-line description of the builtin or keyword `name`, which
@@ -597,21 +685,14 @@ pub fn builtin_get_desc(name: &wstr) -> Option<&'static wstr> {
     Some(description)
 }
 
-/// Shows the help of the builtin or function `command`, by
-/// `__fish_print_help`; where it finds no page (status 2), says so.
-pub fn builtin_print_help(parser: &mut Parser, streams: &mut IoStreams, command: &wstr) {
-    let escaped = escape(command);
-    let asked = sprintf!("__fish_print_help %s ", &escaped);
-    let answered = parser.eval_with(
-        &asked,
-        streams.io_chain,
-        streams.job_group.as_ref(),
-        BlockType::Top,
-    );
-    if answered.status.normal_exited() && answered.status.exit_code() == 2 {
-        error_format!(Error::MISSING_HELP, escaped)
-            .cmd(&escaped)
-            .finish(streams);
+/// Shows the help of the builtin or keyword `command`: its page, compiled
+/// in; where it has none, says so.
+pub fn builtin_print_help(_parser: &mut Parser, streams: &mut IoStreams, command: &wstr) {
+    match builtin_page(command).or_else(|| help::found(command)) {
+        Some(page) => print_page(streams, page),
+        None => error_format!(Error::MISSING_HELP, command)
+            .cmd(command)
+            .finish(streams),
     }
 }
 
@@ -682,10 +763,7 @@ pub fn builtin_print_error_trailer(parser: &Parser, output: &mut OutputStream, c
     if !stacktrace.is_empty() {
         output.appendln(&stacktrace);
     }
-    output.appendln(&sprintf!(
-        "(Type 'help %s' for related documentation)",
-        command
-    ));
+    output.appendln(&help::hint(command));
 }
 
 /// The options of a builtin that takes `--help` alone.
@@ -1097,82 +1175,48 @@ impl Colour {
 mod tests {
     use std::ffi::c_int;
 
-    use atomos_aosh_pcre2::utf32::Regex;
-
     use super::{
-        Arguments, BuiltinResult, BuiltinResultExt as _, Colour, ErrorCode, STATUS_CMD_ERROR,
-        STATUS_INVALID_ARGS, SUCCESS, Success, builtin_exists, builtin_get_desc, builtin_get_names,
-        builtin_print_error_trailer, builtin_run, parse_pid, parse_pid_may_be_zero,
-        resolved_status, said_status, version_lines, version_string,
+        Arguments, BUILTINS, BuiltinResult, BuiltinResultExt as _, Colour, ErrorCode,
+        HELP_KEYWORDS, STATUS_CMD_ERROR, STATUS_INVALID_ARGS, SUCCESS, Success, builtin_exists,
+        builtin_get_desc, builtin_get_names, builtin_page, builtin_print_error_trailer,
+        builtin_print_help, builtin_run, parse_pid, parse_pid_may_be_zero, resolved_status,
+        said_status, version_lines, version_string,
     };
+    use crate::builtins::shared::help::{self, found, page};
     use crate::builtins::shared::tests::{Answer, run, script};
     use crate::io::{IoChain, IoStreams, OutputStream, StringOutputStream};
     use crate::parser::Parser;
     use crate::prelude::*;
     use crate::tests::prelude::*;
 
-    /// The form every program's version line is held to, read as data
-    /// (ci/release-identity.ere; decision 0068).
-    const RELEASE_IDENTITY: &str = include_str!("../../../../../ci/release-identity.ere");
-
-    /// [`RELEASE_IDENTITY`], read as written, compiled by the Shell's own
-    /// regular expressions.
-    fn release_identity() -> Regex {
-        let pattern = WString::from_str(RELEASE_IDENTITY.trim_end());
-        Regex::new(pattern.as_char_slice()).expect("the form is a pattern")
-    }
-
-    /// Whether `line` has the release's form.
-    fn has_the_release_form(line: &str) -> bool {
-        release_identity()
-            .is_match(WString::from_str(line).as_char_slice())
-            .expect("a line is matched")
-    }
-
-    /// Verifies: REQ-SHELL-191. Technique: partition. Oracle: specification.
-    /// The version lines of a build whose revision is stated: the first in
-    /// the form ci/release-identity.ere holds every release's line to,
-    /// whose name part takes `aosh`; the second the Shell's descent. A
-    /// dirty and an unknown revision are not a release's (REQ-CI-683).
+    /// Verifies: REQ-SHELL-191. Technique: partition.
+    /// Oracle: specification. The version lines: the program's name and
+    /// what `atomos-version` states after a name, then the Shell's descent.
     #[test]
-    fn a_stated_revision_gives_the_release_s_version_line() {
+    fn the_version_lines_name_the_program_and_the_shell_s_descent() {
         let stated = "0.1.0 (0123456789abcdef0123456789abcdef01234567 2026-12-29)";
         let said = version_lines(L!("aosh"), stated, "4.10.0").to_string();
+        assert_eq!(
+            said,
+            "aosh 0.1.0 (0123456789abcdef0123456789abcdef01234567 2026-12-29)\n\
+             the atomos Shell, from fish 4.10.0"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-191. Technique: scenario. Oracle:
+    /// `atomos-version` (decision 0068): the line this build says is the one
+    /// every program of atomos says, with the name `aosh`.
+    #[test]
+    fn the_built_version_line_is_atomos_version_s() {
+        let said = version_string("aosh").to_string();
         let lines: Vec<&str> = said.lines().collect();
         assert_eq!(
             lines,
             [
-                "aosh 0.1.0 (0123456789abcdef0123456789abcdef01234567 2026-12-29)",
+                atomos_version::Identity::of("aosh").to_string().as_str(),
                 "the atomos Shell, from fish 4.10.0"
             ]
         );
-        assert!(has_the_release_form(lines[0]), "{said}");
-        assert!(!has_the_release_form("aosh 0.1.0 (unknown)"));
-        assert!(!has_the_release_form(
-            "aosh 0.1.0 (0123456789abcdef0123456789abcdef01234567-dirty 2026-12-29)"
-        ));
-        assert!(!has_the_release_form(
-            "fish 0.1.0 (0123456789abcdef0123456789abcdef01234567 2026-12-29)"
-        ));
-    }
-
-    /// Verifies: REQ-SHELL-191. Technique: partition. Oracle: specification.
-    /// The line this build states: the workspace's version, then `unknown`
-    /// where the build stated no revision, or a commit and its day of the
-    /// release's form, `-dirty` after an unclean tree's commit (decision
-    /// 0068).
-    #[test]
-    fn the_built_version_line_names_the_workspace_s_version_and_revision() {
-        let said = version_string("aosh").to_string();
-        let lines: Vec<&str> = said.lines().collect();
-        assert_eq!(lines.len(), 2, "{said}");
-        assert_eq!(lines[1], "the atomos Shell, from fish 4.10.0");
-        let version = env!("CARGO_PKG_VERSION");
-        let unknown = lines[0] == format!("aosh {version} (unknown)");
-        let clean = lines[0].replacen("-dirty ", " ", 1);
-        let stated = has_the_release_form(&clean);
-        let of_this_version = clean.starts_with(&format!("aosh {version} ("));
-        assert!(unknown || (stated && of_this_version), "{said}");
     }
 
     /// `argv` run by `builtin_run` in a parser of its own, its status and
@@ -1300,32 +1344,65 @@ mod tests {
         assert_eq!(builtin_get_desc(L!("nonesuch")), None);
     }
 
-    /// Verifies: REQ-SHELL-236. Technique: partition. Oracle: specification.
-    /// `--help` of a builtin and of a keyword asks `__fish_print_help`;
-    /// where it finds no page (status 2), that is said with `help`'s
-    /// online version named.
+    /// The builtins whose arguments are data, `--help` among them, as their
+    /// pages say: POSIX's `echo`, `printf`, `test` and `[`, `true`, `false`
+    /// and `:`, `count` ("not even -h or --help"), `eval`, `_`, and
+    /// `breakpoint`, which takes nothing.
+    /// Verifies: REQ-SHELL-476. Technique: exhaustive, over every builtin
+    /// and every keyword the builtins answer `--help` for. Oracle: the
+    /// pages of `doc_src/cmds`, as the generator converted them: each
+    /// prints its page on its standard output, nothing on its error, and
+    /// ends with status 0; a builtin's other name prints the page of the
+    /// command it is.
     #[test]
-    fn help_is_asked_of_fish_print_help_and_its_absence_said() {
-        let asked = script(
-            "function __fish_print_help; echo help for $argv; end; \
-             math --help; for --help; builtin while; echo $status; functions -e __fish_print_help",
-            None,
-        );
-        assert_eq!(
-            asked.output,
-            "help for math\nhelp for for\nhelp for while\n2\n"
-        );
-        let absent = script(
-            "function __fish_print_help; return 2; end; break --help; echo $status; \
-             functions -e __fish_print_help",
-            None,
-        );
-        assert_eq!(
-            absent.error,
-            "break: missing man page\nDocumentation may not be installed.\n`help break` will \
-             show an online version\n"
-        );
-        assert_eq!(absent.output, "0\n");
+    fn every_builtin_s_help_is_its_page() {
+        for builtin in BUILTINS {
+            let name = builtin.name.to_string();
+            if help::HELP_IS_DATA.contains(&builtin.name) {
+                continue;
+            }
+            let answer = script(&format!("builtin '{name}' --help; echo $status"), None);
+            let page = builtin_page(builtin.name).expect("every builtin has its page");
+            assert_eq!(answer.output, format!("{}0\n", page.text), "{name}");
+            assert_eq!(answer.error, "", "{name}");
+        }
+        // A keyword's help as the parser hands it on (`end --help` alone is
+        // no script the parser takes, so the builtins are asked directly).
+        for keyword in HELP_KEYWORDS {
+            let _serial = serial();
+            test_init();
+            let parser = &mut TestParser::new();
+            let mut output = OutputStream::String(StringOutputStream::new());
+            let mut error = OutputStream::String(StringOutputStream::new());
+            let chain = IoChain::new();
+            let mut streams = IoStreams::new(&mut output, &mut error, &chain);
+            let mut argv = [keyword, L!("--help")];
+            let status = builtin_run(parser, &mut argv, &mut streams);
+            let page = found(keyword).expect("every keyword has its page");
+            assert_eq!(status.status_value(), 0, "{keyword}");
+            assert_eq!(output.contents(), page.text, "{keyword}");
+            assert_eq!(error.contents(), "", "{keyword}");
+        }
+        assert_eq!(builtin_page(L!("!")).map(|page| page.name), Some("not"));
+        assert_eq!(builtin_page(L!("[")).map(|page| page.name), Some("test"));
+        assert!(builtin_page(L!("nonesuch")).is_none());
+    }
+
+    /// Verifies: REQ-SHELL-476. Technique: error guessing. Oracle:
+    /// specification: the help of a name that is no command's says there is
+    /// none, on the standard error.
+    #[test]
+    fn the_help_of_no_command_says_there_is_none() {
+        let _serial = serial();
+        test_init();
+        let parser = &mut TestParser::new();
+        let mut output = OutputStream::String(StringOutputStream::new());
+        let mut error = OutputStream::String(StringOutputStream::new());
+        let chain = IoChain::new();
+        let mut streams = IoStreams::new(&mut output, &mut error, &chain);
+        builtin_print_help(parser, &mut streams, L!("no such"));
+        assert_eq!(output.contents(), "");
+        assert_eq!(error.contents(), "no such: no help for 'no such'\n");
     }
 
     /// Verifies: REQ-SHELL-236. Technique: decision-table. Oracle: specification.
@@ -1334,15 +1411,18 @@ mod tests {
     #[test]
     fn a_keyword_run_as_a_builtin_answers_only_its_help() {
         let ran = script(
-            "function __fish_print_help; echo help for $argv; end; \
-             builtin and --help; echo $status; builtin and x; echo $status; \
-             builtin time x; echo $status; builtin begin; echo $status; \
-             functions -e __fish_print_help",
+            "builtin and --help; echo $status; builtin and x; echo $status; \
+             builtin time x; echo $status; builtin begin; echo $status",
             None,
         );
         assert_eq!(
             ran.output,
-            "help for and\n0\n1\nhelp for time\n2\nhelp for begin\n2\n"
+            format!(
+                "{}0\n1\n{}2\n{}2\n",
+                page("and").text,
+                page("time").text,
+                page("begin").text
+            )
         );
     }
 
@@ -1390,7 +1470,7 @@ mod tests {
         assert!(
             unknown
                 .error
-                .ends_with("(Type 'help break' for related documentation)\n"),
+                .ends_with("(Type 'break --help' for related documentation)\n"),
             "{unknown:?}"
         );
         let surplus = script("break --help=x", None);
@@ -1417,16 +1497,17 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SHELL-235. Technique: partition. Oracle: specification.
-    /// The trailer an error said by hand ends with: a blank line, the
-    /// script's line where the parser is at one, and the help hint.
+    /// Verifies: REQ-SHELL-235, REQ-SHELL-477. Technique: partition.
+    /// Oracle: specification. The trailer an error said by hand ends with:
+    /// a blank line, the script's line where the parser is at one, and the
+    /// hint naming the command's `--help`.
     #[test]
     fn the_trailer_of_an_error_names_the_help_page() {
         let at_a_line = script("fg nope", None);
         assert_eq!(
             at_a_line.error,
             "fg: 'nope' is not a valid process ID\n\nStandard input (line 3): \nfg nope\n^\n\n\
-             (Type 'help fg' for related documentation)\n"
+             (Type 'fg --help' for related documentation)\n"
         );
         let _serial = serial();
         test_init();
@@ -1435,7 +1516,7 @@ mod tests {
         builtin_print_error_trailer(&parser, &mut output, L!("fg"));
         assert_eq!(
             output.contents(),
-            "\n(Type 'help fg' for related documentation)\n"
+            "\n(Type 'fg --help' for related documentation)\n"
         );
     }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/argparse.rs`; split by concern without
 //! `unwrap`, its assertions given their reasons, the message catalogue's
 //! look-up cut, its names by atomos's rules and its tests added.
@@ -1342,7 +1342,7 @@ mod tests {
             assert!(
                 answer
                     .error
-                    .contains("(Type 'help argparse' for related documentation)"),
+                    .contains("(Type 'argparse --help' for related documentation)"),
                 "a wrong use of argparse itself points to its help"
             );
         }
@@ -2025,10 +2025,11 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SHELL-99. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-99, REQ-SHELL-476. Technique: partition. Oracle: specification.
     /// `doc_src/cmds/argparse.rst`, "Options" and "Usage": the required --,
-    /// --name and its default, the function's name, and --help; the
-    /// messages of fish's tests/checks/argparse.fish.
+    /// --name and its default, the function's name, and --help, which
+    /// prints the builtin's page, compiled in from `doc_src`; the messages of
+    /// fish's tests/checks/argparse.fish.
     #[test]
     fn argparse_s_own_options_and_separator_are_read_before_the_specifications() {
         let refused: &[(&str, &str)] = &[
@@ -2056,7 +2057,7 @@ mod tests {
             assert!(
                 answer
                     .error
-                    .contains("(Type 'help argparse' for related documentation)")
+                    .contains("(Type 'argparse --help' for related documentation)")
             );
         }
 
@@ -2077,12 +2078,12 @@ mod tests {
             "a call without even its own name is refused silently"
         );
 
-        let help = ran(
-            "function __fish_print_help\necho help for $argv\nend\nargparse --help\necho $status\n\
-             functions -e __fish_print_help",
-        );
+        let help = ran("argparse --help\necho $status");
         assert_eq!(help.status, 0);
-        assert_eq!(help.output, "help for argparse\n0\n");
+        assert_eq!(
+            help.output,
+            format!("{}0\n", crate::builtins::page("argparse").text)
+        );
     }
 
     /// Verifies: REQ-SHELL-100. Technique: partition. Oracle: specification.

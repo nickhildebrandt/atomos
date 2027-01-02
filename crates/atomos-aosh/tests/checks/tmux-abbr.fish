@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 #REQUIRES: command -v tmux
 
 isolated-tmux-start -C '
@@ -17,11 +20,11 @@ if { command -v less && ! less --version 2>&1 | grep BusyBox } >/dev/null
 else
     echo '(END)'
     echo 'prompt 0> abbr --help | sed 1q | less'
-    echo 'Documentation for abbr'
+    echo 'abbr - manage fish abbreviations'
 end
 # CHECK: (END)
 # CHECK: prompt 0> abbr --help | sed 1q | less
-# CHECK: Documentation for abbr
+# CHECK: abbr - manage fish abbreviations
 
 # Expand abbreviations on space.
 isolated-tmux send-keys abbr-test Space arg1 Enter

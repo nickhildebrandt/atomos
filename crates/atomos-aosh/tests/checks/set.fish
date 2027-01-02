@@ -1,4 +1,7 @@
 # RUN: env FISH=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # Environment variable tests
 
 # Test if variables can be properly set
@@ -505,7 +508,7 @@ env | grep __fish_empty_uvar
 for a,b in y 1 z 3
     echo $a,$b
 end
-# CHECKERR: {{.*}} for: a,b: invalid variable name. See `help language#shell-variable-and-function-names`
+# CHECKERR: {{.*}} for: a,b: invalid variable name: a name holds only letters, digits and underscores
 # CHECKERR: {{^}}for a,b in y 1 z 3
 # CHECKERR: {{^}}    ^~^
 
@@ -563,18 +566,18 @@ sh -c 'EDITOR=vim "$@" -c "set -S EDITOR"' uselessargument $FISH | string match 
 
 # Verify behavior of `set --show` given an invalid var name
 set --show 'argle bargle'
-#CHECKERR: set: argle bargle: invalid variable name. See `help language#shell-variable-and-function-names`
+#CHECKERR: set: argle bargle: invalid variable name: a name holds only letters, digits and underscores
 #CHECKERR: {{.*}}set.fish (line {{\d+}}):
 #CHECKERR: {{^}}set --show 'argle bargle'
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help set' for related documentation)
+#CHECKERR: (Type 'set --help' for related documentation)
 
 set --show array[1]
 # CHECKERR: set: `set --show` does not allow slices with the var names
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set --show array[1]
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 # Verify behavior of `set --show`
 set semiempty ''
@@ -666,26 +669,26 @@ set -a
 # CHECKERR: {{.*}}checks/set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -a
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 set -p
 # CHECKERR: set: expected >= 1 arguments; got 0
 # CHECKERR: {{.*}}checks/set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -p
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -a foo[1]
 # CHECKERR: set: Cannot use --append or --prepend when assigning to a slice
 # CHECKERR: {{.*}}checks/set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -a foo[1]
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 set -p foo[1]
 # CHECKERR: set: Cannot use --append or --prepend when assigning to a slice
 # CHECKERR: {{.*}}checks/set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -p foo[1]
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 # Setting local scope when no local scope of the var uses the closest scope
 set -g var6 ghi jkl
@@ -837,26 +840,26 @@ echo $status
 true
 
 set "" foo
-#CHECKERR: set: : invalid variable name. See `help language#shell-variable-and-function-names`
+#CHECKERR: set: : invalid variable name: a name holds only letters, digits and underscores
 #CHECKERR: {{.*}}set.fish (line {{\d+}}):
 #CHECKERR: {{^}}set "" foo
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help set' for related documentation)
+#CHECKERR: (Type 'set --help' for related documentation)
 
 set --show ""
-#CHECKERR: set: : invalid variable name. See `help language#shell-variable-and-function-names`
+#CHECKERR: set: : invalid variable name: a name holds only letters, digits and underscores
 #CHECKERR: {{.*}}set.fish (line {{\d+}}):
 #CHECKERR: {{^}}set --show ""
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help set' for related documentation)
+#CHECKERR: (Type 'set --help' for related documentation)
 
 set foo="ba nana"
-#CHECKERR: set: foo=ba nana: invalid variable name. See `help language#shell-variable-and-function-names`
+#CHECKERR: set: foo=ba nana: invalid variable name: a name holds only letters, digits and underscores
 #CHECKERR: set: Did you mean `set foo 'ba nana'`?
 #CHECKERR: {{.*}}set.fish (line {{\d+}}):
 #CHECKERR: {{^}}set foo="ba nana"
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help set' for related documentation)
+#CHECKERR: (Type 'set --help' for related documentation)
 # Test path splitting
 begin
     set -l PATH /usr/local/bin:/usr/bin
@@ -1025,7 +1028,7 @@ set -e
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -e
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 while set -e undefined
 end
@@ -1035,14 +1038,14 @@ set -e undefined[x..]
 # CHECKERR: {{.*}}checks/set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -e undefined[x..]
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -e undefined[..y]
 # CHECKERR: set: Invalid index starting at 'y]'
 # CHECKERR: {{.*}}checks/set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -e undefined[..y]
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -e undefined[1..]
 set -e undefined[..]
@@ -1098,22 +1101,22 @@ set line[0] ""
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set line[0] ""
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 echo Still here
 # CHECK: Still here
 
 set -o xtrace
-# CHECKERR: fish does not have shell options. See `help fish_for_bash_users`.
+# CHECKERR: fish does not have shell options.
 # CHECKERR: set: -o: unknown option
 
 set -o vi
-# CHECKERR: fish does not have shell options. See `help fish_for_bash_users`.
+# CHECKERR: fish does not have shell options.
 # CHECKERR: To enable vi-mode, run `fish_vi_key_bindings`.
 # CHECKERR: set: -o: unknown option
 
 set -o ed
-# CHECKERR: fish does not have shell options. See `help fish_for_bash_users`.
+# CHECKERR: fish does not have shell options.
 # CHECKERR: ?
 # CHECKERR: ?
 # CHECKERR: ?
@@ -1124,63 +1127,63 @@ set -q -e foo
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -q -e foo
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -q -n
 # CHECKERR: set: invalid option combination
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -q -n
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -e -n
 # CHECKERR: set: invalid option combination
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -e -n
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -l -g foo bar
 # CHECKERR: set: scope can be only one of: universal function global local
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -l -g foo bar
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -u -x foo
 # CHECKERR: set: cannot both export and unexport
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -u -x foo
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -e -x foo
 # CHECKERR: set: invalid option combination
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -e -x foo
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -e -u foo
 # CHECKERR: set: invalid option combination
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -e -u foo
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set --path --unpath foo
 # CHECKERR: set: cannot both path and unpath
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set --path --unpath foo
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set -s -l
 # CHECKERR: set: invalid option combination
 # CHECKERR: {{.*}}set.fish (line {{\d+}}):
 # CHECKERR: {{^}}set -s -l
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set' for related documentation)
+# CHECKERR: (Type 'set --help' for related documentation)
 
 set umask abc
 # CHECKERR: set: Tried to modify the special variable 'umask' to an invalid value

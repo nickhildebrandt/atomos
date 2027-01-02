@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `src/builtins/shared/mod.rs`; the helpers the
-//! builtins' tests share added.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/shared/mod.rs`; the help compiled
+//! in and the helpers the builtins' tests share added.
 //!
 //! What every builtin shares: the error a builtin reports and how it is
-//! said ([`error`]), and the table of builtins, their statuses, the reading
-//! of their arguments and their common options ([`misc`]). A module of its
-//! own, since every builtin's file names it.
+//! said ([`error`]), the table of builtins, their statuses, the reading of
+//! their arguments and their common options ([`misc`]), and the page each
+//! prints for `--help` ([`help`], from the generated [`pages`]). A module
+//! of its own, since every builtin's file names it.
 
 mod error;
+mod help;
 mod misc;
+mod pages;
 
 pub use error::*;
+pub use help::{Page, page};
 pub use misc::*;
 
 #[cfg(test)]

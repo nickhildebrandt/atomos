@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/ulimit.rs`; other platforms' limits cut,
 //! its limits a table of the kernel's resources, the soft word's reading
 //! mended, its names by atomos's rules and tests added.
@@ -763,7 +763,7 @@ mod tests {
                     errors.starts_with(&format!("ulimit: Invalid limit '{word}'\n")),
                     "{errors}"
                 );
-                assert!(errors.contains("(Type 'help ulimit' for related documentation)"));
+                assert!(errors.contains("(Type 'ulimit --help' for related documentation)"));
                 assert_eq!(WRITTEN.get(), None, "{word}");
             }
         }
@@ -851,13 +851,17 @@ mod tests {
     mod options {
         use super::{KERNEL, ran, ulimit_over};
 
-        /// Verifies: REQ-SHELL-223, REQ-SHELL-425. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-223, REQ-SHELL-425, REQ-SHELL-476.
+        /// Technique: partition. Oracle: specification.
+        /// `-h` prints the builtin's page, compiled in from `doc_src`.
         #[test]
-        fn help_is_printed_by_the_help_function_and_unknown_options_are_refused() {
-            let ran = ran("function __fish_print_help; echo help for $argv; end; \
-                 ulimit -h; echo $status; ulimit --bogus; echo $status; \
-                 ulimit --all=yes; echo $status; functions -e __fish_print_help");
-            assert_eq!(ran.output, "help for ulimit\n0\n2\n2\n");
+        fn help_prints_the_page_and_unknown_options_are_refused() {
+            let ran = ran("ulimit -h; echo $status; ulimit --bogus; echo $status; \
+                 ulimit --all=yes; echo $status");
+            assert_eq!(
+                ran.output,
+                format!("{}0\n2\n2\n", crate::builtins::page("ulimit").text)
+            );
             assert!(
                 ran.errors.starts_with("ulimit: --bogus: unknown option\n"),
                 "{}",

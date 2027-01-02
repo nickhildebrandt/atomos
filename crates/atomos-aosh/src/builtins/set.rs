@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/set.rs`; its panics cut, the message
 //! catalogue's look-up cut, its names by atomos's rules, its items documented
 //! and tests added.
@@ -10,7 +10,7 @@
 //! entry, [`set`], and `read` shares its check of the export switches,
 //! `set_export_mode`.
 
-use atomos_aosh_common::{EscapeFlags, EscapeStringStyle, escape, escape_string, help_section};
+use atomos_aosh_common::{EscapeFlags, EscapeStringStyle, escape, escape_string};
 use atomos_aosh_widestring::ELLIPSIS_CHAR;
 
 use super::prelude::*;
@@ -140,10 +140,7 @@ fn refuse_unknown_option(
 ) {
     // Specifically detect `set -o` because people might be bringing over bashisms.
     if args[optind - 1].starts_with("-o") {
-        let mut error = error_format!(
-            "aosh does not have shell options. See `help %s`.",
-            help_section!("fish_for_bash_users")
-        );
+        let mut error = error_text!("aosh does not have shell options.");
 
         if let Some(&asked) = args.get(optind) {
             error.append_assign_to_message('\n');
@@ -1218,23 +1215,34 @@ mod tests {
         assert_eq!(
             vi.error.lines().take(3).collect::<Vec<_>>(),
             [
-                "aosh does not have shell options. See `help fish_for_bash_users`.",
+                "aosh does not have shell options.",
                 "To enable vi-mode, run `fish_vi_key_bindings`.",
                 "set: -o: unknown option"
             ]
         );
         let ed = script("set -o ed", None);
         assert!(
-            ed.error.starts_with(
-                "aosh does not have shell options. See `help fish_for_bash_users`.\n?\n?\n?\n"
-            ),
+            ed.error
+                .starts_with("aosh does not have shell options.\n?\n?\n?\n"),
             "{}",
             ed.error
         );
         let other = script("set -o xtrace", None);
-        assert!(other.error.starts_with("aosh does not have shell options. See `help fish_for_bash_users`.\n\nset: -o: unknown option"), "{}", other.error);
+        assert!(
+            other
+                .error
+                .starts_with("aosh does not have shell options.\n\nset: -o: unknown option"),
+            "{}",
+            other.error
+        );
         let alone = script("set -o", None);
-        assert!(alone.error.starts_with("aosh does not have shell options. See `help fish_for_bash_users`.\nset: -o: unknown option"), "{}", alone.error);
+        assert!(
+            alone
+                .error
+                .starts_with("aosh does not have shell options.\nset: -o: unknown option"),
+            "{}",
+            alone.error
+        );
         assert_eq!(alone.status, STATUS_INVALID_ARGS);
     }
 
@@ -1314,13 +1322,19 @@ mod tests {
     #[test]
     fn an_invalid_name_is_refused_with_a_hint_for_an_equals_sign() {
         let empty = script("set '' foo", None);
-        assert!(empty.error.starts_with("set: : invalid variable name. See `help language#shell-variable-and-function-names`"), "{}", empty.error);
+        assert!(
+            empty.error.starts_with(
+                "set: : invalid variable name: a name holds only letters, digits and underscores"
+            ),
+            "{}",
+            empty.error
+        );
         assert_eq!(empty.status, STATUS_INVALID_ARGS);
         let equals = script("set foo='ba nana'", None);
         assert_eq!(
             equals.error.lines().take(2).collect::<Vec<_>>(),
             [
-                "set: foo=ba nana: invalid variable name. See `help language#shell-variable-and-function-names`",
+                "set: foo=ba nana: invalid variable name: a name holds only letters, digits and underscores",
                 "set: Did you mean `set foo 'ba nana'`?"
             ]
         );
@@ -1378,7 +1392,7 @@ mod tests {
         assert!(
             invalid
                 .error
-                .starts_with("set: a b: invalid variable name."),
+                .starts_with("set: a b: invalid variable name:"),
             "{}",
             invalid.error
         );
@@ -1594,7 +1608,7 @@ mod tests {
     #[test]
     fn show_refuses_names_and_slices_and_marks_what_is_read_only() {
         let invalid = script("set --show 'argle bargle'", None);
-        assert!(invalid.error.starts_with("set: argle bargle: invalid variable name. See `help language#shell-variable-and-function-names`"), "{}", invalid.error);
+        assert!(invalid.error.starts_with("set: argle bargle: invalid variable name: a name holds only letters, digits and underscores"), "{}", invalid.error);
         assert_eq!(invalid.status, STATUS_INVALID_ARGS);
         let slice = script("set --show array[1]", None);
         assert_eq!(
@@ -1654,7 +1668,10 @@ mod tests {
             "false; set set_kept bar; echo $status; true; set set_kept banana (false); echo $status; \
              set -h; echo $status; set -e set_kept",
         );
-        assert_eq!(output, "1\n1\n0\n");
+        assert_eq!(
+            output,
+            format!("1\n1\n{}0\n", crate::builtins::page("set").text)
+        );
     }
 
     /// Verifies: REQ-SHELL-189. Technique: partition. Oracle: specification.

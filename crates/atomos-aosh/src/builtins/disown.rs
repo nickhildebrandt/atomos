@@ -234,15 +234,19 @@ mod tests {
         children.done();
     }
 
-    /// Verifies: REQ-SHELL-223, REQ-SHELL-425. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-223, REQ-SHELL-425, REQ-SHELL-476.
+    /// Technique: partition. Oracle: specification.
+    /// `-h` prints the builtin's page, compiled in from `doc_src`.
     #[test]
-    fn help_is_printed_by_the_help_function_and_unknown_options_are_refused() {
+    fn help_prints_the_page_and_unknown_options_are_refused() {
         let mut children = Children::new();
-        let ran = children.shell.ran(
-            "function __fish_print_help; echo help for $argv; end; \
-             disown -h; echo $status; disown --bogus; echo $status; functions -e __fish_print_help",
+        let ran = children
+            .shell
+            .ran("disown -h; echo $status; disown --bogus; echo $status");
+        assert_eq!(
+            ran.output,
+            format!("{}0\n2\n", crate::builtins::page("disown").text)
         );
-        assert_eq!(ran.output, "help for disown\n0\n2\n");
         assert!(
             ran.errors.starts_with("disown: --bogus: unknown option\n"),
             "{}",

@@ -1,4 +1,7 @@
 #RUN: fish=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 time sleep 0
 
 # These are a tad awkward because it picks the correct unit and adapts whitespace.
@@ -45,10 +48,10 @@ not time a=b true
 #CHECKERR: {{.*}}
 
 # Currently illegal syntax. Same in zsh. POSIX shells call the external command "time" here.
-a=b time true
-#CHECKERR: Documentation for time
-not a=b time true
-#CHECKERR: Documentation for time
+a=b time true | head -n1
+#CHECK: time - measure how long a command or block takes
+not a=b time true | head -n1
+#CHECK: time - measure how long a command or block takes
 
 $fish -c 'time true&'
 #CHECKERR: fish: {{.*}}

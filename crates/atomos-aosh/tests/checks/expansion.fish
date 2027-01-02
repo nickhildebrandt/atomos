@@ -1,4 +1,7 @@
 # RUN: fish=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 
 # caret position (#5812)
 $fish -c ' $f[a]'
@@ -345,8 +348,8 @@ echo foo | $pager
 #CHECKERR: {{^}}echo foo | $pager
 #CHECKERR: {{^}}           ^~~~~^
 
-command -h
-#CHECKERR: Documentation for command
+command -h | head -n1
+#CHECK: command - run a program
 
 echo {~,asdf}
 # CHECK: /{{.*}} asdf

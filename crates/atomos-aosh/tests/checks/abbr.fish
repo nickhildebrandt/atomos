@@ -1,10 +1,13 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 
 # Universal abbreviations are imported.
 set -U _fish_abbr_cuckoo somevalue
 set fish (status fish-path)
 $fish -c abbr
-# CHECK: abbr -a -- cuckoo somevalue # imported from a universal variable, see `help cmds/abbr`
+# CHECK: abbr -a -- cuckoo somevalue # imported from a universal variable, see `abbr --help`
 
 # Test basic add and list of __abbr1
 abbr __abbr1 alpha beta gamma
@@ -141,10 +144,10 @@ echo $status
 abbr --query banana --function
 echo $status
 # CHECKERR: abbr: --function: option requires an argument
-# CHECKERR: {{.*}}checks/abbr.fish (line 141):
+# CHECKERR: {{.*}}checks/abbr.fish (line 144):
 # CHECKERR: {{^}}abbr --query banana --function
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help abbr' for related documentation)
+# CHECKERR: (Type 'abbr --help' for related documentation)
 # CHECK: 2
 
 abbr --add peach --function invalid/function/name
@@ -284,4 +287,4 @@ abbr -U
 # CHECKERR: {{.*}}checks/abbr.fish (line {{\d+}}):
 # CHECKERR: {{^}}abbr -U
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help abbr' for related documentation)
+# CHECKERR: (Type 'abbr --help' for related documentation)

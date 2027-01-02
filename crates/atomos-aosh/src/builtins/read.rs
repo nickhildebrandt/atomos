@@ -1453,14 +1453,13 @@ mod tests {
             );
         }
 
-        /// Verifies: REQ-SHELL-364. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-364, REQ-SHELL-476. Technique: partition. Oracle: specification.
+        /// `-h` prints the builtin's page, compiled in from `doc_src`.
         #[test]
         fn help_shows_the_command_s_help() {
-            let ran = ran(
-                "function __fish_print_help; echo help for $argv; end; read -h\
-                 ; set -l answered $status; functions -e __fish_print_help; echo $answered",
-            );
-            assert_eq!((ran.output.as_str(), ran.status), ("help for read\n0\n", 0));
+            let ran = ran("read -h; echo $status");
+            let shown = format!("{}0\n", crate::builtins::page("read").text);
+            assert_eq!((ran.output.as_str(), ran.status), (shown.as_str(), 0));
         }
     }
 }

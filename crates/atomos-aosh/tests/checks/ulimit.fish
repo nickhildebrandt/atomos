@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 
 ulimit --core-size
 #CHECK: {{unlimited|\d+}}
@@ -12,7 +15,7 @@ ulimit 4352353252352352334
 #CHECKERR: {{.*}}checks/ulimit.fish (line {{\d+}}):
 #CHECKERR: {{^}}ulimit 4352353252352352334
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help ulimit' for related documentation)
+#CHECKERR: (Type 'ulimit --help' for related documentation)
 
 # Try to increase a hard limit
 # Since limits vary between OSes and distributions, we need to find
@@ -70,18 +73,18 @@ end
 #CHECKERR: {{.*}}checks/ulimit.fish (line {{\d+}}):
 #CHECKERR: {{^}}    ulimit -{{.}} 1024
 #CHECKERR: {{^}}    ^
-#CHECKERR: (Type 'help ulimit' for related documentation)
+#CHECKERR: (Type 'ulimit --help' for related documentation)
 
 ulimit --core-size 0 1 2
 #CHECKERR: ulimit: too many arguments
 #CHECKERR: {{.*}}checks/ulimit.fish (line {{\d+}}):
 #CHECKERR: {{^}}ulimit --core-size 0 1 2
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help ulimit' for related documentation)
+#CHECKERR: (Type 'ulimit --help' for related documentation)
 
 ulimit --core-size abc
 #CHECKERR: ulimit: Invalid limit 'abc'
 #CHECKERR: {{.*}}checks/ulimit.fish (line {{\d+}}):
 #CHECKERR: {{^}}ulimit --core-size abc
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help ulimit' for related documentation)
+#CHECKERR: (Type 'ulimit --help' for related documentation)

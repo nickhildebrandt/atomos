@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation, and the access rights, are their ``--help``, as
+   there are no manual pages (GPLv2 2(a) notice).
+
 umask - set or get the file creation mode mask
 ==============================================
 
@@ -15,13 +19,13 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish builtin ``umask``.
-          To see the documentation on any non-fish versions, use ``command man umask``.
+          To see the documentation of a program of the same name, run ``command umask --help``.
 
 ``umask`` displays and manipulates the "umask", or file creation mode mask, which is used to restrict the default access to files.
 
 The umask may be expressed either as an octal number, which represents the rights that will be removed by default, or symbolically, which represents the only rights that will be granted by default.
 
-Access rights are explained in the manual page for the ``chmod(1)`` program.
+Access rights are explained by ``chmod --help``.
 
 With no parameters, the current file creation mode mask is printed as an octal number.
 

@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation is its ``--help``, as there are no manual pages
+   (GPLv2 2(a) notice).
+
 type - locate a command and describe its type
 =============================================
 
@@ -14,7 +18,7 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish builtin ``type``.
-          To see the documentation on any non-fish versions, use ``command man type``.
+          To see the documentation of a program of the same name, run ``command type --help``.
 
 With no options, :command:`type` indicates how each *NAME* would be interpreted if used as a command name.
 
