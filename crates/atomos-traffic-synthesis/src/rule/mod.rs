@@ -535,7 +535,7 @@ fn carried(capture: &Capture) -> Vec<u8> {
 /// DER) and a transform but `to_lowercase` leave the answer "may".
 fn may_raise(other: &Rule, carried: &[u8]) -> bool {
     let lowered = carried.to_ascii_lowercase();
-    let decoded = meaning::decoded(carried).to_ascii_lowercase();
+    let decoded = atomos_uri::percent::read_laxly(carried).to_ascii_lowercase();
     let absent = |pattern: &[u8]| {
         let pattern = pattern.to_ascii_lowercase();
         !contains(&lowered, &pattern) && !contains(&decoded, &pattern)

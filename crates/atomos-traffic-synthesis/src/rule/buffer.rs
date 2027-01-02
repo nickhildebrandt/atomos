@@ -14,6 +14,7 @@
 use atomos_intrusion_rules::{
     Base, ByteOrder, ByteTest, Comparison, Content, DataAt, Inspection, Match, Operand, Transform,
 };
+use atomos_uri::percent::{self, Bare};
 
 use super::meaning::{
     Unevaluated, Within, byte_place, compares, evaluated, masked, number, tests, window_as,
@@ -510,24 +511,22 @@ fn changed(pattern: &[u8], filler: u8) -> Vec<u8> {
     changed
 }
 
+/// What `url_decode` leaves as it is: every ASCII byte but `%` and `+`,
+/// which it reads as an escape and a space.
+const UNDECODED: Bare = Bare::ASCII.without(b"+");
+
 /// What the traffic carries for `buffer`, the bytes the rule inspects
-/// after `transforms`: a `dotprefix`'s dot taken off, `%` and `+` escaped
-/// under `url_decode`; the others keep what they are given, which their
-/// transform leaves as it is.
+/// after `transforms`: a `dotprefix`'s dot taken off; under `url_decode`
+/// written by atomos's one percent-encoder, `%`, `+` and every byte
+/// outside ASCII escaped; the others keep what they are
+/// given, which their transform leaves as it is.
 #[must_use]
 pub fn untransformed(transforms: &[Transform], buffer: &[u8]) -> Vec<u8> {
     let mut raw = buffer.to_vec();
     for transform in transforms.iter().rev() {
         raw = match transform {
             Transform::DotPrefix => raw.get(1..).unwrap_or_default().to_vec(),
-            Transform::UrlDecode => raw
-                .iter()
-                .flat_map(|byte| match byte {
-                    b'%' => b"%25".to_vec(),
-                    b'+' => b"%2B".to_vec(),
-                    other => vec![*other],
-                })
-                .collect(),
+            Transform::UrlDecode => percent::write(&raw, UNDECODED).into_bytes(),
             _ => raw,
         };
     }
@@ -657,6 +656,7 @@ mod tests {
         assert_eq!(raw, b"example.org");
         assert_eq!(holds(&named.transforms, &named.matches, &raw), Ok(true));
         assert_eq!(untransformed(&[Transform::UrlDecode], b"%+a"), b"%25%2Ba");
+        assert_eq!(untransformed(&[Transform::UrlDecode], b"\xff /"), b"%FF /");
         assert_eq!(untransformed(&[Transform::ToLowercase], b"ab"), b"ab");
     }
 

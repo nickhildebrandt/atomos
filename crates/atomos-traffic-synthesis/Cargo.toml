@@ -46,6 +46,9 @@ atomos-syscall-process = { workspace = true }
 # The corpus's manifest, in the one form of the workspace's tables (roadmap
 # M0.296).
 atomos-tsv = { workspace = true }
+# A buffer under `url_decode` read and written by the one percent-encoding
+# (decision 0366): Suricata's reading by its lax reader.
+atomos-uri = { workspace = true }
 # Every refusal an error of the one form (§5d rule 22).
 thiserror = { workspace = true }
 
