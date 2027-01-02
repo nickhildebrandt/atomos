@@ -25,6 +25,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_CONSOLE_SWITCHES_FILTERED, COMPOSITOR_SERVING, COMPOSITOR_SESSION_AWAY,
     COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE,
 };
+use atomos_test_world::fitted::TakenOver;
 use atomos_testkit::qemu::{Machine, Transcript, plain};
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
@@ -624,8 +625,9 @@ const OPEN_REFUSED: &str = "open: Permission denied (os error 13)";
 const PROGRAM: &str = "/run/atomos-console-race";
 
 /// The test target of atomos-testkit's that is the program: the racer a
-/// process of `ada`'s runs, and the compositor's stand-in (its own
-/// documentation says each part's steps and lines).
+/// process of `ada`'s runs (its own documentation says its steps and
+/// lines); the compositor's stand-in is the test daemon's, laid by the test
+/// image's fitting ([`a_compositor_taken_over_holds_the_console`]).
 const CONSOLE_RACE: &str = "console_race";
 
 /// The variable that names the part [`PROGRAM`] plays.
@@ -742,14 +744,15 @@ fn serving_again(machine: &Machine, (port, root): (u16, &Path), before: usize) {
     );
 }
 
-/// Rule 2's console, against every way a process of the person's took it
-/// while the compositor held it (the block consolekept's measurements,
-/// each accepted then): the compositor ended by her, and a compositor
-/// taken over -- [`PROGRAM`]'s stand-in in its place -- that gives the
-/// console up and has logind's descriptor of it closed. Each time `ada`
-/// races for it meanwhile, and never takes it. Last, the holder ended,
-/// which only root can: the session ends with it. The machine's session is
-/// not given back after that. `program` is [`the_console_race_built`].
+/// Rule 2's console on the machine as built, against the way a process of
+/// the person's took it while the compositor held it that needs no
+/// compositor taken over (the block consolekept's measurements, accepted
+/// then): the compositor ended by her, while `ada` races for it, and never
+/// takes it. Last, the holder ended, which only root can: the session ends
+/// with it. The machine's session is not given back after that. The ways
+/// of a compositor taken over are each a machine of their own
+/// ([`a_compositor_taken_over_holds_the_console`]). `program` is
+/// [`the_console_race_built`].
 pub(crate) fn the_console_stays_its_holder_s(
     machine: &Machine,
     port: u16,
@@ -758,8 +761,6 @@ pub(crate) fn the_console_stays_its_holder_s(
 ) {
     the_console_race_handed(program, port, root);
     her_compositor_ended(machine, port, (key, root));
-    a_compositor_taken_over_gives_its_console_up(machine, port, (key, root));
-    a_compositor_taken_over_closes_the_console(machine, port, (key, root));
     the_holder_ended(machine, port, (key, root));
 }
 
@@ -776,78 +777,97 @@ fn her_compositor_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path
     serving_again(machine, (port, root), serving);
 }
 
-/// The drop-in that runs [`PROGRAM`]'s stand-in in the compositor's place.
-const STAND_IN_DROP_IN: &str = "/run/systemd/system/atomos-desktop.service.d/50-stand-in.conf";
-
-/// What [`STAND_IN_DROP_IN`] says for the stand-in's `way`: the unit's
-/// command replaced, all else of the unit as it ships.
-fn stand_in_drop_in(way: &str) -> String {
-    format!(
-        "[Service]\nExecStart=\nExecStart={PROGRAM} {way} {CONSOLE}\nEnvironment={PART}=stand-in\n"
-    )
-}
-
-/// A compositor taken over, [`PROGRAM`]'s stand-in in the session's own
-/// unit the `way` it names -- its drop-in handed as a file -- while `ada`
-/// races for the console, and the compositor put back. What the stand-in
-/// said.
-fn a_compositor_taken_over(
+/// A compositor taken over the `way` it names, on a machine whose test
+/// image runs the daemon's stand-in in the compositor's place from its
+/// start ([`super::fixture_units::taken_over`]),
+/// `ada` logging in through `port` by `key`: she races for the console
+/// while the stand-in holds it, and never takes it; and the stand-in's
+/// steps said, each with what came of it, as the way asks -- its end
+/// waited for as its line comes on the console, and its steps read as root
+/// with `root`'s key from the journal, by the daemon's name: the session's
+/// PAM moves its process into logind's session scope, out of the unit.
+/// `program` is [`the_console_race_built`], the racer.
+fn a_compositor_taken_over_holds_the_console(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
-    way: &str,
-) -> Vec<String> {
-    let (placed, said) = handed_as(
-        "root",
-        port,
-        root,
-        &format!(
-            "install -D -m 0644 /dev/stdin {STAND_IN_DROP_IN} && systemctl daemon-reload && \
-             systemctl restart atomos-desktop.service"
-        ),
-        stand_in_drop_in(way).as_bytes(),
-    );
-    assert!(
-        placed,
-        "the stand-in was not put in the compositor's place: {said}"
-    );
+    way: TakenOver,
+    program: &[u8],
+) {
+    the_console_race_handed(program, port, root);
     let racer = racing(port, key, 10, false);
-    let mark = format!("stand-in {way}: ");
+    let mark = way.mark();
     let done = format!("{mark}done");
     let console = plain(
         &machine.waiting_for(&done, Timeout::Boot.duration(), |said| {
             plain(said).contains(&done)
         }),
     );
-    let stood: Vec<String> = console
+    let (read, journal) = logged_in_as(
+        "root",
+        port,
+        root,
+        "journalctl --sync && journalctl -b --no-pager -o cat SYSLOG_IDENTIFIER=atomos-testd",
+    );
+    assert!(read, "the stand-in's journal unread: {journal}");
+    let stood: Vec<String> = journal
         .lines()
         .filter_map(|line| line.split_once(&mark).map(|(_, said)| said.to_owned()))
         .collect();
     println!(
-        "the stand-in in the compositor's place ({way}):\n{}",
+        "the stand-in in the compositor's place ({}):\n{}",
+        way.word(),
         stood.join("\n")
     );
     assert!(
         stood.iter().any(|line| line.starts_with("done")),
-        "the stand-in ({way}) never ended its steps:\n{}",
+        "the stand-in ({}) never ended its steps:\n{}",
+        way.word(),
         tail(&console)
     );
     stood_at(&stood, "said READY=1");
-    never_took(racer, &format!("as a compositor taken over ({way})"));
-    // The compositor in its place again.
-    let serving = times_said(port, root, &COMPOSITOR_SERVING);
-    let (restored, said) = logged_in_as(
-        "root",
-        port,
-        root,
-        &format!(
-            "rm {STAND_IN_DROP_IN} && systemctl daemon-reload && \
-             systemctl restart atomos-desktop.service"
-        ),
+    never_took(
+        racer,
+        &format!("as a compositor taken over ({})", way.word()),
     );
-    assert!(restored, "the compositor was not put back: {said}");
-    serving_again(machine, (port, root), serving);
-    stood
+    match way {
+        TakenOver::GiveUp => gave_its_console_up(&stood),
+        TakenOver::Release => closed_the_console(&stood),
+    }
+}
+
+/// [`a_compositor_taken_over_holds_the_console`] once for each way of
+/// [`TakenOver::ALL`], each on the desktop machine built in `at` started
+/// afresh, its test image made again with the way's fitting
+/// ([`super::desktop::a_desktop_refitted`]), `ada` logged in by `key`, and
+/// each powered off after: the same build, never a machine changed while it
+/// runs (decision 0414, point 2). `program` is [`the_console_race_built`].
+pub(crate) fn every_compositor_taken_over_holds_the_console(
+    at: &Path,
+    (key, root): (&Path, &Path),
+    program: &[u8],
+) {
+    for way in TakenOver::ALL {
+        let laid = [super::fixture_units::taken_over(way)];
+        let asked = super::building::Fittings {
+            laid: &laid,
+            ..super::building::Fittings::NOTHING
+        };
+        let mut desktop = super::desktop::a_desktop_refitted(at, key, &asked).session();
+        let port = desktop.port;
+        super::desktop::until_logged_in(&desktop.machine, port, key);
+        a_compositor_taken_over_holds_the_console(
+            &desktop.machine,
+            port,
+            (key, root),
+            way,
+            program,
+        );
+        desktop
+            .machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}"));
+    }
 }
 
 /// The line of `stood` that begins with `what`.
@@ -861,46 +881,43 @@ fn stood_at<'a>(stood: &'a [String], what: &str) -> &'a str {
         )
 }
 
-/// A compositor taken over that gives its console up, once logind made the
-/// console the person's: it finds no console in its `/dev`, no terminal to
-/// give up and none to switch from.
-fn a_compositor_taken_over_gives_its_console_up(
-    machine: &Machine,
-    port: u16,
-    keys: (&Path, &Path),
-) {
-    let stood = a_compositor_taken_over(machine, port, keys, "give-up");
-    stood_at(&stood, "TakeControl returned");
-    // No console in its /dev, and no terminal to give up or to switch from.
+/// A compositor taken over that gave its console up, once logind made the
+/// console the person's: it found no console in its `/dev`, and no
+/// terminal to give up (`TIOCNOTTY`) or to switch from (`VT_ACTIVATE`) --
+/// its standard input none, on which the kernel refuses both.
+fn gave_its_console_up(stood: &[String]) {
+    stood_at(stood, "TakeControl returned");
     for step in [
-        "cannot open /dev/tty1: No such file or directory (os error 2) (",
-        "TIOCNOTTY refused: Inappropriate ioctl for device (os error 25) (",
-        "VT_ACTIVATE refused: Inappropriate ioctl for device (os error 25) (",
+        "cannot open tty1: ENOENT (2): No such file or directory",
+        "its standard input is no terminal",
     ] {
-        let line = stood_at(&stood, step);
+        let line = stood_at(stood, step);
         assert!(line.contains("tty_nr 0,"), "{line}");
     }
 }
 
-/// A compositor taken over that has the console's last descriptors
-/// closed: its session's PAM process ended, logind's control released,
-/// none of its own descriptors a console's -- its standard input the
-/// unit's `/dev/null` --, and control taken again.
-fn a_compositor_taken_over_closes_the_console(machine: &Machine, port: u16, keys: (&Path, &Path)) {
-    let stood = a_compositor_taken_over(machine, port, keys, "release");
+/// A compositor taken over that had the console's last descriptors closed:
+/// its session's PAM process ended, logind's control released, no terminal
+/// on its standard input, and control taken again.
+fn closed_the_console(stood: &[String]) {
+    let ended = stood_at(stood, "ended (sd-pam) ");
     assert!(
-        stood_at(&stood, "ended (sd-pam) ")
-            .chars()
-            .any(|c| c.is_ascii_digit()),
+        ended
+            .trim_start_matches("ended (sd-pam) ")
+            .split(" (session ")
+            .next()
+            .is_some_and(|pids| pids
+                .split(' ')
+                .all(|pid| !pid.is_empty() && pid.bytes().all(|byte| byte.is_ascii_digit()))),
         "{stood:?}"
     );
     for step in [
         "TakeControl returned",
         "ReleaseControl returned",
-        "holds no console among its descriptors: 0 /dev/null, ",
+        "its standard input is no terminal",
         "TakeControl again returned",
     ] {
-        stood_at(&stood, step);
+        stood_at(stood, step);
     }
 }
 

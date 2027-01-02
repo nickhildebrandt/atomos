@@ -171,6 +171,7 @@ mod tests {
     const EMPTY: Stop = Stop {
         made: empty,
         waited: refused,
+        until_input_ends: false,
     };
 
     /// A stop whose descriptor cannot be made: no descriptor left
@@ -178,6 +179,7 @@ mod tests {
     const NO_DESCRIPTOR: Stop = Stop {
         made: || Err(Errno::MFILE),
         waited: refused,
+        until_input_ends: false,
     };
 
     /// Every call answered as the kernel answers one that succeeds, the

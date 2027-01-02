@@ -230,8 +230,7 @@ impl Choice for Flood {
 }
 
 /// A program `read-cost` starts cold, and what its start is timed to, as
-/// it is told it: `PROGRAM[,ARGUMENT]...`, `service:UNIT` or
-/// `window:PERSON:PROGRAM[,ARGUMENT]...`.
+/// it is told it: `PROGRAM[,ARGUMENT]...` or `service:UNIT`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Started {
     /// A program and its arguments, run to its end: `<program>[,<argument>]...`.
@@ -241,17 +240,6 @@ pub enum Started {
     /// is when the unit's own type says the service is ready -- `READY=1`
     /// for `Type=notify`, its name on the bus for `Type=dbus`.
     Service(String),
-    /// A program of a person's session, `window:<person>:<program>[,<argument>]...`,
-    /// started in the person's service manager as an app is, until the
-    /// first frame of its first window is shown: the compositor's frame
-    /// callback for the first commit of a toplevel's surface with a buffer,
-    /// as libwayland's own log says it.
-    Window {
-        /// The person whose session it is started in.
-        person: String,
-        /// The program and its arguments.
-        argv: Vec<String>,
-    },
 }
 
 /// Why a start `read-cost` is told is none: what it lacks.
@@ -260,9 +248,6 @@ pub enum Error {
     /// `service:` and no unit.
     #[error("{0} names no unit")]
     NoUnit(String),
-    /// `window:` and no person, or no program.
-    #[error("{0} names no person and program")]
-    NoPersonAndProgram(String),
 }
 
 impl Started {
@@ -270,24 +255,13 @@ impl Started {
     ///
     /// # Errors
     ///
-    /// A service of no unit, or a window of no person or no program.
+    /// A service of no unit.
     pub fn read(word: &str) -> Result<Self, Error> {
         if let Some(unit) = word.strip_prefix("service:") {
             return if unit.is_empty() {
                 Err(Error::NoUnit(word.to_owned()))
             } else {
                 Ok(Self::Service(unit.to_owned()))
-            };
-        }
-        if let Some(rest) = word.strip_prefix("window:") {
-            return match rest.split_once(':') {
-                Some((person, program)) if !person.is_empty() && !program.is_empty() => {
-                    Ok(Self::Window {
-                        person: person.to_owned(),
-                        argv: program.split(',').map(str::to_owned).collect(),
-                    })
-                }
-                _ => Err(Error::NoPersonAndProgram(word.to_owned())),
             };
         }
         Ok(Self::Ended(word.split(',').map(str::to_owned).collect()))

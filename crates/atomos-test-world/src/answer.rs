@@ -144,6 +144,27 @@ pub const STATE: &str = "state";
 /// harness waits for of k3s once a member of its cluster is back.
 pub const READY: &str = "ready";
 
+/// What begins the name of every unit a test's fitting lays over the root
+/// (`atomos-test-image`'s layer): the units of the image's test variant,
+/// which the daemon starts and stops on its line ([`START`], [`STOP`]) --
+/// and no other unit, so that a test asks the machine for nothing its
+/// image does not declare (decision 0414, points 2 and 4).
+pub const FITTED_UNIT: &str = "atomos-test-";
+
+/// The word the daemon is asked on its line to start a unit of the test's
+/// fittings with ([`FITTED_UNIT`]): `start <unit>`, by the machine's own
+/// service manager, or `start <account> <unit>`, by that person's own --
+/// a load in a person's slice, a unit of the person's, never a transient
+/// unit or a program the daemon starts itself (decision 0414, point 4).
+/// Answered `TESTD started <unit>` once the manager says the unit started,
+/// as its `Type=` says -- or after a tab why not.
+pub const START: &str = "start";
+
+/// The word the daemon is asked on its line to stop such a unit with, as
+/// [`START`] starts it: answered `TESTD stopped <unit>`, or after a tab why
+/// not.
+pub const STOP: &str = "stop";
+
 /// What a start alone says of the machine before it asks any claim, each
 /// unit with the state it has to have (decision 0148, amended 2026-12-27):
 /// the machine's own targets reached -- its login and services up, its

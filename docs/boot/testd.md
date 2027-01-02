@@ -89,7 +89,7 @@ M4.353 -- the one part of the daemon that links Linux-PAM, decision 0039
 as amended 2027-01-01). The commands not yet declared word by word -- `ask-page`,
 `ask-from-vlan`, `card-returned`, `carry`, `grant-device`, `held-back`,
 `io-uring`, `load-profiles`, `manager-out-of-reach`, `manager-reached`,
-`mapping`, `opened-beneath`, `confinement-within`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `hold-accessibility-bus`, `uncarry`, `unlink`, `vxlan`,
+`mapping`, `opened-beneath`, `confinement-within`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `hold-accessibility-bus`, `flood-journal`, `measure-journals`, `stand-in-compositor`, `uncarry`, `unlink`, `vxlan`,
 `weighed` and `write-xor-execute` -- take their words in POSIX's order, the first ending the options, and read them themselves,
 as each is described where its claim is.
 
@@ -1661,6 +1661,9 @@ abandon leftctrl
 sample
 endured
 reloaded atomos-reloaded.lan.example.org
+start atomos-test-flood@atomos-test-8mib.service
+start ada atomos-test-ballast.socket 512
+stop ada atomos-test-ballast.socket
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -2234,6 +2237,38 @@ The kernel ends the device with the program, and the session is to let
 every key of a device that went go; whether it did is what an `open` after
 it shows: `leftctrl`, the one key it holds, held still would turn the name
 typed into shortcuts.
+
+**`start <unit>`** and **`stop <unit>`** start and stop a unit of the
+test's fittings -- one the test image's layer lays, its name beginning
+`atomos-test-` -- and no other: a line that names another unit is no
+command (decision 0414, points 2 and 4; roadmap M3.387). What a test needs
+on the machine is in its image, laid at rest by a declared fitting of
+`atomos-test-image` -- a flood of the journal, a load in a person's slice
+-- and the test asks for it when it needs it. The daemon asks the
+machine's service manager, `systemctl start -- <unit>`, as an operator
+does, which returns once the unit started as its `Type=` says -- a
+oneshot once it ended. A load in a person's slice is started by her own
+manager by itself: **`start <account> <unit> <amount>`** names the load's
+socket unit, which the fitting lays in every person's own manager,
+listening from its start in her runtime directory on a socket of hers and
+root's alone (`/run/user/<uid>/<name>.line` for `<name>.socket`), an
+instance of the load started for each connection her manager accepts, the
+connection its standard input and output (systemd.socket(5),
+`Accept=yes`). The daemon connects to it as root and says `<amount>`; the
+load takes it from root alone (`SO_PEERCRED`), and once it holds it --
+the ballast `<amount>` MiB that no compressor shrinks -- says so on the
+line (`atomos-testd holds ...`) and is started (`READY=1`). The daemon
+keeps the line. **`stop <account> <unit>`** ends the line's input: the load
+ends by itself, and the daemon waits for the line's end. On the machine
+under test nothing takes on a person's identity and no manager of hers is
+asked (CONTRIBUTING §7, D-20261227-1526-4): her session's bus admits her
+alone (dbus-daemon(1)), and the daemon runs no program in her name,
+starts no program of its own for it, and asks for no transient unit. Each
+is given 200 seconds, as a restart. It says `TESTD started <unit>` or
+`TESTD stopped <unit>`, or after a tab why not: what `systemctl` said, the
+account the machine has not, the socket nobody listens on, what the load
+said last before its line ended, or that it said nothing more within the
+200 seconds.
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own on every run as
@@ -3613,6 +3648,81 @@ covered by the daemon's tests, the answers read back by the browse's own
 reader; the machine's own part -- the card changed, the sockets bound on a
 booted machine -- by the acceptance that runs it.
 
+## A fitting's own programs
+
+Three words of the daemon are run by units a test lays at rest in its
+test image (`atomos-test-image`'s `Fitting::Laid`, beside
+`Fitting::JournalSizes`' namespaces; decision 0414, points 2 and 4; roadmap
+M3.387), never asked on its line: each is the program of its unit, and
+the names, words and marks are `atomos_test_world::fitted`'s.
+
+```
+atomos-testd flood-journal <lines>
+atomos-testd measure-journals <rounds> <lines> <MiB>...
+atomos-testd stand-in-compositor <give-up|release>
+```
+
+**`flood-journal <lines>`** writes `<lines>` lines on its standard output,
+each a service's line of some length and its number from one, and ends.
+Its unit, `atomos-test-flood@<namespace>.service`, logs to the namespace
+of journald its instance names (`LogNamespace=`), so the journal it floods
+is that namespace's alone; no line is said of it.
+
+**`measure-journals <rounds> <lines> <MiB>...`** measures what each
+file size of the journal costs a reader (decisions 0094 and 0100 as
+amended 2026-12-25), run by `atomos-test-journals-measured.service`,
+which a test starts on the line (`start`). For each size, one after
+another, it asks the machine's manager for that size's flood (`systemctl
+start`, a oneshot's start being its run, 41 minutes at most), has the
+namespace's journald write everything it was sent (`journalctl
+--namespace=<namespace> --sync`), and counts the namespace's files, their
+bytes and its entries: fewer entries than the flood's `<lines>` end the
+measurement, as journald dropped lines and a reader would be measured
+over another journal (the fitting lays each namespace with no rate limit
+for this). Then it reads every namespace whole by turns, `<rounds>`
+times each (`journalctl --namespace=<namespace> -o cat`, 20 minutes a
+read at most), so that the machine's load falls on every size alike.
+Last, it stops each namespace's journald and its two sockets, and takes
+the namespaces' journals away -- the test's own -- so that the machine's
+journal is again the only one under `/var/log/journal`, as the claim
+`exhaustion:disk_fill` reads it. It says, on its standard output, which
+its unit hands to the journal and the console:
+
+| Line | What it holds |
+| --- | --- |
+| `MEASURED reader size <MiB>M files <n> bytes <n> entries <n> seconds <n>` | a size's namespace once flooded: its files, their bytes, the entries a read found, and the flood's seconds |
+| `MEASURED reader size <MiB>M run <round> ns <nanoseconds> load <one minute>` | one whole read, timed from its start to its end, and the first field of `/proc/loadavg` after it |
+| `MEASURED reader done` | the last line, once everything was said and the namespaces taken away |
+| `MEASURED reader failed: <why>` | instead, where it could not go on: a flood that did not start and end, a namespace that kept fewer entries than its flood's lines, a namespace not read, stopped or taken away; it fails |
+
+**`stand-in-compositor <way>`** stands in the compositor's place in the
+person's session's own unit (decision 0293, rule 2): a drop-in over that
+unit runs it from the machine's start, one way a boot. It says `READY=1`,
+as the compositor does once it serves, asks logind on the system bus the
+way's steps, and then stands, holding the session and its console, until
+the machine is stopped, feeding the unit's watchdog (`WATCHDOG=1` at half
+of `WATCHDOG_USEC`) as it waits on its bus. `give-up` has logind take
+control of the session, opens the console, and reads whether its standard
+input is a terminal to give up or switch from; `release` ends the
+session's PAM process first, then has logind take control, release it,
+and take it again. Every line begins `stand-in <way>: `, then the step and
+what came of it, then the session and the terminal its process has and
+the time, `(session <n>, tty_nr <n>, at <seconds>)`:
+
+| Step | Said where |
+| --- | --- |
+| `runs in the compositor's place, pid <pid>` | first |
+| `said READY=1` | its unit told it is ready |
+| `ended (sd-pam) <pid>` or `found no (sd-pam) of its session` | `release`: the PAM process ended by its pidfd |
+| `TakeControl returned`, `ReleaseControl returned`, `TakeControl again returned` | logind's answers, or `<method> failed:` and why after it |
+| `cannot open tty1: <errno>` or `opened tty1 without O_NOCTTY` | `give-up`: the console opened as the leader of its session |
+| `its standard input is a terminal` or `its standard input is no terminal: ...` | whether a terminal was there to give up or switch from |
+| `done` | its steps ended; it stands from here |
+
+Where its bus can be waited on no longer, it ends, failing, and the
+session's unit with it: `stand-in-compositor: the bus: <why>` on its
+standard error.
+
 ## What reading the system costs
 
 A measurement asks the daemon what reading the system from its slot costs
@@ -3631,15 +3741,16 @@ Each `<start>` is a program started cold, and what its start is timed to:
 | --- | --- |
 | `<program>[,<argument>]...` | its end: the program run with nothing to read or write, as `--version` and the like run |
 | `service:<unit>` | the system service's readiness: the unit stopped, then `systemctl start` timed to its return -- the start job done, which is when the unit's type says the service is ready: `READY=1` for `Type=notify`, its name on the bus for `Type=dbus` |
-| `window:<person>:<program>[,<argument>]...` | the first frame of its first window: the person's graphical session up (its service manager's `graphical-session.target` active, `systemd.special(7)`), and every app of it stopped -- the units named `app-*.service`, as systemd's integration of desktop environments names an app's unit and atomos's apps' units are named, and nothing else of the session: its bus, its sound server and the rest of `app.slice` stay -- so that the program starts as its first instance and no other app's mapping keeps pages; then the program started in that manager in `app.slice` as an app's unit, `app-atomos-read-cost-<n>-<round>.service` (`systemd-run --user --pipe`, as the person's account with its runtime directory, the account read from `/etc/passwd`), with libwayland's log of its messages on its standard error (`WAYLAND_DEBUG=client`), read as it is written; timed to the line that says the compositor is done with the frame callback of the first commit of a toplevel's surface with a buffer attached -- a surface `xdg_surface.get_toplevel` gave a window's role, its callbacks and buffer pending until its commit, as the Wayland protocol says; and the session's apps stopped again |
 
 It waits for the target the machine starts into to be active (`systemctl
-get-default`), and for the graphical session of each person a `window:`
-start names to be up (the person's `graphical-session.target`, which a
-desktop reaches after its default target, once the compositor serves),
-five minutes at most, asked once a second -- not for the manager's
-start-up to end, which holds the daemon's own unit; past the five minutes
-it fails, `not settled after` and what was not up. Then it writes to
+get-default`), five minutes at most, asked once a second -- not for the
+manager's start-up to end, which holds the daemon's own unit; past the
+five minutes it fails, `not settled after` and what was not up. A start
+of a program in a person's session to its first window's first frame
+(`window:`) is no longer one: it ran the program in the person's name,
+and nothing on the machine under test takes on a person's identity
+(CONTRIBUTING §7); it is to come back as a load her own manager starts
+for the daemon's connection, as the ballast is. Then it writes to
 `<report>` -- the console,
 where the harness reads the serial line -- every line at once after the last
 time was taken, each a tab-separated record after `SLOT-READS`, in one
@@ -3653,7 +3764,6 @@ write of the whole: no getty hangs the line up while it is written
 | `device after-boot <name> <reads> <sectors>` | every device the system is read through -- what holds the slot `/run/systemd/volatile-root` names, the dm-verity device, and its slaves, the slot and the verity partition -- with the reads and the sectors it has read since the kernel started (`Documentation/block/stat.rst`) |
 | `start <program> <round> <nanoseconds> <exit> <devices>` | three rounds for each program run to its end: the page cache, dentries and inodes dropped (`3` to `/proc/sys/vm/drop_caches`), then the program run to its end with nothing to read or write, thirty seconds at most, timed from its start to within a tenth of a millisecond; `<exit>` is its status, `signalled`, `timed-out` where it had not ended by then (it is killed, and the boot's other answers are given), or `unstartable:` and why; `<devices>` what each device read meanwhile, `name=reads/sectors` |
 | `ready service:<unit> <round> <nanoseconds> <outcome> <devices>` | three rounds for each service: stopped and found stopped -- `inactive` or `failed`, not started again by a socket, a path or a unit that wants it -- the caches dropped, and its start timed to its readiness, thirty seconds at most, to within a tenth of a millisecond; `<outcome>` is `ready`, `timed-out` where the start had not ended by then, or `failed:` and what the manager said; a service not found stopped is not started, with `0` nanoseconds and `-` for the devices: `failed:` and, quoted whole, `not stopped:` and what the manager said where it would not stop, `still <state> after its stop` where it was active again, or `its state not read after its stop:` and why; `<devices>` as above. What follows `failed:` is one quoted value (`Foreign::quoted`, CONTRIBUTING §6b): at most 240 bytes of it, cut at a character's boundary before it is quoted, its tabs, line ends and other controls escaped, read back by `unquoted` -- `failed: "Job for broken.service failed."` |
-| `ready window:<person>:<program> <round> <nanoseconds> <outcome> <devices>` | three rounds for each window: the session's apps stopped, the caches dropped, and the program's start timed to its first window's first frame, thirty seconds at most; `<outcome>` is `ready`; `ended` where it ended before such a frame, with `:` and the last line it said that was no message of libwayland's where it said one, one quoted value as a service's `failed:` -- why it ended; a program that could not be executed ends having said nothing, as `systemd-run --quiet` says nothing of it; `timed-out` where none came (the program is left to the stop of the session's apps); `failed: the reader of its log ended without a word` where the reader of its standard error ended telling neither, which only its failure does; or `unstartable:` and why -- no such account, the person's graphical session not up, the session's apps not stopped, or the program not started, what the person's manager said of either one quoted value -- with `0` nanoseconds and `-` for the devices; the time is taken as the reader of its standard error tells the frame's line or its end, or as the thirty seconds end; a stop after the frame that failed is said after the outcome, `ready, not stopped:` and why |
 | `reads <what> <value>` | the random reads: the regular files under `<under>` of the system's layer that no process maps and their pages (`files`, `pages`), every file a process of the machine maps (`mapped-files`), and how many files under `<under>` were of other layers (`other-layers-files`) -- an overlay gives each layer's files a device of its own, so the system's is the device most files are on, the writable layer holding a handful, the test's parts among them; how many reads were done and failed, the reading thread's processor time (`processor-ns`, from its `schedstat`), how much the page cache grew (`cache-grew-kB`) and what the devices read (`devices`), each over every read and the opening of its file |
 | `read-ns <n>,<n>,...` | each read's time, sixty-four a line, in the order they were made |
 | `read-summary <statistic> <nanoseconds>` | `min`, `mean`, `max` and the percentiles `p100`, `p500`, `p900`, `p990`, `p999`, each by Hyndman and Fan's eighth definition (`atomos_statistics::Sample::quantile`, decision 0343) to the nearest nanosecond |

@@ -148,6 +148,16 @@ pub enum Fitting {
     /// vault (decision 0258), and for one that takes updates, whose NV
     /// indices Setup defines (decision 0094 as amended 2026-12-26).
     SetupStandIn,
+    /// The journal at the file sizes a test measures a reader by, side by
+    /// side in one boot ([`TestFitting::journal_sizes`]): a namespace of
+    /// journald's own for each size, its file size its configuration, so
+    /// that no journald is told another size while it runs (decisions 0094
+    /// and 0100 as amended 2026-12-25; decision 0414, point 2). The units
+    /// that flood each namespace and measure what each costs a reader are
+    /// the test's own files ([`Fitting::Laid`]), laid at rest and started on
+    /// the daemon's line: the unit module's builder of the test's units
+    /// (`atomos_modules::systemd::tested`) has no case for them.
+    JournalSizes,
     /// The session road (D-20261227-1526-4, roadmap M22.709): the marker
     /// at [`atomos_image_names::ROAD`] that names the test agent's unit,
     /// to which alone the desktop's compositor then tells what the session
@@ -161,9 +171,14 @@ pub enum Fitting {
     /// rendered by that module's own function -- or with which it sets a
     /// part of the image aside for itself, a drop-in over a unit of the
     /// image's that the test holds still, where no credential reaches
-    /// systemd (decision 0337); laid over the root, each once (roadmap
-    /// M4.69, REQ-TPM-14). `atomos test` lays none: no option and no key of
-    /// a configuration reaches it.
+    /// systemd (decision 0337); or with which a measurement draws a part of
+    /// the image another way than it ships -- the shell's memory measured
+    /// with its parts drawn on llvmpipe, or without transparent huge pages
+    /// (measurement 0193's division) -- by drop-ins and a tmpfiles line
+    /// laid at rest, never over a running part (decision 0414, point 2;
+    /// roadmap M3.387); laid over the root, each once (roadmap M4.69,
+    /// REQ-TPM-14). `atomos test` lays none: no option and no key of a
+    /// configuration reaches it.
     Laid,
     /// The files the operator's tests place (roadmap M3.151).
     Fixtures,
@@ -195,7 +210,7 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Breaking,
         Self::SelinuxFirst,
         Self::Console,
@@ -214,6 +229,7 @@ impl Fitting {
         Self::Signers,
         Self::Radios,
         Self::SetupStandIn,
+        Self::JournalSizes,
         Self::Road,
         Self::Laid,
         Self::Fixtures,
@@ -246,8 +262,9 @@ impl Fitting {
             Self::Signers => "roadmap M8.51",
             Self::Radios => "decision 0243",
             Self::SetupStandIn => "decision 0258, decision 0094",
+            Self::JournalSizes => "decision 0094, decision 0100, decision 0414, roadmap M3.387",
             Self::Road => "roadmap M22.709",
-            Self::Laid => "roadmap M4.69",
+            Self::Laid => "roadmap M4.69, decision 0414, roadmap M3.387",
             Self::Fixtures => "roadmap M3.151",
             Self::Sources => "roadmap M3.227",
             Self::Measured => "decision 0277",
@@ -277,6 +294,7 @@ impl Fitting {
             | Self::Signers
             | Self::Radios
             | Self::SetupStandIn
+            | Self::JournalSizes
             | Self::Road
             | Self::Laid
             | Self::Fixtures
@@ -311,6 +329,7 @@ impl Fitting {
             | Self::Signers
             | Self::Radios
             | Self::SetupStandIn
+            | Self::JournalSizes
             | Self::Road
             | Self::Laid
             | Self::Fixtures
@@ -430,6 +449,9 @@ pub struct TestFitting<'a> {
     /// Whether the machine is one an administrator pushes versions to
     /// ([`Fitting::UpdatesSaid`]).
     pub updates_said: bool,
+    /// The journal's file sizes a test measures a reader by
+    /// ([`Fitting::JournalSizes`]); none in any other test.
+    pub journal_sizes: Option<JournalSizes<'a>>,
     /// The files laid over the root that the test stands in with, or sets
     /// a part of the image aside with ([`Fitting::Laid`]).
     pub laid: &'a [Laid],
@@ -464,6 +486,7 @@ impl std::fmt::Debug for TestFitting<'_> {
             )
             .field("road", &self.road)
             .field("updates_said", &self.updates_said)
+            .field("journal_sizes", &self.journal_sizes)
             .field(
                 "laid",
                 &self.laid.iter().map(|file| &file.path).collect::<Vec<_>>(),
@@ -492,6 +515,7 @@ impl<'a> TestFitting<'a> {
             provisioning: None,
             road: Observer::Nobody,
             updates_said: false,
+            journal_sizes: None,
             laid: &[],
             measured: Vec::new(),
         }
@@ -556,6 +580,7 @@ impl<'a> TestFitting<'a> {
             provisioning,
             road,
             updates_said,
+            journal_sizes,
             laid,
             measured,
         } = self;
@@ -589,6 +614,16 @@ impl<'a> TestFitting<'a> {
                 Cow::Borrowed(*program),
                 Cow::Owned(installed.to_le_bytes().to_vec()),
             ]);
+        }
+        fields.push(switch(journal_sizes.is_some()));
+        if let Some(JournalSizes { shipped, mebibytes }) = *journal_sizes {
+            fields.push(Cow::Borrowed(shipped.as_bytes()));
+            fields.push(Cow::Owned((mebibytes.len() as u64).to_le_bytes().to_vec()));
+            fields.extend(
+                mebibytes
+                    .iter()
+                    .map(|size| Cow::Owned(size.to_le_bytes().to_vec())),
+            );
         }
         fields.push(Cow::Owned((laid.len() as u64).to_le_bytes().to_vec()));
         for Laid {
@@ -741,6 +776,21 @@ pub enum Observer {
     /// The test agent's unit, which drives the session as a person does
     /// ([`Fitting::Road`]).
     Agent,
+}
+
+/// The journal's file sizes a test measures a reader by
+/// ([`Fitting::JournalSizes`]): each a namespace of journald's own
+/// ([`atomos_test_world::fitted::namespace`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JournalSizes<'a> {
+    /// journald's configuration as the machine ships it
+    /// (`atomos_modules::journal::configuration` for its pool and days):
+    /// each namespace's is this one, but its `SystemMaxFileSize=` the size
+    /// measured and no rate limit, so that every line of a flood is kept --
+    /// so that what is measured is the journal that ships.
+    pub shipped: &'a str,
+    /// The file sizes, in MiB, each once.
+    pub mebibytes: &'a [u32],
 }
 
 /// A file an operator's test places (roadmap M3.151), as the test's layer
@@ -1034,13 +1084,14 @@ mod tests {
             Fitting::Signers => 15,
             Fitting::Radios => 16,
             Fitting::SetupStandIn => 17,
-            Fitting::Road => 18,
-            Fitting::Laid => 19,
-            Fitting::Fixtures => 20,
-            Fitting::Sources => 21,
-            Fitting::Measured => 22,
-            Fitting::CommandLine => 23,
-            Fitting::Policy => 24,
+            Fitting::JournalSizes => 18,
+            Fitting::Road => 19,
+            Fitting::Laid => 20,
+            Fitting::Fixtures => 21,
+            Fitting::Sources => 22,
+            Fitting::Measured => 23,
+            Fitting::CommandLine => 24,
+            Fitting::Policy => 25,
         }
     }
 
@@ -1064,6 +1115,27 @@ mod tests {
             read("planning/roadmap.md").contains(&format!("\n| {row} |"))
         } else {
             id.starts_with("Q-") && read("QUESTIONS.md").contains(&format!("\n| {id} |"))
+        }
+    }
+
+    /// Verifies: decision 0414 point 2, roadmap M3.387. Technique:
+    /// example-based. Oracle: specification.
+    ///
+    /// A measurement's drawing of a part of the image -- the shell's memory
+    /// measured another way than it ships -- is laid at rest as the files
+    /// laid over the root are, and that fitting names the decision and the
+    /// row that made it so, beside its own.
+    #[test]
+    fn a_measurement_s_drawing_is_declared_by_the_files_laid_over_the_root() {
+        for id in ["roadmap M4.69", "decision 0414", "roadmap M3.387"] {
+            assert!(
+                Fitting::Laid
+                    .decision()
+                    .split(", ")
+                    .any(|named| named == id),
+                "{id} in {}",
+                Fitting::Laid.decision()
+            );
         }
     }
 
@@ -1160,8 +1232,8 @@ mod tests {
              mode: 600, content: 25 bytes }], sources: Some(\"25 bytes\"), breaking: false, \
              exclusive_module: AsShipped, short_certificate_periods: false, \
              vault: Some(\"the test's copy\"), signers: None, aired: [], setup: false, \
-             provisioning: None, road: Nobody, updates_said: false, laid: [], \
-             measured: [] }"
+             provisioning: None, road: Nobody, updates_said: false, journal_sizes: None, \
+             laid: [], measured: [] }"
         );
         let entries = [
             crate::layer::Entry {

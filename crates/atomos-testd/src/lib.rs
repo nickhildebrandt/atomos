@@ -8,9 +8,10 @@
 //! machine's files: a page of the manual ([`manual`]), its desktop entries
 //! and `mimeapps.list` being read by the one reader of their format,
 //! `atomos-desktop-entry` (decision 0342); and libwayland's log of a
-//! client's messages as `read-cost` times a window's start by it, from any
-//! program it starts ([`wayland_log`]); a kernel setting's name, as a
-//! claim, a breaker and the prober name one ([`setting`]).
+//! client's messages ([`wayland_log`]), which no start of the daemon reads
+//! until `read-cost`'s `window:` comes back with 05-fixtureunits2 (roadmap
+//! M3.387, "Left"); a kernel setting's name, as a claim, a breaker and the
+//! prober name one ([`setting`]).
 //!
 //! What the tests of every starter of the daemon read its words with --
 //! the claims' scripts atomos-config writes, the unit atomos-test-image

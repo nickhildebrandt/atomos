@@ -220,4 +220,22 @@ fn a_file_that_cannot_be_written_and_arguments_that_are_no_file_are_refused() {
             "{arguments:?}"
         );
     }
+    // Two things asked of one holder: a file and a line, or --held and a
+    // line.
+    assert_eq!(
+        refused(&["fill-memory", "--held-as-asked", "512"]),
+        "fill-memory: --held and --held-as-asked hold the attacker's own memory, and 512 is a \
+         file's\n"
+    );
+    assert_eq!(
+        refused(&["fill-memory", "--held", "64", "--held-as-asked"]),
+        "fill-memory: --held-as-asked takes what it holds from its line, and --held says it as \
+         well\n"
+    );
+    // Asked on no line: its standard input no connection, nothing held.
+    let lineless = refused(&["fill-memory", "--held-as-asked"]);
+    assert!(
+        lineless.starts_with("fill-memory: its standard input is no connection: "),
+        "{lineless}"
+    );
 }

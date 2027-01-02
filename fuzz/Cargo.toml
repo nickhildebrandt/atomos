@@ -791,11 +791,12 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # a desktop session's manual pages as its claims read them
-# (`read_manual_page`), and libwayland's log of a client's messages as
-# `read-cost` reads it (`follow_wayland_log`), a kernel setting's value as
-# the kernel prints one and the breaker's other value for it
-# (`read_kernel_setting_name`): the test daemon's library,
-# which holds those alone.
+# (`read_manual_page`), libwayland's log of a client's messages
+# (`follow_wayland_log`), which no start of the daemon reads until
+# `read-cost`'s `window:` comes back with 05-fixtureunits2 (roadmap M3.387,
+# "Left"), and a kernel setting's value as the kernel prints one and the
+# breaker's other value for it (`read_kernel_setting_name`): the test
+# daemon's library, which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # What two targets drive of the test kit (`drive_compositor`,
 # `hold_zfs_answers`), and a leak search and a list of open descriptors

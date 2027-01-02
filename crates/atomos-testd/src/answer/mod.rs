@@ -2004,6 +2004,13 @@ pub(crate) fn with_command(said: &str, argv: &[&str]) -> String {
     format!("{said}; the command: {}", command(argv))
 }
 
+/// An error said after `what` went wrong, `<what>: <why>`: the one form of
+/// a step's failure in the daemon's answers, made before the step is
+/// taken.
+pub(crate) fn said_after<E: std::error::Error>(what: &str) -> impl FnOnce(E) -> String + '_ {
+    move |error| format!("{what}: {}", atomos_error::said(&error))
+}
+
 /// A value short enough to put in a line of a report.
 pub(crate) fn shorten(value: &str) -> String {
     cut(value, 60)

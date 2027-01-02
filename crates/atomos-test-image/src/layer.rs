@@ -478,8 +478,8 @@ pub fn entries(
     for (path, mode, content) in radios(fitting.aired)? {
         lay(Fitting::Radios, &path, mode, content);
     }
-    for (path, mode, content) in standing_in_for_setup(fitting)? {
-        lay(Fitting::SetupStandIn, &path, mode, content);
+    for (made_by, path, mode, content) in units_of_the_test_s(fitting)? {
+        lay(made_by, &path, mode, content);
     }
     // The session road: the one unit the compositor tells what the session
     // shows, the daemon's own, in the test's slice (D-20261227-1526-4).
@@ -1178,6 +1178,102 @@ fn fixtures(fitting: &TestFitting<'_>) -> Vec<(String, u32, Content)> {
         .collect()
 }
 
+/// What a test's layer lays for the journal's file sizes a test measures a
+/// reader by ([`Fitting::JournalSizes`]), at rest (decision 0414, point
+/// 2): for each size, journald's configuration of a namespace of its own --
+/// `systemd-journald@.service`'s instance, which reads
+/// `/etc/systemd/journald@<namespace>.conf` and not the machine's
+/// (journald.conf(5)) -- the machine's own as it ships, but its file size
+/// that size and no rate limit ([`namespace_configured`]). The units that
+/// flood and measure the namespaces are the test's own files
+/// ([`Fitting::Laid`]).
+fn journal_sizes(asked: crate::fitting::JournalSizes<'_>) -> Vec<(String, u32, Content)> {
+    asked
+        .mebibytes
+        .iter()
+        .map(|mebibytes| {
+            (
+                format!(
+                    "/etc/systemd/journald@{}.conf",
+                    atomos_test_world::fitted::namespace(*mebibytes)
+                ),
+                0o644,
+                Content::File(namespace_configured(asked.shipped, *mebibytes).into_bytes()),
+            )
+        })
+        .collect()
+}
+
+/// journald's configuration for a namespace a reader is measured at
+/// `mebibytes` a file by: the machine's as it ships (`shipped`), every
+/// line of it, but two, each said where the shipped one says none -- its
+/// `SystemMaxFileSize=`, which is that size; and its `RateLimitIntervalSec=`,
+/// none, so that every line of the flood is kept. A unit's own
+/// `LogRateLimitIntervalSec=0` is systemd's default, which it does not
+/// hand to journald: a namespace's kept the burst of one interval alone,
+/// 37,502 entries of 600,000 (QEMU, 2026-12-31), where the reader is
+/// measured over a flood's every line.
+fn namespace_configured(shipped: &str, mebibytes: u32) -> String {
+    let changed = [
+        ("SystemMaxFileSize=", format!("{mebibytes}M")),
+        ("RateLimitIntervalSec=", "0".to_owned()),
+    ];
+    let mut text = String::from(
+        "# Written by atomos for a test: the machine's journal at a file size a reader\n\
+         # is measured by (decisions 0094 and 0100), in a namespace of its own, every\n\
+         # line of its flood kept.\n",
+    );
+    let mut said = [false; 2];
+    for line in shipped.lines() {
+        let setting = line.trim_start();
+        let found = changed
+            .iter()
+            .zip(said.iter_mut())
+            .find(|((key, _), _)| setting.starts_with(key));
+        match found {
+            Some(((key, value), said)) => {
+                text.push_str(key);
+                text.push_str(value);
+                *said = true;
+            }
+            None => text.push_str(line),
+        }
+        text.push('\n');
+    }
+    for ((key, value), said) in changed.iter().zip(said) {
+        if !said {
+            text.push_str(key);
+            text.push_str(value);
+            text.push('\n');
+        }
+    }
+    text
+}
+
+/// The units a test's layer lays beyond the daemon's, each with the
+/// fitting that lays it: the stand-in for atomos Setup
+/// ([`Fitting::SetupStandIn`]), then the journal's namespaces at the sizes a
+/// reader is measured by ([`Fitting::JournalSizes`]).
+fn units_of_the_test_s(
+    fitting: &TestFitting<'_>,
+) -> Result<Vec<(Fitting, String, u32, Content)>, crate::Error> {
+    let made_by = |fitting: Fitting| {
+        move |(path, mode, content): (String, u32, Content)| (fitting, path, mode, content)
+    };
+    let mut out: Vec<(Fitting, String, u32, Content)> = standing_in_for_setup(fitting)?
+        .into_iter()
+        .map(made_by(Fitting::SetupStandIn))
+        .collect();
+    out.extend(
+        fitting
+            .journal_sizes
+            .map_or_else(Vec::new, journal_sizes)
+            .into_iter()
+            .map(made_by(Fitting::JournalSizes)),
+    );
+    Ok(out)
+}
+
 /// What a test's layer adds to stand in for atomos Setup
 /// ([`TestFitting::setup`], [`TestFitting::provisioning`]): its program,
 /// once, and the units of the installation and of the NV indices asked for.
@@ -1730,6 +1826,7 @@ mod tests {
             provisioning: None,
             road: Observer::Nobody,
             updates_said: false,
+            journal_sizes: None,
             laid: &[],
             measured: Vec::new(),
         };

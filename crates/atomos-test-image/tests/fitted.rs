@@ -16,6 +16,11 @@ mod command_line;
 #[path = "fitted/tunnels.rs"]
 mod tunnels;
 
+// The units a test's fittings lay at rest, which the daemon starts on its
+// line (decision 0414): a seam of their own.
+#[path = "fitted/units.rs"]
+mod units;
+
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
@@ -29,8 +34,8 @@ use atomos_keyring::periods::Periods;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_test_image::Error;
 use atomos_test_image::fitting::{
-    ALWAYS, Aired, ExclusiveModule, Fitting, Fixture, Laid, Observer, SETUP_CREDENTIAL,
-    SETUP_PROGRAM, TestFitting, simulated_radio,
+    ALWAYS, Aired, ExclusiveModule, Fitting, Fixture, JournalSizes, Laid, Observer,
+    SETUP_CREDENTIAL, SETUP_PROGRAM, TestFitting, simulated_radio,
 };
 use atomos_test_image::layer::Entry;
 
@@ -105,6 +110,10 @@ fn every_fitting() -> TestFitting<'static> {
         provisioning: None,
         road: Observer::Agent,
         updates_said: true,
+        journal_sizes: Some(JournalSizes {
+            shipped: "[Journal]\nStorage=persistent\nSplitMode=uid\nSystemMaxFileSize=16M\n",
+            mebibytes: &[8, 1],
+        }),
         // The files a test stands in with change nothing else a test image
         // holds: a test of their own lays them
         // (`a_test_lays_the_files_it_stands_in_with_each_once_...`).
@@ -564,6 +573,11 @@ fn specified_every(virtual_machine: bool) -> Vec<(&'static str, u32, Fitting)> {
                 0o120_777,
                 Fitting::SetupStandIn,
             ),
+            // The journal at the file sizes a reader is measured by, a
+            // namespace of journald's own each, at rest (decision 0414,
+            // point 2).
+            ("atomos/test/etc/systemd/journald@atomos-test-8mib.conf", 0o100_644, Fitting::JournalSizes),
+            ("atomos/test/etc/systemd/journald@atomos-test-1mib.conf", 0o100_644, Fitting::JournalSizes),
             // The session road's marker, naming the daemon's unit
             // (D-20261227-1526-4, roadmap M22.709).
             ("atomos/test/usr/lib/atomos/test-road", 0o100_644, Fitting::Road),
@@ -716,6 +730,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                     Fitting::Signers,
                     Fitting::Radios,
                     Fitting::SetupStandIn,
+                    Fitting::JournalSizes,
                     Fitting::Road,
                     Fitting::Sources,
                     Fitting::Measured,

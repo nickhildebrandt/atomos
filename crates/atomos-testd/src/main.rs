@@ -70,7 +70,13 @@
 //! ([`resolver`], decision 0313); run by the
 //! same test as the person, it holds the accessibility bus's name on her
 //! session bus and says every call it is asked, as
-//! `hold-accessibility-bus` ([`accessibility_bus`]).
+//! `hold-accessibility-bus` ([`accessibility_bus`]). And run by the units
+//! a test's fittings lay at rest (decision 0414, point 2), which it starts
+//! and stops on its line ([`fitted`]): it floods a namespace of the journal
+//! and measures what each file size of the journal costs a reader, as
+//! `flood-journal` and `measure-journals` ([`journal_sizes`]); and it stands
+//! in the compositor's place in a person's session, as a compositor taken
+//! over would, as `stand-in-compositor` ([`taken_over`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -101,6 +107,7 @@ mod endurance;
 mod enforced;
 mod evidence;
 mod fill;
+mod fitted;
 mod fixtures;
 mod fresh_run;
 mod full;
@@ -113,6 +120,8 @@ mod io_uring;
 mod iommu;
 mod isolation;
 mod journal;
+mod journal_sizes;
+mod loads;
 mod manager;
 mod mapping;
 mod measured;
@@ -155,6 +164,7 @@ mod ssh;
 mod started;
 mod systemd;
 mod taken;
+mod taken_over;
 mod threads;
 mod tls;
 mod tracked;

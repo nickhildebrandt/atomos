@@ -38,6 +38,7 @@ use std::time::Duration;
 use atomos_hardware_harness::claims::gpu::SOFTWARE_DRIVERS;
 use atomos_hardware_harness::claims::memory;
 use atomos_programs::{Program, Role};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop_memory::{Process, UNNAMED, compositor, every_process, meminfo, processes};
@@ -290,34 +291,40 @@ fn within(what: &str, kib: u64, budget: u64) -> Result<(), String> {
     }
 }
 
-/// A breaker's ballast: `mebibytes` MiB of a shell's string, resident, in a
-/// service of the person's own service manager, until the test stops it.
-/// The shell writes its process into a FIFO once the string is whole, and
-/// the script's read of the FIFO returns on that write -- an event, waited
-/// for within [`Timeout::Start`]; a command after its `sleep` keeps bash
-/// from replacing itself with `sleep`, which would free the string; systemd
-/// expands no variable of the command (`$$` would be its own escape of a
-/// `$`). The line `ballast PID` says which process holds it, and
-/// `ballast-holds` what it holds.
-fn ballast(mebibytes: u64) -> String {
-    format!(
-        r#"fifo="$XDG_RUNTIME_DIR/atomos-test-ballast"
-rm -f "$fifo"
-set -e
-mkfifo -m 600 "$fifo"
-systemd-run --user --quiet --collect --expand-environment=no --unit=atomos-test-ballast bash -c 'x=$(head -c {bytes} /dev/zero | tr "\0" a); echo $$ > "$XDG_RUNTIME_DIR/atomos-test-ballast"; sleep infinity; :'
-pid=$(timeout {seconds} cat "$fifo")
-rm -f "$fifo"
-echo "ballast $pid"
-grep -E '^(Rss|Pss):' /proc/$pid/smaps_rollup | sed "s/^/ballast-holds /"
-"#,
-        bytes = mebibytes * 1024 * 1024,
-        seconds = Timeout::Start.duration().as_secs()
-    )
-}
+/// The person whose slice a ballast is laid in: the desktop machine's.
+const PERSON: &str = "ada";
 
-/// The ballast's process, as [`ballast`]'s script says it.
-fn ballast_said(said: &str) -> String {
+/// A breaker's ballast laid: `mebibytes` MiB, resident and no compressor
+/// shrinks, held by an instance of the person's own service manager's
+/// ballast that the test image lays at rest
+/// ([`super::fixture_units::ballast`]), which her manager
+/// starts by itself once the daemon, asked on `machine`'s line, connects to
+/// its socket of hers as root -- never a transient unit, never a program a
+/// login starts, and no one's identity taken (decision 0414, points 2 and
+/// 4) -- and which says it holds them all before the daemon says it
+/// started. Its main process as her manager says it, asked by `ask`; what
+/// it holds said.
+fn ballast_laid(
+    machine: &mut Machine,
+    mebibytes: u64,
+    ask: &dyn Fn(&str, &str) -> String,
+) -> String {
+    use atomos_test_world::fitted::{BALLAST, BALLASTS};
+
+    let answer = machine.started(BALLAST, Some((PERSON, mebibytes)), Timeout::Boot.duration());
+    assert_eq!(
+        answer.as_str().trim_end(),
+        format!("TESTD started {BALLAST}"),
+        "the ballast was not started"
+    );
+    let said = ask(
+        &format!(
+            "pid=$(systemctl --user show -p MainPID --value '{BALLASTS}') && echo \"ballast $pid\" && \
+             grep -E '^(Rss|Pss):' /proc/$pid/smaps_rollup | sed 's/^/ballast-holds /'"
+        ),
+        "the ballast's process could not be read",
+    );
+    println!("{said}");
     said.lines()
         .find_map(|line| line.strip_prefix("ballast "))
         .filter(|pid| !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) && *pid != "0")
@@ -325,14 +332,15 @@ fn ballast_said(said: &str) -> String {
         .to_owned()
 }
 
-/// Stops the ballast, `pid`, and its service.
-fn ballast_stopped(pid: &str, ask: &dyn Fn(&str, &str) -> String) {
-    ask(
-        &format!(
-            "kill {pid}; systemctl --user stop atomos-test-ballast 2>/dev/null; \
-             rm -f \"$XDG_RUNTIME_DIR/atomos-test-ballast\"; true"
-        ),
-        "the ballast could not be stopped",
+/// The ballast stopped: the daemon ends its line, and it ends by itself,
+/// on `machine`'s daemon's line.
+fn ballast_stopped(machine: &mut Machine) {
+    let unit = atomos_test_world::fitted::BALLAST;
+    let answer = machine.stopped(unit, Some(PERSON), Timeout::Boot.duration());
+    assert_eq!(
+        answer.as_str().trim_end(),
+        format!("TESTD stopped {unit}"),
+        "the ballast could not be stopped"
     );
 }
 
@@ -405,14 +413,15 @@ fn own_process<'a>(all: &[&'a Process], main_pid: &str, app: &str) -> Result<&'a
 /// with. Says each process's memory, threads, DRM devices and largest
 /// mappings.
 ///
-/// With `broken`, the breakers too: ballast past the app's margin, moved
-/// into the unit's control group, makes the app past its budget; and on a
-/// machine with no GPU, the app's own process, judged as if the machine had
-/// one, draws as it may not. `ask` runs a script as the person, `read`
-/// reads the machine's memory, saying when.
+/// With `broken`, the breakers too: ballast past the app's margin
+/// ([`ballast_laid`] on `machine`), moved into the unit's control group,
+/// makes the app past its budget; and on a machine with no GPU, the app's
+/// own process, judged as if the machine had one, draws as it may not.
+/// `ask` runs a script as the person, `read` reads the machine's memory,
+/// saying when.
 pub(crate) fn an_app_s_memory(
     budgets: &[Budget],
-    (app, unit): (&Program, &str),
+    (machine, app, unit): (&mut Machine, &Program, &str),
     broken: bool,
     ask: &dyn Fn(&str, &str) -> String,
     read: &dyn Fn(&str) -> String,
@@ -450,19 +459,20 @@ pub(crate) fn an_app_s_memory(
         println!("broken: judged as if the machine had a GPU, {refused}");
     }
     let ballast_mib = past(budget, pss);
+    let pid = ballast_laid(machine, ballast_mib, ask);
+    // Moved by the person into the app's unit, as a process of hers may be
+    // moved into another unit of hers: the breaker's act.
     let laid = ask(
         &format!(
-            "set -e\n{}group=$(systemctl --user show -p ControlGroup --value {unit})\n\
-             echo $pid > /sys/fs/cgroup$group/cgroup.procs\n\
-             grep -qx $pid /sys/fs/cgroup$group/cgroup.procs",
-            ballast(ballast_mib)
+            "set -e\ngroup=$(systemctl --user show -p ControlGroup --value {unit})\n\
+             echo {pid} > /sys/fs/cgroup$group/cgroup.procs\n\
+             grep -qx {pid} /sys/fs/cgroup$group/cgroup.procs"
         ),
         &format!("the ballast could not be laid into {unit}"),
     );
     println!("{laid}");
-    let pid = ballast_said(&laid);
     let moved = read(&format!("{} with {ballast_mib} MiB of ballast", app.name));
-    ballast_stopped(&pid, ask);
+    ballast_stopped(machine);
     let all = of_unit(&moved, unit);
     assert!(
         all.iter().any(|process| process.pid == pid),
@@ -704,12 +714,14 @@ fn the_compositor_s_drawing(said: &str) -> String {
 /// ([`in_no_huge_page`], decision 0443).
 ///
 /// Then the breakers: ballast past every margin in the person's service
-/// manager makes the machine and her other processes past their budgets;
+/// manager ([`ballast_laid`] on `machine`) makes the machine and her other
+/// processes past their budgets;
 /// the same ballast moved by root (`as_root`) into the compositor's control
 /// group makes the compositor's login session past its own. `ask` runs a
 /// script as the person, `read` reads the machine's memory, saying when.
 pub(crate) fn the_session_s_memory(
     budgets: &[Budget],
+    machine: &mut Machine,
     ask: &dyn Fn(&str, &str) -> String,
     as_root: &dyn Fn(&str) -> String,
     read: &dyn Fn(&str) -> String,
@@ -745,12 +757,7 @@ pub(crate) fn the_session_s_memory(
         .map(|((_, row), kib)| past(budget_of(budgets, row), kib))
         .max()
         .unwrap_or(BALLAST_EXCESS_MIB);
-    let laid = ask(
-        &ballast(ballast_mib),
-        "the ballast could not be laid into the session",
-    );
-    println!("{laid}");
-    let pid = ballast_said(&laid);
+    let pid = ballast_laid(machine, ballast_mib, ask);
     let loaded = read(&format!(
         "the session idle with {ballast_mib} MiB of ballast"
     ));
@@ -784,7 +791,7 @@ pub(crate) fn the_session_s_memory(
     let in_the_shell = read(&format!(
         "the session idle with {ballast_mib} MiB of ballast in the top bar's unit"
     ));
-    ballast_stopped(&pid, ask);
+    ballast_stopped(machine);
     let shell_person = the_person_s(&in_the_shell);
     for (what, row, kib, readout) in [
         (
@@ -863,15 +870,17 @@ fn at_rest(said: &str) -> (memory::Account, String) {
 /// own.
 ///
 /// Then the breaker: ballast past the row's margin in the person's service
-/// manager makes the desktop past it. `ask` runs a script as the person,
-/// `as_root` one as root, `read` reads the machine's memory, saying when,
-/// and `stopped` stops every app of the session.
+/// manager ([`ballast_laid`] on `machine`) makes the desktop past it. `ask`
+/// runs a script as the person, `as_root` one as root, `read` reads the
+/// machine's memory, saying when, and `stopped` stops every app of the
+/// session.
 pub(crate) fn the_desktop_s_memory_at_rest(
     budgets: &[Budget],
+    machine: &mut Machine,
     ask: &dyn Fn(&str, &str) -> String,
     as_root: &dyn Fn(&str) -> String,
     read: &dyn Fn(&str) -> String,
-    stopped: &dyn Fn(),
+    stopped: &dyn Fn(&Machine),
 ) {
     let budget = budget_of(budgets, IDLE_DESKTOP);
     let named = as_root(&format!(
@@ -906,7 +915,7 @@ pub(crate) fn the_desktop_s_memory_at_rest(
          judged:\n{lines}",
         memory::held(open.held)
     );
-    stopped();
+    stopped(machine);
     #[expect(
         clippy::disallowed_methods,
         reason = "the owner's five minutes at rest are the case's subject: the desktop is read once it has rested them, as GNOME's machine was after its login (measurement 0389)"
@@ -925,16 +934,11 @@ pub(crate) fn the_desktop_s_memory_at_rest(
     );
     within("the desktop at rest", rested.held, budget).unwrap_or_else(|why| panic!("{why}"));
     let ballast_mib = past(budget, rested.held);
-    let laid = ask(
-        &ballast(ballast_mib),
-        "the ballast could not be laid into the session",
-    );
-    println!("{laid}");
-    let pid = ballast_said(&laid);
+    ballast_laid(machine, ballast_mib, ask);
     let (loaded, lines) = at_rest(&read(&format!(
         "the desktop at rest with {ballast_mib} MiB of ballast"
     )));
-    ballast_stopped(&pid, ask);
+    ballast_stopped(machine);
     let refused = within("the desktop at rest", loaded.held, budget)
         .err()
         .unwrap_or_else(|| {

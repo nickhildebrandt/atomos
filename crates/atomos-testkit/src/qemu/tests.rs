@@ -535,7 +535,7 @@ fn nothing_reserved() -> atomos_qemu::reservation::Reservation {
 
 /// The file `machine`'s transcript port ends in, which every machine of
 /// these tests has.
-fn transcript_file(machine: &Machine) -> std::path::PathBuf {
+pub(in crate::qemu) fn transcript_file(machine: &Machine) -> std::path::PathBuf {
     machine
         .transcript
         .file
@@ -607,7 +607,7 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
     clippy::disallowed_methods,
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
-fn daemon_line(machine: &Machine) -> std::os::unix::net::UnixStream {
+pub(in crate::qemu) fn daemon_line(machine: &Machine) -> std::os::unix::net::UnixStream {
     let socket = machine.launched.serial().with_file_name(super::ASKED);
     let listener = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
     machine.launched.asked().expect("connected");
