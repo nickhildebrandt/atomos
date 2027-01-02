@@ -1120,8 +1120,8 @@ const EXPECTED: &[(&str, &str, &str)] = &[
         "C-CRYPTO-3",
         "the workspace's build that turns the probe on",
         "the build root workspace turns on atomos-cryptography's feature `probe`, \
-         sanctioned to a dev-dependency alone by C-CRYPTO-3's list: a test's key of no row \
-         of the register of keys",
+         sanctioned to a dev-dependency alone by C-CRYPTO-3's own list: a test's key of no \
+         row of the register of keys",
     ),
     (
         "C-CRYPTO-3",
@@ -1131,9 +1131,33 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     (
         "C-CRYPTO-3",
         "the listed feature gone from its crate",
-        "atomos-cryptography has no feature `probe`, which C-CRYPTO-3's list sanctions to a \
-         dev-dependency alone, and no marker of its own says what became of it: the rule \
+        "atomos-cryptography has no feature `probe`, which C-CRYPTO-3's own list sanctions to \
+         a dev-dependency alone, and no marker of its own says what became of it: the rule \
          cannot tell",
+    ),
+    (
+        "C-CRYPTO-3",
+        "a feature in none of its crate's lists",
+        "atomos-cryptography's feature `probing` stands in none of its lists `fuzzing-only`, \
+         `testing-only`, `shipped`: no feature reaches a program by its crate's forgetting",
+    ),
+    (
+        "C-CRYPTO-3",
+        "a feature in two of its crate's lists",
+        "atomos-config's feature `recommended` is named 2 times, in `testing-only` and \
+         `shipped`: a feature stands in exactly one list, once",
+    ),
+    (
+        "C-CRYPTO-3",
+        "the test's key of the rule's own list listed shipped as well",
+        "atomos-cryptography's feature `probe` is named 2 times, in `shipped` and \
+         C-CRYPTO-3's own list: a feature stands in exactly one list, once",
+    ),
+    (
+        "C-CRYPTO-3",
+        "a shipped feature that is none of its crate's",
+        "atomos-engine's `shipped` names `bzip`, no feature of its [features]: a list of \
+         nothing",
     ),
     (
         "C-CRYPTO-3",

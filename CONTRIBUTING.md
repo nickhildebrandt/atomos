@@ -2008,48 +2008,54 @@ holds, each with its breakers:
   absence is the security property itself: the handshake offers what the
   policy refuses, and a second crate that reaches it could speak below the
   policy.
-- **C-CRYPTO-3** (class S): a crate's weakening feature is turned on only
-  by its sanctioned builder -- a dev-dependency or the fuzz targets'
-  workspace -- as one list in the rule's code says. A feature its crate's
-  own manifest names in `[package.metadata.atomos]` as `fuzzing-only =
-  [...]` opens a keyed layer for the fuzz targets (§7, "A reader behind an
-  outer layer is fuzzed past it"), `atomos-cryptography`'s `harness` the
-  first, which binds a `ClientHello` under the link's pre-shared key, and
-  `atomos-ntp`'s `harness`, a key set of a fixed master key and cookie
-  nonce, which no server may hold: `fuzz/` alone turns it on, no build root
-  of the main workspace. So does every other crate's `harness`, the fuzz
-  targets' way past a check or to a reference peer: `atomos-acme`'s,
-  `atomos-archive-read`'s, `atomos-dbus`'s, `atomos-http`'s,
-  `atomos-pipewire`'s, `atomos-recovery`'s and `atomos-wayland`'s wire
-  driver; a feature that gates nothing is deleted. A seam a crate opens
-  for its tests alone, which its manifest names `testing-only = [...]` --
-  `atomos-syscall-process`'s `fault-injection`, the replacement's crashes
-  (§5d rule 52); `atomos-compositor`'s `harness`, which grants a test's
-  session the lock role no unit of its image has
+- **C-CRYPTO-3** (class S): every feature of every member but `default`,
+  cargo's name for what a dependent gets unasked, stands in exactly one of
+  three lists of its own manifest's `[package.metadata.atomos]`,
+  `fuzzing-only`, `testing-only` or `shipped`; one in none, or in two, is a
+  finding, so that no feature reaches a program by its crate's forgetting.
+  `shipped` holds what any build may turn on (`atomos-cryptography`'s `tpm`
+  and `audit`, the archive crates' codecs, `atomos-engine`'s `bzip2`, the
+  Wayland protocols' sides), its reason in a few words beside it;
+  `atomos-cryptography`'s `probe` stands in the rule's own list alone, so
+  that a test's key is never listed `shipped` as well. A crate's weakening
+  feature is turned on only by its sanctioned builder -- a dev-dependency or
+  the fuzz targets' workspace -- as one list in the rule's code says. A
+  feature its crate's own manifest names in `[package.metadata.atomos]` as
+  `fuzzing-only = [...]` opens a keyed layer for the fuzz targets (§7, "A
+  reader behind an outer layer is fuzzed past it"), `atomos-cryptography`'s
+  `harness` the first, which binds a `ClientHello` under the link's
+  pre-shared key, and `atomos-ntp`'s `harness`, a key set of a fixed master
+  key and cookie nonce, which no server may hold: `fuzz/` alone turns it on,
+  no build root of the main workspace. So does every other crate's
+  `harness`, the fuzz targets' way past a check or to a reference peer:
+  `atomos-acme`'s, `atomos-archive-read`'s, `atomos-dbus`'s,
+  `atomos-http`'s, `atomos-pipewire`'s, `atomos-recovery`'s and
+  `atomos-wayland`'s wire driver; a feature that gates nothing is deleted. A
+  seam a crate opens for its tests alone, which its manifest names
+  `testing-only = [...]` -- `atomos-syscall-process`'s `fault-injection`,
+  the replacement's crashes (§5d rule 52); `atomos-compositor`'s `harness`,
+  which grants a test's session the lock role no unit of its image has
   (`Session::grant_lock_role`, roadmap M22.109); a test's helper,
   `atomos-config`'s `recommended` and `atomos-wayland`'s `reference`, the
-  reference compositor another crate's test serves its client by; and a
-  gate of tests on what is outside the machine (§5d rule 33), `network`,
-  `qemu`, `real-world` and `kms`, which the rule refuses where a crate
-  has the feature and its `testing-only` does not list it -- and
-  `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
-  test's key of an algorithm it names, of no row of the register of keys
-  (roadmap M4.62) -- are a dev-dependency's: the root of the workspace with
-  its tests' dependencies alone turns them on, where the tests that use
-  them are built, no root a program is built in. The rule judges every
-  build root of the main workspace -- the
-  workspace, the workspace with its tests' dependencies, each program
-  whose build works out a cache epoch -- as
-  `crates/atomos-epoch/data/resolved-features.tsv` says, which the stage
-  holds byte for byte to cargo's own resolution (§13): what cargo unifies
-  is judged, however a crate turns the feature on, never a manifest's
-  text. A missing feature is refused where its crate's own marker tells
-  it -- a name of `fuzzing-only` or `testing-only` that is no feature of
-  the crate's -- and where the list names a feature its crate is there
-  without, the rule says it cannot tell; a weakening feature known where
-  the resolution cannot be read fails closed. Such a feature hands out
-  what the crate exists to keep, or makes a key the register does not
-  hold.
+  reference compositor another crate's test serves its client by; and a gate
+  of tests on what is outside the machine (§5d rule 33), `network`, `qemu`,
+  `real-world` and `kms`, which the rule refuses where a crate has the
+  feature and its `testing-only` does not list it -- and the feature the
+  rule's own list names, `atomos-cryptography`'s `probe`, which compiles
+  `KeyKind::probe`, a test's key of an algorithm it names, of no row of the
+  register of keys (roadmap M4.62), are a dev-dependency's: the root of the
+  workspace with its tests' dependencies alone turns them on, where the
+  tests that use them are built, no root a program is built in. The rule
+  judges every build root of the main workspace -- the workspace, the
+  workspace with its tests' dependencies, each program whose build works out
+  a cache epoch -- as `crates/atomos-epoch/data/resolved-features.tsv` says,
+  which the stage holds byte for byte to cargo's own resolution (§13): what
+  cargo unifies is judged, however a crate turns the feature on, never a
+  manifest's text. A name of a list that is no feature of the crate's, a
+  list of nothing, is a finding, and so is a list of another form; a
+  weakening feature known where the resolution cannot be read fails closed.
+  Such a feature hands out what the crate exists to keep, or makes a key the
+  register does not hold (roadmap M0.531).
 - **C-CRYPTO-4** (class S): every program -- a member with a binary
   target -- whose own package passes a revocation judgement along (its
   library's or its binaries' code outside its tests names `Checked` of

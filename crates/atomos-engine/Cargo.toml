@@ -13,6 +13,10 @@ description = "Planner, cache keys, execution, build sandbox and delivery, and w
 
 [package.metadata.atomos]
 domain = "build"
+# The features any build may turn on (C-CRYPTO-3: every feature in exactly
+# one list): a release's file in bzip2, read by the program that holds
+# such files alone.
+shipped = ["bzip2"]
 
 [package.metadata.atomos.origin]
 kind = "own"

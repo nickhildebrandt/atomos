@@ -10,6 +10,10 @@ description = "What reads as a secret: whether a text holds a private key, the o
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features any build may turn on (C-CRYPTO-3: every feature in exactly
+# one list): the scan of a text for the patterns, which links the regular
+# expressions and which the CI's secrets check and the test kit ask.
+shipped = ["scan"]
 
 [package.metadata.atomos.origin]
 kind = "own"

@@ -13,6 +13,10 @@ description = "Each compression a stream is written in -- gzip, zlib and raw def
 # atomos-archive-decoder's: the Archive Manager's, the cache's,
 # atomos-png's and HTTP's content codings (atomos-http).
 domain = "foundation"
+# The features any build may turn on (C-CRYPTO-3: every feature in exactly
+# one list): the methods a program encodes, each linking its codec into
+# that program alone (decision 0114).
+shipped = ["brotli", "bzip2", "deflate", "xz", "zstd"]
 
 [package.metadata.atomos.origin]
 kind = "own"
