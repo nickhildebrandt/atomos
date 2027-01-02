@@ -14,17 +14,18 @@
 //! an ellipsis is a program that does not compile. Code sets a command's
 //! label through this module alone -- [`add_responses`],
 //! [`set_response_label`], [`set_button`], [`set_accept_label`],
-//! [`set_toast_button`], [`set_banner_button`],
-//! [`append_entry`], [`insert_entry`], [`append_submenu`] -- each taking a
-//! [`Label`]: GTK's, libadwaita's and GIO's own ways to set one from a
-//! string are refused everywhere else by Clippy (`ci/owners.tsv`), and an
-//! app lists its labels for its translations (`messages::LABELS`), whose
-//! catalogues the test kit holds to the rule in every language. A label read at run time
-//! -- an entry of a menu an interface definition declares, a translation --
-//! is held to the same rule by [`Label::admits`]: the desktop's test kit
-//! holds every app's menus, buttons and catalogues to it. What keeps an
-//! ellipsis is text cut off where it does not fit, and running text: a
-//! status such as "Loading…", a hint, a sentence.
+//! [`set_toast_button`], [`set_banner_button`] (and
+//! [`remove_banner_button`], which sets none), [`append_entry`],
+//! [`insert_entry`], [`append_submenu`] -- each taking a [`Label`]: GTK's,
+//! libadwaita's and GIO's own ways to set one from a string are refused
+//! everywhere else by Clippy (`ci/owners.tsv`), and an app lists its labels
+//! for its translations (`messages::LABELS`), whose catalogues the test kit
+//! holds to the rule in every language. A label read at run time -- an
+//! entry of a menu an interface definition declares, a translation -- is
+//! held to the same rule by [`Label::admits`]: the desktop's test kit holds
+//! every app's menus, buttons and catalogues to it. What keeps an ellipsis
+//! is text cut off where it does not fit, and running text: a status such
+//! as "Loading…", a hint, a sentence.
 //!
 //! ```
 //! use atomos_desktop_kit::label::Label;
@@ -222,6 +223,17 @@ pub fn set_banner_button(
         reason = "the kit's one way to label a banner's button, from a Label (R23.6)"
     )]
     banner.set_button_label(Some(&translate(label.message())));
+}
+
+/// Takes the button off `banner`, which then says a state no act of the
+/// person's on it ends: libadwaita shows no button for no label, and
+/// reads it back as an empty one.
+pub fn remove_banner_button(banner: &adw::Banner) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the kit's one way to take a banner's button away, which sets no label (R23.6)"
+    )]
+    banner.set_button_label(None);
 }
 
 /// Appends to `menu` an entry labelled `label`, translated by `translate`

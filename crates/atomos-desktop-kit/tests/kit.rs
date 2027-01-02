@@ -1116,7 +1116,8 @@ fn settings_opened() {
 /// Every way the kit sets a command's label takes a [`Label`] and shows
 /// it as the translation it is handed words it (R23.6): a dialog's
 /// responses, a button, a file dialog's accepting button, a toast's and a
-/// banner's button, a menu's entry and a submenu's.
+/// banner's button, a menu's entry and a submenu's; a banner's button is
+/// taken away without a label.
 fn labels_set() {
     let worded = |message: Message| format!("<{}>", message.identifier);
     let dialog = adw::AlertDialog::new(None, None);
@@ -1140,6 +1141,8 @@ fn labels_set() {
     let banner = adw::Banner::new("Large");
     label::set_banner_button(&banner, Label::new("_Show"), worded);
     assert_eq!(banner.button_label().as_deref(), Some("<_Show>"));
+    label::remove_banner_button(&banner);
+    assert!(banner.button_label().as_deref().is_none_or(str::is_empty));
     let menu = gio::Menu::new();
     label::append_entry(&menu, Label::new("_New"), "app.new", worded);
     let submenu = gio::Menu::new();

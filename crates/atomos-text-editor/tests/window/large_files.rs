@@ -22,9 +22,10 @@
 //! The measurement itself is an ignored test,
 //! `the_large_file_thresholds_are_measured`: `ATOMOS_MEASURE_0202` names
 //! its cases, comma-separated, each `<kind>:<length>` -- `prose:<MiB>`,
-//! `source:<MiB>`, `line:<characters>` or `plainline:<characters>` -- and each case prints one line
-//! beginning `0202`. One case a process keeps the resident memory of one
-//! case apart from another's.
+//! `source:<MiB>`, `line:<characters>`, `plainline:<characters>`,
+//! `lines:<characters a line>` or `nowrap:<characters a line>` -- and each
+//! case prints one line beginning `0202`. One case a process keeps the
+//! resident memory of one case apart from another's.
 
 use std::cell::{Cell, RefCell};
 use std::io::Write as _;
@@ -37,6 +38,7 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::{completed, until_undrained, waited};
+use atomos_quantity_notation::Count;
 use atomos_syscall_process::random::Seeded;
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::consent::Consent;
@@ -47,9 +49,12 @@ use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::page::Page;
 use atomos_text_editor::settings::keys;
 use atomos_text_editor::source_map::SourceMap;
+use atomos_text_editor::statusbar::Statusbar;
 use atomos_text_editor::window::Window;
+use atomos_text_editor_model::arguments::Target;
+use atomos_text_editor_model::position::Position;
 use atomos_text_editor_model::session::{Language, LanguageId};
-use atomos_text_editor_model::weight::Weight;
+use atomos_text_editor_model::weight::{LINE_BOUND, Weight};
 use sourceview5::prelude::*;
 
 use super::{
@@ -59,7 +64,7 @@ use super::{
 
 /// The tests of this part.
 pub(super) fn large_file_tests() -> Vec<Test> {
-    vec![
+    let mut tests = vec![
         Test::new(
             "a_document_one_character_below_the_large_size_is_highlighted",
             below_large,
@@ -137,6 +142,38 @@ pub(super) fn large_file_tests() -> Vec<Test> {
             "a_read_that_fails_or_is_cancelled_leaves_the_text_held_before",
             kept_when_not_read,
         ),
+    ];
+    tests.extend(bound_tests());
+    tests.extend(measurements());
+    tests
+}
+
+/// The tests of the bound on a line shown (the desktop's rule R12.7);
+/// those of the bound on a read are `read_bound`'s.
+fn bound_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "a_line_of_the_line_bound_opens_as_a_long_line_and_is_edited",
+            line_bound_kept,
+        ),
+        Test::new(
+            "a_line_past_the_line_bound_opens_read_only_wrapped_and_is_saved_as_read",
+            wrapped_past_the_line_bound,
+        ),
+        Test::new(
+            "a_position_in_a_wrapped_text_is_the_file_s_given_and_shown",
+            wrapped_positions,
+        ),
+        Test::new(
+            "a_wrapped_text_longer_than_a_step_is_saved_as_read_its_line_ends_whole",
+            wrapped_saved_in_steps,
+        ),
+    ]
+}
+
+/// The measurements of this part, run by hand.
+fn measurements() -> Vec<Test> {
+    vec![
         Test::ignored(
             "the_large_file_thresholds_are_measured",
             "a measurement: run it with --ignored when the large-file thresholds are measured again (measurement 0202), on a build VM",
@@ -158,7 +195,7 @@ pub(super) fn large_file_tests() -> Vec<Test> {
 /// A scratch directory under Cargo's temporary directory of the target
 /// (§5d rule 31): the large files the tests write are not put in the
 /// system's, a RAM disk on the build machines.
-fn large_scratch() -> tempfile::TempDir {
+pub(super) fn large_scratch() -> tempfile::TempDir {
     tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
@@ -240,11 +277,40 @@ fn in_mode(page: &Page, mode: LargeFileMode) {
     assert!(!document.is_highlight_syntax());
     assert!(!document.is_highlight_matching_brackets());
     assert!(!map_of(page).is_visible());
-    let reason = match mode {
-        LargeFileMode::Large => messages::LARGE_DOCUMENT,
-        LargeFileMode::LongLine => messages::LONG_LINES,
-    };
-    assert_eq!(banner_said(page), Some(translated(reason)));
+    match mode {
+        LargeFileMode::Large => {
+            assert_eq!(
+                banner_said(page),
+                Some(translated(messages::LARGE_DOCUMENT))
+            );
+        }
+        LargeFileMode::LongLine => {
+            assert_eq!(banner_said(page), Some(translated(messages::LONG_LINES)));
+        }
+        // The banner of a wrapped text has no button to be found by.
+        LargeFileMode::Wrapped(longest) => {
+            let told = wrapped_said(longest);
+            assert!(
+                super::revealed_banners(page).contains(&told),
+                "no banner says {told:?}"
+            );
+        }
+    }
+}
+
+/// What the banner of a wrapped text whose longest line has `longest`
+/// characters says: both counts grouped as the person's locale groups
+/// them, the form chosen by the first.
+fn wrapped_said(longest: u64) -> String {
+    let notation = atomos_desktop_kit::numbers::notation();
+    messages::counted(
+        messages::WRAPPED_LINES,
+        longest,
+        &[
+            &Count(longest).written(&notation),
+            &Count(LINE_BOUND).written(&notation),
+        ],
+    )
 }
 
 /// A new window whose pages show the map, the preference the large-file
@@ -405,7 +471,7 @@ fn closed_after(opening: Opening, window: Window) {
 /// pages and their documents, and GtkSourceView then highlighted the whole
 /// of a document no window showed, 10 MiB of C in the drain (measurement
 /// 0483).
-fn closed_with_fresh_preferences(window: Window) {
+pub(super) fn closed_with_fresh_preferences(window: Window) {
     closing(&window);
     drop(window);
     drained();
@@ -1070,13 +1136,13 @@ fn short_lines_moved_in_bounded_steps() {
     closed_with_fresh_preferences(window);
 }
 
-/// A text of 24,000 characters on its first line, marked UTF-8 by its byte
+/// A text of 6,000 characters on its first line, marked UTF-8 by its byte
 /// order mark, and a byte of no UTF-8 after it, which the read shows as its
 /// code (`encoding::Reading::Shown`): a line of more than [`LONG_LINE`]
-/// characters.
+/// characters, and no more than [`LINE_BOUND`].
 fn escaped_long_line() -> Vec<u8> {
     let mut contents = b"\xef\xbb\xbf".to_vec();
-    contents.extend_from_slice(&b"ascii ".repeat(4000));
+    contents.extend_from_slice(&b"ascii ".repeat(1000));
     contents.extend_from_slice(b"\ncaf\xe9\n");
     contents
 }
@@ -1341,6 +1407,334 @@ fn kept_when_not_read() {
     closed_with_fresh_preferences(window);
 }
 
+/// Verifies: R12.7. Technique: boundary. Oracle: specification.
+///
+/// A document whose longest line has [`LINE_BOUND`] characters, the bound
+/// itself, is shown as read, no line wrapped, in the large-file mode of a
+/// long line, a person's edit goes in, and a copy and a cut take the text
+/// as it is shown, the cut taking it out: the bound's value just below the
+/// wrapping that [`wrapped_past_the_line_bound`] meets one past it.
+fn line_bound_kept() {
+    let scratch = large_scratch();
+    let window = mapped_window();
+    let contents = c_with_line(usize::try_from(LINE_BOUND).unwrap_or(usize::MAX));
+    let page = opened_large(&window, scratch.path(), "bound.c", &contents);
+    let document = page.document();
+    in_mode(&page, LargeFileMode::LongLine);
+    assert!(!document.is_wrapped());
+    assert_eq!(document.line_count(), 4);
+    assert_eq!(document.saved_text().as_bytes(), contents.as_slice());
+    document.begin_user_action();
+    document.insert_at_cursor("typed ");
+    document.end_user_action();
+    assert!(text_of(&document).starts_with("typed int first;"));
+    document.select_range(&document.start_iter(), &document.iter_at_offset(6));
+    page.view().emit_copy_clipboard();
+    assert_eq!(clipboard_text(&page), "typed ");
+    document.select_range(&document.iter_at_offset(6), &document.iter_at_offset(9));
+    page.view().emit_cut_clipboard();
+    assert_eq!(clipboard_text(&page), "int");
+    assert!(text_of(&document).starts_with("typed  first;"));
+    closed_with_fresh_preferences(window);
+}
+
+/// Verifies: R12.7. Technique: boundary, state-transition. Oracle:
+/// specification.
+///
+/// A document whose longest line has one character more than
+/// [`LINE_BOUND`] opens wrapped -- that line broken once, before its last
+/// character, the others as they were --, read-only, not highlighted, and
+/// its banner says so with the longest line's length and offers no way
+/// out; neither the banner's way out nor a language chosen leaves the mode,
+/// the language chosen remembered; no edit goes in, a person's nor the
+/// program's. Its text is saved as it was read, never as it is shown: its
+/// draft's text, a save to its own file and a copy saved elsewhere hold the
+/// bytes read. A read of the file without the long line leaves the mode.
+fn wrapped_past_the_line_bound() {
+    let scratch = large_scratch();
+    let window = mapped_window();
+    let length = usize::try_from(LINE_BOUND).unwrap_or(usize::MAX) + 1;
+    let contents = c_with_line(length);
+    let page = opened_large(&window, scratch.path(), "past.c", &contents);
+    let document = page.document();
+    in_mode(&page, LargeFileMode::Wrapped(LINE_BOUND + 1));
+    assert!(document.is_wrapped());
+    let told = wrapped_said(LINE_BOUND + 1);
+    assert!(
+        of_type::<adw::Banner>(&page)
+            .iter()
+            .filter(|banner| banner.title() == told)
+            .all(|banner| banner.button_label().as_deref().is_none_or(str::is_empty)),
+        "the banner of a wrapped text offers a way out"
+    );
+    let shown = text_of(&document);
+    let lines: Vec<usize> = shown.split('\n').map(|line| line.chars().count()).collect();
+    assert_eq!(
+        lines,
+        vec![
+            10,
+            0,
+            usize::try_from(LINE_BOUND).unwrap_or(usize::MAX),
+            1,
+            9
+        ]
+    );
+    document.leave_large_file_mode();
+    let python = sourceview5::LanguageManager::default()
+        .language("python3")
+        .unwrap_or_else(|| panic!("GtkSourceView knows no Python"));
+    document.choose_language(Some(&python));
+    drained();
+    in_mode(&page, LargeFileMode::Wrapped(LINE_BOUND + 1));
+    assert_eq!(
+        document.language_choice(),
+        Some(Language::Id(
+            "python3"
+                .parse()
+                .unwrap_or_else(|error| panic!("{}", said(&error)))
+        ))
+    );
+    document.begin_user_action();
+    document.insert_at_cursor("typed ");
+    document.end_user_action();
+    document.insert_at_cursor("written ");
+    let (mut start, mut end) = document.bounds();
+    document.delete(&mut start, &mut end);
+    assert_eq!(
+        text_of(&document),
+        shown,
+        "an edit went into a wrapped text"
+    );
+    assert!(!document.is_modified());
+    copied_as_read(&page, &contents, &shown);
+    let file = document
+        .file()
+        .unwrap_or_else(|| panic!("the document has no file"));
+    let path = file
+        .path()
+        .unwrap_or_else(|| panic!("the file has no path"));
+    let saving = document.clone();
+    completed("the save", async move { saving.save(None).await })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        super::bytes(&path),
+        contents,
+        "the save wrote the wrapped lines"
+    );
+    assert!(!document.is_modified());
+    let copy = gio::File::for_path(scratch.path().join("copy.c"));
+    let saving = document.clone();
+    let target = copy.clone();
+    completed("the copy", async move { saving.save(Some(&target)).await })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let copied = copy
+        .path()
+        .unwrap_or_else(|| panic!("the copy has no path"));
+    assert_eq!(
+        super::bytes(&copied),
+        contents,
+        "the copy holds the wrapped lines"
+    );
+    assert_eq!(text_of(&document), shown, "the save changed the text shown");
+    // The document's file is the copy now, saved as its file.
+    let long = usize::try_from(LONG_LINE).unwrap_or(usize::MAX) + 1;
+    std::fs::write(&copied, c_with_line(long)).unwrap_or_else(|error| panic!("{}", said(&error)));
+    read_again_from_its_file(&page);
+    assert!(!document.is_wrapped());
+    unwrapped_again(&page);
+    closed_with_fresh_preferences(window);
+}
+
+/// Asserts that a selection of `page`'s wrapped text across its break is
+/// copied as it was read, by a copy and by a cut, which takes nothing out
+/// of the `shown` text; the whole text likewise, as the `contents` read
+/// without their last line end, and as saved and counted.
+fn copied_as_read(page: &Page, contents: &[u8], shown: &str) {
+    let document = page.document();
+    let break_at = i32::try_from(12 + LINE_BOUND).unwrap_or(i32::MAX);
+    document.select_range(
+        &document.iter_at_offset(break_at - 2),
+        &document.iter_at_offset(break_at + 2),
+    );
+    page.view().emit_copy_clipboard();
+    assert_eq!(clipboard_text(page), "xxx");
+    document.select_range(
+        &document.iter_at_offset(break_at - 1),
+        &document.iter_at_offset(break_at + 1),
+    );
+    page.view().emit_cut_clipboard();
+    assert_eq!(clipboard_text(page), "x");
+    assert_eq!(text_of(&document), shown, "a cut went into a wrapped text");
+    super::activate(page, "page.copy-all");
+    assert_eq!(
+        clipboard_text(page).as_bytes(),
+        contents.strip_suffix(b"\n").unwrap_or(contents)
+    );
+    assert_eq!(document.saved_text().as_bytes(), contents);
+    assert_eq!(
+        document.text_as_read().as_bytes(),
+        contents.strip_suffix(b"\n").unwrap_or(contents),
+        "the text counted holds the breaks"
+    );
+}
+
+/// The text on `page`'s clipboard.
+fn clipboard_text(page: &Page) -> String {
+    let clipboard = page.clipboard();
+    completed("the clipboard", async move {
+        clipboard.read_text_future().await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .map_or_else(
+        || panic!("the clipboard holds no text"),
+        |text| text.to_string(),
+    )
+}
+
+/// Asserts that `page`, read again after it was wrapped with a line past
+/// [`LONG_LINE`] and within [`LINE_BOUND`], is in the large-file mode of a
+/// long line -- its banner's button, gone while it was wrapped, back -- in
+/// the language a person chose while it was wrapped, set aside, and its
+/// text editable.
+fn unwrapped_again(page: &Page) {
+    let document = page.document();
+    // The banner of a long line is found by its button.
+    in_mode(page, LargeFileMode::LongLine);
+    assert!(matches!(
+        document.language_choice(),
+        Some(Language::Id(id)) if id.as_str() == "python3"
+    ));
+    let before = document.char_count();
+    document.place_cursor(&document.start_iter());
+    document.begin_user_action();
+    document.insert_at_cursor("typed ");
+    document.end_user_action();
+    assert_eq!(
+        document.char_count(),
+        before + 6,
+        "a person could not edit a text read again unwrapped"
+    );
+    assert!(text_of(&document).starts_with("typed "));
+    document.set_modified(false);
+}
+
+/// Verifies: R12.7. Technique: boundary. Oracle: specification.
+///
+/// A position in a text shown wrapped is the file's, given or shown: the
+/// command line's line and column and the go-to-line bar's are placed in
+/// the text as it was read -- a column past a break, a line after one --;
+/// the cursor's position, as the document, the page and the status bar
+/// give it, is read back so; and a selection across a break counts the
+/// characters read, not the break.
+fn wrapped_positions() {
+    let scratch = large_scratch();
+    let window = window();
+    let bound = usize::try_from(LINE_BOUND).unwrap_or(usize::MAX);
+    let column = |index: u64| u32::try_from(index).unwrap_or(u32::MAX);
+    let contents = format!(
+        "int first;\n\n{}y{}z tail\nint last;\n",
+        "x".repeat(bound),
+        "x".repeat(bound - 1)
+    );
+    let asked = gio::File::for_path(scratch.path().join("positions.c"));
+    session().open_at(
+        &asked,
+        Target::At(Position {
+            line: 3,
+            column: Some(column(2 * LINE_BOUND + 1)),
+        }),
+    );
+    let page = opened_large(&window, scratch.path(), "positions.c", contents.as_bytes());
+    let document = page.document();
+    assert!(document.is_wrapped());
+    let at_cursor = || document.iter_at_mark(&document.get_insert()).char();
+    assert_eq!(at_cursor(), 'z', "the command line's column");
+    assert_eq!(
+        document.cursor(),
+        Position {
+            line: 3,
+            column: Some(column(2 * LINE_BOUND + 1))
+        }
+    );
+    assert_eq!(page.position(), format!("Ln 3, Col {}", 2 * LINE_BOUND + 1));
+    assert!(page.go_to(&format!("3:{}", LINE_BOUND + 1)));
+    assert_eq!(at_cursor(), 'y', "the go-to-line bar's column");
+    assert_eq!(page.position(), format!("Ln 3, Col {}", LINE_BOUND + 1));
+    assert!(page.go_to("4"));
+    assert_eq!(at_cursor(), 'i', "the line after the wrapped one");
+    assert_eq!(
+        document.cursor(),
+        Position {
+            line: 4,
+            column: Some(1)
+        }
+    );
+    // A selection across the first break: two characters read.
+    let place = |column: u64| {
+        document.place_cursor_at(Target::At(Position {
+            line: 3,
+            column: Some(u32::try_from(column).unwrap_or(u32::MAX)),
+        }));
+        document.iter_at_mark(&document.get_insert())
+    };
+    let start = place(LINE_BOUND);
+    let end = place(LINE_BOUND + 2);
+    document.select_range(&end, &start);
+    drained();
+    let bar = of_type::<Statusbar>(&window)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("the window has no status bar"));
+    let shown: Vec<String> = of_type::<gtk::Label>(&bar)
+        .iter()
+        .map(|label| label.label().to_string())
+        .collect();
+    assert!(shown.contains(&"2".to_owned()), "{shown:?}");
+    assert!(
+        shown.contains(&format!("Ln 3, Col {}", LINE_BOUND + 2)),
+        "{shown:?}"
+    );
+    closed_with_fresh_preferences(window);
+}
+
+/// Verifies: R12.7. Technique: boundary. Oracle: specification.
+///
+/// A wrapped text longer than a step of the copy a save writes ([`SLICE`]
+/// characters), its lines ended by `\r\n` and one of them parted by the
+/// step's end, is saved as it was read, byte for byte: the copy's steps
+/// keep a line end of two characters whole.
+fn wrapped_saved_in_steps() {
+    let scratch = large_scratch();
+    let window = mapped_window();
+    let bound = usize::try_from(LINE_BOUND).unwrap_or(usize::MAX);
+    let mut contents = format!("{}\r\n", "x".repeat(bound + 1));
+    // Shown, the line above holds a break: the `\r` of the last line of
+    // `a` ends the step, its `\n` begins the next.
+    let filler = SLICE - 1 - (contents.len() + 1);
+    contents.push_str(&format!("{}\r\n", "a".repeat(78)).repeat(filler / 80));
+    contents.push_str(&"a".repeat(filler % 80));
+    contents.push_str("\r\ntail\r\n");
+    let page = opened_large(&window, scratch.path(), "steps.txt", contents.as_bytes());
+    let document = page.document();
+    assert!(document.is_wrapped());
+    let mut at = document.iter_at_offset(i32::try_from(SLICE).unwrap_or(i32::MAX));
+    assert_eq!(at.char(), '\n');
+    assert!(
+        at.backward_char() && at.char() == '\r',
+        "no line end parted"
+    );
+    let copy = gio::File::for_path(scratch.path().join("copy.txt"));
+    let saving = document.clone();
+    let target = copy.clone();
+    completed("the copy", async move { saving.save(Some(&target)).await })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let copied = copy
+        .path()
+        .unwrap_or_else(|| panic!("the copy has no path"));
+    assert_eq!(super::bytes(&copied), contents.as_bytes());
+    closed_with_fresh_preferences(window);
+}
+
 // The measurement 0202.
 
 /// A mebibyte.
@@ -1371,11 +1765,18 @@ enum Case {
     Line(usize),
     /// The same line in a file of no language.
     PlainLine(usize),
+    /// [`LARGE`] characters of no language in lines of so many characters:
+    /// what a text of one long line shows wrapped at that many.
+    Lines(usize),
+    /// The same lines in a view that does not wrap them, a preference a
+    /// person may set: every line on the screen a paragraph laid out whole.
+    NoWrap(usize),
 }
 
 impl Case {
     /// The case `written` names: `prose:<MiB>`, `source:<MiB>`,
-    /// `line:<characters>`, `plainline:<characters>`.
+    /// `line:<characters>`, `plainline:<characters>`,
+    /// `lines:<characters a line>`, `nowrap:<characters a line>`.
     fn read(written: &str) -> Self {
         let (kind, length) = written
             .split_once(':')
@@ -1388,6 +1789,8 @@ impl Case {
             "source" => Self::Source(length),
             "line" => Self::Line(length),
             "plainline" => Self::PlainLine(length),
+            "lines" => Self::Lines(length),
+            "nowrap" => Self::NoWrap(length),
             _ => panic!("{written}: no kind {kind}"),
         }
     }
@@ -1395,7 +1798,7 @@ impl Case {
     /// The file's name, whose suffix GtkSourceView guesses the language by.
     const fn file_name(self) -> &'static str {
         match self {
-            Self::Prose(_) | Self::PlainLine(_) => "prose.txt",
+            Self::Prose(_) | Self::PlainLine(_) | Self::Lines(_) | Self::NoWrap(_) => "prose.txt",
             Self::Source(_) | Self::Line(_) => "source.c",
         }
     }
@@ -1406,6 +1809,9 @@ impl Case {
             Self::Prose(mebibytes) => prose(mebibytes * MEBIBYTE),
             Self::Source(mebibytes) => source(mebibytes * MEBIBYTE),
             Self::Line(characters) | Self::PlainLine(characters) => line(characters),
+            Self::Lines(width) | Self::NoWrap(width) => {
+                lines_of(usize::try_from(LARGE).unwrap_or(usize::MAX), width)
+            }
         }
     }
 }
@@ -1465,6 +1871,19 @@ fn line(characters: usize) -> Vec<u8> {
     let mut text = Vec::with_capacity(characters + piece.len());
     while text.len() < characters {
         text.extend_from_slice(piece);
+    }
+    text.truncate(characters);
+    text
+}
+
+/// `characters` characters of [`line`]'s C in lines of `width` characters
+/// each, the last perhaps shorter, the line ends counted among them.
+fn lines_of(characters: usize, width: usize) -> Vec<u8> {
+    let one = line(width);
+    let mut text = Vec::with_capacity(characters + width + 1);
+    while text.len() < characters {
+        text.extend_from_slice(&one);
+        text.push(b'\n');
     }
     text.truncate(characters);
     text
@@ -1657,6 +2076,12 @@ fn measure(case: Case, scratch: &Path) {
     let file = scratch.join(case.file_name());
     std::fs::write(&file, case.text()).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drafts = scratch.join("drafts");
+    if let Case::NoWrap(_) = case {
+        session()
+            .settings()
+            .set_boolean(keys::WRAP_TEXT, false)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
     let window = window();
     let mut said = vec![format!("0202 case={case:?}")];
     let base = resident();

@@ -8,6 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::LazyLock;
 
+use atomos_text_editor_model::weight::Wrapped;
 use glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -119,6 +120,11 @@ pub struct Document {
     pub(super) large_file_mode: Cell<Option<super::LargeFileMode>>,
     /// The language the large-file mode set aside, set again as it is left.
     pub(super) withheld_language: RefCell<Option<sourceview5::Language>>,
+    /// Where the text read was broken to be shown, where a line of it was
+    /// longer than the model's bound (the desktop's rule R12.7): the breaks
+    /// that the text as it is saved leaves out, and that no edit but a
+    /// read's moves (`Document::is_locked`).
+    pub(super) wrapped: RefCell<Option<Wrapped>>,
     /// The watch on the file, while the document has a native one.
     pub(super) monitor: RefCell<Option<gio::FileMonitor>>,
     /// The file's stamp (its entity tag, size, device and inode) when it was
@@ -197,6 +203,7 @@ impl Default for Document {
             language_chosen: Cell::new(false),
             large_file_mode: Cell::new(None),
             withheld_language: RefCell::new(None),
+            wrapped: RefCell::new(None),
             monitor: RefCell::new(None),
             stamp: RefCell::new(None),
             stamp_queries: Cell::new(0),
@@ -250,8 +257,9 @@ impl ObjectImpl for Document {
         document.set_implicit_trailing_newline(true);
         document.connect_cursor_moved(super::Document::cursor_moved);
         // A person's edit while the text is read, after its read failed, or
-        // of a file they may not write, is stopped before any handler sees
-        // it (`Document::is_locked`): the view stays editable, for an
+        // of a file they may not write, and any edit of a wrapped text but
+        // a read's, is stopped before any handler sees it
+        // (`Document::is_locked`): the view stays editable, for an
         // uneditable view breaks input methods (upstream's #454).
         document.connect_insert_text(|document, _, _| {
             if document.is_locked() {

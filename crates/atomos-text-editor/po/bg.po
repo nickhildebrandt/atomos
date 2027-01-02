@@ -765,6 +765,12 @@ msgstr ""
 msgid "Read as %s: this file is not UTF-8."
 msgstr ""
 
+#. translators: a banner over a document shown with its lines wrapped; the first %s is replaced with how many characters its longest line has, the second %s with the most characters a line is shown with, both numbers grouped as the language groups them, such as “1,048,576” and “10,000”; the plural form follows the first
+msgid "Read-only and not highlighted: the longest line has %s character, more than the %s a line is shown with, so the lines are wrapped"
+msgid_plural "Read-only and not highlighted: the longest line has %s characters, more than the %s a line is shown with, so the lines are wrapped"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Recent files are removed from the list. Drafts are kept."
 msgstr ""
 
@@ -860,6 +866,10 @@ msgstr "Папката не може да бъде отворена във „Ф
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
 msgstr "Системата за печат не посочи причина"
+
+#. translators: the first %s is replaced with how much text was read when the read was stopped, the second %s with the largest size opened, both in decimal units with a no-break space before the unit, what was read rounded up, such as “401 MB”
+msgid "The read was stopped after %s, more than the %s the Text Editor opens"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"

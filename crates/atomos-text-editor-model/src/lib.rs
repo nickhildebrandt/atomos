@@ -29,7 +29,8 @@
 //!   a selection touches, and trimming the blanks lines end in
 //!   ([`editing`]);
 //! - what the large-file policy weighs of a text read: its characters and
-//!   its longest line's, counted as it comes in ([`weight`]).
+//!   its longest line's, counted as it comes in, and where a line longer
+//!   than the one bound on a line shown is broken to be shown ([`weight`]).
 //!
 //! The crate translates nothing and holds no message: the program says
 //! every word a person reads. The upstream files each module ports are
