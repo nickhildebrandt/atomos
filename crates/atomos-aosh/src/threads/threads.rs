@@ -382,12 +382,12 @@ mod tests {
     use nix::sys::signal::{SigSet, SigmaskHow, Signal};
 
     use super::{spawn, thread_id};
+    use crate::timeout::Timeout;
 
     use std::sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicI32, Ordering},
     };
-    use std::time::Duration;
 
     #[test]
     fn test_thread_ids() {
@@ -461,7 +461,7 @@ mod tests {
         let lock = mutex.lock().unwrap();
         let (_lock, timeout) = ctx
             .condvar
-            .wait_timeout_while(lock, Duration::from_secs(5), |()| {
+            .wait_timeout_while(lock, Timeout::Answer.duration(), |()| {
                 println!("looping with lock held");
                 if ctx.val.load(Ordering::Acquire) != 5 {
                     println!("test_pthread: value did not yet reach goal");
