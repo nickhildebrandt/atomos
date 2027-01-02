@@ -2310,13 +2310,17 @@ fn declassified(end: &LastTree<'_>, listed: &Listed) -> Vec<Finding> {
         let Some(why) = of_security(base, base, row) else {
             continue;
         };
-        let test = &row.test;
+        let identity = &row.identity;
         let kept: Vec<&Landed> = listed
             .landed
             .iter()
-            .filter(|landed| landed.test == *test)
+            .filter(|landed| landed.identity == *identity)
             .collect();
-        if trace::found(base, test) && !trace::found(tree, test) {
+        // A job's red has no test to rename, move or remove.
+        if let Identity::Test(test) = identity
+            && trace::found(base, test)
+            && !trace::found(tree, test)
+        {
             found.push(finding(
                 SECURITY_ID,
                 LIST,
@@ -2363,7 +2367,10 @@ const UNNAMED: &str = "the base traced it to no requirement of security, and the
 /// `verifies:` name, read in the base, `before`; or, where they name none,
 /// the base's reading of it.
 fn lost(before: &trace::Reading<'_>, row: &Landed) -> String {
-    let mut ids = trace::secured(before, &row.test);
+    let mut ids = match &row.identity {
+        Identity::Test(test) => trace::secured(before, test),
+        Identity::Job(_) => Vec::new(),
+    };
     if let Some(id) = &row.verifies
         && before.is_security(id) == Some(true)
         && !ids.contains(id)
