@@ -55,6 +55,10 @@ pub const SOCKET: &str = "/run/atomos-keyring/give";
 /// # Errors
 ///
 /// Where its mode cannot be set.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the socket the keyring has just bound, reached by a unit's own program whatever its user"
+)]
 pub fn reachable(path: &std::path::Path) -> Result<(), std::io::Error> {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666))
