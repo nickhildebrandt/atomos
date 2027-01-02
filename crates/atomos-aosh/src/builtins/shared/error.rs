@@ -2,8 +2,8 @@
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/shared/error.rs`; the message
 //! catalogue's look-up cut, English only; the help a person is sent to is
-//! the command's `--help`; its names by atomos's rules, its items
-//! documented and tests added.
+//! the command's `--help`, or `help NAME` where it takes `--help` as data;
+//! its names by atomos's rules, its items documented and tests added.
 //!
 //! The error a builtin reports: its message, the command and subcommand
 //! it is said for, and the trailers a person may be shown -- where in the
@@ -355,7 +355,7 @@ mod tests {
             .write_to(&mut output);
         assert_eq!(
             output.contents(),
-            "test: plain\n(Type '__fish_print_help test' for related documentation)\n"
+            "test: plain\n(Type 'help test' for related documentation)\n"
         );
         let debugged = format!("{:?}", error_text!("shown").stacktrace(&parser));
         assert!(debugged.contains("stacktrace: true"), "{debugged}");

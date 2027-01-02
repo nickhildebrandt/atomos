@@ -15,6 +15,7 @@ mod misc;
 mod pages;
 
 pub use error::*;
+pub(crate) use help::asks_for_page;
 pub use help::{Page, page};
 pub use misc::*;
 

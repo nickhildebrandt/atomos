@@ -361,6 +361,11 @@ const BUILTINS: &[Builtin] = &[
         page: page("functions"),
     },
     Builtin {
+        name: L!("help"),
+        function: help::help,
+        page: page("help"),
+    },
+    Builtin {
         name: L!("history"),
         function: history::history,
         page: page("history"),
@@ -654,6 +659,7 @@ pub fn builtin_get_desc(name: &wstr) -> Option<&'static wstr> {
         _ if name == "for" => L!("Perform a set of commands multiple times"),
         _ if name == "function" => L!("Define a new function"),
         _ if name == "functions" => L!("List or remove functions"),
+        _ if name == "help" => L!("Print the page of a command"),
         _ if name == "history" => L!("History of commands executed by user"),
         _ if name == "if" => L!("Evaluate block if condition is true"),
         _ if name == "jobs" => L!("Print currently running jobs"),
@@ -1346,8 +1352,8 @@ mod tests {
 
     /// The builtins whose arguments are data, `--help` among them, as their
     /// pages say: POSIX's `echo`, `printf`, `test` and `[`, `true`, `false`
-    /// and `:`, `count` ("not even -h or --help"), `eval`, `_`, and
-    /// `breakpoint`, which takes nothing.
+    /// and `:`, `count` ("not even -h or --help") and `eval`, whose pages
+    /// `help` prints.
     /// Verifies: REQ-SHELL-476. Technique: exhaustive, over every builtin
     /// and every keyword the builtins answer `--help` for. Oracle: the
     /// pages of `doc_src/cmds`, as the generator converted them: each

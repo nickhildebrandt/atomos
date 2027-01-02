@@ -282,8 +282,14 @@ fn print_debug_categories() {
 
 /// Reads the options in `arguments` into `options`: the index of the first
 /// argument that is no option, or the status to exit with at once (an
-/// option that only prints, or one refused).
-fn parse_options(arguments: &[WString], options: &mut Options) -> ControlFlow<i32, usize> {
+/// option that only prints, or one refused). `--help` and `--version`
+/// print through `out`, which writes standard output where the program
+/// runs.
+fn parse_options(
+    arguments: &[WString],
+    options: &mut Options,
+    out: &mut dyn FnMut(&str),
+) -> ControlFlow<i32, usize> {
     let mut shim_arguments: Vec<&wstr> = arguments.iter().map(AsRef::as_ref).collect();
     let mut getopt = WGetopter::new(SHORT_OPTS, LONG_OPTS, &mut shim_arguments);
     while let Some(option) = getopt.next_opt() {
@@ -305,7 +311,7 @@ fn parse_options(arguments: &[WString], options: &mut Options) -> ControlFlow<i3
             'o' => options.debug_output = Some(as_path()),
             'f' => options.features = argument.to_owned(),
             'h' => {
-                printf!("%s", HELP.text);
+                out(HELP.text);
                 return ControlFlow::Break(0);
             }
             'i' => options.is_interactive_session = true,
@@ -330,7 +336,7 @@ fn parse_options(arguments: &[WString], options: &mut Options) -> ControlFlow<i3
             }
             'P' => options.enable_private_mode = true,
             'v' => {
-                printf!("%s\n", version_string("aosh"));
+                out(&format!("{}\n", version_string("aosh")));
                 return ControlFlow::Break(0);
             }
             // fish accepts the option and does nothing with it.
@@ -450,10 +456,11 @@ fn throwing_main() -> i32 {
 
     let arguments: Vec<WString> = env::args_os().map(osstr2wcstring).collect();
     let mut options = Options::default();
-    let first_operand = match parse_options(&arguments, &mut options) {
-        ControlFlow::Continue(first_operand) => first_operand,
-        ControlFlow::Break(status) => return status,
-    };
+    let first_operand =
+        match parse_options(&arguments, &mut options, &mut |text| printf!("%s", text)) {
+            ControlFlow::Continue(first_operand) => first_operand,
+            ControlFlow::Break(status) => return status,
+        };
 
     // `--debug-output` before `$FISH_DEBUG_OUTPUT`; an empty argument names
     // no file and the variable is not read then (as fish 4.10.0).
@@ -689,6 +696,7 @@ mod tests {
         use std::ffi::OsString;
         use std::ops::ControlFlow;
 
+        use crate::builtins::page;
         use crate::prelude::*;
         use crate::program::{Options, milliseconds, parse_options};
 
@@ -700,7 +708,7 @@ mod tests {
                 .map(WString::from_str)
                 .collect();
             let mut options = Options::default();
-            let flow = parse_options(&arguments, &mut options);
+            let flow = parse_options(&arguments, &mut options, &mut |_| {});
             (flow, options)
         }
 
@@ -747,7 +755,7 @@ mod tests {
             let (_, options) = parsed(&["--private"]);
             assert!(!options.no_config && options.enable_private_mode);
             let mut options = Options::default();
-            let flow = parse_options(&[WString::from_str("-aosh")], &mut options);
+            let flow = parse_options(&[WString::from_str("-aosh")], &mut options, &mut |_| {});
             assert_eq!(flow, ControlFlow::Continue(1));
             assert!(options.is_login);
         }
@@ -786,6 +794,30 @@ mod tests {
                 assert_eq!(flow, ControlFlow::Break(0), "{asked}");
                 assert_eq!(options.batch_commands, Vec::<OsString>::new(), "{asked}");
             }
+        }
+
+        /// Verifies: REQ-SHELL-478. Technique: partition. Oracle: `doc_src/cmds/aosh.rst` as the Shell compiles it in --
+        /// `--help` and `-h` print the program's page and nothing else,
+        /// `--version` atomos-version's line, each on the output handed in;
+        /// an option that only runs prints nothing there.
+        #[test]
+        fn help_prints_the_program_s_page_and_version_its_line() {
+            let _serial = crate::tests::prelude::serial();
+            let version = format!("{}\n", crate::builtins::version_string("aosh"));
+            for (asked, expected) in [
+                ("--help", page("aosh").text),
+                ("-h", page("aosh").text),
+                ("--version", version.as_str()),
+                ("-l", ""),
+            ] {
+                let arguments = [WString::from_str("aosh"), WString::from_str(asked)];
+                let mut out = String::new();
+                let _flow = parse_options(&arguments, &mut Options::default(), &mut |text| {
+                    out.push_str(text);
+                });
+                assert_eq!(out, expected, "{asked}");
+            }
+            assert!(page("aosh").text.starts_with("aosh - "));
         }
 
         /// Verifies: REQ-SHELL-297. Technique: partition. Oracle: fish's

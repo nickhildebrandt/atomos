@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/breakpoint.rs`; the breakpoint's block
 //! split into `debugged` for its tests, its names by atomos's rules and its
-//! tests added.
+//! tests added; a sole `--help` its page.
 //!
 //! The `breakpoint` builtin: stops a script and reads commands from the
 //! terminal until the person ends the debugger (`doc_src/cmds/breakpoint.rst`).
@@ -17,7 +17,8 @@ use crate::reader::reader_read;
 use crate::{error_format, error_text};
 
 /// Runs `breakpoint`: in an interactive Shell, reads and runs commands
-/// from the terminal in the breakpoint's scope until the person ends it.
+/// from the terminal in the breakpoint's scope until the person ends it; a
+/// sole `--help` prints its page (REQ-SHELL-477).
 ///
 /// # Errors
 ///
@@ -30,6 +31,10 @@ pub fn breakpoint(
     argv: &mut [&wstr],
 ) -> BuiltinResult {
     let cmd = argv[0];
+    if asks_for_page(&argv[1..]) {
+        builtin_print_help(parser, streams, cmd);
+        return Ok(SUCCESS);
+    }
     if argv.len() != 1 {
         error_format!(Error::UNEXP_ARG_COUNT, 0, argv.len() - 1)
             .cmd(cmd)
