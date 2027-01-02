@@ -185,7 +185,7 @@ proptest! {
     /// The list holds one suite; any other identifiers are refused, and
     /// named as they were.
     #[test]
-    fn a_suite_not_on_the_list_is_refused(kem: u16, kdf: u16, aead: u16) {
+    fn any_suite_off_the_list_is_refused(kem: u16, kdf: u16, aead: u16) {
         let named = Suite::named([kem, kdf, aead]);
         if [kem, kdf, aead] == [0x51, 2, 2] {
             prop_assert_eq!(named, Ok(Suite::HpkeMlkem1024P384));
