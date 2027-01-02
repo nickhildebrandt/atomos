@@ -88,7 +88,8 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # How long a test waits for a listing read on a thread of its own: the
-# categories every test of atomos waits by (§5d rule 35).
+# categories every test of atomos waits by (§5d rule 35); and a search run
+# in a process of its own whose address space is bounded.
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The directories the tests write into (§5d rule 31).

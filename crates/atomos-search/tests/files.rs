@@ -25,6 +25,7 @@ use std::sync::atomic::AtomicBool;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::specified::INVALID_ARGS;
 use atomos_files_model::engine;
+use atomos_files_model::hidden::{Said, Saying};
 use atomos_files_model::search::{Indexed, Outcome, Query, SearchBounds, indexed, walked};
 use atomos_search::serving;
 use atomos_search_interface::find::{self, FOUND, Find, Found};
@@ -74,8 +75,10 @@ fn through_index(
     };
     let query = Query::new(text).expect("a query");
     let mut listed = BTreeSet::new();
+    let said = Said::new();
     let outcome = indexed(
         folder,
+        Saying::new(folder, &said),
         &answer,
         &query,
         &bounds,
@@ -103,8 +106,10 @@ fn through_walk(folder: &Path, text: &str, hidden: bool) -> BTreeSet<PathBuf> {
         ..SearchBounds::DEFAULT
     };
     let mut listed = BTreeSet::new();
+    let said = Said::new();
     let outcome = walked(
         folder,
+        Saying::new(folder, &said),
         &query,
         &bounds,
         &AtomicBool::new(false),
@@ -375,9 +380,10 @@ fn as_files_searches(
     };
     let query = Query::new(text).expect("a query");
     let mut rows = Vec::new();
+    let said = Said::new();
     let outcome = engine::searched(
         &home.join(folder),
-        home_given,
+        Saying::new(home_given, &said),
         bus.ok_or(atomos_dbus::address::Unnamed::Session),
         &query,
         &bounds,

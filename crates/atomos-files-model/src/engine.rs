@@ -26,6 +26,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::files::FILES_INDEX_NOT_ASKED;
 use atomos_search_interface::find::{self, Find, Found};
 
+use crate::hidden::Saying;
 use crate::search::{self, Hit, Indexed, Outcome, Query, SearchBounds};
 
 /// The longest the bus is waited for, and the service's answer: the bus
@@ -64,8 +65,9 @@ pub fn session_bus() -> Result<String, Unnamed> {
     atomos_dbus::address::of_the_process(atomos_dbus::address::Bus::Session)
 }
 
-/// Searches `folder` for `query` within `bounds`, the home at `home` and
-/// the session bus at `bus`, as the bus's one reader names it
+/// Searches `folder` for `query` within `bounds`, the home and what a
+/// `.hidden` list past its bound is said by at `saying`, and the session
+/// bus at `bus`, as the bus's one reader names it
 /// ([`atomos_dbus::address::of_the_process`]): its hits handed
 /// to `found`; how it ended, and an error where the folder walked could not
 /// be read.
@@ -75,14 +77,14 @@ pub fn session_bus() -> Result<String, Unnamed> {
 /// The walk's, where `folder` was walked and could not be read.
 pub fn searched(
     folder: &Path,
-    home: &Path,
+    saying: Saying<'_>,
     bus: Result<&str, Unnamed>,
     query: &Query,
     bounds: &SearchBounds,
     cancel: &AtomicBool,
     found: &mut dyn FnMut(Hit),
 ) -> Result<Outcome, crate::listing::Error> {
-    if folder.starts_with(home) {
+    if folder.starts_with(saying.home()) {
         match asked(folder, bus, query, bounds.hidden) {
             Ok(Found::Held {
                 found: uris,
@@ -95,7 +97,7 @@ pub fn searched(
                     closed: &closed,
                 };
                 return Ok(search::indexed(
-                    folder, &answer, query, bounds, cancel, found,
+                    folder, saying, &answer, query, bounds, cancel, found,
                 ));
             }
             Ok(Found::Unheld) => {}
@@ -112,7 +114,7 @@ pub fn searched(
             }
         }
     }
-    search::walked(folder, query, bounds, cancel, found)
+    search::walked(folder, saying, query, bounds, cancel, found)
 }
 
 /// What the person's search service on the bus at `bus` answers for
@@ -150,6 +152,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::{searched, session_bus};
+    use crate::hidden::{Said, Saying};
     use crate::search::{Outcome, Query, SearchBounds};
 
     /// A home of the test's own: a report at its root, one in a folder, a
@@ -198,9 +201,10 @@ mod tests {
     fn found(folder: &Path, home: &Path, bus: Option<&str>) -> (Vec<String>, Outcome) {
         let query = Query::new("report").expect("a query");
         let mut hits = Vec::new();
+        let said = Said::new();
         let outcome = searched(
             folder,
-            home,
+            Saying::new(home, &said),
             bus.ok_or(Unnamed::Session),
             &query,
             &SearchBounds::DEFAULT,

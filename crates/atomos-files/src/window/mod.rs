@@ -25,12 +25,15 @@ mod actions;
 mod imp;
 mod work;
 
+use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::location::Mode;
+use atomos_files_model::hidden::Said;
 use atomos_files_model::location::{self, Location};
 use atomos_files_model::navigation::Navigation;
 
@@ -72,16 +75,18 @@ enum Opened {
 impl Window {
     /// A window of `application` with one tab, showing `place`, with its
     /// `settings`, the application's undo `history`, reading the files of
-    /// `machine`.
+    /// `machine`, a `.hidden` list past its bound said where `said`, the
+    /// application's for its run, has not said its place.
     #[must_use]
     pub fn new(
         application: &adw::Application,
         settings: &gio::Settings,
         history: &History,
         machine: &Machine,
+        said: &Arc<Said>,
         place: Location,
     ) -> Self {
-        let window = Self::without_tabs(application, settings, history, machine);
+        let window = Self::without_tabs(application, settings, history, machine, said);
         window.add_slot(Navigation::new(place), Opened::Shown);
         window
     }
@@ -93,6 +98,7 @@ impl Window {
         settings: &gio::Settings,
         history: &History,
         machine: &Machine,
+        said: &Arc<Said>,
     ) -> Self {
         let window: Self = glib::Object::builder()
             .property("application", application)
@@ -101,15 +107,16 @@ impl Window {
             .build();
         window.imp().thumbnails.set_helper(&machine.thumbnailer);
         let _ = window.imp().machine.set(machine.clone());
+        let _ = window.imp().said.set(Arc::clone(said));
         crate::file_actions::follow(&machine.installed);
         places::drives(&window);
         window.view_options_folded();
         window
     }
 
-    /// A window like this one -- its application, settings, history and
-    /// machine -- without a tab yet; none where the window has left its
-    /// application.
+    /// A window like this one -- its application, settings, history,
+    /// machine and places said -- without a tab yet; none where the window
+    /// has left its application.
     fn sibling(&self) -> Option<Self> {
         let application = self.application().and_downcast::<adw::Application>()?;
         let machine = self.imp().machine.get()?.clone();
@@ -118,6 +125,7 @@ impl Window {
             &self.settings(),
             &self.history(),
             &machine,
+            &self.said(),
         ))
     }
 
@@ -445,7 +453,12 @@ impl Window {
     /// where `opened` says.
     fn add_slot(&self, navigation: Navigation, opened: Opened) -> Slot {
         let imp = self.imp();
-        let slot = Slot::new(&self.settings(), &imp.thumbnails, &self.mount_table());
+        let slot = Slot::new(
+            &self.settings(),
+            &imp.thumbnails,
+            &self.mount_table(),
+            &self.said(),
+        );
         let view = &*imp.tab_view;
         let page = view.add_page(&slot, view.selected_page().as_ref());
         // The page's title, loading and tooltip follow the tab's place,
@@ -724,6 +737,13 @@ impl Window {
             .map_or_default(|machine| machine.mount_table.clone())
     }
 
+    /// The places the application has said a `.hidden` list past its bound
+    /// for in its run; a value of the window's own where it was made
+    /// without one, made once and kept for every tab and sibling it makes.
+    pub(crate) fn said(&self) -> Arc<Said> {
+        said_held(&self.imp().said)
+    }
+
     /// Where the backup's files say what it keeps of the datasets.
     pub(crate) fn backup(&self) -> PathBuf {
         self.imp()
@@ -948,4 +968,45 @@ fn first_selected(widget: &gtk::Widget) -> Option<gtk::Widget> {
         child = here.next_sibling();
     }
     None
+}
+
+/// The places said that `cell` holds: the application's where it was given
+/// one, else one made the first time it is asked and kept in it, so that
+/// every ask of one window answers the same value -- never a new one at
+/// each, which would say a place again for every tab.
+fn said_held(cell: &OnceCell<Arc<Said>>) -> Arc<Said> {
+    Arc::clone(cell.get_or_init(Arc::default))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::OnceCell;
+    use std::sync::Arc;
+
+    use atomos_files_model::hidden::Said;
+
+    use super::said_held;
+
+    /// Verifies: REQ-SEC-288. Technique: partition. Oracle: specification.
+    ///
+    /// A window's places said are one value for all it asks of them: the
+    /// application's where it was given them, and where not one of its own,
+    /// made once and kept, so that its tabs and the windows it makes say a
+    /// place once between them (hiddenlists interdiff review 2, finding 1).
+    /// Inputs: equivalence partitioning -- a cell given a value, and one
+    /// empty, each asked twice. Judged by: the values' identity.
+    #[test]
+    fn a_window_asked_twice_for_its_places_said_answers_one_value() {
+        let given = Arc::new(Said::new());
+        let held = OnceCell::from(Arc::clone(&given));
+        assert!(Arc::ptr_eq(&said_held(&held), &given));
+        assert!(Arc::ptr_eq(&said_held(&held), &given));
+        let empty = OnceCell::new();
+        let first = said_held(&empty);
+        assert!(
+            Arc::ptr_eq(&first, &said_held(&empty)),
+            "kept, not made anew"
+        );
+        assert!(!Arc::ptr_eq(&first, &given));
+    }
 }

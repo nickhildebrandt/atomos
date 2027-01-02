@@ -22,9 +22,11 @@
 //! compositor's (R23.13).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_files_model::hidden::Said;
 use atomos_files_model::location::Location;
 
 use crate::history::History;
@@ -117,19 +119,24 @@ pub fn run() -> glib::ExitCode {
 
 /// Files's application, its options and actions in place, reading the
 /// files of `machine`. The kit says the version and opens the settings as
-/// it is launched.
+/// it is launched. It holds one set of the places said for its run -- a
+/// `.hidden` list past its bound is said once a run for each place
+/// (`atomos_files_model::hidden::Said`) -- which every window and the
+/// opening of a search's result share.
 #[must_use]
 pub fn application(machine: &Machine) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_OPEN);
     let history = History::new();
     let machine = machine.clone();
+    let said = Arc::new(Said::new());
     application.set_option_context_parameter_string(Some(&translated(messages::OPTION_URIS)));
     let opened = {
         let history = history.clone();
         let machine = machine.clone();
+        let said = Arc::clone(&said);
         move |application: &adw::Application, settings: &gio::Settings, places: Vec<Location>| {
             for place in places {
-                Window::new(application, settings, &history, &machine, place).present();
+                Window::new(application, settings, &history, &machine, &said, place).present();
             }
         }
     };
@@ -140,6 +147,8 @@ pub fn application(machine: &Machine) -> adw::Application {
             history,
             #[strong]
             machine,
+            #[strong]
+            said,
             move |application: &adw::Application, _, _| {
                 let Some(settings) = program::settings(application) else {
                     return;
@@ -152,7 +161,7 @@ pub fn application(machine: &Machine) -> adw::Application {
                         || Location::Folder(glib::home_dir()),
                         |browser| browser.place(),
                     );
-                Window::new(application, &settings, &history, &machine, place).present();
+                Window::new(application, &settings, &history, &machine, &said, place).present();
             }
         ))
         .build();
@@ -163,6 +172,8 @@ pub fn application(machine: &Machine) -> adw::Application {
             history,
             #[strong]
             machine,
+            #[strong]
+            said,
             move |application: &adw::Application, _, parameter| {
                 let (Some(settings), Some(text)) = (
                     program::settings(application),
@@ -175,6 +186,7 @@ pub fn application(machine: &Machine) -> adw::Application {
                     &settings,
                     &history,
                     &machine,
+                    &said,
                     Location::Folder(glib::home_dir()),
                 );
                 if let Some(browser) = window.browser() {
@@ -184,26 +196,28 @@ pub fn application(machine: &Machine) -> adw::Application {
             }
         ))
         .build();
-    application.add_action_entries([new_window, search, open_file()]);
+    application.add_action_entries([new_window, search, open_file(said)]);
     application
 }
 
 /// The action [`OPEN_FILE`]: the file its URI names opened beneath the
-/// home folder ([`launcher::open_uri`]). The application holds itself
-/// while it opens, so that an instance the bus started for the action
-/// alone does not end in the middle.
-fn open_file() -> gio::ActionEntry<adw::Application> {
+/// home folder ([`launcher::open_uri`]), a `.hidden` list past its bound
+/// said by `said`, the application's for its run. The application holds
+/// itself while it opens, so that an instance the bus started for the
+/// action alone does not end in the middle.
+fn open_file(said: Arc<Said>) -> gio::ActionEntry<adw::Application> {
     gio::ActionEntry::builder(OPEN_FILE)
         .parameter_type(Some(glib::VariantTy::STRING))
-        .activate(|application: &adw::Application, _, parameter| {
+        .activate(move |application: &adw::Application, _, parameter| {
             let held = application.hold();
+            let said = Arc::clone(&said);
             let application = application.clone();
             let uri = parameter
                 .and_then(glib::Variant::str)
                 .unwrap_or_default()
                 .to_owned();
             glib::spawn_future_local(async move {
-                launcher::open_uri(&application, &glib::home_dir(), &uri).await;
+                launcher::open_uri(&application, &glib::home_dir(), &said, &uri).await;
                 drop(held);
             });
         })

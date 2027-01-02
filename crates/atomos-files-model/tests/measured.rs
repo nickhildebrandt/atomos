@@ -15,6 +15,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use atomos_files_model::hidden::{Said, Saying};
 use atomos_files_model::listing::{Bounds, read};
 use atomos_testkit::own_time::own_time;
 
@@ -68,11 +69,17 @@ fn a_folder_of_ten_thousand_entries_is_listed() {
         .expect("a folder");
     laid(folder.path());
     let cancel = AtomicBool::new(false);
+    let said = Said::new();
     let pass = || {
-        read(black_box(folder.path()), &Bounds::DEFAULT, &cancel)
-            .expect("listed")
-            .entries
-            .len()
+        read(
+            black_box(folder.path()),
+            Saying::new(Path::new("/"), &said),
+            &Bounds::DEFAULT,
+            &cancel,
+        )
+        .expect("listed")
+        .entries
+        .len()
     };
     let entries = pass();
     assert_eq!(entries, ENTRIES);

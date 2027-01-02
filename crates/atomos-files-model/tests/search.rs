@@ -15,6 +15,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use atomos_files_model::hidden::{Said, Saying};
 use atomos_files_model::listing::{Error, Kind};
 use atomos_files_model::search::{
     Hit, Indexed, LONGEST_QUERY, Outcome, Query, SearchBounds, indexed, walked,
@@ -44,6 +45,12 @@ fn search_tree(root: &Path, paths: &[&str]) {
     }
 }
 
+/// The home folder the searches are made with: one no test's folder lies
+/// in.
+fn search_home() -> &'static Path {
+    Path::new("/nonexistent-home")
+}
+
 /// The query of `text`, which must make one.
 fn query(text: &str) -> Query {
     Query::new(text).unwrap_or_else(|| panic!("{text:?} makes a query"))
@@ -60,6 +67,7 @@ fn walked_below(
     let mut found = Vec::new();
     let outcome = walked(
         root,
+        Saying::new(search_home(), &Said::new()),
         &query(text),
         bounds,
         &AtomicBool::new(false),
@@ -245,6 +253,7 @@ fn a_hit_carries_its_entry() {
     let mut found: Vec<Hit> = Vec::new();
     let outcome = walked(
         directory.path(),
+        Saying::new(search_home(), &Said::new()),
         &query("song"),
         &SearchBounds::DEFAULT,
         &AtomicBool::new(false),
@@ -284,6 +293,7 @@ fn a_search_ends_at_a_cancel_and_at_its_deadline() {
     let cancel = AtomicBool::new(true);
     let outcome = walked(
         directory.path(),
+        Saying::new(search_home(), &Said::new()),
         &query("a"),
         &SearchBounds::DEFAULT,
         &cancel,
@@ -294,6 +304,7 @@ fn a_search_ends_at_a_cancel_and_at_its_deadline() {
     let mut count = 0;
     let outcome = walked(
         directory.path(),
+        Saying::new(search_home(), &Said::new()),
         &query("a"),
         &SearchBounds::DEFAULT,
         &cancel,
@@ -322,6 +333,7 @@ fn the_starting_folder_must_be_read_and_the_rest_may_not() {
     let any = query("x");
     let missing = walked(
         &directory.path().join("missing"),
+        Saying::new(search_home(), &Said::new()),
         &any,
         &SearchBounds::DEFAULT,
         &AtomicBool::new(false),
@@ -331,6 +343,7 @@ fn the_starting_folder_must_be_read_and_the_rest_may_not() {
     search_tree(directory.path(), &["x-file", "closed/", "closed/x-inside"]);
     let file = walked(
         &directory.path().join("x-file"),
+        Saying::new(search_home(), &Said::new()),
         &any,
         &SearchBounds::DEFAULT,
         &AtomicBool::new(false),
@@ -378,6 +391,7 @@ fn a_folder_removed_before_it_is_searched_is_an_error() {
     let through = Path::new("/proc/self/fd").join(held.as_raw_fd().to_string());
     let searched = walked(
         &through,
+        Saying::new(search_home(), &Said::new()),
         &query("x"),
         &SearchBounds::DEFAULT,
         &AtomicBool::new(false),
@@ -411,6 +425,7 @@ fn an_entry_whose_information_may_not_be_read_is_what_its_folder_says() {
     let mut found: Vec<Hit> = Vec::new();
     let outcome = walked(
         directory.path(),
+        Saying::new(search_home(), &Said::new()),
         &query("x"),
         &SearchBounds::DEFAULT,
         &AtomicBool::new(false),
@@ -464,15 +479,23 @@ fn indexed_in(
         closed: &closed,
     };
     let mut hits = Vec::new();
-    let outcome = indexed(folder, &answer, &query(text), bounds, cancel, &mut |hit| {
-        hits.push(
-            hit.path
-                .strip_prefix(folder)
-                .expect("beneath the folder")
-                .to_string_lossy()
-                .into_owned(),
-        );
-    });
+    let outcome = indexed(
+        folder,
+        Saying::new(search_home(), &Said::new()),
+        &answer,
+        &query(text),
+        bounds,
+        cancel,
+        &mut |hit| {
+            hits.push(
+                hit.path
+                    .strip_prefix(folder)
+                    .expect("beneath the folder")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        },
+    );
     (hits, outcome)
 }
 
@@ -552,6 +575,7 @@ fn the_index_s_names_are_shown_as_entries_and_hidden_as_a_walk_hides_them() {
     };
     let outcome = indexed(
         directory.path(),
+        Saying::new(search_home(), &Said::new()),
         &answer,
         &query("x"),
         &EVERYTHING,
@@ -561,23 +585,31 @@ fn the_index_s_names_are_shown_as_entries_and_hidden_as_a_walk_hides_them() {
     assert_eq!((count, outcome), (0, Outcome::Complete));
 }
 
-/// Verifies: R4.6. Technique: state-transition. Oracle: specification.
+/// Verifies: R4.6, REQ-SEC-288. Technique: state-transition. Oracle: specification.
 ///
-/// Each folder the index's names lie in is opened, and its `.hidden` file
-/// read, once a search, not once a name (the independent review of
-/// filesonsearch, finding 4): states -- a folder's first name read, its
-/// `.hidden` file then rewritten to hide the next, the next read. Judged by:
-/// the next name shown as the folder's list read at the first, not hidden.
+/// Each folder the index's names lie in is opened once a search, and its
+/// `.hidden` list read at most twice, not once a name (the independent
+/// review of filesonsearch, finding 4; codequality-r20-1): scanned for its
+/// first name, then read into a set that answers the rest. Inputs: state
+/// transition -- a folder's first two names read, its `.hidden` list then
+/// rewritten to hide the third, the third read. Judged by: the third name
+/// shown, as the folder's list read at the second, not hidden.
 #[test]
-fn a_folder_s_hidden_list_is_read_once_a_search_of_the_index_s_names() {
+fn a_folder_s_hidden_list_is_read_at_most_twice_a_search_of_the_index_s_names() {
     let directory = search_directory();
     search_tree(
         directory.path(),
-        &["Documents/", "Documents/a report", "Documents/b report"],
+        &[
+            "Documents/",
+            "Documents/a report",
+            "Documents/b report",
+            "Documents/c report",
+        ],
     );
     let found = [
         uri(&directory.path().join("Documents/a report")),
         uri(&directory.path().join("Documents/b report")),
+        uri(&directory.path().join("Documents/c report")),
     ];
     let answer = Indexed {
         found: &found,
@@ -585,18 +617,20 @@ fn a_folder_s_hidden_list_is_read_once_a_search_of_the_index_s_names() {
         closed: &[],
     };
     let list = directory.path().join("Documents/.hidden");
+    fs::write(&list, b"x\n").expect("the list");
     let mut hits = Vec::new();
     let outcome = indexed(
         directory.path(),
+        Saying::new(search_home(), &Said::new()),
         &answer,
         &query("report"),
         &EVERYTHING,
         &AtomicBool::new(false),
         &mut |hit| {
-            if hits.is_empty() {
-                fs::write(&list, b"b report\n").expect("the list rewritten");
-            }
             hits.push((hit.entry.display_name, hit.entry.hidden));
+            if hits.len() == 2 {
+                fs::write(&list, b"c report\n").expect("the list rewritten");
+            }
         },
     );
     assert_eq!(outcome, Outcome::Complete);
@@ -604,8 +638,49 @@ fn a_folder_s_hidden_list_is_read_once_a_search_of_the_index_s_names() {
         hits,
         [
             ("a report".to_owned(), false),
-            ("b report".to_owned(), false)
+            ("b report".to_owned(), false),
+            ("c report".to_owned(), false)
         ]
+    );
+}
+
+/// Verifies: REQ-SEC-288. Technique: state-transition. Oracle: specification.
+///
+/// Nothing of a folder's `.hidden` list outlives its search: a list edited
+/// after a search is read afresh by the next, walked or asked of the index
+/// (codequality-standing: no answer that can be stale). Inputs: state
+/// transition -- a search, the list rewritten, the same search again.
+/// Judged by: the names found before and after, as each list hides them.
+#[test]
+fn a_hidden_list_edited_after_a_search_is_read_afresh_by_the_next() {
+    let directory = search_directory();
+    search_tree(directory.path(), &["a note", "b note"]);
+    let list = directory.path().join(".hidden");
+    fs::write(&list, b"a note\n").expect("the list");
+    let (before, _) = hits(directory.path(), "note", &SearchBounds::DEFAULT);
+    fs::write(&list, b"b note\n").expect("the list rewritten");
+    let (after, _) = hits(directory.path(), "note", &SearchBounds::DEFAULT);
+    assert_eq!(
+        (before, after),
+        (vec!["b note".to_owned()], vec!["a note".to_owned()])
+    );
+    let never = AtomicBool::new(false);
+    let shown = || {
+        let answer = (&["a note", "b note"][..], true, &[][..]);
+        let (names, _) = indexed_in(
+            directory.path(),
+            answer,
+            "note",
+            &SearchBounds::DEFAULT,
+            &never,
+        );
+        names
+    };
+    let before = shown();
+    fs::write(&list, b"a note\n").expect("the list rewritten again");
+    assert_eq!(
+        (before, shown()),
+        (vec!["a note".to_owned()], vec!["b note".to_owned()])
     );
 }
 
@@ -730,6 +805,7 @@ fn the_folders_the_index_holds_closed_are_walked() {
     let mut beneath_root = 0;
     let outcome = indexed(
         Path::new("/"),
+        Saying::new(search_home(), &Said::new()),
         &proc_closed,
         &query("self"),
         &SearchBounds::DEFAULT,

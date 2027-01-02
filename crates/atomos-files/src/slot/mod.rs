@@ -18,11 +18,13 @@ mod imp;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::motion::{self, Reload};
 use atomos_desktop_kit::operations::DELAY;
+use atomos_files_model::hidden::Said;
 use atomos_files_model::location::Location;
 
 use crate::browser::{Browser, State};
@@ -50,13 +52,23 @@ glib::wrapper! {
 impl Slot {
     /// A tab of the person's home folder's files, its views following
     /// `settings`, its thumbnails asked of `thumbnails`, its trash's other
-    /// file systems found by `mount_table`; it shows nothing until it is
-    /// sent somewhere ([`Browser::go`], [`Browser::resume`]).
+    /// file systems found by `mount_table`, a `.hidden` list past its bound
+    /// said where `said`, the application's for its run, has not said its
+    /// place; it shows nothing until it is sent somewhere
+    /// ([`Browser::go`], [`Browser::resume`]).
     #[must_use]
-    pub fn new(settings: &gio::Settings, thumbnails: &Queue, mount_table: &Path) -> Self {
+    pub fn new(
+        settings: &gio::Settings,
+        thumbnails: &Queue,
+        mount_table: &Path,
+        said: &Arc<Said>,
+    ) -> Self {
         let slot: Self = glib::Object::builder()
             .property("settings", settings)
-            .property("browser", Browser::new(&glib::home_dir(), mount_table))
+            .property(
+                "browser",
+                Browser::new(&glib::home_dir(), mount_table, said),
+            )
             .build();
         slot.set_thumbnails(thumbnails);
         slot

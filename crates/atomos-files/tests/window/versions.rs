@@ -230,6 +230,7 @@ impl Dataset {
             &super::fresh_settings(),
             &super::history(),
             &machine,
+            &super::places_said(),
             Location::Folder(self.at(folder)),
         );
         atomos_desktop_testkit::picture::presented(&window)

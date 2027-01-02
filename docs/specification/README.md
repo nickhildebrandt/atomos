@@ -1625,6 +1625,7 @@ not the decision tables or the mutants.
 | crates/atomos-files-model/src/conflict.rs | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); CONTRIBUTING §7a rule 10 | keeps a taken name free, the newcomer renamed; a fault replaces a person's file |
 | crates/atomos-files-model/src/drives.rs | major | M22.23 | the mounted drives the sidebar lists |
 | crates/atomos-files-model/src/engine.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md); M22.54 | which engine searches a folder: the person's search asked where its index holds it, the walk where not; a fault walks, or ends a search cut short and says why, visibly |
+| crates/atomos-files-model/src/hidden.rs | major | M22.844; REQ-SEC-288 | a folder's `.hidden` list read within its bounds, once a folder a call, for every part of Files; a fault shows or hides an entry wrongly, visibly, or holds more of Files' memory than its bound |
 | crates/atomos-files-model/src/lib.rs | major | M22.23 | the crate's surface |
 | crates/atomos-files-model/src/listing.rs | major | M22.23 | a folder's entries and what the views show; a fault is visible |
 | crates/atomos-files-model/src/location.rs | major | M22.23 | the location the path bar or command line names; a fault opens the wrong folder, visibly |

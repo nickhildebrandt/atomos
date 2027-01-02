@@ -6,6 +6,7 @@
 //! `src/nautilus-files-view.c`).
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::sync::Arc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -13,6 +14,7 @@ use atomos_desktop_kit::location::{PathBar, ViewOptions};
 use atomos_desktop_kit::operations::Indicator;
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_kit::tabs::ClosedTabs;
+use atomos_files_model::hidden::Said;
 use atomos_files_model::location::Location;
 use atomos_files_model::navigation::Navigation;
 
@@ -105,6 +107,9 @@ pub struct Window {
     /// The files of the machine Files reads beyond a person's: the
     /// thumbnailer, the mount table and where the apps are installed.
     pub(super) machine: OnceCell<Machine>,
+    /// The places the application has said a `.hidden` list past its bound
+    /// for in its run, which its windows' tabs share.
+    pub(super) said: OnceCell<Arc<Said>>,
     /// The sidebar's section of drives, and how many places come before
     /// them.
     pub(super) drives: RefCell<Option<(atomos_desktop_kit::sidebar::SidebarSection, usize)>>,
@@ -157,6 +162,7 @@ impl Default for Window {
             places: RefCell::default(),
             connected: RefCell::default(),
             machine: OnceCell::default(),
+            said: OnceCell::default(),
             drives: RefCell::default(),
             thumbnails: Queue::default(),
             toast: RefCell::default(),

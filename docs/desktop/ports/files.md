@@ -63,7 +63,7 @@ planned.
 
 | Upstream file (lines) | Content | Rust target | Notes |
 |---|---|---|---|
-| nautilus-directory-async.c (4225), nautilus-directory.c (1685), nautilus-file.c (8750) | a folder's entries, each entry's information, hidden and backup names | model `listing` (`read`, `entry`, `hidden_names`) | bounded, in the order of the names' bytes |
+| nautilus-directory-async.c (4225), nautilus-directory.c (1685), nautilus-file.c (8750) | a folder's entries, each entry's information, hidden and backup names | model `listing` (`read`, `entry`, `entries`, `trashed`) and `hidden` (`Lists`, `list`, `scanned`) | bounded, in the order of the names' bytes; a `.hidden` list bounded in the names it gives and the folders a call holds |
 | nautilus-file.c (`nautilus_file_compare_for_sort`) | sorting | model `order` (`compare`), names by `atomos_matching::compare_names` (decision 0205, item 5), where upstream took GLib's `g_utf8_collate_key_for_filename` | a total order (F15) |
 | nautilus-location-entry.c (783), GIO's `g_file_parse_name`, `g_filename_from_uri`, `g_filename_to_uri` | a typed location | model `location` (`read`, `uri`, `path_of_uri`), the `file` URI written and read by `atomos-uri` (decision 0366) | two F (F16) |
 | nautilus-filename-validator.c (538), nautilus-filename-utilities.c (505) | a typed name judged; a name's extension | model `naming` (`judge`, `stem`, `extension_start`) | |
@@ -112,14 +112,21 @@ person's file system and four small formats beside it.
   resolves no link either. A location is written as a URI as
   `g_filename_to_uri` writes one.
 - **A folder's entries** (model `listing`). Read with the information
-  upstream asks GIO for: kind (folder, file, link and whether it leads to a
-  folder, special file), size, modification time and whether it is hidden.
-  A link is followed for its size, time and kind, and is itself where it
-  leads nowhere. Hidden is GIO's `standard::is-hidden` or
+  upstream asks GIO for: kind (folder, file, link and whether it leads to
+  a folder, special file), size, modification time and whether it is
+  hidden. A link is followed for its size, time and kind, and is itself
+  where it leads nowhere. Hidden is GIO's `standard::is-hidden` or
   `standard::is-backup`, as upstream takes them together
   (`src/nautilus-file.c:2367-2375`): a leading dot, a name the folder's
-  `.hidden` file lists (one name a line, bounded), or a trailing `~`. At
-  most a million entries, in the order of their names' bytes.
+  `.hidden` file lists, or a trailing `~`. The list (model `hidden`, one
+  name a line) gives at most 1,024 names from at most 256 KiB, the rest
+  shown and said to the journal by where the folder lies; one call -- a
+  listing, a search, Recent's or Starred's entries -- holds at most 64
+  folders' lists and none after it ends, a folder asked once read line by
+  line for its one name, a folder asked again read into a set once. A
+  trashed file is hidden by its original name alone, never by a `.hidden`
+  among the trashed files. At most a million entries, in the order of
+  their names' bytes.
 - **The trash** (`atomos-trash`, the desktop's one trash, which the
   Trash portal and the Image Viewer's Save use too): the freedesktop.org
   Trash Specification 1.0's home trash, `$XDG_DATA_HOME/Trash`, and the
@@ -1031,6 +1038,14 @@ brackets are upstream issues.
     program is putting in it at that moment: each file goes with its own
     information file only; an emptying stopped short leaves what was put
     in the trash undoable.
+28. **F** A folder's `.hidden` of hundreds of thousands of names fills the
+    file manager's memory: GIO reads the whole file into a table of its
+    names for every folder it is asked of (`read_hidden_file`, from
+    memory: GLib's source could not be read where this was written). Files
+    takes at most 1,024 names from at most 256 KiB of one list, holds the
+    lists of at most 64 folders a call and none after it, and says a list
+    past a bound to the journal by where its folder lies, once a run for
+    each place (codequality-r20-1, roadmap M22.844).
 
 ### 9.4 For a decision
 
@@ -1058,6 +1073,7 @@ decided.
 | D17 | Undoing a copy | deletes the copies for good after "Permanently Delete…?" [#4219] | asks as upstream asks, then deletes them for good; declined, the copy stays to be undone | kept |
 | D18 | Restoring from the trash | undoable ("_Undo Restore From Trash") [#2526 asks a toast] | not recorded in the history | record it, with a toast naming where it went |
 | D19 | Where a search's names come from | the loaded folder, the indexer and the crawler together, their hits merged and ranked by relevance | the central search's names index where it holds the folder -- beneath the home, not held closed -- asked by `Find` with Show Hidden Files' state, the index's names listed and the folders it holds closed beneath the folder (`.git`, `node_modules`, a tagged cache) walked, on the folder's own mount; a kept index answers at once, what changed since the last session found once the walk at the start has swapped in; the descriptor walk (`atomos-tree-walk`) where the index does not hold the folder, on the search's worker thread alone; the service not reached: the search ends shown as cut short and the journal says why (`files-index-not-asked`), no walk in its place; no relevance, as the views never sorted by it (D15); what is hidden -- a dot name, a backup's `~`, a `.hidden` list's name -- is Files' own filter of what either finds | decided (filesonsearch, archreview-r24 R24-5, clarity r36 A36-3) |
+| D20 | How long a folder's `.hidden` list is kept | GIO keeps a folder's list for some seconds across its questions (`read_hidden_file`'s cache, from memory) | read afresh by every listing, search and reading of Recent or Starred, held only while it lasts (model `hidden`) | kept: no answer older than its call |
 
 ### 9.5 Against the rulebook's later rules
 

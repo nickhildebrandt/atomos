@@ -6,8 +6,7 @@
 //! what it says, and the same listing whatever order the entries were made
 //! in.
 
-use std::collections::BTreeSet;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
@@ -16,9 +15,8 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
 
-use atomos_files_model::listing::{
-    Bounds, Entry, Error, Kind, LONGEST_HIDDEN_FILE, entry, hidden_names, is_hidden, read,
-};
+use atomos_files_model::hidden::{Said, Saying};
+use atomos_files_model::listing::{Bounds, Entry, Error, Kind, entries, entry, read, trashed};
 use atomos_files_model::messages;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
@@ -58,11 +56,22 @@ fn listing_mode(path: &Path, mode: u32) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// The home folder the listings are read with: one no test's folder lies
+/// in.
+fn listing_home() -> &'static Path {
+    Path::new("/nonexistent-home")
+}
+
 /// The listing of `folder`, which must read.
 fn listed(folder: &Path, bounds: Bounds) -> Vec<Entry> {
-    read(folder, &bounds, &AtomicBool::new(false))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        .entries
+    read(
+        folder,
+        Saying::new(listing_home(), &Said::new()),
+        &bounds,
+        &AtomicBool::new(false),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    .entries
 }
 
 /// The entry named `name` of `entries`.
@@ -165,8 +174,16 @@ fn listed_promptly(folder: &Path, name: &str) -> (Vec<Entry>, Entry) {
     let (sender, receiver) = mpsc::channel();
     let (folder, path) = (folder.to_path_buf(), folder.join(name));
     std::thread::spawn(move || {
-        let read = read(&folder, &Bounds::DEFAULT, &AtomicBool::new(false));
-        let _ = sender.send((read.map(|listing| listing.entries), entry(&path)));
+        let read = read(
+            &folder,
+            Saying::new(listing_home(), &Said::new()),
+            &Bounds::DEFAULT,
+            &AtomicBool::new(false),
+        );
+        let _ = sender.send((
+            read.map(|listing| listing.entries),
+            entry(&path, Saying::new(listing_home(), &Said::new())),
+        ));
     });
     let (entries, one) = receiver
         .recv_timeout(Timeout::Answer.duration())
@@ -222,34 +239,89 @@ fn sure_removed(path: &Path) {
     fs::remove_file(path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// Verifies: REQ-SEC-288. Technique: partition. Oracle: specification.
+///
+/// A trashed file is hidden by the name it came with alone, never by a
+/// `.hidden` among the trashed files: a trashed `.hidden` leaves the
+/// Trash's view as it was (codequality-r20-1). Inputs: equivalence
+/// partitioning of original names -- a plain one the trashed `.hidden`
+/// names, one with a dot, one with a `~`, and the trashed `.hidden`
+/// itself. Judged by: each entry's name shown and its being hidden.
 #[test]
-fn hidden_names_are_read_line_by_line_and_bounded() {
-    let names = hidden_names(b"a\n\nb/c\nd\r\n\xff\xfe\nlast");
-    let expected: BTreeSet<OsString> = [&b"a"[..], &b"d\r"[..], &b"\xff\xfe"[..], &b"last"[..]]
-        .into_iter()
-        .map(|bytes| OsStr::from_bytes(bytes).to_owned())
+fn a_trashed_file_is_hidden_by_its_original_name_alone() {
+    let directory = listing_directory();
+    let files = directory.path();
+    for name in ["report", "notes.2", "draft", ".hidden"] {
+        listing_write(&files.join(name), b"report\nnotes.2\ndraft\n");
+    }
+    let shown = |name: &str, original: &str| {
+        let entry = trashed(&files.join(name), OsStr::new(original))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        (entry.display_name, entry.hidden)
+    };
+    assert_eq!(shown("report", "report"), ("report".to_owned(), false));
+    assert_eq!(shown("notes.2", ".notes"), (".notes".to_owned(), true));
+    assert_eq!(shown("draft", "draft~"), ("draft~".to_owned(), true));
+    assert_eq!(shown(".hidden", ".hidden"), (".hidden".to_owned(), true));
+    let gone = trashed(&files.join("gone"), OsStr::new("gone"));
+    assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
+}
+
+/// Verifies: REQ-SEC-288. Technique: scenario. Oracle: specification.
+///
+/// The entries of Recent or Starred are read as one entry is, each hidden
+/// by its own name or its folder's `.hidden` list, a path gone left out,
+/// and none read once the caller cancelled. Inputs: a scenario of a list
+/// naming one of two files, a file with a dot, a path gone. Judged by: the
+/// paths and whether each is hidden, against [`entry`]'s answer for each.
+#[test]
+fn the_entries_of_paths_are_read_as_one_entry_is() {
+    let directory = listing_directory();
+    let root = directory.path();
+    for name in ["kept", "listed", ".dotted"] {
+        listing_write(&root.join(name), b"");
+    }
+    listing_write(&root.join(".hidden"), b"listed\n");
+    let paths: Vec<_> = ["kept", "listed", ".dotted", "gone", "listed"]
+        .iter()
+        .map(|name| root.join(name))
         .collect();
-    assert_eq!(names, expected);
-    let long = "x".repeat(256);
-    assert!(hidden_names(long.as_bytes()).is_empty());
-    assert_eq!(hidden_names("x".repeat(255).as_bytes()).len(), 1);
-    let bound = usize::try_from(LONGEST_HIDDEN_FILE).unwrap_or(usize::MAX);
-    let mut text = vec![b'\n'; bound];
-    text.extend_from_slice(b"\nbeyond");
-    assert!(
-        hidden_names(&text).is_empty(),
-        "nothing past the bound is read"
+    let read: Vec<(String, bool)> = entries(
+        &paths,
+        Saying::new(listing_home(), &Said::new()),
+        &AtomicBool::new(false),
+    )
+    .into_iter()
+    .map(|(path, entry)| {
+        let alone = listing_entry(path);
+        assert_eq!(alone, entry, "as one entry is read");
+        (entry.display_name, entry.hidden)
+    })
+    .collect();
+    assert_eq!(
+        read,
+        [
+            ("kept".to_owned(), false),
+            ("listed".to_owned(), true),
+            (".dotted".to_owned(), true),
+            ("listed".to_owned(), true),
+        ]
+    );
+    assert_eq!(
+        entries(
+            &paths,
+            Saying::new(listing_home(), &Said::new()),
+            &AtomicBool::new(true)
+        ),
+        Vec::<(&Path, Entry)>::new(),
+        "none read once cancelled"
     );
 }
 
-#[test]
-fn hiddenness_is_judged_by_the_name_alone_and_the_list() {
-    let list: BTreeSet<OsString> = [OsString::from("kept")].into_iter().collect();
-    assert!(is_hidden(OsStr::new(".a"), &list));
-    assert!(is_hidden(OsStr::new("a~"), &list));
-    assert!(is_hidden(OsStr::new("kept"), &list));
-    assert!(!is_hidden(OsStr::new("a.b~c"), &list));
-    assert!(!is_hidden(OsStr::new(""), &list));
+/// The entry at `path`, which must read.
+fn listing_entry(path: &Path) -> Entry {
+    entry(path, Saying::new(listing_home(), &Said::new()))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -259,8 +331,13 @@ fn a_folder_past_its_bound_keeps_its_first_names() {
     for name in ["d", "b", "e", "a", "c"] {
         listing_write(&root.join(name), b"");
     }
-    let listing = read(root, &Bounds { entries: 3 }, &AtomicBool::new(false))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let listing = read(
+        root,
+        Saying::new(listing_home(), &Said::new()),
+        &Bounds { entries: 3 },
+        &AtomicBool::new(false),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(listing.truncated);
     let names: Vec<&str> = listing
         .entries
@@ -268,8 +345,13 @@ fn a_folder_past_its_bound_keeps_its_first_names() {
         .map(|entry| entry.display_name.as_str())
         .collect();
     assert_eq!(names, ["a", "b", "c"]);
-    let whole = read(root, &Bounds { entries: 5 }, &AtomicBool::new(false))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let whole = read(
+        root,
+        Saying::new(listing_home(), &Said::new()),
+        &Bounds { entries: 5 },
+        &AtomicBool::new(false),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!whole.truncated);
     assert_eq!(whole.entries.len(), 5);
 }
@@ -278,11 +360,21 @@ fn a_folder_past_its_bound_keeps_its_first_names() {
 fn a_cancelled_listing_says_so() {
     let directory = listing_directory();
     listing_write(&directory.path().join("a"), b"");
-    let result = read(directory.path(), &Bounds::DEFAULT, &AtomicBool::new(true));
+    let result = read(
+        directory.path(),
+        Saying::new(listing_home(), &Said::new()),
+        &Bounds::DEFAULT,
+        &AtomicBool::new(true),
+    );
     assert!(matches!(result, Err(Error::Cancelled)));
     let empty = listing_directory();
-    let listing = read(empty.path(), &Bounds::DEFAULT, &AtomicBool::new(true))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let listing = read(
+        empty.path(),
+        Saying::new(listing_home(), &Said::new()),
+        &Bounds::DEFAULT,
+        &AtomicBool::new(true),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         listing.entries.is_empty(),
         "an empty folder has nothing to cancel"
@@ -304,7 +396,12 @@ fn every_failure_is_its_own_error_and_says_upstreams_words() {
     let directory = listing_directory();
     let root = directory.path();
     let cancel = AtomicBool::new(false);
-    let missing = read(&root.join("missing"), &Bounds::DEFAULT, &cancel);
+    let missing = read(
+        &root.join("missing"),
+        Saying::new(listing_home(), &Said::new()),
+        &Bounds::DEFAULT,
+        &cancel,
+    );
     let Err(error @ Error::NotFound { .. }) = missing else {
         panic!("a missing folder is not found");
     };
@@ -312,8 +409,12 @@ fn every_failure_is_its_own_error_and_says_upstreams_words() {
     assert_eq!(text.message, messages::NOT_FOUND_NAMED);
     assert!(text.to_string().contains("missing"));
     listing_write(&root.join("file"), b"");
-    let Err(error @ Error::NotAFolder { .. }) = read(&root.join("file"), &Bounds::DEFAULT, &cancel)
-    else {
+    let Err(error @ Error::NotAFolder { .. }) = read(
+        &root.join("file"),
+        Saying::new(listing_home(), &Said::new()),
+        &Bounds::DEFAULT,
+        &cancel,
+    ) else {
         panic!("a file is no folder");
     };
     assert_eq!(
@@ -321,7 +422,12 @@ fn every_failure_is_its_own_error_and_says_upstreams_words() {
         Some(messages::NOT_A_FOLDER)
     );
     listing_link("loop", &root.join("loop"));
-    let Err(error @ Error::Io { .. }) = read(&root.join("loop"), &Bounds::DEFAULT, &cancel) else {
+    let Err(error @ Error::Io { .. }) = read(
+        &root.join("loop"),
+        Saying::new(listing_home(), &Said::new()),
+        &Bounds::DEFAULT,
+        &cancel,
+    ) else {
         panic!("a link to itself is an error of the system");
     };
     let said = error.text().unwrap_or_else(|| panic!("it is said"));
@@ -344,7 +450,12 @@ fn a_folder_that_may_not_be_read_is_refused() {
     let closed = directory.path().join("closed");
     listing_folder(&closed);
     listing_mode(&closed, 0o000);
-    let result = read(&closed, &Bounds::DEFAULT, &AtomicBool::new(false));
+    let result = read(
+        &closed,
+        Saying::new(listing_home(), &Said::new()),
+        &Bounds::DEFAULT,
+        &AtomicBool::new(false),
+    );
     let readable = fs::read_dir(&closed).is_ok();
     listing_mode(&closed, 0o755);
     if readable {
@@ -393,20 +504,26 @@ fn one_entry_is_read_with_its_folders_list() {
     let root = directory.path();
     listing_write(&root.join("secret"), b"1");
     listing_write(&root.join(".hidden"), b"secret\n");
-    let secret = entry(&root.join("secret"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let secret = entry(
+        &root.join("secret"),
+        Saying::new(listing_home(), &Said::new()),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         (secret.kind, secret.size, secret.hidden),
         (Kind::File, 1, true)
     );
-    let top =
-        entry(Path::new("/")).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let top = entry(Path::new("/"), Saying::new(listing_home(), &Said::new()))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         (top.name.as_os_str(), top.kind),
         (OsStr::new("/"), Kind::Folder)
     );
     assert!(matches!(
-        entry(&root.join("missing")),
+        entry(
+            &root.join("missing"),
+            Saying::new(listing_home(), &Said::new())
+        ),
         Err(Error::NotFound { .. })
     ));
 }
@@ -424,7 +541,7 @@ proptest! {
         for name in &names {
             listing_write(&directory.path().join(name), name.as_bytes());
         }
-        let listing = read(directory.path(), &Bounds { entries: bound }, &AtomicBool::new(false))
+        let listing = read(directory.path(), Saying::new(listing_home(), &Said::new()), &Bounds { entries: bound }, &AtomicBool::new(false))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut expected: Vec<&str> = names.clone();
         expected.sort_unstable();

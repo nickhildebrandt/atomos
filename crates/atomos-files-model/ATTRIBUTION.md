@@ -37,8 +37,11 @@ upstream writes it, and the modules it became.
 
 - `src/nautilus-directory-async.c`, `src/nautilus-directory.c` and
   `src/nautilus-file.c` (SPDX-FileCopyrightText: 1999, 2000, 2001 Eazel,
-  Inc.) -> `listing` (a folder's entries, the hidden and backup names,
-  a folder's `.hidden` file); `src/nautilus-file.c` also -> `order`
+  Inc.) -> `listing` (a folder's entries) and `hidden` (the hidden and
+  backup names, and a folder's `.hidden` list as GIO's
+  `read_hidden_file` of `gio/glocalfileinfo.c` reads it, from memory:
+  GLib's source could not be read where this was written);
+  `src/nautilus-file.c` also -> `order`
   (`nautilus_file_compare_for_sort`) and `thumbnail`
   (`nautilus_file_should_show_thumbnail`); `src/nautilus-directory.c`
   also -> `reread` (what its `files-added` and `files-changed` tell a

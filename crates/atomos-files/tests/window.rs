@@ -18,6 +18,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use adw::prelude::*;
@@ -32,6 +33,7 @@ use atomos_files::history::History;
 use atomos_files::item::Item;
 use atomos_files::settings;
 use atomos_files::window::Window;
+use atomos_files_model::hidden::Said;
 use atomos_files_model::location::Location;
 use atomos_trash::Trash;
 
@@ -208,6 +210,11 @@ fn history() -> History {
     history
 }
 
+/// The places said of a run of the test's own: none yet.
+fn places_said() -> Arc<Said> {
+    Arc::new(Said::new())
+}
+
 /// The settings, reset to their defaults.
 fn fresh_settings() -> gio::Settings {
     let settings = gio::Settings::new(settings::SCHEMA.word());
@@ -235,7 +242,14 @@ fn window_over(
     let application = registered();
     let settings = fresh_settings();
     prepared(&settings);
-    let window = Window::new(&application, &settings, &history(), machine, place);
+    let window = Window::new(
+        &application,
+        &settings,
+        &history(),
+        machine,
+        &places_said(),
+        place,
+    );
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     loaded(&window);
     window

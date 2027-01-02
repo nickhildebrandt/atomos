@@ -346,6 +346,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`files-search-result-not-opened`](#files-search-result-not-opened) | `atomos-files` | A file the person's search found could not be opened |
 | [`files-index-not-asked`](#files-index-not-asked) | `atomos-files` | Files could not ask the person's search for a folder's names |
 | [`files-stars-not-moved`](#files-stars-not-moved) | `atomos-files` | The stars of files moved could not follow them |
+| [`files-hidden-list-passed-over`](#files-hidden-list-passed-over) | `atomos-files` | A folder's list of hidden names was longer than Files reads |
 | [`files-trash-not-listed`](#files-trash-not-listed) | `atomos-files` | The trash of another file system could not be listed |
 | [`files-backup-keeping-not-read`](#files-backup-keeping-not-read) | `atomos-files` | What the backup keeps of earlier versions could not be read |
 | [`firewall-not-serving`](#firewall-not-serving) | `atomos-firewall` | The firewall's owner could not serve, and ended |
@@ -5234,6 +5235,18 @@ Files keeps the files the person starred in a list in the person's data director
 ### What to do
 
 See whether the person's data directory (~/.local/share) can be written and the disk has room; then star the files moved again.
+
+## files-hidden-list-passed-over
+
+**A folder's list of hidden names was longer than Files reads.** · Said by `atomos-files` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5e52dde05d8e44ac8779b2feb69febf0`
+
+### What it says
+
+A folder's file .hidden names the entries of the folder a file manager hides, one a line. Files takes at most the count of names the entry says, from at most the count of bytes it says, of one such list, so that a list of hundreds of thousands of names -- which a received tree or an archive may carry in every folder -- cannot fill its memory. This list held more names or more bytes: the entries named past either count are shown. The entry says where the folder lies -- the home folder, a folder below it or one outside it -- never its path, and is said once a run of Files for each of these places, however often it reads such folders again.
+
+### What to do
+
+Shorten the folder's .hidden to the names it is to hide, one a line; a list a program wrote into a tree that was copied or extracted may be deleted.
 
 ## files-trash-not-listed
 

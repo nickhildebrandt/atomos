@@ -10,10 +10,10 @@
 //! its time and whether it leads to a folder, and is itself where it leads
 //! nowhere. An entry is hidden as GIO's `standard::is-hidden` or
 //! `standard::is-backup` says, which upstream takes together: its name
-//! starts with a dot, the folder's `.hidden` file names it (one name a
-//! line, [`hidden_names`]), or it ends with `~`. A `.hidden` that is no
-//! regular file -- a named pipe, a device, a socket, a link -- is read as
-//! none, and never waited on.
+//! starts with a dot or ends with `~`, or the folder's `.hidden` list names
+//! it -- each asked of [`crate::hidden`], once a folder a call, within its
+//! bounds. A trashed file is hidden by its original name alone
+//! ([`trashed`]).
 //!
 //! The entries are returned in the order of their names' bytes, whatever
 //! order the kernel lists them in, and a folder of more entries than the
@@ -33,19 +33,19 @@
 //! port's D: the words are GIO's, not Files's, and the program may add
 //! them).
 
-use std::collections::{BTreeSet, BinaryHeap};
+use std::collections::BinaryHeap;
 use std::ffi::{OsStr, OsString};
-use std::fs::File;
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_journal::Process;
 use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, Stat};
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::bounded;
 
+use crate::hidden::{self, Lists, Saying};
 use crate::messages::{self, Text};
 
 /// What an entry is.
@@ -171,13 +171,8 @@ impl Error {
     }
 }
 
-/// The longest `.hidden` file read, in bytes; what follows is not read.
-pub const LONGEST_HIDDEN_FILE: u64 = 1 << 20;
-
-/// The name of the file in a folder that names its hidden entries.
-const HIDDEN_FILE: &str = ".hidden";
-
-/// The entries of `folder`, at most `bounds.entries` of them.
+/// The entries of `folder`, at most `bounds.entries` of them; a `.hidden`
+/// list past its bound said by `saying`.
 ///
 /// # Errors
 ///
@@ -185,14 +180,35 @@ const HIDDEN_FILE: &str = ".hidden";
 /// read or could not be read to its end, or where `cancel` was set. An
 /// entry that is gone by the time it is read is left out; one whose
 /// information cannot be read is listed with what its folder says of it.
-pub fn read(folder: &Path, bounds: &Bounds, cancel: &AtomicBool) -> Result<Listing, Error> {
+pub fn read(
+    folder: &Path,
+    saying: Saying<'_>,
+    bounds: &Bounds,
+    cancel: &AtomicBool,
+) -> Result<Listing, Error> {
+    let mut journal = Process;
+    read_through(
+        folder,
+        *bounds,
+        cancel,
+        &mut Lists::new(saying, &mut journal),
+    )
+}
+
+/// [`read`], the `.hidden` list asked through `lists`.
+fn read_through(
+    folder: &Path,
+    bounds: Bounds,
+    cancel: &AtomicBool,
+    lists: &mut Lists<'_>,
+) -> Result<Listing, Error> {
     let directory = opened(folder)?;
     let (names, truncated) = names(&directory, folder, bounds.entries, cancel)?;
-    let hidden = hidden_in(&directory);
     let mut entries = Vec::with_capacity(names.len());
     for named in names {
         proceeding(cancel)?;
-        entries.extend(entry_in(&directory, named, &hidden));
+        let hidden = lists.hides(folder, Some(&directory), &named.name);
+        entries.extend(entry_in(&directory, named, hidden));
     }
     Ok(Listing { entries, truncated })
 }
@@ -217,14 +233,10 @@ fn proceeding(cancel: &AtomicBool) -> Result<(), Error> {
     Ok(())
 }
 
-/// The entry `named` of the folder `directory` is open on: read where its
-/// information can be, what the folder said of it where not, and none
-/// where it is gone since the folder was listed.
-pub(crate) fn entry_in(
-    directory: &OwnedFd,
-    named: Named,
-    hidden: &BTreeSet<OsString>,
-) -> Option<Entry> {
+/// The entry `named` of the folder `directory` is open on, `hidden` or
+/// not: read where its information can be, what the folder said of it
+/// where not, and none where it is gone since the folder was listed.
+pub(crate) fn entry_in(directory: &OwnedFd, named: Named, hidden: bool) -> Option<Entry> {
     let Named { name, file_type } = named;
     match atomos_syscall::fs::statat(directory, name.as_os_str(), AtFlags::SYMLINK_NOFOLLOW) {
         Ok(status) => Some(entry_of(directory, name, &status, hidden)),
@@ -233,18 +245,112 @@ pub(crate) fn entry_in(
     }
 }
 
-/// The entry of one `path`: a search's hit, a recent or a starred file,
-/// read against its folder's descriptor as a listing reads one. It is
-/// hidden by its own name and its folder's `.hidden` file.
+/// The entry of one `path`: a search's hit, a file a link leads to, read
+/// against its folder's descriptor as a listing reads one. It is hidden by
+/// its own name and its folder's `.hidden` list, a list past its bound said
+/// by `saying`.
 ///
 /// # Errors
 ///
 /// An [`Error`] where nothing is at the path, or its information cannot
 /// be read.
-pub fn entry(path: &Path) -> Result<Entry, Error> {
+pub fn entry(path: &Path, saying: Saying<'_>) -> Result<Entry, Error> {
+    let mut journal = Process;
+    entry_among(path, &mut Lists::new(saying, &mut journal))
+}
+
+/// The entries of `paths` -- Recent's, Starred's -- each read as [`entry`]
+/// reads one, with its path, and the folders' `.hidden` lists asked through
+/// one set of lists for them all: a folder of many of them has its list
+/// read into a set once, never once a path, and a list past its bound said
+/// by `saying`. A path that is gone, or whose information cannot be read,
+/// is left out; none is read once `cancel` is set.
+pub fn entries<'p>(
+    paths: &'p [PathBuf],
+    saying: Saying<'_>,
+    cancel: &AtomicBool,
+) -> Vec<(&'p Path, Entry)> {
+    let mut journal = Process;
+    entries_through(paths, cancel, &mut Lists::new(saying, &mut journal))
+}
+
+/// [`entries`], the `.hidden` lists asked through `lists`.
+fn entries_through<'p>(
+    paths: &'p [PathBuf],
+    cancel: &AtomicBool,
+    lists: &mut Lists<'_>,
+) -> Vec<(&'p Path, Entry)> {
+    paths
+        .iter()
+        .take_while(|_| proceeding(cancel).is_ok())
+        .filter_map(|path| Some((path.as_path(), entry_among(path, lists).ok()?)))
+        .collect()
+}
+
+/// The entry of a trashed file at `file`, shown by its original name
+/// `original`: its name to show, and whether it is hidden, are `original`'s
+/// alone ([`hidden::by_name`]) -- never a `.hidden` among the trashed files,
+/// which no person wrote for the folder they came from, and which would
+/// hide from the Trash what emptying it deletes.
+///
+/// # Errors
+///
+/// An [`Error`] where nothing is at `file`, or its information cannot be
+/// read.
+pub fn trashed(file: &Path, original: &OsStr) -> Result<Entry, Error> {
+    let at = statted(file)?;
+    let mut entry = entry_of(
+        &at.directory,
+        at.shown(),
+        &at.status,
+        hidden::by_name(original),
+    );
+    entry.display_name = original.to_string_lossy().into_owned();
+    Ok(entry)
+}
+
+/// [`entry`], the `.hidden` lists asked through `lists`.
+fn entry_among(path: &Path, lists: &mut Lists<'_>) -> Result<Entry, Error> {
+    let at = statted(path)?;
+    // A path with no name of its own -- `.`, one ending in `..` -- is
+    // hidden by the whole path it is shown by.
+    let hidden = match at.own {
+        Some(own) => lists.hides(at.folder, Some(&at.directory), own),
+        None => hidden::by_name(path.as_os_str()),
+    };
+    Ok(entry_of(&at.directory, at.shown(), &at.status, hidden))
+}
+
+/// What is at one path, read against its folder's descriptor.
+struct Statted<'p> {
+    /// The path.
+    path: &'p Path,
+    /// The folder it lies in: the current one for a path of one name, the
+    /// path itself where it has no name of its own -- the root, a path
+    /// ending in `..`.
+    folder: &'p Path,
+    /// The folder, opened by [`looked_at`].
+    directory: OwnedFd,
+    /// What is at the path, its link not followed.
+    status: Stat,
+    /// Its own name, where it has one.
+    own: Option<&'p OsStr>,
+}
+
+impl Statted<'_> {
+    /// The name it is shown by: its own, or the whole path where it has
+    /// none.
+    fn shown(&self) -> OsString {
+        self.own.unwrap_or(self.path.as_os_str()).to_owned()
+    }
+}
+
+/// What is at `path`, read against the folder it lies in.
+fn statted(path: &Path) -> Result<Statted<'_>, Error> {
     // The root, and a path of one name, have no folder above them to read
     // them in but themselves and the current one.
-    let (folder, name) = match (path.parent(), path.file_name()) {
+    let own = path.file_name();
+    let (folder, name) = match (path.parent(), own) {
         (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => (parent, name),
         (_, Some(name)) => (Path::new("."), name),
         (_, None) => (path, OsStr::new(".")),
@@ -252,44 +358,13 @@ pub fn entry(path: &Path) -> Result<Entry, Error> {
     let directory = looked_at(folder).map_err(|errno| Error::of(path, io::Error::from(errno)))?;
     let status = atomos_syscall::fs::statat(&directory, name, AtFlags::SYMLINK_NOFOLLOW)
         .map_err(|errno| Error::of(path, io::Error::from(errno)))?;
-    let (shown, hidden) = match path.file_name() {
-        Some(own) => (own.to_owned(), hidden_in(&directory)),
-        None => (path.as_os_str().to_owned(), BTreeSet::new()),
-    };
-    Ok(entry_of(&directory, shown, &status, &hidden))
-}
-
-/// The names a folder's `.hidden` file holds: each line, the last one
-/// without a line feed after it included, as GIO's `read_hidden_file`
-/// takes them -- byte for byte, a carriage return or a blank kept as part
-/// of the name. A line that cannot name an entry -- an empty one, one with
-/// a slash, one longer than `NAME_MAX` -- is left out, and nothing after
-/// [`LONGEST_HIDDEN_FILE`] bytes is read.
-#[must_use]
-pub fn hidden_names(text: &[u8]) -> BTreeSet<OsString> {
-    let bounded = text
-        .get(..usize::try_from(LONGEST_HIDDEN_FILE).unwrap_or(usize::MAX))
-        .unwrap_or(text);
-    bounded
-        .split(|&byte| byte == b'\n')
-        .filter(|line| !line.is_empty() && line.len() <= 255 && !line.contains(&b'/'))
-        .map(|line| OsStr::from_bytes(line).to_owned())
-        .collect()
-}
-
-/// Whether an entry named `name` is hidden in a folder whose `.hidden`
-/// file names `hidden`.
-#[must_use]
-pub fn is_hidden(name: &OsStr, hidden: &BTreeSet<OsString>) -> bool {
-    let bytes = name.as_bytes();
-    bytes.first() == Some(&b'.') || bytes.last() == Some(&b'~') || hidden.contains(name)
-}
-
-/// The names `folder`'s `.hidden` file holds; none where it has none or
-/// it cannot be read, as GIO ignores it then, and none where it is no
-/// regular file of its own (the words of [`hidden_text`]).
-pub(crate) fn hidden_of(folder: &Path) -> BTreeSet<OsString> {
-    looked_at(folder).map_or_else(|_| BTreeSet::new(), |directory| hidden_in(&directory))
+    Ok(Statted {
+        path,
+        folder,
+        directory,
+        status,
+        own,
+    })
 }
 
 /// `folder` opened to read its entries' information against and its
@@ -297,32 +372,6 @@ pub(crate) fn hidden_of(folder: &Path) -> BTreeSet<OsString> {
 /// be searched and not read opens by.
 pub(crate) fn looked_at(folder: &Path) -> Result<OwnedFd, Errno> {
     atomos_syscall::fs::open(folder, OFlags::PATH | OFlags::DIRECTORY, Mode::empty())
-}
-
-/// The names the `.hidden` file of the folder `directory` is open on
-/// holds, as [`hidden_of`] reads them.
-pub(crate) fn hidden_in(directory: &OwnedFd) -> BTreeSet<OsString> {
-    hidden_text(directory).map_or_else(BTreeSet::new, |text| hidden_names(&text))
-}
-
-/// The first [`LONGEST_HIDDEN_FILE`] bytes of the `.hidden` file of the
-/// folder `directory` is open on, where it is a regular file read without
-/// following a link to it and without waiting: anybody who may write a
-/// folder -- `/tmp` -- may make its `.hidden` a named pipe, which a plain
-/// `open(2)` waits on until a writer comes, or a link to one (the port's
-/// D: GIO's `g_file_load_contents` follows the link and waits). None
-/// where it is not there, is a link, a pipe, a device, a socket or a
-/// folder, or does not read. Read as a prefix through the one bounded read
-/// (`atomos_syscall_process::bounded::prefix`): nothing past the bound is
-/// read.
-fn hidden_text(directory: &OwnedFd) -> Option<Vec<u8>> {
-    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
-    let opened = atomos_syscall::fs::openat(directory, HIDDEN_FILE, flags, Mode::empty());
-    let file = File::from(opened.ok()?);
-    if !file.metadata().ok()?.is_file() {
-        return None;
-    }
-    bounded::prefix(file, LONGEST_HIDDEN_FILE).ok()
 }
 
 /// The names of the entries of the folder `directory` is open on, at
@@ -393,12 +442,7 @@ impl Ord for Named {
 /// The entry named `name` of the folder `directory` is open on, whose own
 /// information is `status`: a link followed, from that folder, where it
 /// leads anywhere.
-pub(crate) fn entry_of(
-    directory: &OwnedFd,
-    name: OsString,
-    status: &Stat,
-    hidden: &BTreeSet<OsString>,
-) -> Entry {
+pub(crate) fn entry_of(directory: &OwnedFd, name: OsString, status: &Stat, hidden: bool) -> Entry {
     let file_type = FileType::from_raw_mode(status.st_mode);
     let (kind, shown) = if file_type == FileType::Symlink {
         match atomos_syscall::fs::statat(directory, name.as_os_str(), AtFlags::empty()) {
@@ -420,7 +464,7 @@ pub(crate) fn entry_of(
     };
     Entry {
         display_name: name.to_string_lossy().into_owned(),
-        hidden: is_hidden(&name, hidden),
+        hidden,
         name,
         kind,
         size,
@@ -439,7 +483,7 @@ fn kind_of(file_type: FileType) -> Kind {
 
 /// The entry named `name` whose information could not be read: what its
 /// folder said it is, nothing else known.
-fn listed(name: OsString, file_type: Option<FileType>, hidden: &BTreeSet<OsString>) -> Entry {
+fn listed(name: OsString, file_type: Option<FileType>, hidden: bool) -> Entry {
     let kind = match file_type {
         Some(FileType::Symlink) => Kind::Link { to_folder: false },
         Some(file_type) => kind_of(file_type),
@@ -447,7 +491,7 @@ fn listed(name: OsString, file_type: Option<FileType>, hidden: &BTreeSet<OsStrin
     };
     Entry {
         display_name: name.to_string_lossy().into_owned(),
-        hidden: is_hidden(&name, hidden),
+        hidden,
         name,
         kind,
         size: 0,
@@ -457,16 +501,21 @@ fn listed(name: OsString, file_type: Option<FileType>, hidden: &BTreeSet<OsStrin
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
     use std::fs;
     use std::os::fd::OwnedFd;
     use std::path::Path;
     use std::sync::atomic::AtomicBool;
 
+    use atomos_journal::Recording;
+    use atomos_journal::message::files::FILES_HIDDEN_LIST_PASSED_OVER;
     use atomos_syscall::fs::FileType;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{Bounds, Kind, Named, entry_in, hidden_in, listed, names, opened};
+    use super::{
+        Bounds, Kind, Named, entries_through, entry_in, listed, names, opened, read, read_through,
+    };
+    use crate::hidden::tests::filling;
+    use crate::hidden::{Lists, MOST_NAMES, Said, Saying};
 
     /// The folder at `path`, opened as a listing opens it.
     fn folder(path: &Path) -> OwnedFd {
@@ -475,19 +524,16 @@ mod tests {
 
     #[test]
     fn an_unreadable_entry_is_what_its_folder_says() {
-        let entry = listed(".x".into(), Some(FileType::Directory), &BTreeSet::new());
+        let entry = listed(".x".into(), Some(FileType::Directory), true);
         assert_eq!(entry.kind, Kind::Folder);
         assert!(entry.hidden);
         assert_eq!((entry.size, entry.modified), (0, None));
         assert_eq!(
-            listed("l".into(), Some(FileType::Symlink), &BTreeSet::new()).kind,
+            listed("l".into(), Some(FileType::Symlink), false).kind,
             Kind::Link { to_folder: false }
         );
         // A folder that cannot say what an entry is lists it as special.
-        assert_eq!(
-            listed("y".into(), None, &BTreeSet::new()).kind,
-            Kind::Special
-        );
+        assert_eq!(listed("y".into(), None, false).kind, Kind::Special);
     }
 
     #[test]
@@ -496,10 +542,7 @@ mod tests {
             name: "no entry of the root has this name".into(),
             file_type: None,
         };
-        assert_eq!(
-            entry_in(&folder(Path::new("/")), gone, &BTreeSet::new()),
-            None
-        );
+        assert_eq!(entry_in(&folder(Path::new("/")), gone, false), None);
     }
 
     #[test]
@@ -562,10 +605,15 @@ mod tests {
             Existing::Refused,
         )
         .expect("replaced");
-        let hidden = hidden_in(&directory);
+        let said = Said::new();
+        let mut journal = Recording::default();
+        let mut lists = Lists::new(Saying::new(scratch.path(), &said), &mut journal);
         let entries: Vec<_> = named
             .into_iter()
-            .filter_map(|named| entry_in(&directory, named, &hidden))
+            .filter_map(|named| {
+                let hidden = lists.hides(&listed_path, Some(&directory), &named.name);
+                entry_in(&directory, named, hidden)
+            })
             .collect();
         let read: Vec<(String, u64, bool)> = entries
             .iter()
@@ -590,12 +638,19 @@ mod tests {
     /// a missing folder is.
     #[test]
     fn an_entry_is_read_in_its_folder_the_current_one_for_a_single_name() {
-        let manifest = super::entry(Path::new("Cargo.toml")).expect("the manifest");
+        let manifest = super::entry(
+            Path::new("Cargo.toml"),
+            Saying::new(Path::new("/"), &Said::new()),
+        )
+        .expect("the manifest");
         assert_eq!(
             (manifest.kind, manifest.display_name.as_str()),
             (Kind::File, "Cargo.toml")
         );
-        let missing = super::entry(Path::new("/no-folder-of-atomos-is-called-so/x"));
+        let missing = super::entry(
+            Path::new("/no-folder-of-atomos-is-called-so/x"),
+            Saying::new(Path::new("/"), &Said::new()),
+        );
         assert!(
             matches!(missing, Err(super::Error::NotFound { .. })),
             "{missing:?}"
@@ -619,5 +674,114 @@ mod tests {
             matches!(listed, Err(super::Error::NotFound { .. })),
             "{listed:?}"
         );
+    }
+
+    /// Verifies: REQ-SEC-288. Technique: boundary. Oracle: specification.
+    ///
+    /// Recent's and Starred's entries ask their folders' `.hidden` lists
+    /// through one set of lists: one path builds no set, its name found by
+    /// reading the list line by line, and a thousand paths of one folder
+    /// build one bounded set, never one a path -- which read a mebibyte and
+    /// built 262,144 names for every path (codequality-r20-1; a count, §5d
+    /// rule 45). Inputs: boundary values -- one path and a thousand of one
+    /// folder of a list of a mebibyte of names. Judged by: the sets built
+    /// and the most names held at once, counted by the lists, and every
+    /// entry read.
+    #[test]
+    fn the_entries_of_many_paths_of_a_folder_build_one_set_of_its_list() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        fs::write(scratch.path().join(".hidden"), filling()).expect("the list");
+        let paths: Vec<_> = (0..1000)
+            .map(|at| scratch.path().join(format!("recent-{at}")))
+            .collect();
+        for path in &paths {
+            fs::write(path, b"").expect("a recent file");
+        }
+        let cancel = AtomicBool::new(false);
+        let said = Said::new();
+        let mut journal = Recording::default();
+        let mut lists = Lists::new(Saying::new(scratch.path(), &said), &mut journal);
+        let one = entries_through(&paths[..1], &cancel, &mut lists);
+        assert_eq!(one.len(), 1);
+        assert_eq!((lists.sets(), lists.peak()), (0, 0), "one path builds none");
+        let mut journal = Recording::default();
+        let mut lists = Lists::new(Saying::new(scratch.path(), &said), &mut journal);
+        let read = entries_through(&paths, &cancel, &mut lists);
+        assert_eq!(read.len(), paths.len());
+        assert!(read.iter().all(|(_, entry)| !entry.hidden));
+        assert_eq!((lists.sets(), lists.peak()), (1, MOST_NAMES));
+    }
+
+    /// Verifies: REQ-SEC-288. Technique: boundary. Oracle: specification.
+    ///
+    /// A folder's `.hidden` list past its bound of names hides the entries
+    /// its first [`MOST_NAMES`] name, shows the rest, and is said to the
+    /// journal once (codequality-r20-1). Inputs: boundary values -- a list
+    /// of one name more than the bound, naming every entry of its folder.
+    /// Judged by: the entries shown, and the entries said.
+    #[test]
+    fn a_hidden_list_past_its_bound_hides_its_first_names_and_shows_the_rest() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let names: Vec<String> = (0..=MOST_NAMES).map(|at| format!("n{at:05}")).collect();
+        for name in &names {
+            fs::write(scratch.path().join(name), b"").expect("an entry");
+        }
+        fs::write(scratch.path().join(".hidden"), names.join("\n")).expect("the list");
+        let mut journal = Recording::default();
+        let said = Said::new();
+        let listing = read_through(
+            scratch.path(),
+            Bounds::DEFAULT,
+            &AtomicBool::new(false),
+            &mut Lists::new(Saying::new(scratch.path(), &said), &mut journal),
+        )
+        .expect("listed");
+        let shown: Vec<&str> = listing
+            .entries
+            .iter()
+            .filter(|entry| !entry.hidden)
+            .map(|entry| entry.display_name.as_str())
+            .collect();
+        assert_eq!(shown, [names[MOST_NAMES].as_str()]);
+        assert_eq!(journal.of(&FILES_HIDDEN_LIST_PASSED_OVER).len(), 1);
+    }
+
+    /// Verifies: REQ-SEC-288. Technique: state-transition. Oracle: specification.
+    ///
+    /// A listing says a list past its bound by the flags its caller holds,
+    /// and by no other: the place it said is raised in the caller's value,
+    /// so that the program's next listing of it says nothing (interdiff
+    /// review, decision 1 (a): the flags a value the program holds for its
+    /// run, never a global). Inputs: state transitions -- a folder of a
+    /// list past its bound listed twice by one set of flags, and once by
+    /// another. Judged by: the flags each set raised.
+    #[test]
+    fn a_listing_says_by_the_flags_its_caller_holds() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let past = b"a\n".repeat(MOST_NAMES + 1);
+        fs::write(scratch.path().join(".hidden"), past).expect("the list");
+        fs::write(scratch.path().join("b"), b"").expect("an entry");
+        let cancel = AtomicBool::new(false);
+        let held = Said::new();
+        assert_eq!(held.raised(), 0);
+        for _ in 0..2 {
+            read(
+                scratch.path(),
+                Saying::new(scratch.path(), &held),
+                &Bounds::DEFAULT,
+                &cancel,
+            )
+            .expect("listed");
+            assert_eq!(held.raised(), 1, "the home folder's place");
+        }
+        let other = Said::new();
+        read(
+            scratch.path(),
+            Saying::new(Path::new("/nonexistent-home"), &other),
+            &Bounds::DEFAULT,
+            &cancel,
+        )
+        .expect("listed");
+        assert_eq!((held.raised(), other.raised()), (1, 1));
     }
 }

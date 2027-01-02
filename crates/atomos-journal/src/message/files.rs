@@ -2,7 +2,8 @@
 
 //! The messages of atomos-files, the Files app of the atomos Desktop: the
 //! results it offers the shell's search, a folder's search it could not ask
-//! of the person's search, and the stars that follow files moved. What it
+//! of the person's search, the stars that follow files moved, and a
+//! folder's list of hidden names longer than it reads. What it
 //! says as every app does -- its translations, its search provider, the
 //! actions other apps offer on its files (decision 0329), its work on a
 //! worker thread, its page of the manual -- is [`super::desktop`]'s.
@@ -72,6 +73,33 @@ messages! {
         remedy: "See whether the person's data directory \
                  (~/.local/share) can be written and the disk has room; \
                  then star the files moved again.",
+        finding: None,
+    };
+
+    /// A folder's `.hidden` list named more entries than Files takes from
+    /// one.
+    FILES_HIDDEN_LIST_PASSED_OVER = {
+        id: "files-hidden-list-passed-over",
+        message_id: 0x5e52_dde0_5d8e_44ac_8779_b2fe_b69f_ebf0,
+        kind: Operational,
+        category: Reliability,
+        title: "A folder's list of hidden names was longer than Files reads",
+        explanation: "A folder's file .hidden names the entries of the \
+                      folder a file manager hides, one a line. Files takes \
+                      at most the count of names the entry says, from at \
+                      most the count of bytes it says, of one such list, \
+                      so that a list of hundreds of thousands of names -- \
+                      which a received tree or an archive may carry in \
+                      every folder -- cannot fill its memory. This list \
+                      held more names or more bytes: the entries named \
+                      past either count are shown. The entry says where \
+                      the folder lies -- the home folder, a folder below \
+                      it or one outside it -- never its path, and is said \
+                      once a run of Files for each of these places, \
+                      however often it reads such folders again.",
+        remedy: "Shorten the folder's .hidden to the names it is to hide, \
+                 one a line; a list a program wrote into a tree that was \
+                 copied or extracted may be deleted.",
         finding: None,
     };
 

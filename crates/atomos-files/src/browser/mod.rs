@@ -27,6 +27,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::worker;
 use atomos_files_model::engine;
+use atomos_files_model::hidden::{Said, Saying};
 use atomos_files_model::listing::{self, Entry, Kind};
 use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
@@ -88,11 +89,14 @@ type Read = (PathBuf, Entry, String, String);
 type Unread = String;
 
 impl Browser {
-    /// A browser of `home`'s files, showing nothing yet.
+    /// A browser of `home`'s files, showing nothing yet; a `.hidden` list
+    /// past its bound said where `said`, the application's for its run, has
+    /// not said its place.
     #[must_use]
-    pub fn new(home: &Path, mount_table: &Path) -> Self {
+    pub fn new(home: &Path, mount_table: &Path, said: &Arc<Said>) -> Self {
         let browser: Self = glib::Object::new();
         browser.imp().home.replace(home.to_path_buf());
+        browser.imp().said.replace(Arc::clone(said));
         browser.imp().mount_table.replace(mount_table.to_path_buf());
         browser
     }
@@ -172,6 +176,12 @@ impl Browser {
     #[must_use]
     pub fn home(&self) -> PathBuf {
         self.imp().home.borrow().clone()
+    }
+
+    /// The places the application has said a `.hidden` list past its bound
+    /// for in its run.
+    fn said(&self) -> Arc<Said> {
+        Arc::clone(&self.imp().said.borrow())
     }
 
     /// Sorts the items by `column`, reversed or not.
@@ -375,14 +385,22 @@ impl Browser {
             }
             (Location::Folder(folder), None) => {
                 let folder = folder.clone();
+                let (home, said) = (self.home(), self.said());
                 self.read(generation, move || {
-                    Ok((read_folder(&folder, &cancel)?, false))
+                    Ok((
+                        read_folder(&folder, Saying::new(&home, &said), &cancel)?,
+                        false,
+                    ))
                 });
             }
             (Location::Starred, _) => {
                 let starred = starred_file();
+                let (home, said) = (self.home(), self.said());
                 self.read(generation, move || {
-                    Ok((read_starred(&starred, &cancel)?, false))
+                    Ok((
+                        read_starred(&starred, Saying::new(&home, &said), &cancel)?,
+                        false,
+                    ))
                 });
             }
             (Location::Trash, _) => {
@@ -399,7 +417,13 @@ impl Browser {
                     .filter_map(|info| gio::File::for_uri(&info.uri()).path())
                     .take(RECENT_FILES)
                     .collect();
-                self.read(generation, move || Ok((read_paths(&paths, &cancel), false)));
+                let (home, said) = (self.home(), self.said());
+                self.read(generation, move || {
+                    Ok((
+                        read_paths(&paths, Saying::new(&home, &said), &cancel),
+                        false,
+                    ))
+                });
             }
         }
     }
@@ -535,7 +559,7 @@ impl Browser {
         };
         let starred = starred_file();
         let stop = Arc::clone(&cancel);
-        let home = self.home();
+        let (home, said) = (self.home(), self.said());
         let bus = engine::session_bus();
         let search = move |batches: &worker::Sender<Vec<(Read, bool)>>| {
             let kept = Starred::load(&starred).ok();
@@ -553,7 +577,7 @@ impl Browser {
             };
             let outcome = engine::searched(
                 &folder,
-                &home,
+                Saying::new(&home, &said),
                 bus.as_deref().map_err(Clone::clone),
                 &query,
                 &bounds,
@@ -716,14 +740,20 @@ pub fn content_type(path: &Path, entry: &Entry) -> String {
     }
 }
 
-/// The entries of `folder`.
-fn read_folder(folder: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> {
-    let listing = listing::read(folder, &listing::Bounds::DEFAULT, cancel).map_err(|error| {
-        error.text().map_or_else(
-            || translated(atomos_files_model::messages::TROUBLE),
-            |text| said(&text),
-        )
-    })?;
+/// The entries of `folder`; a `.hidden` list past its bound said by
+/// `saying`.
+fn read_folder(
+    folder: &Path,
+    saying: Saying<'_>,
+    cancel: &AtomicBool,
+) -> Result<Vec<Read>, Unread> {
+    let listing =
+        listing::read(folder, saying, &listing::Bounds::DEFAULT, cancel).map_err(|error| {
+            error.text().map_or_else(
+                || translated(atomos_files_model::messages::TROUBLE),
+                |text| said(&text),
+            )
+        })?;
     Ok(listing
         .entries
         .into_iter()
@@ -736,26 +766,24 @@ fn read_folder(folder: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> 
 }
 
 /// The entries of `paths`, each with the folder it is in; a path that is
-/// gone is left out.
-fn read_paths(paths: &[PathBuf], cancel: &AtomicBool) -> Vec<Read> {
-    // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data: on
-    // seeing it the reading only ends early.
-    paths
-        .iter()
-        .take_while(|_| !cancel.load(Ordering::Relaxed))
-        .filter_map(|path| {
-            let entry = listing::entry(path).ok()?;
+/// gone is left out. A folder's `.hidden` list past its bound is said by
+/// `saying`.
+fn read_paths(paths: &[PathBuf], saying: Saying<'_>, cancel: &AtomicBool) -> Vec<Read> {
+    listing::entries(paths, saying, cancel)
+        .into_iter()
+        .map(|(path, entry)| {
             let content_type = content_type(path, &entry);
             let location = path
                 .parent()
                 .map_or_else(String::new, |parent| parent.to_string_lossy().into_owned());
-            Some((path.clone(), entry, content_type, location))
+            (path.to_path_buf(), entry, content_type, location)
         })
         .collect()
 }
 
-/// The starred files kept in `file`.
-fn read_starred(file: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> {
+/// The starred files kept in `file`; a `.hidden` list past its bound said
+/// by `saying`.
+fn read_starred(file: &Path, saying: Saying<'_>, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> {
     let starred = Starred::load(file).map_err(|error| {
         said(&Text::with(
             atomos_files_model::messages::UNHANDLED_ERROR,
@@ -763,7 +791,7 @@ fn read_starred(file: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> {
         ))
     })?;
     let paths: Vec<PathBuf> = starred.iter().map(Path::to_path_buf).collect();
-    Ok(read_paths(&paths, cancel))
+    Ok(read_paths(&paths, saying, cancel))
 }
 
 /// The items of `trash`, each named and placed as where it came from, and
@@ -790,13 +818,11 @@ fn read_trash(trash: &Trash) -> Result<(Vec<Read>, bool), Unread> {
         .into_iter()
         .filter_map(|trashed| {
             let file = trashed.file();
-            let mut entry = listing::entry(&file).ok()?;
             let original = trashed.original.as_deref();
-            entry.display_name = original
-                .and_then(Path::file_name)
-                .unwrap_or(&trashed.name)
-                .to_string_lossy()
-                .into_owned();
+            // Hidden by the name it came with, never by a `.hidden` among
+            // the trashed files.
+            let shown = original.and_then(Path::file_name).unwrap_or(&trashed.name);
+            let entry = listing::trashed(&file, shown).ok()?;
             let content_type = content_type(&file, &entry);
             let location = original
                 .and_then(Path::parent)

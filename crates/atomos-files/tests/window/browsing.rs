@@ -39,6 +39,7 @@ use atomos_files::places;
 use atomos_files::settings::{SortColumn, View, keys as setting};
 use atomos_files::window::Window;
 use atomos_files_model::drives::Drive;
+use atomos_files_model::hidden::{Said, Saying};
 use atomos_files_model::listing;
 use atomos_files_model::location::Location;
 use atomos_files_model::starred::Starred;
@@ -104,6 +105,10 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
         Test::new(
             "browsing_passes_over_a_disk_s_trash_it_cannot_list",
             unlisted_trash,
+        ),
+        Test::new(
+            "browsing_shows_a_trashed_file_a_trashed_hidden_list_names",
+            trashed_list,
         ),
         Test::new(
             "browsing_opens_the_context_menus_and_selects_all",
@@ -270,8 +275,11 @@ fn walked_history() {
     window.destroy();
     // A browser that has read nothing yet goes where it is sent with no
     // place before it: what it was made at is no place it showed.
-    let unread =
-        atomos_files::browser::Browser::new(&root, &super::fixture("mounts").join("mountinfo"));
+    let unread = atomos_files::browser::Browser::new(
+        &root,
+        &super::fixture("mounts").join("mountinfo"),
+        &super::places_said(),
+    );
     unread.go(Location::Folder(root.join("docs")));
     until("the place read", || unread.state() != State::Loading);
     assert_eq!(unread.place(), Location::Folder(root.join("docs")));
@@ -1406,6 +1414,7 @@ fn unread_table() {
         &super::fresh_settings(),
         &super::history(),
         &machine,
+        &super::places_said(),
         Location::Folder(glib::home_dir()),
     );
     assert_eq!(window.drives_read(), 0, "read off the main thread, not yet");
@@ -1469,6 +1478,7 @@ fn unlisted_trash() {
         &super::fresh_settings(),
         &super::history(),
         &machine,
+        &super::places_said(),
         Location::Trash,
     );
     window.present();
@@ -1486,6 +1496,41 @@ fn unlisted_trash() {
     );
     went(&window, Location::Folder(project.path().to_path_buf()));
     assert!(!banner.is_revealed());
+    window.destroy();
+    trash::empty(&trash, &AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// Verifies: REQ-SEC-288. Technique: scenario. Oracle: specification.
+///
+/// A `.hidden` trashed beside the file it names leaves the Trash view as
+/// it was: the file is shown with hidden files left out, as its own name
+/// says, and the `.hidden` is not, by its own dot -- never a list among the
+/// trashed files hiding what emptying the Trash deletes. Shown hidden
+/// files, both are listed.
+fn trashed_list() {
+    let project = AtHome::project();
+    let file = project.path().join("kept.txt");
+    std::fs::write(&file, "kept").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let list = project.path().join(".hidden");
+    std::fs::write(&list, "kept.txt\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let trash = super::person_trash();
+    // Whatever another test left in the trash goes first.
+    trash::empty(&trash, &AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let at = jiff::civil::date(2024, 3, 1).at(12, 0, 0, 0);
+    for trashed in [&file, &list] {
+        trash
+            .put(trashed, &at)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let window = window_at(Location::Trash, |_| ());
+    assert_eq!(browser_of(&window).state(), State::Items);
+    assert_eq!(names(&window), ["kept.txt"]);
+    act(&window, "win.show-hidden-files", None);
+    let mut shown = names(&window);
+    shown.sort();
+    assert_eq!(shown, [".hidden", "kept.txt"]);
     window.destroy();
     trash::empty(&trash, &AtomicBool::new(false))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2019,8 +2064,10 @@ fn dates() {
 fn items_and_icons() {
     let project = AtHome::project();
     let root = project.path().to_path_buf();
-    let read =
-        |path: &Path| listing::entry(path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let read = |path: &Path| {
+        listing::entry(path, Saying::new(&root, &Said::new()))
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+    };
     let notes = root.join("notes.txt");
     let file = Item::new(&notes, &read(&notes), "text/plain", "");
     assert_eq!(file.name(), "notes.txt");

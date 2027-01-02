@@ -16,6 +16,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_files_model::engine;
+use atomos_files_model::hidden::{self, Saying};
 use atomos_files_model::search::{Outcome, Query, SearchBounds};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::files::FILES_INDEX_NOT_ASKED;
@@ -48,9 +49,10 @@ impl Journal for Kept {
 fn searched_as_files(home: &Path, bus: &str) -> (Vec<PathBuf>, Outcome) {
     let query = Query::new("report").expect("a query");
     let mut listed = Vec::new();
+    let said = hidden::Said::new();
     let outcome = engine::searched(
         home,
-        home,
+        Saying::new(home, &said),
         Ok(bus),
         &query,
         &SearchBounds::DEFAULT,

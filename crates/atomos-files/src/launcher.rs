@@ -30,9 +30,11 @@
 //! (D-20261225-0413, roadmap M22.439).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
+use atomos_files_model::hidden::{Said, Saying};
 use atomos_files_model::listing::{self, Kind};
 
 use crate::browser;
@@ -163,8 +165,10 @@ pub fn path_of(home: &Path, uri: &str) -> Result<PathBuf, Refusal> {
 /// other file in its type's app by D-Bus activation. A URI [`path_of`]
 /// refuses, a file gone, a file no app opens and an app that does not
 /// answer open nothing, and the journal says which of these it was --
-/// never which file, nor what an app answered in words of its own.
-pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
+/// never which file, nor what an app answered in words of its own. A
+/// `.hidden` list past its bound is said where `said`, the application's
+/// for its run, has not said its place.
+pub async fn open_uri(application: &adw::Application, home: &Path, said: &Arc<Said>, uri: &str) {
     let path = match path_of(home, uri) {
         Ok(path) => path,
         Err(refusal) => {
@@ -176,11 +180,15 @@ pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
         }
     };
     let looked = path.clone();
+    let home = home.to_path_buf();
+    let said = Arc::clone(said);
     let looking = gio::spawn_blocking(move || {
-        listing::entry(&looked).ok().map(|entry| {
-            let folder = matches!(entry.kind, Kind::Folder | Kind::Link { to_folder: true });
-            (folder, browser::content_type(&looked, &entry))
-        })
+        listing::entry(&looked, Saying::new(&home, &said))
+            .ok()
+            .map(|entry| {
+                let folder = matches!(entry.kind, Kind::Folder | Kind::Link { to_folder: true });
+                (folder, browser::content_type(&looked, &entry))
+            })
     });
     match looking.await.ok().flatten() {
         Some((true, _)) => application.open(&[gio::File::for_path(&path)], ""),

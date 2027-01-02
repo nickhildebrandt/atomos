@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_files_model::hidden::Said;
 use atomos_files_model::location::Location;
 use atomos_files_model::navigation::Navigation;
 
@@ -72,6 +73,9 @@ pub struct Browser {
     pub(super) navigation: RefCell<Navigation>,
     /// The person's home folder.
     pub(super) home: RefCell<PathBuf>,
+    /// The places Files has said a `.hidden` list past its bound for in its
+    /// run: the application's, which every browser shares.
+    pub(super) said: RefCell<Arc<Said>>,
     /// The mount table the person's trash finds the other file systems'
     /// trashes by.
     pub(super) mount_table: RefCell<PathBuf>,
@@ -131,6 +135,7 @@ impl Default for Browser {
             folder_shown: Cell::default(),
             navigation: RefCell::new(Navigation::new(Location::Recent)),
             home: RefCell::default(),
+            said: RefCell::default(),
             mount_table: RefCell::default(),
             store,
             filter,
