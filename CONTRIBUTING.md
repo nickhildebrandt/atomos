@@ -10965,16 +10965,20 @@ Two rules govern them, and the second is the one that gets forgotten:
   not notice is code they run but do not check. Stage 2 mutates the lines of
   the core a block changed, stage 3 the whole core, and a survivor fails
   either; the continuous job mutates every crate of the workspace, the
-  riskiest first and each again only where its content moved, at the
-  least priority on every gate machine (the build machines' idle class);
-  each crate's
-  score -- its mutants killed (caught, or timed out) over those caught,
-  missed and timed out, the unviable ones left out -- only ever rises, toward 100 % (`ci/mutation-scores.tsv`; docs/ci.md,
-  "Mutation"). A survivor is a task for its crate -- a test, or an entry in
-  `.cargo/mutants.toml` with the reasoning, above it, that proves no test
-  can tell it from the code — a boundary nothing can stand on, a change in
-  how long something takes rather than in what it does. An equivalent
-  mutant is recorded so, never waved through.
+  riskiest first and each again only where its content moved, at the least
+  priority on every gate machine (the build machines' idle class); each
+  crate's score -- its mutants killed (caught, or timed out) over those
+  caught, missed and timed out, the unviable ones left out -- only ever
+  rises, toward 100 % (`ci/mutation-scores.tsv`; docs/ci.md, "Mutation").
+  Until 1.0 (amended 2027-01-01: D-20261223-0803, the owner's "adopt first,
+  prove after" of 2026-12-30, the coordinator's ruling mut-3 (a)) a
+  landing's changed core lines are mutated after the landing, in the tier
+  after landing, each survivor a red of develop's record with the commit
+  that last changed its line. A survivor is a task for its crate -- a test,
+  or an entry in `.cargo/mutants.toml` with the reasoning, above it, that
+  proves no test can tell it from the code — a boundary nothing can stand
+  on, a change in how long something takes rather than in what it does. An
+  equivalent mutant is recorded so, never waved through.
 - **Timeouts are assigned in categories**, not as one number. A unit test gets
   seconds; `dpkg` and `mksquashfs` legitimately run for minutes. A test
   without a category gets the strictest one. The categories are the
@@ -13390,7 +13394,7 @@ than after a QEMU boot, and the tiers that run each:
 | `bench` | the performance of atomos: its builds cold, warm, after an archive move and a kernel update, and `atomos test`, whole and by phase, and of its images -- the processor time a machine spends coming up until its test daemon starts, as the daemon says it, the clock then, the processor time and clock once every claim is answered and its units' memory said, and each image's bytes said (roadmap M0.44) -- the version before (`main`, the last release, alone) and the candidate run in turn on the build VM against the bench's own still copy of the archive, each run naming the load it shared the machine with; a scenario whose time is slower beyond the shift of its row of the candidate's `ci/budgets.tsv` at 99 %, measured again and slower again, fails it -- a shift the owner granted for this release (its row's `accepted:`) included, a spent one refused; a scenario not compared is a skip that holds `main`, and one that waits for a row of the roadmap is said as not measured until it (`cargo xtask bench`, [docs/ci.md](docs/ci.md#the-performance-gate-bench), roadmap M15.49) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33), and those of a landed tree no other stage runs: the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world` and, by their paths, those the list `NAMED` of `crates/atomos-ci/src/listing.rs` names -- the claims among them failing nothing while the base's own boots beside a fork bomb are red (roadmap M4.266) -- as the CI's driver chooses them (`cargo xtask gating --measured <crate> <target>`), which refuses a test named that the program does not list as ignored -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7), but for the one §5d rule 33 names, which the `mechanism` stage runs as a gate. What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
-| `mutation` | the mutants of the core (`ci/core-paths.tsv`): in the feature tier of the lines each commit since the block's base changed, and of the change not yet committed, each judged on its own tree and within 90 minutes, two units at once where the memory holds them, a unit whose verdict the gate's own record holds at the key of its change, of the trees that change's crates build from, of the files that decide the build and of the arguments it is run with taken as judged, no key ever said; in the release tier all of them; a survivor fails it, named by its file, line, column and change (docs/ci.md, "Mutation") | feature, release |
+| `mutation` | the mutants of the core (`ci/core-paths.tsv`): in the feature tier of the lines each commit since the block's base changed, and of the change not yet committed, each judged on its own tree and within 90 minutes, two units at once where the memory holds them, a unit whose verdict the gate's own record holds at the key of its change, of the trees that change's crates build from, of the files that decide the build and of the arguments it is run with taken as judged, no key ever said; in the release tier all of them; after a landing the landed range's, as one change at `develop`'s tree, by a job of its own below the judging run (`after-landing-mutation`), each survivor kept in develop's record with the commit that last changed its line; a survivor fails it, named by its file, line, column and change (docs/ci.md, "Mutation") | feature, landed, release |
 | `budgets` | every absolute performance budget of `ci/budgets.tsv` -- each row the judgement of `atomos_testkit::budget::Absolute` measures, its scope the test -- judged on a machine reserved for it (§5d rule 45, roadmap M0.469): the tier's last stage, its one job alone -- started once every job before it has ended, none beside it -- begun once the machine's processors are a hundredth busy at the most over ten seconds, and red, naming the ten busiest processes, where that does not come within ten minutes; the test programs built as the flakes stage built them, and each test run by itself with `ATOMOS_RESERVED_MACHINE=1`, the machine quiet again before each, under which too few runs alone on their core fail its budget; a test not run fails it, and the whole ends within twenty minutes; what became of each budget kept in the machine's history (`budgets-judged.tsv`) and read back, a pass the record does not bear out failing it, the check the daily job `budgets-judged` makes too (roadmap M0.503) | release |
 | `fuzz` | in no tier: the server runs it around the clock, by name -- the fuzz targets' campaigns | -- |
 | `candidate` | in no tier: a gate VM runs it by name while the toolchain snapshot records the candidate of Rust's next release -- the candidate installed in a toolchain home of its own, held to its record, and the feature tier run under it (below) | -- |
@@ -14286,23 +14290,23 @@ moved as much as the run did and weighs nothing out of it (measurement
 0220, "One reading of each file's tokens, and the packages a change
 touched").
 
-**What the tiers set.** Outside the release
-tier -- the `effect` stage named alone -- an acceptance test leaves out
-what the release tier adds (`ATOMOS_TIER`, which the `effect` stage sets),
-the tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS`,
-two minutes unless named. The `mutation` stage mutates the core's lines the
-block changed in the feature tier -- commit by commit since the affected
-stage's base, each on its own tree, a verdict the gate's own record holds
-taken while what it judged is unchanged -- and the whole core in the
-release tier, the
-driver's own job
-(`atomos_ci::mutation`; docs/ci.md, "Mutation"); its mutants run in a scope
-of the person's own, 6 GiB of memory a copy, and stopped with everything in
-it when the run is done: a mutant can make a loop that never ends, and a
-test a mutant hung can leave a sandbox behind. The split into stages exists because booting QEMU
-images for every commit or every block is slow enough that it stops being
-run, and a check nobody runs is a check that does not exist. §11a ranks that friction second
-for a reason.
+**What the tiers set.** Outside the release tier -- the `effect` stage
+named alone -- an acceptance test leaves out what the release tier adds
+(`ATOMOS_TIER`, which the `effect` stage sets), the tests of ageing among
+them. A fuzz target runs `ATOMOS_FUZZ_SECONDS`, two minutes unless named.
+The `mutation` stage mutates the core's lines the block changed in the
+feature tier -- commit by commit since the affected stage's base, each on
+its own tree, a verdict the gate's own record holds taken while what it
+judged is unchanged -- after a landing the landed range's, as one change
+at `develop`'s tree, by a job of its own below the judging run, and the
+whole core in the release tier, the driver's own job
+(`atomos_ci::mutation`; docs/ci.md, "Mutation"); its mutants run in a
+scope of the person's own, 8 GiB of memory a copy, and stopped with
+everything in it when the run is done: a mutant can make a loop that never
+ends, and a test a mutant hung can leave a sandbox behind. The split into
+stages exists because booting QEMU images for every commit or every block
+is slow enough that it stops being run, and a check nobody runs is a check
+that does not exist. §11a ranks that friction second for a reason.
 
 **Fuzzing: the server, around the clock; mutation everywhere.** Fuzzing
 runs in none of the three stages, not even briefly: what the gates run of

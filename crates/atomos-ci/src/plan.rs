@@ -783,20 +783,32 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
 
 /// What the mutation stage needs in `tier` on `machine`: a copy of the
 /// checkout for each three cores, eight a unit -- in the feature tier two
-/// units side by side at most, in the release tier the whole core's one --
-/// as far as the memory holds them, each a clone with its own build
-/// directory under [`crate::mutation::COPIES`], which no other job writes,
-/// never a build directory of the run's; their memory bounded by the
-/// scope they run in ([`crate::mutation`]). Their tests admit themselves
-/// by the copies cargo-mutants runs, beside no other test job.
+/// units side by side at most, after a landing the landed range's one, in
+/// the release tier the whole core's one -- as far as the memory holds
+/// them, and after a landing as far as half the cores and half the memory
+/// hold them, one at the least (the landing pool's machines have 64
+/// cores); each a clone
+/// with its own build directory under [`crate::mutation::COPIES`], which
+/// no other job writes, never a build directory of the run's; their
+/// memory bounded by the scope they run in ([`crate::mutation`]). Their
+/// tests admit themselves by the copies cargo-mutants runs, beside no
+/// other test job.
 fn mutation_need(tier: Tier, machine: &Machine) -> Need {
-    let units = if tier == Tier::Release {
+    let units = if matches!(tier, Tier::AfterLanding | Tier::Release) {
         1
     } else {
         crate::mutation::MOST_LANES
     };
-    let copies = crate::mutation::copies(machine.cores)
-        .min(crate::mutation::held(machine.memory))
+    // After a landing the copies together take half the machine's cores
+    // and half its memory at most, the rest the gates' (the coordinator,
+    // 2027-01-01, coord-0101-lm).
+    let (cores, memory) = if tier == Tier::AfterLanding {
+        (machine.cores / 2, machine.memory / 2)
+    } else {
+        (machine.cores, machine.memory)
+    };
+    let copies = crate::mutation::copies(cores)
+        .min(crate::mutation::held(memory))
         .min(units * crate::mutation::MOST_COPIES);
     Need {
         cores: (copies * crate::mutation::CORES_PER_COPY).min(machine.cores),
@@ -1216,9 +1228,10 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
     let tier = asked.tier.unwrap_or(Tier::Commit);
     let whole = asked.stages.is_empty();
     let (stages, left_out): (Vec<Stage>, Vec<Stage>) = if whole {
+        // A stage the tier runs in a run of its own is left to it.
         Stage::ALL
             .into_iter()
-            .partition(|stage| stage.runs_in(tier))
+            .partition(|stage| stage.runs_in(tier) && !stage.apart_in(tier))
     } else {
         // A stage named twice runs once, where it was first named.
         let mut named: Vec<Stage> = Vec::new();
@@ -1376,9 +1389,13 @@ impl Plan {
             );
             let _ = writeln!(said, "      {:wide$}  {}", "", job.does());
         }
-        if !self.left_out.is_empty() {
+        let (apart, absent): (Vec<Stage>, Vec<Stage>) = self
+            .left_out
+            .iter()
+            .partition(|stage| stage.apart_in(self.tier));
+        if !absent.is_empty() {
             let _ = writeln!(said, "\nleft out, not in the {} tier:", self.tier.word());
-            for stage in &self.left_out {
+            for stage in &absent {
                 let tiers: Vec<&str> = stage.tiers().iter().map(|tier| tier.word()).collect();
                 let _ = writeln!(
                     said,
@@ -1391,6 +1408,18 @@ impl Plan {
                             run_by(*stage).unwrap_or_else(|| named.to_owned())
                         )
                     ),
+                );
+            }
+        }
+        if !apart.is_empty() {
+            let _ = writeln!(said, "\nleft to a run of its own:");
+            for stage in &apart {
+                let _ = writeln!(
+                    said,
+                    "  {:wide$}  ci --tier {} {}",
+                    stage.word(),
+                    self.tier.word(),
+                    stage.word()
                 );
             }
         }
@@ -1466,6 +1495,44 @@ mod tests {
             memory: gibibytes * GIB,
             key: "0123456789ab".to_owned(),
         }
+    }
+
+    /// Verifies: REQ-CI-6269. Technique: boundary values of the machine's
+    /// cores, below and at six, where half of them first holds a copy, and
+    /// past the most copies a unit takes. Oracle: the coordinator's rule of
+    /// 2027-01-01 (coord-0101-lm): after a landing the copies' build jobs
+    /// together take half the machine's cores and half its memory at most;
+    /// one copy is the least a run takes; a gate's stage takes what its
+    /// copies need.
+    #[test]
+    fn the_mutants_after_a_landing_take_half_the_cores_at_most() {
+        // Half the cores, in whole copies of three build jobs, and one
+        // copy at the least where the machine has fewer than six.
+        for (cores, taken) in [(1, 1), (5, 3), (6, 3), (20, 9), (64, 24), (128, 24)] {
+            let landed = super::mutation_need(Tier::AfterLanding, &machine(cores, 512));
+            assert_eq!(landed.cores, taken, "{cores}");
+            assert!(cores < 6 || landed.cores <= cores / 2, "{cores}");
+        }
+        // Half the memory too, at a copy's bound each: one copy at the
+        // least.
+        for (gibibytes, copies) in [(8, 1), (32, 2), (64, 4), (128, 8)] {
+            let landed = super::mutation_need(Tier::AfterLanding, &machine(64, gibibytes));
+            assert_eq!(landed.cores, copies * 3, "{gibibytes}");
+            assert_eq!(
+                landed.memory,
+                crate::mutation::MEMORY_PER_COPY * GIB * copies as u64,
+                "{gibibytes}"
+            );
+        }
+        // A gate's stage: as many copies as its cores take.
+        assert_eq!(
+            super::mutation_need(Tier::Release, &machine(20, 512)).cores,
+            18
+        );
+        assert_eq!(
+            super::mutation_need(Tier::Feature, &machine(64, 512)).cores,
+            48
+        );
     }
 
     #[test]
@@ -2509,6 +2576,10 @@ mod tests {
         );
         assert!(list.contains("  models       release\n"), "{list}");
         assert!(list.contains("  bench        release\n"), "{list}");
+        assert!(
+            list.contains("  mutation     feature after-landing release\n"),
+            "{list}"
+        );
         assert_eq!(list.lines().count(), 1 + Stage::ALL.len());
     }
 
@@ -2531,13 +2602,17 @@ mod tests {
             let second = plan(&asked, &machine(cores, memory), Inputs::default());
             prop_assert_eq!(first.said(), second.said());
             prop_assert_eq!(&first, &second);
-            // Every stage named, or every stage of the tier, has a job, in
-            // order; nothing else does.
+            // Every stage named, or every stage of the tier but those it
+            // leaves to a run of their own, has a job, in order; nothing
+            // else does.
             let mut planned: Vec<Stage> = first.jobs.iter().map(|job| job.stage).collect();
             planned.dedup();
             if stages.is_empty() {
                 let tier = tier.unwrap_or(Tier::Commit);
-                let expected: Vec<Stage> = Stage::ALL.into_iter().filter(|stage| stage.runs_in(tier)).collect();
+                let expected: Vec<Stage> = Stage::ALL
+                    .into_iter()
+                    .filter(|stage| stage.runs_in(tier) && !stage.apart_in(tier))
+                    .collect();
                 prop_assert_eq!(planned, expected);
             } else {
                 let mut named: Vec<Stage> = Vec::new();

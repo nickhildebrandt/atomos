@@ -304,6 +304,26 @@ pub const AFTER_LANDING_BISECT: Job = Job {
     units: None,
 };
 
+/// The mutants of each landed range the tier after landing judged (the
+/// coordinator's ruling mut-3 (a); decision 0059 as amended 2026-12-23,
+/// until 1.0 after the landing): a unit of its own below the judging run,
+/// whose wall beside its other stages does not hold them (measurement
+/// 0597), never while a move waits ([`crate::after_landing::mutants`]).
+pub const AFTER_LANDING_MUTATION: Job = Job {
+    name: "after-landing-mutation",
+    title: "After-landing mutation",
+    does: "the mutants of the core's lines each landed range changed that the `after-landing` tier judged, one range at a time, the newest judged tree's since the last range it mutated, as one change at that tree, in a fresh tree of it, the crates fetched once and the run offline (`ci --tier after-landing mutation`), its copies together at most half the machine's cores and half its memory, at idle weight, and frozen while any gate holds the machine -- the continuous job's yield --, within two days, a run past them `cut` and one short of a verdict on every mutant said, and their range judged again with what lands next; each survivor kept in develop's record (`survivors.tsv`) with its file, line, column and change, the commit of the range that last changed its line -- Git's blame over the range, never a bisect -- and the lane that landed it, and said for the duty once, and each mutant timed out said by its name, a survivor possibly hidden by a freeze; no revert prepared; while a move waits in the spool, nothing is run and it exits 75, so that the move is judged first",
+    work: Work::Lane(
+        "cargo xtask after-landing mutate <repository> <record> <spool> <target> <attention>",
+    ),
+    schedule: Schedule::Upon(
+        "by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time",
+    ),
+    needs: "`cargo-mutants`; the clone, the spool, the record and a target directory of the mutation job's own -- each the coordinator's to install, with the unit's `Nice=19`, `CPUWeight=idle`, `IOSchedulingClass=idle` and `Slice=atomos-mutation.slice`, beside the continuous job's yield (`cargo xtask continuous yield`) and the gates' claims (`ATOMOS_CI_CLAIMS`): below the judging run and every gate, one landing-pool machine, one start at a time",
+    place: Place::LandingPool,
+    units: None,
+};
+
 /// The tests and the fuzz targets under the sanitizers, once a day
 /// (decision 0259 §10 and §13): its share of the router's VM measured
 /// first, the round's builds and runs about 6.2 hours of a processor there
@@ -425,11 +445,12 @@ pub const RELEASE_SIGNATURE: Job = Job {
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 12] = [
+pub const JOBS: [Job; 13] = [
     FUZZING,
     MUTATION,
     AFTER_LANDING,
     AFTER_LANDING_BISECT,
+    AFTER_LANDING_MUTATION,
     SANITIZERS,
     BUDGETS_JUDGED,
     STEPS_COMPARED,

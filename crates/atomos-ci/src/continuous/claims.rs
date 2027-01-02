@@ -18,8 +18,10 @@
 //! copies' scopes stopped where it stands, so that a gate has the
 //! processors, the caches and the disk to itself; once none is, it is
 //! thawed and goes on where it stood. What a frozen copy keeps of the
-//! memory is held to its high mark
-//! ([`crate::mutation::MEMORY_HIGH_PER_COPY`]).
+//! memory -- the continuous job's and a landed range's alike -- is held to
+//! its high mark ([`crate::mutation::MEMORY_HIGH_PER_COPY`]): above it the
+//! kernel takes back the copy's page cache, never what its compilers and
+//! tests hold, which no swap relieves and the mark is set above.
 //!
 //! The directory is shared by every gate's user, so a claim is made as no
 //! other file is followed into: exclusively (`O_CREAT | O_EXCL`), so that
@@ -38,9 +40,11 @@
 //!
 //! What is frozen is the job's own slice, by its one name: the job's
 //! service runs in it (`Slice=` of its unit) and its copies' scopes are
-//! started in it ([`crate::mutation::Scope::slice`]), and no other unit
-//! is -- a gate's own mutation stage among them, whose scopes are the
-//! person's like any other's.
+//! started in it ([`crate::mutation::Scope::slice`]), as the mutation job
+//! after a landing and its copies are ([`crate::after_landing::mutants`]),
+//! which give way to a gate alike; no other unit is -- a gate's own
+//! mutation stage among them, whose scopes are the person's like any
+//! other's.
 
 use std::io::{Read as _, Write as _};
 use std::os::fd::AsFd as _;

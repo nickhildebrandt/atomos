@@ -437,7 +437,7 @@ fn the_mutation_stage_fails_a_survivor_of_the_core_and_nothing_else() {
             && calls.contains("--in-diff")
             && calls.contains("--shard 0/")
             && calls.contains("--sharding round-robin")
-            && calls.contains("MemoryHigh=4G"),
+            && calls.contains("MemoryHigh=6G"),
         "{calls}"
     );
     // The copies go with the run; the results stay, gathered by unit.

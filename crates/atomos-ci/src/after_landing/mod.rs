@@ -52,9 +52,17 @@
 //! prepared as a commit, written for the queue's head or proposed to the
 //! duty, and said. A red no bisect can look for -- a coverage loss, a
 //! program that ended naming no test -- is said with its log.
+//!
+//! **The mutants of each landed range** are the tier's too, and a run of
+//! their own below the judging run, whose wall beside its other stages
+//! does not hold them (measurement 0597): the job `after-landing-mutation`
+//! ([`mutants`]) takes the newest tree the judging run judged, from the
+//! tree it last mutated, and keeps each survivor in develop's record with
+//! the commit that last changed its line -- never a bisect, never a revert.
 
 pub mod bisect;
 pub mod events;
+pub mod mutants;
 pub mod probe;
 pub mod record;
 
@@ -1111,6 +1119,69 @@ fn judged(
     started: u64,
     output: &Output,
 ) -> Judging {
+    driven(
+        tree,
+        &Drive {
+            stages: &[],
+            base,
+            target: &places.target,
+            log: places.target.join(TASK).join(format!("run-{started}.log")),
+            wall: places.wall,
+            guest: false,
+        },
+        output,
+    )
+}
+
+/// What a run of the driver's tier after landing is asked: the stages it
+/// names -- none for the whole tier --, the tree its range begins after,
+/// where it builds, where its words are kept, and its wall.
+#[derive(Debug, Clone)]
+struct Drive<'a> {
+    /// The stages named; none for the whole tier.
+    stages: &'a [crate::model::Stage],
+    /// The tree the range begins after; none where the driver finds it.
+    base: Option<&'a str>,
+    /// Its target directory.
+    target: &'a Path,
+    /// Its log.
+    log: PathBuf,
+    /// How long it may take of the clock.
+    wall: Duration,
+    /// Whether it is a guest of the machine, which claims it for no gate:
+    /// the mutation job's driver, whose copies the claims' yield freezes
+    /// while a gate holds the machine. Its own claim would freeze the
+    /// claim's holder in the slice it froze, the claim never lapsing
+    /// while the frozen process lives, and the job and the continuous one
+    /// beside it frozen for good; so no variable of the claims
+    /// ([`crate::continuous::claims::CLAIMS`]) reaches it.
+    guest: bool,
+}
+
+/// The driver's command that `drive` asks for in `tree`: the tier after
+/// landing over its stages, its builds in its own target directory, offline,
+/// from its base where it names one; a guest's with no variable of the
+/// claims.
+fn driver(tree: &Path, drive: &Drive<'_>) -> Program {
+    let mut program = Program::new("cargo")
+        .args(["--locked", "xtask", "ci", "--tier", TASK])
+        .args(drive.stages.iter().map(|stage| stage.word()))
+        .current_dir(tree)
+        .env("CARGO_TARGET_DIR", drive.target)
+        .env("CARGO_NET_OFFLINE", "true");
+    if let Some(base) = drive.base {
+        program = program.env(crate::base::VARIABLE, base);
+    }
+    if drive.guest {
+        program = program.env_remove(crate::continuous::claims::CLAIMS);
+    }
+    program
+}
+
+/// The driver's tier after landing run in the fresh tree `tree` as
+/// `drive` asks, the crates fetched first, offline: its words kept in
+/// its log, whole even where the run is cut at its wall, and relayed.
+fn driven(tree: &Path, drive: &Drive<'_>, output: &Output) -> Judging {
     let unjudged = Judging {
         outcome: Outcome::Unjudged,
         run: None,
@@ -1120,9 +1191,12 @@ fn judged(
         output.error(&atomos_error::said(&error));
         return unjudged;
     }
-    let logs = places.target.join(TASK);
-    let log = logs.join(format!("run-{started}.log"));
-    let file = match std::fs::create_dir_all(&logs).and_then(|()| std::fs::File::create(&log)) {
+    let log = &drive.log;
+    let made = log
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::File::create(log));
+    let file = match made {
         Ok(file) => file,
         Err(error) => {
             output.error(&format!(
@@ -1133,20 +1207,12 @@ fn judged(
             return unjudged;
         }
     };
-    let runs = places.target.join("ci");
+    let runs = drive.target.join("ci");
     let before: Vec<PathBuf> = listed_runs(&runs);
-    let mut program = Program::new("cargo")
-        .args(["--locked", "xtask", "ci", "--tier", TASK])
-        .current_dir(tree)
-        .env("CARGO_TARGET_DIR", &places.target)
-        .env("CARGO_NET_OFFLINE", "true");
-    if let Some(base) = base {
-        program = program.env(crate::base::VARIABLE, base);
-    }
-    let ended = program
+    let ended = driver(tree, drive)
         .start(&file, None)
-        .and_then(|mut started| started.finished(places.wall, None));
-    output.relayed(std::fs::read(&log).unwrap_or_default());
+        .and_then(|mut started| started.finished(drive.wall, None));
+    output.relayed(std::fs::read(log).unwrap_or_default());
     let run = listed_runs(&runs)
         .into_iter()
         .find(|run| !before.contains(run));
@@ -1162,7 +1228,7 @@ fn judged(
     Judging {
         outcome: outcome_of(status, jobs, cut),
         run,
-        log: Some(log),
+        log: Some(log.clone()),
     }
 }
 
@@ -1561,8 +1627,8 @@ pub fn bisect_next(places: &Places, trees: &mut dyn Trees, output: &Output) -> R
     Ok(Next::Bisected)
 }
 
-/// The places `run`, `bisect` and `overdue` are named, as the words after
-/// their verb give them.
+/// The places `run`, `bisect`, `mutate` and `overdue` are named, as the
+/// words after their verb give them.
 fn places_of(words: &[String]) -> Option<Places> {
     match words {
         [repository, record, spool, target, rest @ ..] if rest.len() <= 1 => Some(Places {
@@ -1583,17 +1649,21 @@ fn places_of(words: &[String]) -> Option<Places> {
 /// `cargo xtask after-landing run <repository> <record> <spool> <target>
 /// [<attention>]`, `... bisect <repository> <record> <spool> <target>
 /// [<attention>]` -- the bisect's unit: each queued, one after another,
-/// until none is left or a move waits (exit 75) --
-/// and `... overdue <record> <spool> [<attention>]`. A run and a bisect
-/// fix the mask and the descriptors' limit every job of its driver starts
-/// with, as `cargo xtask ci` does, so that a probe judges as a stage does.
+/// until none is left or a move waits (exit 75) --, `... mutate
+/// <repository> <record> <spool> <target> [<attention>]` -- the mutation
+/// job's unit: each landed range the judging run judged, until none is
+/// left, or a move waits or a range could not be judged (exit 75;
+/// [`mutants::mutated_next`]) -- and `... overdue <record> <spool>
+/// [<attention>]`. A run, a bisect and the mutants fix the mask and the
+/// descriptors' limit every job of its driver starts with, as `cargo
+/// xtask ci` does, so that a probe judges as a stage does.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let failed = |error: Error| {
         output.error(&atomos_error::said(&error));
         ExitCode::FAILURE
     };
     match arguments.split_first() {
-        Some((verb, rest)) if verb == "run" || verb == "bisect" => {
+        Some((verb, rest)) if verb == "run" || verb == "bisect" || verb == "mutate" => {
             let Some(places) = places_of(rest) else {
                 return usage(output);
             };
@@ -1603,6 +1673,9 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
                 return run(&places, output).map_or_else(failed, |outcome| {
                     ExitCode::from(outcome.map_or(0, Outcome::exit))
                 });
+            }
+            if verb == "mutate" {
+                return mutated(&places, output).map_or_else(failed, ExitCode::from);
             }
             // Each queued, one after another, until none is left or a move
             // waits to be judged first.
@@ -1650,12 +1723,33 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     }
 }
 
+/// Each landed range the judging run judged and the mutation job did
+/// not, run one after another ([`mutants::mutated_next`]): what its unit
+/// exits with -- 0 where none is left, 75 where a move waits or a range
+/// could not be judged, so that its timer starts it again.
+///
+/// # Errors
+///
+/// A place could not be read or written.
+fn mutated(places: &Places, output: &Output) -> Result<u8, Error> {
+    let mut trees = GitTrees::of(&places.repository, &places.target.join(TASK))?;
+    loop {
+        match mutants::mutated_next(places, &mut trees, mutants::WALL, output)? {
+            mutants::Mutated::Idle => return Ok(0),
+            mutants::Mutated::Waited | mutants::Mutated::Judged(Outcome::Unjudged) => {
+                return Ok(Outcome::Unjudged.exit());
+            }
+            mutants::Mutated::Judged(_) => {}
+        }
+    }
+}
+
 /// The task's usage, said.
 fn usage(output: &Output) -> ExitCode {
     crate::task::usage_error(
         output,
-        "after-landing run|bisect <repository> <record> <spool> <target> [<attention>], or \
-         after-landing overdue <record> <spool> [<attention>]",
+        "after-landing run|bisect|mutate <repository> <record> <spool> <target> [<attention>], \
+         or after-landing overdue <record> <spool> [<attention>]",
     );
     ExitCode::from(crate::task::USAGE)
 }

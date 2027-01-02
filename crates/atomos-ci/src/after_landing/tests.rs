@@ -611,9 +611,35 @@ fn a_bisect_without_trees_judges_nothing() {
 /// holds `slow`, says so and sleeps past every wall a test gives it.
 /// Where [`AWAY`] names a dependency's repository, its job moves it
 /// away as it starts and then builds the stand-in crate, failing where
-/// that cannot be built.
+/// that cannot be built. Asked for the mutation stage alone, it writes
+/// what it was asked and the base it was named into its target
+/// directory's `asked`, the tree's `survivor` and `timeout` -- where the
+/// tree holds them -- as its unit's lists of survivors and of mutants
+/// timed out, its unit's mark of a verdict on every mutant unless the tree
+/// holds `unfinished`, and fails where a mutant survived.
 const DRIVER: &str = r#"fn main() {
     let target = std::env::var("CARGO_TARGET_DIR").expect("a target directory");
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    if words.iter().any(|word| word == "mutation") {
+        let run = std::path::Path::new(&target).join("ci").join(std::process::id().to_string());
+        std::fs::create_dir_all(&run).expect("made");
+        let base = std::env::var("ATOMOS_AFFECTED_BASE").unwrap_or_default();
+        std::fs::write(std::path::Path::new(&target).join("asked"), format!("{} {base}", words.join(" "))).expect("written");
+        let survivor = std::fs::read_to_string("survivor").ok();
+        std::fs::create_dir_all("target/mutants/0").expect("made");
+        if let Some(survivor) = &survivor {
+            std::fs::write("target/mutants/0/missed.txt", survivor).expect("written");
+        }
+        if let Ok(timed_out) = std::fs::read_to_string("timeout") {
+            std::fs::write("target/mutants/0/timeout.txt", timed_out).expect("written");
+        }
+        if !std::path::Path::new("unfinished").exists() {
+            std::fs::write("target/mutants/0/whole", "").expect("written");
+        }
+        let outcome = if survivor.is_some() { "failed" } else { "passed" };
+        std::fs::write(run.join("events.jsonl"), format!("{{\"event\":\"started\",\"job\":\"mutation/mutants\"}}\n{{\"event\":\"ended\",\"job\":\"mutation/mutants\",\"outcome\":\"{outcome}\"}}\n")).expect("written");
+        std::process::exit(i32::from(survivor.is_some()));
+    }
     let broken = std::path::Path::new("broken").exists();
     let run = std::path::Path::new(&target).join("ci").join(std::process::id().to_string());
     std::fs::create_dir_all(run.join("programs")).expect("made");
@@ -1360,9 +1386,10 @@ fn the_runner_s_tasks_read_their_words() {
 
 /// Verifies: the bisect's unit reads its words: with nothing queued it
 /// is idle and ends 0, with too few words its usage, with trees that
-/// cannot be made its error; and the bisect's words after `cargo xtask
-/// ci bisect` too few, its usage. Technique: partition of the command
-/// lines. Oracle: the task's usage.
+/// cannot be made its error; the mutation job's unit the same, and with a
+/// move waiting in the spool it ends 75; and the bisect's words after
+/// `cargo xtask ci bisect` too few, its usage. Technique: partition of the
+/// command lines. Oracle: the task's usage.
 #[test]
 fn the_bisect_s_unit_reads_its_words() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1388,6 +1415,26 @@ fn the_bisect_s_unit_reads_its_words() {
         unit(&[&record, &record, &spool, &file.display().to_string()]),
         exit(1)
     );
+    // The mutation job's unit the same: nothing judged, idle, exit 0; a
+    // move waiting in the spool, judged first, exit 75; trees that cannot
+    // be made, its error.
+    let mutate = |words: &[&str]| {
+        let mut all = vec!["mutate".to_owned()];
+        all.extend(words.iter().map(|word| (*word).to_owned()));
+        format!("{:?}", super::main(&all, &output))
+    };
+    assert_eq!(mutate(&[&record, &record, &spool, &target]), exit(0));
+    assert_eq!(mutate(&[&record]), exit(3));
+    assert_eq!(
+        mutate(&[&record, &record, &spool, &file.display().to_string()]),
+        exit(1)
+    );
+    std::fs::write(Path::new(&spool).join("1"), "top\n").expect("written");
+    assert_eq!(
+        mutate(&[&record, &record, &spool, &target]),
+        exit(Outcome::Unjudged.exit())
+    );
+    std::fs::remove_file(Path::new(&spool).join("1")).expect("removed");
     // The bisect's words after `cargo xtask ci bisect`, as the driver's
     // task table hands them: too few, its usage.
     assert_eq!(
@@ -1880,4 +1927,796 @@ fn the_bisect_s_unit_judges_a_move_first_and_refuses_what_is_no_bisect() {
     let mut nowhere =
         GitTrees::of(&directory.path().join("gone"), directory.path()).expect("trees");
     assert!(super::prepared(&mut nowhere, "b", &["c".to_owned()]).is_err());
+}
+
+/// The mutation job's runs the record at `record` holds.
+fn mutations_of(record: &Path) -> Vec<super::record::MutationRow> {
+    super::record::table(
+        record,
+        super::record::MUTATIONS,
+        &super::record::MUTATIONS_FORM,
+        super::record::MutationRow::read,
+    )
+    .expect("read")
+}
+
+/// A repository whose range of two commits after its root `good` -- the
+/// first writing the line the stand-in driver's survivor stands on, the
+/// second, the tip, another line of the file -- the judging run judged and
+/// lane-a landed, and its runner's places below `directory`: `(good, first,
+/// tip, places)`.
+fn a_landed_range(directory: &Path) -> (String, String, String, super::Places) {
+    let repository = directory.join("repository");
+    std::fs::create_dir_all(&repository).expect("made");
+    let good = workspace(&repository);
+    // The range: its first commit writes the line the mutant stands on,
+    // its second -- the landing's tip -- another line of the same file.
+    let first = committed(&repository, "core.rs", "let a = 1;\nlet b = 2;\n");
+    std::fs::write(
+        repository.join("survivor"),
+        "core.rs:1:9: replace 1 with 0\tin a\n",
+    )
+    .expect("written");
+    let tip = committed(&repository, "core.rs", "let a = 1;\nlet b = 3;\n");
+    let places = places_in(directory, &repository);
+    // The judging run judged the range's tip, its range after `good`, and
+    // the landing's move named the lane.
+    std::fs::create_dir_all(&places.record).expect("made");
+    Record {
+        runs: vec![RunRow {
+            tree: tip.clone(),
+            base: Some(good.clone()),
+            started: super::now(),
+            ended: super::now(),
+            outcome: "passed".to_owned(),
+        }],
+        ..Record::default()
+    }
+    .write(&places.record)
+    .expect("written");
+    super::record::table_written(
+        &places.record.join(BATCHES),
+        &super::BATCHES_FORM,
+        &[[
+            super::now().to_string(),
+            tip.clone(),
+            "lane-a".to_owned(),
+            format!("{first} {tip}"),
+        ]],
+    )
+    .expect("written");
+    (good, first, tip, places)
+}
+
+/// Verifies: REQ-CI-6269, REQ-CI-6270. Technique: scenario over a scratch
+/// repository with a stand-in driver -- a range of two commits landed by
+/// one lane, the judging run's record naming its tree judged; the job's
+/// starts as state transitions: a move waiting, the range run, the range
+/// mutated already. Oracle: the coordinator's ruling mut-3 (a) on the
+/// owner's D-20261223-0803: a survivor of the range's changed core lines
+/// is a red of develop's record with its file, line, column and change,
+/// and the commit of the range that last changed its line (Git's blame,
+/// never the landing's tip alone, never a bisect), and the lane that
+/// landed it; nothing queued for the bisect, no revert prepared. The
+/// breaker: the mutation stage taken out of the tier after landing leaves
+/// the job nothing apart to run, and this scenario idle.
+#[test]
+fn a_survivor_after_a_landing_names_the_commit_that_last_changed_its_line() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (output, _said) = atomos_output::Output::kept(false);
+    let (good, first, tip, places) = a_landed_range(directory.path());
+    let repository = places.repository.clone();
+    let mut trees = GitTrees::of(&repository, &directory.path().join("trees")).expect("trees");
+    // A move waiting in the spool is judged first: nothing run.
+    std::fs::write(places.spool.join("1"), format!("{tip}\n")).expect("written");
+    assert_eq!(
+        super::mutants::mutated_next(&places, &mut trees, super::mutants::WALL, &output)
+            .expect("asked"),
+        super::mutants::Mutated::Waited
+    );
+    assert!(!places.target.join("mutation/asked").exists());
+    std::fs::remove_file(places.spool.join("1")).expect("removed");
+    assert_eq!(
+        super::mutants::mutated_next(&places, &mut trees, super::mutants::WALL, &output)
+            .expect("ran"),
+        super::mutants::Mutated::Judged(Outcome::Failed)
+    );
+    // The driver asked for the stages the tier leaves apart, from the
+    // range's base.
+    assert_eq!(
+        std::fs::read_to_string(places.target.join("mutation/asked")).expect("asked"),
+        format!("ci --tier after-landing mutation {good}")
+    );
+    let survivors = super::record::table(
+        &places.record,
+        super::record::SURVIVORS,
+        &super::record::SURVIVORS_FORM,
+        super::record::SurvivorRow::read,
+    )
+    .expect("read");
+    assert_eq!(survivors.len(), 1, "{survivors:?}");
+    let survivor = &survivors[0];
+    assert_eq!(
+        (
+            survivor.tree.as_str(),
+            survivor.base.as_str(),
+            survivor.mutant.name(),
+            survivor.culprit.as_deref(),
+            survivor.lane.as_deref(),
+        ),
+        (
+            tip.as_str(),
+            good.as_str(),
+            "core.rs:1:9: replace 1 with 0 in a".to_owned(),
+            Some(first.as_str()),
+            Some("lane-a"),
+        )
+    );
+    let attention = attention_of(&places);
+    for said in [
+        format!("a mutant survived develop's tests on {tip}, of the lines the range after {good}"),
+        format!("its line was last changed in the range by {first}, landed by lane-a"),
+        "not bisected and no revert prepared".to_owned(),
+    ] {
+        assert!(attention.contains(&said), "{said}: {attention}");
+    }
+    let runs = mutations_of(&places.record);
+    assert_eq!(
+        runs.iter()
+            .map(|row| (
+                row.run.tree.as_str(),
+                row.run.base.as_deref(),
+                row.run.outcome.as_str(),
+                row.whole
+            ))
+            .collect::<Vec<_>>(),
+        [(tip.as_str(), Some(good.as_str()), "failed", true)]
+    );
+    // Never queued for the bisect, no revert prepared, and the judging
+    // run's own tables left as they were.
+    assert!(!places.record.join(QUEUE).exists());
+    assert!(!places.record.join(bisect::Reverts::TABLE).exists());
+    assert_eq!(git(&repository, &["for-each-ref", super::REVERTS_REFS]), "");
+    assert_eq!(
+        super::record::read(&places.record)
+            .expect("read")
+            .runs
+            .len(),
+        1
+    );
+    // The range mutated: the next start finds nothing.
+    assert_eq!(
+        super::mutants::mutated_next(&places, &mut trees, super::mutants::WALL, &output)
+            .expect("asked"),
+        super::mutants::Mutated::Idle
+    );
+    // The unit's words: each range until none is left.
+    assert_eq!(super::mutated(&places, &output).expect("ran"), 0);
+}
+
+/// Verifies: REQ-CI-6270. Technique: scenario over a scratch repository
+/// with a stand-in driver, after the range of two commits is mutated: a
+/// later range whose survivor stands on a line Git blames on no commit of
+/// it, and a tree that cannot be laid. Oracle: the module's rule -- a
+/// survivor without a culprit is kept and said for the duty to name; a
+/// tree that cannot be laid judges nothing, its range run by a later start
+/// (exit 75).
+#[test]
+fn a_survivor_no_commit_of_its_range_is_blamed_for_is_the_duty_s_to_name() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (output, _said) = atomos_output::Output::kept(false);
+    let (good, _first, tip, places) = a_landed_range(directory.path());
+    let repository = places.repository.clone();
+    assert_eq!(super::mutated(&places, &output).expect("ran"), 0);
+    // A survivor on a line the tip does not hold has no culprit Git can
+    // say: kept, and said for the duty to name.
+    std::fs::write(
+        repository.join("survivor"),
+        "gone.rs:4:1: replace f with g\n",
+    )
+    .expect("written");
+    let later = committed(&repository, "notes", "later\n");
+    let judged = |tree: &str, base: &str| RunRow {
+        tree: tree.to_owned(),
+        base: Some(base.to_owned()),
+        started: super::now(),
+        ended: super::now(),
+        outcome: "passed".to_owned(),
+    };
+    Record {
+        runs: vec![judged(&tip, &good), judged(&later, &tip)],
+        ..Record::default()
+    }
+    .write(&places.record)
+    .expect("written");
+    assert_eq!(super::mutated(&places, &output).expect("ran"), 0);
+    let attention = attention_of(&places);
+    assert!(
+        attention.contains(&format!(
+            "a mutant survived develop's tests on {later}, of the lines the range after {tip} \
+             changed: gone.rs:4:1: replace f with g -- no commit of the range is blamed"
+        )),
+        "{attention}"
+    );
+    // A tree that cannot be laid judges nothing, and its range waits for
+    // the next start: the unit exits 75.
+    let gone = committed(&repository, "notes", "gone\n");
+    Record {
+        runs: vec![judged(&later, &tip), judged(&gone, &later)],
+        ..Record::default()
+    }
+    .write(&places.record)
+    .expect("written");
+    let mut nowhere =
+        GitTrees::of(&directory.path().join("gone"), directory.path()).expect("trees");
+    assert_eq!(
+        super::mutants::mutated_next(&places, &mut nowhere, super::mutants::WALL, &output)
+            .expect("asked"),
+        super::mutants::Mutated::Judged(Outcome::Unjudged)
+    );
+    std::fs::write(places.spool.join("2"), format!("{gone}\n")).expect("written");
+    assert_eq!(super::mutated(&places, &output).expect("asked"), 75);
+    let runs = mutations_of(&places.record);
+    assert_eq!(
+        runs.iter()
+            .map(|row| (row.run.tree.as_str(), row.run.outcome.as_str(), row.whole))
+            .collect::<Vec<_>>(),
+        [
+            (tip.as_str(), "failed", true),
+            (later.as_str(), "failed", true),
+            (gone.as_str(), "unjudged", false)
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-6269, REQ-CI-6270. Technique: scenario over a scratch
+/// repository with a stand-in driver whose run names a survivor and a
+/// mutant timed out, and then ends without its mark of a verdict on every
+/// mutant -- a copy cut short. Oracle: the review of landedmutants: such a
+/// run is not whole, so that its range is judged again from its base with
+/// what lands next (finding 2); each mutant timed out is said to the duty
+/// by its name, a survivor possibly hidden by a freeze (decision 3 (a)).
+#[test]
+fn a_run_cut_short_is_judged_again_and_its_timed_out_mutants_are_said() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (output, _said) = atomos_output::Output::kept(false);
+    let (good, _first, _tip, places) = a_landed_range(directory.path());
+    let repository = places.repository.clone();
+    std::fs::write(repository.join("unfinished"), "").expect("written");
+    std::fs::write(
+        repository.join("timeout"),
+        "core.rs:2:9: replace 3 with 0\n",
+    )
+    .expect("written");
+    let cut = committed(&repository, "notes", "cut short\n");
+    let judged = |tree: &str, base: &str| RunRow {
+        tree: tree.to_owned(),
+        base: Some(base.to_owned()),
+        started: super::now(),
+        ended: super::now(),
+        outcome: "passed".to_owned(),
+    };
+    Record {
+        runs: vec![judged(&cut, &good)],
+        ..Record::default()
+    }
+    .write(&places.record)
+    .expect("written");
+    assert_eq!(super::mutated(&places, &output).expect("ran"), 0);
+    assert_eq!(
+        mutations_of(&places.record)
+            .iter()
+            .map(|row| (row.run.tree.as_str(), row.run.outcome.as_str(), row.whole))
+            .collect::<Vec<_>>(),
+        [(cut.as_str(), "failed", false)]
+    );
+    let attention = attention_of(&places);
+    assert!(
+        attention.contains(&format!(
+            "ran into its time on develop {cut}: core.rs:2:9: replace 3 with 0 -- counted caught"
+        )),
+        "{attention}"
+    );
+    assert!(
+        attention.contains(&format!("a mutant survived develop's tests on {cut}")),
+        "{attention}"
+    );
+    assert!(
+        attention.contains(&format!(
+            "up to develop {cut} came to no verdict on every mutant"
+        )),
+        "{attention}"
+    );
+    // Its range is judged again, from its base, once more lands.
+    let more = committed(&repository, "notes", "more\n");
+    Record {
+        runs: vec![judged(&cut, &good), judged(&more, &cut)],
+        ..Record::default()
+    }
+    .write(&places.record)
+    .expect("written");
+    assert_eq!(
+        super::mutants::next_range(&repository, &places.record, &good).expect("read"),
+        Some((more.clone(), good.clone()))
+    );
+}
+
+/// Verifies: REQ-CI-6269. Technique: error guessing over a scratch
+/// repository with a stand-in driver whose run fails by a survivors' list
+/// the job cannot read -- a line that is no mutant, as a change of
+/// cargo-mutants' format would write -- beside its mark of a verdict on
+/// every mutant. Oracle: the interdiff review of landedmutants (finding 1):
+/// a list unread may hide a survivor, so that the run is no whole one and
+/// is said, and its range is judged again with what lands next -- never
+/// lost.
+#[test]
+fn a_run_whose_survivors_do_not_read_is_no_whole_one() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (output, _said) = atomos_output::Output::kept(false);
+    let (good, _first, _tip, places) = a_landed_range(directory.path());
+    let repository = places.repository.clone();
+    std::fs::write(repository.join("survivor"), "no place\n").expect("written");
+    let misread = committed(&repository, "notes", "misread\n");
+    Record {
+        runs: vec![RunRow {
+            tree: misread.clone(),
+            base: Some(good.clone()),
+            started: super::now(),
+            ended: super::now(),
+            outcome: "passed".to_owned(),
+        }],
+        ..Record::default()
+    }
+    .write(&places.record)
+    .expect("written");
+    assert_eq!(super::mutated(&places, &output).expect("ran"), 0);
+    assert_eq!(
+        mutations_of(&places.record)
+            .iter()
+            .map(|row| (row.run.tree.as_str(), row.run.outcome.as_str(), row.whole))
+            .collect::<Vec<_>>(),
+        [(misread.as_str(), "failed", false)]
+    );
+    let attention = attention_of(&places);
+    assert!(
+        attention.contains(&format!(
+            "up to develop {misread} came to no verdict on every mutant"
+        )),
+        "{attention}"
+    );
+}
+
+/// Verifies: REQ-CI-6270. Technique: state transitions of the job's
+/// survivors' table over two runs -- a first that names a survivor, a
+/// second over an older base, as after a cut, that names it again with
+/// the same culprit and one more. Oracle: the module's rule -- every
+/// survivor a run names is kept, each said for the duty once.
+#[test]
+fn a_survivor_named_again_with_its_culprit_is_kept_and_said_once() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let record = directory.path().join("record");
+    let survivor = |line: u32, culprit: &str, tree: &str| super::record::SurvivorRow {
+        tree: tree.to_owned(),
+        base: "b".to_owned(),
+        mutant: crate::continuous::mutants::Mutant {
+            path: "core.rs".to_owned(),
+            line,
+            column: 9,
+            mutation: "replace 1 with 0".to_owned(),
+        },
+        culprit: Some(culprit.to_owned()),
+        lane: None,
+        when: 10,
+    };
+    let run = |tree: &str, outcome: &str| super::record::MutationRow {
+        run: RunRow {
+            tree: tree.to_owned(),
+            base: Some("b".to_owned()),
+            started: 1,
+            ended: 10,
+            outcome: outcome.to_owned(),
+        },
+        whole: false,
+    };
+    let first = [survivor(1, "c1", "t1")];
+    let new = super::mutants::kept(&record, &first, &run("t1", "cut")).expect("kept");
+    assert_eq!(new, first);
+    let again = [
+        survivor(1, "c1", "t2"),
+        survivor(2, "c1", "t2"),
+        survivor(1, "c2", "t2"),
+    ];
+    let new = super::mutants::kept(&record, &again, &run("t2", "failed")).expect("kept");
+    assert_eq!(new, again[1..]);
+    let kept = super::record::table(
+        &record,
+        super::record::SURVIVORS,
+        &super::record::SURVIVORS_FORM,
+        super::record::SurvivorRow::read,
+    )
+    .expect("read");
+    assert_eq!(kept.len(), 4, "{kept:?}");
+    // A record whose directory cannot be made: its error, nothing kept.
+    let closed = directory.path().join("closed");
+    std::fs::create_dir(&closed).expect("made");
+    let mode = |bits: u32| {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(bits)).expect("set");
+    };
+    mode(0o555);
+    let refused = super::mutants::kept(&closed.join("record"), &first, &run("t1", "cut"));
+    mode(0o755);
+    assert!(
+        matches!(
+            &refused,
+            Err(super::record::Error::Written { path, .. }) if path.ends_with("closed/record")
+        ),
+        "{refused:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6269. Technique: equivalence partitioning of the two
+/// drives of the driver -- the judging run's and the mutation job's.
+/// Oracle: the review of landedmutants (finding 1): the mutation job is a
+/// guest whose copies the claims' yield freezes; a claim of its own would
+/// freeze its own holder and never lapse, so the claims' variable never
+/// reaches its driver, while the judging run keeps what it is handed.
+#[test]
+fn the_mutation_job_s_driver_claims_no_machine() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let places = places_in(directory.path(), directory.path());
+    let stages = super::mutants::apart();
+    let target = directory.path().join("mutation");
+    let guest = super::mutants::drive(&places, (&stages, "b", &target), 1, super::mutants::WALL);
+    let tree = directory.path().join("tree");
+    let driver = super::driver(&tree, &guest);
+    assert!(driver.withholds(crate::continuous::claims::CLAIMS));
+    assert_eq!(
+        driver.sets(crate::base::VARIABLE),
+        Some(std::ffi::OsStr::new("b"))
+    );
+    assert!(
+        driver.said().ends_with("ci --tier after-landing mutation"),
+        "{}",
+        driver.said()
+    );
+    let judging = super::Drive {
+        guest: false,
+        ..guest
+    };
+    assert!(!super::driver(&tree, &judging).withholds(crate::continuous::claims::CLAIMS));
+}
+
+/// Verifies: REQ-CI-6270. Technique: decision table of a run's outcome
+/// and whether it came to a verdict on every mutant. Oracle: the module's
+/// rule -- each survivor is said by itself; a failure short of a whole
+/// verdict, whatever survivors it named, and a run past its wall, are said
+/// with the driver's log; a pass, a failure by its survivors alone, and a
+/// run that judged nothing, which the next start runs again, say nothing.
+#[test]
+fn a_run_short_of_a_whole_verdict_is_said_with_its_log() {
+    let asked = ["b", "t", "l.log"];
+    let report =
+        |outcome, whole| super::mutants::reported(outcome, whole, asked, super::mutants::WALL);
+    let failed = report(Outcome::Failed, false).expect("said");
+    assert!(
+        failed.starts_with(
+            "the mutants of the range after b up to develop t came to no verdict on every mutant"
+        ) && failed.ends_with("the driver's log: l.log"),
+        "{failed}"
+    );
+    let cut = report(Outcome::Cut, false).expect("said");
+    assert!(
+        cut.contains("ran past the job's wall of 2880 minutes and were cut"),
+        "{cut}"
+    );
+    assert_eq!(report(Outcome::Cut, true), Some(cut));
+    for (outcome, whole) in [
+        (Outcome::Failed, true),
+        (Outcome::Passed, true),
+        (Outcome::Unjudged, false),
+    ] {
+        assert_eq!(report(outcome, whole), None, "{outcome:?}");
+    }
+}
+
+/// Verifies: REQ-CI-6269. Technique: partition of where a range begins
+/// -- after the tree last mutated, after the judging run's own base, or
+/// after the tip's parent where neither is below it (develop refolded,
+/// or the tier's first run). Oracle: the tier's other stages' range,
+/// which begins after the tree the last run judged; a refold leaves an
+/// older tree aside, as the base resolver refuses a base not below HEAD.
+#[test]
+fn a_range_begins_after_the_tree_last_mutated_or_the_judged_base() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let repository = directory.path().join("repository");
+    std::fs::create_dir_all(&repository).expect("made");
+    let root = workspace(&repository);
+    let one = committed(&repository, "a", "1\n");
+    let two = committed(&repository, "a", "2\n");
+    git(&repository, &["checkout", "-q", "-b", "aside", &root]);
+    let aside = committed(&repository, "b", "aside\n");
+    let begun = |mutated: Option<&str>, judged: Option<&str>| {
+        super::mutants::begun(&repository, &two, mutated, judged).expect("begun")
+    };
+    assert_eq!(begun(Some(&one), Some(&root)), one);
+    assert_eq!(begun(None, Some(&root)), root);
+    assert_eq!(begun(Some(&aside), Some(&root)), root);
+    assert_eq!(begun(Some(&aside), None), one);
+    assert_eq!(begun(None, None), one);
+    assert!(super::mutants::begun(&repository, &root, None, None).is_err());
+    // The record's answer: the judging run's last tree and where it
+    // begins; none where it is mutated, or nothing is judged.
+    let record = directory.path().join("record");
+    let next = |first: &str| super::mutants::next_range(&repository, &record, first).expect("read");
+    assert_eq!(next(&one), None);
+    std::fs::create_dir_all(&record).expect("made");
+    let run = |tree: &str, base: Option<&str>, outcome: &str| RunRow {
+        tree: tree.to_owned(),
+        base: base.map(str::to_owned),
+        started: 1,
+        ended: 2,
+        outcome: outcome.to_owned(),
+    };
+    Record {
+        runs: vec![run(&two, Some(&root), "passed"), run(&aside, None, "cut")],
+        ..Record::default()
+    }
+    .write(&record)
+    .expect("written");
+    // The base named for the job's first run: the develop before cuts 6
+    // and 7 landed (the coordinator, archreview-r177-1 (b)); the range
+    // ends at the newest tree the judging run judged, cut 8's included
+    // (its ruling of 12:26 on archreview-r184 R184-3 (b)).
+    assert_eq!(
+        super::mutants::FIRST_BASE,
+        "2e09ef8e6bc63b2a7528a98c7614ee6a9f83ce3b"
+    );
+    // The job's first run, no run of it recorded: from the named base,
+    // never the judging run's own, the day the job starts on; a named base
+    // develop no longer holds is left aside.
+    assert_eq!(next(&one), Some((two.clone(), one.clone())));
+    assert_eq!(next(&aside), Some((two.clone(), root.clone())));
+    super::record::table_written(
+        &record.join(super::record::MUTATIONS),
+        &super::record::MUTATIONS_FORM,
+        &[super::record::MutationRow {
+            run: run(&two, Some(&root), "failed"),
+            whole: true,
+        }
+        .columns()],
+    )
+    .expect("written");
+    assert_eq!(next(&one), None);
+    std::fs::write(record.join(super::record::MUTATIONS), "broken\n").expect("written");
+    assert!(super::mutants::next_range(&repository, &record, &one).is_err());
+}
+
+/// Verifies: REQ-CI-6269. Technique: decision table of the job's last runs
+/// -- cut, failed with a copy cut short or a baseline failed, failed by its
+/// survivors alone, none judged whole -- against the judging run's newest
+/// tree, the one tried or a later one. Oracle: the module's rule and the
+/// review of landedmutants (finding 2): a tree tried is not run again at
+/// once; a range not judged whole, whatever survivors it named, is judged
+/// again with what lands next, from the last run that judged its range
+/// whole, however old (the interdiff review's finding 2), else from the
+/// named first base, so that no landing's lines are lost.
+#[test]
+fn a_range_not_judged_whole_is_judged_again_with_what_lands_next() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let repository = directory.path().join("repository");
+    std::fs::create_dir_all(&repository).expect("made");
+    let root = workspace(&repository);
+    let one = committed(&repository, "a", "1\n");
+    let two = committed(&repository, "a", "2\n");
+    let three = committed(&repository, "a", "3\n");
+    let record = directory.path().join("record");
+    std::fs::create_dir_all(&record).expect("made");
+    let run = |tree: &str, base: Option<&str>, outcome: &str| RunRow {
+        tree: tree.to_owned(),
+        base: base.map(str::to_owned),
+        started: 1,
+        ended: 2,
+        outcome: outcome.to_owned(),
+    };
+    let mutated = |rows: &[(&str, &str, &str, bool)]| {
+        let rows: Vec<[String; 6]> = rows
+            .iter()
+            .map(|(tree, base, outcome, whole)| {
+                super::record::MutationRow {
+                    run: run(tree, Some(*base), outcome),
+                    whole: *whole,
+                }
+                .columns()
+            })
+            .collect();
+        super::record::table_written(
+            &record.join(super::record::MUTATIONS),
+            &super::record::MUTATIONS_FORM,
+            &rows,
+        )
+        .expect("written");
+    };
+    let judged_up_to = |top: &str| {
+        Record {
+            runs: vec![
+                run(&two, Some(&root), "passed"),
+                run(top, Some(&two), "passed"),
+            ],
+            ..Record::default()
+        }
+        .write(&record)
+        .expect("written");
+    };
+    let next = || super::mutants::next_range(&repository, &record, &root).expect("read");
+    for tried in ["cut", "failed"] {
+        mutated(&[
+            (one.as_str(), root.as_str(), "passed", true),
+            (two.as_str(), one.as_str(), tried, false),
+            (two.as_str(), one.as_str(), "unjudged", false),
+        ]);
+        judged_up_to(&two);
+        assert_eq!(next(), None, "{tried}");
+        judged_up_to(&three);
+        assert_eq!(next(), Some((three.clone(), one.clone())), "{tried}");
+    }
+    // A failure by its survivors alone judged its range whole.
+    mutated(&[
+        (one.as_str(), root.as_str(), "passed", true),
+        (two.as_str(), one.as_str(), "failed", true),
+    ]);
+    assert_eq!(next(), Some((three.clone(), two.clone())));
+    // None judged whole yet: from the named first base.
+    mutated(&[(two.as_str(), one.as_str(), "failed", false)]);
+    assert_eq!(next(), Some((three.clone(), root.clone())));
+    // A whole run older than the record keeps its rows stays where the next
+    // range begins while no whole run follows it; the one that does drops
+    // it.
+    mutated(&[(one.as_str(), root.as_str(), "passed", true)]);
+    let later = |tree: &str, whole: bool| super::record::MutationRow {
+        run: RunRow {
+            ended: 3 + super::record::KEPT_FOR,
+            ..run(tree, Some(&one), if whole { "passed" } else { "cut" })
+        },
+        whole,
+    };
+    super::mutants::kept(&record, &[], &later(&two, false)).expect("kept");
+    let four = committed(&repository, "a", "4\n");
+    judged_up_to(&four);
+    assert_eq!(next(), Some((four.clone(), one.clone())));
+    super::mutants::kept(&record, &[], &later(&four, true)).expect("kept");
+    assert_eq!(
+        mutations_of(&record)
+            .iter()
+            .map(|row| row.run.tree.as_str())
+            .collect::<Vec<_>>(),
+        [two.as_str(), four.as_str()]
+    );
+}
+
+/// Verifies: REQ-CI-6270. Technique: partition of Git's blame of one
+/// line -- a commit of the range, the range's boundary, no answer -- and
+/// of the lanes the batches name. Oracle: git-blame(1)'s porcelain form:
+/// a line of the commit first, a `boundary` header where the line is
+/// older than the range, the line's text after a tab.
+#[test]
+fn a_line_s_culprit_is_its_commit_of_the_range_and_none_at_its_boundary() {
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let headers = "author a\nsummary s\nfilename core.rs\n";
+    assert_eq!(
+        super::mutants::blamed(&format!("{commit} 1 1 1\n{headers}\tlet a = 1;\n")),
+        Some(commit.to_owned())
+    );
+    assert_eq!(
+        super::mutants::blamed(&format!(
+            "{commit} 1 1 1\n{headers}boundary\n\tlet a = 1;\n"
+        )),
+        None
+    );
+    // A text line that reads `boundary` is the line's, never a header.
+    assert_eq!(
+        super::mutants::blamed(&format!("{commit} 1 1 1\n{headers}\tboundary\n")),
+        Some(commit.to_owned())
+    );
+    assert_eq!(super::mutants::blamed(""), None);
+    assert_eq!(super::mutants::blamed("not-a-commit 1 1 1\n"), None);
+    let batches: BTreeMap<String, (u64, Vec<Block>)> = [(
+        "t".to_owned(),
+        (
+            1,
+            vec![
+                Block {
+                    lane: "lane-a".to_owned(),
+                    commits: vec!["c1".to_owned()],
+                },
+                Block {
+                    lane: "lane-b".to_owned(),
+                    commits: vec!["c2".to_owned(), "c3".to_owned()],
+                },
+            ],
+        ),
+    )]
+    .into_iter()
+    .collect();
+    assert_eq!(
+        super::mutants::lane_of(&batches, "c3").as_deref(),
+        Some("lane-b")
+    );
+    assert_eq!(super::mutants::lane_of(&batches, "c"), None);
+    // A culprit said without a lane, and a line older than the range.
+    let mut survivor = super::record::SurvivorRow {
+        tree: "t".to_owned(),
+        base: "b".to_owned(),
+        mutant: crate::continuous::mutants::Mutant {
+            path: "core.rs".to_owned(),
+            line: 1,
+            column: 9,
+            mutation: "replace 1 with 0".to_owned(),
+        },
+        culprit: Some("c9".to_owned()),
+        lane: None,
+        when: 1,
+    };
+    assert!(
+        super::mutants::said(&survivor)
+            .contains("by c9, landed by a lane the record's batches do not name"),
+        "{}",
+        super::mutants::said(&survivor)
+    );
+    survivor.culprit = None;
+    assert!(
+        super::mutants::said(&survivor).contains("no commit of the range is blamed for its line")
+    );
+}
+
+/// Verifies: REQ-CI-6270. Technique: partition of a run's results -- none
+/// written, units in their order, a unit without survivors, a change's
+/// text with a control character, a list out of its form. Oracle:
+/// cargo-mutants' `missed.txt`, a mutant a line as `--list` names it; a
+/// record's row holds no tab.
+#[test]
+fn the_survivors_are_each_unit_s_missed_list_in_the_units_order() {
+    let root = tempfile::tempdir().expect("a directory of the test's own");
+    assert_eq!(
+        super::mutants::survived(root.path()).expect("none written"),
+        []
+    );
+    let results = root.path().join(crate::mutation::RESULTS);
+    for (unit, missed) in [
+        ("10", Some("b.rs:3:1: replace f with g\n")),
+        ("2", Some("a.rs:1:2: replace \"x\\ty\" with\t\"\"\n")),
+        ("3", None),
+        ("copies", Some("not read\n")),
+    ] {
+        std::fs::create_dir_all(results.join(unit)).expect("made");
+        if let Some(missed) = missed {
+            std::fs::write(results.join(unit).join("missed.txt"), missed).expect("written");
+        }
+    }
+    let names: Vec<String> = super::mutants::survived(root.path())
+        .expect("read")
+        .iter()
+        .map(crate::continuous::mutants::Mutant::name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "a.rs:1:2: replace \"x\\ty\" with \"\"",
+            "b.rs:3:1: replace f with g"
+        ]
+    );
+    std::fs::write(results.join("3/missed.txt"), "no place\n").expect("written");
+    let refused = super::mutants::survived(root.path()).expect_err("refused");
+    assert!(
+        atomos_error::said(&refused).contains("is no list of mutants"),
+        "{refused:?}"
+    );
+    std::fs::remove_file(results.join("3/missed.txt")).expect("removed");
+    std::fs::create_dir(results.join("3/missed.txt")).expect("made");
+    assert!(matches!(
+        super::mutants::survived(root.path()),
+        Err(super::mutants::Error::Unread { .. })
+    ));
+    // The stages the tier leaves to the job: the mutants alone.
+    assert_eq!(super::mutants::apart(), [crate::model::Stage::Mutation]);
 }

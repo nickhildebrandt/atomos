@@ -94,7 +94,7 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                                 bash ci/legacy.sh outstanding
   46  measurements/legacy       64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh measurements
-  47  mutation/mutants          24 cores, 48 GiB, its tests beside no other job's, builds in target/mutation-copies; the release tier runs it
+  47  mutation/mutants          24 cores, 64 GiB, its tests beside no other job's, builds in target/mutation-copies; the release tier runs it
                                 cargo mutants over the core -- its lines each commit of the block changed in stage 2, two commits side by side, a verdict the gate's record holds taken while its key holds, all of it in stage 3 -- each mutant given its crate's tests, the driver's own program: cargo xtask job mutation/mutants
   48  budgets/reserved          64 cores, 128 GiB, its tests beside no other job's, builds in target, alone, after every job before it; the release tier runs it
                                 every absolute budget of ci/budgets.tsv, one program at a time, the machine quiet and reserved for it, the driver's own program: cargo xtask job budgets/reserved

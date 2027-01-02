@@ -42,6 +42,7 @@ cargo xtask generate --settled   # every generator run twice: the second run wri
 cargo xtask ci coverage --write-gaps   # ci/coverage-gaps.tsv written from what was measured
 cargo xtask after-landing run <repository> <record> <spool> <target> [<attention>]  # the after-landing tier on develop's newest move, its record kept
 cargo xtask after-landing bisect <repository> <record> <spool> <target> [<attention>]  # each red the tier queued, bisected, its revert prepared
+cargo xtask after-landing mutate <repository> <record> <spool> <target> [<attention>]  # each landed range's mutants, a survivor's culprit kept
 cargo xtask ci bisect <test> <good> <bad> <repository> <record> <target>  # the one bisect engine: a red's culprit over the landed batches
 cargo xtask binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
@@ -942,7 +943,7 @@ stages, in execution order, and the tiers that run them:
   bench        release
   outstanding  release
   measurements release
-  mutation     feature release
+  mutation     feature after-landing release
   budgets      release
   candidate    none: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
   sanitizers   none: the router's VM runs it, by its name
@@ -2978,6 +2979,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Mutation | `cargo xtask continuous mutate <results> [<i>/<n>]`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build machines' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
 | After-landing tier | `cargo xtask after-landing run <repository> <record> <spool> <target> <attention>`: the `after-landing` tier on the newest `develop`, in a fresh tree of it, the crates fetched once and every stage offline: the docs whole, every corpus replayed, the tests and the flakes' rounds of the crates the landed range changed -- where it puts every crate in scope, the tests judged once, by coverage's instrumented run -- the whole tree's coverage, its gaps lowered from its measure into the run's directory, a loss failed with its file named and given its owner and a day (decision 0358 point 2), within 90 minutes, a run past them `cut`, said, and never the start of the next range; develop's record kept of every test's and job's outcome, signature, time and level, each level that moved an event; each red new since the run before -- a test, a build that broke, the docs, a corpus's replay -- queued for the bisect's unit, three a run, or said for the duty with its log; a move no judging run started after within three hours said (`cargo xtask after-landing overdue`) | on each move of `develop`: the landing writes the move into the spool, whose `DirectoryNotEmpty=` path unit starts the run, one at a time, again after a run while a move waits; and every hour by a timer of its own, so that an unjudged run is run again | `cargo-llvm-cov`; a clone of the repository whose `develop` the landing moves, a spool directory the landing writes each move into (its top, and each block's lane and commits), develop's record, a target directory of the runner's own -- each the coordinator's to install, with the unit's `Nice=19` and `CPUWeight=1`, the lowest weight a unit takes, so that the queue's runs go first | a VM of the landing pool, at the lowest priority (the queue's runs first) |
 | After-landing bisect | `cargo xtask after-landing bisect <repository> <record> <spool> <target> <attention>`: each red the `after-landing` tier queued in develop's record, one at a time, the oldest first, by the one bisect engine over the landed batches -- a test's culprit proven by five runs red with it and five green without, a build's, the docs' or a replay's by one each way -- each bisect within four hours; the culprit's revert prepared as a commit under `refs/after-landing/reverts/`, written into the record's reverts for the queue's head (four a day) or proposed to the duty, and said; no branch moved, QA lands it; while a move waits in the spool, nothing is bisected and it exits 75, so that the move is judged first | by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time | the clone, the spool, the record and a target directory of the bisect's own -- each the coordinator's to install, with the unit's `Nice=19`, `CPUWeight=idle` and `IOSchedulingClass=idle`: below the judging run, which keeps a weight | a VM of the landing pool, at the lowest priority (the queue's runs first) |
+| After-landing mutation | `cargo xtask after-landing mutate <repository> <record> <spool> <target> <attention>`: the mutants of the core's lines each landed range changed that the `after-landing` tier judged, one range at a time, the newest judged tree's since the last range it mutated, as one change at that tree, in a fresh tree of it, the crates fetched once and the run offline (`ci --tier after-landing mutation`), its copies together at most half the machine's cores and half its memory, at idle weight, and frozen while any gate holds the machine -- the continuous job's yield --, within two days, a run past them `cut` and one short of a verdict on every mutant said, and their range judged again with what lands next; each survivor kept in develop's record (`survivors.tsv`) with its file, line, column and change, the commit of the range that last changed its line -- Git's blame over the range, never a bisect -- and the lane that landed it, and said for the duty once, and each mutant timed out said by its name, a survivor possibly hidden by a freeze; no revert prepared; while a move waits in the spool, nothing is run and it exits 75, so that the move is judged first | by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time | `cargo-mutants`; the clone, the spool, the record and a target directory of the mutation job's own -- each the coordinator's to install, with the unit's `Nice=19`, `CPUWeight=idle`, `IOSchedulingClass=idle` and `Slice=atomos-mutation.slice`, beside the continuous job's yield (`cargo xtask continuous yield`) and the gates' claims (`ATOMOS_CI_CLAIMS`): below the judging run and every gate, one landing-pool machine, one start at a time | a VM of the landing pool, at the lowest priority (the queue's runs first) |
 | Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
 | Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read; a budget the run's own tree did not list yet waits for its first run, said with its due time, a day after the commit that added it, and is red after it | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Steps compared | `cargo xtask schedule run steps-compared`: the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask schedule check steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656) | daily at 23:30, and at once after a start that missed one (`OnCalendar=*-*-* 23:30:00`, cron `30 23 * * *`) | a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install | QA's guard VM, `atomos-build22` |
@@ -3176,6 +3178,53 @@ bisected. The command says its finding and prepares and writes nothing: a
 person's or another lane's bisect proposes, and only the unit's writes
 for the queue.
 
+**The mutants of each landed range** (2027-01-01, until 1.0;
+REQ-CI-6269, REQ-CI-6270) are a run of their own, `cargo xtask
+after-landing mutate`, never in the judging run, which leaves the stage
+out and says so: one range at a time, from the tree the job last judged
+whole -- its first range from the `develop` before cuts 6 and 7
+(2e09ef8e6bc, the coordinator's note of 2027-01-01), cut 8 within it
+(its ruling of 2027-01-01 12:26) -- up to the newest tree the judging
+run judged, the core's lines the range changed judged as one change at
+that tree, in a fresh tree of it (`ci --tier after-landing mutation`).
+It is a guest on its machine (the coordinator, 2027-01-01): its driver
+claims the machine for no gate, its copies take three cores each at the
+most (`CPUQuota=`), half the machine's cores and memory together, at
+idle weight, in the slice a gate's claim of the machine freezes
+(`atomos-mutation.slice`), its bound 44 hours, its wall two days, and
+nothing runs while a move waits in the spool (exit 75). A run judged its
+range whole where it came to a verdict on every mutant -- it passed, or
+failed by its survivors alone; one cut at its wall, or short of that --
+a copy cut short, a baseline that failed -- is said, and its range
+judged again with what lands next, never at once. A mutant that survives
+its own package's tests -- cargo-mutants tests each by those alone, and
+diffmutants found 12 of 20 and 90 of 132 survivors false so -- is tested
+again, in the run's first copy and within the range's own 44 hours,
+against the tests of its package and of the workspace's packages that
+depend on it directly (the coordinator's note of 2027-01-01 on
+archreview-r182 R182-5): those tests built and run unmutated first, a
+mutant's time drawn from them (the build's and five times the tests', at
+least 20 s), cargo-mutants' own baseline skipped, as it ignores
+`--test-package`; what they catch is caught. A dependent whose tests
+fail unmutated -- as atomos-manual-build's do in a copy, where no
+sysroot is laid -- is left out by name, as it can tell no mutant; where
+the survivors' own package's tests fail, or cargo names no package, the
+range is left without a verdict, and a survivor no pass judged is no
+red. Each survivor that is left is a red of develop's record, kept in
+the job's own `survivors.tsv` (`tree base file line column mutation
+culprit lane when`): the culprit is the commit of the range that last
+changed the mutated line, by Git's blame over the range -- none where
+the line is older than the range -- and the lane the batch that landed
+it names; each is said once in the attention file for the duty, who
+keeps the list of open reds, never queued for a bisect and no revert
+prepared. A mutant whose tests ran into their time is counted caught,
+yet a frozen copy's clock runs on, so that a survivor may be among them:
+each is said to the duty by its name, until cargo-mutants times a test
+by the processor (M0.806). The job's runs are its `mutations.tsv`
+(`passed`, `failed`, `cut`, `unjudged`, and whether `whole`), kept 14
+days, but for the newest run judged whole, which is kept until a whole
+run follows it, since the next range begins after it.
+
 The daily `budgets-judged` job runs on the release VM in a checkout of
 `develop` of its own brought to the newest `develop` before each run
 (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`), so
@@ -3318,10 +3367,14 @@ does, so that either kind of scheduler takes it as it is.
 
 A mutant is the code changed a little -- an operator turned round, a
 function made to return its default -- and one the tests do not tell from
-the code is a line they run but do not check (§7). Mutation runs in
-stages 2 and 3 and, continuously, over every crate (decision 0059 as
-amended 2026-12-23, the owner: "rolled out everywhere, global, 100 %";
-roadmap M0.220); its job is the driver's own, `atomos_ci::mutation`.
+the code is a line they run but do not check (§7). Mutation runs in stages
+2 and 3 and, continuously, over every crate (decision 0059 as amended
+2026-12-23, the owner: "rolled out everywhere, global, 100 %"; roadmap
+M0.220); its job is the driver's own, `atomos_ci::mutation`. Until 1.0
+(amended 2027-01-01: D-20261223-0803, the owner's "adopt first, prove
+after" of 2026-12-30, the coordinator's ruling mut-3 (a)), a landing's
+changed core lines are mutated after the landing, in the tier after
+landing ("Scheduled jobs", above).
 
 **Stage 2** mutates the lines of the core (`ci/core-paths.tsv`, §7) that
 the block changed since its base -- the affected stage's base,
@@ -3460,7 +3513,7 @@ from its tree -- the backup's `zfs` of atomos-modules' tests failed every
 baseline so (2026-12-23) -- so each copy runs `cargo mutants --in-place
 --shard <k>/<n> --sharding round-robin`, mutating the copy it runs in,
 never the checkout. A copy for each three cores the ledger grants, and
-for each 6 GiB of the machine's memory, sixteen at most, and no more than
+for each 8 GiB of the machine's memory, sixteen at most, and no more than
 the disk has room for at 8 GiB a copy -- a machine with room for none
 tests nothing and fails, saying so, rather than fill the disk it shares.
 A unit is judged in eight copies at most; where there are more, two units
@@ -3470,9 +3523,12 @@ other are too long for a landing (the coordinator, 2026-12-27). A lane
 whose unit could not be judged, or that was asked to end, begins no other. Their home and temporary directory are in a
 directory of the run's own in `/var/tmp` -- made exclusively, mode 0700,
 where the tests' sockets keep short paths. Each copy runs in a scope of
-the person's service manager (`systemd-run --user --scope`), 6 GiB of
-memory at most and held back above 4 GiB, so that a mutant that grows a
-list without end is the one program the kernel stops; the scopes are
+the person's service manager (`systemd-run --user --scope`), 8 GiB of
+memory at most and held back above 6 GiB -- above the 4.0 GiB a copy's
+compilers held that no reclaim frees with no swap, where a copy held back
+at 4 GiB reclaimed nothing for an hour (measurement 0597) -- so that a
+mutant that grows a list without end is the one program the kernel stops;
+the scopes are
 stopped when the run ends, and what a hung test left goes with them, the
 copies with the run. cargo-mutants sets each mutant's time from the
 baseline's tests, five times as long (`--timeout-multiplier 5`); a whole
@@ -3559,7 +3615,7 @@ part of the plan's mutants, run and recorded.
   -- while a claim of a live process is there, and thaws it once none is;
   no unit outside the slice is ever frozen.
   A frozen copy stops where it stands, its processors, caches and disk
-  given up; its memory is held to its high mark, 4 GiB. A claim whose
+  given up; its memory is held to its high mark, 6 GiB. A claim whose
   process is gone (a driver killed outright) or started again counts for
   nothing at the next change, and is taken away then; an entry that is no
   claim -- a link, a directory, a FIFO, a name or text out of the form, a

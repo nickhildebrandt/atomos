@@ -182,7 +182,8 @@ fn the_release_lane_s_steps_are_defined_once_and_run_by_their_own_units() {
             .map(|job| job.name)
             .collect::<Vec<_>>()
             .join(" "),
-        "after-landing after-landing-bisect release-build release-signature"
+        "after-landing after-landing-bisect after-landing-mutation release-build \
+         release-signature"
     );
     let table = table();
     for job in &lane {

@@ -199,7 +199,15 @@ No virtual machines, no fuzzing, and no mutation beyond the core's
 changed lines (amended 2026-12-23). Commits on a feature branch
 may be unfinished; `develop` receives only what passed stage 2 (until
 1.0, what passed the part [decision 0438](0438-landing-until-1-0.md)
-proves before a landing; the rest on `develop` after it).
+proves before a landing; the rest on `develop` after it). **Amended
+2027-01-01** (D-20261223-0803; the owner's "adopt first, prove after" of
+2026-12-30; the coordinator's ruling mut-3 (a)): until 1.0 a landing's
+changed core lines are mutated after the landing, in the tier after
+landing -- the landed range as one change at `develop`'s tree, by a job
+of its own below the judging run, each survivor a red of develop's record
+with the commit that last changed its line ([measurement
+0597](../measurements/0597-the-mutants-of-five-landings.md); docs/ci.md,
+"Mutation").
 
 **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md)
 point 2): stage 2 is the feature tier, run twice on the same definition

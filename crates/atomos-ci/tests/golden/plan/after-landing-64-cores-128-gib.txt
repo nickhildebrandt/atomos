@@ -49,7 +49,9 @@ left out, not in the after-landing tier:
   bench                     run in: release
   outstanding               run in: release
   measurements              run in: release
-  mutation                  run in: feature, release
   budgets                   run in: release
   candidate                 in no tier: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
   sanitizers                in no tier: the router's VM runs it, by its name
+
+left to a run of its own:
+  mutation                  ci --tier after-landing mutation

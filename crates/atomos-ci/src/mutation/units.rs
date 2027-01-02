@@ -657,6 +657,7 @@ pub fn judging() -> [(&'static str, String, String); 2] {
     let arguments = super::arguments(
         &super::Scope::Changed {
             base: String::new(),
+            cut: super::Cut::Commits,
         },
         &[],
         Path::new("<change>"),

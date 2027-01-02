@@ -375,6 +375,11 @@ pub struct Work {
     /// its own bound ([`crate::mutation::units_at_most`]); one at the
     /// least.
     pub units: u32,
+    /// Whether the run's tier, the tier after landing, has the mutation
+    /// stage judge a landed range as one change, within the core's own
+    /// bound ([`crate::mutation::Cut::Range`]): its mutants, and so its
+    /// time, are the range's, which no run before it foretells.
+    pub landed: bool,
     /// Whether the run's tier, the release tier, asks the flakes stage to
     /// repeat every crate's tests, not a change's ([`crate::flakes`]).
     pub every_test: bool,
@@ -389,6 +394,7 @@ impl Default for Work {
             campaign: Duration::ZERO,
             rounds: 1,
             units: 1,
+            landed: false,
             every_test: false,
             release_under_candidate: false,
         }
@@ -419,6 +425,7 @@ impl Work {
             campaign: number("ATOMOS_FUZZ_SECONDS").map_or(Duration::ZERO, Duration::from_secs),
             rounds,
             units: 1,
+            landed: tier == Tier::AfterLanding,
             every_test: tier == Tier::Release,
             release_under_candidate: variable(crate::candidate::TIER).as_deref() == Some("release"),
         }
@@ -504,7 +511,14 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
         // now (measurement 0224) -- which its own bound ends at twelve
         // hours. The stage's deadline is the backstop: past every bound,
         // never before. Every crate's mutants are the continuous job's, a
-        // part a run, in no stage.
+        // part a run, in no stage. A landed range's, after a landing, are
+        // as many as the range holds -- 67 to 778 in five landings
+        // (measurement 0597) -- so that no run before it foretells its
+        // time, and its copies are frozen while a gate holds the machine:
+        // forty-six hours at the least, the range's own bound
+        // (crate::mutation::LANDED_WITHIN) and two for its listing, its
+        // copies and its baseline's build.
+        Stage::Mutation if work.landed => Bounds::new(hours(46), hours(46)),
         Stage::Mutation => Bounds::new(
             hours(2).saturating_mul(work.units),
             hours(13).max(hours(2).saturating_mul(work.units)),
@@ -654,6 +668,7 @@ pub fn replay(history: &[Row]) -> Replay {
             continue;
         }
         let work = Work {
+            landed: row.tier == Tier::AfterLanding.word(),
             every_test: row.tier == Tier::Release.word(),
             ..Work::default()
         };
@@ -959,6 +974,31 @@ mod tests {
         assert_eq!(replay(&[hung]).ended.len(), 1);
     }
 
+    /// Verifies: REQ-CI-6269. Technique: equivalence partitioning of the
+    /// tiers the work is asked in -- after a landing, or any other. Oracle:
+    /// the coordinator's rule of 2027-01-01 (coord-0101-lm): a mutation job
+    /// after a landing has days; its copies frozen while gates run, the
+    /// stage's deadline lies past the range's own bound, never before it,
+    /// however quickly the runs before it ended.
+    #[test]
+    fn a_landed_range_s_mutants_are_given_days() {
+        let hour = Duration::from_hours(1);
+        let landed = Work {
+            landed: true,
+            ..Work::default()
+        };
+        assert_eq!(
+            bounds_of(Stage::Mutation, &landed),
+            Bounds::new(hour * 46, hour * 46)
+        );
+        assert!(
+            bounds_of(Stage::Mutation, &landed).floor > crate::mutation::LANDED_WITHIN,
+            "past the stage's own bound, never before"
+        );
+        assert!(Work::asked(Tier::AfterLanding, |_| None).landed);
+        assert!(!Work::asked(Tier::Feature, |_| None).landed);
+    }
+
     // Requirement: decision 0051, "work that grows with what it is asked
     // to do says by how much": a campaign, rounds, a scope asked or the
     // mutation stage's units raise the bounds of their stage alone.
@@ -995,6 +1035,7 @@ mod tests {
                 campaign: Duration::from_hours(1),
                 rounds: 3,
                 units: 1,
+                landed: false,
                 every_test: true,
                 release_under_candidate: true,
             }
@@ -1050,6 +1091,7 @@ mod tests {
             campaign: Duration::MAX,
             rounds: u32::MAX,
             units: u32::MAX,
+            landed: false,
             every_test: true,
             release_under_candidate: true,
         };

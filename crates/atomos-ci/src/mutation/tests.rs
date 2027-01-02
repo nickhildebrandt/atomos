@@ -6,12 +6,13 @@
 
 use std::ffi::OsString;
 use std::path::Path;
+use std::time::Duration;
 
 use super::{
-    BASELINE_WITHIN, CHANGE_WITHIN, CORES_PER_COPY, DISK_PER_COPY, MEMORY_PER_COPY, MOST_COPIES,
-    MOST_LANES, MUTANT_WITHIN, Part, Scope, Tally, Verdict, WHOLE_WITHIN, Work, arguments,
-    available, bound, complete, copies, core, ended, fitting, held, joined, judged, lanes, removed,
-    shard, units_at_most, verdict,
+    BASELINE_WITHIN, CHANGE_WITHIN, CORES_PER_COPY, Cut, DISK_PER_COPY, MEMORY_PER_COPY,
+    MOST_COPIES, MOST_LANES, MUTANT_WITHIN, Part, Scope, Tally, Verdict, WHOLE_WITHIN, Work,
+    arguments, available, bound, complete, copies, core, ended, fitting, held, joined, judged,
+    lanes, removed, shard, units_at_most, verdict,
 };
 use crate::continuous::mutants::Mutant;
 use crate::model::Tier;
@@ -36,13 +37,22 @@ fn each_tier_mutates_what_the_decision_gives_it() {
     let base = || Ok::<_, ()>("abc".to_owned());
     let change = Scope::Changed {
         base: "abc".to_owned(),
+        cut: Cut::Commits,
     };
     assert_eq!(Scope::of(Tier::Commit, base), Ok(change.clone()));
     assert_eq!(Scope::of(Tier::Feature, base), Ok(change.clone()));
     assert_eq!(Scope::of(Tier::Release, base), Ok(Scope::Core));
-    // The tier after a landing runs no mutation, and judges the whole
-    // tree as the release tier does.
-    assert_eq!(Scope::of(Tier::AfterLanding, base), Ok(Scope::Core));
+    // The tier after a landing mutates the landed range's change, from the
+    // range's base, as one (the coordinator's ruling mut-3 (a)).
+    let landed = Scope::Changed {
+        base: "abc".to_owned(),
+        cut: Cut::Range,
+    };
+    assert_eq!(Scope::of(Tier::AfterLanding, base), Ok(landed.clone()));
+    assert_eq!(
+        Scope::of(Tier::AfterLanding, || Err::<String, _>("no base")),
+        Err("no base")
+    );
     // The whole core asks no base; a change's base that cannot be told
     // is the stage's failure.
     assert_eq!(
@@ -53,14 +63,18 @@ fn each_tier_mutates_what_the_decision_gives_it() {
         Scope::of(Tier::Feature, || Err::<String, _>("no base")),
         Err("no base")
     );
-    // A block's change is bounded tighter than the whole core.
+    // A block's change is bounded tighter than the whole core; a landed
+    // range's mutants are of the core's lines, bounded as the core.
     assert_eq!(change.within(), CHANGE_WITHIN);
+    assert_eq!(landed.within(), super::LANDED_WITHIN);
+    assert!(super::LANDED_WITHIN > WHOLE_WITHIN);
     assert_eq!(Scope::Core.within(), WHOLE_WITHIN);
     // A gate's mutants weigh as any unit's; the continuous job's yield.
     assert_eq!(Scope::Core.weight(), "CPUWeight=100");
     assert_eq!(
         Scope::Changed {
-            base: "abc".to_owned()
+            base: "abc".to_owned(),
+            cut: Cut::Commits,
         }
         .weight(),
         "CPUWeight=100"
@@ -86,11 +100,38 @@ fn each_tier_mutates_what_the_decision_gives_it() {
     );
     assert_eq!(
         Scope::Changed {
-            base: "abc".to_owned()
+            base: "abc".to_owned(),
+            cut: Cut::Commits,
         }
         .said(),
         "the lines of the core changed since abc"
     );
+    assert_eq!(
+        landed.said(),
+        "the lines of the core the range since abc changed, as one"
+    );
+    // A landed range's mutants give way to every gate: at idle weight, in
+    // the continuous job's slice, which the claims' yield freezes while a
+    // gate holds the machine (the coordinator, 2027-01-01, coord-0101-lm).
+    assert_eq!(landed.weight(), "CPUWeight=idle");
+    assert_eq!(
+        landed.placed(),
+        format!("--slice={}", crate::continuous::claims::SLICE)
+    );
+    assert_eq!(change.slice(), None);
+    // Each of its copies takes three cores at the most, whatever threads it
+    // runs; a gate's copies are bounded by their grant alone.
+    assert_eq!(landed.quota().as_deref(), Some("CPUQuota=300%"));
+    assert_eq!(change.quota(), None);
+    assert_eq!(Scope::Core.quota(), None);
+    // Every copy is held back above the most its compilers and tests were
+    // measured to hold, which no reclaim frees without swap (4.0 GiB,
+    // measurement 0597), and bounded above that.
+    const {
+        assert!(
+            super::MEMORY_HIGH_PER_COPY > 4 && super::MEMORY_PER_COPY > super::MEMORY_HIGH_PER_COPY
+        );
+    };
     assert_eq!(
         Scope::Part {
             package: "atomos-dhcp".to_owned(),
@@ -178,7 +219,7 @@ fn a_copy_is_built_for_each_three_cores_within_its_bounds() {
     assert_eq!(held(0), 1);
     assert_eq!(held(MEMORY_PER_COPY * gib - 1), 1);
     assert_eq!(held(2 * MEMORY_PER_COPY * gib), 2);
-    assert_eq!(held(128 * gib), 21);
+    assert_eq!(held(128 * gib), 16);
     assert_eq!(
         held(u64::MAX),
         usize::try_from(u64::MAX / (MEMORY_PER_COPY * gib)).expect("fits")
@@ -232,6 +273,7 @@ fn each_scope_hands_cargo_mutants_its_own_selection() {
     };
     let changed = Scope::Changed {
         base: "abc".to_owned(),
+        cut: Cut::Commits,
     };
     assert_eq!(
         words(&changed, shard(&changed, 1, 4)),
@@ -920,6 +962,7 @@ fn what_the_job_cannot_set_up_fails_it_saying_why() {
     // Neither Git nor df on the way: each said as not run.
     let changed = Scope::Changed {
         base: "abc".to_owned(),
+        cut: Cut::Commits,
     };
     let (_, log) = ran(&nowhere, &changed);
     assert!(
@@ -1079,7 +1122,10 @@ fn one_commit_block() -> (
         jobserver: Some(jobserver::Client::new(1).expect("a jobserver")),
         stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
-    let changed = Scope::Changed { base };
+    let changed = Scope::Changed {
+        base,
+        cut: Cut::Commits,
+    };
     (checkout, programs, home, asked, changed)
 }
 
@@ -1126,6 +1172,702 @@ fn a_commit_whose_run_came_to_nothing_fails_and_one_asked_to_end_is_cancelled() 
     assert!(matches!(outcome, Outcome::Cancelled), "{outcome:?}: {log}");
 }
 
+/// Verifies: REQ-CI-6269. Technique: equivalence partitioning of landed
+/// ranges -- one whose two commits changed the core's lines, and one
+/// that changed none -- with the tests' cargo-mutants keeping the change
+/// it was handed, the scope the tier after landing gives the stage. Oracle: the coordinator's ruling mut-3 (a) on the
+/// owner's D-20261223-0803: after a landing, the core's lines the landed
+/// range changed are mutated, as one change at the tree it ends on, from
+/// the range's base; a range that changed none runs no mutant.
+#[test]
+fn a_landed_range_that_changed_the_core_is_mutated_as_one_and_one_that_did_not_runs_none() {
+    let (checkout, programs, _home, asked, changed) = one_commit_block();
+    let root = checkout.path();
+    let Scope::Changed { base, .. } = changed else {
+        panic!("the block's scope is a change");
+    };
+    // A second commit of the core, and one beside it.
+    committed(
+        root,
+        &[(
+            "crates/a/src/lib.rs",
+            "pub fn one() -> u8 { 2 }\npub fn two() -> u8 { 2 }\n",
+            false,
+        )],
+    );
+    let core = git(root, &["rev-parse", "HEAD"]);
+    committed(root, &[("notes.md", "beside the core, again\n", false)]);
+    let handed = programs.path().join("handed.diff");
+    atomos_testkit::executable::write(
+        programs.path().join("cargo-mutants"),
+        format!(
+            "#!/bin/sh\n[ \"$2\" = --list ] || exit 0\nwhile [ \"$1\" != --in-diff ]; do shift; \
+             done\ncp \"$2\" {}\necho 'crates/a/src/lib.rs:2:22: replace two'\n",
+            handed.display()
+        ),
+        0o755,
+    );
+    let placed = programs.path().join("placed");
+    atomos_testkit::executable::write(
+        programs.path().join("systemd-run"),
+        format!("#!/bin/sh\necho \"$*\" >> {}\nexit 1\n", placed.display()),
+        0o755,
+    );
+    // The stage runs in the tier after landing, whose scope is the landed
+    // range's: taken out of the tier, this case fails.
+    let landed = crate::model::Stage::Mutation
+        .tiers()
+        .iter()
+        .find(|tier| **tier == Tier::AfterLanding)
+        .map(|tier| Scope::of(*tier, || Ok::<_, std::convert::Infallible>(base.clone())))
+        .expect("the stage runs after a landing")
+        .expect("a base");
+    assert_eq!(
+        landed,
+        Scope::Changed {
+            base: base.clone(),
+            cut: Cut::Range,
+        }
+    );
+    let (outcome, log) = ran(&asked, &landed);
+    // One unit, the range's, whose copies the tests' systemd-run never
+    // starts: run, and come to no result -- never a commit's.
+    assert_eq!(log.matches("copies of the checkout").count(), 1, "{log}");
+    // Each copy a guest: idle, in the slice the gates' claims freeze, and
+    // held to its three cores.
+    let placed = std::fs::read_to_string(&placed).expect("the copies placed");
+    assert!(!placed.is_empty(), "{log}");
+    for copy in placed.lines() {
+        assert!(
+            copy.contains(&format!("--slice={}", crate::continuous::claims::SLICE))
+                && copy.contains("--property CPUWeight=idle")
+                && copy.contains("--property CPUQuota=300%")
+                && copy.contains(&format!(
+                    "--property MemoryHigh={}G --property MemoryMax={}G",
+                    super::MEMORY_HIGH_PER_COPY,
+                    super::MEMORY_PER_COPY
+                )),
+            "{copy}"
+        );
+    }
+    assert!(
+        log.contains(&format!("the landed range {}..", &base[..12])),
+        "{log}"
+    );
+    assert!(
+        matches!(&outcome, Outcome::Failed(why)
+            if why.contains("did not come to a result") && !why.contains("commit(s)")),
+        "{outcome:?}"
+    );
+    // A run cut short is no whole verdict on its change.
+    assert!(
+        !root
+            .join(super::RESULTS)
+            .join("0")
+            .join(super::WHOLE)
+            .exists()
+    );
+    // Its change the range's whole, from its base to the tree it ends on.
+    let diff = std::fs::read_to_string(&handed).expect("the change handed");
+    assert!(
+        diff.contains("-pub fn one() -> u8 { 1 }")
+            && diff.contains("+pub fn one() -> u8 { 2 }")
+            && diff.contains("+pub fn two() -> u8 { 2 }")
+            && !diff.contains("notes.md"),
+        "{diff}"
+    );
+    // A range that changed no line of the core runs no mutant.
+    std::fs::remove_file(&handed).expect("removed");
+    let quiet = Scope::Changed {
+        base: core.clone(),
+        cut: Cut::Range,
+    };
+    let (outcome, log) = ran(&asked, &quiet);
+    assert_eq!(outcome, Outcome::Passed, "{log}");
+    assert!(
+        log.contains(&format!("no line of the core changed since {core}")),
+        "{log}"
+    );
+    assert!(!handed.exists());
+}
+
+/// Verifies: REQ-CI-6270. Technique: equivalence partitioning of a
+/// survivor's file -- a crate's, a nested crate's, a directory whose name
+/// begins as a crate's, none, a member outside the workspace's root --, of
+/// a crate's dependents -- normal, of development, a crate outside the
+/// workspace, none --, of what cargo says of failed tests -- as each fails,
+/// the list at its end, a build's failure --, and boundary values of the
+/// pass's time. Oracle: the coordinator's note of 2027-01-01 on
+/// archreview-r182 R182-5: a survivor is tested again against its
+/// package's direct dependents' tests; cargo-mutants' rule of a mutant's
+/// time, five times its baseline's tests, at least 20 s; a name matched by
+/// itself alone; cargo's words to run a failed target again.
+#[test]
+fn a_survivor_s_package_and_its_direct_dependents_are_read_from_the_workspace() {
+    use super::dependents::{LEAST, arguments, exact, failing, left, package_of, testing, timeout};
+    let said = r#"{"packages": [
+        {"id": "a", "name": "a", "version": "0.1.0", "manifest_path": "/w/crates/a/Cargo.toml",
+         "dependencies": []},
+        {"id": "n", "name": "a-nested", "version": "0.1.0",
+         "manifest_path": "/w/crates/a/nested/Cargo.toml", "dependencies": [{"name": "a"}]},
+        {"id": "c", "name": "c", "version": "0.1.0", "manifest_path": "/w/crates/c/Cargo.toml",
+         "dependencies": [{"name": "a", "kind": "dev"}, {"name": "serde"}]},
+        {"id": "d", "name": "d", "version": "0.1.0", "manifest_path": "/w/crates/d/Cargo.toml",
+         "dependencies": [{"name": "c"}]},
+        {"id": "o", "name": "outside", "version": "0.1.0",
+         "manifest_path": "/elsewhere/crates/a/Cargo.toml", "dependencies": [{"name": "a"}]}],
+        "workspace_members": ["a", "n", "c", "d"], "workspace_root": "/w",
+        "target_directory": "/w/target"}"#;
+    let members: crate::deps::metadata::Members =
+        atomos_json::from_slice(said.as_bytes()).expect("a workspace's members");
+    for (path, package) in [
+        ("crates/a/src/lib.rs", Some("a")),
+        ("crates/a/nested/src/lib.rs", Some("a-nested")),
+        ("crates/ab/src/lib.rs", None),
+        ("notes.md", None),
+    ] {
+        assert_eq!(package_of(&members, path).as_deref(), package, "{path}");
+    }
+    // A member outside the workspace's root holds none of its files, yet
+    // its tests test what it depends on.
+    assert_eq!(testing(&members, "a"), ["a", "a-nested", "c", "outside"]);
+    assert_eq!(testing(&members, "c"), ["c", "d"]);
+    assert_eq!(testing(&members, "d"), ["d"]);
+    assert_eq!(
+        failing(
+            "error: test failed, to rerun pass `-p b --lib`\nerror: 2 targets failed:\n    \
+             `-p b --lib`\n    `-p a-nested --test tasks`\n"
+        ),
+        ["a-nested", "b"]
+    );
+    assert_eq!(
+        failing("error: could not compile `a` (lib test)\n"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        exact("crates/a/src/lib.rs:1:24: replace || with && in once"),
+        r"^crates/a/src/lib\.rs:1:24: replace \|\| with && in once$"
+    );
+    assert_eq!(
+        exact("a.rs:2:3: replace f() -> [u8; 2] with {} + ^$*?"),
+        r"^a\.rs:2:3: replace f\(\) -> \[u8; 2\] with \{\} \+ \^\$\*\?$"
+    );
+    let second = |seconds: u64| Duration::from_secs(seconds);
+    assert_eq!(timeout(second(0), second(0)), LEAST);
+    assert_eq!(timeout(second(5), second(3)), LEAST);
+    assert_eq!(timeout(second(6), second(3)), LEAST + second(1));
+    assert_eq!(timeout(second(60), second(10)), second(110));
+    // What is left of a range's time: none once it is spent.
+    assert_eq!(left(second(60), second(59)), second(1));
+    assert_eq!(left(second(60), second(60)), Duration::ZERO);
+    assert_eq!(left(second(60), second(61)), Duration::ZERO);
+    let survivor = Mutant {
+        path: "crates/a/src/lib.rs".to_owned(),
+        line: 1,
+        column: 24,
+        mutation: "replace one".to_owned(),
+    };
+    let packages = ["a".to_owned(), "c".to_owned()];
+    assert_eq!(
+        arguments(
+            Path::new("change.diff"),
+            std::slice::from_ref(&survivor),
+            &packages,
+            second(110),
+            Path::new("out"),
+        ),
+        [
+            "mutants",
+            "--in-place",
+            "--workspace",
+            "--in-diff",
+            "change.diff",
+            "--re",
+            r"^crates/a/src/lib\.rs:1:24: replace one$",
+            "--test-package",
+            "a",
+            "--test-package",
+            "c",
+            "--baseline",
+            "skip",
+            "--timeout",
+            "110",
+            "--no-shuffle",
+            "--output",
+            "out",
+        ]
+        .map(OsString::from)
+    );
+}
+
+/// Verifies: REQ-CI-6270. Technique: state transitions of a unit's lists
+/// after the second pass -- survivors and mutants timed out left, none
+/// left, a verdict of no tally, a list that cannot be removed. Oracle: the
+/// job reads a range's survivors from `missed.txt` and its mutants timed
+/// out from `timeout.txt` (`after_landing::mutants`): each holds what the
+/// second pass left, a list of none no file.
+#[test]
+fn a_unit_s_lists_are_written_anew_as_the_second_pass_left_them() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let results = directory.path();
+    let mutant = |line: u32| Mutant {
+        path: "crates/a/src/lib.rs".to_owned(),
+        line,
+        column: 1,
+        mutation: "replace one".to_owned(),
+    };
+    let left = Tally {
+        caught: 1,
+        missed: vec![mutant(1), mutant(2)],
+        timeout: vec![mutant(3)],
+        unviable: 0,
+    };
+    super::listed_anew(results, &Verdict::Survived(left)).expect("written");
+    let read = |name: &str| std::fs::read_to_string(results.join(name)).expect("a list");
+    assert_eq!(
+        read("missed.txt"),
+        "crates/a/src/lib.rs:1:1: replace one\ncrates/a/src/lib.rs:2:1: replace one\n"
+    );
+    assert_eq!(
+        read("timeout.txt"),
+        "crates/a/src/lib.rs:3:1: replace one\n"
+    );
+    for _ in 0..2 {
+        super::listed_anew(results, &Verdict::Caught(Tally::default())).expect("removed");
+        assert!(!results.join("missed.txt").exists() && !results.join("timeout.txt").exists());
+    }
+    std::fs::write(results.join("missed.txt"), "kept\n").expect("written");
+    super::listed_anew(results, &Verdict::Nothing).expect("nothing to write");
+    assert_eq!(read("missed.txt"), "kept\n");
+    std::fs::remove_file(results.join("missed.txt")).expect("removed");
+    std::fs::create_dir(results.join("missed.txt")).expect("made");
+    assert!(matches!(
+        super::listed_anew(results, &Verdict::Caught(Tally::default())),
+        Err(super::Error::NoResults(_))
+    ));
+}
+
+/// A block of the core's crate and one that depends on it, as
+/// [`one_commit_block`] makes it with a crate more, and the scope of its
+/// range as the tier after landing asks it: its checkout, the directory of
+/// its programs, its setting and the scope.
+fn dependent_block() -> (tempfile::TempDir, tempfile::TempDir, super::Setting, Scope) {
+    let (checkout, programs, _home, asked, changed) = one_commit_block();
+    let root = checkout.path();
+    let Scope::Changed { base, .. } = changed else {
+        panic!("the block's scope is a change");
+    };
+    for (path, text) in [
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/a\", \"crates/b\"]\nresolver = \"3\"\n",
+        ),
+        (
+            "crates/b/Cargo.toml",
+            "[package]\nname = \"b\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+             [dependencies]\na = { path = \"../a\" }\n",
+        ),
+        ("crates/b/src/lib.rs", "pub use a::one;\n"),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+        std::fs::write(&path, text).expect("written");
+    }
+    let cargo = std::env::var("CARGO").expect("cargo runs the tests");
+    let locked = atomos_testkit::run::command(&cargo)
+        .args(["generate-lockfile", "--offline"])
+        .current_dir(root)
+        .output()
+        .expect("cargo ran");
+    assert!(locked.status.success(), "{locked:?}");
+    committed(root, &[]);
+    let landed = Scope::Changed {
+        base,
+        cut: Cut::Range,
+    };
+    (checkout, programs, asked, landed)
+}
+
+/// The survivor the stand-ins of [`dependent_block`] name.
+const A_SURVIVOR: &str = "crates/a/src/lib.rs:1:24: replace one";
+
+/// The block's `systemd-run` in `programs` stood in, each command it
+/// starts written to its `placed`: the first pass names `first` survived;
+/// the second, with the dependents' tests, writes `second`'s list of
+/// [`A_SURVIVOR`] -- `none`: no outcomes -- and ends with `code`; the tests
+/// run unmutated end with `unmutated`, and their build moves the copy away
+/// where `gone`.
+fn second_stand_in(
+    programs: &Path,
+    first: &str,
+    (second, code): (&str, u8),
+    (unmutated, gone, said): (u8, bool, &str),
+) {
+    let placed = programs.join("placed");
+    atomos_testkit::executable::write(
+        programs.join("systemd-run"),
+        format!(
+            "#!/bin/sh\necho \"$*\" >> {placed}\nall=\"$*\"\noutput=\nwhile [ $# -gt 0 ]; do \
+             [ \"$1\" = --output ] && output=$2; shift; done\ncase \"$all\" in\n\
+             *--test-package*) list={second}; line='{A_SURVIVOR}'; code={code} ;;\n\
+             *' --no-run'*) {moved}exit 0 ;;\n\
+             *' test --locked'*) printf '%s\\n' '{said}'; exit {unmutated} ;;\n\
+             *) list=missed; line='{first}'; code=2 ;;\nesac\n\
+             mkdir -p \"$output/mutants.out\"\n[ $list = none ] && exit $code\nprintf '%s' \
+             '{{\"outcomes\":[{{\"scenario\":\"Baseline\",\"summary\":\"Success\"}}],\
+             \"end_time\":\"2026-12-23T08:00:00Z\"}}' > \"$output/mutants.out/outcomes.json\"\n\
+             echo \"$line\" > \"$output/mutants.out/$list.txt\"\nexit $code\n",
+            placed = placed.display(),
+            moved = if gone {
+                "mv \"$(pwd -P)\" \"$(pwd -P).moved\"; "
+            } else {
+                ""
+            },
+        ),
+        0o755,
+    );
+    let _ = std::fs::remove_file(&placed);
+}
+
+/// Verifies: REQ-CI-6269, REQ-CI-6270. Technique: state transitions of
+/// a landed range's survivor through the second pass, in a workspace of
+/// the core's crate and one that depends on it -- caught by the
+/// dependent's tests, caught by its own package's with the dependent's
+/// failing unmutated, surviving them too, of no package. Oracle: the
+/// coordinator's note of 2027-01-01 on archreview-r182 R182-5: a
+/// survivor is a red of develop only once its dependents' tests did not
+/// catch it either; diffmutants: cargo-mutants' baseline ignores
+/// `--test-package`, so the pass runs the tests unmutated itself, built
+/// and run, and skips its own; a dependent whose tests fail unmutated
+/// can tell no mutant.
+#[test]
+fn a_landed_range_s_survivor_is_tested_again_against_its_dependents_tests() {
+    let (checkout, programs, asked, landed) = dependent_block();
+    let placed = programs.path().join("placed");
+    let mark = checkout
+        .path()
+        .join(super::RESULTS)
+        .join("0")
+        .join(super::WHOLE);
+    let missed = checkout
+        .path()
+        .join(super::RESULTS)
+        .join("0")
+        .join("missed.txt");
+    // Caught by the dependent's tests: no survivor, the unit whole.
+    second_stand_in(programs.path(), A_SURVIVOR, ("caught", 0), (0, false, ""));
+    let (outcome, log) = ran(&asked, &landed);
+    assert_eq!(outcome, Outcome::Passed, "{log}");
+    assert!(
+        log.contains(
+            "the survivors of a tested again against its tests and its 1 direct dependents' \
+             (archreview-r182 R182-5): 1 of 1 caught"
+        ),
+        "{log}"
+    );
+    let asked_of = std::fs::read_to_string(&placed).expect("placed");
+    let second = asked_of
+        .lines()
+        .find(|line| line.contains("--test-package"))
+        .expect("a second pass");
+    assert!(
+        second.contains(r"--re ^crates/a/src/lib\.rs:1:24: replace one$")
+            && second.contains("--test-package a --test-package b")
+            && second.contains("--baseline skip --timeout ")
+            && second.contains("--property CPUQuota=300%"),
+        "{second}"
+    );
+    assert_eq!(
+        asked_of
+            .lines()
+            .filter(|line| line.contains(" test --locked --no-fail-fast -p a -p b"))
+            .count(),
+        2,
+        "{asked_of}"
+    );
+    assert!(!missed.exists() && mark.exists(), "{log}");
+    // The dependent's tests failing unmutated: left out by name, the
+    // survivor tested against its own package's alone.
+    let failed = "error: test failed, to rerun pass `-p b --lib`";
+    second_stand_in(
+        programs.path(),
+        A_SURVIVOR,
+        ("caught", 0),
+        (101, false, failed),
+    );
+    let (outcome, log) = ran(&asked, &landed);
+    assert_eq!(outcome, Outcome::Passed, "{log}");
+    assert!(
+        log.contains(failed)
+            && log.contains("1 of 1 caught")
+            && log.contains("; the tests of b left out, as they failed unmutated"),
+        "{log}"
+    );
+    let asked_of = std::fs::read_to_string(&placed).expect("placed");
+    let second = asked_of
+        .lines()
+        .find(|line| line.contains("--test-package"))
+        .expect("a second pass");
+    assert!(
+        second.contains("--test-package a ") && !second.contains("--test-package b"),
+        "{second}"
+    );
+    // Surviving the dependent's tests too: a survivor, its list kept.
+    second_stand_in(programs.path(), A_SURVIVOR, ("missed", 2), (0, false, ""));
+    let (outcome, log) = ran(&asked, &landed);
+    assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}\n{log}");
+    assert!(log.contains("0 of 1 caught"), "{log}");
+    assert_eq!(
+        std::fs::read_to_string(&missed).expect("the survivors"),
+        format!("{A_SURVIVOR}\n")
+    );
+    assert!(mark.exists(), "{log}");
+    // A survivor of no package of the workspace: no second pass, kept.
+    let elsewhere = "tools/x.rs:1:1: replace y";
+    second_stand_in(programs.path(), elsewhere, ("caught", 0), (0, false, ""));
+    let (outcome, log) = ran(&asked, &landed);
+    assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}\n{log}");
+    let asked_of = std::fs::read_to_string(&placed).expect("placed");
+    assert!(!asked_of.contains("--test-package"), "{asked_of}");
+    assert_eq!(
+        std::fs::read_to_string(&missed).expect("the survivors"),
+        format!("{elsewhere}\n")
+    );
+}
+
+/// Verifies: REQ-CI-6269, REQ-CI-6270. Technique: error guessing over
+/// the second pass -- the tests failing unmutated, with no package
+/// named or the survivors' own, cargo-mutants finding none of the
+/// survivors, coming to fewer, ending short, and the copy gone so that
+/// cargo's run of the tests cannot start. Oracle: the coordinator's
+/// note of 2027-01-01 on archreview-r182 R182-5: no survivor is said
+/// that no set of tests judged, so the first pass's list is left for
+/// none of them (interdiff4 finding 1); a pass with no verdict leaves
+/// the unit none, so that its range is judged again; each failure names
+/// the program that failed (finding 3).
+#[test]
+fn a_second_pass_without_a_verdict_leaves_the_unit_none() {
+    let (checkout, programs, asked, landed) = dependent_block();
+    let mark = checkout
+        .path()
+        .join(super::RESULTS)
+        .join("0")
+        .join(super::WHOLE);
+    let missed = mark.with_file_name("missed.txt");
+    for (second, unmutated, said) in [
+        (
+            ("caught", 0),
+            (1, false, ""),
+            "the tests of a, b failed unmutated (status 1)",
+        ),
+        (
+            ("caught", 0),
+            (101, false, "error: test failed, to rerun pass `-p a --lib`"),
+            "the tests of a, b failed unmutated (status 101)",
+        ),
+        (
+            ("none", 0),
+            (0, false, ""),
+            "cargo-mutants found none of the 1 survivors again for the tests of a, b",
+        ),
+        (
+            ("timeout-free", 0),
+            (0, false, ""),
+            "the tests of a, b came to 0 of their 1 survivors again",
+        ),
+        (
+            ("caught", 1),
+            (0, false, ""),
+            "the tests of a, b tested no survivor again: cargo-mutants exited with status 1",
+        ),
+        // The copy gone after the build: cargo's run of the tests, not
+        // cargo-mutants, is what could not be run.
+        (("caught", 0), (0, true, ""), "cargo test could not be run"),
+    ] {
+        second_stand_in(programs.path(), A_SURVIVOR, second, unmutated);
+        let (outcome, log) = ran(&asked, &landed);
+        assert!(
+            matches!(&outcome, Outcome::Failed(_)) && log.contains(said),
+            "{said}: {outcome:?}\n{log}"
+        );
+        assert!(!mark.exists(), "{said}: {log}");
+        // No survivor the pass did not judge is left for the job to say.
+        assert!(!missed.exists(), "{said}: {log}");
+    }
+}
+
+/// Verifies: REQ-CI-6269, REQ-CI-6270. Technique: boundary values of the
+/// second pass's time -- a first pass that took all but a second of the
+/// range's -- and error guessing: the job asked to end while the pass
+/// runs. Oracle: REQ-CI-6269's bound of 44 hours is the range's, the
+/// second pass's within it (interdiff4 finding 2); the coordinator's note
+/// of 2027-01-01 on archreview-r182 R182-5: a survivor the pass did not
+/// judge is no red, its list withdrawn, the mutants timed out kept.
+#[test]
+fn a_second_pass_runs_within_the_range_s_time_and_ends_with_the_job() {
+    let (checkout, programs, setting, landed) = dependent_block();
+    // Built at once; the tests run longer than any time left.
+    atomos_testkit::executable::write(
+        programs.path().join("systemd-run"),
+        "#!/bin/sh\ncase \"$*\" in *' --no-run'*) exit 0 ;; esac\nexec /bin/sleep 30\n",
+        0o755,
+    );
+    let work = Work::made(checkout.path()).expect("made");
+    let diff = work.path().join("change.diff");
+    let results = tempfile::tempdir().expect("a directory");
+    let missed = results.path().join("missed.txt");
+    let timeout = results.path().join("timeout.txt");
+    let mutant = |mutation: &str| Mutant {
+        path: "crates/a/src/lib.rs".to_owned(),
+        line: 1,
+        column: 24,
+        mutation: mutation.to_owned(),
+    };
+    let asked = super::Asked {
+        scope: &landed,
+        paths: &[],
+        diff: &diff,
+        work: &work,
+        within: Duration::from_secs(60),
+    };
+    let copies = [checkout.path().to_path_buf()];
+    let log = tempfile::NamedTempFile::new().expect("a log");
+    let second = |setting: &super::Setting, began: std::time::Instant| {
+        std::fs::write(&missed, format!("{A_SURVIVOR}\n")).expect("the survivors");
+        std::fs::write(&timeout, "crates/a/src/lib.rs:1:24: replace two\n").expect("the timeouts");
+        let verdict = super::Verdict::Survived(super::Tally {
+            caught: 0,
+            missed: vec![mutant("replace one")],
+            timeout: vec![mutant("replace two")],
+            unviable: 0,
+        });
+        super::dependents::after(
+            setting,
+            log.as_file(),
+            &asked,
+            (&copies, results.path(), true),
+            verdict,
+            began,
+        )
+        .expect("the pass ran")
+    };
+    // The first pass took 59 s of the range's 60: the pass is ended within
+    // the one second left, never given 60 of its own -- given them, the
+    // stand-in's tests would end after their 30 s and the pass come to
+    // another end.
+    let began = std::time::Instant::now()
+        .checked_sub(Duration::from_secs(59))
+        .expect("a minute since the machine started");
+    let retested = second(&setting, began);
+    assert!(
+        matches!(
+            &retested,
+            super::dependents::Retested::Ended(Outcome::Failed(why), _)
+                if why == "the range's 60 s ran out during cargo test, which was ended: the tests of a, b"
+        ),
+        "{retested:?}"
+    );
+    assert!(!missed.exists());
+    assert_eq!(
+        std::fs::read_to_string(&timeout).expect("the timeouts kept"),
+        "crates/a/src/lib.rs:1:24: replace two\n"
+    );
+    // Asked to end while the pass runs: the job ends, no survivor said.
+    setting
+        .stop
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let retested = second(&setting, std::time::Instant::now());
+    assert!(
+        matches!(
+            &retested,
+            super::dependents::Retested::Ended(Outcome::Cancelled, lines)
+                if lines == &["the job was asked to end, and ended cargo test".to_owned()]
+        ),
+        "{retested:?}"
+    );
+    assert!(!missed.exists());
+}
+
+/// Verifies: REQ-CI-265, REQ-CI-6269. Technique: boundary values of a
+/// change's mutants against the time its scope gives it -- a commit's
+/// change and a landed range's, each listing more mutants than its copies
+/// test within it. Oracle: the constants' definition: such a change is not
+/// judged, so not passed, and the failure says what to do of each -- a
+/// commit's cut into commits, a landed range's given more copies.
+#[test]
+fn a_change_too_large_for_its_time_is_not_judged_and_says_why() {
+    let (_checkout, programs, _home, asked, changed) = one_commit_block();
+    let Scope::Changed { base, .. } = &changed else {
+        panic!("the block's scope is a change");
+    };
+    // More mutants than a copy tests within a landed range's two days,
+    // let alone a commit's ninety minutes; nothing is run.
+    atomos_testkit::executable::write(
+        programs.path().join("cargo-mutants"),
+        "#!/bin/sh\n[ \"$2\" = --list ] || exit 1\ni=0\nwhile [ $i -lt 3000 ]; do echo \
+         \"crates/a/src/lib.rs:1:24: replace one $i\"; i=$((i + 1)); done\n",
+        0o755,
+    );
+    for (scope, why) in [
+        (
+            changed.clone(),
+            "a commit whose change of the core is this large is cut into commits",
+        ),
+        (
+            Scope::Changed {
+                base: base.clone(),
+                cut: Cut::Range,
+            },
+            "the machine holds too few copies for a landed range",
+        ),
+    ] {
+        let (outcome, log) = recorded_in(&asked, &scope, None);
+        assert!(
+            matches!(&outcome, Outcome::Failed(said)
+                if said.contains("3000 mutants") && said.contains("not judged, so not passed")
+                    && said.ends_with(why)),
+            "{scope:?}: {outcome:?}\n{log}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-6269. Technique: error guessing over a block of one
+/// commit whose every mutant is caught, the unit's list of them not to be
+/// written where its copies' lists are gathered. Oracle: the interdiff
+/// review of landedmutants (finding 1): lists that could not be gathered
+/// may have lost a survivor, so that the unit bears no mark of a verdict on
+/// every mutant, and the log says why.
+#[test]
+fn a_unit_whose_lists_could_not_be_gathered_bears_no_mark_of_a_whole_verdict() {
+    let (checkout, programs, _home, asked, changed) = one_commit_block();
+    // Each copy caught its mutant, and stood a directory where the unit's
+    // gathered list of the caught is to be written.
+    atomos_testkit::executable::write(
+        programs.path().join("systemd-run"),
+        "#!/bin/sh\noutput=\nwhile [ $# -gt 0 ]; do [ \"$1\" = --output ] && output=$2; shift; \
+         done\nmkdir -p \"$output/mutants.out\" \"$output/../caught.txt\"\nprintf '%s' \
+         '{\"outcomes\":[{\"scenario\":\"Baseline\",\"summary\":\"Success\"}],\
+         \"end_time\":\"2026-12-23T08:00:00Z\"}' > \"$output/mutants.out/outcomes.json\"\n\
+         echo 'crates/a/src/lib.rs:1:24: replace one' > \"$output/mutants.out/caught.txt\"\n",
+        0o755,
+    );
+    let (outcome, log) = recorded_in(&asked, &changed, None);
+    assert_eq!(outcome, Outcome::Passed, "{log}");
+    assert!(
+        log.contains("its copies' lists could not be gathered"),
+        "{log}"
+    );
+    assert!(
+        !checkout
+            .path()
+            .join(super::RESULTS)
+            .join("0")
+            .join(super::WHOLE)
+            .exists(),
+        "{log}"
+    );
+}
+
 /// Verifies: REQ-CI-6101. Technique: state transitions of the gate's
 /// record over a block of one commit whose every mutant is caught --
 /// not there yet, holding the unit's verdict, holding it of another
@@ -1138,7 +1880,7 @@ fn a_commit_whose_run_came_to_nothing_fails_and_one_asked_to_end_is_cancelled() 
 /// and the run's id; anything else runs the unit again.
 #[test]
 fn a_unit_s_verdict_is_kept_in_the_gate_s_record_and_taken_from_it() {
-    let (_checkout, programs, home, asked, changed) = one_commit_block();
+    let (checkout, programs, home, asked, changed) = one_commit_block();
     // Every mutant caught, the record not there yet: written, its key
     // said nowhere.
     let noted = home.path().join("ran");
@@ -1160,6 +1902,15 @@ fn a_unit_s_verdict_is_kept_in_the_gate_s_record_and_taken_from_it() {
     assert!(
         log.contains("every mutant caught; its verdict is kept in the gate's record"),
         "{log}"
+    );
+    // A run that came to every mutant listed says so beside its lists.
+    assert!(
+        checkout
+            .path()
+            .join(super::RESULTS)
+            .join("0")
+            .join(super::WHOLE)
+            .exists()
     );
     let kept = std::fs::read_to_string(&record).expect("the record");
     let verdict = super::recorded::Recorded::read(kept.trim_end()).expect("a verdict");
@@ -1280,6 +2031,7 @@ fn a_wait_that_came_to_no_status_is_the_job_s_outcome() {
 fn a_survivor_fails_the_gate_named_by_its_place_and_its_change() {
     let scope = Scope::Changed {
         base: "abc".to_owned(),
+        cut: Cut::Commits,
     };
     let tally = Tally {
         caught: 4,

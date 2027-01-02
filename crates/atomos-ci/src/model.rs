@@ -239,7 +239,11 @@ impl Stage {
                 Tier::AfterLanding,
                 Tier::Release,
             ],
-            Self::Contract | Self::Clippy | Self::Mutation => &[Tier::Feature, Tier::Release],
+            Self::Contract | Self::Clippy => &[Tier::Feature, Tier::Release],
+            // The mutants of a block's change in stage 2, of each landed range
+            // after the landing (the coordinator's ruling mut-3 (a)), of the whole
+            // core in stage 3.
+            Self::Mutation => &[Tier::Feature, Tier::AfterLanding, Tier::Release],
             // The whole tree's coverage, the corpora and the doc build after
             // each landing as in stages 2 and 3; the tests of the crates the
             // landed range changed, and their rounds, there too.
@@ -276,6 +280,16 @@ impl Stage {
     #[must_use]
     pub fn runs_in(self, tier: Tier) -> bool {
         self.tiers().contains(&tier)
+    }
+
+    /// Whether `tier` runs the stage in a run of its own, named, which a
+    /// whole run of the tier leaves to it: the mutants of a landed range,
+    /// which the judging run's wall beside its other stages does not hold
+    /// (measurement 0597), run by the job `after-landing-mutation` below
+    /// it, one range at a time ([`crate::after_landing::mutants`]).
+    #[must_use]
+    pub fn apart_in(self, tier: Tier) -> bool {
+        self == Self::Mutation && tier == Tier::AfterLanding
     }
 
     /// Whether the stage compiles anything: what stage 1 never does, nor
@@ -475,14 +489,27 @@ mod tests {
         );
         // After a landing, what no single change decides (the study
         // landingdesign's tier P): the docs whole, the corpora, the tests
-        // and rounds of the landed range, the whole tree's coverage --
-        // nothing a change's own gate judged again, nothing booted.
+        // and rounds of the landed range, the whole tree's coverage, and
+        // until 1.0 the mutants of the landed range's core lines (the
+        // coordinator's ruling mut-3 (a)) -- nothing booted.
         assert_eq!(
             in_tier(Tier::AfterLanding),
             [
-                "docs", "docbuild", "replay", "affected", "coverage", "flakes"
+                "docs", "docbuild", "replay", "affected", "coverage", "flakes", "mutation"
             ]
         );
+        // The mutants alone run apart from the judging run, whose wall
+        // beside its other stages does not hold them (measurement 0597);
+        // no other stage, and in no other tier.
+        for stage in Stage::ALL {
+            for tier in Tier::ALL {
+                assert_eq!(
+                    stage.apart_in(tier),
+                    stage == Stage::Mutation && tier == Tier::AfterLanding,
+                    "{stage} {tier:?}"
+                );
+            }
+        }
         assert_eq!(in_tier(Tier::Release).len(), 23);
         // The absolute budgets are judged strictly where the machine is the
         // run's alone: stage 3's last stage, on the release machine.
@@ -506,11 +533,14 @@ mod tests {
         // The measurements ask the world outside the host: stage 3's alone,
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
-        // Fuzzed in no stage; the mutants of a block's change in stage 2
-        // and of the whole core in stage 3 (decision 0059 as amended
-        // 2026-12-23).
+        // Fuzzed in no stage; the mutants of a block's change in stage 2,
+        // of the landed range after a landing and of the whole core in
+        // stage 3 (decision 0059 as amended 2026-12-23 and 2027-01-01).
         assert_eq!(Stage::Fuzz.tiers(), []);
-        assert_eq!(Stage::Mutation.tiers(), [Tier::Feature, Tier::Release]);
+        assert_eq!(
+            Stage::Mutation.tiers(),
+            [Tier::Feature, Tier::AfterLanding, Tier::Release]
+        );
         // The candidate is no tier's: nothing about it turns a gate red.
         assert!(Stage::Candidate.tiers().is_empty() && Stage::Candidate.compiles());
         // The sanitizers' targets are installed on the router's VM alone,

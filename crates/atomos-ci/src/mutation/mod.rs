@@ -17,11 +17,17 @@
 //!   yet committed, is a unit whose change is measured against its parent
 //!   alone, built and tested at its own tree, and bounded by itself; a
 //!   block that changed no line of the core passes at once;
+//! - **after a landing** ([`Scope::Changed`], [`Cut::Range`]; until 1.0,
+//!   the coordinator's ruling mut-3 (a)): the lines of the core the
+//!   landed range changed since its base, as one change at the tree it
+//!   ends on, so that a survivor is one `develop`'s tests leave; run
+//!   apart from the judging run, by a job of its own
+//!   ([`crate::after_landing::mutants`]);
 //! - **stage 3** ([`Scope::Core`]): every mutant of the core;
 //! - **the continuous job** ([`Scope::Part`]): a part of one crate's
 //!   mutants, the next its plan names ([`crate::continuous::mutate`]).
 //!
-//! In stages 2 and 3 a mutant that survives fails the job, named by its
+//! In every tier a mutant that survives fails the job, named by its
 //! file, line, column and change; a mutant that runs into the time its
 //! tests are given is caught, as a test that never ends is a test that does
 //! not pass; one that does not compile is no mutant. A mutant no test can
@@ -71,11 +77,16 @@
 //! scopes are started in its slice ([`Scope::slice`]), a gate's in none of
 //! its, so that the job's yield to a gate freezes the job's alone.
 //!
+//! A landed range's survivors are tested again, before any is said,
+//! against the tests of their package's direct dependents as well
+//! ([`dependents`]).
+//!
 //! Its rules, as each finding says them (decision 0279's classes, until
 //! the registry of rules lands): §7 and decision 0059 -- a mutant of the
 //! code a run holds that survives is a missing test; class T, the tests
 //! held to what they check.
 
+pub mod dependents;
 pub mod recorded;
 pub mod units;
 
@@ -85,7 +96,7 @@ use std::fs::File;
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_conformance::coverage::CORE;
 
@@ -102,6 +113,15 @@ use crate::run::Outcome;
 /// survived -- each unit's in a directory of its own, `<unit>/`, the units
 /// numbered from 0 in their order.
 pub const RESULTS: &str = "target/mutants";
+
+/// The file a unit's results under [`RESULTS`] hold where its run came to
+/// a verdict on every mutant cargo-mutants listed -- every one caught,
+/// some surviving, or none to test -- and never where it was cut short, a
+/// copy ended before its end or its baseline failed: so that a reader of
+/// the results tells a run that judged its change whole from one that
+/// judged a part of it (the mutation job after a landing,
+/// [`crate::after_landing::mutants`]).
+pub const WHOLE: &str = "whole";
 
 /// The cores a copy of the checkout is given: one builds the mutated crate
 /// and its dependents while another runs its tests; three a copy kept the
@@ -147,16 +167,23 @@ pub const COPY_WITHIN: Duration = Duration::from_mins(30);
 /// tests nothing and says so, rather than fill the disk it shares.
 pub const DISK_PER_COPY: u64 = 8;
 
-/// The memory a copy may hold, in gibibytes: four compilers and their tests
-/// took under ten gibibytes together (the shell stage's bound, 24 GiB for
-/// four copies), with room for the desktop's window tests.
-pub const MEMORY_PER_COPY: u64 = 6;
+/// The memory a copy may hold, in gibibytes: [`MEMORY_HIGH_PER_COPY`] and
+/// two more, which the build's page cache fills and the kernel takes back
+/// (measurement 0597: 8.2 GiB at the most of one copy's baseline and
+/// mutant unbounded, page cache but 2.4 GiB of it).
+pub const MEMORY_PER_COPY: u64 = 8;
 
 /// The memory above which a copy is held back, in gibibytes: the kernel
 /// takes back what it can of the copy's before it lets it grow, so that a
 /// copy the continuous job holds frozen while a gate runs keeps no more of
-/// the machine's memory than this from it.
-pub const MEMORY_HIGH_PER_COPY: u64 = 4;
+/// the machine's memory than this from it. It is above the most a copy's
+/// compilers and tests were measured to hold that no reclaim frees --
+/// 4.0 GiB of anonymous memory at the stage's former four, where eight
+/// copies held back at it spent 44.9 processor-hours in 75 minutes
+/// reclaiming nothing, 97 % of them the kernel's, with no swap to take it;
+/// 2.4 GiB sampled each second over a copy's baseline unbounded, 2.7 over
+/// four copies' mutants (measurement 0597, 2027-01-01) -- by half again.
+pub const MEMORY_HIGH_PER_COPY: u64 = 6;
 
 /// The most mutants a part of a crate holds, so that a part of the slowest
 /// crate is within the twelve hours a part may run at one copy -- the Text
@@ -192,13 +219,38 @@ pub const MUTANT_WITHIN: Duration = Duration::from_mins(2);
 /// ([`Scope::within`]).
 pub const WHOLE_WITHIN: Duration = Duration::from_hours(12);
 
+/// How long cargo-mutants may run over a landed range after a landing, of
+/// the clock ([`Scope::within`]): forty-four hours. Its mutants are of the
+/// core's lines, so never more than the core's, which [`WHOLE_WITHIN`]
+/// holds; its copies are frozen while a gate holds the machine
+/// ([`Scope::slice`]), and the clock runs on while they are -- a job after
+/// a landing has days, never the machines others need within the hour
+/// (the coordinator, 2027-01-01) -- so it is held to two days less the
+/// job's own builds, not to the twelve hours the core runs in unfrozen.
+pub const LANDED_WITHIN: Duration = Duration::from_hours(44);
+
+/// How a change since its base is cut into the units a run judges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cut {
+    /// Each commit since the base on its own, at its own tree, and the
+    /// change not yet committed ([`units::units`]): a block's, in stage 2.
+    Commits,
+    /// The whole range as one change, at the tree it ends on: a landing's,
+    /// judged on `develop` after it, where a mutant is held to the tests
+    /// `develop` holds ([`crate::after_landing::mutants`]).
+    Range,
+}
+
 /// What a run mutates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scope {
-    /// The lines of the core changed since `base`: stage 2.
+    /// The lines of the core changed since `base`: a block's in stage 2,
+    /// a landed range's in the tier after landing.
     Changed {
         /// The commit the change is measured from.
         base: String,
+        /// How it is cut into units.
+        cut: Cut,
     },
     /// Every mutant of the core: stage 3.
     Core,
@@ -236,57 +288,109 @@ impl Part {
 }
 
 impl Scope {
-    /// The scope of the mutation stage in `tier`: the whole core in the
-    /// release tier, and in the after-landing tier, which runs no mutation
-    /// but judges the whole tree as the release tier does; else the
-    /// block's change, measured from the base
-    /// `based` names -- the feature tier's, and the stage's where it is
-    /// named alone, which runs in the commit tier (stage 1 itself runs no
-    /// mutation).
+    /// The scope of the mutation stage in `tier`, the change measured from
+    /// the base `based` names: the whole core in the release tier; the
+    /// landed range's change as one after a landing, its base the tree
+    /// the tier's last run judged ([`crate::after_landing`]); else the
+    /// block's change commit by commit -- the feature tier's, and the
+    /// stage's where it is named alone, which runs in the commit tier
+    /// (stage 1 itself runs no mutation).
     ///
     /// # Errors
     ///
     /// The base could not be told.
     pub fn of<E>(tier: Tier, based: impl FnOnce() -> Result<String, E>) -> Result<Self, E> {
-        match tier {
-            Tier::Commit | Tier::Feature => Ok(Self::Changed { base: based()? }),
-            Tier::AfterLanding | Tier::Release => Ok(Self::Core),
-        }
+        let cut = match tier {
+            Tier::Commit | Tier::Feature => Cut::Commits,
+            Tier::AfterLanding => Cut::Range,
+            Tier::Release => return Ok(Self::Core),
+        };
+        Ok(Self::Changed {
+            base: based()?,
+            cut,
+        })
     }
 
     /// The scope as a person reads it.
     #[must_use]
     pub fn said(&self) -> String {
         match self {
-            Self::Changed { base } => format!("the lines of the core changed since {base}"),
+            Self::Changed {
+                base,
+                cut: Cut::Commits,
+            } => format!("the lines of the core changed since {base}"),
+            Self::Changed {
+                base,
+                cut: Cut::Range,
+            } => format!("the lines of the core the range since {base} changed, as one"),
             Self::Core => "every mutant of the core".to_owned(),
             Self::Part { package, part } => format!("part {part} of {package}'s mutants"),
         }
     }
 
-    /// The processors' weight of the copies' scope: the continuous job's
-    /// at the least there is (`cpu.idle`), so that every other unit of the
-    /// machine -- a gate's -- comes first; a stage's as any unit's. The
+    /// The processors' weight of the copies' scope: the continuous job's,
+    /// and a landed range's after a landing, at the least there is
+    /// (`cpu.idle`), so that every other unit of the machine -- a gate's --
+    /// comes first (the coordinator, 2027-01-01, coord-0101-lm: a mutation
+    /// job after a landing has days, never the machines others need within
+    /// the hour); a gate's stage's as any unit's. The
     /// scope is a unit of its own beside the job's, so it does not take the
     /// job's weight; the copies take its niceness and its disk's class, as a
     /// child does.
     #[must_use]
     pub fn weight(&self) -> &'static str {
         match self {
-            Self::Changed { .. } | Self::Core => "CPUWeight=100",
-            Self::Part { .. } => "CPUWeight=idle",
+            Self::Changed {
+                cut: Cut::Commits, ..
+            }
+            | Self::Core => "CPUWeight=100",
+            Self::Changed {
+                cut: Cut::Range, ..
+            }
+            | Self::Part { .. } => "CPUWeight=idle",
         }
     }
 
     /// The slice of the person's service manager the copies' scopes are
     /// started in: the continuous job's own, which it yields to a gate by
-    /// freezing ([`crate::continuous::claims::SLICE`]); a stage's in none
-    /// of its own, so that no yield ever freezes a gate's mutants.
+    /// freezing ([`crate::continuous::claims::SLICE`]), and a landed
+    /// range's in it too, so that the job after a landing gives way to a
+    /// gate as the continuous job does; a gate's stage's in none of its
+    /// own, so that no yield ever freezes a gate's mutants.
     #[must_use]
     pub fn slice(&self) -> Option<&'static str> {
         match self {
-            Self::Changed { .. } | Self::Core => None,
-            Self::Part { .. } => Some(crate::continuous::claims::SLICE),
+            Self::Changed {
+                cut: Cut::Commits, ..
+            }
+            | Self::Core => None,
+            Self::Changed {
+                cut: Cut::Range, ..
+            }
+            | Self::Part { .. } => Some(crate::continuous::claims::SLICE),
+        }
+    }
+
+    /// The hard bound of each copy's processors, where there is one: a
+    /// landed range's copy takes [`CORES_PER_COPY`] cores at the most,
+    /// whatever threads it runs -- `CARGO_BUILD_JOBS` bounds cargo's build
+    /// jobs alone, and cargo-mutants' jobserver and each test program take
+    /// as many as the machine has (measured on atomos-build11, 2027-01-01:
+    /// 28 to 38 cores busy under eight copies of three jobs) -- so that the
+    /// copies together take no more cores than the plan granted (the
+    /// coordinator, 2027-01-01, coord-0101-lm); a gate's stage's and the
+    /// continuous job's, none beyond their grant and their weight.
+    #[must_use]
+    pub fn quota(&self) -> Option<String> {
+        match self {
+            Self::Changed {
+                cut: Cut::Range, ..
+            } => Some(format!("CPUQuota={}%", CORES_PER_COPY * 100)),
+            Self::Changed {
+                cut: Cut::Commits, ..
+            }
+            | Self::Core
+            | Self::Part { .. } => None,
         }
     }
 
@@ -309,6 +413,8 @@ impl Scope {
     ///   sized from its mutants ([`bound`]) -- the eight critical blocks of
     ///   2026-12-22 took at most 33 min of the clock at four copies on a
     ///   loaded build VM (measurement 0213), and twice the copies run here;
+    /// - a landed range's change: [`LANDED_WITHIN`], as its copies are
+    ///   frozen while a gate holds the machine and its clock runs on;
     /// - the core: twelve hours -- its 4 576 mutants took 1 h 51 at four
     ///   copies (measurement 0062), and it has 7 793 now (measurement
     ///   0224);
@@ -317,7 +423,12 @@ impl Scope {
     #[must_use]
     pub fn within(&self) -> Duration {
         match self {
-            Self::Changed { .. } => CHANGE_WITHIN,
+            Self::Changed {
+                cut: Cut::Commits, ..
+            } => CHANGE_WITHIN,
+            Self::Changed {
+                cut: Cut::Range, ..
+            } => LANDED_WITHIN,
             Self::Core | Self::Part { .. } => WHOLE_WITHIN,
         }
     }
@@ -1076,6 +1187,24 @@ pub fn tree_commit(setting: &Setting, work: &Work) -> Result<String, Error> {
     .to_owned())
 }
 
+/// The landed range since `base` as one unit: the tree the checkout
+/// `setting` names holds now, made a commit of its own ([`tree_commit`]),
+/// its change measured from `base`, and known by the range's commits.
+///
+/// # Errors
+///
+/// Git could not write the tree or the commit, or say `HEAD`.
+fn landed(setting: &Setting, work: &Work, base: &str) -> Result<units::Unit, Error> {
+    let commit = tree_commit(setting, work)?;
+    let head = head(setting)?;
+    let short = |name: &str| name.get(..12).unwrap_or(name).to_owned();
+    Ok(units::Unit {
+        commit,
+        parent: base.to_owned(),
+        said: format!("the landed range {}..{}", short(base), short(&head)),
+    })
+}
+
 /// The commit `HEAD` of the checkout `setting` names, by its full name:
 /// what a part of the continuous job's copies are turned to, the commit
 /// its key is told at -- never what the working tree holds beside it.
@@ -1208,6 +1337,77 @@ pub fn gathered(outputs: &[PathBuf], into: &Path) -> Result<(), std::io::Error> 
     Ok(())
 }
 
+/// Whether the results the copies wrote under `outputs` were gathered into
+/// `into` ([`gathered`]), where they could not, said to `log` of the unit
+/// `said`: lists that could not be gathered may have lost a survivor, so
+/// that the unit is then no whole verdict, whatever its copies said.
+fn gathered_whole(outputs: &[PathBuf], into: &Path, mut log: &File, said: &str) -> bool {
+    gathered(outputs, into)
+        .inspect_err(|error| {
+            let _ = writeln!(
+                log,
+                "        {said}: its copies' lists could not be gathered: {}",
+                atomos_error::said(error)
+            );
+        })
+        .is_ok()
+}
+
+/// The unit's mark of a verdict on every mutant ([`WHOLE`]) written under
+/// `results` where its copies' lists were `gathered` and `verdict` is one:
+/// every mutant caught, some survived, or none to test.
+///
+/// # Errors
+///
+/// The mark could not be written.
+pub fn marked(results: &Path, gathered: bool, verdict: &Verdict) -> Result<(), Error> {
+    if gathered
+        && matches!(
+            verdict,
+            Verdict::Caught(_) | Verdict::Survived(_) | Verdict::Nothing
+        )
+    {
+        std::fs::write(results.join(WHOLE), "").map_err(Error::NoResults)?;
+    }
+    Ok(())
+}
+
+/// The unit's lists of survivors and of mutants timed out under `results`
+/// written anew from `verdict`, as the second pass over a landed range's
+/// survivors left them ([`dependents`]): each mutant a line, a list of none
+/// no file.
+///
+/// # Errors
+///
+/// A list could not be written or removed.
+pub fn listed_anew(results: &Path, verdict: &Verdict) -> Result<(), Error> {
+    let (Verdict::Caught(tally) | Verdict::Survived(tally)) = verdict else {
+        return Ok(());
+    };
+    for (name, mutants) in [
+        ("missed.txt", &tally.missed),
+        ("timeout.txt", &tally.timeout),
+    ] {
+        let path = results.join(name);
+        if mutants.is_empty() {
+            match std::fs::remove_file(&path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(Error::NoResults(error));
+                }
+                Ok(()) | Err(_) => {}
+            }
+        } else {
+            let mut text = String::new();
+            for mutant in mutants {
+                text.push_str(&mutant.name());
+                text.push('\n');
+            }
+            std::fs::write(&path, text).map_err(Error::NoResults)?;
+        }
+    }
+    Ok(())
+}
+
 /// The scope the copy in `directory` runs its cargo-mutants in, by the
 /// run's directory and the copy's own name -- each copy's its own, however
 /// many units are judged side by side.
@@ -1256,47 +1456,14 @@ pub fn mutated(
         scope,
         paths,
         diff,
-        work,
         within,
+        ..
     } = *asked;
-    let home = work.path().join("home");
     let count = copies.len();
     let mut started = Vec::new();
     for (copy, (directory, output)) in copies.iter().zip(outputs).enumerate() {
-        let program = setting
-            .within(Program::new("systemd-run"))
-            .current_dir(directory)
-            .args(["--user", "--scope", "--quiet", "--collect"])
-            .arg(scope.placed())
-            .arg(format!("--unit={}", scope_unit(work, directory)))
-            .args(["--property", &format!("MemoryHigh={MEMORY_HIGH_PER_COPY}G")])
-            .args(["--property", &format!("MemoryMax={MEMORY_PER_COPY}G")])
-            .args(["--property", "MemorySwapMax=0"])
-            .args(["--property", "OOMPolicy=continue"])
-            .args(["--property", scope.weight()])
-            .arg("--")
-            .arg(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
-            .args(arguments(
-                scope,
-                paths,
-                diff,
-                shard(scope, copy, count),
-                output,
-            ))
-            .env("HOME", &home)
-            .env("XDG_CONFIG_HOME", home.join(".config"))
-            .env("XDG_CACHE_HOME", home.join(".cache"))
-            .env("XDG_DATA_HOME", home.join(".local/share"))
-            .env("TMPDIR", work.path().join("tmp"))
-            // Each copy builds in its own directory, within the copy, as the
-            // disk's bound counts it: a target directory the gate names for
-            // the checkout, shared, would have the copies wait on its lock
-            // and build each other's crates again.
-            .env_remove("CARGO_TARGET_DIR")
-            // The gate's record is the stage's alone: no test a mutant
-            // runs is told where it is, so that none writes a verdict.
-            .env_remove(recorded::RECORD)
-            .env("CARGO_BUILD_JOBS", CORES_PER_COPY.to_string());
+        let words = arguments(scope, paths, diff, shard(scope, copy, count), output);
+        let program = placed_cargo(setting, asked, directory, words);
         started.push(program.start(log, None).map_err(std::io::Error::other));
     }
     let mut waited = Vec::new();
@@ -1315,19 +1482,76 @@ pub fn mutated(
         waited.push(result);
     }
     drop(started);
-    // What a test a mutant hung left running, waiting on a pipe nobody
-    // writes, goes with its scope.
     for directory in copies {
-        let _ = setting
-            .within(Program::new("systemctl"))
-            .args([
-                "--user",
-                "stop",
-                &format!("{}.scope", scope_unit(work, directory)),
-            ])
-            .output(Duration::from_mins(1));
+        stopped(setting, asked.work, directory);
     }
     waited
+}
+
+/// `cargo` with `words` in the copy at `directory`, as a copy of the run
+/// `asked` runs it: in a scope of the person's service manager, its memory
+/// bounded and above its high mark held back -- so that the continuous
+/// job, frozen while a gate runs (docs/ci.md, "Mutation"), keeps no more
+/// than that from it --, its processors as the scope places, weighs and
+/// bounds them, its home and temporary directory the run's own.
+#[must_use]
+pub fn placed_cargo(
+    setting: &Setting,
+    asked: &Asked<'_>,
+    directory: &Path,
+    words: Vec<OsString>,
+) -> Program {
+    let Asked { scope, work, .. } = *asked;
+    let home = work.path().join("home");
+    setting
+        .within(Program::new("systemd-run"))
+        .current_dir(directory)
+        .args(["--user", "--scope", "--quiet", "--collect"])
+        .arg(scope.placed())
+        .arg(format!("--unit={}", scope_unit(work, directory)))
+        .args(["--property", &format!("MemoryHigh={MEMORY_HIGH_PER_COPY}G")])
+        .args(["--property", &format!("MemoryMax={MEMORY_PER_COPY}G")])
+        .args(["--property", "MemorySwapMax=0"])
+        .args(["--property", "OOMPolicy=continue"])
+        .args(["--property", scope.weight()])
+        .args(
+            scope
+                .quota()
+                .map(|quota| ["--property".to_owned(), quota])
+                .into_iter()
+                .flatten(),
+        )
+        .arg("--")
+        .arg(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
+        .args(words)
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_CACHE_HOME", home.join(".cache"))
+        .env("XDG_DATA_HOME", home.join(".local/share"))
+        .env("TMPDIR", work.path().join("tmp"))
+        // Each copy builds in its own directory, within the copy, as the
+        // disk's bound counts it: a target directory the gate names for
+        // the checkout, shared, would have the copies wait on its lock
+        // and build each other's crates again.
+        .env_remove("CARGO_TARGET_DIR")
+        // The gate's record is the stage's alone: no test a mutant
+        // runs is told where it is, so that none writes a verdict.
+        .env_remove(recorded::RECORD)
+        .env("CARGO_BUILD_JOBS", CORES_PER_COPY.to_string())
+}
+
+/// The scope of the copy at `directory` of the run in `work` stopped: what
+/// a test a mutant hung left running, waiting on a pipe nobody writes, goes
+/// with it.
+pub fn stopped(setting: &Setting, work: &Work, directory: &Path) {
+    let _ = setting
+        .within(Program::new("systemctl"))
+        .args([
+            "--user",
+            "stop",
+            &format!("{}.scope", scope_unit(work, directory)),
+        ])
+        .output(Duration::from_mins(1));
 }
 
 /// How many mutants cargo-mutants lists of `scope` in `directory` -- a
@@ -1377,19 +1601,34 @@ pub fn ended(
     within: Duration,
     named: &str,
 ) -> Result<Exit, (Outcome, Vec<String>)> {
+    ended_as("cargo-mutants", waited, within, named)
+}
+
+/// How the `program` -- cargo-mutants, or the second pass's cargo test --
+/// ended, as [`ended`] says of cargo-mutants, by its own name.
+///
+/// # Errors
+///
+/// The job's outcome and what it says, where the run came to no status.
+pub fn ended_as(
+    program: &str,
+    waited: Result<Waited, std::io::Error>,
+    within: Duration,
+    named: &str,
+) -> Result<Exit, (Outcome, Vec<String>)> {
     let failed = |why: String| (Outcome::Failed(why.clone()), vec![why]);
     match waited {
         Ok(Waited::Exited(exit)) => Ok(exit),
         Ok(Waited::Interrupted(_) | Waited::Stopped) => Err((
             Outcome::Cancelled,
-            vec!["the job was asked to end, and ended cargo-mutants".to_owned()],
+            vec![format!("the job was asked to end, and ended {program}")],
         )),
         Ok(Waited::Overran) => Err(failed(format!(
-            "cargo-mutants ran past {} s and was ended: {named}",
+            "{program} ran past {} s and was ended: {named}",
             within.as_secs()
         ))),
         Err(error) => Err(failed(format!(
-            "cargo-mutants could not be run: {}",
+            "{program} could not be run: {}",
             atomos_error::said(&error)
         ))),
     }
@@ -1494,6 +1733,35 @@ fn pinned<'a>(
     (tool, record)
 }
 
+/// Each of `units` with its change of the core's `paths`, those that
+/// change none left out.
+///
+/// # Errors
+///
+/// Git could not say a unit's change.
+fn changing(
+    setting: &Setting,
+    units: Vec<units::Unit>,
+    paths: &[&str],
+) -> Result<Vec<(units::Unit, String)>, Error> {
+    let mut changing = Vec::new();
+    for unit in units {
+        // Its prefixes named, whatever the person's configuration of Git
+        // says: the paths cargo-mutants reads.
+        let diff = units::change(
+            &setting.root,
+            &setting.environment,
+            &unit,
+            paths,
+            &["--src-prefix=a/", "--dst-prefix=b/"],
+        )?;
+        if !diff.is_empty() {
+            changing.push((unit, diff));
+        }
+    }
+    Ok(changing)
+}
+
 /// The stage's job over `scope` run, its verdicts taken from and written
 /// to `record`, what cargo-mutants said written to `log`: its outcome and
 /// the lines that say it.
@@ -1513,27 +1781,19 @@ fn judging(
     let work = Work::made(Path::new("/var/tmp")).map_err(Error::NoWork)?;
     let root = &setting.root;
     let environment = &setting.environment;
-    // The units and the changes of the core they hold: a stage's each
-    // commit of the block, and what it has not committed; the whole core's
-    // and a part's the tree as it stands, as one.
+    // The units and the changes of the core they hold: a block's each
+    // commit, and what it has not committed; a landed range's the tree as
+    // it stands, its change measured from the range's base, as one; the
+    // whole core's and a part's the tree as it stands, as one.
     let mut judged = Vec::new();
     let mut lines = Vec::new();
     match scope {
-        Scope::Changed { base } => {
-            for unit in units::units(root, environment, base, work.path())? {
-                // Its prefixes named, whatever the person's configuration
-                // of Git says: the paths cargo-mutants reads.
-                let diff = units::change(
-                    root,
-                    environment,
-                    &unit,
-                    &paths,
-                    &["--src-prefix=a/", "--dst-prefix=b/"],
-                )?;
-                if !diff.is_empty() {
-                    judged.push((unit, diff));
-                }
-            }
+        Scope::Changed { base, cut } => {
+            let cut = match cut {
+                Cut::Commits => units::units(root, environment, base, work.path())?,
+                Cut::Range => vec![landed(setting, &work, base)?],
+            };
+            judged = changing(setting, cut, &paths)?;
             if judged.is_empty() {
                 let said = format!("no line of the core changed since {base}");
                 return Ok((Outcome::Passed, vec![said]));
@@ -1602,7 +1862,14 @@ fn judging(
     }
     let why = match (scope, failed.as_slice()) {
         (_, []) => return Ok((Outcome::Passed, lines)),
-        (Scope::Core | Scope::Part { .. }, [why]) => why.clone(),
+        (
+            Scope::Core
+            | Scope::Part { .. }
+            | Scope::Changed {
+                cut: Cut::Range, ..
+            },
+            [why],
+        ) => why.clone(),
         _ => format!(
             "{} of the {} commit(s) that changed the core failed: {}",
             failed.len(),
@@ -1794,20 +2061,34 @@ fn prepared(
         return Ok(Prepared::Judged(Outcome::Passed, lines));
     }
     let needed = bound(mutants, copies.len());
-    if needed > CHANGE_WITHIN {
+    let within = scope.within();
+    if needed > within {
         let why = format!(
             "{}: {mutants} mutants, which at {} copies need up to {} min, more than the {} min \
-             a commit's change may take: not judged, so not passed -- a commit whose change of \
-             the core is this large is cut into commits",
+             its change may take: not judged, so not passed -- {}",
             unit.said,
             copies.len(),
             needed.as_secs() / 60,
-            CHANGE_WITHIN.as_secs() / 60
+            within.as_secs() / 60,
+            match scope {
+                Scope::Changed {
+                    cut: Cut::Range, ..
+                } => "the machine holds too few copies for a landed range",
+                _ => "a commit whose change of the core is this large is cut into commits",
+            }
         );
         lines.push(why.clone());
         return Ok(Prepared::Judged(Outcome::Failed(why), lines));
     }
-    Ok(Prepared::Run(key, mutants, needed, lines))
+    // A landed range's copies give way to gates, frozen, while the clock
+    // runs on: its run waits the scope's bound, the sized one a fit only.
+    let wait = match scope {
+        Scope::Changed {
+            cut: Cut::Range, ..
+        } => within,
+        _ => needed,
+    };
+    Ok(Prepared::Run(key, mutants, wait, lines))
 }
 
 /// `asked`'s unit of `scope` judged in `copies`, what cargo-mutants said
@@ -1879,8 +2160,10 @@ fn judged_unit(
         work,
         within,
     };
+    // The second pass runs within the same time, counted from here.
+    let began = Instant::now();
     let waited = mutated(setting, log, &asked, copies, &outputs);
-    let _ = gathered(&outputs, results);
+    let gathered = gathered_whole(&outputs, results, log, &unit.said);
     // A unit's own mutants are named by its commit, never by the run's
     // whole scope.
     let named = match scope {
@@ -1894,27 +2177,59 @@ fn judged_unit(
             return Ok((outcome, lines));
         }
     };
+    let verdict = match dependents::after(
+        setting,
+        log,
+        &asked,
+        (copies, results, gathered),
+        verdict,
+        began,
+    )? {
+        dependents::Retested::Judged(verdict, more) => {
+            lines.extend(more);
+            verdict
+        }
+        dependents::Retested::Ended(outcome, more) => {
+            return Ok((outcome, [lines, more].concat()));
+        }
+    };
+    marked(results, gathered, &verdict)?;
     let (outcome, more) = judged(&verdict, &named);
     lines.extend(more);
     if let (Verdict::Caught(tally), Some(key), Some((gate, tool, _))) = (&verdict, key, record) {
-        let verdict = recorded::Recorded {
-            key,
-            caught: tally.caught,
-            timeout: tally.timeout.len(),
-            unviable: tally.unviable,
-            tool: tool.to_owned(),
-            run: gate.run.to_owned(),
-        };
-        recorded::written(gate.path, &verdict).map_err(|source| Error::Unrecorded {
-            path: gate.path.to_owned(),
-            source,
-        })?;
-        lines.push(format!(
-            "{}: every mutant caught; its verdict is kept in the gate's record",
-            unit.said
-        ));
+        lines.push(kept_in_record(tally, key, (gate, tool), &unit.said)?);
     }
     Ok((outcome, lines))
+}
+
+/// A unit's verdict -- every mutant caught, as `tally` counts them, under
+/// `key`, by `tool` -- written to the gate's record `gate`: what is said of
+/// the unit `said` for it.
+///
+/// # Errors
+///
+/// The record could not be written.
+fn kept_in_record(
+    tally: &Tally,
+    key: recorded::Key,
+    (gate, tool): (recorded::Gate<'_>, &str),
+    said: &str,
+) -> Result<String, Error> {
+    let verdict = recorded::Recorded {
+        key,
+        caught: tally.caught,
+        timeout: tally.timeout.len(),
+        unviable: tally.unviable,
+        tool: tool.to_owned(),
+        run: gate.run.to_owned(),
+    };
+    recorded::written(gate.path, &verdict).map_err(|source| Error::Unrecorded {
+        path: gate.path.to_owned(),
+        source,
+    })?;
+    Ok(format!(
+        "{said}: every mutant caught; its verdict is kept in the gate's record"
+    ))
 }
 
 /// The mutation stage in `tier`, in the checkout `setting` names, on
@@ -1947,9 +2262,13 @@ pub fn stage(
 /// told, which the stage itself then fails, saying why.
 #[must_use]
 pub fn units_at_most(root: &Path, tier: Tier, named: Option<&str>) -> u32 {
-    let Ok(Scope::Changed { base }) = Scope::of(tier, || {
+    let Ok(Scope::Changed {
+        base,
+        cut: Cut::Commits,
+    }) = Scope::of(tier, || {
         crate::base::resolved(root, named).map(|base| base.compared().to_owned())
-    }) else {
+    })
+    else {
         return 1;
     };
     crate::repository::asked(

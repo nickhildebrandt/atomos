@@ -39,6 +39,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    the bisect's unit: each red the runner queued, one after another,\n\
     \x20                    its culprit's revert prepared as a commit and said; 75 while a move\n\
     \x20                    waits to be judged first\n\
+    \x20 after-landing mutate <repository> <record> <spool> <target> [<attention>]\n\
+    \x20                    the mutation job's unit: the mutants of each landed range the tier\n\
+    \x20                    judged, one range at a time, each survivor kept with the commit\n\
+    \x20                    that last changed its line and said, never bisected; 75 while a\n\
+    \x20                    move waits to be judged first\n\
     \x20 ci coverage --write-gaps\n\
     \x20                    the coverage stage, writing ci/coverage-gaps.tsv from what it\n\
     \x20                    measured, then holding the coverage to it: a person's command\n\

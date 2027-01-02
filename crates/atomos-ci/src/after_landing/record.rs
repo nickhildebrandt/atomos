@@ -42,10 +42,29 @@
 //!   or `unjudged` where no stage started or the tree could not be laid
 //!   ([`super::Outcome`]).
 //!
+//! The mutation job, which judges each landed range's mutants below the
+//! judging run ([`super::mutants`]), keeps two tables of its own, which
+//! it alone reads and writes -- the judging run and it never write
+//! another's table, so that neither replaces what the other wrote while
+//! it ran:
+//!
+//! - [`MUTATIONS`]: each of its runs, as [`RUNS`] holds the tier's: the
+//!   tree the range ends on and the tree it began after, and whether it
+//!   came to a verdict on every mutant of the range (`whole`);
+//! - [`SURVIVORS`]: `tree base file line column mutation culprit lane
+//!   when` -- each mutant of the core's lines a landed range changed that
+//!   survived `develop`'s tests at the tree the range ends on, the range
+//!   beginning after `base`: named by its file, line, column and change,
+//!   the commit of the range that last changed its line -- its culprit,
+//!   which no bisect looks for -- and the lane that landed that commit,
+//!   `-` where the record's batches name none.
+//!
 //! Rows older than [`KEPT_FOR`] are dropped as a run adds its own: the
 //! longest a reader asks of it is the seven days of a quarantine's term
 //! (Q-643) and the 72 hours a mend is watched after it lands (landingdesign
-//! §3.5), with the week of a release's span beside them. Each
+//! §3.5), with the week of a release's span beside them. The mutation
+//! job's newest run judged whole in `mutations.tsv` is kept however old
+//! until a whole run follows it, since its next range begins after it. Each
 //! table is replaced whole, so that a reader meets the old or the new.
 
 use std::collections::BTreeMap;
@@ -56,6 +75,8 @@ use std::str::FromStr;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_tsv::{Form, Refused, Undeclared, Unwritable};
 
+use crate::continuous::mutants::Mutant;
+
 /// The table of every test's run.
 pub const TESTS: &str = "tests.tsv";
 
@@ -64,6 +85,12 @@ pub const EVENTS: &str = "events.tsv";
 
 /// The table of the tier's runs.
 pub const RUNS: &str = "runs.tsv";
+
+/// The table of the mutation job's runs ([`MUTATIONS_FORM`]).
+pub const MUTATIONS: &str = "mutations.tsv";
+
+/// The table of the mutants that survived.
+pub const SURVIVORS: &str = "survivors.tsv";
 
 /// The form of [`TESTS`].
 pub const TESTS_FORM: Form<8> = Form::new([
@@ -84,6 +111,16 @@ pub const EVENTS_FORM: Form<10> = Form::new([
 
 /// The form of [`RUNS`].
 pub const RUNS_FORM: Form<5> = Form::new(["tree", "base", "started", "ended", "outcome"]);
+
+/// The form of [`MUTATIONS`]: [`RUNS_FORM`]'s, and whether the run came
+/// to a verdict on every mutant of its range ([`MutationRow::whole`]).
+pub const MUTATIONS_FORM: Form<6> =
+    Form::new(["tree", "base", "started", "ended", "outcome", "whole"]);
+
+/// The form of [`SURVIVORS`].
+pub const SURVIVORS_FORM: Form<9> = Form::new([
+    "tree", "base", "file", "line", "column", "mutation", "culprit", "lane", "when",
+]);
 
 /// How long a row is kept: fourteen days, in seconds.
 pub const KEPT_FOR: u64 = 14 * 24 * 60 * 60;
@@ -172,6 +209,62 @@ impl RunRow {
     pub fn judged(&self) -> bool {
         matches!(self.outcome.as_str(), "passed" | "failed")
     }
+}
+
+/// One run of the mutation job over a landed range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MutationRow {
+    /// The run: the tree the range ends on, the tree it began after, when
+    /// it ran and how it came out.
+    pub run: RunRow,
+    /// Whether it came to a verdict on every mutant of its range -- it
+    /// passed, or its one unit's results say so ([`crate::mutation::WHOLE`])
+    /// -- never where a copy was cut short, its baseline failed or it was
+    /// cut at its wall, whatever survivors it named meanwhile: only such a
+    /// run's tree begins the next run's range.
+    pub whole: bool,
+}
+
+impl MutationRow {
+    /// The row's columns, as its table writes them.
+    #[must_use]
+    pub fn columns(&self) -> [String; 6] {
+        let [tree, base, started, ended, outcome] = self.run.columns();
+        [tree, base, started, ended, outcome, self.whole.to_string()]
+    }
+
+    /// The row of `columns`, on `line` of `path`.
+    ///
+    /// # Errors
+    ///
+    /// A column does not read.
+    pub fn read(path: &Path, line: usize, columns: [String; 6]) -> Result<Self, Error> {
+        let [tree, base, started, ended, outcome, whole] = columns;
+        Ok(Self {
+            whole: parsed(path, line, "whole", &whole)?,
+            run: RunRow::read(path, line, [tree, base, started, ended, outcome])?,
+        })
+    }
+}
+
+/// A mutant of the core's lines a landed range changed that survived
+/// `develop`'s tests at the tree the range ends on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SurvivorRow {
+    /// The tree: the commit of `develop` the range ends on.
+    pub tree: String,
+    /// The tree the range began after.
+    pub base: String,
+    /// The mutant: its file, line, column and change.
+    pub mutant: Mutant,
+    /// The commit of the range that last changed the mutant's line, where
+    /// one did.
+    pub culprit: Option<String>,
+    /// The lane that landed the culprit, where the record's batches name
+    /// one.
+    pub lane: Option<String>,
+    /// When it was found, in seconds since the epoch.
+    pub when: u64,
 }
 
 /// Why the record could not be read or written.
@@ -448,6 +541,57 @@ impl Event {
     }
 }
 
+impl SurvivorRow {
+    /// The row's columns, as its table writes them.
+    #[must_use]
+    pub fn columns(&self) -> [String; 9] {
+        let or_unsaid = |field: &Option<String>| field.clone().unwrap_or_else(|| UNSAID.to_owned());
+        [
+            self.tree.clone(),
+            self.base.clone(),
+            self.mutant.path.clone(),
+            self.mutant.line.to_string(),
+            self.mutant.column.to_string(),
+            self.mutant.mutation.clone(),
+            or_unsaid(&self.culprit),
+            or_unsaid(&self.lane),
+            self.when.to_string(),
+        ]
+    }
+
+    /// The row of `columns`, on `line` of `path`.
+    ///
+    /// # Errors
+    ///
+    /// A column does not read.
+    pub fn read(path: &Path, line: usize, columns: [String; 9]) -> Result<Self, Error> {
+        let [
+            tree,
+            base,
+            file,
+            at,
+            column,
+            mutation,
+            culprit,
+            landed_by,
+            when,
+        ] = columns;
+        Ok(Self {
+            mutant: Mutant {
+                line: parsed(path, line, "line", &at)?,
+                column: parsed(path, line, "column", &column)?,
+                path: file,
+                mutation,
+            },
+            culprit: said(&culprit).map(str::to_owned),
+            lane: said(&landed_by).map(str::to_owned),
+            when: parsed(path, line, "when", &when)?,
+            tree,
+            base,
+        })
+    }
+}
+
 impl RunRow {
     /// The row's columns, as its table writes them.
     #[must_use]
@@ -491,7 +635,12 @@ pub struct Record {
 
 /// The rows of the table `name` in `directory`, read by `form` and each
 /// made a row by `read`.
-fn table<const N: usize, T>(
+///
+/// # Errors
+///
+/// The table could not be read, declares other columns, or holds a line
+/// that is no row or a column that does not read.
+pub fn table<const N: usize, T>(
     directory: &Path,
     name: &str,
     form: &Form<N>,
