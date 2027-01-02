@@ -59,6 +59,11 @@ mod kernel_set;
 #[path = "audit/identity.rs"]
 mod identity;
 
+/// PAM's services (roadmap M4.353; the ruling of M24.78): the fallback
+/// refuses, and every session's service has its stack.
+#[path = "audit/pam.rs"]
+mod pam;
+
 /// The image of `files` -- a path and a text, or a link's target where
 /// the text begins with `->` -- with the directories above each.
 #[expect(

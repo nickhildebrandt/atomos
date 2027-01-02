@@ -735,7 +735,15 @@ const DPKG_REPLACED_OPENSSL: &str = "\
 # The openssl package's own would take the policy back.
 ";
 
-/// What follows OpenSSL's configuration, before [`NOT_UNPACKED`].
+/// What follows OpenSSL's configuration: PAM's fallback service, which
+/// atomos writes whole (`crate::memory`).
+const DPKG_REPLACED_PAM_FALLBACK: &str = "\
+# PAM's fallback service, read for every service without a stack of its
+# own, is atomos's: it refuses, and says so (roadmap M4.353). Debian's, of
+# libpam-runtime, would take a password by pam_unix for each such service.
+";
+
+/// What follows PAM's fallback service, before [`NOT_UNPACKED`].
 const DPKG_REPLACED_UNITS: &str = "\
 # A package's units, its System V script, and the helpers only they run,
 # where atomos runs the service under a unit of its own: one description per
@@ -820,9 +828,10 @@ const CLIENT_NOT_UNPACKED: [&str; 3] = atomos_config::expectations::RESOLVER_CON
 /// each blocked kernel module, one for each package's bus policy that
 /// atomos's own replaces, one for each of [`NO_CALLER`], one for OpenSSL's
 /// configuration and Debian's link to it, which atomos writes
-/// ([`crate::openssl`]), one for each path of a package a module's own unit
-/// takes the place of ([`NOT_UNPACKED`]), one for each of NetworkManager's
-/// script runner ([`RUNNER_NOT_UNPACKED`]), `AppArmor`'s
+/// ([`crate::openssl`]), one for PAM's fallback service, which atomos writes
+/// too ([`DPKG_REPLACED_PAM_FALLBACK`]), one for each path of a package a
+/// module's own unit takes the place of ([`NOT_UNPACKED`]), one for each of
+/// NetworkManager's script runner ([`RUNNER_NOT_UNPACKED`]), `AppArmor`'s
 /// ([`DPKG_APPARMOR`]), and one for each of a package's client atomos's own
 /// client takes the place of ([`CLIENT_NOT_UNPACKED`]).
 fn dpkg_settings() -> String {
@@ -844,6 +853,11 @@ fn dpkg_settings() -> String {
     for path in [crate::openssl::CONFIGURATION, crate::openssl::DEBIAN_S_LINK] {
         let _ = writeln!(settings, "path-exclude {path}");
     }
+    let _ = write!(
+        settings,
+        "\n{DPKG_REPLACED_PAM_FALLBACK}path-exclude {}\n",
+        atomos_config::expectations::PAM_FALLBACK
+    );
     settings.push('\n');
     settings.push_str(DPKG_REPLACED_UNITS);
     for path in NOT_UNPACKED {
@@ -1964,6 +1978,12 @@ mod tests {
             ("/etc/ssl/certs/ca-certificates.crt", false),
             ("/usr/lib/ssl/cert.pem", false),
             ("/usr/bin/openssl", false),
+            // PAM's fallback service, atomos's (REQ-LOGIN-192); the stacks
+            // of the services beside it and libpam-runtime's own the
+            // packages'.
+            ("/etc/pam.d/other", true),
+            ("/etc/pam.d/common-auth", false),
+            ("/usr/sbin/pam-auth-update", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }

@@ -537,6 +537,11 @@ path-exclude /usr/lib/*/gstreamer1.0/gstreamer-1.0/gst-ptp-helper
 path-exclude /etc/ssl/openssl.cnf
 path-exclude /usr/lib/ssl/openssl.cnf
 
+# PAM's fallback service, read for every service without a stack of its
+# own, is atomos's: it refuses, and says so (roadmap M4.353). Debian's, of
+# libpam-runtime, would take a password by pam_unix for each such service.
+path-exclude /etc/pam.d/other
+
 # A package's units, its System V script, and the helpers only they run,
 # where atomos runs the service under a unit of its own: one description per
 # program, and one unit of it in an image (the owner, 2026-12-23 07:20).

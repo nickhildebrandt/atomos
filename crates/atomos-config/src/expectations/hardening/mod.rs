@@ -35,6 +35,7 @@ mod helpers;
 mod io_uring;
 mod media;
 mod memory_overwrite;
+mod pam;
 mod unbound_control;
 mod write_xor_execute;
 
@@ -79,6 +80,7 @@ pub use media::{
     UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, graphics_device_rules,
     udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
+pub use pam::{PAM_FALLBACK, PAM_FALLBACK_BECAUSE, PAM_FALLBACK_STACK};
 pub use unbound_control::RESOLVER_CONTROL_NOT_UNPACKED;
 pub use write_xor_execute::A_PERSON_S_HOST_SPAWN;
 

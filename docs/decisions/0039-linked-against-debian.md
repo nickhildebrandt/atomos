@@ -13,7 +13,8 @@ goes with [Q-237](../QUESTIONS.md#settled) · **Paragraphs:** §3, §4, §5 ·
 the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203 · **Amended
 by:** [0045](0045-a-static-cli-and-image-programs-built-on-trixie.md);
 [0069](0069-a-debian-package-for-debian-13.md); [0150](0150-atomos-dbus.md);
-[below, 2026-12-24](#amended-2026-12-24-linux-pam-in-a-crate-of-its-own)
+[below, 2026-12-24](#amended-2026-12-24-linux-pam-in-a-crate-of-its-own);
+[below, 2027-01-01](#amended-2027-01-01-the-test-daemon-asks-pam-too)
 · **Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: atomos's
 own build of each library from its official release, not Debian's; zlib and
 bzip2 their Rust ports); [0422](0422-one-standard-for-binding-a-c-library.md)
@@ -90,7 +91,7 @@ libraries Debian ships, as shared objects:**
 | jemalloc | `libjemalloc2` (`libjemalloc-dev`) | the linker, for `atomos` alone | `tikv-jemalloc-sys`'s bundled sources |
 | libcrypto, libssl | `libssl3t64` (`libssl-dev`) | `openssl` ([0040](0040-openssl-everywhere.md)) | `ring`, `rustls`, RustCrypto |
 | libdbus | `libdbus-1-3` (`libdbus-1-dev`) | `dbus` ([0041](0041-libdbus.md)), the compositor's alone since [0150](0150-atomos-dbus.md) | `zbus`, in Rust; atomos's own `atomos-dbus` ([0150](0150-atomos-dbus.md)) |
-| Linux-PAM | `libpam0g` (`libpam0g-dev`) | `atomos-pam`, its declarations generated from Linux-PAM's headers (desktop-quality DQ-12; [below](#amended-2026-12-24-linux-pam-in-a-crate-of-its-own)), `atomos-login`'s alone | declared by hand in `atomos-syscall`'s `raw` module, until 2026-12-24 |
+| Linux-PAM | `libpam0g` (`libpam0g-dev`) | `atomos-pam`, its declarations generated from Linux-PAM's headers (desktop-quality DQ-12; [below](#amended-2026-12-24-linux-pam-in-a-crate-of-its-own)), `atomos-login`'s alone among the programs an image ships, and `atomos-testd`'s on test images ([below](#amended-2027-01-01-the-test-daemon-asks-pam-too)) | declared by hand in `atomos-syscall`'s `raw` module, until 2026-12-24 |
 
 - **The build machine is Debian 13** (§2), with `ci/host-setup.sh`'s packages:
   `atomos` runs against the libraries it was linked with, and so does every
@@ -208,3 +209,45 @@ no longer holds the library. At run time, each program's
 `tests/linked.rs`, as before, holds its `DT_NEEDED` (only
 `atomos-login`'s names `libpam.so.0`) -- which `--as-needed` kept so
 before the move too, and so says nothing of the link.
+
+## Amended 2027-01-01: the test daemon asks PAM too
+
+**Why.** The fallback service every image laid from Debian's packages
+carries since roadmap M4.353 refuses each service without a stack of its
+own; Debian's admitted an account whose password field is empty with an
+empty password (`pam_unix nullok` of its `common-auth`). Only a
+transaction that asks PAM's authentication, with an empty password,
+through a service without a stack, on a booted image, shows that fall
+closed (acts-r34's lane note to pamotherdeny; the coordinator's ruling of
+2027-01-01 14:55 on archreview-r186 R186-1). No program an image carries
+could ask it: the login daemon, the one that links Linux-PAM, asks with
+`PAM_DISALLOW_NULL_AUTHTOK`, and every other client of the machine's asks
+a service with a stack of its own.
+
+**What** (the coordinator's ruling of 2027-01-01 17:05 on pamotherdeny's
+question, option (a)). `atomos-testd` may depend on `atomos-pam`: a test
+image's daemon, which a test lays in its own layer (Q-184) and no shipped
+image carries, asks one transaction of the machine's own,
+`atomos-testd pam-asks --service=NAME --account=NAME`, the password on
+its standard input, and says the two statuses. §5's direction table
+names `atomos-pam` among `atomos-testd`'s links, with why, and the rule
+of the crate that binds a C library only named programs link
+(`C-CRATES-2`) names both; `libpam0g-dev` stays among the packages of
+every stage that compiles (`ci/tools.tsv`), for it as for the daemon --
+the image programs' builder that dropped it went with decision 0045's on
+2026-12-26, and the programs are built in the workspace. A test image
+is made only of an image that keeps `libpam0g`, as of every library the
+test daemon links (`atomos_test_image::LINKS`, REQ-TESTIMAGE-11): every
+image laid from Debian's packages does, systemd depending on it. The
+link goes with PAM (pamexit1 to pamexit3, D-20261226-1701), before any
+image without Linux-PAM is tested.
+
+**What checks it.** At link time, the direction table and `C-CRATES-2`,
+which refuse the edge from any crate but the two. That no shipped image
+carries the test daemon: no module runs it
+(`atomos-modules`' contract test
+`no_shipped_image_s_root_takes_the_test_daemon`, which holds every
+module's programs and the Desktop's without it), so the build lays it in
+no root (`programs_laid`). At run time, `atomos-testd`'s
+`tests/linked.rs` holds its `DT_NEEDED` to `LINKS`, `libpam.so.0` among
+them, and `atomos-login`'s holds its own.
