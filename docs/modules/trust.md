@@ -247,11 +247,14 @@ amendment). A constraint holds only the forms of name it lists, so the
 pair lists the domain in every form a library holds to a subtree the
 domain can be written as: DNS names, the hosts of URIs and of mailboxes at
 the domain and below it, and no address. Both libraries refuse a DNS name,
-a common name with a dot, an address or a mailbox -- in the alternative
-names or the subject's `emailAddress` -- outside the domain; OpenSSL also
-a URI's host and an `SmtpUTF8Mailbox`, which GnuTLS holds to no subtree;
-GnuTLS also a common name without a dot (`CN=intranet`), which OpenSSL
-takes for a host's name unconstrained where no DNS name stands beside it.
+a common name with a dot written as a host's name, an address or a
+mailbox -- in the alternative names or the subject's `emailAddress` --
+outside the domain; OpenSSL also a URI's host and an `SmtpUTF8Mailbox`,
+which GnuTLS holds to no subtree; GnuTLS also a common name without a dot
+(`CN=intranet`), which OpenSSL takes for a host's name unconstrained where
+no DNS name stands beside it, and a wildcard common name with no
+alternative name beside it (`CN=*.evil.com`), which OpenSSL 3.5.10 and
+curl 8.14.1 take below the pair.
 Neither holds the subject's own name, an SRV-ID or any other `otherName`.
 A program that trusts a certificate by a form its library does not hold
 trusts the organisation's for whatever it names. Whether a common name

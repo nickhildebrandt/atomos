@@ -796,8 +796,9 @@ struct Form {
 /// RFC 8398, 6; RFC 9525, 7.6), each outcome as the two libraries'
 /// documented rules give it and as measured on OpenSSL 3.5.10 and `GnuTLS`
 /// 3.8.9 (projectroots2's probes 3 to 5, 2027-01-01): what
-/// the pair holds to the domain -- DNS names, a common name with a dot,
-/// addresses, URIs in OpenSSL, mailboxes in the subject's alternative names
+/// the pair holds to the domain -- DNS names, a common name with a dot
+/// written as a host's name (a wildcard one OpenSSL takes unconstrained,
+/// decision 0391's record says), addresses, URIs in OpenSSL, mailboxes in the subject's alternative names
 /// and its `emailAddress`, an `SmtpUTF8Mailbox` in OpenSSL -- refused
 /// outside it and taken within; what neither holds to any subtree -- a
 /// common name without a dot in OpenSSL, the subject's name, an SRV-ID,

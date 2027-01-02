@@ -137,9 +137,12 @@ SPIFFE trust domain.
 Measured form by form on 2027-01-01 (OpenSSL 3.5.10, GnuTLS 3.8.9; the
 tables are `atomos-pki`'s tests of the pair, `tests/organisation.rs`):
 
-- **Held by both:** DNS names; a common name with a dot where no DNS name
-  stands beside it; addresses; a mailbox in the alternative names and in
-  the subject's `emailAddress`.
+- **Held by both:** DNS names; a common name with a dot written as a host's
+  name where no DNS name stands beside it; addresses; a mailbox in the
+  alternative names and in the subject's `emailAddress`. Not every common
+  name with a dot: one with no alternative name beside it and written as a
+  wildcard, `CN=*.evil.com`, is taken below the pair by OpenSSL 3.5.10 and
+  curl 8.14.1 and refused by GnuTLS (attentionlanes, 2027-01-02).
 - **Held by OpenSSL alone:** a URI's host; an `SmtpUTF8Mailbox`, which it
   holds to the mailbox subtrees (RFC 8398, 6). GnuTLS holds neither to any
   subtree.
