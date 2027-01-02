@@ -423,6 +423,11 @@ pub(crate) mod tests {
 
     impl Drop for DefaultSignals {
         fn drop(&mut self) {
+            // Under the tests' lock, as each test's own Shell: `ran` has
+            // given its Shell and the lock back by now, and a reset beside
+            // another test's Shell takes SIGCHLD's handler from it, so that
+            // its `wait` sleeps beside children that ended unseen.
+            let _serial = crate::tests::prelude::serial();
             crate::signal::signal_reset_handlers();
         }
     }
