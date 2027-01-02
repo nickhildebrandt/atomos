@@ -210,12 +210,6 @@ const GENERATED: &str = "# kind: data\n\
      source: X.Org's rgb 1.1.1's rgb.txt\theld: C-TERMINAL-1\tthe colour names\n\
      crates/atomos-web-protocol/src/generated/\tcargo xtask build generated web-protocol\t\
      crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n\
-     engine/web/protocol/protocol.h\tcargo xtask build generated web-protocol\t\
-     crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
-     engine/web/protocol/protocol.cc\tcargo xtask build generated web-protocol\t\
-     crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
-     engine/web/protocol/protocol_unittest.cc\tcargo xtask build generated web-protocol\t\
-     crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n\
      docs/dependencies.md\tcargo xtask build generated dependencies\tCargo.lock\t\
      held: the deps stage's graph job\tthe dependency tables\n\
      ci/pins.tsv\tcargo xtask build generated pins\trust-toolchain.toml, ci/tools.tsv\tthe pins\n";

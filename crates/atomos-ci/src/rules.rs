@@ -762,13 +762,7 @@ mod tests {
         crates/atomos-terminal-emulator/data/x11/rgb.txt\t\
         source: X.Org's rgb 1.1.1's rgb.txt\theld: C-TERMINAL-1\ta fixture\n\
         crates/atomos-web-protocol/src/generated/\tcargo xtask build generated web-protocol\t\
-        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n\
-        engine/web/protocol/protocol.h\tcargo xtask build generated web-protocol\t\
-        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
-        engine/web/protocol/protocol.cc\tcargo xtask build generated web-protocol\t\
-        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
-        engine/web/protocol/protocol_unittest.cc\tcargo xtask build generated web-protocol\t\
-        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n";
+        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n";
 
     /// The roadmap, its row M0.8 planned.
     const ROADMAP: &str = "| M0.8 | planned | 1 | 0 | x |\n";

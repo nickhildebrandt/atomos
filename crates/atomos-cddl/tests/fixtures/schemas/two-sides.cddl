@@ -1,0 +1,22 @@
+; SPDX-License-Identifier: Apache-2.0
+;
+; A protocol of two sides, a message of each side a choice of its own: the
+; input of atomos-cddl's golden C++ of a protocol of more than one root.
+
+; What the surface says.
+command = hello / bye
+
+; What the engine host says.
+event = hi / farewell
+
+; A greeting.
+hello = [0]
+
+; A leave-taking.
+bye = [1]
+
+; A greeting's answer.
+hi = [0]
+
+; A leave-taking's answer.
+farewell = [1]

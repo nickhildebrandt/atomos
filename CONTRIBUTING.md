@@ -2923,7 +2923,7 @@ can test.
 | `atomos-serving` | The one serving core of atomos's socket services (D-20261226-2153) and the serving loop of the small ones (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per source -- a Unix socket's user as the kernel names it, a TCP peer's address prefix, a vsock peer's context ID -- by typed caps in one census without a lock that atomos-reactor's threads share too, a service's own stop signals and its readiness told to the service manager |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
-| `atomos-cddl` | CDDL (RFC 8610), read once for the workspace, every refusal at its line and column, its rules made into records, choices and enumerations whose every length is bounded, and the codecs they describe generated from it: Rust on atomos-cbor and C++ on Chromium's components/cbor, run by cargo xtask and the lint stage, never at build time |
+| `atomos-cddl` | CDDL (RFC 8610), read once for the workspace, every refusal at its line and column, its rules made into records, choices and enumerations whose every length is bounded, and the codecs they describe generated from it: Rust on atomos-cbor, run by cargo xtask and the lint stage, never at build time, and C++ on Chromium's components/cbor, generated where the engine host's build compiles it and held meanwhile by the generator's goldens |
 | `atomos-web-protocol` | The browser's seam protocol (roadmap M22.701): its messages generated from one CDDL schema, encoded on atomos-cbor in the deterministic form within one record of 64 KiB, the schema's digest the first message, carried over a channel of records with sealed memory files beside a record |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks: each interface's table, and its server and client side behind the feature of the side's name, generated from their pinned XML and checked in; the wire's string and the desktop's roles written beside them |
 | `atomos-wayland-server` | The server's side of the Wayland protocol: each client's connection, its requests read off the wire and dispatched, its objects and the globals, every queue bounded; wayland-backend's server half and wayland-server adopted |
@@ -10905,7 +10905,7 @@ asking is mandatory:
 | A machine's certificate for the telemetry receiver, as the internal CA issues it (decision 0122) | `openssl verify -purpose sslclient` against the project's root — and refused for `sslserver` |
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate -S` and `dig +tls` against its zone server, which speaks DNS over TLS alone — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over the daemon's own TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
-| The browser's seam protocol as `atomos-web-protocol` writes and reads it (roadmap M22.701) | Chromium's own `components/cbor` at the pinned release, through the C++ generated from the same schema, in a GN gtest built with Chromium's toolchain on a build VM: every message the Rust codec writes decoded and encoded again to the same bytes, every one it refuses refused, and the generated files left as they are by Chromium's own clang-format, the one its DEPS pins, in the tree's Chromium style; run by hand until a stage builds Chromium on the build VMs (M22.701) |
+| The browser's seam protocol as `atomos-web-protocol` writes and reads it (roadmap M22.701) | Chromium's own `components/cbor` at the pinned release, through the C++ generated from the same schema, in a GN gtest built with Chromium's toolchain on a build VM: every message the Rust codec writes decoded and encoded again to the same bytes, every one it refuses refused, and the generated files left as they are by Chromium's own clang-format, the one its DEPS pins, in the tree's Chromium style; runs once the engine host's build compiles the generated C++ in its own folder (02-webengine1, M22.701), and was last run by hand on 2026-12-28 on that day's tree, the run M22.701 records |
 | CBOR as `atomos-cbor` reads and writes it ([decision 0322](docs/decisions/0322-cbor-read-and-written-once.md)) | Python's cbor2 (Debian's `python3-cbor2` 5.6.5), its answers recorded as fixtures with their origin beside the test: every input of one and two bytes and a spread of three, serialisations of values generated from RFC 8949 and IEEE 754 alone, and bytes broken from them, read as the same value stopping at the same byte -- or refused where the crate refuses them as not well-formed -- each difference named in the test |
 | A project's dependencies as atomos lays them from its lock, in the form npm reads offline ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | Debian's npm and Node.js, pinned (decision 0077), installing a real project from the cache atomos laid and building it, in namespaces of their own whose network has no interface up: every package where the lock places it, and the build's answer the one its packages give |
 | The crates of a Rust program atomos ships, as atomos lays them from its `Cargo.lock`, as Cargo's directory source ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | The toolchain's own Cargo and rustc building a real program with `--locked` from the directory source atomos laid, in namespaces of their own whose network has no interface up: the program's answer the one its crates give, a crate's folder taken away refused as missing, and a checksum file naming another checksum than the lock's refused by it |
@@ -11026,15 +11026,18 @@ and never edited by hand:
   of `ci/` (§10): its rows' form and a debt's day and roadmap row are
   C-LISTS-1's, read by the one reader of the lists.
 - **Generated again before the build.** The code of a protocol generated
-  from a CDDL schema -- the browser's seam protocol's, Rust and C++
-  (roadmap M22.701) -- is generated again from the schema the tree holds by
-  the lint stage's rule C-GENERATED-3 and compared byte for byte, its first
-  differing line named: the generator, `atomos-cddl`, is pure, so a schema
-  changed without its code, or code edited by hand, is refused before
-  anything is built, and a tree without the schema is refused too. Its
-  C++ is written as Chromium's clang-format lays it out in Chromium's
-  style (`atomos_cddl::layout`), so that a format check of the engine's
-  tree leaves the generated files as they are and the comparison holds.
+  from a CDDL schema -- the browser's seam protocol's Rust (roadmap M22.701)
+  -- is generated again from the schema the tree holds by the lint stage's
+  rule C-GENERATED-3 and compared byte for byte, its first differing line
+  named: the generator, `atomos-cddl`, is pure, so a schema changed without
+  its code, or code edited by hand, is refused before anything is built, and
+  a tree without the schema is refused too. Its C++ is no file of the tree:
+  no build of the workspace compiles it, the generator's own tests hold what
+  it writes, and the engine host's build generates it where it compiles it,
+  in the engine host's own folder (roadmap M22.701). It is written as
+  Chromium's clang-format lays it out in Chromium's style
+  (`atomos_cddl::layout`), so that a format check of the engine's tree
+  leaves the generated files as they are.
 - **Regenerated by one command.** `cargo xtask build generated` runs the command
   every row of the tree names, and given their names (`cargo xtask build
   generated host-tools`, say) the generators named alone: the driver writes the page of the host's tools itself

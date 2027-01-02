@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "CDDL (RFC 8610), read once for the workspace, every refusal at its line and column, its rules made into records, choices and enumerations whose every length is bounded, and the codecs they describe generated from it: Rust on atomos-cbor and C++ on Chromium's components/cbor, run by cargo xtask and the lint stage, never at build time"
+description = "CDDL (RFC 8610), read once for the workspace, every refusal at its line and column, its rules made into records, choices and enumerations whose every length is bounded, and the codecs they describe generated from it: Rust on atomos-cbor, run by cargo xtask and the lint stage, never at build time, and C++ on Chromium's components/cbor, generated where the engine host's build compiles it and held meanwhile by the generator's goldens"
 
 [package.metadata.atomos]
 domain = "tools"

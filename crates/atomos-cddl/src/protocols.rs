@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The protocols the workspace generates from a schema: where each schema
-//! is, where its Rust and its C++ are written, and what it is generated
-//! with -- stated once, for the generator (`cargo xtask build generated`) and the
-//! lint stage's comparison alike.
+//! is, where its Rust is written, and what it is generated with -- stated
+//! once, for the generator (`cargo xtask build generated`) and the lint
+//! stage's comparison alike.
+//!
+//! The C++ a schema generates ([`Output::cpp`](crate::Output::cpp)) is no
+//! file of the workspace: no build of the workspace compiles it, and the
+//! generator's own tests hold what it writes (`tests/golden/every-shape/`,
+//! and `tests/golden/two-sides/` for a protocol of two roots). It is
+//! generated where it is compiled, by the engine host's build of Chromium
+//! under `crates/desktop/apps/web/web-engine/protocol/` (roadmap M22.701).
 
 use crate::{Error, Options, generate};
 
@@ -14,8 +21,6 @@ pub struct Protocol {
     pub name: &'static str,
     /// The directory its Rust is written into, from the workspace's root.
     pub rust: &'static str,
-    /// The directory its C++ is written into, from the workspace's root.
-    pub cpp: &'static str,
     /// What it is generated with; its schema's path among them.
     pub options: Options<'static>,
 }
@@ -24,7 +29,6 @@ pub struct Protocol {
 pub const WEB: Protocol = Protocol {
     name: "web-protocol",
     rust: "crates/atomos-web-protocol/src/generated",
-    cpp: "engine/web/protocol",
     options: Options {
         schema: "crates/atomos-web-protocol/protocol.cddl",
         descriptors: &["sealed-file", "socket"],
@@ -39,22 +43,18 @@ pub const WEB: Protocol = Protocol {
 pub const ALL: [Protocol; 1] = [WEB];
 
 impl Protocol {
-    /// The files generated from `text`, its schema: each by its path from
-    /// the workspace's root, in the order the generators write them.
+    /// The files of the workspace generated from `text`, its schema: each
+    /// Rust file by its path from the workspace's root, in the order the
+    /// generator writes them.
     ///
     /// # Errors
     ///
     /// What [`generate`] refuses.
     pub fn files(&self, text: &str) -> Result<Vec<(String, String)>, Error> {
-        let output = generate(text, &self.options)?;
-        let rust = output
+        Ok(generate(text, &self.options)?
             .rust
             .into_iter()
-            .map(|(name, code)| (format!("{}/{name}", self.rust), code));
-        let cpp = output
-            .cpp
-            .into_iter()
-            .map(|(name, code)| (format!("{}/{name}", self.cpp), code));
-        Ok(rust.chain(cpp).collect())
+            .map(|(name, code)| (format!("{}/{name}", self.rust), code))
+            .collect())
     }
 }

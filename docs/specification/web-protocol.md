@@ -14,9 +14,11 @@ the generator runs in the repository alone, and a fault of it shows as two
 ends that disagree, which the differential test and the lint stage find,
 or as a secret held in plain text, which the test that reads the tree's
 schema apart from the generator finds (REQ-WEBPROTOCOL-15).
-The decoder is fuzzed by the target `decode_web_protocol`, the reader of
-CDDL by `read_cddl`, and the C++ codec generated for Chromium's tree by its
-own `FUZZ_TEST` in the GN gtest on a build VM.
+The decoder is fuzzed by the target `decode_web_protocol` and the reader of
+CDDL by `read_cddl`; the C++ codec generated for Chromium's tree is fuzzed by
+the `FUZZ_TEST` of its generated GN gtest once the engine host's build
+compiles it in the engine host's own folder (02-webengine1, roadmap
+M22.701), and no build runs it before.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

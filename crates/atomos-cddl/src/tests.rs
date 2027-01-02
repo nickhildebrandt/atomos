@@ -47,6 +47,18 @@ const PLAIN: Options<'static> = Options {
     ..GOLDEN
 };
 
+/// A protocol of two sides, each side's message a choice of its own: the
+/// input of the golden C++ of more than one root.
+const TWO_SIDES: &str = include_str!("../tests/fixtures/schemas/two-sides.cddl");
+
+/// The options the two sides' golden C++ is generated with: a root for
+/// each side, as the browser's seam protocol has them.
+const TWO_SIDED: Options<'static> = Options {
+    schema: "crates/atomos-cddl/tests/fixtures/schemas/two-sides.cddl",
+    roots: &["command", "event"],
+    ..PLAIN
+};
+
 /// What `text` is refused for, and the line and column it is refused at.
 fn refused(text: &str) -> (Fault, u64, u64) {
     match read(text) {
@@ -1175,7 +1187,6 @@ fn generating_refuses_what_describes_no_protocol_and_names_every_file() {
     let protocol = Protocol {
         name: "every-shape",
         rust: "crates/a/src/generated",
-        cpp: "engine/a",
         options: GOLDEN,
     };
     let paths: Vec<String> = protocol
@@ -1192,9 +1203,6 @@ fn generating_refuses_what_describes_no_protocol_and_names_every_file() {
             "crates/a/src/generated/codec/message.rs",
             "crates/a/src/generated/codec/others.rs",
             "crates/a/src/generated/tests.rs",
-            "engine/a/protocol.h",
-            "engine/a/protocol.cc",
-            "engine/a/protocol_unittest.cc",
         ]
     );
     assert_eq!(ALL, [WEB]);
@@ -1591,6 +1599,35 @@ fn the_code_generated_from_every_shape_is_the_approved_code() {
         }
         let path = format!(
             "{}/tests/golden/every-shape/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        atomos_testkit::golden::held(path, code);
+    }
+}
+
+/// Verifies: REQ-WEBPROTOCOL-1, REQ-WEBPROTOCOL-10. Technique: partition. Oracle: approved.
+/// The C++ generated from a protocol of two sides, a message of each its
+/// own choice, is the approved code: the form the browser's seam protocol
+/// takes, whose differential and fuzz tests decode each vector as the side
+/// it names -- a root of one side alone is every shape's. Its Rust is the
+/// browser's protocol's own, which the lint stage holds to its schema.
+#[test]
+fn the_c_plus_plus_generated_from_two_sides_is_the_approved_code() {
+    let output = generate(TWO_SIDES, &TWO_SIDED).expect("generated");
+    let test = output
+        .cpp
+        .iter()
+        .find(|(name, _)| name == "protocol_unittest.cc")
+        .expect("a test");
+    for root in TWO_SIDED.roots {
+        assert!(
+            test.1.contains(&format!("root == \"{root}\"")),
+            "the test decodes a vector as {root}"
+        );
+    }
+    for (name, code) in &output.cpp {
+        let path = format!(
+            "{}/tests/golden/two-sides/{name}",
             env!("CARGO_MANIFEST_DIR")
         );
         atomos_testkit::golden::held(path, code);

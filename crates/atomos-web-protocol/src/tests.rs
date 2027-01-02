@@ -1152,7 +1152,7 @@ fn the_differential_test_s_vectors_are_what_the_rust_codec_writes() {
     file.push_str(&array("kRefused", &refused()));
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../engine/web/protocol/protocol_vectors.inc"
+        "/tests/golden/differential/protocol_vectors.inc"
     );
     atomos_testkit::golden::held(path, file);
 }

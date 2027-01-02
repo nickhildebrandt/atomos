@@ -3,8 +3,7 @@
 //! The lines of the generated C++ as clang-format lays them out in
 //! Chromium's style (`BasedOnStyle: Chromium`, 80 columns), so that the
 //! files `cpp` writes are the ones Chromium's own clang-format leaves as
-//! they are, and C-GENERATED-3's byte comparison holds after a format check
-//! of the engine's tree.
+//! they are, and a format check of the engine's tree leaves them so.
 //!
 //! The generator writes few forms that can outgrow a line, each laid out
 //! here as clang-format lays it: a list of parameters or of template

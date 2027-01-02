@@ -36,9 +36,8 @@
 //! - `messages`: the documentation's page of the journal's messages,
 //!   `docs/warnings/journal/README.md`, from `atomos_journal::message`
 //!   (decision 0256);
-//! - `web-protocol`: the browser's seam protocol's Rust and C++, from its
-//!   CDDL schema by `atomos-cddl`, each file carrying the schema's FNV-1a
-//!   of 128 bits.
+//! - `web-protocol`: the browser's seam protocol's Rust, from its CDDL
+//!   schema by `atomos-cddl`, carrying the schema's FNV-1a of 128 bits.
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.
 
@@ -187,8 +186,8 @@ const GENERATORS: &[Generator] = &[
     },
 ];
 
-/// The browser's seam protocol's Rust and C++, generated from its schema
-/// and the schema's FNV-1a of 128 bits (roadmap M22.701).
+/// The browser's seam protocol's Rust, generated from its schema and the
+/// schema's FNV-1a of 128 bits (roadmap M22.701).
 fn web_protocol(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
     let protocol = atomos_cddl::protocols::WEB;
     let path = root.join(protocol.options.schema);
@@ -636,9 +635,6 @@ pub(crate) mod tests {
         crates/atomos-web-protocol/src/generated/codec/event.rs\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
         crates/atomos-web-protocol/src/generated/codec/others.rs\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
         crates/atomos-web-protocol/src/generated/tests.rs\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
-        engine/web/protocol/protocol.h\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
-        engine/web/protocol/protocol.cc\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
-        engine/web/protocol/protocol_unittest.cc\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
         docs/host-tools.md\tcargo xtask build generated host-tools\tci/tools.tsv\tthe page\n\
         crates/a/po/a.pot\tcargo xtask build golden --package a --test translations\tcrates/a/\tthe template\n";
 

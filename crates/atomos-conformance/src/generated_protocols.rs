@@ -6,16 +6,19 @@
 //!
 //! The browser's seam protocol is one schema, `protocol.cddl`, and two
 //! codecs generated from it: the Rust module the surface reads the engine
-//! with and the C++ the engine host speaks from Chromium's tree. A schema
-//! changed without its code, or code changed without its schema, would let
-//! the two ends disagree about a message while each still builds; stage
-//! 2's `cargo xtask validate generated` would find it, after the build. This
-//! rule finds it in the lint stage, which builds nothing of the product:
-//! the generator, `atomos-cddl`, is pure, and the rule runs it on the
-//! schema the tree holds for each protocol of `atomos_cddl::protocols::ALL`
-//! and compares each file it writes with the tree's, naming the first line
-//! that differs. The schema must be there and be read: a tree without it
-//! is a finding, never a pass (D8).
+//! with, which the tree holds, and the C++ the engine host speaks from
+//! Chromium's tree, generated where the engine host's build compiles it
+//! (`crates/desktop/apps/web/web-engine/protocol/`) and no file of the tree
+//! (`atomos_cddl::protocols`). A schema changed without its code, or code
+//! changed without its schema, would let the two ends disagree about a
+//! message while each still builds; stage 2's `cargo xtask validate
+//! generated` would find it, after the build. This rule finds it in the
+//! lint stage, which builds nothing of the product: the generator,
+//! `atomos-cddl`, is pure, and the rule runs it on the schema the tree
+//! holds for each protocol of `atomos_cddl::protocols::ALL` and compares
+//! each file it writes with the tree's, naming the first line that differs.
+//! The schema must be there and be read: a tree without it is a finding,
+//! never a pass (D8).
 
 use atomos_cddl::protocols::{ALL, Protocol, WEB};
 
@@ -24,10 +27,10 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 /// The rule's id (decision 0279).
 const ID: &str = "C-GENERATED-3";
 
-/// What the rule reads: each protocol's schema and the directories its
-/// code is generated into. [`ALL`] holds the browser's protocol alone; a
-/// test holds every protocol's places to be here.
-const PLACES: &[&str] = &[WEB.options.schema, WEB.rust, WEB.cpp];
+/// What the rule reads: each protocol's schema and the directory its code
+/// is generated into. [`ALL`] holds the browser's protocol alone; a test
+/// holds every protocol's places to be here.
+const PLACES: &[&str] = &[WEB.options.schema, WEB.rust];
 
 /// A small schema at the browser's protocol's place, for the cases: two
 /// messages a side, a record of each secret the browser's protocol names,
@@ -66,7 +69,7 @@ const SCHEMA_CHANGED: &str = concat!(
 /// held to the generator by this module's tests): the rule's passing case,
 /// and the protocol a test's repository holds, so that the rule reads its
 /// files there and passes them.
-pub const PROTOCOL: [(&str, &str); 10] = [
+pub const PROTOCOL: [(&str, &str); 7] = [
     (WEB.options.schema, SCHEMA),
     (
         "crates/atomos-web-protocol/src/generated/mod.rs",
@@ -92,29 +95,17 @@ pub const PROTOCOL: [(&str, &str); 10] = [
         "crates/atomos-web-protocol/src/generated/tests.rs",
         include_str!("../tests/golden/generated-protocols/tests.rs"),
     ),
-    (
-        "engine/web/protocol/protocol.h",
-        include_str!("../tests/golden/generated-protocols/protocol.h"),
-    ),
-    (
-        "engine/web/protocol/protocol.cc",
-        include_str!("../tests/golden/generated-protocols/protocol.cc"),
-    ),
-    (
-        "engine/web/protocol/protocol_unittest.cc",
-        include_str!("../tests/golden/generated-protocols/protocol_unittest.cc"),
-    ),
 ];
 
 /// The protocol, its schema changed without its code.
-const CHANGED: [(&str, &str); 10] = {
+const CHANGED: [(&str, &str); 7] = {
     let mut changed = PROTOCOL;
     changed[0] = (WEB.options.schema, SCHEMA_CHANGED);
     changed
 };
 
 /// The protocol, the codecs of its commands edited by hand.
-const EDITED: [(&str, &str); 10] = {
+const EDITED: [(&str, &str); 7] = {
     let mut edited = PROTOCOL;
     edited[3] = (
         "crates/atomos-web-protocol/src/generated/codec/command.rs",
@@ -126,17 +117,14 @@ const EDITED: [(&str, &str); 10] = {
     edited
 };
 
-/// The protocol without its C++ source.
-const MISSING: [(&str, &str); 9] = [
+/// The protocol without the codecs of its events.
+const MISSING: [(&str, &str); 6] = [
     PROTOCOL[0],
     PROTOCOL[1],
     PROTOCOL[2],
     PROTOCOL[3],
-    PROTOCOL[4],
     PROTOCOL[5],
     PROTOCOL[6],
-    PROTOCOL[7],
-    PROTOCOL[9],
 ];
 
 /// The rule.
@@ -302,16 +290,10 @@ mod tests {
         let expected: Vec<(&str, Vec<Found>)> = vec![
             (
                 "a schema changed without its code",
-                vec![
-                    stale(
-                        "crates/atomos-web-protocol/src/generated/mod.rs",
-                        digest_line(super::PROTOCOL[1].1),
-                    ),
-                    stale(
-                        "engine/web/protocol/protocol.h",
-                        digest_line(super::PROTOCOL[7].1),
-                    ),
-                ],
+                vec![stale(
+                    "crates/atomos-web-protocol/src/generated/mod.rs",
+                    digest_line(super::PROTOCOL[1].1),
+                )],
             ),
             (
                 "a generated file edited by hand",
@@ -323,7 +305,7 @@ mod tests {
             (
                 "a generated file missing",
                 vec![(
-                    "engine/web/protocol/protocol.cc".to_owned(),
+                    "crates/atomos-web-protocol/src/generated/codec/event.rs".to_owned(),
                     0,
                     format!(
                         "is not there, and crates/atomos-web-protocol/protocol.cddl generates \
@@ -385,7 +367,6 @@ mod tests {
         for (path, code) in &files {
             let name = path
                 .strip_prefix(&format!("{}/", WEB.rust))
-                .or_else(|| path.strip_prefix(&format!("{}/", WEB.cpp)))
                 .expect("a file of the protocol's places");
             atomos_testkit::golden::held(
                 format!(
@@ -410,11 +391,11 @@ mod tests {
 
     /// Verifies: REQ-WEBPROTOCOL-11. Technique: exhaustive. Oracle: specification.
     /// The places the rule reads hold every protocol's schema and the
-    /// directories its code is written into.
+    /// directory its code is written into.
     #[test]
     fn the_places_read_hold_every_protocol() {
         for protocol in ALL {
-            for place in [protocol.options.schema, protocol.rust, protocol.cpp] {
+            for place in [protocol.options.schema, protocol.rust] {
                 assert!(PLACES.contains(&place), "{place}");
             }
         }
