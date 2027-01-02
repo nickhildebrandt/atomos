@@ -4,30 +4,31 @@ A release of atomos is made by stage 3 on the release VM, `atomos-build4`, a
 build VM reserved for the release lane, on a day on which every stage of the
 release tier passed there (no stage failed, and no known defect was met; a
 stage's own skips do not hold it). A release is built once: the release VM
-packages the programs stage 3 built and tested, compiling nothing, and
-no second build is a condition of the signature (the owner, 2026-12-24,
-D-20261224-0010). It is signed with the release key, a file whose
-security the owner looks after (Nick, 2026-12-23 06:52,
-D-20261223-0652-2): the signer signs a release's
-`SHA256SUMS` and `CHECKS.txt` only where the build's provenance names the
-commit and the stage-3 run that tested it, and names exactly the listed
-artefacts
-([decision 0115](decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md);
-[how](ci.md#a-release-built-once-and-signed-as-tested)).
-No release is signed until the release set is a root of the epoch
-generator (decision 0159's gap, the coordinator's of 2026-12-22). The
-owner moved the releases there on 2026-12-18 (~19:10,
-[Q-586](QUESTIONS.md#settled), amending Q-516); until then the laptop made
-them itself. [Q-332](QUESTIONS.md#settled) had them served by the laptop's
-release page on the home network, plain HTTP and nothing else: one release a
-day, kept for 30 days, and the newest seven always, however old. Where the
-release page stands since the move is not decided yet.
+packages the programs stage 3 built and tested, compiling nothing of the
+package, and no second build is a condition of the signature (the owner,
+2026-12-24, D-20261224-0010). It is signed with the release key, a file
+whose security the owner looks after (Nick, 2026-12-23 06:52,
+D-20261223-0652-2): the signer signs a release's `SHA256SUMS` and
+`CHECKS.txt` only where the build's provenance names the commit and the
+stage-3 run that tested it, and names exactly the listed artefacts
+([decision
+0115](decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md);
+[how](ci.md#a-release-built-once-and-signed-as-tested)). No release is
+signed until the release set is a root of the epoch generator (decision
+0159's gap, the coordinator's of 2026-12-22). The owner moved the releases
+there on 2026-12-18 (~19:10, [Q-586](QUESTIONS.md#settled), amending Q-516);
+until then the laptop made them itself. [Q-332](QUESTIONS.md#settled) had
+them served by the laptop's release page on the home network, plain HTTP and
+nothing else: one release a day, kept for 30 days, and the newest seven
+always, however old. Where the release page stands since the move is not
+decided yet.
 
 ## What a release holds
 
 | File | What it is |
 | --- | --- |
 | `atomos_<debian-version>_amd64.deb` | The Debian package ([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), for Debian 13 (trixie), amd64: the command line in `/usr/lib/atomos`, `/usr/bin/atomos` a link to it, and beside it the programs atomos puts into the images it builds (`atomos-init`, `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-testd`, `atomos-test-setup` (laid only in a test image's layer, as `atomos test`'s stand-in for atomos Setup), `atomos-update`, `atomos-feeds`, `atomos-ingress`, `atomos-trial-generator`, `atomos-connection-table`, `atomos-reflect`, `atomos-resolver-tls`, `atomos-time`, `atomos-power`); its completion scripts; the atomos Manual's HTML with its offline search, in `/usr/share/atomos/manual` and opened from `/usr/share/doc/atomos/html`, which `atomos` lays into every image with a desktop session, where each app's Help opens it; the atomos Desktop in `/usr/lib/atomos/desktop`, a tree rooted as an image is -- the compositor, the kit's apps, their desktop entries, message catalogues, icons and compiled settings schemas -- which `atomos` lays into every image with a desktop session, every file of it mode 644 so that the package depends on none of the desktop's libraries, which are the image's; the list of the crates each of those programs is built from in `/usr/lib/atomos/crates`, which `atomos` names beneath each program in every image's bill of materials; and `/usr/share/doc/atomos/copyright`, Debian's machine-readable copyright file: atomos's licence, the holders and licence texts of every crate the programs and the desktop's are built from, as each crate ships them, and of what mdBook builds into the manual's pages, its own front end, the scripts it bundles and Font Awesome's icons. `<debian-version>` is the release's version with its first hyphen a tilde, so that a nightly sorts before its release, and the revision 1: `0.1.0~nightly.20261213-1` |
+| `<program>-<version>-source.tar` | The complete corresponding source of each program the release carries under GPL-2.0-only -- the atomos Shell, `aosh-<version>-source.tar` -- with the one command that builds it from that file alone, offline (below) |
 | `atomos-<version>.cdx.json` | The bill of materials of the package, CycloneDX 1.7 ([decision 0046](decisions/0046-cyclonedx-only.md)) |
 | `INSTALL.txt` | The checks and the installation below, for that release, each command ready to type |
 | `SHA256SUMS` | The SHA-256 of every artefact of the release's one build, as the build wrote it |
@@ -40,6 +41,36 @@ The version is the workspace's, a nightly pre-release of it named for the
 day its commit was made, in UTC: `0.1.0-nightly.20261213`. The commit's
 day, not the day of the build, so that a build of the same commit on
 either side of midnight makes the same release.
+
+A program the release carries under the GPL, version 2 -- the atomos Shell,
+fish adopted under GPL-2.0-only -- has its complete corresponding source
+beside it, a file of the same release, as the licence's section 3 allows:
+"offering equivalent access to copy the source code from the same place
+counts as distribution of the source code" (the coordinator's ruling of
+2026-12-31). A commit's name in a repository elsewhere would not be the same
+place, and the release's own files are the place the source goes: the Debian
+package above leaves the release with 06-onerelease (D-20261225-0926-6), and
+no other package will carry the program. The release's build writes
+`<program>-<version>-source.tar` beside the package, so that `SHA256SUMS`
+lists it and the signature covers it as every artefact: every crate of the
+workspace the program's build compiles, whole, each manifest without the
+development dependencies only its tests link; every crate of crates.io, as
+`cargo vendor` lays them; the workspace's manifest of those crates, its
+lock, toolchain and configuration; a crate of no code, `release-features`,
+that turns on in each crate the program links the features the release's one
+cargo invocation turned on, so that the program is built as it shipped
+rather than as it would be built alone (decision 0159); and `BUILDING`, the
+one command that builds the program from that directory alone, offline, with
+the profile the release set names, and what section 3's exception leaves
+out: the compiler, the C library, the kernel and the system libraries a
+build script finds through pkg-config. The build proves each such file
+before it lists it: unpacked in a directory of its own, it must hold every
+crate the program's build compiles, name the set's profile and the release's
+features, and build the program offline with homes of nothing, or no release
+is made; and the signer signs no release whose set carries such a program
+and whose `SHA256SUMS` lists no source of it (`atomos_ci::release::source`).
+A release without such a program has no such file. The source is one of the
+files `sha256sum -c SHA256SUMS` checks below: fetch it with the others.
 
 The list the release key signs is the one the release's build wrote, of
 the programs stage 3 tested. What is no artefact -- when and where it was
