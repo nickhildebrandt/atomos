@@ -62,6 +62,57 @@ fn the_task_reaches_the_move_and_refuses_a_command_it_does_not_take() {
     }
 }
 
+/// Verifies: REQ-CI-597, REQ-CI-599, REQ-CI-624. Technique: partition of
+/// the steps named (none, S, T, both). Oracle: specification. Every command
+/// of the move that names no step ends with the usage status 3 and says the
+/// steps there are; the comparison of two checkouts that names one or both
+/// is taken, and fails as a comparison, with status 1, where the checkouts
+/// are not there.
+#[test]
+fn every_command_of_the_move_is_refused_without_a_step_and_taken_with_one() {
+    let between = [
+        "validate",
+        "layout",
+        "--before",
+        "/absent/a",
+        "--after",
+        "/absent/b",
+    ];
+    let run = |words: &[&str]| {
+        let output = Run::new(XTASK)
+            .args(words)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+    for words in [
+        &["layout", "show"][..],
+        &["build", "layout", "--into", "/absent/c"],
+        &between,
+        &["layout", "why", "/absent/brief.md"],
+        &["build", "branch", "--branch", "b", "--onto", "m"],
+    ] {
+        let (status, said) = run(words);
+        assert_eq!(status, Some(3), "{words:?}: {said}");
+        assert!(
+            said.contains("--structure") && said.contains("--tests"),
+            "{words:?}: {said}"
+        );
+    }
+    for steps in [
+        &["--structure"][..],
+        &["--tests"],
+        &["--structure", "--tests"],
+    ] {
+        let (status, said) = run(&[&between[..], steps].concat());
+        assert_eq!(status, Some(1), "{steps:?}: {said}");
+        assert!(said.contains("/absent/a"), "{steps:?}: {said}");
+    }
+}
+
 /// Verifies: REQ-CI-600. Technique: exhaustive. Oracle: specification.
 /// The move's program is temporary code: the repository's list of it names
 /// the program's folder with its last day and the row whose work removes

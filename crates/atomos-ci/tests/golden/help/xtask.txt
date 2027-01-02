@@ -364,16 +364,17 @@ Usage: cargo xtask build branch [OPTION]...
 Carry a branch begun before the move over it
 
 The branch, rebased onto the move's parent, is carried onto the move's commit
---onto names, and written to refs/carried/BRANCH; the work staged in the
-worktree that has it checked out is carried as its last commit.
+--onto names, by the steps that commit was made by, and written to
+refs/carried/BRANCH; the work staged in the worktree that has it checked out is
+carried as its last commit.
 
       --branch=NAME           the branch carried, begun before the move and
                               rebased onto its parent
       --onto=COMMIT           the commit laid onto, as Git names it
-      --structure             move every crate into its place (both steps where
-                              neither is named)
-      --tests                 move every inline test module into its own file
-                              (both steps where neither is named)
+      --structure             the step S: every crate into its place (name one
+                              step, or both)
+      --tests                 the step T: every inline test module into its own
+                              file (name one step, or both)
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -391,10 +392,10 @@ Nothing is written unless every check of the trees holds. With --into, the
 moved tree is written into that new directory, the checkout left as it is;
 without it, into the checkout itself, which must hold exactly its index.
 
-      --structure             move every crate into its place (both steps where
-                              neither is named)
-      --tests                 move every inline test module into its own file
-                              (both steps where neither is named)
+      --structure             the step S: every crate into its place (name one
+                              step, or both)
+      --tests                 the step T: every inline test module into its own
+                              file (name one step, or both)
       --into=DIRECTORY        make what it makes in DIRECTORY (each command's
                               help says where it is not named)
   -v, --verbose               say everything every step logs, between the steps
@@ -1169,8 +1170,13 @@ Usage: cargo xtask validate layout [OPTION]... [CHECK]...
 Compare two checkouts' metadata, tests and programs
 
 V5, the two checkouts' cargo metadata the same through the move's map; V6,
-their tests; V11, their programs. Every check where none is named.
+their tests; V11, their programs. The checkout after is read as the move of the
+one before by the steps named. Every check where none is named.
 
+      --structure             the step S: every crate into its place (name one
+                              step, or both)
+      --tests                 the step T: every inline test module into its own
+                              file (name one step, or both)
       --before=DIRECTORY      the checkout compared with, as it was before
       --after=DIRECTORY       the checkout compared, as it is after the move
   -v, --verbose               say everything every step logs, between the steps
@@ -2122,10 +2128,10 @@ Say the move's map and its checks
 The map, the test modules left and every check of the trees, on the checkout
 the command runs in, which nothing changes.
 
-      --structure             move every crate into its place (both steps where
-                              neither is named)
-      --tests                 move every inline test module into its own file
-                              (both steps where neither is named)
+      --structure             the step S: every crate into its place (name one
+                              step, or both)
+      --tests                 the step T: every inline test module into its own
+                              file (name one step, or both)
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -2140,12 +2146,17 @@ Usage: cargo xtask layout why [OPTION]... FILE...
 Say where each path goes in the moved tree
 
 Each file named, outside the repository -- the coordination's briefs, tables
-and runners -- is rewritten by the move's maps as the move rewrites its own
-texts; nothing is rewritten unless every check of the trees holds. With -n each
-file the move would rewrite is said, and none is written.
+and runners -- is rewritten by the maps of the steps named as the move rewrites
+its own texts; nothing is rewritten unless every check of the trees holds and
+every file is read. With -n each file the move would rewrite is said, and none
+is written.
 
   -n, --dry-run               check everything, change nothing, and say what
                               would be done
+      --structure             the step S: every crate into its place (name one
+                              step, or both)
+      --tests                 the step T: every inline test module into its own
+                              file (name one step, or both)
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
