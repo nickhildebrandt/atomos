@@ -149,11 +149,28 @@ fn the_signer_s_machine() -> Machines {
     Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE)
 }
 
+/// What the one boot said: on its console, from its first line to the test
+/// daemon's summary; and its callers' lines whole ([`whole`]).
+fn booted() -> &'static (String, String) {
+    static SAID: OnceLock<(String, String)> = OnceLock::new();
+    SAID.get_or_init(booted_with_the_signer)
+}
+
 /// What the one boot said on its console, from its first line to the test
 /// daemon's summary.
 fn console() -> &'static str {
-    static SAID: OnceLock<String> = OnceLock::new();
-    SAID.get_or_init(booted_with_the_signer)
+    &booted().0
+}
+
+/// What the signer's callers said in the one boot, each line whole as the
+/// machine's journal keeps it: what a value is read from. The console does
+/// not keep a line whole, as the kernel writes into it -- `[ 6.602977]
+/// kvm_amd: TSC scaling supported` behind `SIGNER early area`, whose last
+/// word was read as the area (QA, 2027-01-02) -- and the journal, which
+/// the machine hands out on a port of its own, does
+/// ([`atomos_testkit::evidence::said_in_this_boot`]).
+fn whole() -> &'static str {
+    &booted().1
 }
 
 /// Verifies: REQ-TPM-9. Technique: partition. Oracle: specification.
@@ -534,7 +551,8 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
     use atomos_attestation::public::Public;
 
     let _machines = qemu::declared(the_signer_s_machine());
-    let said = console();
+    // Each value read from its line whole.
+    let said = whole();
     let field = |name: &str| -> Vec<u8> {
         let line = signer_line(said, &format!("SIGNER attest {name} "));
         let value = line.rsplit(' ').next().unwrap_or_default();
@@ -542,7 +560,7 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
         atomos_hexadecimal::decode_either_case(value)
             .unwrap_or_else(|why| panic!("{name}: {why}\n{line}"))
     };
-    let area = Public::read_sized(&area(said, "attesting"))
+    let area = Public::read_sized(&area("attesting"))
         .unwrap_or_else(|why| panic!("the key's public area: {why}"));
     let attested = field("attested");
     // What the key signed: the `TPMS_ATTEST` inside its size.
@@ -568,14 +586,14 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
         let value = field(&format!("pcr {pcr}"));
         <[u8; 32]>::try_from(value.as_slice()).unwrap_or_else(|_| panic!("PCR {pcr}: {value:?}"))
     };
-    let log = atomos_attestation::event_log::read(&in_parts(said, "events"))
+    let log = atomos_attestation::event_log::read(&in_parts("events"))
         .unwrap_or_else(|why| panic!("the firmware's log: {why}"));
     let verified = log
         .verify(&[(7, read(7))])
         .unwrap_or_else(|why| panic!("the log held to PCR 7: {why}"));
     let seven = verified.pcrs().value(7).expect("PCR 7 is the firmware's");
     let stub = verified.pcrs().value(11).expect("PCR 11 is replayed");
-    let (eleven, measurements) = measured_on(stub, 11, &in_parts(said, "measures"));
+    let (eleven, measurements) = measured_on(stub, 11, &in_parts("measures"));
     assert!(
         measurements > 0,
         "systemd's log names no measurement into PCR 11"
@@ -620,7 +638,7 @@ fn no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load()
     let _machines = qemu::declared(the_signer_s_machine());
     let said = console();
     for (mode, key) in [("early", "anchor key"), ("attesting", "attestation key")] {
-        let area = Public::read_sized(&area(said, mode))
+        let area = Public::read_sized(&area(mode))
             .unwrap_or_else(|why| panic!("the {key}'s public area: {why}"));
         assert_eq!(
             area.attributes & FIXED,
@@ -645,9 +663,10 @@ fn no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load()
     );
 }
 
-/// The public area of the key `mode`'s unit said it was handed.
-fn area(said: &str, mode: &str) -> Vec<u8> {
-    let line = signer_line(said, &format!("SIGNER {mode} area "));
+/// The public area of the key `mode`'s unit said it was handed, read from
+/// its line whole ([`whole`]).
+fn area(mode: &str) -> Vec<u8> {
+    let line = signer_line(whole(), &format!("SIGNER {mode} area "));
     let value = line.rsplit(' ').next().unwrap_or_default();
     atomos_hexadecimal::decode(value).unwrap_or_else(|why| panic!("{mode}'s area: {why}\n{line}"))
 }
@@ -696,8 +715,10 @@ fn measured_on(from: [u8; 32], pcr: u64, measures: &[u8]) -> ([u8; 32], usize) {
 }
 
 /// The log `name` as the attester said it: its parts in order, numbered
-/// from nought, as long as it said the log was.
-fn in_parts(said: &str, name: &str) -> Vec<u8> {
+/// from nought, as long as it said the log was, each read from its line
+/// whole ([`whole`]).
+fn in_parts(name: &str) -> Vec<u8> {
+    let said = whole();
     let part = format!("SIGNER attest {name} ");
     let length = signer_line(said, &format!("SIGNER attest {name}-length "));
     let length: usize = length
@@ -733,12 +754,14 @@ fn signer_line(said: &str, start: &str) -> String {
 
 /// The machine of the sealed configuration without a pool built, its test
 /// image given the signer and its callers, started once on a TPM of its
-/// own, its console read until the test daemon's summary.
+/// own, its console read until the test daemon's summary; and its callers'
+/// lines whole, as its journal keeps what the test daemon said in that boot
+/// ([`whole`]).
 #[expect(
     clippy::disallowed_macros,
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
-fn booted_with_the_signer() -> String {
+fn booted_with_the_signer() -> (String, String) {
     let at = workspace();
     // The libraries the signer is linked against installed, as the step of
     // the module that asks the signer installs them (`signer::LINKS`).
@@ -786,6 +809,17 @@ fn booted_with_the_signer() -> String {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+    // The callers run the test daemon's program, which the journal names by
+    // its file's name.
+    let testd = Path::new(atomos_config::expectations::reading::TESTD)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("the test daemon's file name");
+    let whole = atomos_testkit::evidence::said_in_this_boot(&machine.journal(), testd)
+        .into_iter()
+        .map(|(_, message)| message)
+        .collect::<Vec<_>>()
+        .join("\n");
     // What the run shows of the signer and its callers.
     for line in said.lines().filter(|line| {
         [
@@ -802,7 +836,7 @@ fn booted_with_the_signer() -> String {
     }) {
         eprintln!("signer: {line}");
     }
-    said
+    (said, whole)
 }
 
 /// What the test lays over the root of the image built in `at`: every
