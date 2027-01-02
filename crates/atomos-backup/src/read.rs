@@ -1348,9 +1348,14 @@ pub(crate) mod tests {
     )]
     fn a_refusal_after_a_file_beside_it_is_named_by_its_own_place() {
         let directory = tempfile::tempdir().expect("a directory");
+        // A file made before it, and more beside it until the file system
+        // lists one before it: one that lists in the order things were made
+        // (btrfs, a small directory on XFS) lists the first, one that lists
+        // by a hash of the names one of them, one that lists the newest
+        // first one made after it.
+        std::fs::write(directory.path().join("a"), b"x").expect("written");
         let closed = directory.path().join("b");
         std::fs::create_dir(&closed).expect("made");
-        // Files made beside it until the file system lists one before it.
         let listed = |path: &std::path::Path| -> Vec<String> {
             std::fs::read_dir(path)
                 .expect("listed")
