@@ -16,6 +16,9 @@
 //!   step is one the step means: a program of a closed list, and the one
 //!   build as its own reader takes it -- so a lost `\` or a stray option
 //!   line is refused at its line.
+//! - **Every Debian package it names** -- in the table of what each activity
+//!   needs, and after `apt install` -- is a `package` row of ci/tools.tsv,
+//!   the one list of what a machine needs, or the first step's own.
 //!
 //! The status table and the steps' order are `ci/readme.py`'s, in the
 //! same contract stage; the paths it names are the `docs` stage's rule
@@ -302,5 +305,108 @@ fn a_step_is_a_sh_block_under_its_mark() {
     assert_eq!(
         wrong,
         ["the README marks 1 steps, and 0 blocks are under a mark"]
+    );
+}
+
+/// The one list of what a machine needs (decision 0200).
+const TOOLS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/tools.tsv");
+
+/// The heading of the table of what each activity needs, whose last column
+/// names Debian's packages.
+const NEEDED: &str = "## What you need";
+
+/// Every Debian package `text` names, each at its line of the README: what
+/// an `apt install` of any block installs, a package's file aside, and what
+/// the last column of the table under [`NEEDED`] names; and, second, the
+/// ones the step `source` installs.
+fn packages(text: &str) -> (Vec<(usize, String)>, Vec<String>) {
+    let (mut named, mut first) = (Vec::new(), Vec::new());
+    for block in blocks_of(Path::new("README.md"), text) {
+        let begins: usize = block
+            .at
+            .rsplit(':')
+            .next()
+            .and_then(|line| line.parse().ok())
+            .expect("a block's place ends in its line");
+        for (offset, line) in atomos_conformance::command_line::shown::lines_run(&block.text, false)
+        {
+            for words in atomos_conformance::command_line::shown::commands_of(&line) {
+                let words: Vec<&str> = words.iter().map(String::as_str).collect();
+                let (["sudo", "apt", "install", packages @ ..] | ["apt", "install", packages @ ..]) =
+                    words.as_slice()
+                else {
+                    continue;
+                };
+                for package in packages.iter().filter(|package| !package.contains('/')) {
+                    named.push((begins + 1 + offset, (*package).to_owned()));
+                    if block.said_above.as_deref() == Some("debian-13: source") {
+                        first.push((*package).to_owned());
+                    }
+                }
+            }
+        }
+    }
+    let table = text
+        .lines()
+        .enumerate()
+        .skip_while(|(_, line)| *line != NEEDED)
+        .skip(1)
+        .take_while(|(_, line)| !line.starts_with("## "))
+        .filter(|(_, line)| line.starts_with('|'));
+    for (index, line) in table {
+        let last = line.trim_end_matches('|').rsplit('|').next();
+        let codes = last.unwrap_or_default().split('`').skip(1).step_by(2);
+        named.extend(codes.map(|package| (index + 1, package.to_owned())));
+    }
+    (named, first)
+}
+
+/// The packages `text` names that are neither a `package` row of `tools`,
+/// the one list's text, nor installed by the README's first step, which the
+/// build program needs before it can read that list.
+fn unlisted(text: &str, tools: &str) -> Vec<String> {
+    let listed: Vec<&str> = tools
+        .lines()
+        .filter_map(|row| row.strip_prefix("package\t")?.split('\t').next())
+        .collect();
+    let (named, first) = packages(text);
+    named
+        .into_iter()
+        .filter(|(_, package)| !listed.contains(&package.as_str()) && !first.contains(package))
+        .map(|(line, package)| {
+            format!("README.md:{line}: {package} is no package row of ci/tools.tsv")
+        })
+        .collect()
+}
+
+#[test]
+fn every_debian_package_the_readme_names_is_one_the_host_s_list_has() {
+    let text = readme();
+    let tools = std::fs::read_to_string(TOOLS).expect("ci/tools.tsv is readable");
+    let table = text.find(NEEDED).expect("the table of what is needed");
+    assert!(
+        packages(&text[table..]).0.len() > 10,
+        "the table of what is needed names Debian's packages"
+    );
+    let wrong = unlisted(&text, &tools);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_package_the_host_s_list_lacks_is_named_at_its_line() {
+    let page = "# A\n\n<!-- debian-13: source -->\n```sh\nsudo apt install git rustup\n```\n\n\
+                ```sh\nsudo apt install ./a_*.deb qemu other\n```\n\n\
+                ## What you need\n\n| To | You need | Package |\n| --- | --- | --- |\n\
+                | Get it | `git` and `curl` | `git` `rustup` |\n| Test it | | `qemux` |\n\n\
+                ## Next\n\n| A | `b` |\n";
+    assert_eq!(
+        unlisted(
+            page,
+            "# kind\tname\npackage\tgit\t-\npackage\tqemu\t-\ncargo\tother\t1\n"
+        ),
+        [
+            "README.md:9: other is no package row of ci/tools.tsv",
+            "README.md:17: qemux is no package row of ci/tools.tsv",
+        ]
     );
 }
