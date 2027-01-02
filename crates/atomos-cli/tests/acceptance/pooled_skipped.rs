@@ -116,7 +116,7 @@ pub(crate) fn keeps_serving_beside_a_run_its_condition_skips(at: &Path) {
         else {
             panic!("the machine claims {id}, an attack");
         };
-        let [timeout, killed_after, seconds, shell, command, script] = argv.as_slice() else {
+        let [timeout, killed_after, seconds, shell, command, script] = &argv[..] else {
             panic!("{id} runs as timeout's bash: {argv:?}");
         };
         assert_eq!(

@@ -1491,9 +1491,10 @@ version, written first or behind a runner such as `timeout`, `env`,
 or `env -S`, with a message naming the decision and the typed kinds that
 ask instead. The claim families whose command was a script at his word of
 2026-12-27 15:26, those written after it that the coordinator's
-rulings put there as debts (D-20261231-1857-3), and nine written after it
-that are breaches of it, no grant, typed by 2027-01-15 by
-02-shellninetyped (D-20270101-1950-2), are the members of
+rulings put there as debts (D-20261231-1857-3), and fourteen written
+after it that are breaches of it, no grant, which 02-shellninetyped types
+(nine by 2027-01-15, D-20270101-1950-2; five by 2027-01-09,
+D-20270102-0310-2), are the members of
 `expectations::Scripted`, a closed enum, one member a family -- its id's
 pattern and the shape of its variable part -- each naming the block that
 types it; `Scripted::claim` alone writes a script, and makes the claim's
