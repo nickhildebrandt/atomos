@@ -39,12 +39,14 @@ fn tcp(number: u16) -> Port {
 fn what_the_build_writes_is_the_table_the_reflector_reads() {
     // Technique: equivalence partitioning over what makes a pair -- a
     // route between two provided networks with no internet behind them,
-    // narrowed to ports, beside a route to the internet, which makes none.
+    // narrowed to a family, beside a route to the internet, which makes
+    // none.
     // Oracle: the specification (roadmap M5.68): the pair's announcer is
     // the route's destination, its listener the route's source, its reach
-    // the route's ports on any address of the announcer; the networks are
-    // the two with the router's own address and prefix; the search port is
-    // the firewall's.
+    // the ports of what the route carries -- printing's, the ports IPP's
+    // and AppSocket's servers answer on, over TCP (protocols.md) -- on any
+    // address of the announcer; the networks are the two with the router's
+    // own address and prefix; the search port is the firewall's.
     let image = common::build_on(ROUTED_PROJECT, ROUTER, &Nothing);
     let read = read_back(&image);
     assert_eq!(read.search_port, REFLECTOR_SEARCH_PORT);

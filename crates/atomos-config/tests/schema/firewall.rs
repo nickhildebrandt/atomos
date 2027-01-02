@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The firewall: ports, and rates as nftables lists them.
+//! The firewall: what a route carries, and rates as nftables lists them.
 
 use atomos_config::error::Error;
 
@@ -29,20 +29,100 @@ fn a_rate_is_spelled_the_way_nftables_lists_it() {
     }
 }
 
+/// The lines `error` refuses as the file is read, each refusal's own.
+fn refused_lines(error: &Error) -> Vec<u64> {
+    match error {
+        Error::Refusals(refusals) => refusals.iter().flat_map(refused_lines).collect(),
+        Error::Parse {
+            location: Some(location),
+            ..
+        } => vec![location.line],
+        _ => Vec::new(),
+    }
+}
+
+/// `gw`'s file on [`SERVED`], its route from lan to wan saying `line`.
+fn route_saying(line: &str) -> String {
+    format!("firewall:\n  routes:\n    - from: lan\n      to: wan\n      {line}\n")
+}
+
 #[test]
-fn only_tcp_and_udp_ports_exist() {
-    for bad in [
-        "443", "icmp/0", "tcp/0", "tcp/abc", "sctp/443", "tcp/+443", "udp/ 53",
+fn a_route_s_ports_are_refused_at_their_line_naming_the_decisions() {
+    // Verifies: REQ-FIREWALL-236. Technique: partition over what is
+    // written under the key -- ports, none, an empty list, a family -- and
+    // beside a `carries` or alone. Oracle: Q-336 (services, never ports),
+    // decision 0082 (refused at its line, never translated) and decision
+    // 0460.
+    for written in ["ports: [tcp/443]", "ports: []", "ports:", "ports: [web]"] {
+        for beside in ["", "carries: [web]\n      "] {
+            let error =
+                on_served(&route_saying(&format!("{beside}{written}"))).expect_err("refused");
+            let said = atomos_error::said(&error);
+            // Its own line: the fifth of the firewall's block, the sixth
+            // where `carries` is written first.
+            let line = u64::try_from(SERVING.lines().count()).expect("a count")
+                + if beside.is_empty() { 5 } else { 6 };
+            assert!(
+                refused_lines(&error).contains(&line),
+                "{written:?} {beside:?}: {:?} {said}",
+                refused_lines(&error)
+            );
+            for words in [
+                "a route's ports is no key any more",
+                // What a family carries, as decision 0460 as amended says
+                // it: its servers' ports, never the registry's.
+                "the ports its protocols' servers answer on",
+                "Q-336",
+                "decision 0082",
+                "Write `carries`",
+            ] {
+                assert!(said.contains(words), "{written:?} {beside:?}: {said}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_route_carries_families_and_nothing_else() {
+    // Verifies: REQ-FIREWALL-235. Technique: partition -- a family, a
+    // protocol of one, a protocol moved, a transport and port, a number, a
+    // word of nothing, a list where a word goes. Oracle: D-20261222-2056-16 (a route names its
+    // traffic by the families of the one catalogue, never by port) and
+    // protocols.md's families.
+    let config = on(SERVED, &limited("carries: [web, vpn]")).expect("accepted");
+    let carried: Vec<_> = config.firewall.routes[0]
+        .carries
+        .iter()
+        .map(|family| family.value)
+        .collect();
+    assert_eq!(
+        carried,
+        [
+            atomos_config::protocols::Family::Web,
+            atomos_config::protocols::Family::Vpn
+        ]
+    );
+    for (written, words) in [
+        ("https", "https is a protocol of the family web"),
+        (
+            "postgresql/15432",
+            "postgresql is a protocol of the family database",
+        ),
+        (
+            "tcp/443",
+            "is a port, and a route carries what it is used for",
+        ),
+        ("443", "is a port, and a route carries what it is used for"),
+        ("everything", "is no family of atomos's protocol catalogue"),
+        (
+            "[web]",
+            "a family of atomos's protocol catalogue, such as web",
+        ),
     ] {
-        let error = on_served(&format!(
-            "firewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [{bad:?}]\n"
-        ))
-        .expect_err("rejected");
-        assert!(
-            error.to_string().contains("port"),
-            "for {bad:?}: {}",
-            atomos_error::said(&error)
-        );
+        let error =
+            on_served(&route_saying(&format!("carries: [{written}]"))).expect_err("refused");
+        let said = atomos_error::said(&error);
+        assert!(said.contains(words), "{written}: {said}");
     }
 }
 
@@ -227,7 +307,7 @@ fn lan_says(lines: &str) -> String {
 
 /// `gw`'s file, with a route from lan to wan for a network's limits to hold.
 fn routes_lan_out() -> String {
-    limited("ports: [tcp/443]")
+    limited("carries: [web]")
 }
 
 #[test]

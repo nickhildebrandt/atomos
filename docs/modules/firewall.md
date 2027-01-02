@@ -64,8 +64,8 @@ running machine to it.
 The `firewall` block ([the schema](../schema/README.md#the-firewall-permits-nothing-denies)):
 `routes` saying what may cross from one network to another. Every entry is a
 **permission** and nothing anywhere denies, so there is no precedence to get
-wrong: an entry naming `ports` or `rate` permits less than one that does
-not, and cannot permit more.
+wrong: an entry naming what it `carries` or a `rate` permits less than one
+that does not, and cannot permit more.
 
 **A route is from a network to a network, and that is the whole unit of
 segmentation** (the owner's decision of 2026-12-16). Nothing inside a network
@@ -82,8 +82,8 @@ its own routes. The example below gives the printers theirs.
 | `firewall.routes` | list | empty | no | What may cross between networks. Everything else is denied |
 | `routes[].from` | network name | — | yes | Where the traffic starts; never a network the internet reaches into (`internet: exposed`): the internet reaches services, named one by one, never a whole network |
 | `routes[].to` | network name | — | yes | Where it may go — a different network |
-| `routes[].ports` | list of `tcp/<n>` or `udp/<n>` | any TCP or UDP port | no | Narrows the route to these ports |
-| `routes[].rate` | rate | none | no | A limit on what this entry permits — its ports — counted together across all of its rules, both ways alike |
+| `routes[].carries` | list of families | every TCP and UDP port, and an echo | no | Narrows the route to what it is used for: families of atomos's [protocol catalogue](../schema/protocols.md#families) -- `web`, `mail`, `calls`, `vpn` and the rest --, each carrying the ports its protocols' servers answer on (`protocols::served`), and nothing else, no echo among it. A service of a family the route names that answers elsewhere on its destination network -- moved, `postgresql/15432`, or on a protocol with no port of its own -- and that the source network reaches only through the route is refused at the family, as the route would not carry it (roadmap M5.303 carries such a port instead). Never ports (Q-336; [decision 0460](../decisions/0460-a-route-carries-families-never-ports.md)): a route's former `ports` is refused at its line, nothing translated ([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)) |
+| `routes[].rate` | rate | none | no | A limit on what this entry permits — what it carries — counted together across all of its rules, both ways alike |
 | `routes[].upload`, `routes[].download` | rate | none | no | The same, each way its own: what the source network sends, and what comes back to it |
 
 A **rate** is a count, `/` and a unit of time in packets — `100/min` — or a
@@ -382,9 +382,15 @@ iifname "private" oifname "private" update @network.private.peer_attempts { ip s
   tunnel's beside it -- and is a weakening held until it is acknowledged
   ([`clients-not-isolated`](../warnings/clients-not-isolated.md)).
 
-Direct paths between clients narrowed to single services, routes from a
-network to itself and port ranges (Q-492's second half, roadmap M5.67) are
-not built yet; neither is isolation on atomos's own switches (M5.71).
+A path between two clients of such a network names its ends, never the whole
+network (Q-492): a service of a machine of the project is reached by its
+`reachable_from`, through the hairpin above, and a route from a network to
+itself is refused whatever it carries, since it would open every client to
+every other. A path to a device that runs no atomos -- a NAS, a console --
+names the device by its entry of the device directory, whose present
+addresses the firewall's owner fills at run time; it waits for the directory
+(roadmap M5.294, on M18.33), as isolation on atomos's own switches waits for
+M5.71.
 
 ## Hardening
 
@@ -414,8 +420,10 @@ And what the rest of the ruleset holds to:
   shares it -- one
   beside the network's wire, or a link between sites, whose other end's echo
   is let in from its address there to this end's.
-- **A route carries TCP and UDP, and nothing else.** With no ports named it is
-  `meta l4proto { tcp, udp }`; there is no field for another protocol.
+- **A route carries TCP and UDP, and nothing else.** With no family named it
+  is `meta l4proto { tcp, udp }`; with families, the ports their protocols'
+  servers answer on, `tcp dport { ... }` and `udp dport { ... }`; there is
+  no field for another protocol.
 - **The operator's limits sit above the state check too**, so they count every
   forwarded packet rather than the first of each conversation — the way out by
   the route's own match, the way back as `ct direction reply`, by
@@ -846,7 +854,7 @@ route tables agreeing (V5) are roadmap M21.42 to M21.44.
 
 The same ruleset answers each claim the image makes of a conversation from
 one of its networks to it, at a port or with an echo, or across it -- each
-route and its ports, each pair of networks it keeps closed, each echo, each
+route and what it carries, each pair of networks it keeps closed, each echo, each
 service from the networks it is reached from and those it is not, the
 resolver, the clock and DHCP, the administrators' way in, and the
 operator's own tests of a port, a route or an echo from a network -- before
@@ -957,9 +965,9 @@ one, and organised by what can go wrong quietly:
 | Group | Tests prove |
 | --- | --- |
 | Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads; NetworkManager requires the firewall and starts after it on a machine with a network, and nothing is written for it on one without |
-| Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else before the tracker; no `icmp` but an echo on a network the machine serves, counted per client, and through a route that names no port; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
+| Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else before the tracker; no `icmp` but an echo on a network the machine serves, counted per client, and through a route that names no family; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; two orderings of one configuration give the same ruleset |
-| Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; a route names its two networks' interfaces and nothing inside them |
+| Crossing | Nothing crosses that no route named; a route is one direction; the ports of the families it carries and nothing else, or TCP and UDP and nothing else; a route names its two networks' interfaces and nothing inside them |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address, and where IPv6 is on by the IPv6 address -- the receiver's by its /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; a route's rate is one named limit each way, which every rule of its entry shares; a network's rate is one named limit each way over every route from it, its tunnel's peers in it too, beside the route's own; a route with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have the same ceilings, in one table, but a network's that says its own, counted in its own sets by the interfaces it arrives on and left out of everyone's; the connection table is sized at boot |
 | Translation | A route to a network the internet is behind masquerades on that interface only, reaching in or not; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
 | Browse | Where the machine runs the scan service, its browse asked by its account in the output chain and its answers let in from port 5353 of the local networks in the input chain, after the tracker's own; nothing of port 5353 on a machine without a desktop; each set holding twice every address and port a process's browses can ask from until it is collected; and, through the desktop machine's ruleset between two network namespaces (`tests/fixtures/firewall/browse.sh`), over IPv4 from a private address and over IPv6 from a link-local one, a responder's unicast answer reaching the port the account asked from and a datagram from port 5353 to a port nothing asked from dropped -- and the answer dropped too where another account asked |
@@ -970,18 +978,19 @@ one, and organised by what can go wrong quietly:
 oracle: fourteen rulesets — a machine that serves nothing, one that serves a
 network, one reached over SSH from the network it serves, a gateway with a
 WireGuard network of its own, a router whose private network WireGuard peers
-join, a router with ports, a limit and translation, the same with its way out
-a PPPoE session, with byte rates held each way apart, with a rate held one way
-and the other left out, with a route that names no port, with a network's
-rate and ceilings of its own, the same beside a wire WireGuard peers join,
-an end of a link between sites, and a desktop machine — each put
-through `nft --check` in a user and network namespace of its own. The
-`mechanism` stage runs it, together with the claims oracle below, and
-the module's own `the_scan_service_s_browse_is_answered_through_the_ruleset`,
-which loads a desktop's ruleset with the scan service's browse in it --
-as the plan writes it where the machine runs the service -- and its
-account read from a database bound over the host's `/etc/passwd` in a
-mount namespace of its own.
+join, a router with families carried, a limit and translation, the same with
+its way out a PPPoE session, with byte rates held each way apart, with a
+rate held one way and the other left out, with a route that names no family,
+with a network's rate and ceilings of its own, the same beside a wire
+WireGuard peers join, an end of a link between sites, and a desktop machine
+— each put through `nft --check` in a user and network namespace of its own.
+The `mechanism` stage runs it, together with the claims oracle below, and
+the module's own
+`the_scan_service_s_browse_is_answered_through_the_ruleset`, which loads a
+desktop's ruleset with the scan service's browse in it -- as the plan writes
+it where the machine runs the service -- and its account read from a
+database bound over the host's `/etc/passwd` in a mount namespace of its
+own.
 
 `crates/atomos-modules/tests/filtering.rs` holds what is decided before
 the connection tracker: the proxied ports with their segment sizes, their
@@ -1043,11 +1052,11 @@ Both for every ordered pair but two of the machine's several ways out
 one reaches the other without it, as the prober's world joins them; the
 prober asks a pair it stands on both of.
 | `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. A port opened to one peer's address alone -- the backup's endpoint, a router pair's failover -- is closed to the scanner, and a router pair's standby is not asked for DHCP, as it answers nobody while its partner serves (hot standby, [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)). DHCP's `udp/67` is asked as a client asks -- whether the prober was handed an address -- since a server answers at the client's port, never at a scanner's (RFC 2131, 4.1). Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
-| `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) |
+| `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers from its source network, through this machine, at each port of the families the route carries ([`forwards-port`](../boot/testd.md#the-file-it-reads)) -- `web` three claims, tcp/80, tcp/443 and udp/443, the ports its servers answer on -- said of the line naming the family |
 | `firewall:echo/<network>`, `firewall:no_echo/<network>` | L4 | An echo sent from the network to the machine's address on it is answered on a network it serves, and on no other (Q-255) — the claim of one the internet is behind points at its `internet` line. Broken by the echo dropped on its way in, or let in where it is not |
 | `firewall:within/<network>/<protocol>/<port>`, `firewall:within_link/…` | L2 | On a network whose `internet` is `outbound`: `nft -t list ruleset` holds the opening accepted from the network's IPv4 subnet, `iifname "<network>" ip saddr <subnet> <protocol> dport <port> accept`, and, where IPv6 may be on there, from IPv6 link-local, `… ip6 saddr fe80::/10 …` (Q-330, A-6). Broken by flushing the ruleset |
 | `firewall:not_beyond/<network>/<protocol>/<port>` | L2 | And no rule accepts it from every source on the interface, `iifname "<network>" <protocol> dport <port> accept`. Broken by adding that rule |
-| `firewall:echoes/<from>-><to>`, `firewall:no_echoes/<from>-><to>` | L4 | An echo crosses a route that names no port, sent as a host on the source network pings one on the other; and does not cross one that names its ports |
+| `firewall:echoes/<from>-><to>`, `firewall:no_echoes/<from>-><to>` | L4 | An echo crosses a route that names nothing it carries, sent as a host on the source network pings one on the other; and does not cross one that names the families it carries |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool; the keys of its clock over NTS on 4460/tcp, where the machine serves NTS, are [`time`](time.md)'s to claim |
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_closed/<network>/from/<other>`, and the same for `ntp` | L4 | The resolver and the clock on one network's address do not answer from another network, whatever the routes: a route forwards between networks, and the baseline drops a packet for one of this machine's addresses that arrives on another network's interface |
@@ -1098,10 +1107,10 @@ divides it, a set's addresses in ascending order.
 
 - **Nothing is reachable that was not named — and ping is named for you.**
   The machine answers an echo on each network it serves, ten a second from
-  one client, and on no other — never on one the internet is behind (Q-255); a route that
-  names no port carries an echo beside TCP and UDP, and a route that names
-  its ports carries none. Any other ICMP from outside has no rule and no
-  field.
+  one client, and on no other — never on one the internet is behind (Q-255);
+  a route that names no family carries an echo beside TCP and UDP, and a
+  route that names the families it carries carries none. Any other ICMP from
+  outside has no rule and no field.
 - **A ruleset that does not load takes the network with it**, on purpose: the
   machine is then reachable on no network and says why on its console. A
   restart of nftables would restart NetworkManager too; it is refused by
@@ -1149,17 +1158,20 @@ divides it, a set's addresses in ascending order.
   assigns it ([roadmap M18.33](../planning/roadmap.md)), which is not built
   yet. Until it is, such a device takes an address outside the network's pool
   by hand, and nothing here gives it one.
-- **The same permission twice is refused**: a port twice in one entry, and
-  two entries for the same pair -- where one carrying every port of the other
-  adds nothing, and otherwise one entry with the ports of both says the same.
+- **The same permission twice is refused**: a family twice in one entry,
+  and two entries for the same pair -- where one carrying every family of
+  the other adds nothing, and otherwise one entry with the families of both
+  says the same.
 - **A route from a network to itself is refused**, with the reason that
   holds of the network. Where the machine keeps its clients apart (Q-492),
   what one client sends another passes through the machine and is dropped,
-  but for what a machine of the project opens on the network; a route within
-  one network is not built (Q-492's second half, roadmap M5.67). Where the
-  machine provides the network with `isolation: none`, its clients reach
-  each other already. On a network the machine does not provide, their
-  traffic never passes through it.
+  but for a path to a named end -- a machine of the project's service whose
+  `reachable_from` names the network --; a route from the network to itself
+  would open every client to every other, whatever it carries, and a device
+  that runs no atomos is named by its entry of the device directory once
+  roadmap M5.294 builds it on M18.33. Where the machine provides the network
+  with `isolation: none`, its clients reach each other already. On a network
+  the machine does not provide, their traffic never passes through it.
 - **A route's rate counts its entry.** An entry with a rate is a named limit
   of its own each way, `route.<from>.<to>.<way>`, and every rule the entry
   becomes -- TCP and UDP, an echo -- drops through it, so one ceiling stays
@@ -1226,11 +1238,11 @@ A router with three networks of its own and an uplink. Each provider network
 is served its resolver, DHCP and clock, the clock's keys over NTS since the
 machine has a domain and a vault that opens at boot; `private` reaches SSH.
 The printers are a network of their own, `printers`, which their port or
-their certificate puts them on: `private` may reach their print port, held to
-a thousand packets a minute, and they reach nothing themselves -- no route
-leaves their network. Guests may browse, slowed to ten megabytes a
-second down and two up; and everything leaving through `external` leaves as
-this machine:
+their certificate puts them on: `private` may print there, IPP and
+AppSocket (`carries: [printing]`), held to a thousand packets a minute, and
+they reach nothing themselves -- no route leaves their network. Guests may
+browse, the web alone, slowed to ten megabytes a second down and two up;
+and everything leaving through `external` leaves as this machine:
 
 ```yaml
 # gw01.atomos.yaml
@@ -1274,12 +1286,12 @@ firewall:
       to: external
     - from: guests
       to: external
-      ports: [tcp/80, tcp/443, udp/443]
+      carries: [web]
       download: 10MiB/s
       upload: 2MiB/s
     - from: private
       to: printers
-      ports: [tcp/631]
+      carries: [printing]
       rate: 1000/min
 
 acknowledge:

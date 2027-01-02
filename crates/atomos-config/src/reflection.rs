@@ -7,9 +7,9 @@
 //!
 //! A device sees an announcement only if it may reach what is announced
 //! (network-isolation research section 5.1). Between two networks, what a
-//! listener reaches is a route from it to the announcer, narrowed by the
-//! route's `ports`; within one isolated network, it is the openings of the
-//! project's machines on it that its clients reach through this machine
+//! listener reaches is a route from it to the announcer, narrowed to what
+//! the route `carries`; within one isolated network, it is the openings of
+//! the project's machines on it that its clients reach through this machine
 //! ([`openings::hairpins`]). The pair is one way: a route from `office` to
 //! `printers` reflects the printers' announcements into `office` and
 //! `office`'s questions into `printers`, and nothing of `office` into
@@ -82,7 +82,7 @@ pub struct Reach {
     /// any address of the announcer's network, which a route reaches.
     pub host: Option<String>,
     /// The ports it reaches there; `None` for every TCP and UDP port, as a
-    /// route without `ports` permits (Q-255).
+    /// route that names nothing it `carries` permits (Q-255).
     pub ports: Option<Vec<(Protocol, u16)>>,
 }
 

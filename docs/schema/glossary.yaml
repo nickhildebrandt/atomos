@@ -303,6 +303,13 @@ keys:
     source: english
     not: [size, disk_size]
 
+  - word: carries
+    sense: What a forwarding permission lets through, by the families of atomos's protocol catalogue, `web` or `mail`, each carrying the ports its protocols' servers answer on, and every TCP and UDP port where none is named.
+    form: verb
+    shape: values
+    source: english
+    not: [ports, protocols, allows, traffic]
+
   - word: certificate_revocations
     sense: The brake's limits, rates such as `2/h` or `10/d`, on certificates revoked, by one administrator or under `project` by all together.
     form: plural
@@ -1333,13 +1340,6 @@ keys:
     not: [socket, adapter]
     departure: A WireGuard network's and a link's `port` is a bare number, `51820`, where every other port is written with its protocol, `tcp/22`; M3.177 makes it `udp/51820`.
 
-  - word: ports
-    sense: TCP or UDP ports, each `tcp/80` or `udp/53`, that a forwarding permission is narrowed to.
-    form: plural
-    shape: values
-    source: standard
-    reference: RFC 9293 and RFC 768
-
   - word: position
     sense: Where a site or a room is, by latitude and longitude, and the radius its machines are within, the project's own record and never told to an application.
     form: singular
@@ -1609,7 +1609,7 @@ keys:
     not: [reach, path]
 
   - word: routes
-    sense: The firewall's permissions to forward traffic through the machine, each from one network to another, narrowed to ports and held to rates where it says so; everything else is denied.
+    sense: The firewall's permissions to forward traffic through the machine, each from one network to another, narrowed to the families it carries and held to rates where it says so; everything else is denied.
     form: plural
     shape: entries
     source: atomos
@@ -2603,6 +2603,12 @@ catalogues:
     keys: [password_authentication]
     source: standard
     reference: RFC 7677 (SCRAM-SHA-256)
+
+  - catalogue: protocol families
+    sense: What an application protocol of the catalogue is used for, `web`, `mail`, `calls`, `vpn`, which a forwarding permission carries (docs/schema/protocols.md, "Families").
+    keys: [carries]
+    source: atomos
+    reason: The families are atomos's own grouping of its own catalogue (Q-336, Q-561, decision 0460); no standard groups application protocols by their use.
 
   - catalogue: protocols
     sense: The application protocols a service speaks, each with the ports a server of it opens and the judgement the risk analysis reads (docs/schema/protocols.md).

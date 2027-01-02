@@ -104,7 +104,7 @@ fn a_route_whose_ports_were_left_out_is_still_crossed_on_a_port_it_lets_through(
     // forwards-port claims name them.
     let claims = "firewall:routes/private->dmz\t4\tfirewall.routes.from:53\troutes\t\
                       private\tdmz\n\
-                      firewall:port/private->dmz/tcp/22\t4\tfirewall.routes.ports:54\t\
+                      firewall:port/private->dmz/tcp/22\t4\tfirewall.routes.carries:54\t\
                       forwards-port\tprivate\tdmz\ttcp/22\n";
     let (every, asked) = super::stood_for_and_asked(claims, "firewall:port/private->dmz/tcp/22\n");
     assert_eq!(

@@ -446,9 +446,9 @@ fn laid_over(unit: &str, script: &str, written: &str, outcome: Outcome) -> Break
 
 #[cfg(test)]
 mod tests {
-    use super::{Origin, opening, route_origin, same_network};
+    use super::{Origin, first_tcp_port, opening, route_origin, same_network};
     use crate::reflection::{Pair, Reach};
-    use crate::schema::firewall::Protocol;
+    use crate::schema::firewall::{Port, Protocol};
 
     /// A pair from `announcer` to `listener` reaching `reach`.
     fn pair(announcer: &str, listener: &str, reach: Reach) -> Pair {
@@ -516,6 +516,34 @@ mod tests {
         assert_eq!(
             route_origin(&config, &between),
             Origin::defaulted("firewall.routes")
+        );
+    }
+
+    #[test]
+    fn a_pair_that_reaches_udp_alone_has_no_port_ssdp_announces_at() {
+        // Technique: equivalence partitioning of what a pair between
+        // networks reaches -- UDP alone, as a route that carries `vpn`
+        // does (protocols.md: IPsec's, OpenVPN's and WireGuard's servers
+        // answer over UDP), UDP before TCP, every port -- each asked of a
+        // pair as the table holds one. Oracle: C1 -- SSDP's `LOCATION` is
+        // reached over TCP, at the first TCP port, and at none where the
+        // pair reaches UDP alone.
+        let reaching = |ports| pair("printers", "office", Reach { host: None, ports });
+        assert_eq!(
+            first_tcp_port(&reaching(Some(vec![(Protocol::Udp, 5060)]))),
+            None
+        );
+        assert_eq!(
+            first_tcp_port(&reaching(Some(vec![
+                (Protocol::Udp, 5060),
+                (Protocol::Tcp, 5061)
+            ])))
+            .map(Port::written),
+            Some("tcp/5061".to_owned())
+        );
+        assert_eq!(
+            first_tcp_port(&reaching(None)).map(Port::written),
+            Some("tcp/631".to_owned())
         );
     }
 }

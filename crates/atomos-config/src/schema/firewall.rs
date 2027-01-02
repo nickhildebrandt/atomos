@@ -16,8 +16,8 @@
 //! Here, every entry in `routes` is a *permission* and nothing anywhere can
 //! deny. So there is no precedence question to get wrong, nothing to reconcile
 //! while debugging, and "narrow only" holds by construction rather than by
-//! rule. An entry that names `ports` or `rate` permits less than one that
-//! does not; it cannot permit more.
+//! rule. An entry that names what it `carries`, or a `rate`, permits less
+//! than one that does not; it cannot permit more.
 //!
 //! ## Networks, and nothing inside them
 //!
@@ -54,6 +54,16 @@
 //!
 //! TCP and UDP. Everything else is forbidden in principle, including ICMP from
 //! outside — there is no field for it.
+//!
+//! A route narrows what it carries by its use, never by port (Q-336, the
+//! owner, 2026-12-10, confirmed by Q-479; the coordinator's answer (a) to
+//! F-A1, D-20261222-2056-16; decision 0460): `carries: [web, mail]` names
+//! families of atomos's one protocol catalogue
+//! ([`crate::protocols::Family`]), and the route carries the ports their
+//! protocols' servers answer on ([`crate::protocols::served`]) -- never a
+//! port list beside it. Its
+//! former `ports` is refused at its line ([`RoutePorts`]); nothing is
+//! translated before 1.0 (decision 0082).
 
 use std::num::NonZeroU16;
 
@@ -63,9 +73,10 @@ use serde::Deserialize;
 
 use super::at;
 use super::networks::Network;
-use super::removed::{ClientGroups, Removed};
+use super::removed::{ClientGroups, Removed, RoutePorts};
 use super::units::{Counted, Per, Rate};
 use crate::error::Error;
+use crate::protocols::Family;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The whole firewall.
@@ -247,10 +258,17 @@ pub struct Route {
     #[serde(default)]
     pub client_groups: Removed<ClientGroups>,
 
-    /// Restrict the permission to these ports. Absent means any TCP or UDP
-    /// port.
+    /// What it carries, by the families of atomos's protocol catalogue it
+    /// names -- `web`, `mail`, `calls`, `vpn` --: the ports the family's
+    /// protocols' servers answer on ([`crate::protocols::served`]) and no
+    /// others. Absent, every TCP and UDP port and an echo.
     #[serde(default)]
-    pub ports: Vec<Spanned<String>>,
+    pub carries: Vec<Spanned<Family>>,
+
+    /// The port numbers it was narrowed to before it said what it carries:
+    /// refused wherever it is written (Q-336, decision 0082).
+    #[serde(default)]
+    pub ports: Removed<RoutePorts>,
 
     /// A limit on this route as a whole, each way alike.
     #[serde(default)]
@@ -267,11 +285,13 @@ pub struct Route {
 
 impl Described for Route {
     const BLOCK: &'static Block = {
-        let (from, to, client_groups, ports, rate, upload, download) = match None::<&Self> {
+        let (from, to, client_groups, carries, ports, rate, upload, download) = match None::<&Self>
+        {
             Some(Self {
                 from,
                 to,
                 client_groups,
+                carries,
                 ports,
                 rate,
                 upload,
@@ -280,12 +300,13 @@ impl Described for Route {
                 Some(from),
                 Some(to),
                 Some(client_groups),
+                Some(carries),
                 Some(ports),
                 Some(rate),
                 Some(upload),
                 Some(download),
             ),
-            None => (None, None, None, None, None, None, None),
+            None => (None, None, None, None, None, None, None, None),
         };
         &Block {
             name: "Route",
@@ -323,11 +344,24 @@ impl Described for Route {
                         where written (`ClientGroups`).",
                 ),
                 Field::of(
+                    carries,
+                    "carries",
+                    Kind::Narrowing,
+                    Absence::Nothing("every TCP and UDP port, and an echo"),
+                    "What it carries, by the families of atomos's protocol catalogue it names -- \
+                        `web`, `mail`, `calls`, `vpn` --, the ports each family's servers answer \
+                        on and no others. Absent, every TCP and UDP port and an echo.",
+                ),
+                Field::of(
                     ports,
                     "ports",
-                    Kind::Narrowing,
-                    Absence::Nothing("every port"),
-                    "Restrict the permission to these ports. Absent means any TCP or UDP port.",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written -- a route carries what it is used \
+                            for, by family, never a port (Q-336, decision 0082)",
+                    ),
+                    "The port numbers it was narrowed to before it said what it carries: refused \
+                        wherever it is written (Q-336, decision 0082).",
                 ),
                 Field::of(
                     rate,
@@ -620,9 +654,6 @@ pub fn nft_named_limit(rate: &Rate) -> String {
 /// Returns the first [`Error::Invalid`] found.
 pub(super) fn validate(path: &str, firewall: &Firewall, networks: &[Network]) -> Result<(), Error> {
     for route in &firewall.routes {
-        for port in &route.ports {
-            validate_port(path, port)?;
-        }
         if let Some(rated) = route.rated() {
             validate_rated(path, rated, "firewall.routes")?;
         }
@@ -685,24 +716,6 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
         );
     }
     Ok(())
-}
-
-fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), Error> {
-    if parse_port(&port.value).is_some() {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(port),
-        field: "firewall.routes.ports".to_owned(),
-        problem: "not a port".to_owned(),
-        expected: "tcp/<port> or udp/<port>, such as tcp/443".to_owned(),
-        found: format!("{:?}", port.value),
-        remedy: "TCP and UDP are the only protocols a route carries; there is no field for \
-                 the others because they are not permitted"
-            .to_owned(),
-    }
-    .at())
 }
 
 /// One rate for both ways, or the ways apart -- never both, which would be

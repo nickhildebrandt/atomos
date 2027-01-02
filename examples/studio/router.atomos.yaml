@@ -40,24 +40,25 @@ pools:
     disks: 2
     encrypted: true
 
-# Who reaches whom through the router. A machine says which of its ports
-# answer on `servers`; this says who outside it may reach them: the desks
-# and the laptops the files and the intranet. The intranet pulls the
-# backups of the machines on `servers`, which no route crosses
-# (intranet.atomos.yaml).
+# Who reaches whom through the router. A machine says what it speaks on
+# `servers`; this says who outside it may reach it, by what each route
+# carries -- the families of atomos's protocol catalogue, never ports: the
+# guests the web, and the desks and the laptops the files and the intranet,
+# administered over SSH. The intranet pulls the backups of the machines on
+# `servers`, which no route crosses (intranet.atomos.yaml).
 firewall:
   routes:
     - from: staff
       to: uplink
     - from: guests
       to: uplink
-      ports: [tcp/80, tcp/443]
+      carries: [web]
     - from: staff
       to: servers
-      ports: [tcp/22, tcp/80]
+      carries: [web, administration]
     - from: remote
       to: servers
-      ports: [tcp/22, tcp/80]
+      carries: [web, administration]
 
 # A person's account, in no group: only the project's administrators who
 # hold `full` on this machine act as root here, through run0 and under

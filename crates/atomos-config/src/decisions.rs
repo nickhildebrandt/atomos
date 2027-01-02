@@ -1498,7 +1498,8 @@ fn theirs(link: &crate::project::LinkEnd) -> String {
 
 /// What a link carries between two networks it names, as the summary says
 /// it in its `across link` and `exposure` rows: every port, which a route
-/// narrowed to ports would not (Q-336: services, never ports).
+/// narrowed to the families it carries would not (Q-336: services, never
+/// ports).
 const LINK_CARRIES: &str = "every TCP and UDP port and an echo";
 
 /// The SYN proxy's decision, where a TCP port the internet reaches is

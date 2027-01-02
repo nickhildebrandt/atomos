@@ -23,8 +23,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};
+use crate::protocols::Family;
 use crate::schema::Config;
-use crate::schema::firewall::{Port, Route, Way, parse_port};
+use crate::schema::firewall::{Route, Way};
 use crate::schema::networks::{Isolation, Network, Role};
 
 /// Every firewall check.
@@ -207,17 +208,23 @@ fn routes_have_two_ends(path: &str, config: &Config) -> Result<(), Error> {
 /// Why a route within `network` -- as this machine declares it, where it
 /// does -- is refused: where the machine keeps the network's clients apart
 /// (Q-492), what one sends another passes through it and is dropped but for
-/// what a machine of the project opens there, and a route within one
-/// network is not built (M5.67, whose peer paths decide whether this
-/// refusal stays); where it provides the network and keeps nothing apart,
-/// its clients reach each other already; and on a network it does not
-/// provide, what its hosts send each other never passes through it.
+/// a peer path, which names its ends -- a service of a machine of the
+/// project, by its `reachable_from` (`crate::openings::hairpins`), and a
+/// device that runs no atomos by its entry of the device directory once
+/// roadmap M5.294 builds it on M18.33 -- and a route from the network to
+/// itself would open every client to every other, the blanket trust Q-492
+/// rules out; where it provides the network and keeps nothing apart, its
+/// clients reach each other already; and on a network it does not provide,
+/// what its hosts send each other never passes through it.
 fn within_one_network(network: Option<&Network>) -> &'static str {
     match network {
         Some(network) if network.keeps_clients_apart() => {
-            "what one of the network's clients sends another passes through this host and is dropped, \
-             but for what a machine of the project opens on the network (Q-492); a route within \
-             one network is not built (Q-492's second half, roadmap M5.67)"
+            "what one of the network's clients sends another passes through this host and is \
+             dropped, but for a path to a named end: a machine of the project's service whose \
+             `reachable_from` names the network (Q-492). A route from the network to itself \
+             would open every client to every other, which Q-492 rules out; a device that runs \
+             no atomos is named by its entry of the device directory once roadmap M5.294 \
+             builds it on M18.33"
         }
         Some(network) if network.role.value == Role::Provider => {
             "the network's clients reach each other already, as its `isolation: none` says, so \
@@ -319,21 +326,14 @@ fn no_route_comes_from_the_internet(path: &str, config: &Config) -> Result<(), E
     Ok(())
 }
 
-/// The ports an entry carries, or `None` for every TCP and UDP port.
-fn ports_of(route: &Route) -> Option<BTreeSet<Port>> {
-    // Level one accepted every port, so each one parses.
-    (!route.ports.is_empty()).then(|| {
-        route
-            .ports
-            .iter()
-            .filter_map(|port| parse_port(&port.value))
-            .collect()
-    })
+/// The families an entry carries, or `None` for every TCP and UDP port.
+fn families_of(route: &Route) -> Option<BTreeSet<Family>> {
+    (!route.carries.is_empty()).then(|| route.carries.iter().map(|family| family.value).collect())
 }
 
-/// Whether an entry carrying `wide` carries every port one carrying `narrow`
-/// does.
-fn carries_all_of(wide: Option<&BTreeSet<Port>>, narrow: Option<&BTreeSet<Port>>) -> bool {
+/// Whether an entry carrying `wide` carries every family one carrying
+/// `narrow` does.
+fn carries_all_of(wide: Option<&BTreeSet<Family>>, narrow: Option<&BTreeSet<Family>>) -> bool {
     match (wide, narrow) {
         (None, _) => true,
         (Some(_), None) => false,
@@ -343,28 +343,23 @@ fn carries_all_of(wide: Option<&BTreeSet<Port>>, narrow: Option<&BTreeSet<Port>>
 
 /// Two entries for the same pair. Harmless to enforce, and a sign that a
 /// reader and a writer disagree about what the list means: where one carries
-/// every port of the other it adds nothing, and otherwise one entry with the
-/// ports of both says the same.
+/// every family of the other it adds nothing, and otherwise one entry with
+/// the families of both says the same.
 fn each_permission_is_stated_once(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<(&str, &str), &Route> = BTreeMap::new();
     for route in &config.firewall.routes {
-        let mut carried: BTreeMap<Port, Location> = BTreeMap::new();
-        // Level one accepted every port, so each one parses.
-        let ports = route
-            .ports
-            .iter()
-            .filter_map(|written| Some((parse_port(&written.value)?, written)));
-        for (port, written) in ports {
-            if let Some(there) = carried.insert(port, location(written)) {
+        let mut carried: BTreeMap<Family, Location> = BTreeMap::new();
+        for written in &route.carries {
+            if let Some(there) = carried.insert(written.value, location(written)) {
                 return Err(pair(
                     path,
                     format!("{} is written twice in one entry", written.value),
                     (
                         location(written),
-                        "firewall.routes.ports",
-                        "the same protocol and port".to_owned(),
+                        "firewall.routes.carries",
+                        "the same family".to_owned(),
                     ),
-                    Some((there, "firewall.routes.ports", "as here".to_owned())),
+                    Some((there, "firewall.routes.carries", "as here".to_owned())),
                     "keep one",
                 ));
             }
@@ -375,21 +370,21 @@ fn each_permission_is_stated_once(path: &str, config: &Config) -> Result<(), Err
             seen.insert(key, route);
             continue;
         };
-        let (mine, theirs) = (ports_of(route), ports_of(earlier));
+        let (mine, theirs) = (families_of(route), families_of(earlier));
         let (problem, remedy) = if carries_all_of(mine.as_ref(), theirs.as_ref())
             || carries_all_of(theirs.as_ref(), mine.as_ref())
         {
             (
                 "is permitted twice",
-                "keep the one that carries every port the other does. Two entries that permit \
-                 the same thing differ only in what a reader thinks they mean",
+                "keep the one that carries every family the other does. Two entries that \
+                 permit the same thing differ only in what a reader thinks they mean",
             )
         } else {
             (
                 "is written as two entries",
-                "write one entry with the ports of both, which says the same. A route's rate \
-                 counts everything that crosses the pair, so two entries' rates are two \
-                 ceilings on the same traffic, and the stricter one bites first",
+                "write one entry that carries the families of both, which says the same. A \
+                 route's rate counts everything that crosses the pair, so two entries' rates are \
+                 two ceilings on the same traffic, and the stricter one bites first",
             )
         };
         return Err(pair(

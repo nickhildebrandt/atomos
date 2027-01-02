@@ -1314,8 +1314,8 @@ proptest::proptest! {
 ///
 /// docs/schema/protocols.md, a row for each protocol of the catalogue --
 /// its name, what it is, a server's ports, its registered ports, its
-/// family, its standard and its
-/// judgement -- and one for each family, and no row besides.
+/// family, its standard and its judgement -- and one for each family with
+/// what its protocols are, and no row besides.
 #[test]
 fn the_catalogue_s_page_lists_each_protocol_as_atomos_knows_it() {
     let page = std::fs::read_to_string(concat!(
@@ -1368,11 +1368,8 @@ fn the_catalogue_s_page_lists_each_protocol_as_atomos_knows_it() {
         CATALOGUE.len()
     );
     for family in Family::ALL {
-        let row = format!("| `{}` | ", family.word());
-        assert!(
-            page.lines().any(|line| line.starts_with(&row)),
-            "no row {row}"
-        );
+        let row = format!("| `{}` | {} |", family.word(), family.help());
+        assert!(page.lines().any(|line| line == row), "no row {row}");
     }
 }
 

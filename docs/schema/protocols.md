@@ -16,14 +16,15 @@ services:
 
 Each protocol carries two sets of ports, for its two readers:
 
-- **A server's ports**, which a service that speaks it opens: the number
+- **A server's ports**, which a service that speaks it opens, and a route
+  that carries its family (below): the number
   the IANA port registry assigns the protocol -- or, where it assigns it
   none, the software's documented default: WireGuard's 51820, Apple's and
   Google's push services' 5223 and 5228, Cassandra's 9042, Oracle's
   listener's 1521 -- over the transports the protocol runs on. HTTPS opens
   tcp/443 and no UDP port nothing answers on.
-- **Its registered ports**, which a list that selects traffic by its use
-  reads (below): the registry's, over each transport it assigns -- SMB's
+- **Its registered ports**, which a list that shuts traffic out by its
+  use reads (below): the registry's, over each transport it assigns -- SMB's
   tcp/445 and udp/445 -- so that a denylist leaves no half of what the
   registry gives the protocol open. Where the registry gives the number
   over one transport to another protocol or reserves it, one transport:
@@ -63,16 +64,30 @@ nothing is translated before 1.0.
 ## Families
 
 Every protocol belongs to one family, what it is used for. What reads
-traffic by its use is to select families of this one table, by their
-registered ports, rather than write ports a second time: a guest network's
-outward allowlist -- the web, mail, VPNs, calls and push (Q-561, roadmap
-M5.125) --, the outward denylist of internal networks -- the legacy
-protocols of a LAN and mail between servers, whose registered ports are the
-owner's list of M5.124 exactly: 25, 135 to 139, 445, 23, 161 and 162, over
-TCP and UDP --, and a route's named traffic (evening item 11.2 (a), M5.67).
-None of the three is built yet. A registered port belongs to one family
+traffic by its use selects families of this one table rather than write
+ports a second time: a guest network's outward allowlist -- the web, mail,
+VPNs, calls and push (Q-561, roadmap M5.125) --, the outward denylist of
+internal networks -- the legacy protocols of a LAN and mail between
+servers, whose registered ports are the owner's list of M5.124 exactly:
+25, 135 to 139, 445, 23, 161 and 162, over TCP and UDP --, and what a
+route carries, `carries: [web, mail]` ([decision
+0460](../decisions/0460-a-route-carries-families-never-ports.md); M5.67),
+built. What opens reads a server's ports: the route carries the ports its
+families' servers answer on and nothing else -- the web is tcp/80, tcp/443
+and udp/443, never udp/80, which nothing answers on -- and a route's
+former `ports` is refused at its line. What shuts out reads the registered
+ports, so that a denylist leaves no half of a protocol open. The two lists
+of a network are not built yet. A port of either set belongs to one family
 alone, so that a selection of families is one of whole protocols. A family
 of application protocols, never an address family.
+
+```yaml
+firewall:
+  routes:
+    - from: guests
+      to: uplink
+      carries: [web, mail, calls, vpn]
+```
 
 | Family | Its protocols are |
 | --- | --- |
@@ -82,11 +97,39 @@ of application protocols, never an address family.
 | `calls` | Calls and video calls: signalling, and the relays media goes through |
 | `vpn` | Virtual private networks |
 | `push` | The push services a phone keeps a connection to |
+| `messaging` | Messages relayed by a server: a person's chat, and what devices publish and subscribe to |
 | `infrastructure` | What a network runs for its own clients: names, addresses, time |
 | `database` | Databases, and the stores queried as databases are |
 | `cache` | Caches in memory |
 | `administration` | Administering a machine from elsewhere |
 | `legacy_lan` | The legacy protocols of a LAN: Windows's file sharing and its calls, SNMP, Telnet |
+| `printing` | Printing: a print job sent to a printer, and its state asked |
+| `streaming` | A camera's or a media server's stream asked for and controlled, the stream itself interleaved in that connection |
+
+A route that carries `streaming` carries RTSP's connection, tcp/554, and a
+stream interleaved in it (RFC 2326 section 10.12, RFC 7826 Appendix C.2),
+and nothing else. RTP over UDP -- the transport most clients ask for first
+in `SETUP`, on ports each session negotiates -- is a flow of its own from
+the camera back to the client, which the route from the client's network
+to the camera's does not carry: it crosses only where a route from the
+camera's network to the client's carries its ports -- one that names no
+`carries` carries every TCP and UDP port, and with them everything else
+the camera's network sends over TCP or UDP. A client that is to show a
+camera across a route to it asks for the stream over TCP (VLC's "RTP over
+RTSP (TCP)", ffmpeg's `-rtsp_transport tcp`).
+
+A route carries a family's ports by the standards, and a service may
+answer elsewhere: PostgreSQL moved to `postgresql/15432`, or a web console
+on `administration`, which has no port of its own. Where a machine of the
+project runs such a service on a route's destination network, the
+route's source network does not reach it without the route, and the
+route names the service's family, assembling the project refuses the
+route at that family and names the machine, the service and the port: the
+route would not carry the service, and nothing else would say so. A route
+that names no family reaches it. A route that carries such a port, derived
+from the project's services, is roadmap M5.303. Software the catalogue
+does not describe, `tcp/7777`, belongs to no family, and only a route
+that names none carries it.
 
 ## The catalogue
 
@@ -111,6 +154,10 @@ of application protocols, never an address family.
 | `wireguard` | WireGuard | udp/51820 | udp/51820 | vpn | the WireGuard protocol | ordinary |
 | `apns` | Apple's push notification service | tcp/5223 | tcp/5223 | push | Apple Push Notification service | ordinary |
 | `fcm` | Google's push notification service | tcp/5228 | tcp/5228 | push | Firebase Cloud Messaging | ordinary |
+| `xmpp` | XMPP, a person's chat and presence: a client's connection, STARTTLS | tcp/5222 | tcp/5222 | messaging | RFC 6120, RFC 6121 | ordinary |
+| `xmppserver` | XMPP between servers, STARTTLS | tcp/5269 | tcp/5269 | messaging | RFC 6120 | ordinary |
+| `mqtt` | MQTT, what devices publish and subscribe to, in the clear | tcp/1883 | tcp/1883, udp/1883 | messaging | MQTT 5.0 (OASIS) | no business there: MQTT in the clear, whose every password and message anybody on the way reads -- mqtts carries the same over TLS |
+| `mqtts` | MQTT over TLS | tcp/8883 | tcp/8883, udp/8883 | messaging | MQTT 5.0 (OASIS) | ordinary |
 | `dns` | DNS | udp/53, tcp/53 | tcp/53, udp/53 | infrastructure | RFC 1035, RFC 7766 | no business there: DNS, which the internet uses to amplify floods at others with forged questions |
 | `dhcp` | DHCP | udp/67 | tcp/67, udp/67, tcp/68, udp/68 | infrastructure | RFC 2131 | no business there: DHCP, which hands out a network's addresses and has nobody to serve outside it |
 | `dhcpv6` | DHCPv6 | udp/547 | tcp/546, udp/546, tcp/547, udp/547 | infrastructure | RFC 9915 | no business there: DHCPv6, which hands out a network's addresses and has nobody to serve outside it |
@@ -136,6 +183,9 @@ of application protocols, never an address family.
 | `smb` | SMB, Windows's file sharing | tcp/445 | tcp/445, udp/445 | legacy_lan | MS-SMB2 | no business there: Windows's file and printer sharing, which only the LAN it serves should see and which worms spread by |
 | `snmp` | SNMP | udp/161 | tcp/161, udp/161 | legacy_lan | RFC 3411 | no business there: SNMP, which tells whoever asks how the machine is built and amplifies floods at others |
 | `snmptrap` | SNMP's notifications | udp/162 | tcp/162, udp/162 | legacy_lan | RFC 3411 | no business there: SNMP's notifications, which only the network's own devices send |
+| `ipp` | The Internet Printing Protocol, over TLS or in the clear | tcp/631 | tcp/631, udp/631 | printing | RFC 8011, RFC 7472 | no business there: a printer, which only the network it prints for should reach, and whose jobs and flaws strangers would otherwise send it |
+| `appsocket` | AppSocket, a print job's bytes sent to a printer as they are | tcp/9100 | tcp/9100, udp/9100 | printing | the IANA registry's pdl-datastream | no business there: a printer's raw port, which prints whatever reaches it, from anybody, with no account and no encryption |
+| `rtsp` | RTSP, a stream asked for and controlled, and the stream interleaved in its connection, never RTP over UDP | tcp/554 | tcp/554, udp/554 | streaming | RFC 7826, RFC 2326 | no business there: a camera's stream, which shows anybody who asks what the camera sees, and whose firmware's flaws botnets spread by |
 
 A protocol not here is written by its transport and port until it is: a
 row added is a judgement of the risk analysis's, made once, for every

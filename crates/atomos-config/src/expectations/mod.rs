@@ -515,7 +515,7 @@ pub enum Check {
         to: String,
     },
     /// A port of a host on one network answers from the other, through this
-    /// host: what a route narrowed to ports lets through.
+    /// host: one of the ports a route that names what it carries lets through.
     ///
     /// Not [`Check::PortReachableFrom`] on the destination network's name,
     /// which approaches this machine's own address there and asks its input

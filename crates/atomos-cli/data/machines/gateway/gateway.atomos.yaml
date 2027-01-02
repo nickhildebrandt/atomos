@@ -52,7 +52,7 @@ firewall:
       to: uplink
     - from: private
       to: dmz
-      ports: [tcp/443, udp/5060, tcp/22]
+      carries: [web, calls, administration]
     - from: dmz
       to: uplink
 
@@ -91,7 +91,7 @@ tests:
     route: private
     from: dmz
     holds: false
-  # A route that names no port carries an echo beside TCP and UDP; none
+  # A route that names no family carries an echo beside TCP and UDP; none
   # crosses where there is no route (Q-255).
   - name: private-pings-out
     ping: uplink

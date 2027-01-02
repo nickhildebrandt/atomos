@@ -8,8 +8,9 @@
 //!   machine provides on a wire, with no internet behind them; its announcer
 //!   is the route's destination, its listener the route's source, and no
 //!   pair goes the other way unless a route does.
-//! - **R2**: a pair reaches the route's ports, and every port where the
-//!   route names none.
+//! - **R2**: a pair reaches what the route carries, the ports its
+//!   families' servers answer on, and every port where the route names
+//!   none.
 //! - **R3**: within a network whose clients are kept apart, a pair reaches
 //!   exactly the openings of the project's machines its clients reach
 //!   there, never one narrowed to a single sender.
@@ -32,6 +33,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use atomos_config::protocols::{ApplicationProtocol, CATALOGUE, Family};
 use atomos_config::reflection::{self, Pair, Reach, Reflected};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
@@ -82,12 +84,12 @@ fn router_routing(routes: &str) -> String {
     )
 }
 
-/// A route from `from` to `to`, with `ports` where it names any.
-fn route_entry(from: &str, to: &str, ports: &[&str]) -> String {
-    let named = if ports.is_empty() {
+/// A route from `from` to `to`, carrying `families` where it names any.
+fn route_entry(from: &str, to: &str, families: &[&str]) -> String {
+    let named = if families.is_empty() {
         String::new()
     } else {
-        format!("      ports: [{}]\n", ports.join(", "))
+        format!("      carries: [{}]\n", families.join(", "))
     };
     format!("    - from: {from}\n      to: {to}\n{named}")
 }
@@ -210,7 +212,7 @@ fn the_networks_that_take_part_are_those_of_a_pair_with_the_machine_s_address_on
     // the documentation of `reflection::networks` -- the networks of some
     // pair, in the order the configuration declares them -- and the
     // project's rule that a provider's address is its range's first host.
-    let config = routed_config(&route_entry("c", "a", &["tcp/631"]));
+    let config = routed_config(&route_entry("c", "a", &["printing"]));
     // Each where the file names it: what its reflection is opened by.
     let entered = |name: &str| {
         atomos_config::schema::at(
@@ -248,17 +250,20 @@ fn the_networks_that_take_part_are_those_of_a_pair_with_the_machine_s_address_on
     assert_eq!(reflection::networks(&quiet), []);
 }
 
-// --- R2: what a pair reaches is the route's ports -----------------------
+// --- R2: what a pair reaches is what the route carries ------------------
 
 #[test]
-fn a_pair_reaches_the_ports_its_route_names_and_every_port_where_it_names_none() {
-    // Technique: decision table -- a route that names ports, of both
-    // protocols and out of order, and one that names none. Oracle: R2 --
-    // the reach is the route's ports, and every TCP and UDP port (`None`)
-    // where the route names none (Q-255).
+fn a_pair_reaches_the_ports_its_route_carries_and_every_port_where_it_names_none() {
+    // Verifies: REQ-FIREWALL-235. Technique: decision table -- a route that
+    // carries two families, out of the catalogue's order, and one that
+    // names none. Oracle: R2 -- the reach is what the route carries, the
+    // ports its families' servers answer on (protocols.md: printing's IPP
+    // and AppSocket over TCP, the web's HTTP over TCP and HTTP/3 over UDP),
+    // and every TCP and UDP port (`None`) where the route names none
+    // (Q-255).
     let config = routed_config(&format!(
         "{}{}",
-        route_entry("a", "c", &["udp/1900", "tcp/631", "udp/5353"]),
+        route_entry("a", "c", &["printing", "web"]),
         route_entry("b", "c", &[])
     ));
     let pairs = reflection::pairs(&config);
@@ -268,9 +273,11 @@ fn a_pair_reaches_the_ports_its_route_names_and_every_port_where_it_names_none()
         [Reach {
             host: None,
             ports: Some(vec![
+                (Protocol::Tcp, 80),
+                (Protocol::Tcp, 443),
                 (Protocol::Tcp, 631),
-                (Protocol::Udp, 1900),
-                (Protocol::Udp, 5353),
+                (Protocol::Tcp, 9100),
+                (Protocol::Udp, 443),
             ]),
         }]
     );
@@ -496,7 +503,7 @@ fn on_a_router_pair_each_network_names_the_pair_s_address_and_the_partner_s_and_
         "networks:\n  - network: a\n    role: provider\n  - network: c\n    role: provider\n  \
          - network: wan\n    role: consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          vault:\n  unlock: passphrase\nfirewall:\n  routes:\n{}",
-        route_entry("c", "a", &["tcp/631"])
+        route_entry("c", "a", &["printing"])
     );
     let files = server("a", "10.0.1.20");
     let members = atomos_config::recommended::by_name(
@@ -564,13 +571,11 @@ const INSIDE: [&str; 5] = ["a", "b", "c", "joined", "tunnel"];
 /// internet behind them: the model's own list, written from R4.
 const TAKING_PART: [&str; 3] = ["a", "b", "c"];
 
-/// The ports a generated route may name.
-const PORTS: [&str; 6] = [
-    "tcp/22", "tcp/80", "tcp/443", "tcp/631", "udp/1900", "udp/5353",
-];
+/// The families a generated route may carry.
+const FAMILIES: [&str; 5] = ["web", "administration", "printing", "calls", "messaging"];
 
 /// What one ordered pair of networks is given: no route, a route naming no
-/// port (`Some(None)`), or one naming these.
+/// family (`Some(None)`), or one carrying these.
 type Slot = Option<Option<Vec<&'static str>>>;
 
 /// A slot for each ordered pair of [`SOURCES`] and [`INSIDE`]; which inside
@@ -581,8 +586,8 @@ fn generated() -> impl Strategy<Value = (Vec<Slot>, Vec<bool>, u8)> {
     let slot = prop_oneof![
         3 => Just(None),
         1 => Just(Some(None)),
-        2 => proptest::sample::subsequence(PORTS.to_vec(), 1..=3)
-            .prop_map(|ports| Some(Some(ports))),
+        2 => proptest::sample::subsequence(FAMILIES.to_vec(), 1..=3)
+            .prop_map(|families| Some(Some(families))),
     ];
     (
         proptest::collection::vec(slot, SOURCES.len() * INSIDE.len()),
@@ -591,15 +596,16 @@ fn generated() -> impl Strategy<Value = (Vec<Slot>, Vec<bool>, u8)> {
     )
 }
 
-/// A port as the configuration writes it, as the model reads it.
-fn port(written: &str) -> (Protocol, u16) {
-    let (protocol, number) = written.split_once('/').expect("a port");
-    let protocol = if protocol == "tcp" {
-        Protocol::Tcp
-    } else {
-        Protocol::Udp
-    };
-    (protocol, number.parse().expect("a number"))
+/// The ports a family carries, as the model reads them: the ports its
+/// protocols' servers answer on, from the catalogue's records.
+fn carried_by(written: &str) -> Vec<(Protocol, u16)> {
+    let family = Family::named(written).expect("a family");
+    CATALOGUE
+        .iter()
+        .filter(|protocol| protocol.family == family)
+        .flat_map(ApplicationProtocol::standard_ports)
+        .map(|port| (port.protocol, port.number))
+        .collect()
 }
 
 proptest! {
@@ -617,7 +623,7 @@ proptest! {
         // Technique: property-based testing against a model. Oracle: a
         // model written from R1 to R4 alone -- each route between two of
         // the networks that take part allows its source to reach every
-        // address of its destination, at its ports or at every port; a
+        // address of its destination, at its families' ports or at every port; a
         // server on the isolated `a` adds its one opening there at its
         // address, one on `b`, which keeps nobody apart, nothing; and
         // nothing else is allowed. The networks that take part are the
@@ -626,18 +632,23 @@ proptest! {
         let mut model: BTreeSet<Allowed> = BTreeSet::new();
         for (index, slot) in slots.iter().enumerate() {
             let (from, to) = (SOURCES[index / INSIDE.len()], INSIDE[index % INSIDE.len()]);
-            let Some(ports) = slot else { continue };
+            let Some(families) = slot else { continue };
             if from == to {
                 continue;
             }
-            let named = ports.clone().unwrap_or_default();
+            let named = families.clone().unwrap_or_default();
             routes.push_str(&route_entry(from, to, &named));
             if TAKING_PART.contains(&from) && TAKING_PART.contains(&to) {
                 let entry = |port| (to.to_owned(), from.to_owned(), None, port);
                 if named.is_empty() {
                     model.insert(entry(None));
                 } else {
-                    model.extend(named.iter().map(|written| entry(Some(port(written)))));
+                    model.extend(
+                        named
+                            .iter()
+                            .flat_map(|written| carried_by(written))
+                            .map(|port| entry(Some(port))),
+                    );
                 }
             }
         }

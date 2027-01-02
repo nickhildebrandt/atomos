@@ -924,11 +924,11 @@ firewall:
   routes:
     - from: private
       to: external
-      ports: [tcp/80, tcp/443]
+      carries: [web]
     # The office prints, over IPP; the printers reach nothing at all.
     - from: private
       to: printers
-      ports: [tcp/631]
+      carries: [printing]
 
 ssh:
   reachable_from: [private]
@@ -2208,7 +2208,7 @@ firewall:
   routes:
     - from: guests
       to: external
-      ports: [tcp/80, tcp/443]
+      carries: [web]
       download: 10MiB/s        # the web, one route, within the guests' fifty
 
 acknowledge:
@@ -2665,9 +2665,16 @@ firewall:
   routes:
     - from: private
       to: external
-      ports: [tcp/443]           # optional: which ports
+      carries: [web, mail]       # optional: what it carries, by family
       rate: 10000/min            # optional: what this entry permits, counted together
 ```
+
+**A route carries what it is used for, never a port** (Q-336; [decision
+0460](../decisions/0460-a-route-carries-families-never-ports.md)): `carries`
+names families of atomos's [protocol catalogue](protocols.md#families) --
+`web`, `mail`, `calls`, `vpn` and the rest -- and the route carries the
+ports their protocols' servers answer on, and nothing else; without it,
+every TCP and UDP port. A route's `ports` is refused at its line.
 
 **The firewall is always on.** There is no field to disable it, globally or
 otherwise, and there will not be one.
@@ -2675,8 +2682,8 @@ otherwise, and there will not be one.
 What a machine **serves** is opened without anybody writing it down: a network
 this machine provides can reach the resolver, the DHCP server and the clock on
 it, because that is what providing a network means. Everything else is opened
-by being named — a service's `port` and `reachable_from`, or the `ssh` block —
-and each opening carries the reason it exists into the ruleset, so that
+by being named — a service's `speaks` and `reachable_from`, or the `ssh` block
+— and each opening carries the reason it exists into the ruleset, so that
 somebody reading a running machine's firewall finds out *why* a port is open
 rather than only that it is.
 
@@ -3151,7 +3158,7 @@ acknowledge:
 | --- | --- |
 | `port` | The port, `tcp/<number>` or `udp/<number>`, answers at the machine's address on `network` -- on `from` where `network` names none -- asked from `from` |
 | `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
-| `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route that names no port carries an echo beside TCP and UDP, and one that names its ports carries none (Q-255) |
+| `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route that names no family carries an echo beside TCP and UDP, and one that names the families it carries carries none (Q-255) |
 | `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `authenticated: true`, marked authenticated -- refused on a machine whose resolver checks no signature, `dns.dnssec: false`, where it could never hold. Turned round, it answers and gives no address, or not that one. `network`, where written, is `from` itself (below). Broken in the resolver's view of the network, which answers a client there first: told the name is nowhere -- turned round, that it is at `address`, or at one of TEST-NET-1's ([unbound](../modules/unbound.md#tests)); never on a network the machine serves no names on, where atomos's resolver is not what answers |
 | `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the instance's root trusts; with `valid_for`, a horizon of whole seconds (`30d`), one that is still valid that long from the moment it is asked -- its `notAfter` that far off at least. Turned round, it is served one the root does not trust; a port that serves none fails either way, and a horizon turned round is refused: it says nothing of a certificate no root trusts. Asked from a network, a horizon is broken first by asking it one second past the last instant the certificate lasts -- its `notAfter` less the horizon, and a second -- where the test daemon's judgment must fail, then as the name is, by the port closed; asked by a machine (`by:`), as the name is, by the name pointed elsewhere |
 | `ntp` | The machine's clock, at its address on the network `ntp` names, answers a time request sent from `from`. Turned round, nothing answers |

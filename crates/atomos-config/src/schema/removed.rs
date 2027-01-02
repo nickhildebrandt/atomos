@@ -10,7 +10,8 @@
 //! has no successor to offer, so its refusal names the decision that took
 //! it and what follows it -- as does a key whose successor says something
 //! of another kind, which no renaming carries over: a service's `ports`,
-//! numbers, where `speaks` names the protocol (Q-336). Either way the key
+//! numbers, where `speaks` names the protocol, and a route's, where
+//! `carries` names the families of its traffic (Q-336). Either way the key
 //! stays a field of its block, of a type
 //! that is never read. Absent, it is nothing; written, with a value or with
 //! none, it is refused at the key (D-20261225-0413-6: the place the person
@@ -60,6 +61,7 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<FeedsKey>(),
     Refusal::of::<ProjectFirewall>(),
     Refusal::of::<ServicePorts>(),
+    Refusal::of::<RoutePorts>(),
     Refusal::of::<LoggedBy>(),
     Refusal::of::<Deduplication>(),
     Refusal::of::<OwnAccess>(),
@@ -382,6 +384,26 @@ impl Removal for ServicePorts {
          1.0 (decision 0082). Write `speaks`";
     const BESIDE: &'static [&'static str] = &["speaks"];
     const PATHS: &'static [(&'static str, &'static str)] = &[("image", "services.ports")];
+}
+
+/// A route's `ports`, the port numbers a forwarding permission was narrowed
+/// to: removed on 2026-12-31 (Q-336, confirmed by Q-479; the coordinator's
+/// answer (a) to F-A1, D-20261222-2056-16; decision 0460). A route names
+/// what it carries by its use, the families of atomos's protocol catalogue
+/// ([`crate::protocols::Family`]), and carries the ports their servers
+/// answer on.
+#[derive(Debug, Clone, Copy)]
+pub enum RoutePorts {}
+
+impl Removal for RoutePorts {
+    const KEY: &'static str = "ports";
+    const WHY: &'static str = "a route's ports is no key any more: a route carries what it is \
+         used for, never a port number (Q-336, the owner's decision of 2026-12-10; decision \
+         0460) -- `carries: [web, mail]`, the families of atomos's protocol catalogue, each \
+         carrying the ports its protocols' servers answer on, and absent, every TCP and UDP \
+         port; nothing is translated before 1.0 (decision 0082). Write `carries`";
+    const BESIDE: &'static [&'static str] = &["carries"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "firewall.routes.ports")];
 }
 
 /// A workload's `own_access`, whether it keeps access rules of its own

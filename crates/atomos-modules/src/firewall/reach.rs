@@ -352,8 +352,8 @@ mod tests {
                           network: private\n    role: provider\n  \
                           - network: guests\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
                           149.112.112.112]\nfirewall:\n  routes:\n    - from: private\n      to: \
-                          external\n    - from: guests\n      to: external\n      ports: \
-                          [tcp/443]\nusers:\n  - name: admin\n    service: false\nssh:\n  \
+                          external\n    - from: guests\n      to: external\n      carries: \
+                          [web]\nusers:\n  - name: admin\n    service: false\nssh:\n  \
                           reachable_from: [private]\n  users:\n    - user: admin\n      keys:\n  \
                           \x20     - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse admin\n";
 

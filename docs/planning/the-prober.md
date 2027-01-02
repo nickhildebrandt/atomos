@@ -15,7 +15,7 @@ these kinds that they are asked elsewhere (testd.md):
 | --- | --- | --- |
 | `port-open`, `port-closed` | network, port, the network whose address is approached | From inside the network: the machine's own address on the other network, at that port |
 | `routes`, `no-route` | from, to; for `routes`, a client of a group to send as; for `no-route`, a port | From inside `from` — or as the client, where one is named — a host on `to`, through the machine |
-| `forwards-port` | from, to, port, and a client of a group to send as | From inside `from`, or as the client: a host on `to` at that port, through the machine — what a route narrowed to ports allows |
+| `forwards-port` | from, to, port, and a client of a group to send as | From inside `from`, or as the client: a host on `to` at that port, through the machine — what a route narrowed to the families it carries allows, at one of their ports |
 | `ssh-audited` | network, the network whose address is audited | From inside the network: the daemon's SSH auditor against the machine's SSH server there |
 | `answers-for`, `answers-not-for` | network, an address that is not the machine's | From inside the network: the neighbour asked for, as a host on the wire asks |
 | `reached-apart` | network, `tcp/<port>` | From inside the network, as a client that takes the latest answer for a neighbour: the machine's own address there, at that port, what is sent acknowledged |

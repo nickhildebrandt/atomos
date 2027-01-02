@@ -14,10 +14,10 @@ use super::{
     metadata, network_plan, pair, refused,
 };
 use crate::error::Error;
-use crate::schema::at;
 use crate::schema::networks::{Isolation, Served};
 use crate::schema::units::{self, NETWORK_NAME};
 use crate::schema::variables::Variable;
+use crate::schema::{Config, at};
 
 /// A network's `isolation: clients` refused: atomos's standard, written
 /// only to depart from it (Q-492, decision 0100), as `dnssec: true` is.
@@ -865,4 +865,103 @@ pub fn one_provider_each(machines: &[(&Entry, String, ImageFile)]) -> Result<(),
         }
     }
     Ok(())
+}
+
+/// Refuse a route that names what it carries where a service of another
+/// machine of the project on its destination network speaks a protocol of
+/// a family the route names on a port the route does not carry (decision
+/// 0460, its consequences; roadmap M5.303 carries it instead): the route
+/// carries the ports its families' servers answer on by their standards
+/// ([`crate::protocols::served`]), and a service moved elsewhere --
+/// `postgresql/15432` -- or speaking a protocol with no port of its own --
+/// `administration/9090` -- would be unreachable through it, with nothing
+/// said. A service that speaks a protocol of no family the route names is
+/// the narrowing the route writes, and no refusal; nor is a service the
+/// route's source network reaches without it, its `reachable_from` naming
+/// that network too, where the route is no way in.
+///
+/// A router pair's two machines are assembled from one file: a refusal of
+/// that file is said once.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the family in the route's `carries`, naming the
+/// machine, its service and the port, every such route said at once.
+pub(super) fn routes_carry_what_they_name(
+    machines: &[(&Entry, String, Config)],
+) -> Result<(), Error> {
+    let mut refusals: Vec<Error> = Vec::new();
+    for (_, path, router) in machines {
+        for route in &router.firewall.routes {
+            let Some(carried) = crate::openings::carried(route) else {
+                continue;
+            };
+            let to = &route.to.value;
+            let reached = machines
+                .iter()
+                .map(|(_, _, machine)| machine)
+                .filter(|machine| machine.host_name() != router.host_name())
+                .flat_map(|machine| {
+                    machine
+                        .services
+                        .iter()
+                        .filter(|service| {
+                            let reached_from = |named: &str| {
+                                service
+                                    .reachable_from
+                                    .iter()
+                                    .any(|network| network.value == named)
+                            };
+                            reached_from(to) && !reached_from(&route.from.value)
+                        })
+                        .map(move |service| (machine.host_name(), service))
+                });
+            for (machine, service) in reached {
+                for (port, spoken) in service.ports() {
+                    let Some(family) = spoken.value.protocol().and_then(|protocol| {
+                        route
+                            .carries
+                            .iter()
+                            .find(|family| family.value == protocol.family)
+                    }) else {
+                        continue;
+                    };
+                    if carried.contains(&(port.protocol, port.number)) {
+                        continue;
+                    }
+                    let refusal = refused(
+                        path,
+                        at(family),
+                        "firewall.routes.carries",
+                        (
+                            "a route names a family, and a service of that family on its \
+                             destination network answers on a port the route does not carry",
+                            "each service of a family the route names, on its destination \
+                             network, answering on its protocol's standard ports",
+                        ),
+                        format!(
+                            "the route from {:?} to {to:?} carries {}, and {machine}'s service \
+                             {:?} speaks {} on {}",
+                            route.from.value,
+                            family.value.word(),
+                            service.name.value,
+                            spoken.value,
+                            port.written()
+                        ),
+                        "let the service speak its protocol on the standard's ports -- its \
+                         protocol alone in `speaks` --, or write the route without `carries`, \
+                         which carries every TCP and UDP port: a route that carries the ports \
+                         the project's own services moved is roadmap M5.303",
+                    );
+                    if !refusals
+                        .iter()
+                        .any(|said| said.to_string() == refusal.to_string())
+                    {
+                        refusals.push(refusal);
+                    }
+                }
+            }
+        }
+    }
+    Error::every(refusals).map_or(Ok(()), Err)
 }

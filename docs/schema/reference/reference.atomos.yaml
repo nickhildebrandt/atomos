@@ -226,15 +226,15 @@ firewall:
       rate: 10000/min
     - from: guests
       to: fibre
-      # Which ports. Default: every port.
-      ports: [tcp/80, tcp/443]
+      # What it carries, by protocol family. Default: every TCP and UDP port, an echo.
+      carries: [web]
       # What the entry permits from `from`. Default: none, not held.
       upload: 2MiB/s
       # What comes back. Default: none, not held.
       download: 20MiB/s
     - from: guests
       to: lte
-      ports: [tcp/80, tcp/443]
+      carries: [web]
       upload: 2MiB/s
       download: 20MiB/s
     - from: vpn

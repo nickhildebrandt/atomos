@@ -506,9 +506,8 @@ struct Prober {
     /// What the prober learnt of each network's DHCP since the machine was
     /// last [`unsettled`](Prober::unsettled).
     settled: std::sync::Mutex<dhcp::Settled>,
-    /// The port a route narrowed to ports is crossed on, by its two
-    /// networks: one it lets through, as a route open to every port is
-    /// crossed on the echo port.
+    /// The port a narrowed route is crossed on, by its two networks: one it
+    /// lets through, as a route open to every port is crossed on the echo port.
     narrowed: BTreeMap<(String, String), String>,
     /// Each network the machine was not there on when the prober stood
     /// there and waited for it ([`arrival`]), or handed the prober no
@@ -1599,11 +1598,11 @@ fn lost_said(network: &str, came: Result<(), String>) -> String {
 
 /// The claims handed, the claims file's `contents`: every one, which the
 /// prober stands ready for -- it listens on each port a route is let
-/// through on, and crosses a route narrowed to ports on one of them,
-/// whichever of the route's claims the run asks -- and those it asks,
-/// without the ones the run left out, `left_out` (Q-187). A route whose
-/// ports were left out is crossed on a port it lets through all the same,
-/// never on the echo port it drops.
+/// through on, and crosses a narrowed route on one of them, whichever of
+/// the route's claims the run asks -- and those it asks, without the ones
+/// the run left out, `left_out` (Q-187). A route whose ports were left out
+/// is crossed on a port it lets through all the same, never on the echo
+/// port it drops.
 fn stood_for_and_asked(contents: &str, left_out: &str) -> (Vec<Claim>, Vec<Claim>) {
     let (every, _) = crate::claim::read(contents);
     let mut asked = every.clone();

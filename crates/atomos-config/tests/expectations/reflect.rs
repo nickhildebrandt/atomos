@@ -62,13 +62,13 @@ fn reflecting_router(routes: &str) -> String {
     )
 }
 
-/// A route of the router's from `from` to `to`, with `ports` where it
-/// names any.
-fn route_between(from: &str, to: &str, ports: &[&str]) -> String {
-    let named = if ports.is_empty() {
+/// A route of the router's from `from` to `to`, carrying `families` where
+/// it names any.
+fn route_between(from: &str, to: &str, families: &[&str]) -> String {
+    let named = if families.is_empty() {
         String::new()
     } else {
-        format!("      ports: [{}]\n", ports.join(", "))
+        format!("      carries: [{}]\n", families.join(", "))
     };
     format!("    - from: {from}\n      to: {to}\n{named}")
 }
@@ -87,16 +87,13 @@ fn own(port: Port) -> Announced {
 }
 
 #[test]
-fn a_route_narrowed_to_ports_makes_each_claim_of_its_pair_once_in_order() {
+fn a_route_narrowed_to_a_family_makes_each_claim_of_its_pair_once_in_order() {
     // Technique: equivalence partitioning -- one route between two
-    // provided networks, narrowed to a TCP and a UDP port. Oracle: C1, C2
-    // and C4 -- the ids exactly, the first port seen and the next one the
-    // pair lacks unseen, one way where no route comes back.
-    let claims = reflected(&route_between(
-        "office",
-        "printers",
-        &["tcp/631", "udp/5353"],
-    ));
+    // provided networks, carrying printing: the ports IPP's and
+    // AppSocket's servers answer on, over TCP. Oracle: C1, C2 and C4 -- the ids exactly, the
+    // first port seen and the next one the pair lacks unseen, one way
+    // where no route comes back.
+    let claims = reflected(&route_between("office", "printers", &["printing"]));
     let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
     assert_eq!(
         ids,
@@ -183,8 +180,8 @@ fn a_network_announcing_into_two_is_claimed_under_flood_once() {
          provider\n  - network: guests\n    role: provider\n  - network: uplink\ndns:\n  \
          upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\nfirewall:\n  \
          routes:\n{}{}",
-        route_between("office", "printers", &["tcp/631"]),
-        route_between("guests", "printers", &["tcp/631"])
+        route_between("office", "printers", &["printing"]),
+        route_between("guests", "printers", &["printing"])
     );
     let claims = claims_on(project, &router);
     let ids = |prefix: &str| -> Vec<String> {
@@ -241,8 +238,8 @@ fn a_route_each_way_is_claimed_one_way_in_neither_direction() {
 
 #[test]
 fn a_route_to_every_port_announces_at_ipp_s_and_withholds_nothing() {
-    // Technique: boundary value -- a route that names no port reaches every
-    // one, so no port is lacked. Oracle: C1 -- seen at 631, IPP's, as a
+    // Technique: boundary value -- a route that names no family reaches
+    // every port, so no port is lacked. Oracle: C1 -- seen at 631, IPP's, as a
     // printer announces itself; nothing unseen.
     let claims = reflected(&route_between("office", "printers", &[]));
     let mdns = claim(&claims, "reflect:mdns/printers/office");
@@ -274,42 +271,13 @@ fn a_route_to_every_port_announces_at_ipp_s_and_withholds_nothing() {
 }
 
 #[test]
-fn a_route_of_udp_alone_is_announced_by_mdns_and_never_by_ssdp() {
-    // Technique: equivalence partitioning -- a route that reaches no TCP
-    // port. Oracle: C1 -- SSDP's `LOCATION` is reached over TCP, so no
-    // device on it can be reached through the route, and SSDP is claimed
-    // nowhere; multicast DNS announces at the UDP port.
-    let claims = reflected(&route_between("office", "printers", &["udp/5060"]));
-    assert!(
-        claims
-            .iter()
-            .all(|claim| !claim.id.starts_with("reflect:ssdp/")),
-        "{claims:?}"
-    );
-    assert_eq!(
-        claim(&claims, "reflect:mdns/printers/office").check,
-        Check::Reflected {
-            protocol: Discovery::Mdns,
-            announcer: "printers".to_owned(),
-            listener: "office".to_owned(),
-            seen: Some(own(Port::udp(5060))),
-            unseen: Some(own(Port::udp(5061))),
-        }
-    );
-}
-
-#[test]
 fn each_claim_is_broken_by_its_reflector_s_table_laid_over_without_what_it_announces() {
     // Technique: decision table over the claims of one pair. Oracle: C6 --
     // the table copied with the seen port replaced by one the pair lacks,
     // or with the pair the other way added, checked to be so, laid over
     // the table by the unit's own drop-in, the unit restarted; mended by
     // the drop-in and the copy taken away, the unit restarted.
-    let claims = reflected(&route_between(
-        "office",
-        "printers",
-        &["tcp/631", "tcp/632"],
-    ));
+    let claims = reflected(&route_between("office", "printers", &["printing"]));
     let commands = |id: &str| match &claim(&claims, id).breaker {
         Breaker::Commands {
             breaks,
@@ -324,8 +292,8 @@ fn each_claim_is_broken_by_its_reflector_s_table_laid_over_without_what_it_annou
     assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(
         breaks,
-        "sed 's#\"tcp/631\"#\"tcp/633\"#g' '/usr/lib/atomos/reflect/table.json' > \
-         '/run/atomos-broken-reflect-mdns.json' && grep -qF '\"tcp/633\"' \
+        "sed 's#\"tcp/631\"#\"tcp/632\"#g' '/usr/lib/atomos/reflect/table.json' > \
+         '/run/atomos-broken-reflect-mdns.json' && grep -qF '\"tcp/632\"' \
          '/run/atomos-broken-reflect-mdns.json' && chmod 0644 \
          '/run/atomos-broken-reflect-mdns.json' && mkdir -p \
          '/run/systemd/system/atomos-reflect@mdns.service.d' && printf %s '[Service]\n\
@@ -363,7 +331,7 @@ fn each_claim_is_broken_by_its_reflector_s_table_laid_over_without_what_it_annou
     let (breaks, _, outcome) = commands("reflect:rate/printers");
     assert_eq!(outcome, Outcome::Silent);
     assert!(
-        breaks.starts_with("sed 's#\"tcp/631\"#\"tcp/633\"#g' "),
+        breaks.starts_with("sed 's#\"tcp/631\"#\"tcp/632\"#g' "),
         "{breaks}"
     );
 }

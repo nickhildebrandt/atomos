@@ -125,7 +125,8 @@ it is one of a closed set, `block` where it holds others.
 | `firewall.routes.from` | fact | text | Refused: where the route starts; a route from anywhere would open everything |
 | `firewall.routes.to` | fact | text | Refused: where the route goes; a route to anywhere would open everything |
 | `firewall.routes.client_groups` | removed | none | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
-| `firewall.routes.ports` | narrowing | list of text | every port |
+| `firewall.routes.carries` | narrowing | list of `web`, `mail`, `mail_transfer`, `calls`, `vpn`, `push`, `messaging`, `infrastructure`, `database`, `cache`, `administration`, `legacy_lan`, `printing`, `streaming` | every TCP and UDP port, and an echo |
+| `firewall.routes.ports` | removed | none | none: refused wherever it is written -- a route carries what it is used for, by family, never a port (Q-336, decision 0082) |
 | `firewall.routes.rate` | narrowing | rate | none, not held |
 | `firewall.routes.upload` | narrowing | rate | none, not held |
 | `firewall.routes.download` | narrowing | rate | none, not held |

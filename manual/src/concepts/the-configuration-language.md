@@ -101,7 +101,7 @@ leaving it out mean:
 | **Standard** | The best answer whatever the purpose, fixed by a norm, an RFC or a measurement: `dnssec`, `isolation`, a pool's `encrypted` | The standard | Only to depart from it: a weakening, which holds the build until it is acknowledged with a reason. The standard itself written is refused, as it states nothing |
 | **Consequence** | What follows from the files: a machine's `file` in the project's entry | Derived, and printed with the line it follows from | Refused: a line already says it |
 | **Opening** | Who reaches what: `reachable_from`, a service's `speaks`, an account's `groups` | Nothing is reached | Opens what it names, and nothing else |
-| **Narrowing** | A limit on what its own entry opens: a route's `ports` | No limit within what that entry opened | Narrows that entry |
+| **Narrowing** | A limit on what its own entry opens: a route's `carries` | No limit within what that entry opened | Narrows that entry |
 | **The tool's own** | How atomos itself behaves, not the machine: a test's `timeout` and `status` | atomos's own limit, said wherever it acts | Changes atomos's verdict, never a machine |
 
 Behind the kinds are five classes. Choice, fact, standard and consequence

@@ -679,7 +679,7 @@ mod tests {
                           network: private\n    role: provider\n  - network: guests\n    role: \
                           provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  \
                           routes:\n    - from: private\n      to: external\n    - from: guests\n      \
-                          to: external\n      ports: [tcp/443]\n";
+                          to: external\n      carries: [web]\n";
 
     /// SSH from `from`, an administrator's account and key.
     fn ssh(from: &str) -> String {
@@ -1174,8 +1174,8 @@ mod tests {
             "guests",
             "external",
             &Carried::Ports {
-                tcp: vec![443],
-                udp: Vec::new()
+                tcp: vec![80, 443],
+                udp: vec![443]
             }
         )));
         assert!(carried.contains(&("private", "private", &Carried::Everything)));

@@ -15,7 +15,7 @@ use atomos_ip_address::Family;
 
 use crate::expectations::Origin;
 use crate::schema::Config;
-use crate::schema::firewall::{Protocol, Route, parse_port};
+use crate::schema::firewall::{Protocol, Route};
 use crate::schema::networks::{Internet, Network, Role, Served};
 use crate::schema::update::RECEIVE_PORT;
 
@@ -1806,28 +1806,25 @@ impl Hairpin {
 }
 
 /// What `route` carries (Q-255): `None` for every TCP and UDP port, as a
-/// route naming no `ports` permits, else the ports it names, each once, in
-/// the order it names them. The one reading of a route's ports: the
-/// firewall's forward chain and the reflector's pairs (decision 0284) both
-/// take it, so that what crosses and what is announced across never
-/// drift apart.
+/// route naming nothing in `carries` permits, else the ports a server of
+/// each protocol of the families it names answers on, each once, in order
+/// (decision 0460, [`crate::protocols::served`]). The one
+/// reading of what a route carries: the firewall's forward chain, the
+/// claims of it and the reflector's pairs (decision 0284) all take it, so
+/// that what crosses and what is announced across never drift apart.
 #[must_use]
 pub fn carried(route: &Route) -> Option<Vec<(Protocol, u16)>> {
-    if route.ports.is_empty() {
+    if route.carries.is_empty() {
         return None;
     }
-    let mut out: Vec<(Protocol, u16)> = Vec::new();
-    // Level one accepted every port, so each one parses.
-    for port in route
-        .ports
-        .iter()
-        .filter_map(|port| parse_port(&port.value))
-    {
-        if !out.contains(&(port.protocol, port.number)) {
-            out.push((port.protocol, port.number));
-        }
-    }
-    Some(out)
+    let families: Vec<crate::protocols::Family> =
+        route.carries.iter().map(|family| family.value).collect();
+    Some(
+        crate::protocols::served(&families)
+            .into_iter()
+            .map(|port| (port.protocol, port.number))
+            .collect(),
+    )
 }
 
 /// What this machine lets through from one client of a network it provides
@@ -1922,22 +1919,29 @@ mod tests {
     };
     use crate::schema::firewall::Route;
 
+    /// Verifies: REQ-FIREWALL-235. Technique: boundary value -- a family
+    /// written twice in one entry, which a machine's coherence refuses
+    /// ("is written twice in one entry") and the entry as read still holds
+    /// -- and partition over none and some. Oracle: `carried`'s contract,
+    /// the one reading the forward chain, its claims and the reflector's
+    /// pairs share: the ports the families' servers answer on, each once,
+    /// in order; none for a route that names none, every port.
     #[test]
-    fn a_port_a_route_names_twice_is_carried_once_in_the_order_written() {
-        // Technique: boundary value -- a port written twice in one entry,
-        // which a project's assembly refuses ("is written twice in one
-        // entry") and the entry as read still holds. Oracle: `carried`'s
-        // contract, the one reading the forward chain and the reflector's
-        // pairs share: each port once, in the order the route names them;
-        // none for a route that names none, every port.
+    fn a_family_a_route_names_twice_is_carried_once() {
         let route = |text: &str| -> Route {
             atomos_yaml::read(text).unwrap_or_else(|error| panic!("{}", crate::parser_said(&error)))
         };
         assert_eq!(
             carried(&route(
-                "from: a\nto: c\nports: [tcp/631, udp/5353, tcp/631]\n"
+                "from: a\nto: c\ncarries: [printing, administration, printing]\n"
             )),
-            Some(vec![(Protocol::Tcp, 631), (Protocol::Udp, 5353)])
+            Some(vec![
+                (Protocol::Tcp, 22),
+                (Protocol::Tcp, 631),
+                (Protocol::Tcp, 3389),
+                (Protocol::Tcp, 5900),
+                (Protocol::Tcp, 9100),
+            ])
         );
         assert_eq!(carried(&route("from: a\nto: c\n")), None);
     }

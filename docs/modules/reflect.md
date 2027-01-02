@@ -11,10 +11,10 @@ A device sees an announcement only if it may reach what is announced
 (network-isolation research, section 5.1). So the reflector reflects exactly
 what the firewall already lets through, and nothing else:
 
-- **Between two networks**: a route `from: T` `to: S` makes the pair
-  *announcer S, listener T*. What is announced on `S` -- a printer's `_ipp._tcp`,
-  a media server's SSDP `NOTIFY` -- is re-sent into `T`, filtered to what `T`'s
-  clients may reach: the route's `ports`, or every port where it names none.
+- **Between two networks**: a route `from: T` `to: S` makes the pair *announcer
+  S, listener T*. What is announced on `S` -- a printer's `_ipp._tcp`, a media
+  server's SSDP `NOTIFY` -- is re-sent into `T`, filtered to what `T`'s clients
+  may reach: what the route `carries`, or every port where it names nothing.
   What `T`'s clients ask is passed into `S`. Nothing of `T` is reflected into
   `S`: that needs a route the other way.
 - **Within one network whose clients are kept apart** (`isolation: clients`,
@@ -77,7 +77,7 @@ None of its own. What is reflected follows from fields other modules read:
 | Field | Effect here |
 | --- | --- |
 | `firewall.routes` | A route between two networks this machine provides, each with a wire and no internet behind it, makes a pair: its destination announces, its source listens |
-| `firewall.routes[].ports` | What the listener may reach of the announcer; every port where the route names none |
+| `firewall.routes[].carries` | What the listener may reach of the announcer: the ports of the families the route carries ([protocols](../schema/protocols.md#families)); every port where the route names none |
 | `networks[].isolation` | `clients` (the default): the openings of the project's machines on the network are reflected to its clients. `none`: the clients reach each other directly, and nothing is reflected within the network |
 
 Decided here and not offered:
@@ -207,12 +207,13 @@ the port the sender is on prevents that, not the reflector.
 | The firewall opens 5353 and 1900 on both networks of a pair, and the search port on the announcer alone | The listener is never searched |
 | A step with no table is refused | Nothing the planner does not produce |
 
-**The derivation** (`crates/atomos-config/tests/reflection.rs`): a pair exactly
-for each route between two provided, wired, internet-less networks, one way;
-its reach the route's ports, or every port; within an isolated network the
-machines' openings and none narrowed to one sender; nothing touching the
-internet, a tunnel or a network another machine provides; and a property test
-over generated route sets against a model written from those rules.
+**The derivation** (`crates/atomos-config/tests/reflection.rs`): a pair
+exactly for each route between two provided, wired, internet-less networks,
+one way; its reach the ports of what the route carries, or every port; within
+an isolated network the machines' openings and none narrowed to one sender;
+nothing touching the internet, a tunnel or a network another machine provides;
+and a property test over generated route sets against a model written from
+those rules.
 
 **The program** (`crates/atomos-reflect`): its table's reader, mDNS filtered
 record by record, SSDP read and filtered by where its devices are, and its
@@ -250,7 +251,8 @@ sends to both groups, the control that it is not deaf.
 
 **A route is what reflects.** A printer on `printers` is not found from
 `private` until a route `from: private` `to: printers` lets `private` reach it;
-and then only the services on the route's `ports` are announced.
+and then only the services on the ports of what the route `carries` are
+announced.
 
 **One way means one way.** With a route `from: private` `to: printers` alone, a
 printer never sees `private`'s announcements: nothing on `printers` may reach
@@ -270,7 +272,8 @@ repeats.
 
 ## Example
 
-A router whose office reaches the printers on IPP and raw printing:
+A router whose office reaches the printers on what printing carries, IPP
+and AppSocket:
 
 ```yaml
 # gw01.atomos.yaml
@@ -291,7 +294,7 @@ firewall:
   routes:
     - from: private
       to: printers
-      ports: [tcp/631, tcp/9100]
+      carries: [printing]
     - from: private
       to: external
 
@@ -308,7 +311,8 @@ acknowledge:
 ```
 
 The printers' `_ipp._tcp` announcements reach `private`, filtered to
-`tcp/631` and `tcp/9100`; nothing of `private` reaches `printers`.
+printing's ports, tcp/631 and tcp/9100, where its servers answer; nothing
+of `private` reaches `printers`.
 
 ## See also
 

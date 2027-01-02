@@ -188,8 +188,8 @@ fn allows_from(
 #[test]
 fn each_breaker_lays_a_table_the_reflector_reads_and_that_lets_its_announcement_no_longer_through()
 {
-    // Technique: decision table over the claims of a pair narrowed to
-    // ports, of one reaching every port, and of one within a network to a
+    // Technique: decision table over the claims of a pair narrowed to a
+    // family, of one reaching every port, and of one within a network to a
     // machine's opening. Oracle: the program's own
     // reader of its table, and its pair's `allows` -- the claim's seen
     // port let through by the table as built and not by the breaker's,
@@ -197,9 +197,7 @@ fn each_breaker_lays_a_table_the_reflector_reads_and_that_lets_its_announcement_
     // and not before. On the heap: three whole configurations are more
     // than a test's stack is to hold (clippy's `large_stack_arrays`).
     let configurations = vec![
-        router(
-            "    - from: office\n      to: printers\n      ports: [tcp/631, tcp/632, udp/5353]\n",
-        ),
+        router("    - from: office\n      to: printers\n      carries: [printing]\n"),
         router("    - from: office\n      to: printers\n"),
         within_office(),
     ]

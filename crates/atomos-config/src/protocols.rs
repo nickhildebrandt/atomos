@@ -23,16 +23,19 @@
 //! legacy protocols of a LAN among them -- so that what reads traffic by
 //! its use selects families of this one table rather than writing ports a
 //! second time: a guest network's outward allowlist (Q-561, roadmap
-//! M5.125), the outward denylist of internal networks (M5.124), and a
-//! route's named traffic (evening item 11.2 (a), roadmap M5.67).
+//! M5.125), the outward denylist of internal networks (M5.124), and what a
+//! route carries, `carries: [web, mail]` (decision D-20261222-2056-16, the
+//! coordinator's answer (a) to F-A1, roadmap M5.67).
 //!
-//! Each protocol carries two sets of ports, for its two readers. A service
-//! opens the ports a server of it answers on ([`Assignment`]): HTTPS's
-//! tcp/443, and no UDP port nothing answers on. A list that selects
-//! traffic by its use reads the ports the IANA registry assigns the
-//! protocol, over each transport it assigns ([`ApplicationProtocol::registered`]):
-//! SMB's tcp/445 and udp/445, so that a denylist leaves no half of what the
-//! registry gives the protocol open.
+//! Each protocol carries two sets of ports, for its two kinds of reader.
+//! What opens -- a service, and a route, which carries its families'
+//! servers' ports ([`served`]) -- reads the ports a server of it answers on
+//! ([`Assignment`]): HTTPS's tcp/443, and no UDP port nothing answers on. A
+//! list that shuts traffic out by its use reads the ports the IANA registry
+//! assigns the protocol, over each transport it assigns
+//! ([`ApplicationProtocol::registered`], [`registered`]): SMB's tcp/445 and
+//! udp/445, so that a denylist leaves no half of what the registry gives
+//! the protocol open.
 //!
 //! Two layers have the word protocol: the transport -- TCP or UDP,
 //! [`Protocol`], which a port is a number of -- and the application
@@ -50,7 +53,7 @@ use crate::schema::firewall::{Port, Protocol};
 /// What an application protocol is used for: the upper level of the
 /// catalogue, which what reads traffic by its use selects. A family of
 /// application protocols, never an address family.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Family {
     /// The web: HTTP in each of its versions.
     Web,
@@ -64,6 +67,9 @@ pub enum Family {
     Vpn,
     /// The push services a phone keeps a connection to.
     Push,
+    /// Messages relayed by a server: a person's chat, and what devices
+    /// publish and subscribe to.
+    Messaging,
     /// What a network runs for its own clients: names, addresses, time.
     Infrastructure,
     /// Databases and the stores that are queried as databases are.
@@ -75,27 +81,41 @@ pub enum Family {
     /// The legacy protocols of a LAN: Windows's file sharing and its
     /// calls, SNMP, Telnet.
     LegacyLan,
+    /// Printing: a print job sent to a printer, and its state asked.
+    Printing,
+    /// A camera's or a media server's stream asked for and controlled, the
+    /// stream itself where it is interleaved in that connection -- never
+    /// RTP over UDP, a flow of its own on ports each session negotiates.
+    Streaming,
 }
 
 impl Family {
     /// Every family, in the catalogue's order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 14] = [
         Self::Web,
         Self::Mail,
         Self::MailTransfer,
         Self::Calls,
         Self::Vpn,
         Self::Push,
+        Self::Messaging,
         Self::Infrastructure,
         Self::Database,
         Self::Cache,
         Self::Administration,
         Self::LegacyLan,
+        Self::Printing,
+        Self::Streaming,
     ];
 
-    /// The word the catalogue's page names it by.
+    /// What a refusal of an entry of `carries` names as expected.
+    pub const EXPECTED: &'static str = "a family of atomos's protocol catalogue, such as web, \
+                                        mail, calls or vpn -- the families: \
+                                        docs/schema/protocols.md";
+
+    /// The word the catalogue's page and a route's `carries` name it by.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Web => "web",
             Self::Mail => "mail",
@@ -103,12 +123,209 @@ impl Family {
             Self::Calls => "calls",
             Self::Vpn => "vpn",
             Self::Push => "push",
+            Self::Messaging => "messaging",
             Self::Infrastructure => "infrastructure",
             Self::Database => "database",
             Self::Cache => "cache",
             Self::Administration => "administration",
             Self::LegacyLan => "legacy_lan",
+            Self::Printing => "printing",
+            Self::Streaming => "streaming",
         }
+    }
+
+    /// What its protocols are, for a person: the catalogue's page's row
+    /// and the field table's word.
+    #[must_use]
+    pub const fn help(self) -> &'static str {
+        match self {
+            Self::Web => "HTTP in each of its versions",
+            Self::Mail => "A person's mail: submitting it and reading it, as a phone does",
+            Self::MailTransfer => "Mail between servers: what a mail exchanger answers in",
+            Self::Calls => "Calls and video calls: signalling, and the relays media goes through",
+            Self::Vpn => "Virtual private networks",
+            Self::Push => "The push services a phone keeps a connection to",
+            Self::Messaging => {
+                "Messages relayed by a server: a person's chat, and what devices publish and \
+                 subscribe to"
+            }
+            Self::Infrastructure => {
+                "What a network runs for its own clients: names, addresses, time"
+            }
+            Self::Database => "Databases, and the stores queried as databases are",
+            Self::Cache => "Caches in memory",
+            Self::Administration => "Administering a machine from elsewhere",
+            Self::LegacyLan => {
+                "The legacy protocols of a LAN: Windows's file sharing and its calls, SNMP, Telnet"
+            }
+            Self::Printing => "Printing: a print job sent to a printer, and its state asked",
+            Self::Streaming => {
+                "A camera's or a media server's stream asked for and controlled, the stream itself \
+                 interleaved in that connection"
+            }
+        }
+    }
+
+    /// The family named `word`, if any.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|family| family.word() == word)
+    }
+}
+
+/// The ports the IANA registry assigns the protocols of `families`, each
+/// once, in order: what a list that shuts traffic out by its use reads
+/// ([`ApplicationProtocol::registered`]), never a second table of ports.
+#[must_use]
+pub fn registered(families: &[Family]) -> Vec<Port> {
+    let mut ports: Vec<Port> = CATALOGUE
+        .iter()
+        .filter(|protocol| families.contains(&protocol.family))
+        .flat_map(|protocol| protocol.registered.iter().copied())
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports
+}
+
+/// The ports a server of each protocol of `families` answers on
+/// ([`ApplicationProtocol::standard_ports`]), each once, in order: what a
+/// route that names them carries (decision 0460, as the coordinator
+/// amended it on 2026-12-31), so that it opens only what a server answers
+/// on -- the web's tcp/80, tcp/443 and udp/443, no udp/80 -- and never a
+/// second table of ports.
+#[must_use]
+pub fn served(families: &[Family]) -> Vec<Port> {
+    let mut ports: Vec<Port> = CATALOGUE
+        .iter()
+        .filter(|protocol| families.contains(&protocol.family))
+        .flat_map(|protocol| protocol.standard_ports().iter().copied())
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports
+}
+
+/// The families, as the registry writes a closed list: made from
+/// [`Family::ALL`] when this crate is built, never a second list typed
+/// beside it.
+const FAMILY_WORDS: [crate::schema::registry::Word; Family::ALL.len()] = {
+    const NONE: crate::schema::registry::Word =
+        crate::schema::registry::Word { word: "", help: "" };
+    let mut words = [NONE; Family::ALL.len()];
+    let mut at = 0;
+    while at < words.len() {
+        words[at] = crate::schema::registry::Word {
+            word: Family::ALL[at].word(),
+            help: Family::ALL[at].help(),
+        };
+        at += 1;
+    }
+    words
+};
+
+/// A family, as a route's `carries` writes it: one word of a closed list.
+impl crate::schema::registry::Shaped for Family {
+    const SHAPE: crate::schema::registry::Shape =
+        crate::schema::registry::Shape::Value(crate::schema::registry::Value::Word(&FAMILY_WORDS));
+}
+
+impl fmt::Display for Family {
+    /// As `carries` writes it.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.word())
+    }
+}
+
+/// Text that names no family, and why: what a route carries is named by
+/// its use, never by a protocol of it or by a port (Q-336).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unfamiliar {
+    /// A protocol of the catalogue, which a route carries as its family.
+    #[error(
+        "{name} is a protocol of the family {family}: a route carries what it is used for, by \
+         family -- write {family}"
+    )]
+    Protocol {
+        /// The protocol's name.
+        name: &'static str,
+        /// Its family's word.
+        family: &'static str,
+    },
+    /// A transport and port, which no route carries by number (Q-336).
+    #[error(
+        "{written:?} is a port, and a route carries what it is used for, never a port (Q-336, \
+         the owner's decision of 2026-12-10) -- write the family its protocol belongs to, {}",
+        Family::EXPECTED
+    )]
+    Port {
+        /// The text.
+        written: String,
+    },
+    /// A word that names no family.
+    #[error(
+        "{word:?} is no family of atomos's protocol catalogue{}; expected {}",
+        suggested(nearest),
+        Family::EXPECTED
+    )]
+    Unknown {
+        /// The word.
+        word: String,
+        /// The families' words near it.
+        nearest: Vec<&'static str>,
+    },
+}
+
+impl FromStr for Family {
+    type Err = Unfamiliar;
+
+    /// Read one from its word.
+    fn from_str(word: &str) -> Result<Self, Unfamiliar> {
+        if let Some(family) = Self::named(word) {
+            return Ok(family);
+        }
+        if let Some(protocol) = named(word.split_once('/').map_or(word, |(name, _)| name)) {
+            return Err(Unfamiliar::Protocol {
+                name: protocol.name,
+                family: protocol.family.word(),
+            });
+        }
+        if crate::schema::firewall::parse_port(word).is_some() {
+            return Err(Unfamiliar::Port {
+                written: word.to_owned(),
+            });
+        }
+        Err(Unfamiliar::Unknown {
+            word: word.to_owned(),
+            nearest: atomos_yaml::near::nearest(word, Self::ALL.into_iter().map(Self::word)),
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for Family {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        /// Reads an entry of `carries` from its word.
+        struct Text;
+
+        impl Visitor<'_> for Text {
+            type Value = Family;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(Family::EXPECTED)
+            }
+
+            fn visit_str<E: de::Error>(self, written: &str) -> Result<Family, E> {
+                written.parse().map_err(E::custom)
+            }
+
+            fn visit_u64<E: de::Error>(self, written: u64) -> Result<Family, E> {
+                Err(E::custom(Unfamiliar::Port {
+                    written: written.to_string(),
+                }))
+            }
+        }
+
+        deserializer.deserialize_any(Text)
     }
 }
 
@@ -155,9 +372,10 @@ pub struct ApplicationProtocol {
     pub assignment: Assignment,
     /// The ports the IANA registry assigns it, over each transport the
     /// registry assigns -- or, where it assigns the protocol none, the
-    /// software's documented default: what a list that selects traffic by
-    /// its use reads (M5.124, M5.125). None for a protocol with no port of
-    /// its own.
+    /// software's documented default: what a list that shuts traffic out
+    /// by its use reads (M5.124), where what opens -- a route, an
+    /// allowlist (M5.125) -- reads a server's ports. None for a protocol
+    /// with no port of its own.
     pub registered: &'static [Port],
     /// Whether the internet has any business reaching it.
     pub internet: Judgement,
@@ -416,6 +634,49 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         family: Family::Push,
         assignment: Assignment::Ports(&[Port::tcp(5228)]),
         registered: &[Port::tcp(5228)],
+        internet: Judgement::Ordinary,
+        network_control: None,
+    },
+    ApplicationProtocol {
+        name: "xmpp",
+        title: "XMPP, a person's chat and presence: a client's connection, STARTTLS",
+        standard: "RFC 6120, RFC 6121",
+        family: Family::Messaging,
+        assignment: Assignment::Ports(&[Port::tcp(5222)]),
+        registered: &[Port::tcp(5222)],
+        internet: Judgement::Ordinary,
+        network_control: None,
+    },
+    ApplicationProtocol {
+        name: "xmppserver",
+        title: "XMPP between servers, STARTTLS",
+        standard: "RFC 6120",
+        family: Family::Messaging,
+        assignment: Assignment::Ports(&[Port::tcp(5269)]),
+        registered: &[Port::tcp(5269)],
+        internet: Judgement::Ordinary,
+        network_control: None,
+    },
+    ApplicationProtocol {
+        name: "mqtt",
+        title: "MQTT, what devices publish and subscribe to, in the clear",
+        standard: "MQTT 5.0 (OASIS)",
+        family: Family::Messaging,
+        assignment: Assignment::Ports(&[Port::tcp(1883)]),
+        registered: &[Port::tcp(1883), Port::udp(1883)],
+        internet: Judgement::NoBusiness(
+            "MQTT in the clear, whose every password and message anybody on the way reads -- \
+             mqtts carries the same over TLS",
+        ),
+        network_control: None,
+    },
+    ApplicationProtocol {
+        name: "mqtts",
+        title: "MQTT over TLS",
+        standard: "MQTT 5.0 (OASIS)",
+        family: Family::Messaging,
+        assignment: Assignment::Ports(&[Port::tcp(8883)]),
+        registered: &[Port::tcp(8883), Port::udp(8883)],
         internet: Judgement::Ordinary,
         network_control: None,
     },
@@ -710,6 +971,46 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         registered: &[Port::tcp(162), Port::udp(162)],
         internet: Judgement::NoBusiness(
             "SNMP's notifications, which only the network's own devices send",
+        ),
+        network_control: None,
+    },
+    ApplicationProtocol {
+        name: "ipp",
+        title: "The Internet Printing Protocol, over TLS or in the clear",
+        standard: "RFC 8011, RFC 7472",
+        family: Family::Printing,
+        assignment: Assignment::Ports(&[Port::tcp(631)]),
+        registered: &[Port::tcp(631), Port::udp(631)],
+        internet: Judgement::NoBusiness(
+            "a printer, which only the network it prints for should reach, and whose jobs and \
+             flaws strangers would otherwise send it",
+        ),
+        network_control: None,
+    },
+    ApplicationProtocol {
+        name: "appsocket",
+        title: "AppSocket, a print job's bytes sent to a printer as they are",
+        standard: "the IANA registry's pdl-datastream",
+        family: Family::Printing,
+        assignment: Assignment::Ports(&[Port::tcp(9100)]),
+        registered: &[Port::tcp(9100), Port::udp(9100)],
+        internet: Judgement::NoBusiness(
+            "a printer's raw port, which prints whatever reaches it, from anybody, with no \
+             account and no encryption",
+        ),
+        network_control: None,
+    },
+    ApplicationProtocol {
+        name: "rtsp",
+        title: "RTSP, a stream asked for and controlled, and the stream interleaved in its \
+                connection, never RTP over UDP",
+        standard: "RFC 7826, RFC 2326",
+        family: Family::Streaming,
+        assignment: Assignment::Ports(&[Port::tcp(554)]),
+        registered: &[Port::tcp(554), Port::udp(554)],
+        internet: Judgement::NoBusiness(
+            "a camera's stream, which shows anybody who asks what the camera sees, and whose \
+             firmware's flaws botnets spread by",
         ),
         network_control: None,
     },
@@ -1031,8 +1332,8 @@ mod tests {
     use atomos_objects::NetworkControl;
 
     use super::{
-        ApplicationProtocol, Assignment, CATALOGUE, Family, Judgement, Spoken, UNLISTED, Unspoken,
-        named,
+        ApplicationProtocol, Assignment, CATALOGUE, Family, Judgement, Spoken, UNLISTED,
+        Unfamiliar, Unspoken, named, registered, served,
     };
     use crate::schema::firewall::Port;
 
@@ -1236,12 +1537,7 @@ mod tests {
     /// number over TCP and UDP alike.
     #[test]
     fn the_legacy_lan_and_mail_transfer_families_are_m5_124_s_denylist() {
-        let mut selected: Vec<Port> = CATALOGUE
-            .iter()
-            .filter(|protocol| matches!(protocol.family, Family::LegacyLan | Family::MailTransfer))
-            .flat_map(|protocol| protocol.registered.iter().copied())
-            .collect();
-        selected.sort_unstable();
+        let selected = registered(&[Family::LegacyLan, Family::MailTransfer]);
         let mut owners: Vec<Port> = [25, 135, 136, 137, 138, 139, 445, 23, 161, 162]
             .into_iter()
             .flat_map(|number| [Port::tcp(number), Port::udp(number)])
@@ -1450,11 +1746,14 @@ mod tests {
                 "calls",
                 "vpn",
                 "push",
+                "messaging",
                 "infrastructure",
                 "database",
                 "cache",
                 "administration",
-                "legacy_lan"
+                "legacy_lan",
+                "printing",
+                "streaming"
             ]
         );
     }
@@ -1478,6 +1777,236 @@ mod tests {
                 ("dhcp", NetworkControl::Dhcpv4),
                 ("dhcpv6", NetworkControl::Dhcpv6)
             ]
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-235, REQ-SERVICES-18. Technique: exhaustive,
+    /// metamorphic. Oracle: specification (protocols.md: a route carries
+    /// its families' servers' ports, a denylist shuts out their registered
+    /// ones, and a port of either belongs to one family alone) and the
+    /// relation of a union.
+    ///
+    /// For each of the two readings, the ports a selection of families
+    /// takes are its protocols' and no others; a selection of two is the
+    /// union of each alone, and the two never share a port, so that a route
+    /// that carries one family carries nothing of another's, and a denylist
+    /// that names one shuts out nothing of another's.
+    #[test]
+    fn a_selection_of_families_takes_its_protocols_ports_alone() {
+        /// A reading of a selection of families: the servers' ports or the
+        /// registered ones.
+        type Selection = fn(&[Family]) -> Vec<Port>;
+        /// What one protocol gives that reading.
+        type OfOne = fn(&ApplicationProtocol) -> &'static [Port];
+        let readings: [(Selection, OfOne); 2] = [
+            (served, ApplicationProtocol::standard_ports),
+            (registered, |protocol| protocol.registered),
+        ];
+        for (selected, of) in readings {
+            for family in Family::ALL {
+                let mut own: Vec<Port> = CATALOGUE
+                    .iter()
+                    .filter(|protocol| protocol.family == family)
+                    .flat_map(|protocol| of(protocol).iter().copied())
+                    .collect();
+                own.sort_unstable();
+                own.dedup();
+                assert_eq!(selected(&[family]), own, "{family}");
+                for other in Family::ALL {
+                    let mut union = selected(&[family]);
+                    union.extend(selected(&[other]));
+                    union.sort_unstable();
+                    union.dedup();
+                    assert_eq!(selected(&[family, other]), union, "{family}, {other}");
+                    assert_eq!(selected(&[other, family]), union, "{other}, {family}");
+                    if other != family {
+                        assert!(
+                            selected(&[family])
+                                .iter()
+                                .all(|port| !selected(&[other]).contains(port)),
+                            "{family} and {other} share a port"
+                        );
+                    }
+                }
+            }
+            assert_eq!(selected(&[]), Vec::<Port>::new());
+        }
+    }
+
+    /// Verifies: REQ-FIREWALL-235. Technique: partition over the
+    /// transports. Oracle: specification (the coordinator's ruling of
+    /// 2026-12-31 on the review of decision 0460: a route carries the union
+    /// of its families' servers' ports, and the registered ports stay the
+    /// denylists'; RFC 9110 sections 4.2.1 and 4.2.2, RFC 9114 section 3.1: HTTP answers
+    /// on tcp/80, HTTPS on tcp/443, HTTP/3 on udp/443).
+    ///
+    /// The web a route carries is tcp/80, tcp/443 and udp/443 -- not udp/80,
+    /// which the registry assigns HTTP and no server answers on -- while a
+    /// denylist of the web shuts out all four; printing is carried on TCP
+    /// alone, its registered UDP ports never.
+    #[test]
+    fn a_route_carries_what_a_family_s_servers_answer_on_and_no_other_registered_port() {
+        assert_eq!(
+            served(&[Family::Web]),
+            [Port::tcp(80), Port::tcp(443), Port::udp(443)]
+        );
+        assert_eq!(
+            registered(&[Family::Web]),
+            [Port::tcp(80), Port::tcp(443), Port::udp(80), Port::udp(443)]
+        );
+        assert_eq!(
+            served(&[Family::Printing]),
+            [Port::tcp(631), Port::tcp(9100)]
+        );
+        assert_eq!(
+            served(&[Family::Administration]),
+            [Port::tcp(22), Port::tcp(3389), Port::tcp(5900)]
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-235. Technique: partition, syntax. Oracle:
+    /// specification (D-20261222-2056-16: a route names the traffic it
+    /// lets through by the families of the one catalogue, never by port;
+    /// Q-336).
+    ///
+    /// Each family is read from its word and said back as it; a protocol's
+    /// name is refused naming its family, a moved one too; a transport and
+    /// port is refused as a port; a word near a family's offers it; a word
+    /// far from every family offers none.
+    #[test]
+    fn a_family_is_read_from_its_word_and_nothing_else_is_one() {
+        for family in Family::ALL {
+            assert_eq!(family.word().parse::<Family>(), Ok(family));
+            assert_eq!(family.to_string(), family.word());
+            assert!(!family.help().is_empty(), "{family}");
+        }
+        for (written, refused) in [
+            (
+                "https",
+                Unfamiliar::Protocol {
+                    name: "https",
+                    family: "web",
+                },
+            ),
+            (
+                "postgresql/15432",
+                Unfamiliar::Protocol {
+                    name: "postgresql",
+                    family: "database",
+                },
+            ),
+            (
+                "tcp/443",
+                Unfamiliar::Port {
+                    written: "tcp/443".to_owned(),
+                },
+            ),
+            (
+                "wbe",
+                Unfamiliar::Unknown {
+                    word: "wbe".to_owned(),
+                    nearest: vec!["web"],
+                },
+            ),
+            (
+                "everything",
+                Unfamiliar::Unknown {
+                    word: "everything".to_owned(),
+                    nearest: Vec::new(),
+                },
+            ),
+        ] {
+            assert_eq!(written.parse::<Family>(), Err(refused), "{written}");
+        }
+        let said = atomos_error::said(&"https".parse::<Family>().expect_err("refused"));
+        assert!(said.contains("write web"), "{said}");
+        let said = atomos_error::said(&"tcp/443".parse::<Family>().expect_err("refused"));
+        assert!(said.contains("never a port (Q-336"), "{said}");
+        let said = atomos_error::said(&"wbe".parse::<Family>().expect_err("refused"));
+        assert!(said.contains("did you mean `web`?"), "{said}");
+    }
+
+    /// Verifies: REQ-SERVICES-15, REQ-SERVICES-18. Technique: partition.
+    /// Oracle: specification -- RFC 6120 section 14.7 (XMPP's client and
+    /// server ports), the OASIS MQTT 5.0 standard section 4.2 with the IANA
+    /// registry's `mqtt` and `secure-mqtt`, RFC 8011 and RFC 7472 (IPP),
+    /// the registry's `pdl-datastream`, RFC 7826 (RTSP 2.0, which runs over
+    /// TCP alone, where RFC 2326's RTSP 1.0 had UDP too) with the
+    /// registry's `rtsp`, RFC 2326 section 10.12 and RFC 7826 Appendix C.2
+    /// (a stream interleaved in RTSP's connection; RTP over UDP on ports
+    /// each session negotiates otherwise); Q-336 and Q-479 (what has no
+    /// business on the internet, and a protocol in the clear weaker than
+    /// the standard warned).
+    ///
+    /// The rows forgottenjoin's J0874 asked for and those a route to a
+    /// printers' or a cameras' network names: each on its standard's port,
+    /// in its family, what sends passwords in the clear or reaches a
+    /// printer or a camera judged as having no business on the internet,
+    /// its TLS form and chat ordinary; and RTSP said to carry a stream
+    /// interleaved in its connection alone, never RTP over UDP, which the
+    /// route to its port does not carry.
+    #[test]
+    fn messaging_printing_and_streaming_are_judged_as_q_336_judges_the_others() {
+        for (name, family, ports, ordinary) in [
+            ("xmpp", Family::Messaging, &[Port::tcp(5222)][..], true),
+            (
+                "xmppserver",
+                Family::Messaging,
+                &[Port::tcp(5269)][..],
+                true,
+            ),
+            ("mqtt", Family::Messaging, &[Port::tcp(1883)][..], false),
+            ("mqtts", Family::Messaging, &[Port::tcp(8883)][..], true),
+            ("ipp", Family::Printing, &[Port::tcp(631)][..], false),
+            ("appsocket", Family::Printing, &[Port::tcp(9100)][..], false),
+            ("rtsp", Family::Streaming, &[Port::tcp(554)][..], false),
+        ] {
+            let protocol = named(name).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(protocol.family, family, "{name}");
+            assert_eq!(protocol.standard_ports(), ports, "{name}");
+            assert_eq!(protocol.internet == Judgement::Ordinary, ordinary, "{name}");
+        }
+        assert_eq!(
+            registered(&[Family::Messaging]),
+            [
+                Port::tcp(1883),
+                Port::tcp(5222),
+                Port::tcp(5269),
+                Port::tcp(8883),
+                Port::udp(1883),
+                Port::udp(8883)
+            ]
+        );
+        assert_eq!(
+            registered(&[Family::Printing]),
+            [
+                Port::tcp(631),
+                Port::tcp(9100),
+                Port::udp(631),
+                Port::udp(9100)
+            ]
+        );
+        assert_eq!(
+            registered(&[Family::Streaming]),
+            [Port::tcp(554), Port::udp(554)]
+        );
+        assert_eq!(
+            read("mqtt")
+                .no_business_on_the_internet()
+                .map(|why| why.contains("in the clear")),
+            Some(true)
+        );
+        let rtsp = named("rtsp").map(|protocol| protocol.title);
+        assert!(
+            rtsp.is_some_and(
+                |title| title.contains("interleaved") && title.contains("never RTP over UDP")
+            ),
+            "{rtsp:?}"
+        );
+        assert!(
+            Family::Streaming.help().contains("interleaved"),
+            "{}",
+            Family::Streaming.help()
         );
     }
 }

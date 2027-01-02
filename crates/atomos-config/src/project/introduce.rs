@@ -582,15 +582,27 @@ fn reached(machine: &Config, network: &str) -> Vec<Reached> {
 /// project on it opens to it (Q-492), once the project is assembled -- its
 /// backups' endpoints and links derived, which open ports of their own --
 /// and a machine refused that opens something to a network whose clients
-/// are kept apart with no address there to be reached at. A member of the
-/// provider's own pair answers the clients as the provider does, on the
-/// wire: nothing of its is let through from one client to another.
+/// are kept apart with no address there to be reached at, and a route
+/// refused that names a family a service on its destination network speaks
+/// on a port the route does not carry. A member of the provider's own pair
+/// answers the clients as the provider does, on the wire: nothing of its
+/// is let through from one client to another.
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] as [`unreachable_apart`] says.
+/// [`Error::Invalid`] as [`unreachable_apart`] and
+/// [`super::check::routes_carry_what_they_name`] say, both said at once.
 pub(super) fn told_what_they_open(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
-    unreachable_apart(machines)?;
+    let mut refusals = Vec::new();
+    if let Err(refused) = unreachable_apart(machines) {
+        refusals.push(refused);
+    }
+    if let Err(refused) = super::check::routes_carry_what_they_name(machines) {
+        refusals.push(refused);
+    }
+    if let Some(refused) = Error::every(refusals) {
+        return Err(refused);
+    }
     let pair_of = |entry: &Entry| {
         entry
             .pair

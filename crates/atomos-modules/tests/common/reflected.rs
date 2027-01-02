@@ -21,8 +21,9 @@ networks:
     internet: exposed
 ";
 
-/// The router of [`ROUTED_PROJECT`]: `lan` reaches the printers on IPP and
-/// raw printing alone, and the internet; nothing reaches `lan`.
+/// The router of [`ROUTED_PROJECT`]: `lan` reaches the printers on what
+/// printing carries alone -- IPP and `AppSocket` --, and the internet;
+/// nothing reaches `lan`.
 pub(crate) const ROUTER: &str = "\
 networks:
   - network: lan
@@ -35,7 +36,7 @@ firewall:
   routes:
     - from: lan
       to: printers
-      ports: [tcp/631, tcp/9100]
+      carries: [printing]
     - from: lan
       to: uplink
 dns:

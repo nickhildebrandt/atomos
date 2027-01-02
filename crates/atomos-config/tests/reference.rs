@@ -374,6 +374,12 @@ const UNWRITTEN: &[Unwritten] = &[
         text: "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: [tcp/80]\n",
     },
     Unwritten {
+        kind: File::Image,
+        field: "firewall.routes.ports",
+        refused: "syntax",
+        text: "firewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [tcp/443]\n",
+    },
+    Unwritten {
         kind: File::Project,
         field: "database_clusters.postgresql",
         refused: "syntax",
@@ -579,11 +585,17 @@ fn every_field_no_file_writes_is_one_the_schema_reads_and_the_reader_refuses() {
                 // A removed key is refused for itself, with the decision that
                 // took it: not for another key of its text read first.
                 if unwritten.refused == "syntax" {
-                    let key = unwritten.field.rsplit('.').next().unwrap_or_default();
+                    // Found by its path: two blocks refuse `ports`, each
+                    // with its own reason.
                     let removal = atomos_config::schema::removed::REMOVALS
                         .iter()
-                        .find(|removal| removal.key == key)
-                        .unwrap_or_else(|| panic!("{key} is no removal"));
+                        .find(|removal| {
+                            removal
+                                .paths
+                                .iter()
+                                .any(|(_, path)| *path == unwritten.field)
+                        })
+                        .unwrap_or_else(|| panic!("{} is no removal", unwritten.field));
                     let opening: String = removal.why.chars().take(40).collect();
                     assert!(words.contains(&opening), "{}: {words}", unwritten.field);
                 }

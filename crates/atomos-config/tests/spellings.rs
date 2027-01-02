@@ -531,7 +531,7 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
     // another word.
     use atomos_config::schema::removed::{
         DyndnsEvery, FeedsKey, Journal, LoggedBy, OwnAccess, PhysicalAccess, Postgres,
-        ProjectFirewall, Proprietary, REMOVALS, Refusal, UseOfFeeds, VaultPin,
+        ProjectFirewall, Proprietary, REMOVALS, Refusal, RoutePorts, UseOfFeeds, VaultPin,
     };
     for one in [
         Refusal::of::<OwnAccess>(),
@@ -545,6 +545,7 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
         Refusal::of::<Proprietary>(),
         Refusal::of::<VaultPin>(),
         Refusal::of::<PhysicalAccess>(),
+        Refusal::of::<RoutePorts>(),
     ] {
         assert_eq!(
             REMOVALS.iter().filter(|listed| **listed == one).count(),

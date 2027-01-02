@@ -2456,7 +2456,7 @@ impl Carriage {
 
     fn clauses(&self, echo: &str, written: impl Fn(&str, &str) -> String) -> Vec<String> {
         if self.every {
-            // No ports named means any TCP or UDP port and an echo, which
+            // No family named means any TCP or UDP port and an echo, which
             // asks whether the other side is there (Q-255) -- and nothing
             // else, which is what "everything else is forbidden in
             // principle" looks like when it is written down rather than

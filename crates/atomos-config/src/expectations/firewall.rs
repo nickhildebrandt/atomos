@@ -36,8 +36,8 @@ use crate::openings::Counting;
 use crate::schema::Config;
 use crate::schema::firewall::{
     Connections, Port, Protocol, RULESET_FILE, RULESET_UNIT, Rated, Route, Way,
-    network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
-    peer_attempts_set, route_limit,
+    network_concurrent_set, network_limit, network_new_set, nft_named_limit, peer_attempts_set,
+    route_limit,
 };
 use crate::schema::networks::{Fixed, Isolation, Network, Role, Served};
 
@@ -1287,23 +1287,26 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
     }
 }
 
-/// What a route restricts itself to, when it restricts itself: its ports,
-/// each forwarded, and its rate, each way it holds.
+/// What a route restricts itself to, when it restricts itself: each port
+/// of the families it carries forwarded (decision 0460), and its rate, each
+/// way it holds.
 fn narrowing(route: &Route) -> Vec<Expectation> {
     let mut out = Vec::new();
     let pair = format!("{}->{}", route.from.value, route.to.value);
 
-    // Level one accepted every port, so each one parses.
-    let ports = route
-        .ports
-        .iter()
-        .filter_map(|declared| parse_port(&declared.value).map(|port| (declared, port)));
+    // Each port once, at the line naming its family: a family written
+    // twice is refused before, and no two families share a port.
+    let ports = route.carries.iter().flat_map(|declared| {
+        crate::protocols::served(&[declared.value])
+            .into_iter()
+            .map(move |port| (declared, port))
+    });
     for (declared, port) in ports {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("firewall:port/{pair}/{}", declared.value),
+            id: format!("firewall:port/{pair}/{}", port.written()),
             level: Level::Four,
-            origin: Origin::placed("firewall.routes.ports", declared),
+            origin: Origin::placed("firewall.routes.carries", declared),
             // Forwarded: approached from one network, answered by a host on
             // the other.
             check: Check::ForwardsPort {
@@ -1649,9 +1652,9 @@ fn core_services(config: &Config) -> Vec<Expectation> {
 
 /// Where this machine answers an echo, and where an echo crosses it (Q-255):
 /// on each network it serves, and on none other -- one the internet is
-/// behind least of all; and through each route that names no port, which
-/// carries one beside TCP and UDP, while a route that names its ports
-/// carries none.
+/// behind least of all; and through each route that names no family, which
+/// carries one beside TCP and UDP, while a route that names the families
+/// it carries carries none.
 fn echoes(config: &Config) -> Vec<Expectation> {
     let echoed = crate::openings::echoed(config);
     let mut out: Vec<Expectation> = config
@@ -1681,7 +1684,7 @@ fn echoes(config: &Config) -> Vec<Expectation> {
         .collect();
     for route in &config.firewall.routes {
         let (from, to) = (&route.from.value, &route.to.value);
-        let answered = route.ports.is_empty();
+        let answered = route.carries.is_empty();
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: format!(

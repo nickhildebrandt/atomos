@@ -387,8 +387,8 @@ fn the_step_says_what_the_ruleset_lets_in() {
 
 // --- what crosses ------------------------------------------------------
 
-/// A machine that routes, with everything a route can say on it: ports, and a
-/// limit.
+/// A machine that routes, with everything a route can say on it: what it
+/// carries, and a limit.
 fn router() -> Case {
     Case::new(
         concat!(
@@ -414,7 +414,7 @@ fn router() -> Case {
             "  routes:\n",
             "    - from: private\n",
             "      to: external\n",
-            "      ports: [tcp/443, udp/123]\n",
+            "      carries: [web]\n",
             "      rate: 1000/s\n",
         ),
     )
@@ -502,11 +502,12 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
         "iifname \"private-wg\" udp dport 123 ",
         // The network's routes, counted in the same named limits as the
         // wire's.
-        "iifname \"private-wg\" oifname \"external\" tcp dport { 443 } accept",
-        "iifname \"private-wg\" oifname \"external\" tcp dport { 443 } limit name \
+        "iifname \"private-wg\" oifname \"external\" tcp dport { 80, 443 } accept",
+        "iifname \"private-wg\" oifname \"external\" udp dport { 443 } accept",
+        "iifname \"private-wg\" oifname \"external\" tcp dport { 80, 443 } limit name \
          \"route.private.external.egress\" drop",
         "iifname \"external\" oifname \"private-wg\" ct direction reply meta l4proto tcp ct \
-         original proto-dst { 443 } limit name \"route.private.external.ingress\" drop",
+         original proto-dst { 80, 443 } limit name \"route.private.external.ingress\" drop",
         // And the network's clients kept apart, the peers among them
         // (Q-492): what one of them sends another, on the wire or through
         // the tunnel, dropped and its sender counted.
@@ -574,8 +575,8 @@ const OFFICE: &str = "name: office\ndomain: home.arpa\nsites:\n  - name: here\n 
 /// The router's file in [`OFFICE`], its clients routed out to the web.
 const GW: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
                   provider\n  - network: external\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-                  firewall:\n  routes:\n    - from: private\n      to: external\n      ports: \
-                  [tcp/443]\n";
+                  firewall:\n  routes:\n    - from: private\n      to: external\n      carries: \
+                  [web]\n";
 
 /// The file server's file in [`OFFICE`].
 const NAS: &str = "networks:\n  - network: private\n    address: 192.168.10.20\nservices:\n  - \
@@ -720,18 +721,29 @@ fn a_route_is_from_a_network_to_a_network_and_tells_nothing_inside_them_apart() 
 }
 
 #[test]
-fn a_route_that_names_ports_carries_those_and_nothing_else() {
+fn a_route_that_names_a_family_carries_its_ports_and_nothing_else() {
+    // Verifies: REQ-FIREWALL-235. Technique: partition over the transports
+    // -- a family whose servers answer on different ports over TCP and
+    // over UDP, so that each transport's set is told apart from the
+    // other's. Oracle: protocols.md -- the web carries what HTTP's servers
+    // answer on: 80 and 443 over TCP, 443 alone over UDP (HTTP/3) -- and
+    // Q-255: a narrowed route carries no everything-clause.
     let baseline = router().rules();
 
-    assert!(baseline.contains("tcp dport { 443 } accept"), "{baseline}");
-    assert!(baseline.contains("udp dport { 123 } accept"), "{baseline}");
+    for (way, ports) in [("tcp", "{ 80, 443 }"), ("udp", "{ 443 }")] {
+        let forwarded =
+            format!("iifname \"private\" oifname \"external\" {way} dport {ports} accept");
+        assert!(baseline.contains(&forwarded), "{forwarded}:\n{baseline}");
+        let replied = format!("meta l4proto {way} ct original proto-dst {ports} ");
+        assert!(baseline.contains(&replied), "{replied}:\n{baseline}");
+    }
     // The resolver's wall holds both protocols to port 53 of what the
     // machine sends itself, which is no route's.
     assert!(
         !baseline
             .lines()
             .any(|line| line.contains("meta l4proto { tcp, udp }") && !line.contains("meta skuid ")),
-        "a route that named ports does not also permit everything:\n{baseline}"
+        "a route that named a family does not also permit everything:\n{baseline}"
     );
 }
 
@@ -818,12 +830,12 @@ fn a_route_s_rate_is_one_named_limit_each_way_that_its_rules_share() {
         // replies to what it began the other (Q-124).
         "limit route.private.external.egress {\n\t\trate over 1000/second\n\t}",
         "limit route.private.external.ingress {\n\t\trate over 1000/second\n\t}",
-        "iifname \"private\" oifname \"external\" tcp dport { 443 } \
+        "iifname \"private\" oifname \"external\" tcp dport { 80, 443 } \
          limit name \"route.private.external.egress\" drop",
-        "iifname \"private\" oifname \"external\" udp dport { 123 } \
+        "iifname \"private\" oifname \"external\" udp dport { 443 } \
          limit name \"route.private.external.egress\" drop",
         "iifname \"external\" oifname \"private\" ct direction reply meta l4proto udp ct \
-         original proto-dst { 123 } limit name \"route.private.external.ingress\" drop",
+         original proto-dst { 443 } limit name \"route.private.external.ingress\" drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -987,14 +999,14 @@ fn a_network_s_rate_is_one_bucket_each_way_over_every_route_from_it() {
     for rule in [
         "limit network.private.egress {\n\t\trate over 2 mbytes/second\n\t}",
         "limit network.private.ingress {\n\t\trate over 20 mbytes/second\n\t}",
-        "iifname \"private\" oifname \"external\" tcp dport { 443 } \
+        "iifname \"private\" oifname \"external\" tcp dport { 80, 443 } \
          limit name \"network.private.egress\" drop\t# what private starts, together, egress",
-        "iifname \"private\" oifname \"external\" udp dport { 123 } \
+        "iifname \"private\" oifname \"external\" udp dport { 443 } \
          limit name \"network.private.egress\" drop",
         "iifname \"external\" oifname \"private\" ct direction reply meta l4proto tcp ct \
-         original proto-dst { 443 } limit name \"network.private.ingress\" drop",
+         original proto-dst { 80, 443 } limit name \"network.private.ingress\" drop",
         // The route's own stays, a level of its own.
-        "iifname \"private\" oifname \"external\" tcp dport { 443 } \
+        "iifname \"private\" oifname \"external\" tcp dport { 80, 443 } \
          limit name \"route.private.external.egress\" drop",
     ] {
         assert!(written.contains(rule), "{rule} is missing:\n{written}");
@@ -1013,10 +1025,10 @@ fn a_network_s_rate_is_one_bucket_each_way_over_every_route_from_it() {
         .project_with("    vlan: 20\n", "    vlan: 20\n    rate: 5MiB/s\n")
         .rules();
     for rule in [
-        "iifname \"private-wg\" oifname \"external\" tcp dport { 443 } \
+        "iifname \"private-wg\" oifname \"external\" tcp dport { 80, 443 } \
          limit name \"network.private.egress\" drop",
         "iifname \"external\" oifname \"private-wg\" ct direction reply meta l4proto tcp ct \
-         original proto-dst { 443 } limit name \"network.private.ingress\" drop",
+         original proto-dst { 80, 443 } limit name \"network.private.ingress\" drop",
     ] {
         assert!(joined.contains(rule), "{rule} is missing:\n{joined}");
     }
@@ -1894,8 +1906,8 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
             router().machine_with("rate: 1000/s", "upload: 100/min"),
         ),
         (
-            "a route that names no port",
-            router().machine_with("      ports: [tcp/443, udp/123]\n", ""),
+            "a route that names no family",
+            router().machine_with("      carries: [web]\n", ""),
         ),
         (
             "a network with a rate each way and ceilings of its own",
@@ -2674,9 +2686,9 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
         router().machine_with("rate: 1000/s", "download: 10MiB/s\n      upload: 1MiB/s"),
         // One way left out.
         router().machine_with("rate: 1000/s", "download: 20/s"),
-        // A route that names no port, which carries every TCP and UDP port
+        // A route that names no family, which carries every TCP and UDP port
         // and an echo through its limit.
-        router().machine_with("      ports: [tcp/443, udp/123]\n", ""),
+        router().machine_with("      carries: [web]\n", ""),
         // A network's own rate, each way apart, and its own ceilings
         // (roadmap M5.64).
         router_whose_private_says(
@@ -2889,9 +2901,11 @@ fn six_networks() -> Config {
         let _ = writeln!(machine, "  - network: {name}\n    role: provider");
         let _ = writeln!(routes, "    - from: {name}\n      to: external");
     }
+    // The cameras reached for their streams: RTSP, the stream interleaved
+    // in its connection.
     routes.push_str(
-        "    - from: office\n      to: lab\n      ports: [tcp/22, tcp/443]\n    - from: office\n      \
-         to: cameras\n      ports: [tcp/554, udp/554]\n",
+        "    - from: office\n      to: lab\n      carries: [administration, web]\n    - from: \
+         office\n      to: cameras\n      carries: [streaming]\n",
     );
     let _ = writeln!(
         machine,

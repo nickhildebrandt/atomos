@@ -1474,15 +1474,53 @@
           "x-atomos-kind": "removed",
           "x-atomos-absent": "none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16)"
         },
-        "ports": {
-          "description": "Restrict the permission to these ports. Absent means any TCP or UDP port.",
+        "carries": {
+          "description": "What it carries, by the families of atomos's protocol catalogue it names -- `web`, `mail`, `calls`, `vpn` --, the ports each family's servers answer on and no others. Absent, every TCP and UDP port and an echo.",
           "type": "array",
           "items": {
             "type": "string",
-            "x-atomos-value": "text"
+            "enum": [
+              "web",
+              "mail",
+              "mail_transfer",
+              "calls",
+              "vpn",
+              "push",
+              "messaging",
+              "infrastructure",
+              "database",
+              "cache",
+              "administration",
+              "legacy_lan",
+              "printing",
+              "streaming"
+            ],
+            "x-atomos-words": {
+              "web": "HTTP in each of its versions",
+              "mail": "A person's mail: submitting it and reading it, as a phone does",
+              "mail_transfer": "Mail between servers: what a mail exchanger answers in",
+              "calls": "Calls and video calls: signalling, and the relays media goes through",
+              "vpn": "Virtual private networks",
+              "push": "The push services a phone keeps a connection to",
+              "messaging": "Messages relayed by a server: a person's chat, and what devices publish and subscribe to",
+              "infrastructure": "What a network runs for its own clients: names, addresses, time",
+              "database": "Databases, and the stores queried as databases are",
+              "cache": "Caches in memory",
+              "administration": "Administering a machine from elsewhere",
+              "legacy_lan": "The legacy protocols of a LAN: Windows's file sharing and its calls, SNMP, Telnet",
+              "printing": "Printing: a print job sent to a printer, and its state asked",
+              "streaming": "A camera's or a media server's stream asked for and controlled, the stream itself interleaved in that connection"
+            },
+            "x-atomos-value": "word"
           },
           "x-atomos-kind": "narrowing",
-          "x-atomos-absent": "every port"
+          "x-atomos-absent": "every TCP and UDP port, and an echo"
+        },
+        "ports": {
+          "description": "The port numbers it was narrowed to before it said what it carries: refused wherever it is written (Q-336, decision 0082).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written -- a route carries what it is used for, by family, never a port (Q-336, decision 0082)"
         },
         "rate": {
           "description": "A limit on this route as a whole, each way alike.",

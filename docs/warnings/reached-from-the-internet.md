@@ -21,10 +21,12 @@ reached:
 - a service that speaks what has no business there by
   [its protocol's judgement](../schema/protocols.md) -- DNS, DHCP, a clock,
   a database or a cache, an administration interface such as SSH or a
-  remote desktop, Windows's sharing, SNMP, Telnet -- or what nobody has
-  judged, software the catalogue does not describe (`tcp/7777`) -- the
-  subject `service` and the service's name, `service web` say, never
-  taken for `ssh` or `updates` whatever the service is called.
+  remote desktop, Windows's sharing, SNMP, Telnet, a printer, a camera's
+  stream (RTSP), MQTT in the clear (its TLS form `mqtts` is ordinary) -- or
+  what nobody has judged, software the catalogue does not describe
+  (`tcp/7777`) -- the subject `service` and the service's name, `service
+  web` say, never taken for `ssh` or `updates` whatever the service is
+  called.
 
 A service is one finding, however many such protocols it speaks: one root
 cause, one finding (Q-617). The finding lists every such protocol, each

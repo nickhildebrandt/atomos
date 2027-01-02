@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The firewall: every pair of networks, the routes narrowed to ports and
-//! held to rates, and every client's ceilings.
+//! The firewall: every pair of networks, the routes narrowed to the
+//! families they carry and held to rates, and every client's ceilings.
 
 use atomos_config::expectations::{Breaker, Check, Level};
 use atomos_config::schema::firewall::{Port, Protocol};
@@ -125,7 +125,7 @@ const NARROWED: &str = indoc! {"
       routes:
         - from: private
           to: external
-          ports: [tcp/443]
+          carries: [web]
           rate: 1000/s
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
@@ -134,25 +134,56 @@ const NARROWED: &str = indoc! {"
 "};
 
 #[test]
-fn a_route_narrowed_to_a_port_is_asked_across_it_by_any_host_of_its_network() {
-    // What a narrowed route lets through is a host on the far network,
-    // through this machine -- not this machine's own address there -- for
-    // any host on the source network: the network is the whole of who may
-    // cross, and nothing inside it is told apart.
+fn a_route_narrowed_to_a_family_is_asked_across_it_on_each_of_its_ports() {
+    // Verifies: REQ-FIREWALL-235. What a narrowed route lets through is a
+    // host on the far network, through this machine -- not this machine's
+    // own address there -- for any host on the source network: the network
+    // is the whole of who may cross, and nothing inside it is told apart.
+    // Technique: exhaustive over the ports the family's servers answer on.
+    // Oracle: protocols.md: `web` carries what HTTP's servers answer on,
+    // tcp/80, tcp/443 and udp/443 (HTTP/3), each claimed at the line naming
+    // the family, and no other port -- udp/80, which the registry assigns
+    // and nothing answers on, least of all -- and no echo (Q-255: an echo
+    // where it carries everything).
     let expectations = claims_on(NARROWED_ON, NARROWED);
+    let mut forwarded: Vec<&str> = expectations
+        .iter()
+        .filter(|expectation| {
+            expectation
+                .id
+                .starts_with("firewall:port/private->external/")
+        })
+        .map(|expectation| expectation.id.as_str())
+        .collect();
+    forwarded.sort_unstable();
+    assert_eq!(
+        forwarded,
+        [
+            "firewall:port/private->external/tcp/443",
+            "firewall:port/private->external/tcp/80",
+            "firewall:port/private->external/udp/443",
+        ]
+    );
     let forwarded = expectations
         .iter()
-        .find(|expectation| expectation.id == "firewall:port/private->external/tcp/443")
+        .find(|expectation| expectation.id == "firewall:port/private->external/udp/443")
         .expect("the port is claimed");
     assert_eq!(
         forwarded.check,
         Check::ForwardsPort {
             from: "private".to_owned(),
             to: "external".to_owned(),
-            port: Port::tcp(443),
+            port: Port::udp(443),
         }
     );
     assert_eq!(forwarded.level, Level::Four);
+    assert_eq!(forwarded.origin.field(), "firewall.routes.carries");
+    assert!(
+        expectations
+            .iter()
+            .any(|expectation| expectation.id == "firewall:no_echoes/private->external"),
+        "a narrowed route carries no echo"
+    );
     let routed = expectations
         .iter()
         .find(|expectation| expectation.id == "firewall:routes/private->external")

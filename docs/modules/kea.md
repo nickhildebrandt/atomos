@@ -616,7 +616,7 @@ firewall:
       to: external
     - from: private
       to: printers
-      ports: [tcp/631]
+      carries: [printing]
 vault:
   unlock: passphrase
 

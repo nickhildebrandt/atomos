@@ -42,14 +42,14 @@ and `dnssec`, the world's zone holding every name a test asks for), `http`
 4 -- `reachable`, `encrypted` and `audit` (`ssh`, or a site by its name). What
 is asked from outside is the prober's, which `atomos test` asks on its line
 once the machine's own daemon has answered: the prober's round asks again
-while the machine settles, and a test is asked once. `ping` crosses a
-route that names no port, which carries an echo beside TCP and UDP (Q-255). Of step 5,
-`postgres` was built -- a query as the server's superuser, answering true or
-holding a text -- and is removed with the native PostgreSQL module
+while the machine settles, and a test is asked once. `ping` crosses a route
+that names no family, which carries an echo beside TCP and UDP (Q-255). Of
+step 5, `postgres` was built -- a query as the server's superuser, answering
+true or holding a text -- and is removed with the native PostgreSQL module
 (**Dropped 2026-12-16**, owner, voice: PostgreSQL runs only through
-CloudNativePG in k3s, Q-362, roadmap M5.9); its successor, a kind that
-asks the project's CloudNativePG database, comes with M5.9. `container` waits on W10. Step 3, what is measured, waits on
-how a bound is written (Q-256).
+CloudNativePG in k3s, Q-362, roadmap M5.9); its successor, a kind that asks
+the project's CloudNativePG database, comes with M5.9. `container` waits on
+W10. Step 3, what is measured, waits on how a bound is written (Q-256).
 
 ## Not here
 

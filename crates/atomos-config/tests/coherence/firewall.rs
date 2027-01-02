@@ -168,7 +168,9 @@ fn a_route_to_itself_is_refused_with_what_holds_within_its_network() {
     // firewall: a kept-apart network's clients reach each other through
     // this machine only on a project machine's openings, a network of
     // `isolation: none` accepts its own clients' traffic, and what a
-    // wire's switch carries never comes here).
+    // wire's switch carries never comes here) and Q-492: a peer path
+    // names its ends, never a blanket trust of a whole network -- so a
+    // route within one stays refused whatever it carries.
     let refused = |project: &str, network: &str| {
         let c = expect_contradiction_on(
             project,
@@ -185,9 +187,18 @@ fn a_route_to_itself_is_refused_with_what_holds_within_its_network() {
     assert_eq!(
         refused(PROJECT, "private"),
         "what one of the network's clients sends another passes through this host and is \
-         dropped, but for what a machine of the project opens on the network (Q-492); a route \
-         within one network is not built (Q-492's second half, roadmap M5.67)"
+         dropped, but for a path to a named end: a machine of the project's service whose \
+         `reachable_from` names the network (Q-492). A route from the network to itself would \
+         open every client to every other, which Q-492 rules out; a device that runs no atomos \
+         is named by its entry of the device directory once roadmap M5.294 builds it on M18.33"
     );
+    // Narrowed to one family, it is the same blanket path between every
+    // two clients: refused alike.
+    let c = expect_contradiction_on(
+        PROJECT,
+        &fw("  routes:\n    - from: private\n      to: private\n      carries: [printing]\n"),
+    );
+    assert_eq!(c.problem, "a route goes from \"private\" to itself");
     let open = PROJECT.replace("    vlan: 170\n", "    vlan: 170\n    isolation: none\n");
     assert_eq!(
         refused(&open, "private"),
@@ -217,58 +228,57 @@ fn the_same_permission_twice_is_refused() {
 }
 
 #[test]
-fn a_port_twice_in_one_entry_is_refused() {
-    // Written differently, the same port: nftables would carry it once, and
-    // the reader of the file would wonder which of the two was meant.
+fn a_family_twice_in_one_entry_is_refused() {
+    // Verifies: REQ-FIREWALL-235. Technique: boundary value -- a family
+    // written twice beside another. Oracle: the rule of one statement
+    // (Q-089): nftables would carry its ports once, and the reader of the
+    // file would wonder which of the two was meant.
     let c = expect_contradiction_on(
         PROJECT,
         &fw(indoc! {"
           routes:
             - from: private
               to: external
-              ports: [tcp/443, udp/443, tcp/0443]
+              carries: [web, mail, web]
     "}),
     );
-    assert_eq!(c.primary.field, "firewall.routes.ports");
-    assert!(
-        c.problem.contains("tcp/0443 is written twice"),
-        "{}",
-        c.problem
-    );
+    assert_eq!(c.primary.field, "firewall.routes.carries");
+    assert!(c.problem.contains("web is written twice"), "{}", c.problem);
 }
 
 #[test]
-fn an_entry_that_carries_every_port_of_another_is_the_same_permission_twice() {
-    let c = expect_contradiction_on(
-        PROJECT,
-        &fw(indoc! {"
-          routes:
-            - from: private
-              to: external
-              ports: [tcp/80, tcp/443]
-            - from: private
-              to: external
-              ports: [tcp/443]
-    "}),
-    );
-    assert!(c.problem.contains("permitted twice"), "{}", c.problem);
-    assert!(c.remedy.contains("every port"), "{}", c.remedy);
+fn an_entry_that_carries_every_family_of_another_is_the_same_permission_twice() {
+    // Verifies: REQ-FIREWALL-235. Technique: partition -- the earlier entry
+    // wider, then narrower. Oracle: set inclusion of the families carried.
+    for (first, second) in [("[web, mail]", "[mail]"), ("[mail]", "[mail, web]")] {
+        let c = expect_contradiction_on(
+            PROJECT,
+            &fw(&format!(
+                "  routes:\n    - from: private\n      to: external\n      carries: {first}\n    \
+                 - from: private\n      to: external\n      carries: {second}\n"
+            )),
+        );
+        assert!(c.problem.contains("permitted twice"), "{}", c.problem);
+        assert!(c.remedy.contains("every family"), "{}", c.remedy);
+    }
 }
 
 #[test]
-fn the_same_pair_on_other_ports_is_one_entry_and_said_to_be() {
-    // Not "permitted twice": neither entry permits what the other does. One
-    // entry with both ports says the same, and the remedy says so.
+fn the_same_pair_carrying_other_families_is_one_entry_and_said_to_be() {
+    // Verifies: REQ-FIREWALL-235. Not "permitted twice": neither entry
+    // permits what the other does. One entry with both families says the
+    // same, and the remedy says so. Technique: partition (disjoint sets).
+    // Oracle: set inclusion, neither way.
     let c = expect_contradiction_on(
         PROJECT,
         &fw(indoc! {"
           routes:
             - from: private
               to: external
-              ports: [tcp/80]
+              carries: [web]
             - from: private
               to: external
-              ports: [tcp/443]
+              carries: [mail]
               rate: 100/s
     "}),
     );
@@ -277,17 +287,19 @@ fn the_same_pair_on_other_ports_is_one_entry_and_said_to_be() {
         "{}",
         c.problem
     );
-    assert!(c.remedy.contains("ports of both"), "{}", c.remedy);
+    assert!(c.remedy.contains("families of both"), "{}", c.remedy);
     assert!(!c.problem.contains("twice"), "{}", c.problem);
 }
 
 #[test]
-fn an_entry_for_every_port_beside_one_for_some_permits_them_twice() {
-    // The same pair twice, once on every port and once on one: the one
-    // with every port already carries it, whichever is written first.
+fn an_entry_for_every_port_beside_one_for_some_families_permits_them_twice() {
+    // Verifies: REQ-FIREWALL-235. The same pair twice, once carrying
+    // everything and once one family: the one that carries everything
+    // already carries it, whichever is written first. Technique: partition
+    // over the order. Oracle: absent `carries` is every TCP and UDP port.
     for (first, second) in [
-        ("\n      ports: [tcp/22]", ""),
-        ("", "\n      ports: [tcp/22]"),
+        ("\n      carries: [administration]", ""),
+        ("", "\n      carries: [administration]"),
     ] {
         let c = expect_contradiction_on(
             PROJECT,
@@ -301,17 +313,17 @@ fn an_entry_for_every_port_beside_one_for_some_permits_them_twice() {
 }
 
 #[test]
-fn a_port_number_is_just_a_number() {
-    // There used to be a blanket refusal of 53, 67, 68 and 123 here, and it
-    // was too blunt: a user may run their own service on any of them. What
-    // needs protecting is atomos's own resolver and time service, and that
-    // follows from the network role and the matrix rather than from a rule
-    // about numbers -- see the derived service claims.
-    for port in ["udp/53", "udp/67", "udp/123", "tcp/53"] {
+fn every_family_is_a_route_s_to_carry() {
+    // Verifies: REQ-FIREWALL-235. Technique: exhaustive over the catalogue's
+    // families. Oracle: protocols.md ("Families"): a route carries any
+    // family -- what reaches atomos's own resolver or clock follows from
+    // the network's role and the matrix, never from a rule about what a
+    // route may carry.
+    for family in atomos_config::protocols::Family::ALL {
         accepts_on(
             PROJECT,
             &fw(&format!(
-                "routes:\n  - from: private\n    to: external\n    ports: [{port:?}]\n"
+                "routes:\n  - from: private\n    to: external\n    carries: [{family}]\n"
             )),
         );
     }
@@ -366,7 +378,7 @@ fn a_full_router_configuration_is_accepted() {
           routes:
             - from: private
               to: external
-              ports: [tcp/443, tcp/80]
+              carries: [web, mail]
               rate: 1000/s
         dns:
           upstream: [9.9.9.9, 149.112.112.112]

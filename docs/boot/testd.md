@@ -208,8 +208,8 @@ unescaped is part of the field it is in.
 | `ntp-answers` | the address; the claim is that a time request sent to its port 123 gets the clock's answer to it |
 | `answers-anew` | name, and what its answer holds; the claim is that the machine's resolver, what it kept of the name forgotten first -- `flush <name>` told Unbound through atomos's own client of its control socket (decision 0313), its addresses, aliases and any failure kept for it gone -- answers the name asked by `dig` with that in its answer: asked of its servers now, so that a way out cut and back that left the resolver unable to ask them fails it, where an answer it kept would not (measurement 0440). A resolver that refuses the forgetting, or cannot be reached, fails it, saying which |
 | `routes` | from, to |
-| `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
-| `no-route` | from, to, and a port where only that port is meant: sent by a host on `from`, which a route narrowed to other ports does not let through there |
+| `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to the families it carries lets through, at one of their ports |
+| `no-route` | from, to, and a port where only that port is meant: sent by a host on `from`, which a route narrowed to other families' ports does not let through there |
 | `echoed`, `not-echoed` | from, to; the claim is that an echo (ICMP) sent from a host on `from` to one on `to` is answered through this machine -- or, `not-echoed`, is not |
 | `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, the method, the request's media type or `-`, the file its content is read from or `-`, its content in base64 or `-`, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the instance's root where the prober has it, for its host by a DNS name among the certificate's subject alternative names, read from what curl writes out of the certificates it was sent, as curl takes the subject's common name where none is there and RFC 9525 section 2 takes it for no name -- with that method and that content, is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either. The content is the file `body` names, which the build never reads: the image carries `-`, and `atomos test` fills the content in when it tests the machine of a configuration, reading the file beside the file that names it -- the machine's or its project's, as the origin says. The prober writes it to a file of its own and hands curl that, never the line; a request whose content it was not handed -- an image tested on its own -- it does not ask. A plain-HTTP page asked with `GET` or `HEAD`, which asking twice changes nothing of, is read again by atomos's one client beside curl ([a page read twice](#a-page-read-twice)), and fails either way where the two read it apart |
 | `http-node`, `http-node-not` | the fields of `http` up to the content, then an RFC 9535 JSONPath query and a value where one is written (M3.150); the claim is that the page so asked is answered with the status and a JSON document in which the query selects a node -- with the value, one that is it: a string by its text, a number by its decimal form, `true`, `false`, `null` by that word -- or, `http-node-not`, with the status and a JSON document in which it selects none such. An answer of another status, or no JSON document, fails either |
@@ -265,18 +265,17 @@ system credential `atomos.left-out`, which systemd keeps in
 and says nothing of it. The run reports it as left out. Leaving a claim out
 changes what is asked, never how another claim is: the prober still stands
 ready for every claim handed -- it listens on each port a route is let
-through on, and crosses a route narrowed to ports on one of them, however
-many of the route's `forwards-port` claims are left out (the gateway's
-breaking test of 2026-12-27 left them out, and the route was crossed on the
-echo port it drops). An acceptance test
-hands a machine the same credential for the claims it cannot hold where the
-test boots it, each with why (`left_out_of` in the acceptance tests), and
-judges every other; or, judging some claims alone, every other claim its
-image carries (`judged_alone`). The gateway built without its settings,
-whose networks, the world past them and the clock it reaches by them
-cannot hold, took 195 seconds from its daemon's start to its summary,
-waiting for them; left out, 0.3 seconds for the claims it judged then
-(measured 2026-12-23).
+through on, and crosses a narrowed route on one of them, however many of the
+route's `forwards-port` claims are left out (the gateway's breaking test of
+2026-12-27 left them out, and the route was crossed on the echo port it
+drops). An acceptance test hands a machine the same credential for the
+claims it cannot hold where the test boots it, each with why (`left_out_of`
+in the acceptance tests), and judges every other; or, judging some claims
+alone, every other claim its image carries (`judged_alone`). The gateway
+built without its settings, whose networks, the world past them and the
+clock it reaches by them cannot hold, took 195 seconds from its daemon's
+start to its summary, waiting for them; left out, 0.3 seconds for the claims
+it judged then (measured 2026-12-23).
 
 **An attack is a round of its own** (decision 0152, amended 2026-12-25). A
 claim that freezes, kills or starves the workload to prove itself -- the

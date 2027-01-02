@@ -173,8 +173,10 @@ MTU it can carry. The sender lowers its size and sends again. This is
 
 ## Where atomos uses it
 
-- Every opening of an atomos firewall and every route that names ports
-  names them as `tcp/<n>` or `udp/<n>`, the protocol and the port together.
+- A configuration names a service by the protocol it speaks and a route
+  by the families of traffic it carries, never by a port; where a port has
+  to be written -- software atomos's catalogue does not describe -- it is
+  `tcp/<n>` or `udp/<n>`, the protocol and the port together.
 - Under a flood, atomos answers TCP handshakes to public ports in its
   firewall with SYN cookies and announces an MSS of 1380, which fits the
   narrowest common path in the preceding table, as

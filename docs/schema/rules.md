@@ -135,7 +135,9 @@ every rule below serves:
   [atomos's catalogue](protocols.md), whose standard gives its ports and
   whose judgement the risk analysis reads. A port number is written only
   where the software listens elsewhere than its protocol's standard, a
-  difference of the environment, as WireGuard's `port` is.
+  difference of the environment, as WireGuard's `port` is. A route says
+  what it `carries` by the families of the same catalogue, never by port
+  ([decision 0460](../decisions/0460-a-route-carries-families-never-ports.md)).
 
 ## The files
 
@@ -547,7 +549,7 @@ nothing is written -- does not exist: what was one is now the
 | **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `speaks`, an account's `groups`, a kiosk's `allow` |
-| **narrowing** | Nothing | a route's `ports`, an allowance's `networks` (D3) |
+| **narrowing** | Nothing | a route's `carries`, an allowance's `networks` (D3) |
 | **tool** | the tool's own | a test's `timeout`, `status`, `method` and `network`, a variable's `timeout` and `working_directory` |
 
 - **S-CLASS-12.** A field that holds others is a *list* of one noun, absent
@@ -573,7 +575,8 @@ nothing is written -- does not exist: what was one is now the
   row: it is a key nobody knows, refused with the keys its block takes, its
   successor among them (Q-331). A key whose successor says something of
   another kind, which no renaming carries over, is a removal again: a
-  service's `ports`, numbers, where `speaks` names the protocol (Q-336).
+  service's `ports`, numbers, where `speaks` names the protocol, and a
+  route's, where `carries` names the families of its traffic (Q-336).
 
 - **S-CLASS-13. One word, one kind**: a leaf name is of one kind wherever a
   file writes it -- `reachable_from` an opening on SSH as on a service,
@@ -628,9 +631,10 @@ nothing is written -- does not exist: what was one is now the
      what each costs. How the vault opens is such a choice: the way
      decides who can open the machine's secrets.
 - **S-CLASS-3 (D3). A narrowing never opens.** An absent narrowing -- a
-  route's `ports`, a kiosk's `deny`, a desktop's `applications` and
-  `without` -- leaves what its own entry deliberately opened as it is. It is the single case where absence means
-  "more", and only within what that entry opened.
+  route's `carries`, a kiosk's `deny`, a desktop's `applications` and
+  `without` -- leaves what its own entry deliberately opened as it is. It
+  is the single case where absence means "more", and only within what that
+  entry opened.
 - **S-CLASS-4 (D4). A fact is required where atomos can neither know nor
   derive it, and no assumption about it is conservative**: where a wrong
   guess would change what the thing *is* -- its identity, its data, its
@@ -1170,6 +1174,7 @@ today, with what ends it.
 | `by` | The machine of the project a project's test is asked by, or the administrator who admitted, vouched for, confirmed or replaced something, by name. | preposition; reference; a relation word | English |  |
 | `cache` | How much of the build machine's disk the project's builds may keep in the build cache, kept to what an image or a record still uses where it is not written. | singular; block | English | `build_cache`, `store` |
 | `capacity` | The room a virtual machine's pool's partition offers on the disk the build makes, sparse until written, an extent and not a bound. | singular; value | English | `size`, `disk_size` |
+| `carries` | What a forwarding permission lets through, by the families of atomos's protocol catalogue, `web` or `mail`, each carrying the ports its protocols' servers answer on, and every TCP and UDP port where none is named. | verb; values | English | `ports`, `protocols`, `allows`, `traffic` |
 | `certificate_revocations` | The brake's limits, rates such as `2/h` or `10/d`, on certificates revoked, by one administrator or under `project` by all together. | plural; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. |  |
 | `collection` | The organisation's own TAXII 2.1 collection a threat entry takes instead of a feed, by its URL. | singular; value | standard: TAXII 2.1 (OASIS) | `feed_url`, `taxii`, `source` |
 | `command` | A program to run with no shell, as a list of its absolute path and its arguments, for a variable's value on the build machine, a service, a kiosk's application, a workload's container or its migrator, or a test that holds where the program ends with 0. | singular; values; a test's kind | English | `exec`, `cmd`, `run` |
@@ -1306,7 +1311,6 @@ today, with what ends it.
 | `pool` | A ZFS pool of the machine, by its name, whose disks an entry of the settings file binds. | singular; reference | tool: ZFS | `zpool` |
 | `pools` | The machine's ZFS pools, each declared with its name in the machine's file and bound to its disks in the settings file, an ordered list because pools are partitioned in the order written. | plural; entries; one noun at both levels | tool: ZFS | `zpools`, `volumes` |
 | `port` | A TCP or UDP port, `tcp/22`, that a test asks to answer or a forwarding is asked on, or the UDP port a WireGuard network's provider or a link's ends answer on. *Departs:* A WireGuard network's and a link's `port` is a bare number, `51820`, where every other port is written with its protocol, `tcp/22`; M3.177 makes it `udp/51820`. | singular; value; a test's kind | standard: RFC 9293 and RFC 768 | `socket`, `adapter` |
-| `ports` | TCP or UDP ports, each `tcp/80` or `udp/53`, that a forwarding permission is narrowed to. | plural; values | standard: RFC 9293 and RFC 768 |  |
 | `position` | Where a site or a room is, by latitude and longitude, and the radius its machines are within, the project's own record and never told to an application. | singular; block | English | `location`, `coordinates`, `geo` |
 | `power_feeds` | How many independent power feeds supply the machines of a place -- a room, or a site's machines that name no room -- as a data centre's A and B feeds, each machine drawing from as many of them as it has `power_supplies`. | plural; value | English | `power`, `feeds` |
 | `power_supplies` | How many power supplies of its own a machine draws through, each on another of its place's feeds, as a server with one supply on each of a room's A and B feeds; one supply, or two on one feed, is a single power feed. | plural; value | English | `psus`, `supplies`, `power` |
@@ -1343,7 +1347,7 @@ today, with what ends it.
 | `rooms` | The parts of a site -- server rooms, floors, buildings -- each a failure domain a machine's entry may name as its `room`, with its position where the project writes one. | plural; entries | English | `zones`, `areas`, `locations` |
 | `rotated` | The recovery keys the current one replaced, oldest first, each with the day it was replaced, how many uses it had signed and the signature that links it to its successor. *Departs:* Entries named by a participle where S-BLOCK-2 asks for a plural noun; the records leave the file for the signed ledger (M9.43). | participle; entries | English | `previous_keys`, `history` |
 | `route` | In a test, a network that traffic sent from the network `from` is asked to reach through the machine, by its name. | singular; reference | atomos: A route is an entry of a routing table, while the test asks that traffic is forwarded through the machine; M3.177 renames it `forwarding`, as the firewall's `routes` becomes `forwarding`. | `reach`, `path` |
-| `routes` | The firewall's permissions to forward traffic through the machine, each from one network to another, narrowed to ports and held to rates where it says so; everything else is denied. | plural; entries | atomos: Each entry permits forwarding from one network to another, which a route, an entry of a routing table, is not; M3.177 renames it `forwarding`, the kernel's forward path and OpenWrt's word, freeing 'route' for routes. | `rules`, `policies` |
+| `routes` | The firewall's permissions to forward traffic through the machine, each from one network to another, narrowed to the families it carries and held to rates where it says so; everything else is denied. | plural; entries | atomos: Each entry permits forwarding from one network to another, which a route, an entry of a routing table, is not; M3.177 renames it `forwarding`, the kernel's forward path and OpenWrt's word, freeing 'route' for routes. | `rules`, `policies` |
 | `secret` | A workload's variable's source that gives it the value of a secret of the project's vault itself -- the held finding `secret-in-environment`. | singular; value | English | `value_from`, `secret_value` |
 | `secret_changes` | The brake's limits on secrets changed, as counts per hour or per day (`[2/h, 10/d]`), for one administrator or, under `project`, for every administrator together. | plural; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. |  |
 | `secret_file` | A workload's variable's source that gives it the absolute path of a file under `/run/secrets`, named by the variable, that holds a secret of the project's vault -- the `_FILE` convention of images. | singular; value | tool: Docker secrets (the `_FILE` convention) | `secret_path`, `path_to_secret` |
@@ -1489,6 +1493,7 @@ today, with what ends it.
 | locales | A locale, by its name. | `locale` | tool: the GNU C Library's supported locales |
 | packages | A package of Debian's archive, by its name. | `package`, `packages` | tool: Debian |
 | password mechanisms | The mechanism an outside system proves its password by, `scram-sha-256`, as PostgreSQL spells it. | `password_authentication` | standard: RFC 7677 (SCRAM-SHA-256) |
+| protocol families | What an application protocol of the catalogue is used for, `web`, `mail`, `calls`, `vpn`, which a forwarding permission carries (docs/schema/protocols.md, "Families"). | `carries` | atomos: The families are atomos's own grouping of its own catalogue (Q-336, Q-561, decision 0460); no standard groups application protocols by their use. |
 | protocols | The application protocols a service speaks, each with the ports a server of it opens and the judgement the risk analysis reads (docs/schema/protocols.md). | `speaks` | atomos: The catalogue is atomos's own (Q-336); each protocol is named as its standard names it, and its ports are the IANA port registry's. |
 | request methods | A request method, as HTTP spells it, `GET` or another. | `method` | standard: RFC 9110 |
 | rights | The fixed rights an administrator holds -- `full`, `rollout`, `enrol`, `diagnostics`, `lock`. | `right`, `rights` | atomos: The catalogue of acts an administrator signs is atomos's own (decision 0096); each right is named for the act it allows. |
@@ -1523,7 +1528,7 @@ Each row names the rules it holds by their identifiers.
 | S-LANGUAGE-3 | The classes (S-CLASS-1 to S-CLASS-9) and S-SHAPE-2 in the reader; review where a block is designed (S-EXTEND-1) |
 | S-PRINCIPLE-1, S-PRINCIPLE-2, S-PRINCIPLE-3, S-PRINCIPLE-4, S-PRINCIPLE-5 | The rules that serve each; review of every block that touches the schema (S-EXTEND-1) |
 | S-PRINCIPLE-6 | The schema's types: every block refuses a key it does not take, naming the keys it does (`tests/spellings.rs` refuses each spelling withdrawn) |
-| S-PRINCIPLE-7 | The schema's types: a service's `speaks` read against the catalogue (`atomos_config::protocols::CATALOGUE`), and its `ports` refused as a removed key (`schema::removed::ServicePorts`) |
+| S-PRINCIPLE-7 | The schema's types: a service's `speaks` read against the catalogue (`atomos_config::protocols::CATALOGUE`), a route's `carries` against its families (`protocols::Family`), and the `ports` of each refused as a removed key (`schema::removed::ServicePorts`, `RoutePorts`) |
 | S-FILE-1 | The schema's types: what a person writes is a project file and an image file (`project::ImageFile`); what atomos assembles of them (`schema::Config`, a machine's `Network`) has no reader from text |
 | S-FILE-2 | The schema's types: each home's type -- `Project`, `Site`, `Entry`, `ImageFile` -- takes only its own keys, and a key of another home is refused naming that home (`atomos_config::layout`); the table of decision 0282's layout held to the types by `tests/layout.rs` |
 | S-FILE-3 | The reader of a machine's entry's `file`. Not yet: the `file` that names the file named after the machine refused, a consequence written (M3.56) |
