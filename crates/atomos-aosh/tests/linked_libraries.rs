@@ -48,7 +48,8 @@ fn needed(path: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Technique: specification-based, over the one program built. Oracle:
+/// Verifies: REQ-SHELL-2.
+/// Technique: scenario, over the one program built. Oracle:
 /// the ELF dynamic section, as binutils' `readelf` reads it -- the
 /// libraries the dynamic linker loads for `aosh`.
 #[test]
