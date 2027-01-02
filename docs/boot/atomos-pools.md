@@ -230,8 +230,19 @@ answer fails.
 Where the pool's GUID is kept, it does nothing and looks at nothing: the
 pool was created, and **is never created again**, whether its disks are
 there or not. Otherwise, on a machine with a host ID and its ESP at `/efi`,
-it waits for every member from one to `<disks>`, looking once a second, a
-minute at most, and then decides (`atomos_pools_model::creation`):
+it waits for every member from one to `<disks>`, a minute at most, and
+then decides (`atomos_pools_model::creation`). It waits as the kernel makes
+a node in `/dev`, told by the one watch of the file system
+(atomos-event-loop's `FileWatch`, inotify), never looking again on a timer:
+the watch laid before the members are looked at again, so that a disk
+whose node comes between a look and the wait is told, and the node, the
+stop and the minute's end waited for in one wait. A look after a node came
+that cannot read a disk yet is no answer, and the next node is waited for;
+at the minute's end the members missing at the last look that read are
+named. It reads the names in `/dev/` itself, the directory whose disks it
+finds in `/sys/class/block` and opens by name already, and nothing under
+it but those disks (D-20261231-1857-2); its unit holds no AppArmor profile
+of its own, as only the enforced units do:
 
 - **made** — a member holds the pool, of its name and last had by this
   machine's host ID, every such member one GUID: a start ended before the
@@ -262,7 +273,7 @@ minute at most, and then decides (`atomos_pools_model::creation`):
   -- is held off where systemd waits for it: the program, the first
   process of a PID namespace of its own, holds `SIGTERM` off for the whole act (blocked, and read from a
   signalfd) and asks for it where the act may end. While a member is waited
-  for, once a round, it ends the act: `the pool <pool> is not created yet:
+  for, in the same wait, it ends the act: `the pool <pool> is not created yet:
   the unit was stopped while a member was waited for, nothing is written,
   and the next start creates it`. Once the pool is created and its GUID
   kept: `the pool <pool> is created and its GUID kept: the stop asked while
