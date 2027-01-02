@@ -263,7 +263,11 @@ mod tests {
                 atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes)),
                 bytes.len()
             )),
-            pdf: Manifest::pinned_sources().expect("the lab's sources"),
+            pdf: Manifest::read_sources(
+                atomos_pdf_lab::manifest::TERMS,
+                atomos_pdf_lab::manifest::SOURCES,
+            )
+            .expect("the lab's sources"),
             scheduler: scheduler(),
         }
     }
