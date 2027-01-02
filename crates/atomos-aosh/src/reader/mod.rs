@@ -78,7 +78,7 @@ use std::{
     cmp,
     num::NonZeroUsize,
     ops::{DerefMut, Range},
-    os::fd::{AsFd as _, RawFd},
+    os::fd::RawFd,
     sync::{
         Arc, LazyLock, Mutex, MutexGuard, OnceLock,
         atomic::{AtomicI32, AtomicU8, AtomicU32, AtomicU64, Ordering},
@@ -88,8 +88,9 @@ use std::{
 
 use atomos_aosh_common::{ScopeGuard, restore_term_foreground_process_group_for_exit};
 use atomos_aosh_feature_flags::FeatureFlag;
+use atomos_aosh_sys::reader::terminal_attributes;
 use atomos_aosh_widestring::{UTF8_BOM_WCHAR, bytes2wcstring};
-use libc::{SIGINT, STDIN_FILENO, STDOUT_FILENO};
+use libc::{SIGINT, STDERR_FILENO, STDIN_FILENO, STDOUT_FILENO};
 use nix::{errno::Errno, unistd::tcgetpgrp};
 use nix::{
     sys::termios::{self, Termios, tcgetattr},
@@ -275,17 +276,20 @@ fn redirect_tty_after_sighup() {
     let Ok(devnull) = OpenOptions::new().read(true).write(true).open("/dev/null") else {
         return;
     };
-    let lost = |stream: std::os::fd::BorrowedFd<'_>| {
-        matches!(tcgetattr(stream), Err(nix::Error::EIO | nix::Error::ENOTTY))
+    let lost = |descriptor: RawFd| {
+        matches!(
+            terminal_attributes(descriptor).map_err(errno_of),
+            Err(Errno::EIO | Errno::ENOTTY)
+        )
     };
     // A stream that stays as it was only leaves its terminal's errors in place.
-    if lost(std::io::stdin().as_fd()) {
+    if lost(STDIN_FILENO) {
         _ = nix::unistd::dup2_stdin(&devnull);
     }
-    if lost(std::io::stdout().as_fd()) {
+    if lost(STDOUT_FILENO) {
         _ = nix::unistd::dup2_stdout(&devnull);
     }
-    if lost(std::io::stderr().as_fd()) {
+    if lost(STDERR_FILENO) {
         _ = nix::unistd::dup2_stderr(&devnull);
     }
 }
