@@ -74,7 +74,7 @@ fn main() -> ExitCode {
         ["guessed"] => guessed_wrong(),
         ["failures"] => lockout_counter_said(),
         ["created", parent, attributes, public, private] => {
-            created(parent, attributes, public, private)
+            made_by_the_tpm(parent, attributes, public, private)
         }
         _ => {
             eprintln!(
@@ -397,7 +397,12 @@ fn lockout_counter_said() -> std::io::Result<()> {
 /// object attributes `attributes`, both in hexadecimal; its `outPublic`
 /// written to `public` and its `outPrivate` to `private`, each as the
 /// TPM2B it answered.
-fn created(parent: &str, attributes: &str, public: &str, private: &str) -> std::io::Result<()> {
+fn made_by_the_tpm(
+    parent: &str,
+    attributes: &str,
+    public: &str,
+    private: &str,
+) -> std::io::Result<()> {
     let hexadecimal = |text: &str| {
         u32::from_str_radix(text.trim_start_matches("0x"), 16)
             .map_err(|_| std::io::Error::other(format!("not hexadecimal: {text}")))

@@ -212,7 +212,7 @@ pub(crate) fn host_keys_at(
     patience: Duration,
 ) -> Vec<String> {
     said_on_the_console(machine, &[SSHD_STARTED], patience);
-    let (keys, answered, said) = scanned(port, kinds);
+    let (keys, answered, said) = keyscanned_once(port, kinds);
     assert!(
         answered || !keys.is_empty(),
         "sshd did not answer ssh-keyscan once it was ready: {said}"
@@ -236,13 +236,13 @@ pub(crate) fn host_keys_where_none_serves(
         "the SSH server started where none was to:\n{}",
         tail(&said)
     );
-    scanned(port, kinds).0
+    keyscanned_once(port, kinds).0
 }
 
 /// One scan by `ssh-keyscan` of the host keys of `kinds` behind `port`:
 /// the keys it printed, whether a server answered it -- its banner, as a
 /// comment, with or without a key of those kinds -- and what it said.
-fn scanned(port: u16, kinds: &str) -> (Vec<String>, bool, String) {
+fn keyscanned_once(port: u16, kinds: &str) -> (Vec<String>, bool, String) {
     // A connection of ssh-keyscan's for each kind, each taking its turn in
     // the firewall's limit.
     let turns: Vec<_> = kinds

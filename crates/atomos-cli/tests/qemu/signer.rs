@@ -150,8 +150,8 @@ fn the_signer_s_machine() -> Machines {
 }
 
 /// What the one boot said: on its console, from its first line to the test
-/// daemon's summary; and its callers' lines whole ([`whole`]).
-fn booted() -> &'static (String, String) {
+/// daemon's summary; and its callers' lines whole ([`said_whole_by_its_callers`]).
+fn said_by_the_one_boot() -> &'static (String, String) {
     static SAID: OnceLock<(String, String)> = OnceLock::new();
     SAID.get_or_init(booted_with_the_signer)
 }
@@ -159,7 +159,7 @@ fn booted() -> &'static (String, String) {
 /// What the one boot said on its console, from its first line to the test
 /// daemon's summary.
 fn console() -> &'static str {
-    &booted().0
+    &said_by_the_one_boot().0
 }
 
 /// What the signer's callers said in the one boot, each line whole as the
@@ -169,8 +169,8 @@ fn console() -> &'static str {
 /// word was read as the area (QA, 2027-01-02) -- and the journal, which
 /// the machine hands out on a port of its own, does
 /// ([`atomos_testkit::evidence::said_in_this_boot`]).
-fn whole() -> &'static str {
-    &booted().1
+fn said_whole_by_its_callers() -> &'static str {
+    &said_by_the_one_boot().1
 }
 
 /// Verifies: REQ-TPM-9. Technique: partition. Oracle: specification.
@@ -552,7 +552,7 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
 
     let _machines = qemu::declared(the_signer_s_machine());
     // Each value read from its line whole.
-    let said = whole();
+    let said = said_whole_by_its_callers();
     let field = |name: &str| -> Vec<u8> {
         let line = signer_line(said, &format!("SIGNER attest {name} "));
         let value = line.rsplit(' ').next().unwrap_or_default();
@@ -664,9 +664,9 @@ fn no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load()
 }
 
 /// The public area of the key `mode`'s unit said it was handed, read from
-/// its line whole ([`whole`]).
+/// its line whole ([`said_whole_by_its_callers`]).
 fn area(mode: &str) -> Vec<u8> {
-    let line = signer_line(whole(), &format!("SIGNER {mode} area "));
+    let line = signer_line(said_whole_by_its_callers(), &format!("SIGNER {mode} area "));
     let value = line.rsplit(' ').next().unwrap_or_default();
     atomos_hexadecimal::decode(value).unwrap_or_else(|why| panic!("{mode}'s area: {why}\n{line}"))
 }
@@ -716,9 +716,9 @@ fn measured_on(from: [u8; 32], pcr: u64, measures: &[u8]) -> ([u8; 32], usize) {
 
 /// The log `name` as the attester said it: its parts in order, numbered
 /// from nought, as long as it said the log was, each read from its line
-/// whole ([`whole`]).
+/// whole ([`said_whole_by_its_callers`]).
 fn in_parts(name: &str) -> Vec<u8> {
-    let said = whole();
+    let said = said_whole_by_its_callers();
     let part = format!("SIGNER attest {name} ");
     let length = signer_line(said, &format!("SIGNER attest {name}-length "));
     let length: usize = length
@@ -756,7 +756,7 @@ fn signer_line(said: &str, start: &str) -> String {
 /// image given the signer and its callers, started once on a TPM of its
 /// own, its console read until the test daemon's summary; and its callers'
 /// lines whole, as its journal keeps what the test daemon said in that boot
-/// ([`whole`]).
+/// ([`said_whole_by_its_callers`]).
 #[expect(
     clippy::disallowed_macros,
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
