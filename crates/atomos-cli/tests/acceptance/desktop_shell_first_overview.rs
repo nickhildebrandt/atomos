@@ -431,7 +431,8 @@ pub(crate) fn overview_started_anew(port: u16, root: &Path) -> f64 {
 /// overview, its picture drawn unseen.
 pub(crate) fn overview_held_ready_anew(port: u16, root: &Path) {
     let served = overview_started_anew(port, root);
-    held_ready_since(port, root, served, Timeout::Answer.duration());
+    let held = held_ready_since(port, root, served, Timeout::Answer.duration());
+    println!("PROBE held ready {:.1} ms after served", (held - served) * 1000.0);
 }
 
 /// Verifies: R21.7. Technique: scenario. Oracle: observation -- the
