@@ -103,7 +103,7 @@ impl Shape {
         if self.linked {
             parts.push(
                 "  - name: gw-hamburg\n    site: hamburg\n    instances: one\nlinks:\n  - name: \
-                 ber-ham\n    between: [gw, gw-hamburg]\n"
+                 ber-ham\n    between: [gw, gw-hamburg]\n    networks: [lan, lan-ham]\n"
                     .to_owned(),
             );
         }
