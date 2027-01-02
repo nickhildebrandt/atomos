@@ -20,14 +20,24 @@
 //! **Believed by being written again** ([`Vouching`]). An image is one a
 //! certificate's key signed where the `SignedData` its table holds is byte
 //! for byte the one [`Signatory::signed`] makes of the image's hash, its
-//! signature the certificate's key's. Nothing of the `SignedData` is read:
-//! what an attacker hands over is compared, never parsed, so the only
-//! reader of what comes from outside is the PE's ([`crate::authenticode::signed`]).
+//! signature the certificate's key's. [`Vouching`] reads nothing of the
+//! `SignedData`: what an attacker hands over is compared, never parsed, so
+//! its only reader of what comes from outside is the PE's
+//! ([`crate::authenticode::signed`]).
 //! The firmware believes more -- any `SignedData` whose signer chains to a
 //! certificate in its db (UEFI 2.11, section 32.5.3) -- and atomos believes
 //! less: what atomos's own build signed, as it signs. An image signed with
 //! the project's key by another tool is refused here and started there; no
 //! build of atomos makes one.
+//!
+//! **What the firmware makes of an image** ([`verdict`]): the entry of db
+//! that verifies it, which the firmware measures into PCR 7, or its
+//! refusal, under the db and dbx a machine holds or will hold -- told for
+//! an image atomos signed, and left untold where the firmware's search
+//! follows what this module does not, rather than guessed. The one place
+//! that reads a `SignedData`: atomos's CMS reader ([`cms::read`]) finds the
+//! certificate it names, and the `SignedData` is then believed as above,
+//! written again from that certificate.
 //!
 //! **Several certificates** are believed at once ([`Vouching::new`]): the
 //! project's, and the one that follows it where the running image names
@@ -48,6 +58,8 @@ use atomos_cryptography::policy::CmsSignature;
 use atomos_error::said;
 
 use crate::authenticode;
+use crate::gpt::Guid;
+use crate::signature_list::{List, SHA256, Signature, X509};
 
 /// What could not be signed, or believed as a signer.
 #[derive(Debug, thiserror::Error)]
@@ -474,6 +486,206 @@ fn hashed<'a>(covered: impl Iterator<Item = &'a [u8]>) -> [u8; 32] {
         hash.update(range);
     }
     hash.finish()
+}
+
+/// An image as a firmware under Secure Boot holds it to db and dbx: its
+/// Authenticode SHA-256 digest -- what the firmware computes of it, and
+/// measures it by (PFP section 3.3.3.1) -- and the `SignedData` its
+/// certificate table holds, where it is signed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Presented {
+    /// Its Authenticode SHA-256 digest.
+    pub authenticode: [u8; 32],
+    /// Its signature, the `SignedData` of its one `WIN_CERTIFICATE`; none
+    /// for an image that carries none.
+    pub signature: Option<Vec<u8>>,
+}
+
+impl Presented {
+    /// The signed image `image`, as a firmware reads it.
+    ///
+    /// # Errors
+    ///
+    /// [`authenticode::Error::Unsigned`] for an image without a signature,
+    /// [`authenticode::Error::NotAnImage`] for one whose headers or
+    /// certificate table [`authenticode::signed`] refuses.
+    pub fn of(image: &[u8]) -> Result<Self, authenticode::Error> {
+        let (covered, signature) = authenticode::signed(image)?;
+        Ok(Self {
+            authenticode: hashed(covered.covered()),
+            signature: Some(signature.to_vec()),
+        })
+    }
+}
+
+/// What a firmware under Secure Boot makes of an image it is asked to
+/// start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict<'a> {
+    /// Started, verified by `entry` of db, of a list of `kind`: the entry
+    /// the firmware measures into PCR 7 as the image's authority.
+    Verified {
+        /// The type of the list the entry is in: [`X509`] or [`SHA256`].
+        kind: Guid,
+        /// The entry: its owner and its certificate or digest.
+        entry: &'a Signature,
+    },
+    /// Refused: dbx revokes it, or nothing in db verifies it.
+    Refused(Rejection),
+}
+
+/// Why a firmware under Secure Boot refuses an image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rejection {
+    /// dbx holds its digest, or the certificate that signed it.
+    Revoked,
+    /// No certificate of db verifies its signature, and db does not hold
+    /// its digest.
+    Unallowed,
+}
+
+/// Why what a firmware makes of an image is not told here: what decides it
+/// lies in a part of the firmware's search this crate does not follow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Untold {
+    /// Its signature is not the one atomos makes by the certificate it
+    /// names, or no `SignedData` atomos's reader reads: whose chain a
+    /// firmware builds from it, and to which certificate of db, is not
+    /// followed here.
+    #[error(
+        "its signature is not one atomos makes, and the chains another signature may take are \
+         not followed here"
+    )]
+    Foreign,
+    /// A certificate of db or dbx, not the signer's own, issued the
+    /// certificate that signed it: whether the firmware's chain ends there
+    /// is not followed here.
+    #[error(
+        "a certificate of db or dbx issued the certificate that signed it, and whether the \
+         firmware's chain ends there is not followed here"
+    )]
+    Chained,
+    /// db or dbx holds a list of a type whose entries may judge it but are
+    /// not judged here: a digest of another algorithm than SHA-256, a
+    /// certificate's digest.
+    #[error(
+        "db or dbx holds a list of the type {} whose entries are not judged here",
+        .kind.written()
+    )]
+    Unjudged {
+        /// The list's type.
+        kind: Guid,
+    },
+}
+
+/// What a firmware under Secure Boot makes of `image`, holding `allowed`
+/// (db) and `forbidden` (dbx), as edk2's `DxeImageVerificationLib` decides
+/// it for an image loaded from outside the firmware: refused where dbx
+/// holds its SHA-256 digest (`IsSignatureFoundInDatabase`) or the
+/// certificate that signed it (`IsForbiddenByDbx`); else verified by the
+/// first certificate of db, in db's order, that verifies its signature
+/// (`IsAllowedByDb`), and failing one by the first entry of db that holds
+/// its digest -- the entry it then measures into PCR 7 as the image's
+/// authority; else refused.
+///
+/// The signature is told where it is the one atomos makes
+/// ([`Signatory::signed`]) by the certificate it carries: that certificate
+/// verifies it where db holds it byte for byte, and a certificate of db it
+/// issued ([`Certificate::signed_by`]) may verify it too, by a chain this
+/// function does not build. The certificate is read from the `SignedData`
+/// by atomos's one CMS reader ([`cms::read`]) only to be named; what is
+/// believed is the `SignedData` written again from it, as [`Vouching`]
+/// believes one.
+///
+/// # Errors
+///
+/// [`Untold`], where what decides lies outside what this follows.
+pub fn verdict<'a>(
+    image: &Presented,
+    allowed: &'a [List],
+    forbidden: &[List],
+) -> Result<Verdict<'a>, Untold> {
+    if held(forbidden, SHA256).any(|entry| entry.data == image.authenticode) {
+        return Ok(Verdict::Refused(Rejection::Revoked));
+    }
+    let signer = match &image.signature {
+        Some(signature) => Some(signer_of(&image.authenticode, signature).ok_or(Untold::Foreign)?),
+        None => None,
+    };
+    let judged = |list: &List| list.kind == SHA256 || list.kind == X509;
+    if let Some(list) = forbidden.iter().find(|list| !judged(list)) {
+        return Err(Untold::Unjudged { kind: list.kind });
+    }
+    if let Some((signer, der)) = &signer {
+        if let Some(revoked) = verifies(signer, der, held(forbidden, X509)) {
+            return revoked.map(|_| Verdict::Refused(Rejection::Revoked));
+        }
+        let certificates = allowed
+            .iter()
+            .filter(|list| list.kind == X509)
+            .flat_map(|list| &list.signatures);
+        if let Some(verified) = verifies(signer, der, certificates) {
+            return verified.map(|entry| Verdict::Verified { kind: X509, entry });
+        }
+    } else if let Some(list) = allowed.iter().find(|list| !judged(list)) {
+        // edk2 holds an unsigned image to db's digests of every algorithm.
+        return Err(Untold::Unjudged { kind: list.kind });
+    }
+    Ok(held(allowed, SHA256)
+        .find(|entry| entry.data == image.authenticode)
+        .map_or(Verdict::Refused(Rejection::Unallowed), |entry| {
+            Verdict::Verified {
+                kind: SHA256,
+                entry,
+            }
+        }))
+}
+
+/// The entries of `lists` of `kind`, in their order.
+fn held(lists: &[List], kind: Guid) -> impl Iterator<Item = &Signature> {
+    lists
+        .iter()
+        .filter(move |list| list.kind == kind)
+        .flat_map(|list| &list.signatures)
+}
+
+/// The certificate that signed an image of the Authenticode digest `hash`
+/// with `signature`, and its DER, where `signature` is the one atomos makes
+/// by the one certificate it carries of its one signer.
+fn signer_of(hash: &[u8; 32], signature: &[u8]) -> Option<(Certificate, Vec<u8>)> {
+    let read = cms::read(signature).ok()?;
+    let [signer] = read.signers() else {
+        return None;
+    };
+    let certificate = read.certificate(signer).ok()??;
+    let der = certificate.der().ok()?;
+    Signatory::of(&certificate)
+        .ok()?
+        .vouches(hash, signature)?
+        .ok()?;
+    Some((certificate, der))
+}
+
+/// The first of `certificates`, in order, whose certificate verifies what
+/// `signer`, whose DER is `der`, signed: the one that is `der` byte for
+/// byte. `None` where none is; [`Untold::Chained`] where one before it, or
+/// any where none is, issued `signer`.
+fn verifies<'a>(
+    signer: &Certificate,
+    der: &[u8],
+    certificates: impl Iterator<Item = &'a Signature>,
+) -> Option<Result<&'a Signature, Untold>> {
+    for entry in certificates {
+        if entry.data == der {
+            return Some(Ok(entry));
+        }
+        let issued = Certificate::read_der(&entry.data)
+            .is_ok_and(|issuer| signer.signed_by(&issuer).unwrap_or(true));
+        if issued {
+            return Some(Err(Untold::Chained));
+        }
+    }
+    None
 }
 
 /// `result`, OpenSSL's refusal said as `what` being unusable.

@@ -418,6 +418,29 @@ fn a_store_says_whether_its_firmware_enforces_secure_boot_as_edk2_decides_it() {
         )
         .expect("room");
     assert_eq!(store.secure_boot(), SecureBoot::SwitchedOff);
+    // Its keys taken out, every copy: setup mode, as the firmware is before
+    // its keys are put in; the other variables kept.
+    let mut taken_out = read(&written).expect("a store");
+    for (name, vendor) in [
+        ("PK", GLOBAL_VARIABLE),
+        ("KEK", GLOBAL_VARIABLE),
+        ("db", IMAGE_SECURITY_DATABASE),
+    ] {
+        taken_out.remove(name, vendor);
+        assert!(taken_out.find(name, vendor).is_none(), "{name}");
+    }
+    assert_eq!(taken_out.secure_boot(), SecureBoot::SetupMode);
+    assert!(
+        taken_out
+            .find("SecureBootEnable", SECURE_BOOT_ENABLE_DISABLE)
+            .is_some()
+    );
+    let reread = read(&taken_out.bytes()).expect("a store");
+    assert_eq!(reread.variables(), taken_out.variables());
+    // Another vendor's variable of the same name is not that variable.
+    let mut kept = read(&written).expect("a store");
+    kept.remove("PK", IMAGE_SECURITY_DATABASE);
+    assert_eq!(kept.secure_boot(), SecureBoot::Enforced);
 }
 
 #[test]

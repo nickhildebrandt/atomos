@@ -34,21 +34,27 @@ impl DbKey {
     fn made(name: &str) -> Self {
         let key = PrivateKey::made(KeyKind::SecureBootDb)
             .unwrap_or_else(|error| panic!("a db key: {}", atomos_error::said(&error)));
-        let public = key
-            .public()
-            .unwrap_or_else(|error| panic!("its public half: {}", atomos_error::said(&error)));
-        // By a Secure Boot signer's profile (decision 0346), from 2026-01-01
-        // for no end: as a project's, whose certificate never expires (RFC
-        // 5280's latest time).
-        let certificate = atomos_pki::profile::issue(
-            &atomos_pki::profile::Profile::SecureBootSigner { name },
-            &public,
-            Issuer::Itself(&key),
-            1_767_225_600,
-            253_402_300_799,
-        )
-        .unwrap_or_else(|error| panic!("its certificate: {}", atomos_error::said(&error)));
+        // From 2026-01-01.
+        let certificate = certified(&key, name, 1_767_225_600);
         Self { key, certificate }
+    }
+
+    /// Its certificate made anew from `from` under the same subject and
+    /// key, as a certificate is renewed under its key: one that issued the
+    /// first as much as the first issued itself, which a firmware's chain
+    /// may end at.
+    ///
+    /// # Panics
+    ///
+    /// Where its certificate names no subject, or OpenSSL would not make
+    /// the new one.
+    #[must_use]
+    pub fn renewed(&self, from: i64) -> Certificate {
+        let name = self
+            .certificate
+            .subject_common_name()
+            .expect("a db key's certificate names its subject");
+        certified(&self.key, &name, from)
     }
 
     /// Its certificate, in PEM: as an image names its project's
@@ -63,6 +69,21 @@ impl DbKey {
             .pem()
             .unwrap_or_else(|error| panic!("PEM: {}", atomos_error::said(&error)))
     }
+}
+
+/// `key`'s certificate, signed by itself, its subject `name`: by a Secure
+/// Boot signer's profile (decision 0346), from `from` for no end, as a
+/// project's, whose certificate never expires (RFC 5280's latest time).
+fn certified(key: &PrivateKey, name: &str, from: i64) -> Certificate {
+    let public = key.public().expect("its public half");
+    atomos_pki::profile::issue(
+        &atomos_pki::profile::Profile::SecureBootSigner { name },
+        &public,
+        Issuer::Itself(key),
+        from,
+        253_402_300_799,
+    )
+    .expect("its certificate")
 }
 
 /// The project's db key, the same for every test of a program.
@@ -93,5 +114,19 @@ mod tests {
             }
             assert!(key.pem().starts_with("-----BEGIN CERTIFICATE-----\n"));
         }
+    }
+
+    #[test]
+    fn a_renewed_certificate_is_another_of_the_same_key_and_name_and_issued_the_first() {
+        // Oracle: OpenSSL's check of an issuer's name and signature.
+        let renewed = PROJECT.renewed(1_798_761_600);
+        assert!(renewed.certifies(&PROJECT.key));
+        assert_eq!(
+            renewed.subject_common_name(),
+            PROJECT.certificate.subject_common_name()
+        );
+        assert_ne!(renewed.der().ok(), PROJECT.certificate.der().ok());
+        assert_eq!(PROJECT.certificate.signed_by(&renewed).ok(), Some(true));
+        assert_eq!(ANOTHER.certificate.signed_by(&renewed).ok(), Some(false));
     }
 }

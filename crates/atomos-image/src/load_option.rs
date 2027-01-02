@@ -81,13 +81,31 @@ pub const FALLBACK: &str = r"\EFI\BOOT\BOOTX64.EFI";
 
 /// A media device path's type, and its sub-types for a hard drive's
 /// partition and a file's path.
-const MEDIA: u8 = 0x04;
+pub const MEDIA: u8 = 0x04;
 const HARD_DRIVE: u8 = 0x01;
 const FILE_PATH: u8 = 0x04;
 
+/// A media sub-type: a vendor's node, as systemd's stub names the kernel
+/// it starts from its own image -- for a caller reading the path an event
+/// log records (the PCR 7 prediction's images the firmware does not
+/// verify).
+pub const VENDOR: u8 = 0x03;
+/// A media sub-type: a file in a firmware volume (PI 1.8, volume 3,
+/// section 3.3), the last node of the path a firmware's event log records
+/// for an image of its own volumes -- for a caller telling those apart.
+pub const FIRMWARE_FILE: u8 = 0x06;
+/// A media sub-type: a firmware volume (PI 1.8, volume 3, section 3.3),
+/// the node before [`FIRMWARE_FILE`] in the path of an image of the
+/// firmware's own volumes -- for the same caller.
+pub const FIRMWARE_VOLUME: u8 = 0x07;
+
 /// A hardware device path's type, and its sub-type for a PCI device.
-const HARDWARE: u8 = 0x01;
+pub const HARDWARE: u8 = 0x01;
 const PCI: u8 = 0x01;
+/// A hardware sub-type: memory-mapped storage, as a firmware volume in
+/// memory is named before [`FIRMWARE_FILE`] -- for a caller telling the
+/// firmware's own images apart by the path an event log records.
+pub const MEMORY_MAPPED: u8 = 0x03;
 
 /// An ACPI device path's type, and its sub-type for a device named by its
 /// `_HID` and `_UID`.
@@ -212,6 +230,20 @@ pub enum Node {
         /// What follows its four bytes of header.
         data: Vec<u8>,
     },
+}
+
+impl Node {
+    /// Whether it is a node of `kind` and `subtype`, whichever form it was
+    /// read into.
+    #[must_use]
+    pub fn is(&self, kind: u8, subtype: u8) -> bool {
+        let (of, sub) = match self {
+            Self::HardDrive(_) => (MEDIA, HARD_DRIVE),
+            Self::File(_) => (MEDIA, FILE_PATH),
+            Self::Other { kind, subtype, .. } => (*kind, *subtype),
+        };
+        (of, sub) == (kind, subtype)
+    }
 }
 
 /// A boot entry's value: what a `Boot####` variable holds.
@@ -569,6 +601,26 @@ pub fn read(input: &[u8]) -> Result<LoadOption, Error> {
     })
 }
 
+/// The nodes of the one device path `input` holds, its end not among them:
+/// the path a firmware's event log records an image was loaded from (the
+/// TCG PC Client PFP's `UEFI_IMAGE_LOAD_EVENT`), read by the one reader of
+/// a boot entry's.
+///
+/// # Errors
+///
+/// [`Error::Malformed`], naming where and what, where `input` is no path
+/// as UEFI lays one out, or holds bytes after the node that ends it.
+pub fn device_path(input: &[u8]) -> Result<Vec<Node>, Error> {
+    let (path, ended) = nodes(input, 0, input.len())?;
+    if ended != input.len() {
+        return Err(Error::Malformed {
+            at: ended,
+            what: "bytes follow the node that ends the device path",
+        });
+    }
+    Ok(path)
+}
+
 /// The text of UCS-2 from `at` to its first nought, and where the bytes
 /// after the nought start: nothing where `input` ends before a nought, or
 /// what is there is no UTF-16.
@@ -653,7 +705,9 @@ fn hard_drive(data: &[u8]) -> Option<HardDrive> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{ACTIVE, DESCRIPTION, Error, HardDrive, LOADER, LoadOption, Node, read};
+    use super::{
+        ACTIVE, DESCRIPTION, Error, HardDrive, LOADER, LoadOption, Node, device_path, read,
+    };
     use crate::gpt::Guid;
 
     /// The test laptop's boot entries and boot order, as `capture
@@ -994,6 +1048,63 @@ mod tests {
             refused(&ended),
             (114, "the node that ends the path has data")
         );
+    }
+
+    #[test]
+    fn a_device_path_alone_reads_as_the_entry_s_path_and_nothing_after_its_end() {
+        // Oracle: UEFI 2.11 section 10.3: Debian's entry's first path, on
+        // its own as a firmware's event log records the path an image was
+        // loaded from, is the same nodes as the entry's.
+        let entry = read(&debian_s()).expect("Debian's entry");
+        let path = &debian_s()[20..20 + 98];
+        assert_eq!(device_path(path), Ok(entry.path));
+        // A firmware volume's file, as HP's firmware names its own.
+        let mut volume = vec![0x04, 0x07, 0x14, 0x00];
+        volume.extend([0x67; 16]);
+        volume.extend([0x04, 0x06, 0x14, 0x00]);
+        volume.extend([0xbd; 16]);
+        volume.extend([0x7f, 0xff, 0x04, 0x00]);
+        assert_eq!(
+            device_path(&volume),
+            Ok(vec![
+                Node::Other {
+                    kind: 0x04,
+                    subtype: 0x07,
+                    data: vec![0x67; 16]
+                },
+                Node::Other {
+                    kind: 0x04,
+                    subtype: 0x06,
+                    data: vec![0xbd; 16]
+                },
+            ])
+        );
+        let mut after = path.to_vec();
+        after.push(0);
+        assert_eq!(
+            device_path(&after),
+            Err(Error::Malformed {
+                at: 98,
+                what: "bytes follow the node that ends the device path"
+            })
+        );
+        assert_eq!(
+            device_path(&path[..94]),
+            Err(Error::Malformed {
+                at: 94,
+                what: "its first device path has no end"
+            })
+        );
+        // Each node is of its type and sub-type, whichever form it was read
+        // into, and of no other.
+        let file = device_path(&volume).expect("a volume's file");
+        assert!(file[0].is(super::MEDIA, super::FIRMWARE_VOLUME));
+        assert!(file[1].is(super::MEDIA, super::FIRMWARE_FILE));
+        assert!(!file[1].is(super::MEDIA, super::VENDOR));
+        assert!(!file[1].is(super::HARDWARE, super::FIRMWARE_FILE));
+        let entry = read(&debian_s()).expect("Debian's entry").path;
+        assert!(entry[0].is(super::MEDIA, 0x01) && entry[1].is(super::MEDIA, 0x04));
+        assert!(!entry[0].is(super::MEDIA, 0x04) && !entry[1].is(super::HARDWARE, 0x04));
     }
 
     #[test]

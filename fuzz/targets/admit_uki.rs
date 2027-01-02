@@ -18,6 +18,11 @@
 //! one; one changed is never admitted, unless the byte changed is one no
 //! signature covers.
 //!
+//! Each image is held to a firmware's db and dbx as well, by the verdict a
+//! prediction of PCR 7 derives an authority from (`signed_data::verdict`):
+//! its signature, whatever its bytes, read without a panic, and the image
+//! signed unchanged verified by the project's entry of db.
+//!
 //! The image comes from a medium atomos Setup starts from, and from an
 //! administrator's push. Its seeds are a small UKI with an `.osrel` and a
 //! `.cmdline` in each way, and the same cut short.
@@ -28,13 +33,33 @@
 //! covers, and nothing here reads it.
 
 use atomos_image::admission;
-use atomos_image::signed_data::{Signatory, Vouching};
+use atomos_image::gpt::Guid;
+use atomos_image::signature_list::{List, Signature, X509};
+use atomos_image::signed_data::{Presented, Signatory, Verdict, Vouching, verdict};
 use atomos_testkit::secure_boot::PROJECT;
 
 /// The project's certificate, believed.
 static SIGNERS: std::sync::LazyLock<Vouching> = std::sync::LazyLock::new(|| {
     Vouching::new(std::slice::from_ref(&PROJECT.certificate))
         .unwrap_or_else(|error| panic!("the project's certificate: {error}"))
+});
+
+/// db holding the project's certificate alone, as a machine of the
+/// project's holds it.
+static ALLOWED: std::sync::LazyLock<Vec<List>> = std::sync::LazyLock::new(|| {
+    let certificate = PROJECT
+        .certificate
+        .der()
+        .unwrap_or_else(|error| panic!("the project's certificate: {error}"));
+    vec![List {
+        kind: X509,
+        header: Vec::new(),
+        size: 16 + certificate.len(),
+        signatures: vec![Signature {
+            owner: Guid::stored([0; 16]),
+            data: certificate,
+        }],
+    }]
 });
 
 /// One run: the input as the first byte says.
@@ -44,6 +69,9 @@ fn exercise(data: &[u8]) {
     };
     if mode % 2 == 0 {
         let _ = admission::admitted(rest, &SIGNERS);
+        if let Ok(presented) = Presented::of(rest) {
+            let _ = verdict(&presented, &ALLOWED, &ALLOWED);
+        }
         return;
     }
     let Some((place, image)) = rest.split_first_chunk::<2>() else {
@@ -54,6 +82,16 @@ fn exercise(data: &[u8]) {
     let Ok(mut signed) = signatory.signed(image.to_vec(), &PROJECT.key) else {
         return;
     };
+    if let Ok(presented) = Presented::of(&signed) {
+        assert_eq!(
+            verdict(&presented, &ALLOWED, &[]),
+            Ok(Verdict::Verified {
+                kind: X509,
+                entry: &ALLOWED[0].signatures[0],
+            }),
+            "an image the project's key signed, held to db holding its certificate"
+        );
+    }
     let unchanged = admission::admitted(&signed, &SIGNERS);
     if let Ok(admitted) = &unchanged {
         assert!(

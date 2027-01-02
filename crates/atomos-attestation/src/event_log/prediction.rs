@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! PCR 7 predicted: the value it will hold at the next start after a change
-//! of PK, KEK, db or dbx, worked out from this start's log; the drivers and
-//! applications the log shows a firmware verified; and the events of PCR 7
-//! believed for what their types say, the one gate every reader of PCR 7's
-//! policy passes ([`Verified::believed`]).
+//! of PK, KEK, db or dbx, or after Secure Boot is switched on, worked out
+//! from this start's log; the drivers and applications the log shows a
+//! firmware verified; and the events of PCR 7 believed for what their types
+//! say, the one gate every reader of PCR 7's policy passes
+//! ([`Verified::believed`]).
 //!
 //! ## What PCR 7 measures (PFP section 3.3.4.8)
 //!
@@ -82,10 +83,55 @@
 //! event, rather than guessed -- a value sealed to a wrong guess opens
 //! nothing.
 //!
+//! ## Secure Boot switched on
+//!
+//! A machine installed with Secure Boot off (Q-405 lets one be) has it
+//! switched on by a person at the firmware's menu, or by a PK, with KEK and
+//! db, put into a firmware in setup mode ([`SecureBoot::SwitchedOn`]). The
+//! next start measures `SecureBoot` 1 where this one measured 0 or nothing,
+//! and, after PCR 7's policy, the authorities this start's log never held:
+//! the entry of db that verifies each driver and application it starts,
+//! each entry once. Which one, the log does not say; the images do. So the
+//! caller names the images the next start loads -- the loader on every ESP
+//! of the boot set and every UKI an entry names --, each is matched to the
+//! component of PCRs 2 and 4 that measured it by its Authenticode digest,
+//! and the entry that verifies it, under db and dbx as the change leaves
+//! them, is found as edk2 searches (the order above), by
+//! [`atomos_image::signed_data::verdict`]. Its authority is measured where
+//! the component was: between the events of PCR 7 the log holds, in the
+//! log's order.
+//!
+//! Two kinds of image the firmware starts unverified, by the path the log
+//! records it was loaded from: one of the firmware's own volumes (edk2's
+//! `DxeImageVerificationLib` starts an image of a firmware volume as it
+//! is), and the kernel systemd's stub starts from its own image, which the
+//! stub loads past the firmware's verifier under Secure Boot -- it is part
+//! of the UKI the firmware verified. OVMF's logs under Secure Boot hold no
+//! event of the kernel (`data/ovmf`); the test laptop's log with Secure
+//! Boot off holds it, and five applications of HP's firmware volume, and
+//! its PCR 7 with Secure Boot on then measured one authority alone
+//! (`data/laptop`). A path the log says is no evidence: where it lies, the
+//! prediction misses, and what is sealed to it does not open -- the value
+//! is still one only a start under Secure Boot and that db reaches.
+//!
+//! Refused with the switch, rather than guessed: a component the firmware
+//! verifies that no image named is (an option ROM's driver, a blob, known
+//! by its digest alone, [`Error::Unpresented`]); one named twice under its
+//! digest with signatures the firmware judges apart, as the log does not
+//! say which copy it is handed ([`Error::Ambiguous`]); one whose verifying
+//! entry lies in a part of the firmware's search that is not followed -- a
+//! signature atomos does not make, a chain, a digest of another algorithm
+//! ([`Error::Untold`]); one the firmware refuses under the new policy, as
+//! the next start then stops there ([`Error::Refused`]); and a log that
+//! measured Secure Boot on already ([`Error::OnAlready`]).
+//!
 //! Refused as well, as the log cannot answer them:
 //!
-//! - A change of PK between none and some: the firmware enters or leaves
-//!   setup mode, and `SecureBoot` and every authority change with it.
+//! - PK taken away: the firmware enters setup mode, and `SecureBoot` and
+//!   every authority change with it. And a PK set where there was none
+//!   without Secure Boot switched on with it: whether the firmware then
+//!   enforces Secure Boot is its setting's, and a machine of atomos runs
+//!   under Secure Boot (Q-343).
 //! - Under Secure Boot, a dbx entry other than an image's SHA-256 digest,
 //!   put in or taken out: a certificate, the digest of a certificate's
 //!   to-be-signed part, an image's digest of another algorithm. edk2
@@ -136,10 +182,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_cryptography::digest::{Standard, standard};
 use atomos_image::gpt::Guid;
+use atomos_image::load_option::{
+    self, FIRMWARE_FILE, FIRMWARE_VOLUME, HARDWARE, MEDIA, MEMORY_MAPPED, Node, VENDOR,
+};
 use atomos_image::pcr::{SECURE_BOOT_PCR, extend};
 use atomos_image::signature_list::{
-    self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, X509,
+    self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509,
 };
+use atomos_image::signed_data::{Presented, Rejection, Untold, Verdict, verdict};
 
 use super::replay::Verified;
 use super::variable::{self, Variable};
@@ -156,6 +206,23 @@ const DRIVER_PCR: u32 = 2;
 /// The PCR an application the boot manager starts is measured into (PFP
 /// table 1).
 const APPLICATION_PCR: u32 = 4;
+
+/// The variable that says whether the firmware verifies what it starts
+/// (UEFI 2.11, section 3.3).
+const SECURE_BOOT: &str = "SecureBoot";
+
+/// How many bytes of an image's load event come before the device path it
+/// was loaded from: where it lay in memory, how long it is there, its link
+/// time address and the path's length, each eight bytes (PFP section
+/// 10.2.3, `UEFI_IMAGE_LOAD_EVENT`).
+const IMAGE_LOAD_EVENT: usize = 32;
+
+/// The vendor node systemd's stub names the kernel it starts from its own
+/// image by, `55c5d1f8-04cd-46b5-8a20-e56cbb3052d0` (systemd's
+/// `STUB_PAYLOAD_GUID`), as stored.
+const STUB_PAYLOAD: Guid = Guid::stored([
+    0xf8, 0xd1, 0xc5, 0x55, 0xcd, 0x04, 0xb5, 0x46, 0x8a, 0x20, 0xe5, 0x6c, 0xbb, 0x30, 0x52, 0xd0,
+]);
 
 /// Whether `event` is a separator of 0 or all ones, or an action of text:
 /// of the types a firmware measures into PCRs 2, 4 and 7, those whose
@@ -219,6 +286,28 @@ impl Database {
         Self::Allowed,
         Self::Forbidden,
     ];
+}
+
+/// Secure Boot's state at the next start, as the change leaves it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecureBoot<'a> {
+    /// As this start's log measured it.
+    Kept,
+    /// Switched on where this start's log measured it off: at the
+    /// firmware's menu, or with a PK put into a firmware in setup mode. The
+    /// next start measures `SecureBoot` 1, and after PCR 7's policy the
+    /// entry of db that verifies each driver and application it starts --
+    /// each of `loaded`, the images the next start loads, by their
+    /// Authenticode digests: the loader on every ESP of the boot set and
+    /// every UKI an entry names, every copy of one digest held to db and
+    /// dbx ([`Error::Ambiguous`]). [`Components`] is not read with it: what
+    /// it vouches for judges the authorities a start under Secure Boot
+    /// measured, and a log of Secure Boot off measured none.
+    SwitchedOn {
+        /// The images the next start loads, each as its firmware holds it
+        /// to db and dbx.
+        loaded: &'a [Presented],
+    },
 }
 
 /// A variable's new content: what `GetVariable()` will give for it at the
@@ -294,9 +383,11 @@ pub enum Error {
         /// Whether its content in the log, rather than the change's.
         measured: bool,
     },
-    /// The change sets a PK where there is none, or takes it away: the
-    /// firmware leaves or enters setup mode, and Secure Boot's state and
-    /// every authority change with it.
+    /// The change takes PK away, and the firmware enters setup mode; or
+    /// sets a PK where there is none and does not switch Secure Boot on
+    /// with it ([`SecureBoot::SwitchedOn`]), where whether the firmware
+    /// then enforces Secure Boot is its setting's, which no log of this
+    /// start shows.
     #[error(
         "the change {} PK: the firmware changes its mode, and what PCR 7 then measures is no log's \
          of this start",
@@ -305,6 +396,76 @@ pub enum Error {
     ModeChange {
         /// Whether it sets one, rather than takes it away.
         set: bool,
+    },
+    /// The change switches Secure Boot on, and the log measured it on.
+    #[error("the change switches Secure Boot on, and event {event} measured it on already")]
+    OnAlready {
+        /// The measurement of `SecureBoot`.
+        event: usize,
+    },
+    /// The change switches Secure Boot on and leaves no PK: a firmware in
+    /// setup mode enforces nothing, and measures `SecureBoot` 0.
+    #[error(
+        "the change switches Secure Boot on and leaves no PK: a firmware in setup mode enforces \
+         nothing"
+    )]
+    Keyless,
+    /// Secure Boot switched on, the firmware verifies a component the log
+    /// shows it started, and none of the images the caller named is it: of
+    /// a component known by its digest alone -- an option ROM's driver, a
+    /// blob -- which entry of db verifies it, or whether one does, is not
+    /// known.
+    #[error(
+        "event {event} measured a component the firmware verifies once Secure Boot is on, and no \
+         image named for the next start is it: which entry of db verifies it is not known"
+    )]
+    Unpresented {
+        /// The component's event.
+        event: usize,
+    },
+    /// Secure Boot switched on, what the firmware makes of a component
+    /// lies in a part of its search that is not followed
+    /// ([`atomos_image::signed_data::verdict`]).
+    #[error(
+        "event {event} measured a component whose verifying entry of db, once Secure Boot is on, \
+         is not told"
+    )]
+    Untold {
+        /// The component's event.
+        event: usize,
+        /// Why not.
+        #[source]
+        why: Untold,
+    },
+    /// Secure Boot switched on, the firmware refuses a component this
+    /// start started: the next start stops there, or starts another.
+    #[error(
+        "event {event} measured a component the firmware refuses once Secure Boot is on: {}",
+        match .why {
+            Rejection::Revoked => "dbx revokes it",
+            Rejection::Unallowed => "no entry of db verifies it",
+        }
+    )]
+    Refused {
+        /// The component's event.
+        event: usize,
+        /// Why.
+        why: Rejection,
+    },
+    /// Secure Boot switched on, images named for the next start share the
+    /// Authenticode digest a component of this start was measured by, and
+    /// the firmware judges their signatures apart -- verified by another
+    /// entry of db, or one verified and another refused or not told: the
+    /// digest leaves the signature out, and which copy the firmware is
+    /// handed (the loader of one ESP re-signed, its mirror's not) is not
+    /// known.
+    #[error(
+        "event {event} measured a component the images named for the next start hold under one \
+         digest with signatures the firmware judges apart: which of them it verifies is not known"
+    )]
+    Ambiguous {
+        /// The component's event.
+        event: usize,
     },
     /// An authority the log measured is in no list of db as the log
     /// measured db.
@@ -510,6 +671,16 @@ struct Measured {
     variable: Variable,
 }
 
+/// `SecureBoot` as the log measured it, once.
+struct State {
+    /// The event.
+    event: usize,
+    /// What it measured.
+    variable: Variable,
+    /// Whether it measured 1.
+    on: bool,
+}
+
 /// Every entry of `lists`, in the order the firmware tries them: each its
 /// list's type, and its owner's bytes followed by its data, as an
 /// authority's event measures the entry.
@@ -517,13 +688,40 @@ fn entries(lists: &[List]) -> Vec<(Guid, Vec<u8>)> {
     lists
         .iter()
         .flat_map(|list| {
-            list.signatures.iter().map(|signature| {
-                let mut entry = signature.owner.bytes().to_vec();
-                entry.extend(&signature.data);
-                (list.kind, entry)
-            })
+            list.signatures
+                .iter()
+                .map(|signature| (list.kind, entry_bytes(signature)))
         })
         .collect()
+}
+
+/// An entry as an authority's event measures it: its owner's bytes
+/// followed by its data.
+fn entry_bytes(signature: &Signature) -> Vec<u8> {
+    let mut entry = signature.owner.bytes().to_vec();
+    entry.extend(&signature.data);
+    entry
+}
+
+/// What `database` holds at the next start: the content `changes` give it,
+/// or else what the log measured.
+///
+/// # Errors
+///
+/// [`Error::Unmeasured`] where the change gives none and the log measured
+/// none in PCR 7: what the firmware measures is not known.
+fn after<'a>(
+    measured: &'a [Option<Measured>; 4],
+    changes: &'a [Change],
+    database: Database,
+) -> Result<&'a [u8], Error> {
+    match changed(changes, database) {
+        Some(content) => Ok(content),
+        None => measured[index_of(database)]
+            .as_ref()
+            .map(|held| &held.variable.data[..])
+            .ok_or(Error::Unmeasured { database }),
+    }
 }
 
 /// For each entry of `new`, the furthest place in `old` that a
@@ -721,16 +919,22 @@ impl Verified<'_> {
     }
 
     /// The value PCR 7 of the SHA-256 bank holds at the next start, after
-    /// `changes` replace their variables' contents, where this start
-    /// measured what the log says.
+    /// `changes` replace their variables' contents and `secure_boot` leaves
+    /// Secure Boot's state, where this start measured what the log says.
     ///
     /// # Errors
     ///
     /// [`Error::Unverified`] where PCR 2, 4 or 7 was not held to the TPM's
-    /// value; [`Error`], naming the variable or the event, where the log, the
-    /// change and what `components` vouches for leave the next start's
+    /// value; [`Error`], naming the variable or the event, where the log,
+    /// the change, what `components` vouches for and, with Secure Boot
+    /// switched on, the images `secure_boot` names leave the next start's
     /// PCR 7 unknown (the module's documentation says which).
-    pub fn predicted(&self, changes: &[Change], components: Components) -> Result<[u8; 32], Error> {
+    pub fn predicted(
+        &self,
+        changes: &[Change],
+        components: Components,
+        secure_boot: SecureBoot<'_>,
+    ) -> Result<[u8; 32], Error> {
         self.held_all(&[DRIVER_PCR, APPLICATION_PCR, SECURE_BOOT_PCR.into()])?;
         let log = self.log;
         for (index, change) in changes.iter().enumerate() {
@@ -745,7 +949,14 @@ impl Verified<'_> {
         }
         let measured = log.policy()?;
         self.believed()?;
-        let secure_boot = log.secure_boot()?;
+        let state = log.secure_boot()?;
+        let switched = match secure_boot {
+            SecureBoot::Kept => None,
+            SecureBoot::SwitchedOn { .. } if state.on => {
+                return Err(Error::OnAlready { event: state.event });
+            }
+            SecureBoot::SwitchedOn { loaded } => Some(loaded),
+        };
         for change in changes {
             let database = change.database;
             let held = measured[index_of(change.database)]
@@ -755,50 +966,160 @@ impl Verified<'_> {
                 database,
                 measured: false,
             })?;
+            let set = held.variable.data.is_empty();
             if change.database == Database::PlatformKey
-                && held.variable.data.is_empty() != change.content.is_empty()
+                && set != change.content.is_empty()
+                && !(set && switched.is_some())
             {
-                return Err(Error::ModeChange {
-                    set: held.variable.data.is_empty(),
-                });
+                return Err(Error::ModeChange { set });
             }
         }
         if changed(changes, Database::Allowed).is_some()
             || changed(changes, Database::Forbidden).is_some()
         {
-            log.authorities_kept(
-                &measured,
-                changes,
-                components,
-                &self.components(),
-                secure_boot,
-            )?;
+            log.authorities_kept(&measured, changes, components, &self.components(), state.on)?;
         }
+        let authorities = match switched {
+            Some(loaded) => {
+                if after(&measured, changes, Database::PlatformKey)?.is_empty() {
+                    return Err(Error::Keyless);
+                }
+                self.authorities_derived(&measured, changes, loaded)?
+            }
+            None => BTreeMap::new(),
+        };
         let mut pcr = [0; 32];
         for (index, extension) in self.extensions.iter().copied().enumerate() {
+            if let Some(authority) = authorities.get(&index) {
+                pcr = extend(&pcr, authority);
+            }
             let Some(extension) =
                 extension.filter(|extension| extension.pcr == usize::from(SECURE_BOOT_PCR))
             else {
                 continue;
             };
-            let remeasured = Database::ALL.into_iter().find_map(|database| {
-                let held = measured[index_of(database)]
-                    .as_ref()
-                    .filter(|held| held.event == index)?;
-                let content = changed(changes, database)?;
-                Some(standard(
-                    Standard::TcgPcClientEvent,
-                    &Variable {
-                        data: content.to_vec(),
-                        ..held.variable.clone()
-                    }
-                    .bytes(),
-                ))
+            let switched_on = (switched.is_some() && index == state.event).then(|| Variable {
+                data: vec![1],
+                ..state.variable.clone()
             });
+            let remeasured = switched_on
+                .or_else(|| {
+                    Database::ALL.into_iter().find_map(|database| {
+                        let held = measured[index_of(database)]
+                            .as_ref()
+                            .filter(|held| held.event == index)?;
+                        let content = changed(changes, database)?;
+                        Some(Variable {
+                            data: content.to_vec(),
+                            ..held.variable.clone()
+                        })
+                    })
+                })
+                .map(|variable| standard(Standard::TcgPcClientEvent, &variable.bytes()));
             pcr = extend(&pcr, &remeasured.unwrap_or(extension.digest));
         }
         Ok(pcr)
     }
+
+    /// The authorities the next start measures once Secure Boot is switched
+    /// on, each its digest by the event of the component it verifies: for
+    /// every component of PCRs 2 and 4 the firmware verifies, the entry of
+    /// db, as `changes` leave it, that verifies the ones of `loaded` it is
+    /// -- every copy of its digest, judged alike -- held to dbx as
+    /// `changes` leave it; each entry once, at the first component it
+    /// verifies, as edk2 measures it.
+    fn authorities_derived(
+        &self,
+        measured: &[Option<Measured>; 4],
+        changes: &[Change],
+        loaded: &[Presented],
+    ) -> Result<BTreeMap<usize, [u8; 32]>, Error> {
+        // A change's content was read before: what fails to read here is
+        // what the log measured.
+        let lists = |database: Database| {
+            signature_list::read(after(measured, changes, database)?).map_err(|_| {
+                Error::Unreadable {
+                    database,
+                    measured: true,
+                }
+            })
+        };
+        let allowed = lists(Database::Allowed)?;
+        let forbidden = lists(Database::Forbidden)?;
+        let mut measured_once = BTreeSet::new();
+        let mut authorities = BTreeMap::new();
+        for component in self.components() {
+            if !verified_at_all(&self.log.events[component.event]) {
+                continue;
+            }
+            let event = component.event;
+            // Every image of the digest: the log names none of their
+            // signatures, so they are all judged, and must be judged alike.
+            let mut copies = loaded
+                .iter()
+                .filter(|image| image.authenticode == component.authenticode)
+                .map(|image| verdict(image, &allowed, &forbidden));
+            let judged = copies.next().ok_or(Error::Unpresented { event })?;
+            if copies.any(|other| other != judged) {
+                return Err(Error::Ambiguous { event });
+            }
+            match judged {
+                Ok(Verdict::Verified { entry, .. }) => {
+                    let data = entry_bytes(entry);
+                    if measured_once.insert(data.clone()) {
+                        let authority =
+                            Variable::new(IMAGE_SECURITY_DATABASE, Database::Allowed.word(), data);
+                        authorities.insert(
+                            event,
+                            standard(Standard::TcgPcClientEvent, &authority.bytes()),
+                        );
+                    }
+                }
+                Ok(Verdict::Refused(why)) => return Err(Error::Refused { event, why }),
+                Err(why) => return Err(Error::Untold { event, why }),
+            }
+        }
+        Ok(authorities)
+    }
+}
+
+/// Whether the firmware verifies under Secure Boot the image whose loading
+/// `event` measured, by the path the log says it was loaded from: every
+/// image but one of the firmware's own volumes -- edk2's
+/// `DxeImageVerificationLib` starts an image of a firmware volume
+/// unverified -- and the kernel systemd's stub starts from its own image,
+/// which the stub loads past the firmware's verifier once Secure Boot is
+/// on: it is part of the UKI the firmware verified. The path is read as
+/// long as the event's `LengthOfDevicePath` says, whatever follows it. An
+/// event whose data are no image's load event is a component the firmware
+/// verifies.
+fn verified_at_all(event: &Event) -> bool {
+    let Some(path) = event
+        .data
+        .get(IMAGE_LOAD_EVENT - 8..IMAGE_LOAD_EVENT)
+        .and_then(|length| usize::try_from(u64::from_le_bytes(length.try_into().ok()?)).ok())
+        .and_then(|length| {
+            event
+                .data
+                .get(IMAGE_LOAD_EVENT..IMAGE_LOAD_EVENT.checked_add(length)?)
+        })
+        .and_then(|path| load_option::device_path(path).ok())
+    else {
+        return true;
+    };
+    // A volume -- in flash, or in memory -- then the file in it.
+    let firmware_volume = path.split_last().is_some_and(|(file, volume)| {
+        file.is(MEDIA, FIRMWARE_FILE)
+            && !volume.is_empty()
+            && volume
+                .iter()
+                .all(|node| node.is(MEDIA, FIRMWARE_VOLUME) || node.is(HARDWARE, MEMORY_MAPPED))
+    });
+    let stub_payload = matches!(
+        &path[..],
+        [Node::Other { kind: MEDIA, subtype: VENDOR, data }] if data[..] == STUB_PAYLOAD.bytes()
+    );
+    !(firmware_volume || stub_payload)
 }
 
 impl Log {
@@ -856,29 +1177,35 @@ impl Log {
     /// `SecureBoot`, [`Error::SecureBootUnproven`] where it measures two,
     /// another value, or an authority where it was 0: not proven, never
     /// taken as on.
-    fn secure_boot(&self) -> Result<bool, Error> {
+    fn secure_boot(&self) -> Result<State, Error> {
         let mut said = None;
         for (index, event) in self.secure_boot_events_of(Kind::VariableDriverConfiguration) {
             let held =
                 variable::read(&event.data).map_err(|_| Error::Unrecomputable { event: index })?;
-            if !held.is(GLOBAL_VARIABLE, "SecureBoot") {
+            if !held.is(GLOBAL_VARIABLE, SECURE_BOOT) {
                 continue;
             }
             if said.is_some() {
                 return Err(Error::SecureBootUnproven { event: index });
             }
-            said = Some(match held.data[..] {
+            let on = match held.data[..] {
                 [1] => true,
                 [] | [0] => false,
                 _ => return Err(Error::SecureBootUnproven { event: index }),
+            };
+            said = Some(State {
+                event: index,
+                variable: held,
+                on,
             });
         }
-        let on = said.ok_or(Error::SecureBootUnmeasured)?;
-        if !on && let Some((event, _)) = self.secure_boot_events_of(Kind::VariableAuthority).next()
+        let state = said.ok_or(Error::SecureBootUnmeasured)?;
+        if !state.on
+            && let Some((event, _)) = self.secure_boot_events_of(Kind::VariableAuthority).next()
         {
             return Err(Error::SecureBootUnproven { event });
         }
-        Ok(on)
+        Ok(state)
     }
 
     /// That `changes` of db or dbx keep every authority the log measured,

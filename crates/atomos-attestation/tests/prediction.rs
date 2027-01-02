@@ -15,7 +15,9 @@
 
 mod common;
 
-use atomos_attestation::event_log::prediction::{Change, Components, Database, Error, Loaded};
+use atomos_attestation::event_log::prediction::{
+    Change, Components, Database, Error, Loaded, SecureBoot,
+};
 use atomos_attestation::event_log::replay;
 use atomos_attestation::event_log::variable::Variable;
 use atomos_attestation::event_log::{
@@ -755,7 +757,7 @@ fn a_log_not_held_to_the_tpm_s_pcrs_2_4_and_7_predicts_nothing() {
     for (held, missing) in [(&[4, 7][..], 2), (&[2, 7][..], 4), (&[2, 4][..], 7)] {
         let verified = start.verify(&read(held)).expect("held");
         assert_eq!(
-            verified.predicted(&[], Components::Unknown),
+            verified.predicted(&[], Components::Unknown, SecureBoot::Kept),
             Err(Error::Unverified { pcr: missing })
         );
         assert!(verified.held(held[0]) && !verified.held(missing));
@@ -766,7 +768,7 @@ fn a_log_not_held_to_the_tpm_s_pcrs_2_4_and_7_predicts_nothing() {
     );
     let verified = start.verify(&read(&[2, 4, 7])).expect("held");
     assert_eq!(
-        verified.predicted(&[], Components::Unknown),
+        verified.predicted(&[], Components::Unknown, SecureBoot::Kept),
         Ok(pcr_7(&start))
     );
     assert_eq!(verified.pcrs(), &pcrs);

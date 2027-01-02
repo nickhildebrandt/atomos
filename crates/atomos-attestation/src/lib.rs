@@ -8,7 +8,8 @@
 //!   PCRs it yields and held to the values a TPM reads
 //!   ([`event_log::replay`]), its events of PCR 7 believed only where
 //!   their digests bind what they say, and PCR 7 predicted after a change
-//!   of PK, KEK, db or dbx ([`event_log::prediction`]).
+//!   of PK, KEK, db or dbx, or after Secure Boot is switched on
+//!   ([`event_log::prediction`]).
 //! - The TPM's own structures, by the one reader atomos has of each (the
 //!   coordinator's ruling coretech-r3): an object's public area and its
 //!   Name ([`public`]), an attestation -- a quote, a certification, a

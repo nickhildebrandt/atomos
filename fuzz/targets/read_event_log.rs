@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A firmware's event log as atomos-attestation reads it (§7: every parser
-//! boundary; archreview-r28, R28-3): the crypto-agile log of the TCG PC
-//! Client Platform Firmware Profile, which a machine's firmware writes and
-//! a verifier is handed by anyone -- the Specification ID event, then every
-//! event, each bounded by the bytes it came in. What reads is written again
-//! as the very bytes; every event's data that read as a measured variable
-//! are written again as theirs; a log that replays holds to the values it
-//! yields, or parts from them only by an event's digest; and, held so, PCR 7
-//! predicted with nothing changed, or with each policy
-//! variable changed to what the log measured of it, is the PCR 7 it
-//! replays to. No type is believed beyond what its digest binds: every
-//! event of PCRs 2 and 4 but a separator of 0 or all ones and an action of
-//! text is a component loaded, and a prediction is made only where PCR 7
-//! holds no other types than a variable's, an authority's, an SPDM
-//! device's policy's and authority's of `devdb`, and those two, and one
-//! measurement of `SecureBoot` -- the very gate
-//! `Verified::believed` is, and the firmware's debug mode is read of PCR
-//! 7's actions of its text alone. Its seeds are OVMF's log of a
-//! start under Secure Boot, cut to its events of PCRs 0, 4 and 7 but KEK's
-//! and db's, a small log of PCR 7's policy built by the crate's writer,
-//! and three forged from it whose types lie: `SecureBoot` relabelled, an
-//! action relabelled an authority, the option ROM's driver relabelled;
-//! and the policy's log after a Startup Locality event of locality 3, as a
-//! PC's firmware -- the test laptop's -- begins its log. An event of any
-//! type is kept.
+//! boundary; archreview-r28, R28-3): the crypto-agile log of the TCG PC Client
+//! Platform Firmware Profile, which a machine's firmware writes and a verifier
+//! is handed by anyone -- the Specification ID event, then every event, each
+//! bounded by the bytes it came in. What reads is written again as the very
+//! bytes; every event's data that read as a measured variable are written again
+//! as theirs; a log that replays holds to the values it yields, or parts from
+//! them only by an event's digest; and, held so, PCR 7 predicted with nothing
+//! changed, or with each policy variable changed to what the log measured of
+//! it, is the PCR 7 it replays to, and one after Secure Boot switched on, every
+//! component named by its digest, is made only of a log a prediction may be
+//! made of. No type is believed beyond what its digest binds: every event of
+//! PCRs 2 and 4 but a separator of 0 or all ones and an action of text is a
+//! component loaded, and a prediction is made only where PCR 7 holds no other
+//! types than a variable's, an authority's, an SPDM device's policy's and
+//! authority's of `devdb`, and those two, and one measurement of `SecureBoot`
+//! -- the very gate `Verified::believed` is, and the firmware's debug mode is
+//! read of PCR 7's actions of its text alone. Its seeds are OVMF's log of a
+//! start under Secure Boot, cut to its events of PCRs 0, 4 and 7 but KEK's and
+//! db's, a small log of PCR 7's policy built by the crate's writer, and three
+//! forged from it whose types lie: `SecureBoot` relabelled, an action
+//! relabelled an authority, the option ROM's driver relabelled; and the
+//! policy's log after a Startup Locality event of locality 3, as a PC's
+//! firmware -- the test laptop's -- begins its log. An event of any type is
+//! kept.
 //!
 //! Checksums: the digest, in each SHA-2 bank, an event of a variable, an
 //! authority, an SPDM event, an action or a separator records of its own
@@ -34,12 +34,13 @@
 //! digest taken anew over what the PFP says it is of, so that the verifier
 //! and the prediction are reached past them.
 
-use atomos_attestation::event_log::prediction::{Change, Components, Database};
+use atomos_attestation::event_log::prediction::{Change, Components, Database, SecureBoot};
 use atomos_attestation::event_log::{
     DEBUG_MODE, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Event, Kind, Log, read, variable,
 };
 use atomos_cryptography::digest::{Sha2, tcg_event};
 use atomos_image::signature_list::GLOBAL_VARIABLE;
+use atomos_image::signed_data::Presented;
 
 /// The PCRs the PFP allots the firmware (its table 1).
 const ALLOTTED: [u32; 18] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 23];
@@ -187,7 +188,7 @@ fn exercised(data: &[u8]) {
         "the firmware's debug mode as PCR 7 measured it"
     );
     let pcr_7 = pcrs.value(7).expect("PCR 7 is the firmware's");
-    let predicted = verified.predicted(&[], Components::Unknown);
+    let predicted = verified.predicted(&[], Components::Unknown, SecureBoot::Kept);
     if predicted.is_ok() {
         assert!(
             predictable(log.events()),
@@ -217,12 +218,32 @@ fn exercised(data: &[u8]) {
     })
     .collect();
     for components in [Components::Unknown, Components::Vouched] {
-        if let Ok(predicted) = verified.predicted(&unchanged, components) {
+        if let Ok(predicted) = verified.predicted(&unchanged, components, SecureBoot::Kept) {
             assert_eq!(
                 predicted, pcr_7,
                 "a variable changed to itself predicts what is"
             );
         }
+    }
+    // Secure Boot switched on, every component named by its digest alone:
+    // made only of a log a prediction may be made of at all.
+    let presented: Vec<Presented> = loaded
+        .iter()
+        .map(|component| Presented {
+            authenticode: component.authenticode,
+            signature: None,
+        })
+        .collect();
+    let switched = verified.predicted(
+        &unchanged,
+        Components::Unknown,
+        SecureBoot::SwitchedOn { loaded: &presented },
+    );
+    if switched.is_ok() {
+        assert!(
+            predictable(log.events()),
+            "a switch predicted from a type no digest binds, or Secure Boot unproven"
+        );
     }
 }
 

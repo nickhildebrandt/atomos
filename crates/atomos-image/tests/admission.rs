@@ -9,8 +9,14 @@
 use std::path::Path;
 
 use atomos_cryptography::certificate::Certificate;
+use atomos_cryptography::cms::{self, Attributes, Content, Draft, Identifier, Key};
+use atomos_cryptography::policy::CmsSignature;
 use atomos_image::admission::{self, Admitted, Refusal, SIGNERS, Unread};
-use atomos_image::signed_data::{Error, Signatory, Unvouched, Vouching};
+use atomos_image::gpt::Guid;
+use atomos_image::signature_list::{List, SHA256, Signature, X509};
+use atomos_image::signed_data::{
+    self, Error, Presented, Signatory, Untold, Unvouched, Verdict, Vouching, verdict,
+};
 use atomos_testkit::secure_boot::{ANOTHER, DbKey, NEXT, PROJECT};
 
 /// A PE32+ image of `sections`, each its name and its bytes, in their order,
@@ -531,6 +537,267 @@ fn the_certificates_a_running_image_names_are_read_from_its_root_or_refused_sayi
     );
     assert_eq!(SIGNERS, "/usr/lib/atomos/secure-boot-db.pem");
     assert!(Path::new(SIGNERS).is_absolute());
+}
+
+// --- what the firmware makes of an image -----------------------------------
+
+/// One list of `kind` per entry, each `(owner, data)`: as firmware keeps one
+/// list per certificate.
+fn lists_of(kind: Guid, entries: &[(Guid, Vec<u8>)]) -> Vec<List> {
+    entries
+        .iter()
+        .map(|(owner, data)| List {
+            kind,
+            header: Vec::new(),
+            size: 16 + data.len(),
+            signatures: vec![Signature {
+                owner: *owner,
+                data: data.clone(),
+            }],
+        })
+        .collect()
+}
+
+/// The certificate of `key` in DER, as db holds it.
+fn enrolled(key: &DbKey) -> Vec<u8> {
+    key.certificate.der().expect("DER")
+}
+
+/// The first owner every entry below is enrolled by, and a second.
+const FIRST: Guid = Guid::stored([0x0a; 16]);
+const SECOND: Guid = Guid::stored([0x0b; 16]);
+
+/// Verifies: REQ-TPM-42. Technique: partition over where db and dbx name
+/// the image -- by its signer's certificate, first or behind another, by
+/// its digest, not at all -- and over the signature. Oracle: specification
+/// (edk2's `DxeImageVerificationLib`: dbx's digests, then dbx's
+/// certificates, then db's certificates in order, then db's digests).
+#[test]
+fn the_firmware_s_verdict_is_the_first_entry_of_db_that_verifies_unless_dbx_revokes() {
+    let image = signed(uki_saying(&release(VERSION)), &PROJECT);
+    let presented = Presented::of(&image).expect("a signed image");
+    let (_, hash) =
+        atomos_image::signed_data::authenticode_hash(uki_saying(&release(VERSION))).expect("PE");
+    assert_eq!(presented.authenticode, hash);
+    let digest = presented.authenticode.to_vec();
+    let project = enrolled(&PROJECT);
+    let another = enrolled(&ANOTHER);
+    // The signer's certificate, behind another's and enrolled twice: the
+    // first of its two entries.
+    let allowed = lists_of(
+        X509,
+        &[
+            (FIRST, another.clone()),
+            (SECOND, project.clone()),
+            (FIRST, project.clone()),
+        ],
+    );
+    assert_eq!(
+        verdict(&presented, &allowed, &[]),
+        Ok(Verdict::Verified {
+            kind: X509,
+            entry: &allowed[1].signatures[0]
+        })
+    );
+    // A certificate verifies before a digest of the image behind it.
+    let both = [
+        lists_of(SHA256, &[(FIRST, digest.clone())]),
+        lists_of(X509, &[(FIRST, project.clone())]),
+    ]
+    .concat();
+    assert_eq!(
+        verdict(&presented, &both, &[]),
+        Ok(Verdict::Verified {
+            kind: X509,
+            entry: &both[1].signatures[0]
+        })
+    );
+    // No certificate of db its signer's: its digest, else refused.
+    let by_digest = [
+        lists_of(X509, &[(FIRST, another.clone())]),
+        lists_of(SHA256, &[(SECOND, vec![0x11; 32]), (FIRST, digest.clone())]),
+    ]
+    .concat();
+    assert_eq!(
+        verdict(&presented, &by_digest, &[]),
+        Ok(Verdict::Verified {
+            kind: SHA256,
+            entry: &by_digest[2].signatures[0]
+        })
+    );
+    assert_eq!(
+        verdict(
+            &presented,
+            &lists_of(X509, &[(FIRST, another.clone())]),
+            &[]
+        ),
+        Ok(Verdict::Refused(signed_data::Rejection::Unallowed))
+    );
+    // dbx holding its digest or its signer's certificate revokes it.
+    for forbidden in [
+        lists_of(SHA256, &[(FIRST, digest.clone())]),
+        lists_of(X509, &[(FIRST, another.clone()), (FIRST, project.clone())]),
+    ] {
+        assert_eq!(
+            verdict(&presented, &allowed, &forbidden),
+            Ok(Verdict::Refused(signed_data::Rejection::Revoked))
+        );
+    }
+    // An image that carries no signature: db's digest alone verifies it.
+    let bare = Presented {
+        authenticode: presented.authenticode,
+        signature: None,
+    };
+    assert_eq!(
+        verdict(&bare, &allowed, &[]),
+        Ok(Verdict::Refused(signed_data::Rejection::Unallowed))
+    );
+    assert_eq!(
+        verdict(&bare, &by_digest, &[]),
+        Ok(Verdict::Verified {
+            kind: SHA256,
+            entry: &by_digest[2].signatures[0]
+        })
+    );
+    assert_eq!(
+        verdict(
+            &bare,
+            &by_digest,
+            &lists_of(SHA256, &[(SECOND, digest.clone())])
+        ),
+        Ok(Verdict::Refused(signed_data::Rejection::Revoked))
+    );
+    assert!(matches!(
+        Presented::of(&uki_saying(&release(VERSION))),
+        Err(atomos_image::authenticode::Error::Unsigned)
+    ));
+}
+
+/// Verifies: REQ-TPM-42. Technique: partition over what the search follows
+/// beyond this function. Oracle: specification (edk2's `Pkcs7Verify`
+/// builds a chain to a certificate of db; an unsigned image is held to
+/// db's digests of every algorithm).
+#[test]
+fn what_the_firmware_s_search_decides_beyond_atomos_s_signature_is_left_untold() {
+    let image = signed(uki_saying(&release(VERSION)), &PROJECT);
+    let presented = Presented::of(&image).expect("a signed image");
+    let project = enrolled(&PROJECT);
+    let renewed = PROJECT.renewed(1_798_761_600).der().expect("DER");
+    let allowed = lists_of(X509, &[(FIRST, project.clone())]);
+    // A certificate that issued the signer's, before it in db or in dbx.
+    let chained = lists_of(X509, &[(FIRST, renewed.clone()), (FIRST, project.clone())]);
+    assert_eq!(verdict(&presented, &chained, &[]), Err(Untold::Chained));
+    assert_eq!(
+        verdict(
+            &presented,
+            &allowed,
+            &lists_of(X509, &[(FIRST, renewed.clone())])
+        ),
+        Err(Untold::Chained)
+    );
+    // Behind the signer's own, it is never tried.
+    let behind = lists_of(X509, &[(FIRST, project.clone()), (FIRST, renewed)]);
+    assert_eq!(
+        verdict(&presented, &behind, &[]),
+        Ok(Verdict::Verified {
+            kind: X509,
+            entry: &behind[0].signatures[0]
+        })
+    );
+    // Two signers, the project's and another's, each the one atomos makes.
+    let hash = presented.authenticode;
+    let (project_der, another_der) = (project.clone(), enrolled(&ANOTHER));
+    let two = Draft::new(
+        Content::Authenticode(&hash),
+        [&*PROJECT, &*ANOTHER]
+            .iter()
+            .map(|key| cms::Signer {
+                identifier: Identifier::of(&key.certificate).expect("named"),
+                algorithm: CmsSignature::RsaPkcs1Sha256,
+            })
+            .collect(),
+        &[&project_der, &another_der],
+        Attributes::Signed,
+    )
+    .expect("a draft")
+    .sign(&[Key::Private(&PROJECT.key), Key::Private(&ANOTHER.key)])
+    .expect("signed twice");
+    let twice = Presented {
+        signature: Some(two),
+        ..presented.clone()
+    };
+    assert_eq!(verdict(&twice, &allowed, &[]), Err(Untold::Foreign));
+    // A signature atomos does not make: changed, or no SignedData at all.
+    let mut changed = presented.clone();
+    if let Some(signature) = changed.signature.as_mut()
+        && let Some(last) = signature.last_mut()
+    {
+        *last ^= 1;
+    }
+    for foreign in [
+        changed,
+        Presented {
+            signature: Some(b"no SignedData".to_vec()),
+            ..presented.clone()
+        },
+    ] {
+        assert_eq!(verdict(&foreign, &allowed, &[]), Err(Untold::Foreign));
+    }
+    // A list of a type not judged here: in dbx for any image, in db for one
+    // that carries no signature.
+    let sha384 = Guid::stored([0x38; 16]);
+    let other = lists_of(sha384, &[(FIRST, vec![0x38; 48])]);
+    assert_eq!(
+        verdict(&presented, &allowed, &other),
+        Err(Untold::Unjudged { kind: sha384 })
+    );
+    let bare = Presented {
+        signature: None,
+        ..presented.clone()
+    };
+    assert_eq!(
+        verdict(&bare, &other, &[]),
+        Err(Untold::Unjudged { kind: sha384 })
+    );
+    // A signed image is held to db's certificates and its SHA-256 digests
+    // alone.
+    assert_eq!(
+        verdict(&presented, &[allowed, other].concat(), &[]),
+        Ok(Verdict::Verified {
+            kind: X509,
+            entry: &Signature {
+                owner: FIRST,
+                data: project,
+            }
+        })
+    );
+}
+
+/// Verifies: REQ-TPM-42. Technique: partition over why a verdict is left
+/// untold. Oracle: specification (each says which part of the firmware's
+/// search it does not follow).
+#[test]
+fn what_is_left_untold_says_which_part_of_the_search_it_is() {
+    let sha384 = Guid::stored([0x38; 16]);
+    for (untold, said) in [
+        (
+            Untold::Foreign,
+            "its signature is not one atomos makes, and the chains another signature may take \
+             are not followed here",
+        ),
+        (
+            Untold::Chained,
+            "a certificate of db or dbx issued the certificate that signed it, and whether the \
+             firmware's chain ends there is not followed here",
+        ),
+        (
+            Untold::Unjudged { kind: sha384 },
+            "db or dbx holds a list of the type 38383838-3838-3838-3838-383838383838 whose \
+             entries are not judged here",
+        ),
+    ] {
+        assert_eq!(untold.to_string(), said);
+    }
 }
 
 // --- held to sbverify ------------------------------------------------------

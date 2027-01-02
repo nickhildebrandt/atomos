@@ -17,6 +17,12 @@
 //! start's PCRs and log, which its recorded starts `data/ovmf/2011.log`
 //! and `2023.log`, each with its `.pcrs`, were recorded from.
 //!
+//! And PCR 7 across Secure Boot switched on (pcr7switch): a firmware whose
+//! owner switched it off, started, then switched on at the menu
+//! (`SecureBootEnable` 1); and one in setup mode, started, then its PK, KEK
+//! and db put in. PCR 7 predicted from the first start's log, the UKI
+//! named as the image the next start loads, is the PCR 7 the second reads.
+//!
 //! Microsoft's certificates are those Debian's `python3-virt-firmware`
 //! carries, which its `virt-fw-vars --enroll-microsoft` enrols into a
 //! guest's store: KEK CA 2011, the Windows Production PCA 2011 and the UEFI
@@ -25,11 +31,12 @@
 
 use std::path::Path;
 
-use atomos_attestation::event_log::prediction::{Change, Components, Database};
+use atomos_attestation::event_log::prediction::{Change, Components, Database, SecureBoot};
 use atomos_attestation::event_log::replay::Verified;
 use atomos_attestation::event_log::{Log, variable};
 use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_image::signature_list::{self, List, Signature, X509};
+use atomos_image::signed_data::Presented;
 use atomos_qemu::machine;
 use atomos_qemu::variables::{AUTHENTICATED_KEYS, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE};
 use atomos_testkit::qemu::{
@@ -229,13 +236,7 @@ fn read_at_its_start(
 /// what a prediction is vouched for (`Components::Vouched`), as `image` is
 /// signed once, by the run's key, and the next start loads it again.
 fn loaded_alone(log: &Verified<'_>, image: &[u8]) {
-    let (covered, _) = atomos_image::authenticode::signed(image).expect("a signed UKI");
-    let mut authenticode = atomos_cryptography::digest::Hashing::standard(
-        atomos_cryptography::digest::Standard::Authenticode,
-    );
-    for range in covered.covered() {
-        authenticode.update(range);
-    }
+    let authenticode = Presented::of(image).expect("a signed UKI").authenticode;
     let loaded: Vec<[u8; 32]> = log
         .loaded()
         .expect("PCRs 2 and 4 held")
@@ -244,7 +245,7 @@ fn loaded_alone(log: &Verified<'_>, image: &[u8]) {
         .collect();
     assert_eq!(
         loaded,
-        [authenticode.finish()],
+        [authenticode],
         "the start loaded another component than the UKI alone"
     );
 }
@@ -259,15 +260,9 @@ fn verified_against<'a>(log: &'a Log, read: &[(u32, [u8; 32])], name: &str) -> V
     })
 }
 
-#[test]
-fn pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_before_predicts() {
-    let _machines = declared(Machines::of(
-        1,
-        SMALL_GUEST_MEMORY,
-        machine::Display::OF_A_MACHINE,
-    ));
-    let at = workspace();
-    let parts = Parts::fetched();
+/// The UKI of [`PROBE`] made of `parts` -- fetched once the test has
+/// taken its workspace -- signed with the run's key as a build signs.
+fn the_probe(parts: &Parts) -> Vec<u8> {
     let mut fs = Initramfs::new();
     fs.add("init", 0o755, Entry::File(PROBE.as_bytes().to_vec()))
         .unwrap();
@@ -282,14 +277,30 @@ fn pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_befor
     for directory in ["proc", "sys", "dev"] {
         fs.add(directory, 0o755, Entry::Directory).unwrap();
     }
-    let image = uki_of(&parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1");
+    uki_of(parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1")
+}
 
+/// `image` as the fallback loader of the ESP in `start`, where a start of
+/// that directory finds it.
+fn on_its_esp(start: &Path, image: &[u8]) {
+    let boot = start.join("esp/EFI/BOOT");
+    std::fs::create_dir_all(&boot).expect("a writable workspace");
+    std::fs::write(boot.join("BOOTX64.EFI"), image).expect("a writable ESP");
+}
+
+#[test]
+fn pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_before_predicts() {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
+    let at = workspace();
+    let image = the_probe(&Parts::fetched());
     let before = at.directory("2011");
     let after = at.directory("2023");
     for start in [&before, &after] {
-        let boot = start.join("esp/EFI/BOOT");
-        std::fs::create_dir_all(&boot).expect("a writable workspace");
-        std::fs::write(boot.join("BOOTX64.EFI"), &image).expect("a writable ESP");
+        on_its_esp(start, &image);
     }
     let (of_2011, _) = appended(
         &firmware(&before),
@@ -335,12 +346,6 @@ fn pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_befor
 
     // Oracle: the second start. Its PCR 7 is what the first start's log
     // predicts for the KEK and db written.
-    let pcr_7 = |read: &[(u32, [u8; 32])]| {
-        read.iter()
-            .find(|(pcr, _)| *pcr == 7)
-            .map(|(_, value)| *value)
-            .expect("PCR 7 read")
-    };
     let changes = [
         Change {
             database: Database::KeyExchangeKeys,
@@ -353,11 +358,143 @@ fn pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_befor
     ];
     loaded_alone(&verified_2011, &image);
     let predicted = verified_2011
-        .predicted(&changes, Components::Vouched)
+        .predicted(&changes, Components::Vouched, SecureBoot::Kept)
         .unwrap_or_else(|error| panic!("no prediction: {}", atomos_error::said(&error)));
     assert_eq!(
         atomos_hexadecimal::encode(predicted),
-        atomos_hexadecimal::encode(pcr_7(&read_2023)),
+        atomos_hexadecimal::encode(pcr_7_of(&read_2023)),
         "PCR 7 predicted from the 2011 start's log is not what the 2023 start read"
     );
+}
+
+/// PCR 7 of `read`, the PCRs a start read.
+fn pcr_7_of(read: &[(u32, [u8; 32])]) -> [u8; 32] {
+    read.iter()
+        .find(|(pcr, _)| *pcr == 7)
+        .map(|(_, value)| *value)
+        .expect("PCR 7 read")
+}
+
+/// That what `before`, started on `off`, predicts for `changes` and Secure
+/// Boot switched on with `image` loaded is the PCR 7 that `after`, started
+/// on `on`, reads: the prediction's oracle, OVMF and swtpm themselves.
+fn switched_on_as_predicted(
+    (off, before): (&Firmware, &Path),
+    (on, after): (&Firmware, &Path),
+    changes: &[Change],
+    image: &[u8],
+) {
+    let (read_off, log_off) = read_at_its_start(off, before, "off");
+    let log_off = atomos_attestation::event_log::read(&log_off)
+        .unwrap_or_else(|error| panic!("the start's log: {}", atomos_error::said(&error)));
+    let verified = verified_against(&log_off, &read_off, "off");
+    // What the start with Secure Boot off loaded, as the log says it: the
+    // UKI, once, and after it the kernel systemd's stub starts from the
+    // UKI's own bytes, which the firmware does not verify -- so the
+    // prediction derives one authority, the UKI's, and passes over the
+    // kernel.
+    let loaded = [Presented::of(image).expect("the signed UKI")];
+    let components = verified.loaded().expect("PCRs 2 and 4 held");
+    let Some((uki, after_it)) = components.split_first() else {
+        panic!("the start with Secure Boot off loaded nothing");
+    };
+    assert_eq!(
+        (uki.pcr, uki.authenticode),
+        (4, loaded[0].authenticode),
+        "the first application started is not the UKI"
+    );
+    assert!(
+        !after_it.is_empty()
+            && after_it
+                .iter()
+                .all(|component| component.authenticode != uki.authenticode),
+        "the UKI's kernel is not started after the UKI alone: {after_it:?}"
+    );
+    let predicted = verified
+        .predicted(
+            changes,
+            Components::Unknown,
+            SecureBoot::SwitchedOn { loaded: &loaded },
+        )
+        .unwrap_or_else(|error| panic!("no prediction: {}", atomos_error::said(&error)));
+    let (read_on, log_on) = read_at_its_start(on, after, "on");
+    let log_on = atomos_attestation::event_log::read(&log_on)
+        .unwrap_or_else(|error| panic!("the start's log: {}", atomos_error::said(&error)));
+    verified_against(&log_on, &read_on, "on");
+    assert_eq!(
+        atomos_hexadecimal::encode(predicted),
+        atomos_hexadecimal::encode(pcr_7_of(&read_on)),
+        "PCR 7 predicted from the start with Secure Boot off is not what the start with it on read"
+    );
+}
+
+#[test]
+fn pcr_7_after_secure_boot_is_switched_on_at_the_menu_is_the_one_the_log_before_predicts() {
+    use atomos_qemu::variables::{SECURE_BOOT_ENABLE_DISABLE, SETTING};
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
+    let at = workspace();
+    let image = the_probe(&Parts::fetched());
+    let before = at.directory("off");
+    let after = at.directory("on");
+    for start in [&before, &after] {
+        on_its_esp(start, &image);
+    }
+    // The run's key enrolled, Secure Boot switched off by its owner, as
+    // `atomos test`'s `with_secure_boot_off` leaves a machine; then on
+    // again at the menu.
+    let switched = |enable: u8| {
+        move |store: &mut atomos_qemu::variables::Store| {
+            store
+                .set(
+                    "SecureBootEnable",
+                    SECURE_BOOT_ENABLE_DISABLE,
+                    SETTING,
+                    &[enable],
+                )
+                .expect("room for the setting");
+        }
+    };
+    let off = firmware(&before).changed(&before, "secure-boot-off.vars.fd", switched(0));
+    let on = firmware(&after).changed(&after, "secure-boot-on.vars.fd", switched(1));
+    switched_on_as_predicted((&off, &before), (&on, &after), &[], &image);
+}
+
+#[test]
+fn pcr_7_after_pk_kek_and_db_are_put_into_a_firmware_in_setup_mode_is_the_one_predicted() {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
+    let at = workspace();
+    let image = the_probe(&Parts::fetched());
+    let before = at.directory("setup-mode");
+    let after = at.directory("keyed");
+    for start in [&before, &after] {
+        on_its_esp(start, &image);
+    }
+    // The run's key enrolled as `atomos test` enrols it, PK, KEK and db
+    // taken out before: setup mode, then the keys put in.
+    let on = firmware(&after);
+    let mut changes = Vec::new();
+    let off = firmware(&before).changed(&before, "setup-mode.vars.fd", |store| {
+        for (database, name, vendor) in [
+            (Database::PlatformKey, "PK", GLOBAL_VARIABLE),
+            (Database::KeyExchangeKeys, "KEK", GLOBAL_VARIABLE),
+            (Database::Allowed, "db", IMAGE_SECURITY_DATABASE),
+        ] {
+            let content = store
+                .find(name, vendor)
+                .expect("an enrolled store holds PK, KEK and db")
+                .data
+                .clone();
+            changes.push(Change { database, content });
+            store.remove(name, vendor);
+        }
+    });
+    switched_on_as_predicted((&off, &before), (&on, &after), &changes, &image);
 }

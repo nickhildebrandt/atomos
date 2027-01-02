@@ -6,7 +6,7 @@
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
-use atomos_attestation::event_log::prediction::{Change, Components, Error, Loaded};
+use atomos_attestation::event_log::prediction::{Change, Components, Error, Loaded, SecureBoot};
 use atomos_attestation::event_log::replay::Verified;
 use atomos_attestation::event_log::variable::Variable;
 use atomos_attestation::event_log::{Algorithm, Digest, Event, Kind, Log, Specification};
@@ -15,6 +15,7 @@ use atomos_image::gpt::Guid;
 use atomos_image::signature_list::{
     self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509,
 };
+use atomos_image::signed_data::Presented;
 
 /// `TPM_ALG_SHA256`.
 pub(crate) const SHA256_BANK: u16 = 0x000B;
@@ -277,15 +278,27 @@ pub(crate) fn verified(log: &Log) -> Verified<'_> {
 
 /// What a test asks of a log once verified ([`verified`]).
 pub(crate) trait HeldToItself {
-    /// [`Verified::predicted`] of the log held to itself.
+    /// [`Verified::predicted`] of the log held to itself, Secure Boot's
+    /// state kept.
     fn predicted(&self, changes: &[Change], components: Components) -> Result<[u8; 32], Error>;
+    /// [`Verified::predicted`] of the log held to itself, Secure Boot
+    /// switched on and the next start loading `loaded`.
+    fn switched_on(&self, changes: &[Change], loaded: &[Presented]) -> Result<[u8; 32], Error>;
     /// [`Verified::loaded`] of the log held to itself.
     fn loaded(&self) -> Result<Vec<Loaded>, Error>;
 }
 
 impl HeldToItself for Log {
     fn predicted(&self, changes: &[Change], components: Components) -> Result<[u8; 32], Error> {
-        verified(self).predicted(changes, components)
+        verified(self).predicted(changes, components, SecureBoot::Kept)
+    }
+
+    fn switched_on(&self, changes: &[Change], loaded: &[Presented]) -> Result<[u8; 32], Error> {
+        verified(self).predicted(
+            changes,
+            Components::Unknown,
+            SecureBoot::SwitchedOn { loaded },
+        )
     }
 
     fn loaded(&self) -> Result<Vec<Loaded>, Error> {
@@ -299,4 +312,17 @@ pub(crate) fn pcr_7(log: &Log) -> [u8; 32] {
         .expect("a log of the SHA-256 bank")
         .value(7)
         .expect("PCR 7 is the firmware's")
+}
+
+/// The PCRs of a recorded start's `.pcrs`, a line `<PCR> <value>` each,
+/// each with its value.
+pub(crate) fn pcrs(text: &str) -> Vec<(u32, [u8; 32])> {
+    text.lines()
+        .map(|line| {
+            let (pcr, value) = line.split_once(' ').expect("a PCR and its value");
+            let bytes: [u8; 32] =
+                atomos_hexadecimal::decode(value).expect("32 bytes as hexadecimal");
+            (pcr.parse().expect("a PCR's number"), bytes)
+        })
+        .collect()
 }

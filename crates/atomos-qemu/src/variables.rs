@@ -426,6 +426,15 @@ impl Store {
         )])
     }
 
+    /// The variable `name` of `vendor` taken out of the store, every copy of
+    /// it, as if it was never written: a platform key taken out leaves the
+    /// firmware in setup mode, where PK, KEK and db are put in unsigned
+    /// (UEFI 2.11, section 32.3).
+    pub fn remove(&mut self, name: &str, vendor: Guid) {
+        self.variables
+            .retain(|variable| variable.name != name || variable.vendor != vendor);
+    }
+
     /// The store with `written` added after every variable it held, and
     /// every copy of each of them it held before taken out.
     fn replaced_by(&mut self, written: Vec<Variable>) -> Result<(), Error> {

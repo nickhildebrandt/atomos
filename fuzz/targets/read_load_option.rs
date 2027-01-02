@@ -6,13 +6,15 @@
 //! installer, the firmware itself or anybody root on the machine wrote.
 //! Whatever the bytes, the reading ends in an entry or in a message, never
 //! in a panic; an entry read is written back as the very bytes it was read
-//! from, and said; and the same bytes as a boot order, and as the signature
-//! database `db` it reads for the project's certificate, read the same way.
+//! from, and said; and the same bytes as a device path alone, as a
+//! firmware's event log records the path an image was loaded from, as a boot
+//! order, and as the signature database `db` it reads for the project's
+//! certificate, read the same way.
 //!
 //! Checksums: none.
 
-/// One run: the entry, written back and said; the boot order; and the
-/// signature lists, with the certificates among them.
+/// One run: the entry, written back and said; the device path, said; the
+/// boot order; and the signature lists, with the certificates among them.
 fn exercise(data: &[u8]) {
     if let Ok(option) = atomos_image::load_option::read(data) {
         let written = option.bytes().expect("an entry read writes back");
@@ -25,6 +27,9 @@ fn exercise(data: &[u8]) {
             atomos_image::gpt::Guid::from_bytes([0; 16]),
             atomos_image::load_option::LOADER,
         );
+    }
+    if let Ok(path) = atomos_image::load_option::device_path(data) {
+        let _ = path.iter().map(ToString::to_string).count();
     }
     if let Ok(order) = atomos_image::boot_order::read(data) {
         assert!(

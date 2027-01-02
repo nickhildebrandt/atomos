@@ -24,14 +24,16 @@
 
 mod common;
 
-use atomos_attestation::event_log::prediction::{Change, Components, Database, Error, Loaded};
+use atomos_attestation::event_log::prediction::{
+    Change, Components, Database, Error, Loaded, SecureBoot,
+};
 use atomos_attestation::event_log::replay::Disagreement;
 use atomos_attestation::event_log::variable;
 use atomos_attestation::event_log::{Algorithm, Digest, Event, Kind, Log, MEASUREMENT_ERROR, read};
 use atomos_cryptography::digest::{Sha2, Standard, standard};
 use atomos_image::signature_list::{GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE};
 
-use common::{ALLOTTED, SHA256_BANK, SHA384_BANK};
+use common::{ALLOTTED, SHA256_BANK, SHA384_BANK, pcrs};
 
 /// The 2011 start's log.
 const LOG_2011: &[u8] = include_bytes!("../data/ovmf/2011.log");
@@ -44,18 +46,6 @@ const PCRS_2011: &str = include_str!("../data/ovmf/2011.pcrs");
 
 /// The PCRs the 2023 start read.
 const PCRS_2023: &str = include_str!("../data/ovmf/2023.pcrs");
-
-/// The PCRs of a `<start>.pcrs`, each with its value.
-fn pcrs(text: &str) -> Vec<(u32, [u8; 32])> {
-    text.lines()
-        .map(|line| {
-            let (pcr, value) = line.split_once(' ').expect("a PCR and its value");
-            let bytes: [u8; 32] =
-                atomos_hexadecimal::decode(value).expect("32 bytes as hexadecimal");
-            (pcr.parse().expect("a PCR's number"), bytes)
-        })
-        .collect()
-}
 
 /// PCR 7 of `read`.
 fn pcr_7(read: &[(u32, [u8; 32])]) -> [u8; 32] {
@@ -178,14 +168,14 @@ fn pcr_7_after_the_2023_update_is_the_one_the_2011_start_s_log_predicts() {
     ];
     assert_eq!(
         before
-            .predicted(&changes, Components::Vouched)
+            .predicted(&changes, Components::Vouched, SecureBoot::Kept)
             .map(atomos_hexadecimal::encode),
         Ok(atomos_hexadecimal::encode(pcr_7(&pcrs(PCRS_2023))))
     );
     // Unvouched for, the update is refused: db allows more, and what the
     // firmware refused at the 2011 start is in no log.
     assert_eq!(
-        before.predicted(&changes, Components::Unknown),
+        before.predicted(&changes, Components::Unknown, SecureBoot::Kept),
         Err(Error::Widened {
             database: Database::Allowed
         })
@@ -193,7 +183,7 @@ fn pcr_7_after_the_2023_update_is_the_one_the_2011_start_s_log_predicts() {
     // And no change predicts the PCR 7 the 2011 start read.
     assert_eq!(
         before
-            .predicted(&[], Components::Unknown)
+            .predicted(&[], Components::Unknown, SecureBoot::Kept)
             .map(atomos_hexadecimal::encode),
         Ok(atomos_hexadecimal::encode(pcr_7(&pcrs(PCRS_2011))))
     );
@@ -374,7 +364,7 @@ fn norms_r18_s_variants_of_the_2011_start_are_judged_as_the_pfp_says() {
         .verify(&read_with_pcr_7_of(&right))
         .expect("the error form holds");
     assert_eq!(
-        held.predicted(&[], Components::Unknown),
+        held.predicted(&[], Components::Unknown, SecureBoot::Kept),
         Err(Error::MeasurementError { event: separator })
     );
     // The data of the error form, the digests of 0: no firmware's record.
@@ -422,7 +412,7 @@ fn norms_r18_s_variants_of_the_2011_start_are_judged_as_the_pfp_says() {
     let relabelled = foreign(&start, Kind::SpdmDeviceAuthority);
     let held = relabelled.verify(&pcrs).expect("the replay holds");
     assert_eq!(
-        held.predicted(&[], Components::Unknown),
+        held.predicted(&[], Components::Unknown, SecureBoot::Kept),
         Err(Error::Unbelieved {
             event: authority + 1
         })
