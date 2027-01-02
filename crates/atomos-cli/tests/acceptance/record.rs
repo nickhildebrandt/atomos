@@ -412,12 +412,16 @@ fn the_bill_scans_to_a_verdict(at: &Path, record: &atomos_json::Value) {
         "{}",
         image["assessed"]
     );
-    assert!(
+    // One finding for what is unassessed, k3s's carried programs, where
+    // the build laid it; none where it did not.
+    assert_eq!(
         answered["findings"]
             .as_array()
             .expect("findings")
             .iter()
-            .all(|finding| finding["id"] != "not-assessed"),
+            .filter(|finding| finding["id"] == "not-assessed")
+            .count(),
+        usize::from(lays_k3s),
         "{said}"
     );
 }
