@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/command.rs`; the `panic!` arm cut, its
+//! names by atomos's rules and its tests added.
+//!
 //! The `command` builtin's options: where a program of `PATH` is, and
 //! whether there is one (`doc_src/cmds/command.rst`). Running a program by
 //! name, `command NAME`, is the parser's, which reads `command` as a

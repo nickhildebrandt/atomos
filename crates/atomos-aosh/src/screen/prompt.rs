@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/screen.rs`; moved out of the screen, its
+//! out-parameters returned, a tmux passthrough recognised and its names by
+//! atomos's rules.
+//!
 //! The measure of a prompt: its lines, the width of each with escape
 //! sequences counted as none and tabs going to the next stop, and a line too
 //! wide cut from its start behind an ellipsis. The escape sequences found

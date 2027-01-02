@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/exit.rs`; its names by atomos's rules,
+//! its items documented and its tests added.
+//!
 //! The `exit` builtin: ends the Shell, or the file being sourced
 //! (`doc_src/cmds/exit.rst`). Its argument is read as `return` reads its
 //! own.

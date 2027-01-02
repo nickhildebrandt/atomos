@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/wutil/dir_iter.rs`; every other platform's code
+//! cut and the standard `matches!` in place of the `assert_matches` crate.
+
 use super::wopendir;
 use crate::wutil::DevInode;
 use atomos_aosh_widestring::{WString, bytes2wcstring, wcs2zstring, wstr};
@@ -276,8 +279,8 @@ impl DirIter {
 
         // Do not rely on `libc::dirent::d_name.len()` as dirent names may exceed
         // the nominal buffer size; instead use the terminating nul byte.
-        // https://github.com/rust-lang/libc/issues/2669
-        // https://github.com/fish-shell/fish-shell/issues/11221
+        // libc issue 2669 (<https://github.com/rust-lang/libc/issues/2669>)
+        // fish-shell issue 11221
         let d_name = unsafe { std::ffi::CStr::from_ptr(dent.d_name.as_ptr().cast()) }.to_bytes();
 
         // Skip . and ..,

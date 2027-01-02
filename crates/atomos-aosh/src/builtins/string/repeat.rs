@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string/repeat.rs`; its names by atomos's
+//! rules, its `unwrap` cut, its overflowing length saturated and tests added.
+//!
 //! `string repeat`: each input repeated a count of times, or up to a
 //! length of characters, or both, whichever ends first.
 
@@ -117,7 +120,7 @@ impl StringSubCommand<'_> for Repeat {
             all_empty = false;
 
             if self.quiet {
-                // Early out if we can - see #7495.
+                // Early out if we can - see fish-shell issue 7495.
                 return Ok(());
             }
 

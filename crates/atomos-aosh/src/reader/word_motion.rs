@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/word_motion.rs`; its items documented and
+//! its test split by concern, with tests of each motion added.
+//!
 //! Word motion: the state machines that decide, one character at a time, where a word, a big word
 //! or a path component ends, so that the reader's word movement and word deletion commands and
 //! the partial acceptance of an autosuggestion all stop at the same places.

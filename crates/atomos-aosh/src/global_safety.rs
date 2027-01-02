@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/global_safety.rs`; kept as fish wrote it.
+
 use crate::flog::flog;
 use std::cell::{Ref, RefMut};
 use std::sync::MutexGuard;

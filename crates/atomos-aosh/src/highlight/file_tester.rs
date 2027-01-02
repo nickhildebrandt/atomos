@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/highlight/file_tester.rs`; macOS's
+//! case-insensitive check cut, its names by atomos's rules and its tests split
+//! by concern.
+//!
 //! Whether the tokens of a command line name files, directories and redirection targets that
 //! exist and may be used, for highlighting (REQ-SHELL-54). The tests read the file system and so
 //! may block: the highlighter runs them on a background thread and shows their answers when
@@ -57,7 +61,7 @@ pub(super) struct FileTester<'src, 'wd, 'opctx> {
 }
 
 /// Whether a token of `length` characters is longer than a path can be, and so no path to
-/// check (fish's #7837).
+/// check (fish-shell issue 7837).
 fn exceeds_path_max(length: usize) -> bool {
     usize::try_from(libc::PATH_MAX).is_ok_and(|path_max| length > path_max)
 }
@@ -401,7 +405,7 @@ mod tests {
             // A token of nothing names nothing, an expansion nothing known.
             ("\"\"", false, false),
             ("{file,some}.txt", false, false),
-            // A token longer than a path can be is none (fish's #7837).
+            // A token longer than a path can be is none (fish-shell issue 7837).
             (&"x".repeat(5000), false, false),
             // A token that does not unescape is none.
             ("\\U110000", false, false),

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
+//! atomos's own.
+//!
 //! The terminal's answer to the Shell's query of its background colour
 //! (`OSC 11 ; ? ST`, doc_src/terminal-compatibility.rst), read in the forms
 //! terminals answer in: X11's colour strings -- `rgb:r/g/b` of one to four
@@ -230,8 +232,8 @@ mod tests {
     #[test]
     fn lightness_is_cie_l_star_over_a_hundred() {
         // CIE L* of sRGB: black 0, white 100, the primaries 53.24, 87.73
-        // and 32.30, #777777 50.03 and #767676 49.64 either side of the
-        // middle, #010101 in the linear part, 0.27.
+        // and 32.30, `#777777` 50.03 and `#767676` 49.64 either side of the
+        // middle, `#010101` in the linear part, 0.27.
         for (colour, lightness) in [
             ((0, 0, 0), 0.0),
             ((0xffff, 0xffff, 0xffff), 1.0),

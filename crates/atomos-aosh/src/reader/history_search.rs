@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/history_search.rs`; its items documented,
+//! its `unwrap`s cut and tests of its search modes added.
+//!
 //! Encapsulation of the reader's history search functionality.
 
 use std::collections::HashSet;
@@ -300,7 +303,7 @@ impl ReaderHistorySearch {
                 }
             }
 
-            // Make sure tokens are added in reverse order. See #5150
+            // Make sure tokens are added in reverse order. See fish-shell issue 5150
             for tok in local_tokens.into_iter().rev() {
                 self.add_if_new(tok);
                 if self.mode == SearchMode::LastToken {

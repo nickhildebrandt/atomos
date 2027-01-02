@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/printf/src/lib.rs`; the crate paths in its
+//! examples renamed to atomos's crate.
+
 /** Rust printf implementation, based on musl. */
 mod arg;
 pub use arg::{Arg, ToArg};

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/complete.rs`; the completer and the sources split
+//! off, Cygwin's executable suffix and the message catalogue cut, no unwrap
+//! outside tests.
+//!
 //! Completion: the candidates the Shell offers for the token under the
 //! cursor (fish 4.10.0's `doc_src/completions.rst` and `doc_src/interactive.rst`,
 //! "Tab Completion"). This module holds what a completion is, the rules the
@@ -979,7 +983,7 @@ pub fn complete_load(cmd: &wstr, parser: &mut Parser) -> bool {
     let mut loaded_new = false;
 
     // We have to load this as a function, since it may define a --wraps or signature.
-    // See issue #2466.
+    // See fish-shell issue 2466.
     if function::load(cmd, parser) {
         // We autoloaded something; check if we have a --wraps.
         loaded_new |= complete_wrap_map().get(cmd).is_some();
@@ -1017,7 +1021,7 @@ pub fn complete_print(cmd: &wstr) -> WString {
             continue;
         }
 
-        // Output in reverse order to preserve legacy behaviour (see #9221).
+        // Output in reverse order to preserve legacy behaviour (see fish-shell issue 9221).
         for o in entry.get_options().iter().rev() {
             out.push_utfstr(&completion2string(key, o));
         }

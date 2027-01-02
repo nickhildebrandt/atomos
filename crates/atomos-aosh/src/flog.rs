@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/flog.rs`; the message catalogue's look-up cut;
+//! English only.
+
 use crate::prelude::*;
 use crate::wildcard::wildcard_match;
 use crate::{parse_util::unescape_wildcards, wutil::unescape_bytes_and_write_to_fd};

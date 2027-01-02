@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/history/yaml_backend.rs`; its unescaping and
+//! offsets computed without `unsafe`, its items documented and its tests added.
+//!
 //! The history file's format, fish 2.0's nearly-valid YAML, read and
 //! written: one item is
 //!

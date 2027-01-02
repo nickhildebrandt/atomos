@@ -3,6 +3,9 @@
 // The stuff that happens after fork.
 // Everything in this module must be async-signal safe.
 // That means no locking, no allocating, no freeing memory, etc!
+//! Follows `fish-shell`: `src/fork_exec/postfork.rs`; every other platform's
+//! code cut and its crate paths renamed to atomos's crates.
+
 use super::flog_safe::flog_safe;
 use crate::null_terminated_array::OwningNullTerminatedArray;
 use crate::redirection::Dup2List;
@@ -162,7 +165,7 @@ pub fn child_setup_process(
         // another process which may happen if we are run in the background with job control
         // enabled. Note if stdin is not a tty, then tcgetpgrp() will return -1 and we will not
         // enter this.
-        // Ensure this doesn't send us to the background (see #5963)
+        // Ensure this doesn't send us to the background (see fish-shell issue 5963)
         unsafe {
             libc::signal(libc::SIGTTIN, libc::SIG_IGN);
             libc::signal(libc::SIGTTOU, libc::SIG_IGN);

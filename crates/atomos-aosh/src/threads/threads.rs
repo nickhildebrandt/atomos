@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/threads/threads.rs`; its test's wait bound one of
+//! the Shell's named test bounds.
+//!
 //! Support for thread pools and thread management.
 use crate::flog::{FloggableDebug, flog};
 use nix::errno::Errno;
@@ -134,8 +137,8 @@ pub fn assert_is_not_forked_child() {
 pub fn spawn<F: FnOnce() + Send + 'static>(callback: F) -> bool {
     // The spawned thread inherits our signal mask. Temporarily block signals, spawn the thread, and
     // then restore it. But we must not block SIGBUS, SIGFPE, SIGILL, or SIGSEGV; that's undefined
-    // (#7837). Conservatively don't try to mask SIGKILL or SIGSTOP either; that's ignored on Linux
-    // but maybe has an effect elsewhere.
+    // (fish-shell issue 7837). Conservatively don't try to mask SIGKILL or SIGSTOP either; that's
+    // ignored on Linux but maybe has an effect elsewhere.
     let saved_set = {
         let new_set = {
             let mut set = SigSet::all();

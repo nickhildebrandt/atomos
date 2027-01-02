@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/status.rs`; the message catalogue's
+//! look-up and the embedded files cut, the data directory's files read from
+//! disk, its subcommands typed and tests added.
+//!
 //! The `status` builtin: what the Shell says of itself -- whether it is
 //! interactive, a login Shell, in a block or a command substitution; its
 //! job control, the running file, function, line and stack; its feature
@@ -730,7 +734,7 @@ fn answer(
         }
         Subcommand::LineNumber => {
             // TBD is how to interpret the level argument when fetching the line number.
-            // See issue #4161.
+            // See fish-shell issue 4161.
             streams
                 .out
                 .appendln(&parser.lineno_for_display().to_wstring());

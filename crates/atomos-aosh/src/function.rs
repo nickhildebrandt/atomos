@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/function.rs`; its message look-up and its
+//! embedded files cut, two defects mended and its items documented.
+//!
 //! The functions the Shell knows: their store, by name, with each one's
 //! definition and properties, and their autoloading from
 //! `$fish_function_path` and the data directory. Running a function is
@@ -257,7 +260,8 @@ pub fn remove(name: &wstr) {
 }
 
 /// The function's body: everything from the end of its header (comments
-/// the header holds included, #5285) to its `end`, not the `end` itself.
+/// the header holds included, fish-shell issue 5285) to its `end`, not the
+/// `end` itself.
 fn get_function_body_source(props: &FunctionProperties) -> &wstr {
     // A statement parsed whole has both ranges; one without is taken as
     // having no body.

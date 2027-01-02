@@ -9,6 +9,7 @@
 // only scale with the number of simultaneous regex searches. In practice, it
 // has been observed that `thread_local` leads to enormous memory usage in
 // managed runtimes.
+//! Follows `rust-pcre2`: `src/pool.rs`; laid out by rustfmt.
 
 /*!
 A thread safe memory pool.
@@ -224,8 +225,8 @@ mod inner {
     /// but I can't justify bringing in all of `crossbeam` as a dependency of
     /// `regex` for this.
     ///
-    /// See this issue for more context and discussion:
-    /// https://github.com/rust-lang/regex/issues/934
+    /// See regex issue 934 (<https://github.com/rust-lang/regex/issues/934>) for more
+    /// context and discussion.
     const MAX_POOL_STACKS: usize = 8;
 
     thread_local!(

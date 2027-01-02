@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/wait.rs`; its names by atomos's rules,
+//! its panics cut, its items documented and tests added.
+//!
 //! The `wait` builtin: waits for the Shell's background jobs to end, all of
 //! them, those its arguments name by process ID or process name, or the first
 //! of them (`doc_src/cmds/wait.rst`).

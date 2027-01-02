@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/trace.rs`; its trace line made apart from its
+//! writing, and its tests added.
+//!
 //! `$fish_trace`: while it is set, each command the Shell runs is written
 //! to its log, its arguments escaped, on a line that begins with one `-`
 //! per enclosing block and a `>`; while it is `all`, also the commands of

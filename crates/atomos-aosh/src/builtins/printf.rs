@@ -47,6 +47,9 @@
 // to convert all of the given arguments.
 //
 // David MacKenzie <djm@gnu.ai.mit.edu>
+//! Follows `fish-shell`: `src/builtins/printf.rs`; its directive reading split
+//! into functions, its panics and unwraps cut, its items documented and tests
+//! added.
 
 // This file has been imported from source code of printf command in GNU Coreutils version 6.9.
 

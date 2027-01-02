@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the 32-bit code
 // unit alone, the binding a module of the crate.
+//! Follows `rust-pcre2`: `src/lib.rs`; the 32-bit code unit alone; the binding
+//! a module of the crate.
+
 /*!
 This crate provides a safe high level Rust binding to
 [PCRE2](https://www.pcre.org/).

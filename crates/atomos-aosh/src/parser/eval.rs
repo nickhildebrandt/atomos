@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parser.rs`; moved from the parser's module, the
+//! execution context made inside the node's lending of its parse tree, and its
+//! items documented.
+//!
 //! The parser's entry points that parse source text and evaluate it -- at the top level, as a
 //! command substitution or as a sourced file -- and the expansion of an argument list. They
 //! are a module of their own because they are the one way into an evaluation, apart from the

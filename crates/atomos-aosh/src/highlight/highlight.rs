@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/highlight/highlight.rs`; its names by atomos's
+//! rules, its string colouring split into methods and its tests split by
+//! concern.
+//!
 //! Syntax highlighting: the role of every character of a command line, from the line's syntax
 //! tree and, where input and output are allowed, from the commands and files it names; and the
 //! terminal faces those roles are drawn in, from the `fish_color_*` and `fish_pager_color_*`
@@ -1977,7 +1981,7 @@ mod tests {
     fn commands_with_expansions_are_found_as_expanded() {
         use HighlightRole::{Command, Operat, Param};
         let fixture = Fixture::new();
-        // An overlong path is no file to check, and no failure (fish's #7837).
+        // An overlong path is no file to check, and no failure (fish-shell issue 7837).
         let overlong = "/overlong".repeat(usize::try_from(libc::PATH_MAX).unwrap() / 4);
         fixture.assert_highlighted(&[spaced("touch", fg(Command)), spaced(&overlong, fg(Param))]);
         // /usr/bin/env is found by the wildcard and the variables.

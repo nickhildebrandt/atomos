@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/env/var.rs`; its names by atomos's rules, its
+//! items documented and its tests named by what they show.
+//!
 //! A variable's value and flags, and the modes a variable is read and set
 //! in: the scopes and the flags of `set` (`doc_src/cmds/set.rst`), kept
 //! apart from the stack of scopes that holds the variables.

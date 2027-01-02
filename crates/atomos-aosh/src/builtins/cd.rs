@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/cd.rs`; split by concern without
+//! `expect` or `panic!`, the message catalogue's look-up cut, its names by
+//! atomos's rules and its tests added.
+//!
 //! The `cd` builtin: changes the current directory to the one named, found
 //! along `CDPATH`, or to `$HOME` (`doc_src/cmds/cd.rst`).
 

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/env/impl/environment.rs`; its nodes' contents
+//! behind mutexes instead of unsafe cells, its names by atomos's rules and its
+//! items documented.
+//!
 //! The stack of variable scopes behind the parser's variables: the local
 //! scopes of blocks and functions, the global scope shared by every stack,
 //! the universal variables, and the array of exported variables a child
@@ -62,7 +65,7 @@ pub(in crate::env) fn colon_split<T: AsRef<wstr>>(values: &[T]) -> Vec<WString> 
         .collect()
 }
 
-/// Return true if a variable should become a path variable by default. See #436.
+/// Return true if a variable should become a path variable by default. See fish-shell issue 436.
 fn variable_should_auto_pathvar(name: &wstr) -> bool {
     name.ends_with("PATH") || name.ends_with("_DIRS") || name == "LANGUAGE"
 }
@@ -508,7 +511,7 @@ impl EnvScopedImpl {
                 table.insert(key.clone(), var.clone());
             } else {
                 // We need to erase from the map if we are not exporting, since a lower scope may have
-                // exported. See #2132.
+                // exported. See fish-shell issue 2132.
                 table.remove(key);
             }
         }
@@ -1423,7 +1426,7 @@ pub(in crate::env) mod tests {
         /// Verifies: REQ-SHELL-317. Technique: state-transition. Oracle:
         /// fish 4.10.0's manual, the language page ("Exporting variables": a local
         /// unexported variable hides an exported one of an outer scope
-        /// from children (#2132); an exported universal variable is
+        /// from children (fish-shell issue 2132); an exported universal variable is
         /// exported where no other scope has the name; a function's scope
         /// starts with the caller's exported locals).
         #[test]

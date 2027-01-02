@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/widestring/src/word_char.rs`; kept as upstream
+//! wrote it.
+//!
 //! Support for character classification for vi-mode word movements
 
 use std::{cmp::Ordering, ops::RangeInclusive};

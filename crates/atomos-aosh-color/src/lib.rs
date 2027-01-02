@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/color/src/lib.rs`; its names by atomos's
+//! rules, in British spelling.
+
 use std::cmp::Ordering;
 
 use atomos_aosh_common::assert_sorted_by_name;

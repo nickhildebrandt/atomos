@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
+//! concern, its unwraps replaced and its tests added.
+//!
 //! The command line's state held by the reader: its two editable lines (the
 //! command line and the pager's search field), the cursor, the kill ring's
 //! use, undo and redo, and moving by words and brackets.
@@ -100,8 +103,8 @@ impl ReaderData {
     ///
     /// We repaint our prompt if `fstat` reports the tty as having changed, but we do not react
     /// to tty changes that we initiated, because of commands or on-variable events (for example
-    /// for `fish_bind_mode`); see fish issue 3481. A caller that changed the tty itself saves the
-    /// state here so that its own change does not cause a repaint.
+    /// for `fish_bind_mode`); see fish-shell issue 3481. A caller that changed the tty itself
+    /// saves the state here so that its own change does not cause a repaint.
     pub fn save_screen_state(&mut self) {
         self.screen.save_status();
     }

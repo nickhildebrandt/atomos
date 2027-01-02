@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/source.rs`; its names by atomos's rules,
+//! its assertion cut, its items documented and tests added.
+//!
 //! The `source` builtin, also `.`: runs the commands of a file, or of
 //! standard input, in the current Shell as a block of their own
 //! (`doc_src/cmds/source.rst`).

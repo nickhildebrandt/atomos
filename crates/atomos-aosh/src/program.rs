@@ -3,6 +3,10 @@
 //
 // The main loop of the atomos Shell (fish adopted), moved from fish's
 // src/bin/fish.rs into the library so that the program is one call.
+//! Follows `fish-shell`: `src/bin/fish.rs`; moved into the library as the
+//! program's one call; the embedded configuration and the message catalogue's
+//! look-up cut, English only.
+
 /*
 Copyright (C) 2005-2008 Axel Liljencrantz
 
@@ -496,7 +500,8 @@ fn apply_options(options: &mut Options) -> Option<ConfigPaths> {
     }
 
     // The terminal's foreground process group is kept (and given back at the
-    // exit) only in an interactive session (fish's issues 197 and 1002).
+    // exit) only in an interactive session (fish-shell issue 197 and
+    // fish-shell issue 1002).
     if is_interactive_session() {
         save_term_foreground_process_group();
     }
@@ -546,7 +551,7 @@ fn configure(parser: &mut Parser, options: &Options, config_paths: Option<&Confi
     // The configuration may have changed the terminal's modes.
     term_copy_modes();
 
-    // The start's commands leave no status behind (fish's issue 635).
+    // The start's commands leave no status behind (fish-shell issue 635).
     parser.set_last_statuses(Statuses::just(STATUS_CMD_OK));
 
     if let Some(path) = &options.profile_startup_output
@@ -572,7 +577,7 @@ fn run(
         _ = run_command_list(parser, &options.postconfig_commands);
     }
 
-    // A cancellation the start received ends nothing that follows (fish's issue 9024).
+    // A cancellation the start received ends nothing that follows (fish-shell issue 9024).
     signal_clear_cancel();
 
     if !options.batch_commands.is_empty() {
@@ -659,7 +664,7 @@ fn single_quoted(text: &wstr) -> OsString {
 }
 
 /// Where the only command is `exec "$@"` or `exec "${@}"` (a display manager
-/// taking the Shell for bash, fish's issue 367), replaces it by `exec` and
+/// taking the Shell for bash, fish-shell issue 367), replaces it by `exec` and
 /// each argument after the first quoted.
 fn xdm_login_command(commands: &mut [OsString], arguments: &[WString]) {
     let [command] = commands else {
@@ -920,7 +925,7 @@ mod tests {
         use crate::program::{single_quoted, xdm_login_command};
 
         /// Verifies: REQ-SHELL-297. Technique: decision-table. Oracle:
-        /// fish's issue 367 (a display manager's `exec "$@"` runs the
+        /// fish-shell issue 367 (a display manager's `exec "$@"` runs the
         /// arguments, quoted).
         #[test]
         fn exec_of_all_arguments_is_replaced_by_the_arguments_quoted() {

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/false.rs`; its items documented and its
+//! test added.
+//!
 //! The `false` builtin: returns an unsuccessful result (`doc_src/cmds/false.rst`).
 
 use super::prelude::*;

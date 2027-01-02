@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/input/input.rs`; the background colour atomos's
+//! own, the WSL workaround cut, its names by atomos's rules and its tests run
+//! on a pipe.
+//!
 //! The input events and their queue: what the terminal sends, read byte by byte while signals
 //! wait, decoded into keys and terminal answers, and held back while a terminal query waits.
 

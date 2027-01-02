@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/fs.rs`; the message catalogue's look-up and the
+//! Cygwin lock cut.
+
 use crate::{
     fds::wopen_cloexec,
     flog, flogf,
@@ -63,7 +66,7 @@ pub struct LockedFile {
     /// but even with such checks races and corresponding file corruption can occur.
     /// It is simpler to lock a different path, which does not change.
     ///
-    /// We may fail to lock (e.g. on lockless NFS - see issue #685.
+    /// We may fail to lock (e.g. on lockless NFS - see fish-shell issue 685.
     /// In that case, we proceed as if locking succeeded.
     /// This might result in corruption,
     /// but the alternative of not being able to access the file at all is not desirable either.
@@ -285,8 +288,8 @@ where
     /// operating systems which do not update the internal time used for such time stamps
     /// frequently enough. This is important for [`FileId`] comparisons.
     fn update_metadata(old_file: &File, new_file: &File) {
-        // Ensure we maintain the ownership and permissions of the original (#2355). If the
-        // stat fails, we assume (hope) our default permissions are correct. This
+        // Ensure we maintain the ownership and permissions of the original (fish-shell issue
+        // 2355). If the stat fails, we assume (hope) our default permissions are correct. This
         // corresponds to e.g. someone running sudo -E as the very first command. If they
         // did, it would be tricky to set the permissions correctly. (bash doesn't get this
         // case right either).

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/shared/mod.rs`; the helpers the
+//! builtins' tests share added.
+//!
 //! What every builtin shares: the error a builtin reports and how it is
 //! said ([`error`]), and the table of builtins, their statuses, the reading
 //! of their arguments and their common options ([`misc`]). A module of its

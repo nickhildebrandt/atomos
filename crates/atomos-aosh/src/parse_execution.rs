@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parse_execution.rs`; the message catalogue's
+//! look-up cut, English only; its node references held without `unsafe`, every
+//! top-level evaluation bounded, and its tests added.
+//!
 //! The executor of the language: it walks a parsed script's syntax tree
 //! (`ast`) and runs it -- block statements (`if`, `while`, `for`, `switch`,
 //! `begin`, `function`), job lists with their `and`, `or` and `not`, and jobs,
@@ -193,16 +197,16 @@ impl<'tree> ExecutionContext<'tree> {
         }
 
         // Check for stack overflow in case of function calls (regular stack overflow) or string
-        // substitution blocks, which can be recursively called with eval (issue #9302). Every top
-        // block that is no function's body is held to the evaluation depth too (FISH_MAX_EVAL_DEPTH,
-        // 500 commands, 250 under `tsan`; REQ-SHELL-10, the coordinator's ruling 2 (a) of
-        // 2026-12-29). Every top-level evaluation of text runs as one -- such as an `eval`, a file
-        // `source` reads or the Shell loads, a script read from standard input, a `-c` command, a
-        // command line, a key binding's command, an event handler's call,
+        // substitution blocks, which can be recursively called with eval (fish-shell issue 9302).
+        // Every top block that is no function's body is held to the evaluation depth too
+        // (FISH_MAX_EVAL_DEPTH, 500 commands, 250 under `tsan`; REQ-SHELL-10, the coordinator's
+        // ruling 2 (a) of 2026-12-29). Every top-level evaluation of text runs as one -- such as
+        // an `eval`, a file `source` reads or the Shell loads, a script read from standard input,
+        // a `-c` command, a command line, a key binding's command, an event handler's call,
         // `fish_command_not_found`, `fish_job_summary`, a builtin's `--help`, and a block run as a
-        // process of a pipeline -- pushes no function, and was bounded by nothing but the
-        // thread's stack, which fish 4.10.0 overflows when a script evaluates itself (measured on
-        // a build VM, 2026-12-29). This departs from fish to end a crash any script can cause. A
+        // process of a pipeline -- pushes no function, and was bounded by nothing but the thread's
+        // stack, which fish 4.10.0 overflows when a script evaluates itself (measured on a build
+        // VM, 2026-12-29). This departs from fish to end a crash any script can cause. A
         // function's body stays bounded by the function stack alone, as in fish.
         let parser = ctx.parser();
         let block_type = parser.block_with_id(associated_block).typ();
@@ -535,7 +539,7 @@ impl<'tree> ExecutionContext<'tree> {
         );
         match expansion.result {
             ExpandResultCode::Error | ExpandResultCode::Overflow => {
-                // Issue #5812 - the expansions were done on the command token,
+                // fish-shell issue 5812 - the expansions were done on the command token,
                 // excluding prefixes such as " " or "if ".
                 // This means that the error positions are relative to the beginning
                 // of the token; we need to make them relative to the original source.
@@ -1106,7 +1110,7 @@ impl<'tree> ExecutionContext<'tree> {
         match job_list_to_execute {
             None => {
                 // 'if' condition failed, no else clause, return 0, we're done.
-                // No job list means no successful conditions, so return 0 (issue #1443).
+                // No job list means no successful conditions, so return 0 (fish-shell issue 1443).
                 ctx.parser()
                     .set_last_statuses(Statuses::just(STATUS_CMD_OK));
             }
@@ -1122,12 +1126,12 @@ impl<'tree> ExecutionContext<'tree> {
         }
         trace_if_enabled(ctx.parser(), L!("end if"));
 
-        // It's possible there's a last-minute cancellation (issue #1297).
+        // It's possible there's a last-minute cancellation (fish-shell issue 1297).
         if let Some(ret) = self.check_end_execution(ctx) {
             result = ret;
         }
 
-        // Otherwise, take the exit status of the job list. Reversal of issue #1061.
+        // Otherwise, take the exit status of the job list. Reversal of fish-shell issue 1061.
         result
     }
 
@@ -1685,7 +1689,7 @@ impl<'tree> ExecutionContext<'tree> {
                 // Actually execute the job.
                 if !exec_job(parser, &job, self.block_io.clone()) {
                     // No process in the job successfully launched.
-                    // Ensure statuses are set (#7540).
+                    // Ensure statuses are set (fish-shell issue 7540).
                     if let Some(statuses) = job.statuses() {
                         parser.set_last_statuses(statuses);
                         parser.libdata_mut().status_count += 1;

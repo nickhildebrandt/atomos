@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parse_constants.rs`; the message catalogue's
+//! look-up cut, English only; its offsets saturated and an empty source's error
+//! mended.
+//!
 //! The vocabulary the tokenizer, the parser, the indenter and the executor
 //! share about a script: positions in its source ([`SourceRange`]), the
 //! types and keywords of its tokens, the parser's flags, the parse errors

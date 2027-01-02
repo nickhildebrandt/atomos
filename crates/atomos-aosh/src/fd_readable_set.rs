@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/fd_readable_set.rs`; the macOS `select` variant
+//! cut; `poll` only.
+
 use libc::c_int;
 use std::os::unix::prelude::*;
 use std::time::Duration;

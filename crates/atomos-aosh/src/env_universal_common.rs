@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/env_universal_common.rs`; its names by atomos's
+//! rules, its version line read without the C library, its notice naming the
+//! Shell and its tests split by concern.
+//!
 //! Universal variables: the variables every session of a person shares,
 //! kept in the file `fish_variables` in the Shell's configuration
 //! directory (`$XDG_CONFIG_HOME/aosh`, else `~/.config/aosh`; the

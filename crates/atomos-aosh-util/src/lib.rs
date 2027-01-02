@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/util/src/lib.rs`; its crate paths renamed to
+//! atomos's crates.
+//!
 //! Generic utilities library.
 
 use atomos_aosh_widestring::prelude::*;
@@ -60,7 +63,7 @@ pub fn wcsfilecmp(a: &wstr, b: &wstr) -> Ordering {
         }
 
         let transform = |c| {
-            // Sort dashes after Z - see #5634
+            // Sort dashes after Z - see fish-shell issue 5634
             if c == '-' {
                 return '[';
             }

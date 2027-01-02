@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string.rs`,
+//! `src/builtins/string/test_helpers.rs`; its names by atomos's rules, its
+//! fault mark aligned, its negative width mended, its items documented and its
+//! test helpers in its tests.
+//!
 //! The `string` builtin: its subcommands, each a module of its own, and
 //! what they share -- the reading of a subcommand's options and arguments,
 //! how a refused option or pattern is said, and the visible width of a

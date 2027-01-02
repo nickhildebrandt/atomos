@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/timer.rs`; its times held as durations and never
+//! below zero, its column the Shell's name, and its tests added.
+//!
 //! The `time` prefix's measurement: the wall-clock time a job took, and the
 //! user and system processor times of the Shell and of its children, taken
 //! as a snapshot before the job and again after it, the difference printed

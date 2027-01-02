@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/eval.rs`; a piped output's buffer made
+//! by one function, its names by atomos's rules and its tests added.
+//!
 //! The `eval` builtin: runs its arguments, joined by spaces, as a script
 //! in the current scope (`doc_src/cmds/eval.rst`).
 
@@ -31,8 +34,9 @@ pub fn eval(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) ->
 
     // If stdout is piped, then its output must go to the streams, not to the io_chain in our
     // streams, because the pipe may be intended to be consumed by a process which
-    // is not yet launched (#6806). If stdout is NOT redirected, it must see the tty (#6955). So
-    // create a bufferfill for stdout if and only if stdout is piped.
+    // is not yet launched (fish-shell issue 6806). If stdout is NOT redirected, it must see the
+    // tty (fish-shell issue 6955). So create a bufferfill for stdout if and only if stdout is
+    // piped.
     // Note do not do this if stdout is merely redirected (say, to a file); we don't want to
     // buffer in that case.
     let read_limit = parser.scope().read_limit;
@@ -42,7 +46,7 @@ pub fn eval(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) ->
 
     let res = parser.eval_with(&new_cmd, &ios, streams.job_group.as_ref(), BlockType::Top);
     let status = if res.was_empty {
-        // Issue #5692, in particular, to catch `eval ""`, `eval "begin; end;"`, etc.
+        // fish-shell issue 5692, in particular, to catch `eval ""`, `eval "begin; end;"`, etc.
         // where we have an argument but nothing is executed.
         Ok(SUCCESS)
     } else {

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/ulimit.rs`; other platforms' limits cut,
+//! its limits a table of the kernel's resources, the soft word's reading
+//! mended, its names by atomos's rules and tests added.
+//!
 //! The `ulimit` builtin: reads and sets the resource limits of the Shell
 //! and of what it starts (`doc_src/cmds/ulimit.rst`). Each limit is one of
 //! the kernel's resources as nix names them, so no number is ever taken for

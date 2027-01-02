@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/screen.rs`; split by concern into the drawing,
+//! the layout and the prompt's measure; its names by atomos's rules, its long
+//! functions split, the WSL check cut and its drawing tested.
+//!
 //! The screen of the interactive reader: the prompts, the command line with
 //! its autosuggestion, and the pager below, drawn with as few terminal
 //! commands as it can. The screen keeps a model of what the terminal shows
@@ -935,7 +939,7 @@ impl Screen {
         let vertical = match new_y.cmp(&self.actual.cursor.y) {
             Ordering::Less => Some(CursorUp),
             Ordering::Greater => {
-                // Cursor down is a newline (fish issue #4505); with ONLCR
+                // Cursor down is a newline (fish-shell issue 4505); with ONLCR
                 // the terminal's line discipline also returns the carriage.
                 if shell_modes()
                     .output_flags
@@ -959,7 +963,7 @@ impl Screen {
             from_x = 0;
         }
 
-        // Written at once, which avoids glitches in iTerm (fish issue #1448).
+        // Written at once, which avoids glitches in iTerm (fish-shell issue 1448).
         let steps = new_x.abs_diff(from_x);
         let direction = if new_x < from_x {
             CardinalDirection::Left
@@ -1082,7 +1086,7 @@ impl Screen {
         };
 
         if self.actual.screen_width != Some(screen_width) {
-            // No clearing for the very first output (fish issue #402).
+            // No clearing for the very first output (fish-shell issue 402).
             if self.actual.screen_width.is_some_and(|width| width > 0) {
                 redraw.need_clear_to_end = true;
                 self.r#move(0, 0);
@@ -1214,7 +1218,7 @@ impl Screen {
         let mut has_cleared_line = false;
 
         // The last line clears the screen below, unless the cursor will end
-        // in the last column (fish issue #6951).
+        // in the last column (fish-shell issue 6951).
         let should_clear_screen_this_line = redraw.need_clear_to_end
             && i + 1 == self.desired.line_count()
             && !(self.desired.cursor.x == 0 && self.desired.cursor.y == self.desired.line_count());

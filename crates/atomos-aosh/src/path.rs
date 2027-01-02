@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/path.rs`; the message catalogue's look-up and
+//! every other platform's code cut, and its directories the Shell's own.
+//!
 //! Directory utilities. This library contains functions for locating configuration directories,
 //! for testing if a command with a given name can be found in the PATH, and various other
 //! path-related issues.
@@ -347,7 +350,7 @@ pub fn path_apply_cdpath(dir: &wstr, wd: &wstr, env_vars: &dyn Environment) -> V
         cdpathsv.push(L!(".").to_owned());
         for path in cdpathsv {
             let mut abspath = WString::new();
-            // We want to return an absolute path (see issue 6220)
+            // We want to return an absolute path (see fish-shell issue 6220)
             if ![Some('/'), Some('~')].contains(&path.chars().next()) {
                 abspath = wd.to_owned();
 

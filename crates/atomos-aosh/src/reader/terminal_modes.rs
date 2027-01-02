@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
+//! concern, its messages English only, its raw calls safe and its tests added.
+//!
 //! The terminal's modes: the shell's own while it reads, the modes it hands to
 //! the programs it runs, and the terminal's process group.
 
@@ -45,7 +48,8 @@ use crate::{
 /// Turns output post-processing and newline translation back on in `modes`.
 ///
 /// Turning off `OPOST` or `ONLCR` breaks output (the staircase effect), so the
-/// shell never allows it, in its own modes or in those it hands on. See #7133.
+/// shell never allows it, in its own modes or in those it hands on. See
+/// fish-shell issue 7133.
 pub(super) fn term_fix_oflag(modes: &mut Termios) {
     modes.output_flags |= {
         use termios::OutputFlags;
@@ -192,7 +196,7 @@ pub fn set_shell_modes(fd: RawFd, whence: &str) -> bool {
 pub fn set_shell_modes_temporarily(inputfd: RawFd) -> Option<Termios> {
     // It may happen that a command we ran when job control was disabled nevertheless stole the tty
     // from us. In that case when we read from our fd, it will trigger SIGTTIN. So just
-    // unconditionally reclaim the tty. See #9181.
+    // unconditionally reclaim the tty. See fish-shell issue 9181.
     _ = set_terminal_foreground(inputfd, getpgrp().as_raw());
 
     // Get the current terminal modes. These will be restored when the function returns.
@@ -230,7 +234,7 @@ pub(super) fn acquire_tty_or_exit(shell_pgid: NullablePid) {
 
     // In some strange cases the tty may be come preassigned to fish's pid, but not its pgroup.
     // In that case we simply attempt to claim our own pgroup.
-    // See #7388.
+    // See fish-shell issue 7388.
     {
         let own_pid = getpid();
         if owner == Ok(own_pid) {
@@ -322,8 +326,9 @@ pub(super) fn reader_interactive_init() {
     // Wait until we own the terminal.
     acquire_tty_or_exit(shell_pgid);
 
-    // If fish has no valid pgroup (possible with firejail, see #5295) or is interactive,
-    // ensure it owns the terminal. Also see #5909, #7060.
+    // If fish has no valid pgroup (possible with firejail, see fish-shell issue 5295) or is
+    // interactive, ensure it owns the terminal. Also see fish-shell issue 5909 and fish-shell
+    // issue 7060.
     if shell_pgid.as_raw() == 0 || (is_interactive_session() && shell_pgid != own_pid) {
         shell_pgid = own_pid;
         if let Err(error) = setpgid(shell_pgid, shell_pgid) {
@@ -725,7 +730,7 @@ mod tests {
                     take_the_terminal();
                     acquire_tty_or_exit(getpgrp());
                     // The terminal is the process's own but the group named
-                    // is another: the shell claims its own group (fish #7388).
+                    // is another: the shell claims its own group (fish-shell issue 7388).
                     acquire_tty_or_exit(Pid::from_raw(1));
                     assert_eq!(tcgetpgrp(std::io::stdin().as_fd()), Ok(getpid()));
                 }

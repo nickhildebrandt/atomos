@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/wgetopt/src/lib.rs`; the standard `matches!`
+//! in place of the `assert_matches` crate.
+//!
 //! A version of the getopt library for use with wide character strings, rewritten in
 //! Rust.
 //!

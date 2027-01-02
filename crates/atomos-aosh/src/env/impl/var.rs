@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/env/impl/var.rs`; its names by atomos's rules,
+//! its items documented and tests added.
+//!
 //! The electric variables: the ones the Shell computes or keeps itself
 //! (`status`, `pipestatus`, `PWD`, `umask`, `history`, the `__fish_*_dir`
 //! places, ...), which the person cannot set, or only in the global scope

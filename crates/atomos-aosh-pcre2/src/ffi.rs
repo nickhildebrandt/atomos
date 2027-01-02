@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the 32-bit code
 // unit alone, the binding a module of the crate.
+//! Follows `rust-pcre2`: `src/ffi.rs`; the 32-bit code unit alone; the binding
+//! a module of the crate.
+
 /*!
 This module defines a low level and *mostly* safe abstraction around the
 core PCRE2 regex primitives. Callers may still need to deal with some
@@ -756,7 +759,8 @@ impl<W: CodeUnitWidth> MatchData<W> {
         // still pass a length of zero. This just provides a pointer that won't
         // explode if you try to dereference it.
         //
-        // [1]: https://github.com/BurntSushi/rust-pcre2/issues/42
+        // [1]: `BurntSushi/rust-pcre2` issue 42
+        // (<https://github.com/BurntSushi/rust-pcre2/issues/42>)
         let singleton: W::SubjectChar = Default::default();
         let (subj_ptr, subj_len) = if subject.is_empty() {
             let ptr = W::subject_to_sptr_len(slice::from_ref(&singleton)).0;

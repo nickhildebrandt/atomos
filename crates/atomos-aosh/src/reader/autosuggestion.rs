@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; the autosuggestions split from
+//! the reader, the performer's searches in functions of their own, without
+//! unsafe code or `unwrap`, and tested.
+//!
 //! Autosuggestions: computing one from the history and from completions on a
 //! background thread, keeping it across edits, and accepting it in whole or
 //! in part.
@@ -60,7 +64,7 @@ pub(super) fn combine_command_and_autosuggestion(
         ));
         // Here we do something funny: if the last token of the command line contains any uppercase
         // characters, we use its case. Otherwise we use the case of the autosuggestion. This
-        // is an idea from issue #335.
+        // is an idea from fish-shell issue 335.
         let (tok, _) = get_token_extent(cmdline, cmdline.len() - 1);
         let last_token_contains_uppercase = cmdline[tok].chars().any(char::is_uppercase);
         if !last_token_contains_uppercase {

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parse_util.rs`; the indenter moved here from
+//! `parse_util`, its items documented and its test split by concern.
+//!
 //! The indenter `fish_indent`, `functions` and `type` print scripts by, and the
 //! command line is drawn with: the level of each character of a script, read
 //! from its syntax tree and its command substitutions ([`compute_indents`]),
@@ -94,7 +97,7 @@ fn compute_indents_from(src: &wstr, initial_indent: i32) -> Vec<i32> {
 /// The number of spaces one level of indentation is, in `fish_indent`'s output, a function's
 /// definition shown and the command line.
 // The number of spaces per indent isn't supposed to be configurable.
-// See discussion at https://github.com/fish-shell/fish-shell/pull/6790
+// See discussion at fish-shell issue 6790.
 pub const SPACES_PER_INDENT: usize = 4;
 
 /// Return `src` with each line after the first indented by [`SPACES_PER_INDENT`] spaces per level
@@ -306,7 +309,7 @@ impl<'a> NodeVisitor<'a> for IndentVisitor<'a> {
                 inc_dec = (1, 1);
             }
 
-            // Increment indents for conditions in headers (#1665).
+            // Increment indents for conditions in headers (fish-shell issue 1665).
             Kind::JobConjunction(_node) => {
                 let parent_kind = self.parent_kind();
                 if matches!(parent_kind, Kind::IfClause(_) | Kind::WhileHeader(_)) {
@@ -322,7 +325,7 @@ impl<'a> NodeVisitor<'a> for IndentVisitor<'a> {
             //   cmd1 | while cmd2
             //   ....cmd3
             //   end
-            // See #7252.
+            // See fish-shell issue 7252.
             Kind::JobContinuation(node) if self.has_newline(&node.newlines) => {
                 inc_dec = (1, 1);
             }

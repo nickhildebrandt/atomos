@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/continue.rs`; its items documented and
+//! its tests added.
+//!
 //! The `continue` builtin: skips the rest of the innermost loop's
 //! iteration (`doc_src/cmds/continue.rst`). Its work is shared with
 //! `break`, in `builtin_break_continue`.

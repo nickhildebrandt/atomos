@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/proc.rs`; the message catalogue's look-up and
+//! every other platform's code cut; English only.
+//!
 //! Utilities for keeping track of jobs, processes and subshells, as well as signal handling
 //! functions for tracking children. These functions do not themselves launch new processes,
 //! the exec library will call proc to create representations of the running jobs as needed.
@@ -1088,7 +1091,7 @@ fn handle_child_status(job: &Job, proc: &Process, status: ProcStatus) {
 
     // If the child was killed by SIGINT or SIGQUIT, then cancel the entire group if interactive. If
     // not interactive, we have historically re-sent the signal to ourselves; however don't do that
-    // if the signal is trapped (#6649).
+    // if the signal is trapped (fish-shell issue 6649).
     // Note the asymmetry: if the fish process gets SIGINT we will run SIGINT handlers. If a child
     // process gets SIGINT we do not run SIGINT handlers; we just don't exit. This should be
     // rationalized.
@@ -1169,7 +1172,8 @@ fn reap_disowned_pids() {
 }
 
 /// A list of pids that have been disowned. They are kept around until either they exit or
-/// we exit. Poll these from time-to-time to prevent zombie processes from happening (#5342).
+/// we exit. Poll these from time-to-time to prevent zombie processes from happening
+/// (fish-shell issue 5342).
 static DISOWNED_PIDS: Mutex<Vec<Pid>> = Mutex::new(Vec::new());
 
 /// See if any reapable processes have exited, and mark them accordingly.

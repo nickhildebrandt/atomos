@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/common.rs`; the Windows Subsystem for Linux code
+//! cut, the program's name falling back to `aosh`; its names by atomos's rules
+//! and its tests split by concern.
+//!
 //! What most parts of the Shell share and no single part owns: the
 //! program's name, the terminal modes the Shell runs with, the marks it
 //! draws for an omitted newline and hidden input, the names a variable and
@@ -508,7 +511,8 @@ mod tests {
         }
 
         /// Verifies: REQ-SHELL-329. Technique: partition. Oracle: specification.
-        /// The oracle: fish's own test: `test_escape_no_printables`, fish 4.10.0; fish issue 3892.
+        /// The oracle: fish's own test: `test_escape_no_printables`, fish 4.10.0;
+        /// fish-shell issue 3892.
         #[test]
         fn an_escape_without_printables_escapes_backslashes_too() {
             let text = L!("line 1\\n\nline 2").to_owned();
@@ -649,7 +653,8 @@ mod tests {
         }
 
         /// Verifies: REQ-SHELL-330. Technique: boundary. Oracle: specification.
-        /// The oracle: fish's own test: `test_convert_private_use`, fish 4.10.0; fish issue 7723.
+        /// The oracle: fish's own test: `test_convert_private_use`, fish 4.10.0;
+        /// fish-shell issue 7723.
         #[test]
         fn text_in_the_private_use_range_the_shell_uses_for_bytes_comes_back() {
             for character in ENCODE_DIRECT_BASE..ENCODE_DIRECT_END {

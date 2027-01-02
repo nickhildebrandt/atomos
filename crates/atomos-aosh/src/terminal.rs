@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/terminal.rs`; its names by atomos's rules, its
+//! writers split into functions with tests.
+//!
 //! The Shell's one writer of the terminal: every control sequence it sends
 //! (ECMA-48 and the xterm, kitty and OSC extensions that
 //! doc_src/terminal-compatibility.rst lists), the text faces as SGR

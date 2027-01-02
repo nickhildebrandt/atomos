@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
 // Support for exposing the terminal size.
+//! Follows `fish-shell`: `src/termsize.rs`; its crate paths by atomos's names
+//! and its test held by the crate's own lock.
+
 use crate::env::{EnvMode, EnvVar, Environment};
 use crate::flog::flog;
 use crate::parser::{Parser, ParserEnvSetMode};

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/universal_notifier/mod.rs`; every other
+//! platform's notifier cut; inotify alone.
+
 use std::{os::fd::RawFd, sync::LazyLock};
 
 mod inotify;

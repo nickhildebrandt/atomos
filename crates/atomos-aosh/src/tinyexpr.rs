@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/tinyexpr.rs`; the message catalogue's look-up
+//! cut, English only; its names by atomos's rules, an unreadable number
+//! refused, and its tests added.
+//!
 //! The evaluator of `math`'s expressions: a recursive descent parser that
 //! computes as it reads, with the functions and constants fish's `math`
 //! documents (`doc_src/cmds/math.rst`), and the place and kind of the first

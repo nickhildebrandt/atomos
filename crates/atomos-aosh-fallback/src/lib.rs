@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/fallback/src/lib.rs`; its names by atomos's
+//! rules, in British spelling.
+//!
 //! This file only contains fallback implementations of functions which have been found to be missing
 //! or broken by the configuration scripts.
 //!
@@ -22,7 +25,8 @@ pub static FISH_AMBIGUOUS_WIDTH: AtomicUsize = AtomicUsize::new(1);
 /// This must be configurable because the value changed between Unicode 8 and Unicode 9, `wcwidth()`
 /// is emoji-unaware, and terminal emulators do different things.
 ///
-/// See issues like [#4539](https://github.com/fish-shell/fish-shell/issues/4539) and <https://github.com/neovim/neovim/issues/4976> for how painful this is.
+/// See issues like fish-shell issue 4539 and neovim issue 4976
+/// (<https://github.com/neovim/neovim/issues/4976>) for how painful this is.
 ///
 /// Valid values are 1, and 2. 1 is the typical emoji width used in Unicode 8 while some newer
 /// terminals use a width of 2 since Unicode 9.
@@ -33,8 +37,8 @@ static WC_LOOKUP_TABLE: LazyLock<WcLookupTable> = LazyLock::new(WcLookupTable::n
 
 pub fn fish_wcwidth(c: char) -> Option<usize> {
     // Check for VS16 which selects emoji presentation. This "promotes" a character like U+2764
-    // (width 1) to an emoji (probably width 2). So treat it as width 1 so the sums work. See #2652.
-    // VS15 selects text presentation.
+    // (width 1) to an emoji (probably width 2). So treat it as width 1 so the sums work. See
+    // fish-shell issue 2652. VS15 selects text presentation.
     let variation_selector_16 = '\u{FE0F}';
     let variation_selector_15 = '\u{FE0E}';
     if c == variation_selector_16 {
@@ -45,7 +49,7 @@ pub fn fish_wcwidth(c: char) -> Option<usize> {
 
     // Check for Emoji_Modifier property. Only the Fitzpatrick modifiers have this, in range
     // 1F3FB..1F3FF. This is a hack because such an emoji appearing on its own would be drawn as
-    // width 2, but that's unlikely to be useful. See #8275.
+    // width 2, but that's unlikely to be useful. See fish-shell issue 8275.
     if ('\u{1F3FB}'..='\u{1F3FF}').contains(&c) {
         return Some(0);
     }

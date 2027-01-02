@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string/pad.rs`; its names by atomos's
+//! rules, its `unwrap` cut, its items documented and tests added.
+//!
 //! `string pad`: each input padded to the widest input's width, or a width
 //! given, on the left, the right or both sides.
 

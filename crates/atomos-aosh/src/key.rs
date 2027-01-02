@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/key.rs`; its message look-up cut, its key parser
+//! split into functions and its tests by concern.
+//!
 //! A key as `bind` names it -- a character or a named key, with the
 //! modifiers held -- its one notation, read and printed
 //! (`doc_src/cmds/bind.rst`: `ctrl-x`, `alt-left`, `f5`, `comma`), and the

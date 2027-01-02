@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/function.rs`; split by concern without
+//! `unwrap` or `panic!`, the message catalogue's look-up cut, its names by
+//! atomos's rules and its tests added.
+//!
 //! The `function` builtin: defines a function from its block, with its
 //! named arguments, description, inherited variables, wrapped command and
 //! event handlers (`doc_src/cmds/function.rst`). The parser calls it with
@@ -385,7 +389,7 @@ pub fn function(
     }
 
     // If there is an --on-process-exit or --on-job-exit event handler for some pid, and that
-    // process has already exited, run it immediately (#7210).
+    // process has already exited, run it immediately (fish-shell issue 7210).
     for description in &opts.events {
         match *description {
             EventDescription::ProcessExit { pid: Some(pid) } => {

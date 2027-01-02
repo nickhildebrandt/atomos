@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/realpath.rs`; its panic cut, its
+//! refusals with every cause, its items documented and tests added.
+//!
 //! The `realpath` builtin: prints each path absolute, its links resolved,
 //! or with `-s` only made absolute and normalised, for systems without a
 //! `realpath` command (`doc_src/cmds/realpath.rst`).

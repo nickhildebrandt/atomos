@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parser.rs`; its names by atomos's rules, its
+//! evaluation and reports of place moved out, the message catalogue's look-up
+//! cut, its items documented and its tests split by concern.
+//!
 //! The parser: the state the Shell evaluates scripts in -- its stack of blocks, its jobs, its
 //! variables, its scoped flags and its profile -- and the entry points that parse source text
 //! and evaluate it. It is a module of its own because the builtins, the reader and the executor
@@ -1852,7 +1856,7 @@ mod tests {
     /// Verifies: REQ-SHELL-6. Technique: partition. Oracle: specification.
     ///
     /// Verify that 'function -h' and 'function --help' are plain statements but 'function --foo'
-    /// is not (issue #1240).
+    /// is not (fish-shell issue 1240).
     #[test]
     fn function_help_options_make_a_plain_statement() {
         let _serial = serial();
@@ -2039,7 +2043,7 @@ mod tests {
 
         // We need to be in an empty directory so that none of the wildcards match a file that might be
         // in the fish source tree. In particular we need to ensure that "?" doesn't match a file
-        // named by a single character. See issue #3852.
+        // named by a single character. See fish-shell issue 3852.
         parser.pushd(pushed_dirs, "test/temp");
         assert_evaluated(parser, L!("echo -n"), STATUS_CMD_OK);
         assert_evaluated(parser, L!("pwd"), STATUS_CMD_OK);

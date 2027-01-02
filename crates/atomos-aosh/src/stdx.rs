@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/stdx.rs`; its test named by what it shows and
+//! laid out as atomos's tests are.
+//!
 //! What the Shell relies on of Rust's standard library where it works at
 //! the level of the system's calls: tests that hold the library to it, so
 //! that a change of the library is found here and not in a child process

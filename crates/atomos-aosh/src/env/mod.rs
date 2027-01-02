@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/env/mod.rs`; the locked `setenv` and `unsetenv`
+//! cut; the process's own environment never changed.
+//!
 //! The Shell's variables: their scopes, their values and flags, the
 //! variables the Shell computes, the places the start finds
 //! ([`config_paths`]). The process's own environment is never changed: an

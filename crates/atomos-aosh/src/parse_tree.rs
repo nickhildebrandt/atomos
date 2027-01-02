@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parse_tree.rs`; its node references held without
+//! `unsafe`, its places saturated, its items documented and its tests added.
+//!
 //! A parsed script as the executor holds it: the source text with its syntax
 //! tree ([`ParsedSource`]), a reference to one node of it held together with
 //! the script ([`NodeRef`]), the line of a node, and the token the parser

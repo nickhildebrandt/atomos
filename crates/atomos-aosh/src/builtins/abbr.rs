@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/abbr.rs`; its action one enumeration,
+//! its errors typed without `unwrap`, `expect` or `panic!`, the message
+//! catalogue's look-up cut, its names by atomos's rules and its tests added.
+//!
 //! The `abbr` builtin: adds, shows, lists, renames, queries and erases
 //! the abbreviations the command line expands (`doc_src/cmds/abbr.rst`).
 

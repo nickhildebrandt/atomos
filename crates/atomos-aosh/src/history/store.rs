@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the default
 // session is `aosh`, its file `aosh_history` (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/history/history.rs`; the default session `aosh`,
+//! a clock tests move, a lock left by a panic warned of, times written in
+//! `$TZ`'s zone by jiff, and its tests by concern.
+//!
 //! A history: the items this session added, the file other sessions write
 //! to as well, and the operations of `history` and the line editor on
 //! both. A module of its own because it holds the history's state and its
@@ -1591,7 +1595,7 @@ pub(super) mod tests {
                 ]
             );
 
-            // bash's lines in reverse; white space inside kept (fish #4908).
+            // bash's lines in reverse; white space inside kept (fish-shell issue 4908).
             let from_bash = history_in("bash_import", directory.path(), &clock);
             let file = std::fs::File::open(samples.join("history_sample_bash")).unwrap();
             from_bash.populate_from_bash(std::io::BufReader::new(file));
@@ -1773,7 +1777,7 @@ pub(super) mod tests {
             for session in &sessions {
                 session.incorporate_external_changes();
             }
-            // Everyone in the same order (fish #2312).
+            // Everyone in the same order (fish-shell issue 2312).
             let first = sessions[0].get_history();
             assert!(
                 sessions
@@ -1790,8 +1794,8 @@ pub(super) mod tests {
                 }
             }
 
-            // Merging drops no item (fish #3496); merging twice in one
-            // second changes nothing.
+            // Merging drops no item (fish-shell issue 3496); merging twice
+            // in one second changes nothing.
             let writer = &sessions[0];
             let reader = &sessions[1];
             let more = ["Item 1", "Item 2", "Item 3", "Item 4"];

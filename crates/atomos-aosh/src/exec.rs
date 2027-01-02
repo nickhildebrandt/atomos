@@ -4,6 +4,8 @@
 //
 // Some of the code in this file is based on code from the Glibc manual, though the changes
 // performed have been massive.
+//! Follows `fish-shell`: `src/exec.rs`; the message catalogue's look-up and
+//! every other platform's branches cut.
 
 use crate::builtins::{
     ErrorCode, STATUS_CMD_ERROR, STATUS_CMD_UNKNOWN, STATUS_NOT_EXECUTABLE, STATUS_READ_TOO_MUCH,
@@ -199,7 +201,7 @@ pub fn exec_job(parser: &mut Parser, job: &Job, block_io: IoChain) -> bool {
     // If our pipeline was aborted before any process was successfully launched, then there is
     // nothing to reap, and we can perform an early return.
     // Note we must never return false if we have launched even one process, since it will not be
-    // properly reaped; see #7038.
+    // properly reaped; see fish-shell issue 7038.
     if aborted_pipeline && procs_launched == 0 {
         return false;
     }
@@ -876,7 +878,7 @@ fn exec_external_command(
         PgroupPolicy::Inherit
     };
 
-    // Ensure that stdin is blocking before we hand it off (see issue #176).
+    // Ensure that stdin is blocking before we hand it off (see fish-shell issue 176).
     // Note this will also affect stdout and stderr if they refer to the same tty.
     _ = make_fd_blocking(STDIN_FILENO);
 
@@ -921,7 +923,8 @@ fn exec_external_command(
             // posix_spawn should in principle set the pgid before returning.
             // In glibc, posix_spawn uses fork() and the pgid group is set on the child side;
             // therefore the parent may not have seen it be set yet.
-            // Ensure it gets set. See #4715, also https://github.com/Microsoft/WSL/issues/2997.
+            // Ensure it gets set. See fish-shell issue 4715, also WSL issue 2997
+            // (<https://github.com/Microsoft/WSL/issues/2997>).
             _ = execute_setpgid(pid.as_pid_t(), pid.as_pid_t(), true /* is parent */);
         }
         return Ok(());
@@ -1247,7 +1250,7 @@ fn exec_process_in_job(
     //   echo "begin; $argv "\n" ;end <&3 3<&-" | source 3<&0
     //
     // which depends on the redirection being evaluated before the pipe. So the write end of the
-    // pipe comes first, the read pipe of the pipe comes last. See issue #966.
+    // pipe comes first, the read pipe of the pipe comes last. See fish-shell issue 966.
 
     // Maybe trace this process.
     // TODO: 'and' and 'or' will not show.
@@ -1354,7 +1357,7 @@ fn exec_process_in_job(
 
 // Do we have a fish internal process that pipes into a real process? If so, we are going to
 // launch it last (if there's more than one, just the last one). That is to prevent buffering
-// from blocking further processes. See #1396.
+// from blocking further processes. See fish-shell issue 1396.
 // Example:
 //   for i in (seq 1 5); sleep 1; echo $i; end | cat
 // This should show the output as it comes, not buffer until the end.

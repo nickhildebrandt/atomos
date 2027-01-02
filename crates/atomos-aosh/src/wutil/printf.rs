@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
 // Support for printf-style formatting.
+//! Follows `fish-shell`: `src/wutil/printf.rs`; its crate paths renamed to
+//! atomos's crates.
+
 #[macro_export]
 macro_rules! sprintf {
     // Allow a `&str` or `&Utf32Str` as a format, and return a `Utf32String`.

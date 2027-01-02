@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/mod.rs`; its option reader's crate
+//! renamed, its items documented and the helpers the builtins' tests share
+//! added.
+//!
 //! The Shell's builtins: one module per builtin command, each a function
 //! of the parser, the command's streams and its arguments, and what they
 //! share (`shared`). The documentation of each command is its page under

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/breakpoint.rs`; the breakpoint's block
+//! split into `debugged` for its tests, its names by atomos's rules and its
+//! tests added.
+//!
 //! The `breakpoint` builtin: stops a script and reads commands from the
 //! terminal until the person ends the debugger (`doc_src/cmds/breakpoint.rst`).
 

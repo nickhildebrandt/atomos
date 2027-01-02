@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string/trim.rs`; its names by atomos's
+//! rules, its `unwrap` cut, its items documented and its tests by what they
+//! show.
+//!
 //! `string trim`: the given characters, white space by default, taken from
 //! the start and the end of each input.
 

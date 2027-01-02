@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-
+//! atomos's own.
+//!
 //! A moment written in a time zone by a `strftime` format: what
 //! `history --show-time=FORMAT` prints before each item
 //! (`doc_src/cmds/history.rst`: "Any strftime format is allowed"). The

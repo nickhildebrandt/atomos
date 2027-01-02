@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/autoload.rs`; the embedding of `share/` cut and
+//! the data directory's files looked up instead; its names by atomos's rules
+//! and its items documented.
+//!
 //! Autoloading: finding the file that defines a function or a completion
 //! the Shell has not seen yet, from the directories of a path variable
 //! (`$fish_function_path`, `$fish_complete_path`) and then from the

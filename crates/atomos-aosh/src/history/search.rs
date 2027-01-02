@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/history/history.rs`; the search in a module of
+//! its own; with no item found it stands on the empty item, not on none.
+//!
 //! A search through a history, from the newest item to the oldest and
 //! back: what `history search` and the line editor's history search walk.
 //! A module of its own because it only reads a history through its items.

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
+//! concern, its names by atomos's rules, its flash ended by input and its tests
+//! added.
+//!
 //! What the reader draws: the layout of the prompt, the command line and the
 //! autosuggestion, the repaint decision and the flash of the line.
 
@@ -291,7 +295,7 @@ impl Reader<'_> {
     pub(super) fn flash(&mut self, mut flash_range: Range<usize>) {
         // Multiple flashes may be enqueued by keypress repeat events and can pile up to cause a
         // significant delay in processing future input while all the flash() calls complete, as we
-        // effectively sleep for 100 ms each go. See fish issue 8610.
+        // effectively sleep for 100 ms each go. See fish-shell issue 8610.
         let now = Instant::now();
         if self
             .last_flash
@@ -319,9 +323,9 @@ impl Reader<'_> {
 
         self.flash_autosuggestion = false;
         // The flash lasts 100 ms, or until the person types on: what is read
-        // next ends it, so that flashes never hold back input (fish issue
-        // 8610). Whether the input became readable is not asked: either way
-        // the flash ends here.
+        // next ends it, so that flashes never hold back input (fish-shell
+        // issue 8610). Whether the input became readable is not asked: either
+        // way the flash ends here.
         _ = is_fd_readable(self.conf.inputfd, Timeout::Duration(FLASH_DURATION));
 
         // Re-render with our saved data.
