@@ -688,6 +688,13 @@ impl Tables {
     /// `LoadFile2` and a device path of [`INITRD_PATH`] whole -- an initrd
     /// registered.
     pub(crate) fn initrd_registered(&self) -> bool {
+        self.initrd_handle().is_some()
+    }
+
+    /// `LocateDevicePath(LoadFile2, INITRD_PATH)`: the handle that has
+    /// `LoadFile2` and a device path of [`INITRD_PATH`] whole, where one
+    /// has -- the initrd the kernel would load.
+    pub(crate) fn initrd_handle(&self) -> Option<Handle> {
         let mut path: *const u8 = ptr::from_ref(&INITRD_PATH).cast();
         let mut device = Handle::NONE;
         let locate = self.boot.locate_device_path;
@@ -697,7 +704,7 @@ impl Tables {
         let status = unsafe { locate(&LOAD_FILE2, &raw mut path, &raw mut device) };
         // What is left of the path is its end where the whole of it
         // matched.
-        status == SUCCESS && path == ptr::from_ref(&INITRD_PATH.end).cast()
+        (status == SUCCESS && path == ptr::from_ref(&INITRD_PATH.end).cast()).then_some(device)
     }
 
     /// `GetVariable(name, vendor)` asked for its size alone: whether it is
@@ -1170,6 +1177,13 @@ pub(crate) struct Registered<'f> {
     path: *mut c_void,
     interface: *mut c_void,
     _file: core::marker::PhantomData<&'f mut ()>,
+}
+
+impl Registered<'_> {
+    /// The handle the initrd is registered on.
+    pub(crate) const fn handle(&self) -> Handle {
+        self.handle
+    }
 }
 
 impl Drop for Registered<'_> {
