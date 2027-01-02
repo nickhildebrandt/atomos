@@ -240,7 +240,10 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 >   (`atomos_cryptography::tpm_policy`, since 2026-12-31), and no other
 >   code works the moment out. The storage key it all
 >   lives under is the one at `0x81000001`, read and held to a storage
->   key's attributes, never made, persisted or evicted by atomos.
+>   key's attributes, never made, persisted or evicted by atomos --
+>   amended 2027-01-01 (D-20261231-1922, roadmap M4.123): the journal's
+>   anchor key lives under none, a primary of the owner hierarchy whose
+>   sessions the storage key salts.
 > - **The journal's anchor key** is the first such object: an ECC signing
 >   key the TPM makes (`fixedTPM`, `fixedParent`, `sensitiveDataOrigin`,
 >   `sign`, `noDA`), P-384 where the TPM offers it and P-256 where not, its
@@ -263,26 +266,34 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 >   start, exactly as it can open the vault; after `sysinit` nothing can,
 >   root included. It is no usage key of a device identity (the device
 >   identity proposed on 2026-12-22 and not accepted, whose work waits in
->   roadmap M18.4): there is no EK, AK, certification or
->   quote behind it, and its signature says only that whoever held this
->   TPM in the image's moment signed. The proposal's objection to usage
->   keys under this record's key -- an approval for the running phase
->   would open the vault's seals -- concerns keys used in the running
->   phase; this one is used in the moment alone. Not proven before
->   an identity exists: that the first public half the journal anchors is
->   this machine's TPM's (the genesis), and any read of it a third party
->   could check (a certified read) -- both the identity block's (M18.4's
->   rest). Not proven across a change of the PCR-policy key either: the
->   key's policy names the old key, so a new one ends the anchor key, and
->   the hand-over to the next is the key succession that is not built yet.
->   And the signer takes the image's PCR-policy key as `atomos-init`
->   handed it on under `/run/systemd`: after `sysinit` root can replace it
->   and have a key made or checked under a key of its own -- not the
->   anchor key the journal holds from its first boot, which only that
->   boot's genesis tells apart. During the moment anyone holding
->   `/dev/tpmrm0` and the kept key can have the TPM sign any digest (the
->   policy names no command); the prefix holds for what the signer signs,
->   and the roles keep the device to the units that need it.
+>   roadmap M18.4): there is no EK, AK, certification or quote behind it,
+>   and its signature says only that whoever held this TPM in the image's
+>   moment signed. The proposal's objection to usage keys under this
+>   record's key -- an approval for the running phase would open the
+>   vault's seals -- concerns keys used in the running phase; this one is
+>   used in the moment alone. Not proven before an identity exists: that
+>   the first public half the journal anchors is this machine's TPM's (the
+>   genesis), and any read of it a third party could check (a certified
+>   read) -- both the identity block's (M18.4's rest). Not proven across a
+>   change of the PCR-policy key either: the key's policy names the old
+>   key, so a new one ends the anchor key, and the hand-over to the next
+>   is the key succession that is not built yet. And the signer takes the
+>   image's PCR-policy key as `atomos-init` handed it on under
+>   `/run/systemd`: after `sysinit` root can replace it and have a key
+>   made or checked under a key of its own -- not the anchor key the
+>   journal holds from its first boot, which only that boot's genesis
+>   tells apart. During the moment anyone holding `/dev/tpmrm0` can have
+>   the TPM sign any digest (the policy names no command) -- amended
+>   2027-01-01 (D-20261231-1922, roadmap M4.123, the block anchorprimary;
+>   the coordinator's ruling of 2027-01-01 15:40, Q-757 under
+>   D-20261231-1857-3): the anchor key is a primary made again from its
+>   public template, so no kept key is needed beside the device, and until
+>   one TPM service alone holds the device (03-tpmdeviceowned, by
+>   2027-02-14, a condition of 1.0) the device signer, the early vault
+>   opener, atomos Setup's NV writer and any other process of the group
+>   `tss` or of root can have it sign in the moment. The prefix holds for
+>   what the signer signs, and the roles keep the device to the units that
+>   need it.
 > - **Who opens `/dev/tpmrm0` is a closed list of roles**,
 >   `atomos_modules::systemd::TpmRole`: the device signer
 >   (`atomos-device-signer`, M4.69), the early vault opener (M8.4), atomos
