@@ -77,6 +77,14 @@ const PROGRAM_INSTALLED: Duration = Duration::from_mins(35);
 /// up.
 const RUNTIME_BUILT: Duration = Duration::from_mins(25);
 
+/// The most of the clock `cargo fetch` may take for one project's crates,
+/// as long as the longest installer's: both wait for the same downloads.
+const CRATES_FETCHED: Duration = PROGRAM_INSTALLED;
+
+/// The projects whose dependencies the `deps` stage resolves, each with a
+/// lock of its own, by their manifests from the repository's root.
+const RESOLVED: [&str; 2] = ["Cargo.toml", "fuzz/Cargo.toml"];
+
 /// The runtime's file cargo-afl looks for before it builds anything, under
 /// its directory of the release and of its own version
 /// (`cargo-afl-common`'s `object_file_path`).
@@ -1275,6 +1283,59 @@ pub fn setup(
         lacking: left,
         failed: None,
     })
+}
+
+/// Why the crates the locks of the repository at `root` name could not be
+/// fetched, where they could not: empty where they are there, or none of
+/// `stages` resolves them. Asked once a setup gave the
+/// machine its `cargo`, on the host `look` finds.
+///
+/// # Errors
+///
+/// `cargo` could not be found, started or waited for, or the driver was
+/// asked to end.
+pub fn fetched(
+    root: &Path,
+    stages: &[Stage],
+    output: &Output,
+    look: &dyn Fn() -> Host,
+) -> Result<Option<String>, Error> {
+    for step in fetches(root, stages, &look())? {
+        if let Some(why) = ran(&step, output)? {
+            return Ok(Some(why));
+        }
+    }
+    Ok(None)
+}
+
+/// What fetches every crate the locks of the repository at `root` name,
+/// for every platform, where `stages` hold the `deps` stage: it resolves
+/// the workspace and the fuzz targets without the network, and a build on
+/// this machine fetches neither a crate of another platform nor the fuzz
+/// targets' own. Cargo asks the network for nothing it holds.
+///
+/// # Errors
+///
+/// `cargo` is not along `host`'s `PATH`.
+fn fetches(root: &Path, stages: &[Stage], host: &Host) -> Result<Vec<Step>, Error> {
+    if !stages.contains(&Stage::Deps) {
+        return Ok(Vec::new());
+    }
+    let cargo = host
+        .find("cargo")
+        .ok_or(Error::Uninstalled { program: "cargo" })?;
+    Ok(RESOLVED
+        .iter()
+        .map(|manifest| Step {
+            program: pinned(
+                host,
+                Program::cargo_at(&cargo)
+                    .args(["fetch", "--manifest-path", manifest])
+                    .current_dir(root),
+            ),
+            within: Some(CRATES_FETCHED),
+        })
+        .collect())
 }
 
 /// The signals a setup notes while a step held to a deadline runs, as

@@ -788,13 +788,18 @@ fn setup_reasons(
     if !undeclared.is_empty() {
         output.note(&oracle_tools::noted(&undeclared));
     }
+    // Then the crates the locks name, where a stage set up for resolves
+    // them without the network.
+    let mut failed = setup_failures(check, scoped, &drivers, &left, &undeclared);
+    if failed.is_empty() && !check {
+        failed.extend(
+            tools::fetched(root, &stages, output, look)?
+                .map(|why| format!("the setup fails: {why}")),
+        );
+    }
     // Then the sysroot, where a stage set up for compiles.
     let compiles = stages.iter().any(|stage| stage.compiles());
-    whole(
-        setup_failures(check, scoped, &drivers, &left, &undeclared),
-        compiles,
-        || laid(root, check, output),
-    )
+    whole(failed, compiles, || laid(root, check, output))
 }
 
 /// The status of a run in which every job ran to its end and every failure
