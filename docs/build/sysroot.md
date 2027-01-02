@@ -101,6 +101,8 @@ themselves:
 - **`cargo xtask build release`**: a rebuild lays its checkout's own
   sysroot first, in the same surroundings, before it compiles. It never
   inherits the caller's `ATOMOS_SYSROOT`, so the commit's own pins decide.
+- **`ci/package-check.sh`** does the same in the second checkout, whose
+  package it holds to the first's bytes.
 
 The check is a program of its own, `atomos-sysroot-check`, on the
 sysroot's own crate, `atomos-sysroot` -- a library alone, so that a build
