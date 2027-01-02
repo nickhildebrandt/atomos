@@ -62,7 +62,6 @@ OSSL_FUNC_signature_newctx_fn
 OSSL_KEYMGMT_SELECT_DOMAIN_PARAMETERS
 OSSL_KEYMGMT_SELECT_PRIVATE_KEY
 OSSL_KEYMGMT_SELECT_PUBLIC_KEY
-OSSL_LIB_CTX_new
 OSSL_OP_KEYMGMT
 OSSL_OP_SIGNATURE
 OSSL_PARAM_INTEGER
@@ -74,9 +73,7 @@ OSSL_PARAM_locate
 OSSL_PARAM_set_int
 OSSL_PARAM_set_octet_string
 OSSL_PARAM_set_utf8_string
-OSSL_PROVIDER
 OSSL_PROVIDER_add_builtin
-OSSL_PROVIDER_load
 OSSL_provider_init_fn
 SSL_CTRL_CLEAR_MODE
 SSL_ERROR_WANT_ASYNC
@@ -88,4 +85,3 @@ async_job_st
 async_wait_ctx_st
 ossl_algorithm_st
 ossl_core_handle_st
-ossl_provider_st

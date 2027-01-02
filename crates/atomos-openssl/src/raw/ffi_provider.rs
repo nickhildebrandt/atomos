@@ -65,8 +65,6 @@
 
 use super::ffi::{EVP_PKEY, OSSL_DISPATCH, OSSL_LIB_CTX, OSSL_PARAM, SSL};
 
-/// OpenSSL's `OSSL_PROVIDER`, declared in `<openssl/types.h>`.
-pub type OSSL_PROVIDER = ossl_provider_st;
 /// OpenSSL's `OSSL_ALGORITHM`, declared in `<openssl/types.h>`.
 pub type OSSL_ALGORITHM = ossl_algorithm_st;
 /// OpenSSL's `OSSL_CORE_HANDLE`, declared in `<openssl/core.h>`.
@@ -198,12 +196,6 @@ pub type OSSL_FUNC_signature_freectx_fn = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
 >;
-/// OpenSSL's `struct ossl_provider_st`, declared (opaque) in `<openssl/types.h>`.
-#[repr(C)]
-#[derive(Debug)]
-pub struct ossl_provider_st {
-    _unused: [u8; 0],
-}
 /// OpenSSL's `struct ossl_core_handle_st`, declared (opaque) in `<openssl/core.h>`.
 #[repr(C)]
 #[derive(Debug)]
@@ -307,8 +299,6 @@ const _: () = {
 // at load and at `init` (`raw::VERSION_GATE`, `raw::init`). Each call made
 // through them is an `unsafe` block of its own, with its own comment.
 unsafe extern "C" {
-    /// OpenSSL's `OSSL_LIB_CTX_new`, declared in `<openssl/crypto.h>`.
-    pub fn OSSL_LIB_CTX_new() -> *mut OSSL_LIB_CTX;
     /// OpenSSL's `ASYNC_WAIT_CTX_set_wait_fd`, declared in `<openssl/async.h>`.
     pub fn ASYNC_WAIT_CTX_set_wait_fd(
         ctx: *mut ASYNC_WAIT_CTX,
@@ -391,11 +381,6 @@ unsafe extern "C" {
         fmt: *const ::core::ffi::c_char,
         ...
     );
-    /// OpenSSL's `OSSL_PROVIDER_load`, declared in `<openssl/provider.h>`.
-    pub fn OSSL_PROVIDER_load(
-        arg1: *mut OSSL_LIB_CTX,
-        name: *const ::core::ffi::c_char,
-    ) -> *mut OSSL_PROVIDER;
     /// OpenSSL's `OSSL_PROVIDER_add_builtin`, declared in `<openssl/provider.h>`.
     pub fn OSSL_PROVIDER_add_builtin(
         arg1: *mut OSSL_LIB_CTX,
