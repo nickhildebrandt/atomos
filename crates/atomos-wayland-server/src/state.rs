@@ -253,6 +253,7 @@ pub(crate) trait ErasedState: Any + Send {
     fn remove_global(&mut self, id: &GlobalId) -> Option<crate::registry::Global>;
     fn flush(&mut self, id: Option<&ClientId>) -> Result<(), io::Error>;
     fn unsent(&self, id: &ClientId) -> usize;
+    fn unsent_descriptors(&self, id: &ClientId) -> usize;
     fn queued_descriptors(&self, id: &ClientId) -> usize;
     fn ledger(&self) -> Descriptors;
 }
@@ -413,6 +414,11 @@ impl<D> ErasedState for State<D> {
     fn unsent(&self, id: &ClientId) -> usize {
         self.client(id)
             .map_or(0, |client| client.connection.unsent())
+    }
+
+    fn unsent_descriptors(&self, id: &ClientId) -> usize {
+        self.client(id)
+            .map_or(0, |client| client.connection.unsent_descriptors())
     }
 
     fn queued_descriptors(&self, id: &ClientId) -> usize {
@@ -718,6 +724,19 @@ impl Handle {
     #[must_use]
     pub fn unsent(&self, id: &ClientId) -> usize {
         locked(&self.state).unsent(id)
+    }
+
+    /// The descriptors of the server's own queued for the client `id`, not
+    /// yet sent: while the display serves the client, at most
+    /// [`crate::bounds::OUTGOING_DESCRIPTORS`], as its bytes
+    /// ([`Self::unsent`]) are at most [`crate::bounds::OUTGOING_BYTES`] --
+    /// the message that comes past either ends it, and its queue stays
+    /// until the clean-up. Called from outside by the fuzz targets that
+    /// withhold what their client is sent (`atomos_fuzz::wayland`, which
+    /// `drive_compositor` and the harness's `drive_*` targets share).
+    #[must_use]
+    pub fn unsent_descriptors(&self, id: &ClientId) -> usize {
+        locked(&self.state).unsent_descriptors(id)
     }
 
     /// The descriptors the client `id` sent that no request has taken yet.

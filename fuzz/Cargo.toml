@@ -709,13 +709,16 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # What two targets drive of the test kit (`drive_compositor`,
-# `hold_zfs_answers`), and a leak search and a list of open descriptors
+# `hold_zfs_answers`); the account of what a machine holds for a peer that
+# does not read, held to the machine's bound (`drive_dbus_broker`,
+# `drive_compositor`, and the `drive_*` targets of the Wayland harness by
+# `atomos_fuzz::wayland`); and a leak search and a list of open descriptors
 # memcheck answers, as what a program keeps of repeated work is judged by
-# them (`read_leak_search`, `read_open_descriptors`); what a test
-# machine's probe hands over on its port (`read_probe_pieces`); the
-# oracle a refusal is held to, that it says nothing it read
-# (`read_canonical_json`, `read_yaml`); and the journal a machine under
-# test hands out (`judge_journal_stops`).
+# them (`read_leak_search`, `read_open_descriptors`); what a test machine's
+# probe hands over on its port (`read_probe_pieces`); the oracle a refusal
+# is held to, that it says nothing it read (`read_canonical_json`,
+# `read_yaml`); and the journal a machine under test hands out
+# (`judge_journal_stops`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`, `read_threat_collection`), and
@@ -962,8 +965,9 @@ syn = { version = "3.0.6", default-features = false, features = ["full", "parsin
 # (roadmap M22.74).
 atomos-wayland-protocols = { path = "../crates/atomos-wayland-protocols", default-features = false, features = ["server"] }
 # The server's side of the wire: the display `drive_compositor` serves its
-# client on, and what a client sends read by it (`read_wire_message`,
-# roadmap M22.5).
+# client on, its bounds on what it holds for a client (`drive_compositor`,
+# `atomos_fuzz::wayland`), and what a client sends read by it
+# (`read_wire_message`, roadmap M22.5).
 atomos-wayland-server = { path = "../crates/atomos-wayland-server" }
 # A document's modelines and EditorConfig files, and the Text Editor's
 # A document's modelines and EditorConfig files, a folder's `.gitignore`

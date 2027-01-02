@@ -216,6 +216,11 @@ impl Connection {
         self.outgoing.len()
     }
 
+    /// How many descriptors are queued for the client, not yet sent.
+    pub(crate) fn unsent_descriptors(&self) -> usize {
+        self.outgoing_descriptors.len()
+    }
+
     /// Sends what is queued for the client, as much as its socket takes.
     ///
     /// # Errors

@@ -39,21 +39,24 @@
 //! **The budgets** (decision 0240) are lowered, so that a few records reach
 //! each of them: `RequestName`, `AddMatch` and calls waiting for replies
 //! meet their caps, and the last connection reads only when it sends, so
-//! that what floods it fills its outbox. Each record is a second of the
-//! bus's clock, which looks for stalled readers after it. After every
-//! record each connection holds no more than its budget -- its senders,
-//! the replies to its calls and the bus's own messages each at most the
-//! budget, or the longest frame the input can make where that is longer --
-//! every byte and descriptor a connection reads is one its outbox counted,
-//! and every connection the bus ended is one of the four, replaced by a
-//! new one, as the event loop closes it. The bus's policy, a session
-//! bus's with a file of the system's kinds after it ([`POLICY`]), gives
-//! one name to the superuser alone, which the connections, of another
-//! user, ask for and are refused, and denies one interface both to be sent
-//! and received, so that the policy's judgment is driven at every call,
-//! signal and broadcast. One name is activatable ([`STARTED`]): what is
-//! sent to it waits for a connection to take it, or for its start to fail
-//! or pass its patience.
+//! that what floods it fills its outbox: its output withheld across every
+//! record of the others, on `atomos_testkit::backlog`'s account. Each
+//! record is a second of the bus's clock, which looks for stalled readers
+//! after it. After every record, and after the stalled reader read, each
+//! connection's outbox holds no more than its budget -- its senders, the
+//! replies to its calls and the bus's own messages each at most the budget,
+//! or the longest frame the input can make where that is longer
+//! ([`outbox_bound`]) --, each connection no more match rules, calls
+//! waiting for replies and names than its caps; every byte and descriptor a
+//! connection reads is one its outbox counted, and every connection the bus
+//! ended is one of the four, replaced by a new one, as the event loop
+//! closes it. The bus's policy, a session bus's with a file of the system's
+//! kinds after it ([`POLICY`]), gives one name to the superuser alone,
+//! which the connections, of another user, ask for and are refused, and
+//! denies one interface both to be sent and received, so that the policy's
+//! judgment is driven at every call, signal and broadcast. One name is
+//! activatable ([`STARTED`]): what is sent to it waits for a connection to
+//! take it, or for its start to fail or pass its patience.
 //!
 //! Checksums: none.
 
@@ -72,6 +75,7 @@ use atomos_dbus::message::Message;
 use atomos_dbus::specified::{BUS, SPAWN_FAILED};
 use atomos_peer::unit::Placement;
 use atomos_syscall::net::MAX_DESCRIPTORS;
+use atomos_testkit::backlog::{Backlog, Held, Step};
 
 /// The bus's policy file: the superuser's name, and an interface no
 /// message of may be sent or received.
@@ -171,15 +175,36 @@ const LONGEST_OF_THE_BUS: usize = 8192;
 /// into its header, and the padding of the fields.
 const SENDER_FIELD: usize = 256;
 
-/// Every connection held to its budget, where the longest frame the bus
+/// The budget of a connection's outbox, where the longest frame the bus
 /// writes, of `input` bytes in all, is the bus's own or a message of all of
-/// them.
-fn within_budget(broker: &Broker, peers: &[PeerId], input: usize) {
+/// them: of its three charges -- its senders, the replies to its calls and
+/// the bus's own messages -- each at most the budget, or that frame where
+/// it is longer.
+fn outbox_bound(input: usize) -> Held {
     let longest = LONGEST_OF_THE_BUS.max(input + SENDER_FIELD) + FRAME_COST;
+    Held {
+        bytes: 3 * LIMITS.outbox_bytes.max(longest),
+        descriptors: 3 * LIMITS.outbox_fds.max(MAX_DESCRIPTORS),
+    }
+}
+
+/// What the fullest outbox of the connections holds, by the broker's own
+/// count.
+fn fullest_outbox(broker: &Broker, peers: &[PeerId]) -> Held {
+    peers.iter().fold(Held::default(), |fullest, peer| {
+        let usage = broker.usage(*peer).expect("connected");
+        fullest.fullest(Held {
+            bytes: usage.outbox_bytes,
+            descriptors: usage.outbox_fds,
+        })
+    })
+}
+
+/// Every connection held to its caps of match rules, calls waiting for
+/// replies and names.
+fn within_caps(broker: &Broker, peers: &[PeerId]) {
     for peer in peers {
         let usage = broker.usage(*peer).expect("connected");
-        assert!(usage.outbox_bytes <= 3 * LIMITS.outbox_bytes.max(longest));
-        assert!(usage.outbox_fds <= 3 * LIMITS.outbox_fds.max(MAX_DESCRIPTORS));
         assert!(usage.match_rules <= LIMITS.match_rules);
         assert!(usage.pending_replies <= LIMITS.pending_replies);
         assert!(usage.names <= LIMITS.names);
@@ -364,6 +389,7 @@ fn exercise(data: &[u8]) {
     let mut rest = data;
     let mut now = Instant::now();
     let mut starting: Vec<String> = Vec::new();
+    let mut backlog = Backlog::new(outbox_bound(data.len()));
     while let Some((&record, after)) = rest.split_first() {
         let which = usize::from(record & 0x3);
         let peer = peers[which];
@@ -417,7 +443,8 @@ fn exercise(data: &[u8]) {
                 connected(&mut broker, principal(0, place), 4000 + place as u32);
             streams[place].clear();
         }
-        within_budget(&broker, &peers, data.len());
+        backlog.after(Step::Input, fullest_outbox(&broker, &peers));
+        within_caps(&broker, &peers);
         assert!(broker.descriptors_held() <= HELD && broker.descriptors_shared() == SHARED);
         assert!(broker.descriptors_held() <= broker.descriptors_charged());
         assert!(broker.descriptors_charged() <= SHARED);
@@ -426,6 +453,9 @@ fn exercise(data: &[u8]) {
             if place != STALLED || place == which {
                 drain(&mut broker, *each, stream);
             }
+        }
+        if which == STALLED {
+            backlog.after(Step::Drain, fullest_outbox(&broker, &peers));
         }
     }
 }

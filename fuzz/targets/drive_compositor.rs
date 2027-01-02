@@ -72,7 +72,7 @@
 //! | Low two bits | Instruction | Takes |
 //! | --- | --- | --- |
 //! | 0 | a request | a byte choosing the object among those held, a byte choosing the opcode, then each argument |
-//! | 1 | the compositor dispatches, sends what it has, and the client reads it | |
+//! | 1 | the compositor dispatches, sends what it has, and the client reads all of it -- with bit 2 set, reads nothing, at this turn and every turn after until an instruction 1 without it, a hang-up or the input's end, at which it reads all again | |
 //! | 2 | a global bound | a byte choosing it among those announced, a byte its version |
 //! | 3 | the client hangs up, and a new one connects, served as bits 2 to 5 choose among [`ROLES`], counted round: of the public socket, or in a role whose privileged globals it sees besides the public ones -- the clipboard history, the top bar, the overview, the switcher, notifications, the lock screen, the greeter, the close dialog -- or in the protected dialog's, whose windows the compositor places above everything (roadmap M22.227) | |
 //!
@@ -97,6 +97,15 @@
 //! length and then its bytes; an object, a byte -- 0 none, else one of
 //! those held; a file, two bytes of its size and a byte whose low bit seals
 //! it against shrinking.
+//!
+//! And **what the display holds for a client it serves, written and not
+//! yet sent, is within the server's bounds** -- `OUTGOING_BYTES` and
+//! `OUTGOING_DESCRIPTORS` -- after every turn, on
+//! `atomos_testkit::backlog`'s account: the client may stop reading
+//! across any number of instructions (an instruction 1 with bit 2 set), so
+//! that what the compositor tells it fills its socket and then the
+//! display's queue for it, which ends it past them (archreview-r147-9 (b);
+//! a seed floods it with registries).
 //!
 //! The compositor is made afresh for every input, so that every crash
 //! replays from its input alone; only the pointer's image, read from the
@@ -153,6 +162,7 @@ use atomos_compositor::input::layout::Layout;
 use atomos_display_scale::Scale;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_syscall::net::SendFlags;
+use atomos_testkit::backlog::{Backlog, Held, Step};
 use atomos_testkit::wire;
 use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::{Clients, Dropped};
@@ -177,7 +187,7 @@ use atomos_wayland_protocols::xdg_session_management::server::xdg_session_manage
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
 use atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use atomos_wayland_server::protocol::{AllowNull, ArgumentType, Interface, MessageDesc};
-use atomos_wayland_server::{Display, Resource as _};
+use atomos_wayland_server::{ClientId, Display, Resource as _};
 
 /// The registry's id on every connection: the client asks for it first.
 const REGISTRY: u32 = 2;
@@ -312,6 +322,12 @@ struct Driven {
     /// The role the client of the run was inserted in, `None` for the
     /// public socket's.
     role: Option<ShellRole>,
+    /// The client as the display serves it: its id, and its access, which
+    /// says whether the display ended it.
+    served: Option<(ClientId, Arc<ClientAccess>)>,
+    /// What the display holds for the client, held to its bounds after
+    /// every turn.
+    backlog: Backlog,
 }
 
 /// The client: its socket, what it holds, and what it heard.
@@ -327,6 +343,12 @@ struct Client {
     last: HashMap<u32, u32>,
     /// What it has to send and has not yet.
     pending: Vec<u8>,
+    /// Whether it reads nothing it is sent: what it is sent waits, in its
+    /// socket and then in the display's queue for it.
+    deaf: bool,
+    /// What it read that is no whole event yet: an event cut where its
+    /// socket held no more.
+    heard: Vec<u8>,
     /// Whether it sent bytes that may frame a request it did not make:
     /// raw bytes, or a request whose size word was replaced.
     unframed: bool,
@@ -388,6 +410,8 @@ impl Driven {
             clients: Clients::new().expect("the waker's epoll instance"),
             client: Client::connecting(),
             role: None,
+            served: None,
+            backlog: Backlog::new(atomos_fuzz::wayland::BOUND),
         };
         driven.connect(None);
         driven
@@ -397,14 +421,12 @@ impl Driven {
     /// one, its registry asked for and its globals heard.
     fn connect(&mut self, role: Option<ShellRole>) {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
-        let _served = self
+        let access = Arc::new(role.map_or_else(ClientAccess::public, ClientAccess::shell));
+        let served = self
             .clients
-            .insert(
-                &mut self.display.handle(),
-                ours,
-                Arc::new(role.map_or_else(ClientAccess::public, ClientAccess::shell)),
-            )
+            .insert(&mut self.display.handle(), ours, Arc::clone(&access))
             .expect("served");
+        self.served = Some((served.id(), access));
         self.client = Client::connecting();
         self.role = role;
         theirs
@@ -440,7 +462,8 @@ impl Driven {
     }
 
     /// One turn of the compositor's loop: it dispatches and sends; the
-    /// client reads.
+    /// client reads, where it reads; what the display holds for it held to
+    /// the display's bounds after each.
     fn dispatch_once(&mut self) {
         let dispatched = self.clients.dispatch(&mut self.display, &mut self.desktop);
         if let Err(error) = dispatched {
@@ -461,9 +484,31 @@ impl Driven {
         self.desktop.update_occlusion(0);
         let _callbacks = self.desktop.take_callbacks();
         let _said = self.desktop.take_said();
-        self.client.hear();
+        self.backlog.after(Step::Input, self.unsent());
+        if !self.client.deaf {
+            self.hear();
+            self.backlog.after(Step::Drain, self.unsent());
+        }
         self.hold_invariants();
         self.hold_the_shell_s_errors();
+    }
+
+    /// All the client was sent, read: its socket emptied, and again after
+    /// a flush while the display still holds something for it.
+    fn hear(&mut self) {
+        while self.client.hear() && self.unsent() != Held::default() {
+            let _flushed = self.display.flush_clients();
+        }
+    }
+
+    /// What the display holds for the client, written and not yet sent
+    /// (`atomos_fuzz::wayland::unsent`).
+    fn unsent(&self) -> Held {
+        self.served
+            .as_ref()
+            .map_or_else(Held::default, |(id, access)| {
+                atomos_fuzz::wayland::unsent(&self.display.handle().backend_handle(), id, access)
+            })
     }
 
     /// The desktop's invariants, whatever was asked of it.
@@ -552,12 +597,12 @@ impl Driven {
         }
     }
 
-    /// A request `atomos_desktop_shell_v1`'s specification refuses ends the client
-    /// that made it: where the client made one the decoder read, and sent
-    /// nothing that may frame a request it did not make, it was ended by a
-    /// protocol error. A message the wire refuses, read -- or one whose
-    /// descriptors never came -- ended its client, which is no longer
-    /// served.
+    /// A request `atomos_desktop_shell_v1`'s specification refuses ends the
+    /// client that made it: where the client made one the decoder read, and
+    /// sent nothing that may frame a request it did not make, it was ended by a
+    /// protocol error -- unless the display ended it first for what it left
+    /// unread. A message the wire refuses, read -- or one whose descriptors
+    /// never came -- ended its client, which is no longer served.
     fn hold_the_shell_s_refusals(&self) {
         if self.client.unframed {
             return;
@@ -574,8 +619,17 @@ impl Driven {
             );
         }
         if self.client.decoding.refusable_read().next().is_some() {
+            // A client that read nothing may be ended for what it left
+            // unread before the request was read; and one ended by the
+            // request may never get the error its full socket did not take:
+            // the display's own record of it says it.
+            let access = self.served.as_ref().map(|(_, access)| access);
+            if access.is_some_and(|access| access.backlogged()) {
+                return;
+            }
             assert!(
-                self.client.error.is_some(),
+                self.client.error.is_some()
+                    || access.is_some_and(|access| access.protocol_error().is_some()),
                 "atomos_desktop_shell_v1 obeyed a request its specification refuses"
             );
         }
@@ -649,6 +703,7 @@ impl Driven {
     /// it does, what it sent is dispatched, and a request of it the shell's
     /// specification refuses has ended it.
     fn hang_up(&mut self) {
+        self.client.deaf = false;
         self.turn();
         self.hold_the_shell_s_refusals();
         drop(std::mem::replace(&mut self.client, Client::connecting()));
@@ -672,7 +727,10 @@ impl Driven {
         while let Some(instruction) = input.byte() {
             match instruction & 3 {
                 0 => self.request(instruction, &mut input),
-                1 => self.turn(),
+                1 => {
+                    self.client.deaf = instruction & 4 != 0;
+                    self.turn();
+                }
                 2 => self.bind(&mut input),
                 _ => {
                     self.hang_up();
@@ -1006,6 +1064,8 @@ impl Client {
             globals: Vec::new(),
             last: HashMap::new(),
             pending: Vec::new(),
+            deaf: false,
+            heard: Vec::new(),
             unframed: false,
             captioned: false,
             decoding: Decoding::default(),
@@ -1015,9 +1075,11 @@ impl Client {
     }
 
     /// What the compositor sent, read: the globals announced, the first
-    /// word of the last event of each object.
-    fn hear(&mut self) {
-        let mut bytes = Vec::new();
+    /// word of the last event of each object; an event cut where the socket
+    /// held no more kept for the next read. Whether anything came.
+    fn hear(&mut self) -> bool {
+        let mut bytes = std::mem::take(&mut self.heard);
+        let before = bytes.len();
         let mut buffer = [0_u8; 4096];
         loop {
             match self.socket.read(&mut buffer) {
@@ -1032,7 +1094,10 @@ impl Client {
                 }
             }
         }
+        let read = bytes.len() > before;
         let events = wire::events(&bytes);
+        let whole: usize = events.iter().map(|event| 4 * (2 + event.words.len())).sum();
+        self.heard = bytes.split_off(whole);
         for event in &events {
             if let Some(first) = event.words.first() {
                 self.last.insert(event.object, *first);
@@ -1046,6 +1111,7 @@ impl Client {
             }
         }
         self.globals.extend(wire::globals(&events, REGISTRY));
+        read
     }
 
     /// A number argument of a request of `object`.

@@ -17,7 +17,7 @@ use atomos_uefi_variables::{Name, Value};
 fn exercise(data: &[u8]) {
     match Value::read(data) {
         Err(truncated) => assert!((1..4).contains(&data.len()) && truncated.0 == data.len()),
-        Ok(None) => assert_eq!(data, []),
+        Ok(None) => assert!(data.is_empty()),
         Ok(Some(value)) => {
             assert_eq!(value.bytes(), data);
             let text = value.text();
