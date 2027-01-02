@@ -193,7 +193,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 49] = [
+    pub const ALL: [Self; 50] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
