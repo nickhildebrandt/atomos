@@ -22,6 +22,18 @@
 //! left, the network whose channel lies deeper, or lower in one channel,
 //! takes the inner one, so that no network's way to its riser passes
 //! another's.
+//!
+//! A network between sites' label lies above its track at the first stretch
+//! of it that no line across the label's height passes, from its leftmost
+//! stub on. Only the bars' stubs and the risers at the right cross a channel
+//! where its labels lie, so where the rows leave some label no such stretch
+//! within the bound, the figure is laid out again with every site and every
+//! row short by the widest label's room and its clearance on either side,
+//! kept past the widest row: there no line of any channel passes, and every
+//! label that has no stretch between the stubs has one. Only a site wider
+//! than that, as its widest box or label makes it, can leave a label no
+//! place within the bound even then; the label then lies past every line
+//! across it, and the figure is wider than its bound, as the check says.
 
 use std::collections::BTreeSet;
 
@@ -93,7 +105,8 @@ struct Frame {
     origins: Vec<Length>,
     /// The room the risers at the left take, where the sites begin.
     left: Length,
-    /// The right edge of the widest row.
+    /// The right edge of the widest row, and of the room kept past the rows
+    /// for the labels of the networks between sites.
     right_edge: Length,
     /// Each network between sites' channel: the one below the topmost row
     /// of its routers.
@@ -249,22 +262,49 @@ pub(super) fn layout(
     // The risers' room, kept whether the rows need it or not.
     let left = reserve(between.len(), sites > 2);
     let right = reserve(providers_further, sites > 1);
-    let available = options.bound - MARGIN.times(2) - left - right;
-    let laid = (0..sites)
-        .map(|index| site::lay(plan, index, options.aggregate, available))
-        .collect::<Result<Vec<Laid>, Undrawable>>()?;
-    let mut frame = arranged(between, &laid, left, available);
-    let (attachments, uplinks) = shifted(&laid, &frame.origins);
-    frame.channels_and_risers(&attachments, &uplinks);
-    let labels = frame
-        .between
+    let width = Width {
+        left,
+        available: options.bound - MARGIN.times(2) - left - right,
+        most: options.bound - MARGIN.times(2),
+    };
+    let labels = between
         .iter()
         .map(|network| site::label(&plan.networks()[*network]))
         .collect::<Result<Vec<_>, Undrawable>>()?;
     let block = Block::new(("Internet", crate::text::Setting::Prose), &[])?;
-    let internet = internet(&frame, &uplinks, &block);
-    let channels = channels(&frame, &labels, &attachments, &uplinks);
-    stack(&mut frame, &channels, &internet, &laid);
+    let lay = |room: Length| {
+        arrange(
+            plan,
+            (&between, &labels, &block),
+            width,
+            room,
+            options.aggregate,
+        )
+    };
+    // Where the rows leave a label no stretch of its track within the
+    // bound, every site and row ends short by the widest label's room, past
+    // which every label of every channel has one.
+    let mut arrangement = lay(Length::ZERO)?;
+    if arrangement
+        .places
+        .iter()
+        .any(|place| matches!(place, Place::Past(_)))
+    {
+        let room = labels
+            .iter()
+            .map(|label| label.width + CLEARANCE.times(2))
+            .fold(Length::ZERO, Length::max);
+        arrangement = lay(room)?;
+    }
+    let Arrangement {
+        laid,
+        frame,
+        uplinks,
+        internet,
+        stubs,
+        spans,
+        places,
+    } = arrangement;
     // The elements.
     let internet_id = element("internet")?;
     if let Some(rectangle) = internet.rectangle {
@@ -291,24 +331,15 @@ pub(super) fn layout(
             &internet_id,
         )?);
     }
-    let (verticals, spans) = tunnel_stubs(plan, &frame, &attachments, &mut lines)?;
-    // The risers of the lines up, which pass every channel above their row.
-    let risers: Vec<(usize, Length)> = (0..uplinks.len())
-        .filter_map(|index| {
-            frame
-                .riser_right(index)
-                .map(|x| (frame.row_of(uplinks[index].0), x))
-        })
-        .collect();
-    let most = options.bound - MARGIN.times(2);
+    lines.extend(stubs);
     for (tunnel, label) in labels.iter().enumerate() {
+        let (Place::Within(place) | Place::Past(place)) = places[tunnel];
         lines.push(tunnel_line(
             plan,
             &frame,
-            (tunnel, label),
-            (&verticals, &spans[tunnel]),
-            &risers,
-            most,
+            (tunnel, label, place),
+            &spans[tunnel],
+            width.most,
         )?);
     }
     for line in lines {
@@ -317,15 +348,134 @@ pub(super) fn layout(
     Ok(drawing)
 }
 
-/// The sites in rows, side by side while they fit `available`, right of
-/// `left`; the frame's channels and risers yet to be worked out.
-fn arranged(between: Vec<usize>, laid: &[Laid], left: Length, available: Length) -> Frame {
+/// The width the figure's parts may take across.
+#[derive(Debug, Clone, Copy)]
+struct Width {
+    /// The room the risers at the left take, where the sites begin.
+    left: Length,
+    /// The width the rows of sites may take.
+    available: Length,
+    /// The right edge of the bound.
+    most: Length,
+}
+
+/// The figure laid out, its elements yet to be made: the sites in their
+/// rows, the Internet, the stubs to the networks between sites and the
+/// place of each one's label.
+struct Arrangement {
+    /// Each site laid out in its own frame.
+    laid: Vec<Laid>,
+    /// Where the sites, channels and risers lie.
+    frame: Frame,
+    /// The sites' lines up, each with its site.
+    uplinks: Vec<(usize, Uplink)>,
+    /// The Internet's node and its lines' entries.
+    internet: Internet,
+    /// The stubs to the networks between sites.
+    stubs: Vec<Line>,
+    /// Where each network between sites' stubs meet its track.
+    spans: Spans,
+    /// Each network between sites' label's place across.
+    places: Vec<Place>,
+}
+
+/// Where a label goes across along its track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// At the first stretch within the bound that no line across it passes.
+    Within(Length),
+    /// Where the track holds no such stretch within the bound: past every
+    /// line across it, and past the bound.
+    Past(Length),
+}
+
+/// `plan` laid out with its networks between sites (by their indices in the
+/// plan), their labels and the Internet's block, within `width`, every site
+/// and row short by `room`: each site by [`site::lay`] no wider than the
+/// rows may be, then the rows of sites, the Internet, the channels and the
+/// risers, the stubs to the networks between sites, and each one's label
+/// placed along its track.
+///
+/// # Errors
+///
+/// [`Undrawable`] where a text cannot be measured, a machine that is no bar
+/// of its site is on a network between sites, or an element cannot be
+/// named.
+fn arrange(
+    plan: &Plan,
+    (between, labels, block): (&[usize], &[Label], &Block),
+    width: Width,
+    room: Length,
+    aggregate: bool,
+) -> Result<Arrangement, Undrawable> {
+    let laid = (0..plan.sites().len())
+        .map(|index| site::lay(plan, index, aggregate, width.available - room))
+        .collect::<Result<Vec<Laid>, Undrawable>>()?;
+    let mut frame = arranged(between.to_vec(), &laid, width, room);
+    let (attachments, uplinks) = shifted(&laid, &frame.origins);
+    frame.channels_and_risers(&attachments, &uplinks);
+    let internet = internet(&frame, &uplinks, block);
+    let channels = channels(&frame, labels, &attachments, &uplinks);
+    stack(&mut frame, &channels, &internet, &laid);
+    let mut stubs = Vec::new();
+    let (verticals, spans) = tunnel_stubs(plan, &frame, &attachments, &mut stubs)?;
+    // The risers of the lines up, which pass every channel above their row.
+    let risers: Vec<(usize, Length)> = (0..uplinks.len())
+        .filter_map(|index| {
+            frame
+                .riser_right(index)
+                .map(|x| (frame.row_of(uplinks[index].0), x))
+        })
+        .collect();
+    let places = labels
+        .iter()
+        .enumerate()
+        .map(|(tunnel, label)| {
+            // The stubs of its channel across the label's height: from the
+            // row above to its track or one below it, from the row below
+            // to one above it.
+            let channel = frame.channel_of[tunnel].unwrap_or_default();
+            let bottom = frame.channel_y(channel, Track::Between(tunnel)) - LABEL_RISE;
+            let top = bottom - label.height;
+            let passing: Vec<Length> = verticals[channel]
+                .iter()
+                .filter(|(_, from, to)| *from < bottom && *to > top)
+                .map(|(x, _, _)| *x)
+                .chain(
+                    risers
+                        .iter()
+                        .filter(|(row, _)| *row > channel)
+                        .map(|(_, x)| *x),
+                )
+                .collect();
+            let start = spans[tunnel].0.iter().copied().min().unwrap_or(frame.left);
+            free_place(&passing, start, label.width, (frame.left, width.most))
+        })
+        .collect();
+    Ok(Arrangement {
+        laid,
+        frame,
+        uplinks,
+        internet,
+        stubs,
+        spans,
+        places,
+    })
+}
+
+/// The sites in rows, side by side while they fit the rows' width `across`
+/// short of `room`, right of the risers at the left; `room` kept past the
+/// widest row; the frame's channels and risers yet to be worked out.
+fn arranged(between: Vec<usize>, laid: &[Laid], across: Width, room: Length) -> Frame {
+    let Width {
+        left, available, ..
+    } = across;
     let mut rows: Vec<Vec<usize>> = Vec::new();
     let mut used = Length::ZERO;
     for (index, site) in laid.iter().enumerate() {
         let width = site.cluster.rectangle.width();
         match rows.last_mut() {
-            Some(row) if used + SITE_GAP + width <= available => {
+            Some(row) if used + SITE_GAP + width <= available - room => {
                 row.push(index);
                 used = used + SITE_GAP + width;
             }
@@ -347,7 +497,8 @@ fn arranged(between: Vec<usize>, laid: &[Laid], left: Length, available: Length)
         .iter()
         .zip(&origins)
         .map(|(site, x)| *x + site.cluster.rectangle.width())
-        .fold(left, Length::max);
+        .fold(left, Length::max)
+        + room;
     Frame {
         between,
         rows,
@@ -623,33 +774,20 @@ fn tunnel_stubs(
     Ok((verticals, spans))
 }
 
-/// The network between sites `tunnel`, dashed along its track, labelled at
-/// the first place along it that no stub of its channel nor riser of a line
-/// up from a row below (`risers`, by row) passes, from its leftmost router
-/// on, within `most`; down its riser at the left where it has one.
+/// The network between sites `tunnel`, dashed along its track from the
+/// stubs at `xs` and its label at `label_x` on, running past the label
+/// within `most`; down its riser at the left to its `deepest` stub where it
+/// has one.
 fn tunnel_line(
     plan: &Plan,
     frame: &Frame,
-    (tunnel, label): (usize, &Label),
-    (verticals, (xs, deepest)): (&Verticals, &(Vec<Length>, Option<Length>)),
-    risers: &[(usize, Length)],
+    (tunnel, label, label_x): (usize, &Label, Length),
+    (xs, deepest): &(Vec<Length>, Option<Length>),
     most: Length,
 ) -> Result<Line, Undrawable> {
     let network = &plan.networks()[frame.between[tunnel]];
     let channel = frame.channel_of[tunnel].unwrap_or_default();
     let y = frame.channel_y(channel, Track::Between(tunnel));
-    let passing: Vec<Length> = verticals[channel]
-        .iter()
-        .map(|(x, _, _)| *x)
-        .chain(
-            risers
-                .iter()
-                .filter(|(row, _)| *row > channel)
-                .map(|(_, x)| *x),
-        )
-        .collect();
-    let start = xs.iter().copied().min().unwrap_or(frame.left);
-    let label_x = free_place(&passing, start, label.width, (frame.left, most));
     let low = xs.iter().copied().fold(label_x, Length::min);
     let end = label_x + label.width;
     let high = xs
@@ -716,21 +854,22 @@ fn clear_of(
 /// `passing` cross, within `bounds` across: at the first place at or right
 /// of [`CLEARANCE`] past `start` that keeps [`CLEARANCE`] from every stub,
 /// or -- where none is left before the bound -- at the nearest such place
-/// to the left of `start`; at `start` and its clearance where there is no
-/// such place at all.
+/// to the left of `start`; where none lies within `bounds`, [`CLEARANCE`]
+/// past `start` and every stub, where no stub passes the text either.
 fn free_place(
     passing: &[Length],
     start: Length,
     width: Length,
     (least, most): (Length, Length),
-) -> Length {
+) -> Place {
     let mut sorted = passing.to_vec();
     sorted.sort_unstable();
-    // The stretches no stub passes, each keeping its clearance.
+    // The stretches no stub passes within the bound, each keeping its
+    // clearance.
     let mut stretches = Vec::new();
     let mut from = least;
     for pass in sorted {
-        stretches.push((from, pass - CLEARANCE));
+        stretches.push((from, (pass - CLEARANCE).min(most)));
         from = from.max(pass + CLEARANCE);
     }
     stretches.push((from, most));
@@ -746,12 +885,17 @@ fn free_place(
             .find(|(low, high)| *low <= wanted && *high - *low >= width)
             .map(|(_, high)| (*high).min(wanted + width) - width)
     };
-    rightward.or_else(leftward).unwrap_or(wanted)
+    rightward.or_else(leftward).map_or_else(
+        || Place::Past(passing.iter().copied().fold(start, Length::max) + CLEARANCE),
+        Place::Within,
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{clear_of, free_place};
+    use proptest::prelude::{prop_assert, proptest};
+
+    use super::{CLEARANCE, Place, clear_of, free_place};
     use crate::geometry::{Length, Point, Rectangle};
 
     /// Verifies: REQ-DIAGRAM-40. Technique: boundary. Oracle: specification.
@@ -760,32 +904,68 @@ mod tests {
         let px = Length::whole;
         let bounds = (px(0), px(1000));
         // Nothing passes: it starts its clearance right of its start.
-        assert_eq!(free_place(&[], px(100), px(50), bounds), px(106));
+        assert_eq!(
+            free_place(&[], px(100), px(50), bounds),
+            Place::Within(px(106))
+        );
         // A stub through it moves it past the stub.
-        assert_eq!(free_place(&[px(130)], px(100), px(50), bounds), px(136));
+        assert_eq!(
+            free_place(&[px(130)], px(100), px(50), bounds),
+            Place::Within(px(136))
+        );
         // A stub just past its clearance leaves it.
-        assert_eq!(free_place(&[px(162)], px(100), px(50), bounds), px(106));
+        assert_eq!(
+            free_place(&[px(162)], px(100), px(50), bounds),
+            Place::Within(px(106))
+        );
         // Stubs one after the other push it on; one past its end does not.
         assert_eq!(
             free_place(&[px(150), px(110)], px(100), px(50), bounds),
-            px(156)
+            Place::Within(px(156))
         );
         assert_eq!(
             free_place(&[px(180), px(110)], px(100), px(50), bounds),
-            px(116)
+            Place::Within(px(116))
         );
         // No room before the bound: the nearest room to the left.
-        assert_eq!(free_place(&[px(960)], px(950), px(50), bounds), px(904));
+        assert_eq!(
+            free_place(&[px(960)], px(950), px(50), bounds),
+            Place::Within(px(904))
+        );
         assert_eq!(
             free_place(&[px(700), px(960)], px(950), px(50), bounds),
-            px(904)
+            Place::Within(px(904))
         );
         assert_eq!(
             free_place(&[px(930), px(960)], px(950), px(50), bounds),
-            px(874)
+            Place::Within(px(874))
         );
-        // No room anywhere: its start and clearance.
-        assert_eq!(free_place(&[], px(10), px(50), (px(0), px(40))), px(16));
+        // No room within the bound: its clearance past its start and past
+        // every stub, the stubs before its start and after it alike.
+        assert_eq!(
+            free_place(&[], px(10), px(50), (px(0), px(40))),
+            Place::Past(px(16))
+        );
+        assert_eq!(
+            free_place(&[px(30)], px(10), px(50), (px(0), px(60))),
+            Place::Past(px(36))
+        );
+        assert_eq!(
+            free_place(&[px(4)], px(10), px(50), (px(0), px(40))),
+            Place::Past(px(16))
+        );
+        // Stubs every 40 pixels over the whole bound, closer than the text
+        // and its clearances: past the last of them.
+        let dense: Vec<Length> = (1..25).map(|number| px(number * 40)).collect();
+        assert_eq!(
+            free_place(&dense, px(40), px(50), bounds),
+            Place::Past(px(966))
+        );
+        // A stub past the bound bounds no stretch past it.
+        assert_eq!(
+            free_place(&[px(2000)], px(960), px(50), bounds),
+            Place::Within(px(950))
+        );
     }
 
     /// Verifies: REQ-DIAGRAM-40. Technique: boundary, partition. Oracle: specification.
@@ -814,5 +994,33 @@ mod tests {
             clear_of(&placed, &narrow, px(102), px(80), px(120)),
             px(102)
         );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-DIAGRAM-40. Technique: property. Oracle: invariant.
+        #[test]
+        fn a_label_keeps_its_clearance_from_every_stub_wherever_they_pass(
+            passing in proptest::collection::vec(-100..1300_i32, 0..40),
+            start in -100..1300_i32,
+            width in 1..400_i32,
+            most in 0..1200_i32,
+        ) {
+            let px = Length::whole;
+            let passing: Vec<Length> = passing.into_iter().map(px).collect();
+            let (width, most) = (px(width), px(most));
+            let place = free_place(&passing, px(start), width, (Length::ZERO, most));
+            let (Place::Within(x) | Place::Past(x)) = place;
+            for pass in &passing {
+                prop_assert!(*pass <= x - CLEARANCE || *pass >= x + width + CLEARANCE);
+            }
+            match place {
+                Place::Within(x) => prop_assert!(x >= Length::ZERO && x + width <= most),
+                Place::Past(x) => prop_assert!(
+                    x >= px(start) + CLEARANCE && passing.iter().all(|pass| x >= *pass + CLEARANCE)
+                ),
+            }
+        }
     }
 }

@@ -15,10 +15,13 @@ use std::path::PathBuf;
 use atomos_diagram::bus::{
     self, Inconsistent, LONGEST_NAME, Machine, Network, Options, Plan, Reach, Site, Undrawable,
 };
-use atomos_diagram::check::Checked;
-use atomos_diagram::drawing::{Drawing, ElementId, End, Kind, Line, Link, Meaning, NoId, Node};
+use atomos_diagram::check::{Checked, Rule};
+use atomos_diagram::drawing::{
+    Drawing, ElementId, End, Kind, Line, Link, MARGIN, Meaning, NoId, Node,
+};
 use atomos_diagram::geometry::{Length, Point, Rectangle};
 use atomos_diagram::svg;
+use atomos_diagram::text::{self, Role, Setting, Style, Text};
 use atomos_ip_address::Prefix;
 use atomos_testkit::golden;
 use proptest::prelude::{Strategy, prop_assert_eq, proptest};
@@ -1119,6 +1122,152 @@ fn a_network_between_sites_further_than_the_next_row_runs_down_a_riser() {
     drawing
         .check()
         .unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)));
+}
+
+/// The line boxes of the labels of the networks between sites `drawing`
+/// draws.
+fn labels_between_sites(drawing: &Drawing) -> Vec<Rectangle> {
+    drawing
+        .lines()
+        .iter()
+        .filter(|line| line.kind == Kind::Tunnel)
+        .flat_map(|line| line.labels.iter().map(Text::line_box))
+        .collect()
+}
+
+/// Whether every upright piece of every stub of `drawing` that runs across
+/// one of `labels`' heights keeps 6 pixels from it (REQ-DIAGRAM-40).
+fn stubs_clear_of(drawing: &Drawing, labels: &[Rectangle]) -> Result<(), String> {
+    let clearance = Length::whole(6);
+    for line in drawing.lines() {
+        if !line.id.word().starts_with("stub-") {
+            continue;
+        }
+        for piece in line.path().windows(2) {
+            let (x, top, bottom) = (
+                piece[0].x,
+                piece[0].y.min(piece[1].y),
+                piece[0].y.max(piece[1].y),
+            );
+            if piece[0].x != piece[1].x {
+                continue;
+            }
+            for label in labels {
+                let across = bottom > label.top() && top < label.bottom();
+                let clear = x <= label.left() - clearance || x >= label.right() + clearance;
+                if across && !clear {
+                    return Err(format!("{} at {x:?} passes {label:?}", line.id.word()));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A title in the style of a label's, as wide as `least` pixels at least.
+fn title_at_least(least: i32) -> String {
+    let style = Style::new(Role::Label, Setting::Prose);
+    let mut title = "Line".to_owned();
+    while text::width(&title, style)
+        .unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)))
+        < Length::whole(least)
+    {
+        title.push_str(" line");
+    }
+    title
+}
+
+/// Verifies: REQ-DIAGRAM-40. Technique: boundary. Oracle: specification.
+/// Escape: ESC-125.
+#[test]
+fn a_label_whose_rows_leave_no_stretch_between_stubs_has_one_past_them() {
+    // The kept case of the generated plans'
+    // every_generated_plan_is_drawn_whole_and_passes_the_check: a first site
+    // of eleven machines -- the rows' whole width where they are not
+    // aggregated --, and five sites of routers alone on one network between
+    // sites, whose six stubs cross its channel closer together than its
+    // label is wide.
+    let parts: Parts = (
+        6,
+        vec![(0, 0), (0, 0)],
+        vec![
+            (1, 0, true),
+            (1, 0, true),
+            (3, 0, true),
+            (5, 0, true),
+            (4, 0, true),
+            (2, 0, true),
+        ],
+        vec![(0, 0, 0, vec![0]); 11],
+        vec![[0; 5]; 6],
+    );
+    let plan = generated(&parts);
+    let most = Length::whole(BOUND) - MARGIN.times(2);
+    for aggregate in [false, true] {
+        let drawing = drawn(&plan, aggregate);
+        assert_eq!(judged(&plan, &drawing, aggregate), Ok(()));
+        let labels = labels_between_sites(&drawing);
+        // Its name, VLAN and title; its prefixes and detail.
+        assert_eq!(labels.len(), 5);
+        // Every label lies within the bound, and every stub across its
+        // lines keeps 6 pixels from them.
+        for label in &labels {
+            assert!(label.right() <= most, "{label:?} past the bound");
+        }
+        assert_eq!(stubs_clear_of(&drawing, &labels), Ok(()));
+        drawing
+            .check()
+            .unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)));
+    }
+}
+
+/// Verifies: REQ-DIAGRAM-40. Technique: boundary. Oracle: specification.
+/// Escape: ESC-125.
+#[test]
+fn a_label_a_site_too_wide_leaves_no_place_lies_past_every_stub_and_the_bound() {
+    // Site a some 620 pixels wide by its own network's title, its two
+    // routers bars at its left and right on the network between sites,
+    // whose label is some 700 pixels wide: neither between the bars nor
+    // past them is there room for it within the bound. Laid again with
+    // every site and row short by that label's room, the rows may be some
+    // 370 pixels wide, and site a is wider still by its title: the label
+    // has no place within the bound even then.
+    let mut lan = network("lan", Reach::Site("a".to_owned()), None, &[]);
+    lan.title = Some(title_at_least(400));
+    let mut link = network("link", Reach::Between, None, &[]);
+    link.title = Some(title_at_least(680));
+    let plan = plan(
+        vec![site("a", "Site a"), site("b", "Site b")],
+        vec![lan, link],
+        vec![
+            router("ra", "a", "Router", &["lan", "link"]),
+            router("rz", "a", "Router", &["lan", "link"]),
+            router("rb", "b", "Router", &["link"]),
+        ],
+    );
+    let drawing = drawn(&plan, false);
+    assert_eq!(judged(&plan, &drawing, false), Ok(()));
+    let labels = labels_between_sites(&drawing);
+    // Its end past the bound, and the whole of it past every stub across it.
+    let most = Length::whole(BOUND) - MARGIN.times(2);
+    let end = labels
+        .iter()
+        .map(Rectangle::right)
+        .fold(Length::ZERO, Length::max);
+    assert!(end > most, "{labels:?} within the bound");
+    assert_eq!(stubs_clear_of(&drawing, &labels), Ok(()));
+    // What the check says is that the figure is wider than its bound, and
+    // nothing else.
+    let refusal = drawing
+        .check()
+        .err()
+        .unwrap_or_else(|| panic!("a figure wider than its bound passed the check"));
+    let rules: BTreeSet<Rule> = refusal
+        .findings
+        .iter()
+        .map(|finding| finding.rule)
+        .collect();
+    assert_eq!(rules, BTreeSet::from([Rule::WiderThanBound]));
 }
 
 /// Verifies: REQ-DIAGRAM-34. Technique: partition. Oracle: specification.
