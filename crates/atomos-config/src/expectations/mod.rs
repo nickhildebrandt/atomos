@@ -295,9 +295,11 @@ pub enum Check {
     /// module has registered and none it may load registers.
     ///
     /// Asked of the kernel as root asks it, outside every system call
-    /// filter -- a filter answers `EAFNOSUPPORT` too, so a daemon under one
-    /// is no witness, and says so. A socket made, or any other refusal, is
-    /// a family the kernel has, and fails it.
+    /// filter or under the claims' unit's, which passes the family to the
+    /// kernel (`atomos_program_manifest::facts::claims_passed`) -- a filter
+    /// answers `EAFNOSUPPORT` too for a family it does not pass, so a daemon
+    /// asking one of those under it is no witness, and says so. A socket
+    /// made, or any other refusal, is a family the kernel has, and fails it.
     AddressFamilyUnsupported {
         /// The family's number, as `sa_family_t` holds it.
         family: u16,
