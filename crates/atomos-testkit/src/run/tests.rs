@@ -1203,6 +1203,33 @@ fn a_program_past_its_bound_is_killed_with_its_group_and_what_it_started() {
     assert_ended(started.trim_end());
 }
 
+/// Technique: partition -- a program that leads no process group of its
+/// own, past its bound. Oracle: specification (`ended_within` kills the
+/// group only of a program that leads one): it is killed, and the test,
+/// in whose group it is, lives on to take its status.
+#[test]
+fn a_program_past_its_bound_in_the_test_s_own_group_is_killed_and_the_group_is_not() {
+    let mut child = command("sleep").arg("3600").spawn().expect("sleep runs");
+    let group = |pid: &str| {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("its stat");
+        atomos_syscall_process::proc_pid::stat_number(&stat, super::GROUP)
+    };
+    assert_eq!(
+        group(&child.id().to_string()),
+        group("self"),
+        "the test's group"
+    );
+    assert!(matches!(
+        ended_within(&child, Duration::ZERO),
+        Ok(Err(Overrun { .. }))
+    ));
+    let status = child.wait().expect("its status");
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&status),
+        Some(9)
+    );
+}
+
 #[test]
 #[ignore = "a measurement: run it with --ignored when whether a program's own time leaves out its wait for a processor is in question on a host, pinned to one processor (taskset -c 0)"]
 fn a_program_beside_forty_others_on_its_processor_takes_its_own_time_not_the_clock_s() {

@@ -18,14 +18,14 @@ use proptest::prelude::*;
 
 use super::{
     Commands, Emulator, Error, Held, Launched, Life, MANUFACTURING_TOOK, MOMENT, Overdue, Patience,
-    Spent, Unsaid, Waiting, Wall, Watching, emulated, manufactured, prepared, said_last,
+    Spent, Unsaid, Waiting, Wall, Watching, emulated, launch, manufactured, prepared, said_last,
     unconnected, unstarted, whole_lines,
 };
 use crate::machine::{
     Accelerator, BLOCK, Bus, Disk, Display, End, Format, Identity, Iommu, Machine, Port, Processor,
     Reboot, Serial, Sound, Start, TESTD_PORT, Written, mebibytes,
 };
-use crate::serial::HALTED;
+use crate::serial::{Ending, HALTED};
 use crate::tpm::{SWTPM_SETUP, Tpm};
 
 /// A machine of `directory`, with `disks`: read on its own line, which is
@@ -1087,5 +1087,199 @@ fn a_tpm_whose_state_log_or_socket_cannot_be_made_is_not_started() {
     assert!(
         long.state().join("tpm2-00.permall").is_file(),
         "manufactured"
+    );
+}
+
+/// Requirement: a look with something of its own due says by when it is to
+/// look again, and the watch wakes it then, as the deadline, though the
+/// machine said nothing and its patience is far from spent. Technique:
+/// state transition -- a look that asks for a moment, then the look that
+/// moment wakes. Oracle: what woke the second look, and the clock: no
+/// sooner than the moment asked for, long before the patience.
+#[test]
+fn a_look_that_asks_for_a_moment_is_woken_at_it_before_its_patience() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let launched = adopted(temporary.path());
+    let mut log = launched.followed().expect("followed");
+    let began = std::time::Instant::now();
+    let mut due = None;
+    let woken = launched
+        .watch(
+            (&mut log, &mut []),
+            &Wall(Timeout::Answer.duration()),
+            &[],
+            |_, woken| {
+                Ok::<_, Error>(match woken {
+                    None => {
+                        let at = std::time::Instant::now() + A_MOMENT;
+                        due = Some(at);
+                        ControlFlow::Continue(Some(at))
+                    }
+                    Some(woken) => ControlFlow::Break(woken),
+                })
+            },
+        )
+        .expect("watched");
+    assert_eq!(woken.expect("woken"), Ending::Deadline);
+    let due = due.expect("a moment asked for");
+    assert!(
+        std::time::Instant::now() >= due,
+        "woken before the moment it asked for"
+    );
+    assert!(
+        began.elapsed() < Timeout::Answer.duration(),
+        "woken at the moment, not at the patience"
+    );
+}
+
+/// Requirement: what a launch needs of a machine is found before anything
+/// is started, each refusal saying which -- a description QEMU cannot be
+/// told, its directory, a socket's address -- and a file it starts with
+/// that cannot be made is said as that file's. Technique: partition of
+/// the refusals before QEMU starts, one fault each. Oracle: [`Error`]'s
+/// variants, the files they name, and no log of QEMU's made.
+#[test]
+fn a_machine_that_cannot_be_launched_is_refused_before_anything_starts_saying_why() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let at = temporary.path();
+    let patience = Wall(Timeout::Answer.duration());
+    let refused = |described: &Machine, log: &Path| {
+        launch(
+            described,
+            std::iter::empty(),
+            log,
+            Commands::Unrecorded,
+            &patience,
+        )
+        .expect_err("not launched")
+    };
+    let log = at.join("qemu.log");
+    // A description QEMU cannot be told: an NVMe disk without a serial.
+    let untold = machine(
+        at,
+        vec![Disk {
+            bus: Bus::Nvme,
+            ..disk("a", Written::Discarded)
+        }],
+    );
+    let untold = refused(&untold, &log);
+    assert!(
+        matches!(
+            untold,
+            Error::Described(crate::machine::Error::Unnumbered { disk: 0 })
+        ),
+        "{untold:?}"
+    );
+    // A directory that is not there.
+    let missing = at.join("missing");
+    let undirected = refused(&machine(&missing, Vec::new()), &log);
+    assert!(
+        matches!(&undirected, Error::Directory { directory, .. } if *directory == missing),
+        "{undirected:?}"
+    );
+    // A socket whose name leaves it no address.
+    let unaddressed = Machine {
+        monitor: at.join("n".repeat(100)),
+        ..machine(at, Vec::new())
+    };
+    let unaddressed = refused(&unaddressed, &log);
+    assert!(
+        matches!(unaddressed, Error::Unaddressed(_)),
+        "{unaddressed:?}"
+    );
+    assert!(!log.exists(), "nothing made before what it needs is found");
+    // A bench's firmware table, and QEMU's own log, where no file can be
+    // made.
+    let table = missing.join("table.bin");
+    let bench = Machine {
+        identity: Identity::Bench {
+            table: table.clone(),
+        },
+        ..machine(at, Vec::new())
+    };
+    let untabled = refused(&bench, &log);
+    assert!(
+        matches!(&untabled, Error::Unmade { file, .. } if *file == table),
+        "{untabled:?}"
+    );
+    let unlogged = missing.join("qemu.log");
+    let unlogged_refused = refused(&machine(at, Vec::new()), &unlogged);
+    assert!(
+        matches!(&unlogged_refused, Error::Unmade { file, .. } if *file == unlogged),
+        "{unlogged_refused:?}"
+    );
+}
+
+/// Requirement: a fresh TPM that could not be started is taken away, as it
+/// would have been with its machine: nothing a failed start made is left
+/// for the next. Technique: fault injection -- a name so long that its
+/// socket has no address, found once it is manufactured. Oracle: the
+/// refusal's words, and no state left.
+#[test]
+fn a_fresh_tpm_whose_emulator_cannot_be_started_is_taken_away() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let long = Tpm::named(temporary.path(), &format!("{}.tpm", "n".repeat(95))).expect("a name");
+    let refused = emulated(
+        &long,
+        Life::Fresh,
+        Commands::Unrecorded,
+        &Wall(Timeout::Answer.duration()),
+    )
+    .expect_err("no socket");
+    let refused = atomos_error::said(&refused);
+    assert!(
+        refused.starts_with(&format!("{} cannot be made", long.socket().display())),
+        "{refused}"
+    );
+    assert!(!long.state().exists(), "taken away, as with its machine");
+}
+
+/// Requirement: a TPM that is not manufactured is said with what its
+/// manufacturer said, and a state the failed manufacture made is taken
+/// away, fresh or kept: no TPM half made is kept for the next start.
+/// Technique: fault injection -- an authority that is none, its key and
+/// its certificate not what its tool reads. Oracle: [`Error::Unmanufactured`]
+/// and what `swtpm_setup` said, quoted, and no state left.
+#[test]
+fn a_tpm_whose_authority_is_none_is_not_manufactured_and_said() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let tpm = Tpm::named(temporary.path(), "gw.tpm").expect("a name");
+    let authority = tpm.manufacturer();
+    authority.readied().expect("readied");
+    for file in ["signkey.pem", "issuercert.pem"] {
+        std::fs::write(authority.directory().join(file), b"no key").expect("written");
+    }
+    for life in [Life::Fresh, Life::Kept] {
+        let refused = manufactured(&tpm, life, &Wall(Timeout::Answer.duration()))
+            .expect_err("not manufactured");
+        assert!(
+            matches!(&refused, Error::Unmanufactured { state, .. } if *state == tpm.state()),
+            "{life:?}: {refused:?}"
+        );
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.starts_with(&format!(
+                "{SWTPM_SETUP} did not manufacture {}: it ended (",
+                tpm.state().display()
+            )) && said.contains("\nit said:\n  "),
+            "{life:?}: {said}"
+        );
+        assert!(!tpm.state().exists(), "{life:?}: no state half made kept");
+    }
+}
+
+/// Requirement: a serial line whose log is not there cannot be followed,
+/// and says which log. Technique: fault injection -- the log taken away
+/// after the machine was launched. Oracle: [`Error::Unread`] and the log it
+/// names.
+#[test]
+fn a_serial_line_whose_log_is_gone_cannot_be_followed_and_says_which() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let launched = adopted(temporary.path());
+    std::fs::remove_file(launched.serial()).expect("taken away");
+    let refused = launched.followed().expect_err("no log to follow");
+    assert!(
+        matches!(&refused, Error::Unread { log, .. } if log == launched.serial()),
+        "{refused:?}"
     );
 }

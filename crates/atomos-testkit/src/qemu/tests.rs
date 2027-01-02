@@ -1389,6 +1389,15 @@ fn a_line_typed_on_a_machine_whose_qemu_ended_first_fails_the_test() {
     ended_before_its_line(temporary.path(), "").type_line("root");
 }
 
+/// Technique: fault injection -- a machine whose line to its daemon nothing
+/// listens on. Oracle: specification (`Machine::told`'s panic).
+#[test]
+#[should_panic(expected = "the line to the daemon, of a machine started to be asked again")]
+fn a_line_that_cannot_be_told_fails_the_test() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    running_having_said(temporary.path(), "").told("ask a:b", |_| None, Duration::ZERO);
+}
+
 /// Technique: syntax. Oracle: specification.
 #[test]
 fn a_tpm_s_manufacturing_times_are_read_from_its_log_in_order() {

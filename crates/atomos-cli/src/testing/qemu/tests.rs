@@ -1000,6 +1000,37 @@ fn a_machine_whose_slots_clash_is_not_started() {
     );
 }
 
+/// Technique: fault injection -- a place its firmware's variables cannot be
+/// written to, then a name no TPM can be called. Oracle: specification
+/// ([`Machine::start`]): each refused before QEMU is launched, said with
+/// what was refused; the variables written before the TPM was named.
+#[test]
+fn a_machine_whose_variables_or_tpm_cannot_be_had_is_refused_before_it_is_launched() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let at = temporary.path();
+    let firmware = super::Firmware::enforcing_unread(b"the store".to_vec());
+    let machine = gateway(&firmware);
+    let nowhere = at.join("missing");
+    let refused = machine.start(at, &nowhere).expect_err("no directory");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(said.contains("writing the firmware's variables"), "{said}");
+    let refused = Machine {
+        name: "g,w",
+        ..machine
+    }
+    .start(at, at)
+    .expect_err("no TPM can be called that");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(
+        said.contains("a TPM cannot be called \"g,w.tpm\""),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read(at.join("g,w.vars.fd")).expect("written"),
+        b"the store"
+    );
+}
+
 /// Verifies: REQ-TESTIMAGE-14. Technique: partition. Oracle: a virtual
 /// machine's image names its first line a console, read with no second
 /// (the kernel binds one serial port); one naming none on the second (below).
