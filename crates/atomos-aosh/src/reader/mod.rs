@@ -306,7 +306,7 @@ pub struct TerminalInitResult {
     /// them, and the timeout for later queries.
     pub input_queue: InputEventQueue,
     /// The background colour the terminal reported, or none where it did not answer.
-    pub background_colour: Option<xterm_color::Color>,
+    pub(crate) background_colour: Option<crate::input::BackgroundColour>,
 }
 
 impl std::fmt::Debug for TerminalInitResult {
@@ -388,7 +388,9 @@ fn write_initial_queries(vars: &dyn Environment) {
 /// Reads the terminal's answers to the initial queries until the answer to the last one, a
 /// timeout, an interrupt or the shell's exit, and returns the first background colour the
 /// terminal reported.
-fn read_initial_query_answers(input_queue: &mut InputEventQueue) -> Option<xterm_color::Color> {
+fn read_initial_query_answers(
+    input_queue: &mut InputEventQueue,
+) -> Option<crate::input::BackgroundColour> {
     use CharEvent::{Command, Implicit, Key, Readline};
     use ImplicitEvent::{CheckExit, Eof};
     use QueryResultEvent::{Interrupted, Response, Timeout};
@@ -2322,7 +2324,7 @@ mod tests {
                     .queue
                     .iter()
                     .filter(|event| matches!(event, CharEvent::Readline(_)))
-                    .map(CharEvent::get_readline)
+                    .filter_map(CharEvent::get_readline)
                     .collect();
                 assert!(queued.ends_with(&[ReadlineCmd::Repaint, ReadlineCmd::EndOfLine]));
             });
@@ -2357,7 +2359,7 @@ mod tests {
             use crate::input::{
                 ImplicitEvent, InputEventQueuer as _, QueryResponse, QueryResultEvent,
             };
-            let colour = |text: &[u8]| xterm_color::Color::parse(text).unwrap();
+            let colour = crate::input::BackgroundColour::new;
             let answer = |response| CharEvent::QueryResult(QueryResultEvent::Response(response));
             let (read_end, _write_end) = nix::unistd::pipe().unwrap();
             let mut queue = crate::input::InputEventQueue::new(read_end.as_raw_fd(), None);
@@ -2365,17 +2367,15 @@ mod tests {
                 crate::key::ViewportPosition { x: 1, y: 2 },
             )));
             queue.push_back(CharEvent::Implicit(ImplicitEvent::CheckExit));
+            queue.push_back(answer(QueryResponse::BackgroundColor(colour(0, 0, 0))));
             queue.push_back(answer(QueryResponse::BackgroundColor(colour(
-                b"rgb:0000/0000/0000",
-            ))));
-            queue.push_back(answer(QueryResponse::BackgroundColor(colour(
-                b"rgb:ffff/ffff/ffff",
+                0xffff, 0xffff, 0xffff,
             ))));
             queue.push_back(answer(QueryResponse::PrimaryDeviceAttribute));
             queue.push_back(CharEvent::from_check_exit());
             assert_eq!(
                 read_initial_query_answers(&mut queue),
-                Some(colour(b"rgb:0000/0000/0000"))
+                Some(colour(0, 0, 0))
             );
             assert_eq!(queue.get_input_data().queue.len(), 1);
             queue.get_input_data_mut().queue.clear();

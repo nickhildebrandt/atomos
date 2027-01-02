@@ -1775,7 +1775,7 @@ mod tests {
                 forget_the_test_command(reader);
                 (
                     hidden > 0,
-                    reader.pager.fully_disclosed,
+                    reader.pager.is_fully_disclosed(),
                     with_cursor_marked(reader),
                 )
             });

@@ -52,8 +52,9 @@ use crate::{
     history::{PersistenceMode, in_private_mode},
     input::{
         BackgroundColorQuery, CharEvent, CharInputStyle, CursorPositionQuery,
-        CursorPositionQueryReason, ImplicitEvent, InputEventQueuer as _, KeyInputEvent,
-        QueryResponse, QueryResultEvent, ReadlineCmd, RecurrentQuery, TerminalQuery, stop_query,
+        CursorPositionQueryReason, ImplicitEvent, InputEventQueuer as _, InputEventQueuerExt as _,
+        KeyInputEvent, QueryResponse, QueryResultEvent, ReadlineCmd, RecurrentQuery, TerminalQuery,
+        stop_query,
     },
     io::IoChain,
     parse_constants::ParseIssue,
@@ -1754,7 +1755,7 @@ mod tests {
         #[test]
         fn terminal_answers_fill_the_query_until_it_ends() {
             with_quiet_reader("^", |reader| {
-                let white = || xterm_color::Color::parse(b"rgb:ffff/ffff/ffff").unwrap();
+                let white = || crate::input::BackgroundColour::new(0xffff, 0xffff, 0xffff);
                 let position = ViewportPosition { x: 0, y: 3 };
                 let response = QueryResultEvent::Response;
                 _ = reader.handle_char_event(Some(crate::input::CharEvent::QueryResult(response(

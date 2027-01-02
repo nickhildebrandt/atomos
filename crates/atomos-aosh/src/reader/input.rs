@@ -171,7 +171,7 @@ mod tests {
     #[test]
     fn paste_is_one_undo_group_around_the_pasted_text() {
         with_reader("^", |reader| {
-            let command = |event: Option<CharEvent>| event.map(|event| event.get_readline());
+            let command = |event: Option<CharEvent>| event.and_then(|event| event.get_readline());
             reader.paste_start_buffering();
             assert_eq!(reader.input_data.paste_buffer, Some(vec![]));
             assert_eq!(command(front(reader)), Some(ReadlineCmd::BeginUndoGroup));

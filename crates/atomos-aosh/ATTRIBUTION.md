@@ -278,7 +278,7 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:doc_src/cmds/string-escape.rst` -> `doc_src/cmds/string-escape.rst`
 - `fish-shell:doc_src/cmds/string-join.rst` -> `doc_src/cmds/string-join.rst`
 - `fish-shell:doc_src/cmds/string-join0.rst` -> `doc_src/cmds/string-join0.rst`
-- `fish-shell:doc_src/cmds/string-length.rst` -> `doc_src/cmds/string-length.rst`
+- `fish-shell:doc_src/cmds/string-length.rst` -> `doc_src/cmds/string-length.rst` -- changed for atomos, the change notice in the file: `--visible` counts a tmux passthrough as drawing nothing, as `src/screen/prompt.rs` now measures it
 - `fish-shell:doc_src/cmds/string-lower.rst` -> `doc_src/cmds/string-lower.rst`
 - `fish-shell:doc_src/cmds/string-match.rst` -> `doc_src/cmds/string-match.rst`
 - `fish-shell:doc_src/cmds/string-pad.rst` -> `doc_src/cmds/string-pad.rst`
@@ -1810,6 +1810,7 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/history/mod.rs` -> `src/history/mod.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/history/yaml_backend.rs` -> `src/history/yaml_backend.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/input/binding.rs` -> `src/input/binding.rs` -- changed for atomos, the change notice in the file
+- own -> `src/input/colour.rs`
 - `fish-shell:src/input/decode.rs` -> `src/input/decode.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/input/input.rs` -> `src/input/input.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/input/mod.rs` -> `src/input/mod.rs` -- changed for atomos, the change notice in the file
@@ -1857,10 +1858,12 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/reader/reader.rs` -> `src/reader/terminal_modes.rs` -- the terminal modes, split out by concern, changed for atomos, the change notice in the file
 - `fish-shell:src/reader/word_motion.rs` -> `src/reader/word_motion.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/redirection.rs` -> `src/redirection.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/screen.rs` -> `src/screen.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/screen.rs` -> `src/screen/layout.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/screen.rs` -> `src/screen/mod.rs` -- changed for atomos, the change notice in the file; departs from upstream, mending its fault (the coordinator's ruling of 2026-12-29 10:30): a prompt written again is written to its line's end and the rest of the line cleared, where fish took columns of the old, longer prompt as already showing a command line's leading spaces and left the old prompt's text on the terminal
+- `fish-shell:src/screen.rs` -> `src/screen/prompt.rs` -- changed for atomos, the change notice in the file; departs from upstream, mending its fault (the coordinator's ruling of 2026-12-29 10:30): a tmux passthrough (`ESC P tmux; ... ESC \`) measures zero columns, where fish's check of its prefix never matched and counted the passed-through text as columns of the prompt and of `string length --visible`
 - `fish-shell:src/signal.rs` -> `src/signal.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/stdx.rs` -> `src/stdx.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/terminal.rs` -> `src/terminal.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/terminal.rs` -> `src/terminal.rs` -- changed for atomos, the change notice in the file; departs from upstream, mending its fault (the coordinator's ruling of 2026-12-29 10:30): where `TERM` names a monochrome terminal, a 24-bit colour that is no grey is not drawn, where fish's inverted test dropped the 24-bit greys and drew every other 24-bit colour
 - `fish-shell:src/termsize.rs` -> `src/termsize.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/tests/mod.rs` -> `src/tests/mod.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/tests/prelude.rs` -> `src/tests/prelude.rs` -- changed for atomos, the change notice in the file

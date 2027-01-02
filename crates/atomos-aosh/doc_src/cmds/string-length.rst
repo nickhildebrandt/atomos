@@ -1,3 +1,6 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-29: a terminal
+   multiplexer's passthrough counts as drawing nothing (GPLv2 2(a) notice).
+
 string-length - print string lengths
 ====================================
 
@@ -19,7 +22,7 @@ Description
 
 ``string length`` reports the length of each string argument in characters. Exit status: 0 if at least one non-empty *STRING* was given, or 1 otherwise.
 
-With **-V** or **--visible**, it uses the visible width of the arguments. That means it will discount escape sequences fish knows about, account for $fish_emoji_width and $fish_ambiguous_width. It will also count each line (separated by ``\n``) on its own, and with a carriage return (``\r``) count only the widest stretch on a line. The intent is to measure the number of columns the *STRING* would occupy in the current terminal.
+With **-V** or **--visible**, it uses the visible width of the arguments. That means it will discount escape sequences fish knows about, among them a passthrough to the terminal outside tmux (``\ePtmux;`` ... ``\e\\``), which draws nothing where the *STRING* is printed, account for $fish_emoji_width and $fish_ambiguous_width. It will also count each line (separated by ``\n``) on its own, and with a carriage return (``\r``) count only the widest stretch on a line. The intent is to measure the number of columns the *STRING* would occupy in the current terminal.
 
 .. END DESCRIPTION
 
