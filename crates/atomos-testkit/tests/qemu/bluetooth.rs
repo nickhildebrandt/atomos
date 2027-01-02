@@ -29,7 +29,7 @@ use atomos_config::expectations::{
     BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY, PtraceScope, blocklist, kernel_command_line,
 };
 use atomos_error::said;
-use atomos_image::initramfs::{Content as Entry, Initramfs};
+use atomos_initramfs::{Content as Entry, Initramfs};
 use atomos_kernel_modules::Name;
 use atomos_qemu::machine;
 use atomos_syscall::mount::{MountFlags, mount};
