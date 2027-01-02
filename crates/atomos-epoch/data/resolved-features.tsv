@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	82b4de529a901703
+inputs	a54f7aecac0b901e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -154,7 +154,7 @@ workspace	atomos-hardware 0.1.0	-
 workspace	atomos-hardware-harness 0.1.0	-
 workspace	atomos-hexadecimal 0.1.0	-
 workspace	atomos-hotplug 0.1.0	-
-workspace	atomos-http 0.1.0	-
+workspace	atomos-http 0.1.0	codings
 workspace	atomos-http-agent 0.1.0	-
 workspace	atomos-https 0.1.0	-
 workspace	atomos-icon-pack 0.1.0	-
@@ -166,6 +166,7 @@ workspace	atomos-ingress 0.1.0	-
 workspace	atomos-ingress-definition 0.1.0	-
 workspace	atomos-init 0.1.0	-
 workspace	atomos-init-interface 0.1.0	-
+workspace	atomos-initramfs 0.1.0	-
 workspace	atomos-installer 0.1.0	-
 workspace	atomos-instance-channel 0.1.0	-
 workspace	atomos-instance-listener 0.1.0	-
@@ -249,6 +250,7 @@ workspace	atomos-pdf-interpret 0.1.0	-
 workspace	atomos-pdf-lab 0.1.0	-
 workspace	atomos-pdf-syntax 0.1.0	-
 workspace	atomos-pdf-write 0.1.0	-
+workspace	atomos-pe 0.1.0	-
 workspace	atomos-peer 0.1.0	-
 workspace	atomos-permissions 0.1.0	-
 workspace	atomos-pgwire 0.1.0	-
@@ -306,6 +308,7 @@ workspace	atomos-resident-interface 0.1.0	-
 workspace	atomos-resolver-tls 0.1.0	-
 workspace	atomos-revision 0.1.0	-
 workspace	atomos-revocation 0.1.0	-
+workspace	atomos-revocation-reader 0.1.0	-
 workspace	atomos-roadmap 0.1.0	-
 workspace	atomos-rollout 0.1.0	-
 workspace	atomos-ruleset 0.1.0	-
@@ -343,6 +346,7 @@ workspace	atomos-sound-recorder-model 0.1.0	-
 workspace	atomos-statement 0.1.0	-
 workspace	atomos-statistics 0.1.0	-
 workspace	atomos-status 0.1.0	-
+workspace	atomos-stub 0.1.0	-
 workspace	atomos-style 0.1.0	-
 workspace	atomos-suites 0.1.0	-
 workspace	atomos-svg 0.1.0	-
@@ -387,6 +391,8 @@ workspace	atomos-trusted-list 0.1.0	-
 workspace	atomos-tss2 0.1.0	-
 workspace	atomos-tsv 0.1.0	-
 workspace	atomos-tui 0.1.0	-
+workspace	atomos-uefi 0.1.0	-
+workspace	atomos-uefi-identifiers 0.1.0	-
 workspace	atomos-uefi-variables 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
 workspace	atomos-unbound-reload 0.1.0	-
@@ -853,7 +859,7 @@ workspace-tests	atomos-hardware 0.1.0	-
 workspace-tests	atomos-hardware-harness 0.1.0	-
 workspace-tests	atomos-hexadecimal 0.1.0	-
 workspace-tests	atomos-hotplug 0.1.0	-
-workspace-tests	atomos-http 0.1.0	-
+workspace-tests	atomos-http 0.1.0	codings
 workspace-tests	atomos-http-agent 0.1.0	-
 workspace-tests	atomos-https 0.1.0	-
 workspace-tests	atomos-icon-pack 0.1.0	-
@@ -865,6 +871,7 @@ workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-ingress-definition 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
 workspace-tests	atomos-init-interface 0.1.0	-
+workspace-tests	atomos-initramfs 0.1.0	-
 workspace-tests	atomos-installer 0.1.0	-
 workspace-tests	atomos-instance-channel 0.1.0	-
 workspace-tests	atomos-instance-listener 0.1.0	-
@@ -948,6 +955,7 @@ workspace-tests	atomos-pdf-interpret 0.1.0	-
 workspace-tests	atomos-pdf-lab 0.1.0	-
 workspace-tests	atomos-pdf-syntax 0.1.0	-
 workspace-tests	atomos-pdf-write 0.1.0	-
+workspace-tests	atomos-pe 0.1.0	-
 workspace-tests	atomos-peer 0.1.0	-
 workspace-tests	atomos-permissions 0.1.0	-
 workspace-tests	atomos-pgwire 0.1.0	-
@@ -1005,6 +1013,7 @@ workspace-tests	atomos-resident-interface 0.1.0	-
 workspace-tests	atomos-resolver-tls 0.1.0	-
 workspace-tests	atomos-revision 0.1.0	-
 workspace-tests	atomos-revocation 0.1.0	-
+workspace-tests	atomos-revocation-reader 0.1.0	-
 workspace-tests	atomos-roadmap 0.1.0	-
 workspace-tests	atomos-rollout 0.1.0	-
 workspace-tests	atomos-ruleset 0.1.0	-
@@ -1042,6 +1051,7 @@ workspace-tests	atomos-sound-recorder-model 0.1.0	-
 workspace-tests	atomos-statement 0.1.0	-
 workspace-tests	atomos-statistics 0.1.0	-
 workspace-tests	atomos-status 0.1.0	-
+workspace-tests	atomos-stub 0.1.0	-
 workspace-tests	atomos-style 0.1.0	-
 workspace-tests	atomos-suites 0.1.0	-
 workspace-tests	atomos-svg 0.1.0	-
@@ -1086,6 +1096,8 @@ workspace-tests	atomos-trusted-list 0.1.0	-
 workspace-tests	atomos-tss2 0.1.0	tpm-emulator
 workspace-tests	atomos-tsv 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
+workspace-tests	atomos-uefi 0.1.0	-
+workspace-tests	atomos-uefi-identifiers 0.1.0	-
 workspace-tests	atomos-uefi-variables 0.1.0	stand-in
 workspace-tests	atomos-unbound-control 0.1.0	-
 workspace-tests	atomos-unbound-reload 0.1.0	-
@@ -1522,7 +1534,7 @@ release	atomos-greeter-model 0.1.0	-
 release	atomos-gstreamer 0.1.0	-
 release	atomos-hardware 0.1.0	-
 release	atomos-hexadecimal 0.1.0	-
-release	atomos-http 0.1.0	-
+release	atomos-http 0.1.0	codings
 release	atomos-http-agent 0.1.0	-
 release	atomos-https 0.1.0	-
 release	atomos-icon-pack 0.1.0	-
@@ -1532,6 +1544,7 @@ release	atomos-ingress 0.1.0	-
 release	atomos-ingress-definition 0.1.0	-
 release	atomos-init 0.1.0	-
 release	atomos-init-interface 0.1.0	-
+release	atomos-initramfs 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
 release	atomos-interface-name 0.1.0	-
@@ -1594,6 +1607,7 @@ release	atomos-pdf-font 0.1.0	-
 release	atomos-pdf-lab 0.1.0	-
 release	atomos-pdf-syntax 0.1.0	-
 release	atomos-pdf-write 0.1.0	-
+release	atomos-pe 0.1.0	-
 release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
@@ -1632,6 +1646,7 @@ release	atomos-resident-interface 0.1.0	-
 release	atomos-resolver-tls 0.1.0	-
 release	atomos-revision 0.1.0	-
 release	atomos-revocation 0.1.0	-
+release	atomos-revocation-reader 0.1.0	-
 release	atomos-roadmap 0.1.0	-
 release	atomos-ruleset 0.1.0	-
 release	atomos-s3-generator 0.1.0	-
@@ -1695,6 +1710,7 @@ release	atomos-trial-generator 0.1.0	-
 release	atomos-tss2 0.1.0	-
 release	atomos-tsv 0.1.0	-
 release	atomos-tui 0.1.0	-
+release	atomos-uefi-identifiers 0.1.0	-
 release	atomos-uefi-variables 0.1.0	-
 release	atomos-unbound-control 0.1.0	-
 release	atomos-unbound-reload 0.1.0	-
@@ -2025,7 +2041,7 @@ atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
 atomos-cli	atomos-hexadecimal 0.1.0	-
-atomos-cli	atomos-http 0.1.0	-
+atomos-cli	atomos-http 0.1.0	codings
 atomos-cli	atomos-http-agent 0.1.0	-
 atomos-cli	atomos-https 0.1.0	-
 atomos-cli	atomos-image 0.1.0	-
@@ -2033,6 +2049,7 @@ atomos-cli	atomos-image-names 0.1.0	-
 atomos-cli	atomos-ingress-definition 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
 atomos-cli	atomos-init-interface 0.1.0	-
+atomos-cli	atomos-initramfs 0.1.0	-
 atomos-cli	atomos-installer 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-interface-name 0.1.0	-
@@ -2073,6 +2090,7 @@ atomos-cli	atomos-packet 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-pdf-syntax 0.1.0	-
 atomos-cli	atomos-pdf-write 0.1.0	-
+atomos-cli	atomos-pe 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-plugin-registries 0.1.0	-
@@ -2102,6 +2120,7 @@ atomos-cli	atomos-replication 0.1.0	-
 atomos-cli	atomos-resident-interface 0.1.0	-
 atomos-cli	atomos-revision 0.1.0	-
 atomos-cli	atomos-revocation 0.1.0	-
+atomos-cli	atomos-revocation-reader 0.1.0	-
 atomos-cli	atomos-ruleset 0.1.0	-
 atomos-cli	atomos-scan 0.1.0	-
 atomos-cli	atomos-scand 0.1.0	-
@@ -2131,6 +2150,7 @@ atomos-cli	atomos-tree-digest 0.1.0	-
 atomos-cli	atomos-tss2 0.1.0	-
 atomos-cli	atomos-tsv 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
+atomos-cli	atomos-uefi-identifiers 0.1.0	-
 atomos-cli	atomos-uefi-variables 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-unit-file 0.1.0	-
@@ -2293,7 +2313,7 @@ atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
 atomos-manual-build	atomos-hexadecimal 0.1.0	-
-atomos-manual-build	atomos-http 0.1.0	-
+atomos-manual-build	atomos-http 0.1.0	codings
 atomos-manual-build	atomos-http-agent 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-
 atomos-manual-build	atomos-icon-pack 0.1.0	-
@@ -2302,6 +2322,7 @@ atomos-manual-build	atomos-image-names 0.1.0	-
 atomos-manual-build	atomos-ingress-definition 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-init-interface 0.1.0	-
+atomos-manual-build	atomos-initramfs 0.1.0	-
 atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-interface-name 0.1.0	-
@@ -2351,6 +2372,7 @@ atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-pdf-syntax 0.1.0	-
 atomos-manual-build	atomos-pdf-write 0.1.0	-
+atomos-manual-build	atomos-pe 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
@@ -2384,6 +2406,7 @@ atomos-manual-build	atomos-resample 0.1.0	-
 atomos-manual-build	atomos-resident-interface 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-
 atomos-manual-build	atomos-revocation 0.1.0	-
+atomos-manual-build	atomos-revocation-reader 0.1.0	-
 atomos-manual-build	atomos-roadmap 0.1.0	-
 atomos-manual-build	atomos-ruleset 0.1.0	-
 atomos-manual-build	atomos-s3-generator 0.1.0	-
@@ -2421,6 +2444,7 @@ atomos-manual-build	atomos-tree-digest 0.1.0	-
 atomos-manual-build	atomos-tss2 0.1.0	-
 atomos-manual-build	atomos-tsv 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
+atomos-manual-build	atomos-uefi-identifiers 0.1.0	-
 atomos-manual-build	atomos-uefi-variables 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-unit-file 0.1.0	-

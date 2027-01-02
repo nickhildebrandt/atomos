@@ -43,8 +43,9 @@
 # a machine has Git, a C compiler and linker, rustup and OpenSSL's
 # development files -- the packages of README's first step -- which `cargo
 # xtask` itself is built with: the driver links no C library but OpenSSL,
-# through `atomos-cryptography` alone, the deps stage holding its links to
-# that step's rows (decision 0200, amended 2026-12-29).
+# through `atomos-cryptography` alone, and glibc, which every Rust program
+# here links and atomos-syscall's binding names, the deps stage holding its
+# links to that step's rows (decision 0200, amended 2026-12-29).
 # `cargo xtask setup --for <stage>` sets up what the stages named need, as a
 # run of them checks it; README's build and package, `--for package`.
 # Data: each row is a tool a machine needs and the stages that need it.
@@ -56,6 +57,7 @@ package	git	-	all	crates/atomos-ci/src/continuous/mod.rs	the tree, its index and
 package	python3	-	all	crates/atomos-ci/src/docbuild/mod.rs	the stages not yet ported run their checks in Python (ci/*.py)
 package	curl	-	docs,docbuild,mechanism,flakes,models	ci/install-vale.sh	Vale is fetched with it by ci/install-vale.sh, and ProVerif's source release by ci/host-setup.sh; and the test daemon's oracle groups ask a page with it, beside the one HTTPS client (ci/oracles.tsv). The driver fetches through the one HTTPS client, never curl (decision 0200, amended 2026-12-29)
 package	build-essential	-	all	crates/atomos-sysroot/tests/link.rs (cc)	the C compiler and linker every Rust program is linked by, the driver's own among them
+package	libc6-dev	-	all	crates/atomos-syscall/src/raw/ffi.rs (c)	glibc's development files, which build-essential brings and README's first step names: the C library every Rust program here links through its standard library, and the one atomos-syscall's binding links by its own attribute (decision 0422), the driver's among its dependents beneath the one HTTPS client (decision 0200, amended 2026-12-29)
 package	coreutils	-	bench,mutation	crates/atomos-ci/src/bench/mod.rs (df)	df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49), and the room on the disk the mutation stage's copies of the checkout are built in
 package	pkg-config	-	compile	crates/atomos-base-line/tests/keys.rs	every -sys crate asks it for Debian's library (CONTRIBUTING section 3)
 package	libssl-dev	-	all	crates/atomos-openssl/src/raw/ffi.rs (ssl)	OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, the driver's own among its dependents since it takes every SHA-256 there (decision 0200, amended 2026-12-29), and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261)

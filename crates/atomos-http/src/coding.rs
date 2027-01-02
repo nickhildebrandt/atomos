@@ -16,7 +16,11 @@
 //! decodes by -- and links that method's library and no other: a client
 //! that takes only `identity` links neither zlib nor libzstd. Each of those
 //! types is the [`Coding`] it says (`Coding::from`), and no other type is:
-//! a method HTTP does not carry is refused when the program is built. A
+//! a method HTTP does not carry is refused when the program is built. Both
+//! types, and the libraries beneath them, come with the crate's feature
+//! `codings` alone, which every user names but the CI's driver and the one
+//! HTTPS client's own crates: a build without it asks no coding and
+//! refuses a coded body, as a client that takes only `identity` does. A
 //! client names the codings it decodes so ([`Accepted`]), each with its
 //! decoder. Where a field names a coding, the [`Coding`] it names is what a
 //! program holds.
@@ -103,6 +107,7 @@ impl fmt::Display for Coding {
 /// A body gzip-coded at any level, or decoded as gzip, is `gzip`: the one
 /// type of the method, which atomos-archive-encoder codes by and
 /// atomos-archive-decoder decodes by (atomos-archive-methods).
+#[cfg(feature = "codings")]
 impl From<atomos_archive_methods::Gzip> for Coding {
     fn from(_: atomos_archive_methods::Gzip) -> Self {
         Self::Gzip
@@ -111,6 +116,7 @@ impl From<atomos_archive_methods::Gzip> for Coding {
 
 /// A body Zstandard-coded at any level, or decoded as Zstandard, is `zstd`:
 /// the one type of the method, as gzip's is.
+#[cfg(feature = "codings")]
 impl From<atomos_archive_methods::Zstd> for Coding {
     fn from(_: atomos_archive_methods::Zstd) -> Self {
         Self::Zstd

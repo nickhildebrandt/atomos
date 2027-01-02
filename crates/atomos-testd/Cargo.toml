@@ -108,7 +108,7 @@ atomos-hexadecimal = { workspace = true }
 # A head of HTTP/1.1's read by the one reader of them (decision 0336): the
 # answer of a server the TLS checker asks, which may send anything, and the
 # requests the world's page and provider answer.
-atomos-http = { workspace = true }
+atomos-http = { features = ["codings"], workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }

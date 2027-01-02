@@ -210,7 +210,7 @@ atomos-hexadecimal = { workspace = true }
 # The coding the shipper's settings name, by the one table of HTTP's
 # content codings: Zstandard to the project's own stores, gzip to a
 # receiver outside its domain (roadmap M7.72).
-atomos-http = { workspace = true }
+atomos-http = { features = ["codings"], workspace = true }
 # The commands the updater's units keep the minimum version and the
 # ledger's anchor in the TPM with, and the partition types its udev rules
 # link the slots by (decisions 0078, 0097): one description between the

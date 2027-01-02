@@ -40,9 +40,11 @@ version = "0.7.2"
 [dependencies]
 # A body's content coding coded and decoded by atomos's one encoder and one
 # bounded decoder (`coding`): the words and the fields here, the bytes
-# theirs alone, so that every client and server codes alike.
-atomos-archive-decoder = { features = ["deflate", "zstd"], workspace = true }
-atomos-archive-encoder = { features = ["deflate", "zstd"], workspace = true }
+# theirs alone, so that every client and server codes alike. gzip's and
+# Zstandard's methods, and the C libraries they link, come with the
+# feature `codings` alone.
+atomos-archive-decoder = { workspace = true }
+atomos-archive-encoder = { workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
@@ -78,6 +80,19 @@ httparse = { workspace = true }
 proptest = { workspace = true }
 
 [features]
+# The content codings gzip and zstd, coded and decoded by Debian's zlib and
+# libzstd beneath atomos-archive-encoder and atomos-archive-decoder: every
+# user of the crate names it but the CI's driver and the one HTTPS client's
+# own crates (atomos-http-agent, atomos-https), so that `cargo xtask`, which
+# fetches archives as they are and asks no coding, links no C library but
+# OpenSSL (decision 0200, amended 2026-12-30). Without it a client asks no
+# `Accept-Encoding` and a coded body is refused, as under `identity` alone.
+codings = [
+    "atomos-archive-decoder/deflate",
+    "atomos-archive-decoder/zstd",
+    "atomos-archive-encoder/deflate",
+    "atomos-archive-encoder/zstd",
+]
 # HPACK's decoder and encoder reached alone, for the fuzz target
 # `read_http2_field_block` (`http2::harness`), as a connection reaches them
 # only through its frames: no program enables it.

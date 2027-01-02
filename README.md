@@ -120,7 +120,7 @@ use `sudo`. First the source, and what compiles its build program:
 <!-- debian-13: source -->
 ```sh
 sudo apt update
-sudo apt install git build-essential rustup libssl-dev
+sudo apt install git build-essential rustup libssl-dev libc6-dev
 git clone https://github.com/nickhildebrandt/atomos.git
 cd atomos
 ```

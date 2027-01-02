@@ -25,7 +25,7 @@ atomos-device-simulator = { workspace = true }
 [dev-dependencies]
 # The tests' requests written, and the scanner's answers read, by the one
 # writer and reader of HTTP/1.1's heads (decision 0336).
-atomos-http = { workspace = true }
+atomos-http = { features = ["codings"], workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 

@@ -54,7 +54,7 @@ atomos-hexadecimal = { workspace = true }
 # section 11, decision 0336), its `Retry-After` by the one reader of it and
 # of HTTP dates, and in its tests a request's head by the one reader of
 # HTTP/1.1's heads.
-atomos-http = { workspace = true }
+atomos-http = { features = ["codings"], workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }

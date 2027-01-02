@@ -30,7 +30,7 @@ atomos-cryptography = { workspace = true }
 atomos-dns = { workspace = true }
 # HTTP/1.1's heads and its framing of a body, by the one writer of HTTP/1.1
 # (decision 0336).
-atomos-http = { workspace = true }
+atomos-http = { features = ["codings"], workspace = true }
 # The rules whose flows are made, in their one typed form (decision 0402).
 atomos-intrusion-rules = { workspace = true }
 # Every header below the application's and pcap's capture, by the one

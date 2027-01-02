@@ -33,7 +33,7 @@ atomos-error = { workspace = true }
 atomos-hexadecimal = { workspace = true }
 # A request's media type, read by the one reader of a media type (RFC 9110
 # section 8.3.1; D-20261226-2153).
-atomos-http = { workspace = true }
+atomos-http = { features = ["codings"], workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }

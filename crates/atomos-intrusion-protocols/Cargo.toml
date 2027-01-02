@@ -34,7 +34,7 @@ atomos-dns = { workspace = true }
 # place (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # HTTP/1's one reader, its observer's reading (decisions 0336, 0395).
-atomos-http = { workspace = true }
+atomos-http = { features = ["codings"], workspace = true }
 # Every refusal an error of the one form (section 5d rule 22).
 thiserror = { workspace = true }
 

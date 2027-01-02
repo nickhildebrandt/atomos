@@ -873,7 +873,7 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # them reads them (`read_http_codings`); a `Retry-After` and the HTTP
 # date in it (`reckon_retry_after`, `read_threat_feeds`); and a request's
 # head as the S3 verification reads it (`verify_s3_request`).
-atomos-http = { path = "../crates/atomos-http", features = ["harness"] }
+atomos-http = { path = "../crates/atomos-http", features = ["codings", "harness"] }
 # A URI reference as the one reader of them reads it, written back and
 # resolved against a base (`read_uri_reference`, RFC 3986); percent-encoding
 # and a `file` URI, read and written by their one codec (`read_percent`,

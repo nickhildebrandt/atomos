@@ -74,6 +74,9 @@ gcc-14:
   recipe: [llvm-runtimes]
 glibc:
   recipe: [glibc]
+  # The build hosts' libc6-dev, which atomos-syscall's binding links the C
+  # library by (README's first step, ci/tools.tsv; D-20270102-1014).
+  development: [libc6-dev]
 linux:
   recipe: [linux, linux-headers]
   development: [linux-libc-dev]

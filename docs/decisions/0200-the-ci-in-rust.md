@@ -148,8 +148,8 @@ command-line standard's.)
 | `atomos-http` | HTTP/1.1 read and written without input or output (decisions 0336 and [0395](0395-http-1-1-s-messages-adopted-from-ureq-proto.md)): the server machine the bench's archive answers by, and the one reader of a request's range | `atomos-archive-decoder`, `atomos-archive-encoder`, `atomos-archive-methods`, `atomos-lookup`, `atomos-uri`; `jiff`, `memchr`, `thiserror` |
 | `atomos-syscall` | the kernel's interface as atomos calls it: the machine's resolver and the socket options of the one client's connections (decision 0125) | `atomos-interface-name`, `atomos-syscall-process`; `bitflags`, `libc`, `thiserror` |
 | `atomos-ip-address` | an IP address's prefix and scope, said one way (decision 0364): a `no_proxy` network | `serde`, `thiserror` |
-| `atomos-archive-encoder` | each compression a stream is written in, by Debian's libraries and the `brotli` crate, each a feature of its own, and nothing that decodes: a body the one HTTPS client codes, beneath `atomos-http`'s content codings (amendment of 2026-12-29) | `atomos-archive-methods`; `brotli`, `bzip2`, `flate2`, `liblzma`, `zstd` |
-| `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to, each method a feature of its own: a body the one HTTPS client decodes, beneath `atomos-http`'s content codings (amendment of 2026-12-29) | `atomos-archive-methods`; `brotli-decompressor`, `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
+| `atomos-archive-encoder` | each compression a stream is written in, by Debian's libraries and the `brotli` crate, each a feature of its own, and nothing that decodes: a body the one HTTPS client codes, beneath `atomos-http`'s content codings, whose feature `codings` the driver leaves off, so that it builds no method (amendment of 2026-12-29) | `atomos-archive-methods`; `brotli`, `bzip2`, `flate2`, `liblzma`, `zstd` |
+| `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to, each method a feature of its own: a body the one HTTPS client decodes, beneath `atomos-http`'s content codings, whose feature `codings` the driver leaves off, so that it builds no method (amendment of 2026-12-29) | `atomos-archive-methods`; `brotli-decompressor`, `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
 | `atomos-archive-methods` | the one name of each compression method and its settings, which the decoder reads by and the encoder writes by: types alone, no code of either (the coordinator's ruling R1 of 2026-12-27) | nothing |
 | `atomos-lookup` | a table looked up by its keys and a set asked for its members, walked only in the order of their keys (§5d rule 58): a leaf on the standard library alone, which every crate reaches, `atomos-http` among them (amendment of 2026-12-29) | nothing |
 | `atomos-monotonic` | the one reading of now (§5d rule 28), the kernel's clocks of elapsed time and the pauses a wait takes, by which the one HTTPS client bounds its waits (amendment of 2026-12-29) | `atomos-syscall`, `atomos-syscall-process` |
@@ -1508,10 +1508,22 @@ CRLite filters and OneCRL's tables both --: the reader links
 MPL-2.0, a leaf of the standard library alone that brings no C library,
 and the table holds both rows (D-20270102-1014).
 
-Since `atomos-http` codes and decodes a body's content codings (its
-`coding`), it links `atomos-archive-encoder` beside the decoder the
-driver linked already, and the driver with it: a tenth crate, the one
-encoder of each compression, whose C libraries are the decoder's own.
+`atomos-http` codes and decodes a body's content codings (its `coding`)
+by `atomos-archive-encoder` and `atomos-archive-decoder`, whose gzip and
+Zstandard link Debian's zlib and libzstd: the driver links both crates,
+and `atomos-archive-methods` with them, but takes `atomos-http` without
+its feature `codings`, as `atomos-http-agent` and `atomos-https` do, so
+that no method of theirs, and no C library, is in its build -- the rule
+of the amendment of 2026-12-30 (block driverlinksnothing) holds. A fetch
+of the driver's asks no coding and refuses a coded body; an archive is
+fetched as it is. Every other user of `atomos-http` names the feature.
+Every Rust program for this target links glibc through its standard
+library, and this decision's "no C library but OpenSSL" speaks of the
+libraries a crate brings in beside it (D-20270102-1014). So the driver
+links glibc as every program does, and `atomos-syscall`'s binding names
+it by its own link attribute (decision 0422): README's first step names
+`libc6-dev`, which `build-essential` brings already, and `ci/tools.tsv`'s
+row holds that link to it, as the deps stage's graph job asks.
 
 ## Amendment of 2026-12-30: the one seeded generator beneath the driver (M0.517, block codeonce)
 

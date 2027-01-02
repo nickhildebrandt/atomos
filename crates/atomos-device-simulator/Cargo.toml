@@ -21,7 +21,7 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # Each request read and each answer written by HTTP/1.1's one server
 # machine, its head by the one reader of heads (decisions 0336 and 0395).
-atomos-http = { workspace = true }
+atomos-http = { features = ["codings"], workspace = true }
 # The wait for a connection by poll(2), so that a device that is stopped or
 # moved stops listening without a connection made to wake it.
 atomos-syscall = { workspace = true }
