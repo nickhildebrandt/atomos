@@ -4,7 +4,8 @@
 //! command line its units start it with (§7: every parser boundary,
 //! decision 0086): the network's number, `:`, an interface's name, the VLAN
 //! a network arriving tagged is after `/`, the sockets its cards sit in
-//! after `+`, `=`, protections apart by
+//! after `+` -- each a slot, or an address and where its card was found --,
+//! `=`, protections apart by
 //! commas, and the subnet Kea serves after `@`. What it reads is written
 //! again as it was read, and read back the same.
 //!

@@ -1775,6 +1775,7 @@ fn previewed_router(
             ("lan".to_owned(), "pci-0000:00:10.0".to_owned()),
             ("wan".to_owned(), "pci-0000:00:11.0".to_owned()),
         ],
+        adapters: Vec::new(),
     });
     atomos_config::expectations::derive(&config)
 }

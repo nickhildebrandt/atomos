@@ -787,3 +787,11 @@ fn the_memory_bomb_s_claim_asked_again_at_the_flagship_s_shape_sixteen_times_in_
     let _machines = qemu::declared(pooled(1, AT_THE_FLAGSHIP_S_SHAPE.memory));
     attacks_asked_again_measured(&workspace(), &["memory_bomb"], 16, AT_THE_FLAGSHIP_S_SHAPE);
 }
+
+#[test]
+fn a_card_bound_by_its_address_is_named_by_where_it_was_found() {
+    // REQ-NET-888 and REQ-NET-889: two copies of a USB card and an adapter
+    // of another serial, all saying the card's address, met at once; and a
+    // passthru macvlan above the card, which wears it.
+    crate::acceptance::pooled::named_by_where_found(&workspace());
+}

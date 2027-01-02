@@ -1041,7 +1041,10 @@ fn office_testing(named: bool, tests: &str, router_s: &str) -> Vec<atomos_config
         on("192.168.10.5"),
         // Its socket named by its card, which the router binds its name to
         // (decision 0076).
-        on("dhcp\n    socket: \"02:00:00:00:00:0a\"\n    tagged: false"),
+        on(
+            "dhcp\n    socket: \"02:00:00:00:00:0a\"\n    tagged: false\nadapters:\n  - adapter: \
+            \"02:00:00:00:00:0a\"\n    bus: pci",
+        ),
     ];
     projects::every(&source, &[&files[0], &files[1], &files[2]]).expect("assembled")
 }

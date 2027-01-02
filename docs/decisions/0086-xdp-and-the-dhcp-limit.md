@@ -480,7 +480,16 @@ client shapes. It is split by what each part needs:
   each card it holds the bond's address, which is another card's -- only
   an interface with a device beneath it, and at every event of the card's
   but its going, since udev writes a device's properties anew at each. The
-  rule names a device; it runs nothing. The unit attaches the program to
+  rule names a device; it runs nothing. **Amended 2027-01-02** (block
+  socketplace; attack-r13-2 ruled (a), REQ-NET-888): an address is no one
+  card's -- an adapter elsewhere can say it -- so the rule finds a card as
+  its `.link` file does: by its slot as `ENV{ID_PATH}==` (not
+  `KERNELS==`, which an adapter on USB beneath the slot's controller
+  meets too), and by its address together with where it was found, an
+  `ID_PATH` of any PCI slot or the USB device's `ID_BUS`, `ID_VENDOR_ID`,
+  `ID_MODEL_ID` and `ID_SERIAL_SHORT`; the attachment names each card so
+  (`52:54:00:12:34:56~pci`), and the program finds the card by the same
+  rule (`Card::is`). The unit attaches the program to
   the card, not the card to the bond: the bond's members stay
   NetworkManager's to make, and atomos's own network manager's after it
   (roadmap M21.3, M21.5). The units and the rule are a bridge: the network

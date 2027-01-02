@@ -439,7 +439,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "backup",
         "reference.atomos.yaml backup:endpoint",
-        "pools.holds:315:13",
+        "pools.holds:335:13",
     ),
     ("base", "reference.atomos.yaml base:firmware", "target:44:9"),
     (
@@ -465,7 +465,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "dyndns",
         "reference.atomos.yaml dyndns:reads/protocol",
-        "dyndns.dyndns2:262:12",
+        "dyndns.dyndns2:282:12",
     ),
     (
         "exhaustion",
@@ -480,7 +480,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "firewall",
         "reference.atomos.yaml firewall:routes/lan->fibre",
-        "firewall.routes.from:219:13",
+        "firewall.routes.from:239:13",
     ),
     (
         "hardening",
@@ -490,7 +490,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "hardware",
         "reference.atomos.yaml hardware:intel_graphics/installed",
-        "hardware:194:12",
+        "hardware:214:12",
     ),
     (
         "identity",
@@ -500,7 +500,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "image",
         "reference.atomos.yaml image:receiver_only_on_named_networks",
-        "updates.reachable_from:680:28",
+        "updates.reachable_from:700:28",
     ),
     (
         "ingress",
@@ -525,7 +525,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "kiosk",
         "reference.atomos.yaml kiosk:shows",
-        "kiosk.url:382:8",
+        "kiosk.url:402:8",
     ),
     (
         "links",
@@ -535,12 +535,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "media",
         "reference.atomos.yaml media:sound/starts_for_a_person/ada",
-        "hardware:194:28",
+        "hardware:214:28",
     ),
     (
         "memory",
         "reference.atomos.yaml memory:logins/bounded",
-        "kiosk:380:3",
+        "kiosk:400:3",
     ),
     (
         "networks",
@@ -575,17 +575,17 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "ssh",
         "reference.atomos.yaml ssh:reachable/lan",
-        "ssh.reachable_from:248:20",
+        "ssh.reachable_from:268:20",
     ),
     (
         "state",
         "reference.atomos.yaml state:outlived/var/lib/kea",
-        "pools.name:278:11",
+        "pools.name:298:11",
     ),
     (
         "storage",
         "reference.atomos.yaml storage:imported/system",
-        "pools.name:278:11",
+        "pools.name:298:11",
     ),
     (
         "system",
@@ -605,7 +605,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "tests",
         "reference.atomos.yaml tests:nightly-check",
-        "tests.command:405:14",
+        "tests.command:425:14",
     ),
     (
         "time",
@@ -630,7 +630,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "vault",
         "reference.atomos.yaml vault:held_open/passphrase",
-        "vault.unlock:273:11",
+        "vault.unlock:293:11",
     ),
     (
         "wireguard",

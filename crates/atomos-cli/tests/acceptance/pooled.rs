@@ -95,6 +95,243 @@ pub(crate) fn started_on_its_pool_beside(
     pooled_booted(at, at, &own, ORDINARY, (clock, &[]), beside)
 }
 
+/// The hardware address every adapter of [`named_by_where_found`] says.
+const DOCK_ADDRESS: &str = "02:5a:7e:13:00:01";
+
+/// The `.link` file atomos writes for a socket bound by [`DOCK_ADDRESS`],
+/// its adapter found on USB as QEMU's `usb-net` -- vendor 0525, product
+/// a4a2 -- with the serial `dock-1`, carrying `dock` untagged and `guests`
+/// tagged: where it goes, and what is in it.
+fn dock_link() -> (String, String) {
+    let settings = atomos_settings::Settings::read(&format!(
+        "hostname: pooled\nnetworks:\n  - network: dock\n    socket: {DOCK_ADDRESS}\n    \
+         tagged: false\n  - network: guests\n    socket: {DOCK_ADDRESS}\n    tagged: true\n\
+         adapters:\n  - adapter: {DOCK_ADDRESS}\n    bus: usb\n    vendor: \"0525\"\n    \
+         product: \"a4a2\"\n    serial: dock-1\n"
+    ))
+    .expect("the dock's settings");
+    let declared = |name: &str, vlan| atomos_settings::Declared {
+        name: name.to_owned(),
+        address: atomos_settings::Address::Dhcp,
+        vlan,
+        way_out: false,
+        place: None,
+        gateway: None,
+        wlan: None,
+        joined: None,
+        range: None,
+    };
+    let files = atomos_settings::profiles(
+        &[declared("dock", None), declared("guests", Some(20))],
+        &settings,
+    )
+    .expect("the dock's files");
+    files
+        .into_iter()
+        .find(|file| file.path.ends_with("/10-atomos-dock_port.link"))
+        .map(|file| (file.path, file.contents))
+        .expect("the dock's card is named by a link file")
+}
+
+/// A card bound by its hardware address is named by where its adapter was
+/// found, and by nothing else that says the address (REQ-NET-888,
+/// REQ-NET-889; speed-r29-1, attack-r13-2): on the pooled machine, the
+/// `.link` file atomos writes for a USB card ([`dock_link`]) laid, three
+/// `usb-net` adapters saying [`DOCK_ADDRESS`] plugged while no driver takes
+/// them -- the USB network drivers kept from loading by their aliases
+/// alone -- two copies of the card, the serial `dock-1` on each, and one of
+/// another serial -- and `cdc_ether` loaded by hand, so that udev meets all
+/// three at once, as at a start. One copy is named `dock_port`, which of the two the
+/// first udev reads, said; the other copy keeps the kernel's name, udev
+/// saying the name is taken; the adapter of another serial is named as no
+/// card. Then a passthru macvlan above `dock_port`, as NetworkManager makes
+/// `dock` beside the tagged `guests`, wears the card's address as its
+/// permanent one: it meets no match, keeps its own name, and its device
+/// comes. The breaker, the address alone: the macvlan takes the card's file
+/// and its rename fails (the cause probe of 2027-01-01, open-reds 74a193d872).
+///
+/// # Panics
+///
+/// Where the machine does not boot, a device is not plugged, or what udev
+/// names is not as above.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn named_by_where_found(at: &Path) {
+    let stick = at.join("empty-stick.img");
+    std::fs::File::create(&stick)
+        .and_then(|made| made.set_len(64 << 20))
+        .expect("an empty stick");
+    // A USB stick beside its disk: the machine's USB controller.
+    let (machine, port, root, _said) =
+        started_on_its_pool_beside(at, None, &[beside(&stick, Bus::Usb, 0)]);
+    let (path, contents) = dock_link();
+    assert!(
+        contents.contains(&format!(
+            "[Match]\nPermanentMACAddress={DOCK_ADDRESS}\nProperty=ID_BUS=usb ID_VENDOR_ID=0525 \
+             ID_MODEL_ID=a4a2 ID_SERIAL_SHORT=dock-1\n"
+        )),
+        "{contents}"
+    );
+    let laid = as_root(
+        port,
+        &root,
+        &format!(
+            "cat > /{path} <<'LINK'\n{contents}LINK\n\
+             mkdir -p /etc/modprobe.d && \
+             printf 'blacklist cdc_ether\\nblacklist cdc_subset\\nblacklist rndis_host\\n' \
+             > /etc/modprobe.d/atomos-test-plugged-unheld.conf && \
+             udevadm control --reload && ! test -e /sys/module/cdc_ether && echo laid"
+        ),
+    );
+    assert_eq!(
+        laid.trim(),
+        "laid",
+        "the link file laid, no driver loaded yet"
+    );
+    let mut qmp = machine.monitor().expect("the machine's monitor");
+    for (id, serial, usb_port) in [
+        ("copy0", "dock-1", 2),
+        ("copy1", "dock-1", 3),
+        ("other", "other-7", 4),
+    ] {
+        qmp.execute(&format!(
+            r#"{{"execute":"netdev_add","arguments":{{"type":"user","id":"{id}","restrict":true}}}}"#
+        ))
+        .expect("the adapter's network");
+        qmp.execute(&format!(
+            r#"{{"execute":"device_add","arguments":{{"driver":"usb-net","netdev":"{id}","mac":"{DOCK_ADDRESS}","serial":"{serial}","bus":"usb.0","port":"{usb_port}","id":"{id}"}}}}"#
+        ))
+        .expect("the adapter plugged");
+    }
+    // QEMU's `usb-net` offers two configurations, RNDIS and CDC Ethernet
+    // (`hw/usb/dev-network.c`); the kernel sets the CDC one, whose driver is
+    // `cdc_ether`, which reads the card's address from the descriptor.
+    // `cdc_subset` claims the device too, by its vendor and product
+    // (0525:a4a2), and gives it a random address: the first run of this
+    // check met udev loading both by their aliases at the plug, one copy
+    // `cdc_subset`'s. So the three drivers are blacklisted above -- which
+    // keeps a module from loading by an alias, not by its name -- and no
+    // driver takes the adapters as they are plugged -- its line says it,
+    // not assumed: their interfaces there, none held, `cdc_ether` not loaded
+    // -- and `cdc_ether` loaded by hand once all three are, so that udev
+    // meets them at once, as at a start. Then each
+    // adapter's interface by the serial it says, with its address, how the
+    // kernel says it was given it, and its driver: what udev named it.
+    let named = as_root(
+        port,
+        &root,
+        "udevadm wait --timeout=60 --settle /sys/bus/usb/devices/1-2 /sys/bus/usb/devices/1-3 \
+         /sys/bus/usb/devices/1-4 && \
+         interfaces=$(ls -d /sys/bus/usb/devices/1-[234]:* | wc -l) && \
+         held=$(ls -d /sys/bus/usb/devices/1-[234]:*/driver 2>/dev/null | wc -l) && \
+         loaded=$(test -e /sys/module/cdc_ether && echo yes || echo no) && \
+         echo \"plugged: $interfaces interfaces, $held held, cdc_ether loaded: $loaded\" && \
+         modprobe cdc_ether && udevadm wait --timeout=60 --settle \
+         /sys/class/net/dock_port && udevadm settle --timeout=60 && \
+         for link in /sys/class/net/*/device; do link=${link%/device}; \
+         echo \"${link##*/} $(cat $link/device/../serial) $(cat $link/addr_assign_type) \
+         $(cat $link/address) $(basename $(readlink $link/device/driver))\"; done && \
+         journalctl -b --no-pager --output=cat --grep='Failed to rename network interface'",
+    );
+    let plugged = named
+        .lines()
+        .find_map(|line| line.strip_prefix("plugged: "))
+        .and_then(|rest| rest.strip_suffix(" interfaces, 0 held, cdc_ether loaded: no"));
+    assert!(
+        plugged.is_some_and(|interfaces| interfaces != "0"),
+        "no driver takes the adapters as they are plugged:\n{named}"
+    );
+    let (copies, other) = adapters_said(&named);
+    assert_eq!(copies.len(), 2, "two copies of the card:\n{named}");
+    assert!(
+        copies.contains(&"dock_port"),
+        "a copy of the card is named dock_port:\n{named}"
+    );
+    // Named as the default link file names a USB card: by its address.
+    assert_eq!(
+        other,
+        Some("enx025a7e130001"),
+        "the adapter of another serial, saying the card's address, is named as no card:\n{named}"
+    );
+    let unnamed = copies
+        .iter()
+        .find(|link| **link != "dock_port")
+        .expect("the second copy");
+    assert!(
+        named.contains("Failed to rename network interface")
+            && named.contains("to 'dock_port': File exists"),
+        "udev said the second copy's name was taken:\n{named}"
+    );
+    // Which copy udev named first, as a measured answer (decision 0310's
+    // perfect clone): either, said.
+    println!("named by where found: dock_port and {unnamed} both say the card's four\n{named}");
+    above_keeps_its_name(port, &root);
+    drop(machine);
+}
+
+/// Each adapter `named` says -- the lines of [`named_by_where_found`]'s
+/// look -- by its link, once it is said to wear the card's address, the
+/// kernel's own (`addr_assign_type` 0, as `cdc_ether` reads it from the
+/// descriptor), and to be `cdc_ether`'s: the links of the two copies, of
+/// the serial `dock-1`, and the link of the adapter of the serial
+/// `other-7`, where there is one.
+fn adapters_said(named: &str) -> (Vec<&str>, Option<&str>) {
+    let said: Vec<(&str, &str)> = named
+        .lines()
+        .filter_map(|line| {
+            let words: Vec<&str> = line.split(' ').collect();
+            match words.as_slice() {
+                [link, serial, "0", address, "cdc_ether"] if *address == DOCK_ADDRESS => {
+                    Some((*link, *serial))
+                }
+                _ => None,
+            }
+        })
+        .collect();
+    let copies = said
+        .iter()
+        .filter(|(_, serial)| *serial == "dock-1")
+        .map(|(link, _)| *link)
+        .collect();
+    let other = said
+        .iter()
+        .find(|(_, serial)| *serial == "other-7")
+        .map(|(link, _)| *link);
+    (copies, other)
+}
+
+/// A passthru macvlan above `dock_port` on the machine at `port`, as
+/// NetworkManager makes `dock` beside the tagged `guests`, wears the card's
+/// address as its permanent one, meets no match, keeps its own name, and
+/// its device comes.
+///
+/// # Panics
+///
+/// Where any of that is not so.
+fn above_keeps_its_name(port: u16, root: &Path) {
+    let above = as_root(
+        port,
+        root,
+        "ip link add dock link dock_port type macvlan mode passthru && udevadm settle \
+         --timeout=60 && udevadm wait --timeout=60 /sys/class/net/dock && \
+         cat /sys/class/net/dock/addr_assign_type /sys/class/net/dock/address && \
+         udevadm info --query=property --property=ID_NET_LINK_FILE /sys/class/net/dock && \
+         systemctl show --property=ActiveState --value sys-subsystem-net-devices-dock.device",
+    );
+    assert_eq!(
+        above.lines().collect::<Vec<_>>(),
+        [
+            "0",
+            DOCK_ADDRESS,
+            "ID_NET_LINK_FILE=/usr/lib/systemd/network/99-default.link",
+            "active",
+        ],
+        "the macvlan above the card wears its address and keeps its own name"
+    );
+}
+
 /// The pooled machine built in `at`, its start asking the attack round as
 /// well (decision 0152, amended 2026-12-25): the server's effect test of the
 /// attacks, a pool's filling among them -- every claim it makes about itself

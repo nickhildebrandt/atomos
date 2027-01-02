@@ -151,6 +151,42 @@ fn a_class_s_bond_is_refused_a_card_s_hardware_address() {
     .expect("slots");
 }
 
+/// Verifies: REQ-NET-888. Technique: partition. Oracle: specification.
+///
+/// Round 15, rule 4, its third partition: a record of where a card a socket
+/// names by its hardware address was found is of one device's card, which
+/// only a socket by address needs -- refused in a class's file at the
+/// record's line, as `adapters.adapter`, even where every socket is a slot;
+/// the same file without the record assembles.
+#[test]
+fn a_class_s_file_is_refused_a_record_of_a_card_by_its_address() {
+    let slotted = "networks:\n  - network: lan\n    role: consumer\n    socket: \
+                   pci-0000:00:10.0\n    tagged: false\n";
+    let recorded =
+        format!("{slotted}adapters:\n  - adapter: \"52:54:00:00:36:01\"\n    bus: pci\n");
+    let refused = super::refused(office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", &recorded),
+    ]));
+    assert_eq!(
+        (
+            refused.field.as_str(),
+            refused.found.as_str(),
+            refused.location.line
+        ),
+        ("adapters.adapter", "\"52:54:00:00:36:01\"", 7)
+    );
+    office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", slotted),
+    ])
+    .expect("a slot, and no record");
+}
+
 #[test]
 fn a_class_s_device_claims_to_be_told_apart_from_another_of_its_class() {
     let machines = office(&[

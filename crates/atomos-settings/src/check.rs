@@ -174,6 +174,43 @@ pub enum Error {
         /// The bond.
         bond: String,
     },
+
+    /// A socket named by a hardware address no adapter of `adapters` is.
+    #[error(
+        "the socket {socket} is a hardware address, and no entry of `adapters` says where that \
+         adapter was found: an address alone is any adapter's that says it, a USB adapter's \
+         among them (attack-r13). Write `- adapter: {socket}` under `adapters`, with `bus: pci`, \
+         or `bus: usb` and its `vendor`, `product` and `serial` as udev records them"
+    )]
+    Unrecorded {
+        /// The socket, by its hardware address.
+        socket: String,
+    },
+
+    /// An adapter no socket names.
+    #[error(
+        "the adapter {adapter} is named by no socket: nothing would be matched by what is \
+         recorded of it. Bind a network or a bond to it, or leave it out"
+    )]
+    IdleAdapter {
+        /// The adapter, by its hardware address.
+        adapter: String,
+    },
+
+    /// An adapter whose bus and the keys beside it do not agree.
+    #[error(
+        "the adapter {adapter} is on {bus}, and {why}: an adapter on PCI is told by its address \
+         and that it is in a PCI slot, one on USB by its address and the device's `vendor` and \
+         `product`, and its `serial` where it reports one, as udev records them"
+    )]
+    AdapterBus {
+        /// The adapter, by its hardware address.
+        adapter: String,
+        /// Its bus, as written.
+        bus: String,
+        /// What disagrees.
+        why: &'static str,
+    },
 }
 
 /// What a settings file names, and so may name twice.
@@ -185,6 +222,8 @@ pub enum Named {
     Pool,
     /// A bond's sockets.
     Bond,
+    /// Where an adapter was found.
+    Adapter,
 }
 
 impl std::fmt::Display for Named {
@@ -193,6 +232,7 @@ impl std::fmt::Display for Named {
             Self::Network => "the network",
             Self::Pool => "the pool",
             Self::Bond => "the bond",
+            Self::Adapter => "the adapter",
         })
     }
 }
@@ -229,6 +269,7 @@ pub(crate) fn named(settings: &Settings, naming: Naming) -> Result<(), Error> {
 pub(crate) fn bindings(settings: &Settings) -> Result<(), Error> {
     bonds(settings)?;
     networks(settings)?;
+    adapters(settings)?;
     pools(settings)?;
     if let Some(layout) = &settings.layout
         && (layout.is_empty() || !printable(layout))
@@ -399,6 +440,47 @@ fn networks(settings: &Settings) -> Result<(), Error> {
         return Err(Error::IdleBond {
             bond: idle.name.clone(),
         });
+    }
+    Ok(())
+}
+
+/// The adapters: each once, each named by a socket -- a network's or a
+/// bond's -- and every socket named by a hardware address one of them
+/// (attack-r13-2).
+fn adapters(settings: &Settings) -> Result<(), Error> {
+    let mut recorded: BTreeSet<String> = BTreeSet::new();
+    for adapter in &settings.adapters {
+        let address = adapter.adapter.to_string();
+        if !recorded.insert(address.clone()) {
+            return Err(Error::Twice {
+                what: Named::Adapter,
+                name: address,
+            });
+        }
+    }
+    let sockets: Vec<&str> = settings
+        .networks
+        .iter()
+        .map(|wiring| wiring.socket.as_str())
+        .chain(
+            settings
+                .bonds
+                .iter()
+                .flat_map(|bond| bond.sockets.iter().map(String::as_str)),
+        )
+        .collect();
+    if let Some(socket) = sockets.iter().find(|socket| {
+        atomos_network_plan::is_hardware_address(socket) && !recorded.contains(**socket)
+    }) {
+        return Err(Error::Unrecorded {
+            socket: (*socket).to_owned(),
+        });
+    }
+    if let Some(idle) = recorded
+        .into_iter()
+        .find(|address| !sockets.contains(&address.as_str()))
+    {
+        return Err(Error::IdleAdapter { adapter: idle });
     }
     Ok(())
 }

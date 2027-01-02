@@ -720,23 +720,41 @@ fn the_link_s_control_plane_is_a_gap_at_the_switch_whatever_one_socket_carries_a
                    passphrase: vault:floor\nmachines:\n  - name: gw\n    instances: one\n  - \
                    name: w0\n    instances: one\n";
     let joined = "hardware: [wifi]\nnetworks:\n  - network: air\nvault:\n  unlock: passphrase\n";
-    let router = |bonds: &str, lan: &str| {
+    // Each card named by its address recorded where it was found.
+    let router = |bonds: &str, lan: &str, cards: &[&str]| {
+        let found: String = cards
+            .iter()
+            .map(|card| ["  - adapter: ", card, "\n    bus: pci\n"].concat())
+            .collect();
+        let adapters = if found.is_empty() {
+            String::new()
+        } else {
+            format!("adapters:\n{found}")
+        };
         format!(
             "{bonds}networks:\n  - network: lan\n    role: provider\n{lan}  - network: vpn\n    \
              role: provider\n  - network: wan\n    address: 203.0.113.2/24\n    gateway: \
              203.0.113.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
-             passphrase\n"
+             passphrase\n{adapters}"
         )
     };
     let sockets = [
-        ("chosen by the installer", router("", "")),
+        ("chosen by the installer", router("", "", &[])),
         (
             "a card, untagged",
-            router("", "    socket: 52:54:00:12:34:56\n    tagged: false\n"),
+            router(
+                "",
+                "    socket: 52:54:00:12:34:56\n    tagged: false\n",
+                &["52:54:00:12:34:56"],
+            ),
         ),
         (
             "a VLAN tagged on a card",
-            router("", "    socket: 52:54:00:12:34:56\n    tagged: true\n"),
+            router(
+                "",
+                "    socket: 52:54:00:12:34:56\n    tagged: true\n",
+                &["52:54:00:12:34:56"],
+            ),
         ),
         (
             "a bond of two cards",
@@ -744,6 +762,7 @@ fn the_link_s_control_plane_is_a_gap_at_the_switch_whatever_one_socket_carries_a
                 "bonds:\n  - name: trunk\n    mode: lacp\n    sockets: [52:54:00:12:34:56, \
                  52:54:00:12:34:57]\n",
                 "    socket: trunk\n    tagged: true\n",
+                &["52:54:00:12:34:56", "52:54:00:12:34:57"],
             ),
         ),
     ];

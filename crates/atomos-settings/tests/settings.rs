@@ -8,7 +8,8 @@
 //! not take — and the round trip, because this file is written by a program and
 //! then read by a person at the worst possible moment.
 
-use atomos_settings::{Address, Bond, Declared, Error, Mode, Pool, Settings, Wiring};
+use atomos_network_plan::{Found, UsbDevice};
+use atomos_settings::{Adapter, Address, Bond, Declared, Error, Mode, Pool, Settings, Wiring};
 
 /// A machine with one uplink on a bond of two sockets, one internal network,
 /// and a guest network tagged on the same socket as the internal one.
@@ -40,6 +41,18 @@ fn gateway() -> Settings {
                 tagged: true,
             },
         ],
+        adapters: vec![
+            adapter("a4:bb:6d:00:1f:01", Found::Pci),
+            adapter("a4:bb:6d:00:1f:03", Found::Pci),
+            adapter(
+                "a4:bb:6d:00:1f:02",
+                Found::Usb(UsbDevice {
+                    vendor: "0bda".parse().expect("a vendor"),
+                    product: "8153".parse().expect("a product"),
+                    serial: Some("000001".parse().expect("a serial")),
+                }),
+            ),
+        ],
         pools: vec![Pool {
             pool: "data".to_owned(),
             disks: vec!["S3Z8NB0KA12345".to_owned(), "S3Z8NB0KA67890".to_owned()],
@@ -47,6 +60,24 @@ fn gateway() -> Settings {
         }],
         layout: Some("0e5c1d2b9a7f4e63".to_owned()),
     }
+}
+
+/// The adapter at `address`, found `bus`.
+fn adapter(address: &str, bus: Found) -> Adapter {
+    Adapter {
+        adapter: address.parse().expect("an address"),
+        bus,
+    }
+}
+
+/// The `adapters` of settings whose sockets by address are `addresses`,
+/// each found in a PCI slot.
+fn recorded_on_pci(addresses: &[&str]) -> String {
+    let entries: String = addresses
+        .iter()
+        .map(|address| ["  - adapter: ", address, "\n    bus: pci\n"].concat())
+        .collect();
+    format!("adapters:\n{entries}")
 }
 
 /// The smallest thing that is still settings: a machine with a name.
@@ -278,6 +309,7 @@ fn pooled(serials: &[String], sizes: &[usize]) -> Settings {
         hostname: Some("box".to_owned()),
         bonds: Vec::new(),
         networks: Vec::new(),
+        adapters: Vec::new(),
         pools,
         layout: None,
     }
@@ -505,9 +537,13 @@ fn a_name_the_kernel_would_not_take_is_refused() {
 fn a_socket_is_named_by_its_hardware_address_or_its_pci_slot() {
     // The slot as udev's ID_PATH has it, which a `.link` file matches with
     // `Path=` (Q-119): the same on every machine of one build.
-    for socket in ["a4:bb:6d:00:1f:01", "pci-0000:03:00.0", "pci-0001:1f:1f.7"] {
+    for (socket, adapters) in [
+        ("a4:bb:6d:00:1f:01", recorded_on_pci(&["a4:bb:6d:00:1f:01"])),
+        ("pci-0000:03:00.0", String::new()),
+        ("pci-0001:1f:1f.7", String::new()),
+    ] {
         let source = bare(&format!(
-            "networks:\n  - network: wan\n    socket: \"{socket}\"\n    tagged: false\n"
+            "networks:\n  - network: wan\n    socket: \"{socket}\"\n    tagged: false\n{adapters}"
         ));
         Settings::read(&source)
             .unwrap_or_else(|error| panic!("{socket}: {}", atomos_error::said(&error)));
@@ -605,8 +641,10 @@ fn a_socket_with_only_tagged_networks_is_refused_unless_they_are_sessions() {
     // -- unless every network on it is a PPPoE session, which names it
     // (Q-121). Which networks are sessions is the image's to say, so the file
     // alone reads, and the check with the image is what refuses.
-    let source =
-        bare("networks:\n  - network: guests\n    socket: a4:bb:6d:00:1f:01\n    tagged: true\n");
+    let source = bare(&format!(
+        "networks:\n  - network: guests\n    socket: a4:bb:6d:00:1f:01\n    tagged: true\n{}",
+        recorded_on_pci(&["a4:bb:6d:00:1f:01"])
+    ));
     let read = Settings::read(&source).expect("what the file alone cannot tell");
     let Err(error) = read.check_with(&[declared_network("guests", false)]) else {
         panic!("a socket with no network of its own is not wired");
@@ -853,7 +891,8 @@ fn a_pool_being_adopted_says_so() {
 fn bond_in_mode(mode: &str) -> String {
     bare(&format!(
         "bonds:\n  - name: uplink\n{mode}    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
-         networks:\n  - network: wan\n    socket: uplink\n    tagged: false\n"
+         networks:\n  - network: wan\n    socket: uplink\n    tagged: false\n{}",
+        recorded_on_pci(&["a4:bb:6d:00:1f:01", "a4:bb:6d:00:1f:03"])
     ))
 }
 
@@ -1002,10 +1041,11 @@ fn a_bond_nothing_is_on_is_refused() {
 
 #[test]
 fn the_socket_rule_holds_for_a_bond_as_for_a_hardware_address() {
-    let tagged_only = Settings::read(&bare(
+    let tagged_only = Settings::read(&bare(&format!(
         "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
-         networks:\n  - network: guests\n    socket: uplink\n    tagged: true\n",
-    ))
+         networks:\n  - network: guests\n    socket: uplink\n    tagged: true\n{}",
+        recorded_on_pci(&["a4:bb:6d:00:1f:01", "a4:bb:6d:00:1f:03"])
+    )))
     .expect("what the file alone cannot tell")
     .check_with(&[declared_network("guests", false)])
     .expect_err("the socket rule")
@@ -1014,11 +1054,12 @@ fn the_socket_rule_holds_for_a_bond_as_for_a_hardware_address() {
         tagged_only.contains("the socket uplink carries 1 tagged"),
         "{tagged_only}"
     );
-    let read = Settings::read(&bare(
+    let read = Settings::read(&bare(&format!(
         "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
          networks:\n  - network: wan\n    socket: uplink\n    tagged: false\n  \
-         - network: guests\n    socket: uplink\n    tagged: true\n",
-    ))
+         - network: guests\n    socket: uplink\n    tagged: true\n{}",
+        recorded_on_pci(&["a4:bb:6d:00:1f:01", "a4:bb:6d:00:1f:03"])
+    )))
     .expect("a bond with its own network and one tagged on it");
     assert_eq!(read.socket_is_called("uplink"), Some("wan"));
     let neither = refused(&bare(
@@ -1028,4 +1069,249 @@ fn the_socket_rule_holds_for_a_bond_as_for_a_hardware_address() {
         neither.contains("or the name of a bond under `bonds`"),
         "{neither}"
     );
+}
+
+// --- adapters (attack-r13-2) ---------------------------------------------
+
+#[test]
+fn an_adapter_is_recorded_with_where_it_was_found_and_comes_back() {
+    // Requirement: REQ-NET-888 -- a socket by its hardware address is a
+    // card only with where its adapter was found. Technique: round trip,
+    // one of each bus. Oracle: the written form read back, and the card
+    // each socket names.
+    let written = gateway().written();
+    for line in [
+        "  - adapter: \"a4:bb:6d:00:1f:02\"\n    bus: usb\n    vendor: \"0bda\"\n    product: \
+         \"8153\"\n    serial: \"000001\"\n",
+        "  - adapter: \"a4:bb:6d:00:1f:01\"\n    bus: pci\n",
+    ] {
+        assert!(written.contains(line), "{written}");
+    }
+    let read = Settings::read(&written).expect("it reads what it wrote");
+    assert_eq!(
+        read.card("a4:bb:6d:00:1f:02").map(|card| card.to_string()),
+        Ok("a4:bb:6d:00:1f:02".to_owned())
+    );
+    assert!(matches!(
+        read.card("a4:bb:6d:00:1f:02"),
+        Ok(atomos_network_plan::Card::PermanentAddress {
+            found: Found::Usb(_),
+            ..
+        })
+    ));
+    assert!(matches!(
+        read.card("pci-0000:03:00.0"),
+        Ok(atomos_network_plan::Card::Path(_))
+    ));
+    assert!(read.card("a4:bb:6d:00:1f:09").is_err(), "no adapter of it");
+    // A device that reports no serial: none written, none read.
+    let source = bare(
+        "networks:\n  - network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n\
+         adapters:\n  - adapter: a4:bb:6d:00:1f:01\n    bus: usb\n    vendor: 0bda\n    \
+         product: 8153\n",
+    );
+    let read = Settings::read(&source).expect("an adapter with no serial");
+    assert!(
+        !read.written().contains("    serial:"),
+        "{}",
+        read.written()
+    );
+    assert_eq!(Settings::read(&read.written()).expect("again"), read);
+}
+
+#[test]
+fn a_socket_by_address_whose_adapter_is_not_recorded_is_refused_at_its_line() {
+    // Requirement: REQ-NET-888 -- an address alone is any adapter's that
+    // says it. Technique: partition -- a network's socket and a bond's.
+    // Oracle: the rule, and the line the socket is written on.
+    for (rest, socket, line) in [
+        (
+            "networks:\n  - network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n",
+            "a4:bb:6d:00:1f:01",
+            4,
+        ),
+        (
+            "bonds:\n  - name: uplink\n    mode: lacp\n    sockets: [pci-0000:03:00.0, \
+             a4:bb:6d:00:1f:03]\nnetworks:\n  - network: wan\n    socket: uplink\n    \
+             tagged: false\n",
+            "a4:bb:6d:00:1f:03",
+            5,
+        ),
+    ] {
+        let error = Settings::read(&bare(rest)).expect_err("no adapter recorded");
+        assert_eq!(
+            error.error,
+            Error::Unrecorded {
+                socket: socket.to_owned()
+            }
+        );
+        assert_eq!(error.position.map(|(at, _)| at), Some(line), "{rest}");
+        assert!(
+            error
+                .to_string()
+                .contains("an address alone is any adapter's"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+}
+
+#[test]
+fn an_adapter_twice_or_named_by_no_socket_is_refused_at_its_entry() {
+    // Requirement: REQ-NET-888. Technique: one of each refusal. Oracle:
+    // the settings' rules -- each thing once, nothing recorded for
+    // nothing -- and the line of the entry.
+    let wan = "networks:\n  - network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n";
+    let twice = bare(&format!(
+        "{wan}{}  - adapter: a4:bb:6d:00:1f:01\n    bus: pci\n",
+        recorded_on_pci(&["a4:bb:6d:00:1f:01"])
+    ));
+    let error = Settings::read(&twice).expect_err("one adapter twice");
+    assert_eq!(
+        error.error,
+        Error::Twice {
+            what: atomos_settings::Named::Adapter,
+            name: "a4:bb:6d:00:1f:01".to_owned()
+        }
+    );
+    assert_eq!(error.position.map(|(at, _)| at), Some(9));
+    assert!(
+        error.to_string().contains("the adapter"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    let idle = bare(&format!(
+        "{wan}{}",
+        recorded_on_pci(&["a4:bb:6d:00:1f:01", "a4:bb:6d:00:1f:07"])
+    ));
+    let error = Settings::read(&idle).expect_err("an adapter of nothing");
+    assert_eq!(
+        error.error,
+        Error::IdleAdapter {
+            adapter: "a4:bb:6d:00:1f:07".to_owned()
+        }
+    );
+    assert_eq!(error.position.map(|(at, _)| at), Some(9));
+}
+
+#[test]
+fn an_adapter_s_bus_and_the_keys_beside_it_agree() {
+    // Requirement: REQ-NET-888 -- on PCI an adapter is its address; on USB
+    // its address, vendor and product, and its serial where it reports
+    // one. Technique: decision table -- the bus (pci, usb, another) against
+    // each key present or absent and each value well or badly formed.
+    // Oracle: the rule, the field each refusal names, and its line.
+    let with = |entry: &str| {
+        bare(&format!(
+            "networks:\n  - network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n\
+             adapters:\n  - adapter: a4:bb:6d:00:1f:01\n{entry}"
+        ))
+    };
+    for (entry, agrees) in [
+        ("    bus: pci\n", true),
+        ("    bus: usb\n    vendor: 0bda\n    product: 8153\n", true),
+        (
+            "    bus: usb\n    vendor: 0bda\n    product: 8153\n    serial: AX-1\n",
+            true,
+        ),
+        ("    bus: pci\n    vendor: 0bda\n", false),
+        ("    bus: pci\n    product: 8153\n", false),
+        ("    bus: pci\n    serial: AX-1\n", false),
+        ("    bus: usb\n    product: 8153\n", false),
+        ("    bus: usb\n    vendor: 0bda\n", false),
+        ("    bus: usb\n    serial: AX-1\n", false),
+    ] {
+        let read = Settings::read(&with(entry));
+        match (agrees, read) {
+            (true, Ok(_)) => {}
+            (false, Err(error)) => {
+                assert!(
+                    matches!(&error.error, Error::AdapterBus { adapter, .. } if adapter == "a4:bb:6d:00:1f:01"),
+                    "{entry}: {}",
+                    atomos_error::said(&error)
+                );
+                assert_eq!(error.position.map(|(at, _)| at), Some(7), "{entry}");
+            }
+            (_, read) => panic!("{entry}: {read:?}"),
+        }
+    }
+    for (entry, field, line) in [
+        ("    bus: firewire\n", "adapters.bus", 8),
+        (
+            "    bus: usb\n    vendor: 0BDA\n    product: 8153\n",
+            "adapters.vendor",
+            9,
+        ),
+        (
+            "    bus: usb\n    vendor: 0bda\n    product: 815\n",
+            "adapters.product",
+            10,
+        ),
+        (
+            "    bus: usb\n    vendor: 0bda\n    product: 8153\n    serial: \"a b\"\n",
+            "adapters.serial",
+            11,
+        ),
+    ] {
+        let error = Settings::read(&with(entry)).expect_err(entry);
+        assert!(
+            matches!(&error.error, Error::Unusable { field: named, .. } if *named == field),
+            "{entry}: {}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(error.position.map(|(at, _)| at), Some(line), "{entry}");
+    }
+    let error = Settings::read(&bare(
+        "adapters:\n  - adapter: A4:BB:6D:00:1F:01\n    bus: pci\n",
+    ))
+    .expect_err("no address");
+    assert!(
+        matches!(
+            &error.error,
+            Error::Unusable {
+                field: "adapters.adapter",
+                ..
+            }
+        ),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(error.position.map(|(at, _)| at), Some(3));
+}
+
+#[test]
+fn an_adapter_is_refused_at_its_own_entry_whatever_another_says_the_same() {
+    // Requirement: §6 -- a refusal points at the line it is about. Technique:
+    // error guessing -- two entries that say the same refused value, and two
+    // of one address whose first writes a key its bus does not take. Oracle:
+    // the first entry's line, as the first is refused.
+    let error = Settings::read(&bare(
+        "adapters:\n  - adapter: a4:bb:6d:00:1f:01\n    bus: usb\n    vendor: 0BDA\n    \
+         product: \"8153\"\n  - adapter: a4:bb:6d:00:1f:02\n    bus: usb\n    vendor: 0BDA\n    \
+         product: \"8153\"\n",
+    ))
+    .expect_err("a vendor in capitals");
+    assert!(
+        matches!(
+            &error.error,
+            Error::Unusable {
+                field: "adapters.vendor",
+                ..
+            }
+        ),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(error.position.map(|(at, _)| at), Some(5));
+    let error = Settings::read(&bare(
+        "adapters:\n  - adapter: a4:bb:6d:00:1f:01\n    bus: pci\n    vendor: \"0bda\"\n  \
+         - adapter: a4:bb:6d:00:1f:01\n    bus: pci\n",
+    ))
+    .expect_err("a vendor beside pci");
+    assert!(
+        matches!(&error.error, Error::AdapterBus { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(error.position.map(|(at, _)| at), Some(3));
 }

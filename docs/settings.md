@@ -32,6 +32,17 @@ networks:
     socket: a4:bb:6d:00:1f:02
     tagged: true
 
+adapters:
+  - adapter: a4:bb:6d:00:1f:01
+    bus: pci
+  - adapter: a4:bb:6d:00:1f:02
+    bus: usb
+    vendor: "0bda"
+    product: "8153"
+    serial: "000001"
+  - adapter: a4:bb:6d:00:1f:03
+    bus: pci
+
 pools:
   - pool: data
     disks: [S3Z8NB0KA12345, S3Z8NB0KA67890]
@@ -75,6 +86,11 @@ Check gw01.settings.yaml · 1 step
 ├─ Bonds ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Bond    Mode            Sockets                                                                  │
 │ uplink  lacp (802.3ad)  a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03                                     │
+├─ Adapters ───────────────────────────────────────────────────────────────────────────────────────┤
+│ Adapter            Bus                                                                           │
+│ a4:bb:6d:00:1f:01  pci                                                                           │
+│ a4:bb:6d:00:1f:02  usb 0bda:8153, serial 000001                                                  │
+│ a4:bb:6d:00:1f:03  pci                                                                           │
 ├─ Networks ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Network  Socket             How                                                                  │
 │ wan      uplink             untagged, and the bond's device has this name                        │
@@ -149,6 +165,24 @@ socket the network's name before anything else looks. The address matched is
 the card's permanent one, not its current one: a socket in a bond wears the
 bond's address, and a match on that would leave it nameless the next time
 udev looks at it.
+
+An address is no one card's, though: another adapter can say it, and a link the
+machine makes above a card wears it — NetworkManager's passthru macvlan, which
+gives the untagged network its name beside tagged ones, has the card's address
+as its permanent one. So a socket named by its address is bound by **where its
+adapter was found** as well, under `adapters:` — `bus: pci`, or `bus: usb` with
+the `vendor`, `product` and `serial` udev reads from it (four lowercase hex
+digits each for the first two; a `serial` only where the adapter reports one).
+The `.link` file matches the address beside a PCI path in any slot, never one
+through USB, or beside `ID_BUS=usb` and the three numbers; a link the machine
+makes has neither, so no match takes it. Two adapters saying all four are one
+card to udev: the first it reads is named, and the second keeps the kernel's
+name. An adapter recorded with no `serial` is matched by its vendor and product
+alone. The entry is written from what udev says of the adapter (`udevadm info
+--query=property /sys/class/net/<interface>`: `ID_BUS`, `ID_VENDOR_ID`,
+`ID_MODEL_ID`, `ID_SERIAL_SHORT`), in the file that names its socket; a socket
+by its address that `adapters:` does not record is refused, and so is an entry
+no socket names.
 
 A configuration may bind a network itself, as `socket:` and `tagged:` on it, with
 its own `bonds:` — when every machine it builds has the same sockets
@@ -308,6 +342,10 @@ somebody is still standing in front of the machine.
 | A bond mode it does not know | The six above, by their names — not the kernel's `802.3ad` |
 | Two untagged networks on one socket | Untagged traffic has no tag to tell it apart; one socket cannot be two networks |
 | A socket with only tagged networks | It would have no name for the tagged ones to sit on (§11c) |
+| A socket by its hardware address that no entry of `adapters` records | An address alone is any adapter's that says it, a link the machine makes above the card included |
+| An entry of `adapters` that no socket names, or one address recorded twice | It would record a card nothing is bound to, or say two things of one |
+| `bus: pci` with a `vendor`, `product` or `serial`; `bus: usb` without its `vendor` or `product` | A PCI card is found by its slot's path; a USB adapter by the numbers udev reads from it |
+| A `vendor` or `product` that is not four lowercase hex digits, or a `serial` udev would not record so | What is written is what the `.link` file asks udev for: 1 to 126 of `0-9A-Za-z#+-.:=@_` |
 | One network bound twice, or one pool listed twice | Two entries for one thing are the same thing only by coincidence |
 | One disk in two pools | Two pools writing to one disk is the data of both gone |
 | A pool made of no disks | That is not a pool |
@@ -329,9 +367,9 @@ a machine it will never see, and the tests run it with neither (Q-052, Q-060):
 
 | File | For | What it says |
 | --- | --- | --- |
-| `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged | The socket with this permanent hardware address (`PermanentMACAddress=`), or in this PCI slot (`Path=`), is called `<network>`; `systemd-udevd` names it so at every boot, before anything looks |
+| `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged, and every socket of a bond, as `<network>_<n>`: the bond's device's name and the socket's place in `sockets`, from 0 | The socket with this permanent hardware address found where `adapters:` says (`PermanentMACAddress=` beside `Path=pci-????:??:??.?` or `Property=ID_BUS=usb ID_VENDOR_ID=… ID_MODEL_ID=…`), or in this PCI slot (`Path=`), is called so; `systemd-udevd` names it at every boot, before anything looks |
 | `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `bond` in its mode as the bond's device, `vlan` with its id on top of the socket's untagged network, or `wifi` with its SSID — as NetworkManager's own writer puts one: a leading space, a backslash and a semicolon escaped, a name that is not ASCII as the list of its bytes; the address or DHCP; IPv6 disabled |
-| `/etc/NetworkManager/system-connections/<network>-port-<socket>.nmconnection`, mode 0600 | Every socket of a bond | A port of the bond, found by its hardware address (`ethernet.mac-address`) or its slot (`match.path`), with no address and no name of its own — no `.link` file renames it, because the bond's device has the network's name |
+| `/etc/NetworkManager/system-connections/<network>-port-<socket>.nmconnection`, mode 0600 | Every socket of a bond | A port of the bond, found by the name its `.link` file gives it (`interface-name=`), with no address of its own — a keyfile's `[match]` reads no udev property, so it could not tell a USB adapter from another saying its address |
 
 Every profile's uuid is derived from the machine's name and the network's, so
 NetworkManager never rewrites one with a uuid of its own — on a RAM overlay that

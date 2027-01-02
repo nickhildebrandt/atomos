@@ -44,7 +44,7 @@ fn the_lobby_s_kiosk_tested_by_atomos_test_holds_every_claim_of_its_screen() {
     std::fs::write(
         &settings,
         "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: 52:54:00:00:10:01\n    \
-         tagged: false\n",
+         tagged: false\nadapters:\n  - adapter: 52:54:00:00:10:01\n    bus: pci\n",
     )
     .expect("the settings");
     let settings = settings.to_str().expect("a path that is text");

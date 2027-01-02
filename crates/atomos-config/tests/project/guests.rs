@@ -56,7 +56,8 @@ fn assembled_with_files(machines: &str, files: &[(&str, &str)]) -> Result<Vec<Co
 #[test]
 fn a_single_virtual_machine_s_settings_are_derived_and_no_other_machine_s() {
     let bound = "target: vm\nnetworks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    \
-                 socket: \"a4:bb:6d:00:1f:02\"\n    tagged: false\n";
+                 socket: \"a4:bb:6d:00:1f:02\"\n    tagged: false\nadapters:\n  - adapter: \
+                 \"a4:bb:6d:00:1f:02\"\n    bus: pci\n";
     let machines = assembled_with_files(
         "  - name: runner\n    instances: one\n  - name: bound\n    instances: one\n  - name: \
          builders\n    instances: many\n  - name: desk\n    instances: one\n",
@@ -106,7 +107,7 @@ fn a_card_is_derived_for_each_wired_network_left_unbound_and_each_member_of_a_pa
         "target: vm\nnetworks:\n  - network: shop\n  - network: lan\n    address: \
          10.0.0.2/24\n  - network: wired\n    address: 10.0.1.2/24\n    socket: \
          \"a4:bb:6d:00:1f:02\"\n    tagged: false\nhardware: [wifi]\nvault:\n  unlock: \
-         hypervisor\n",
+         hypervisor\nadapters:\n  - adapter: \"a4:bb:6d:00:1f:02\"\n    bus: pci\n",
     )
     .expect("the till assembles");
     assert_eq!(

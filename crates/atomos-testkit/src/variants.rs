@@ -464,6 +464,10 @@ const FACTORS: &[Factor] = &[
                      passphrase: vault:wifi\n",
                     "  - network: shop\n    socket: 3c:22:fb:5a:10:01\n",
                 ));
+                // The radio, a card in a PCI slot, recorded where it was
+                // found: an address alone is any adapter's that says it.
+                d.top
+                    .push("adapters:\n  - adapter: 3c:22:fb:5a:10:01\n    bus: pci\n".into());
                 d.hardware.insert("wifi");
                 d.secrets = true;
             }),
@@ -721,6 +725,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "a file copied in, which an in-process build has none of",
     ),
     ("bonds", "the settings' and the router's acceptance test's"),
+    (
+        "adapters",
+        "where a card a socket names by its address was found, written beside the socket by the \
+         factor that binds one",
+    ),
     ("acknowledge", "said beside each level that warns"),
     (
         "diagnostics",

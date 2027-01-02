@@ -540,6 +540,27 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
     assert!(breaks.contains(" attach 1:lan/1=early,storm\n"), "{breaks}");
 }
 
+/// Where each card this file binds by its hardware address was found: in
+/// a PCI slot, as a virtual machine's `virtio-net-pci` is.
+fn on_pci() -> Vec<(
+    atomos_network_plan::HardwareAddress,
+    atomos_network_plan::Found,
+)> {
+    [
+        "52:54:00:00:30:01",
+        "52:54:00:00:30:02",
+        "52:54:00:00:30:03",
+        "52:54:00:00:30:09",
+    ]
+    .map(|address| {
+        (
+            address.parse().expect("an address"),
+            atomos_network_plan::Found::Pci,
+        )
+    })
+    .into()
+}
+
 /// The router of [`PROJECT`] on a machine that bonds two cards for
 /// `servers` and carries `lan` on the bond too, and binds `uplink` to no
 /// card.
@@ -548,6 +569,7 @@ fn bonded_router() -> atomos_config::schema::Config {
     config.machine = Some(atomos_config::machine::Machine {
         hostname: "gw".to_owned(),
         profiles: Vec::new(),
+        adapters: on_pci(),
         bound: vec!["lan".to_owned(), "servers".to_owned(), "uplink".to_owned()],
         tagged: vec!["lan".to_owned()],
         bonds: vec![atomos_config::machine::Bonded {
@@ -644,6 +666,7 @@ fn bonded(sockets: &[&str]) -> atomos_config::schema::Config {
     config.machine = Some(atomos_config::machine::Machine {
         hostname: "gw".to_owned(),
         profiles: Vec::new(),
+        adapters: on_pci(),
         bound: vec!["lan".to_owned(), "servers".to_owned(), "uplink".to_owned()],
         tagged: vec!["lan".to_owned()],
         bonds: vec![atomos_config::machine::Bonded {
@@ -663,16 +686,28 @@ fn bonded(sockets: &[&str]) -> atomos_config::schema::Config {
 /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
 #[test]
 fn each_card_of_a_bond_is_judged_by_its_socket_and_a_card_of_its_own_is_none() {
-    // Partition: a bond's cards, by address and by slot, each once; a
-    // network on a card of its own, or a machine with no binding, has none.
+    // Partition: a bond's cards, by address and where it was found and by
+    // slot, each once; a network on a card of its own, or a machine with no
+    // binding, has none; a card by an address no adapter records is none
+    // (REQ-NET-888).
     let config = bonded(&["52:54:00:00:30:01", "pci-0000:00:10.0"]);
     assert_eq!(
-        atomos_config::ingress::cards(&config),
-        ["52:54:00:00:30:01", "pci-0000:00:10.0"]
+        atomos_config::ingress::cards(&config)
+            .iter()
+            .filter_map(atomos_network_plan::Card::word)
+            .collect::<Vec<_>>(),
+        ["52:54:00:00:30:01~pci", "pci-0000:00:10.0"]
     );
     assert_eq!(
         atomos_config::ingress::cards(&on(PROJECT, ROUTER).expect("the router")),
-        [] as [String; 0]
+        [] as [atomos_network_plan::Card; 0]
+    );
+    assert_eq!(
+        atomos_config::ingress::cards(&bonded(&["52:54:00:00:30:07", "pci-0000:00:10.0"]))
+            .iter()
+            .filter_map(atomos_network_plan::Card::word)
+            .collect::<Vec<_>>(),
+        ["pci-0000:00:10.0"]
     );
     // Each card's unit, named by the bond's first network -- the VLAN
     // `lan` -- and the card's number there, under the ceiling its own
@@ -711,7 +746,7 @@ fn a_breaker_that_starts_a_bond_s_network_again_tells_it_its_cards_have_units_as
         };
         assert!(
             breaks.contains("/usr/lib/atomos/atomos-ingress attach 1:lan/")
-                && breaks.contains("+52:54:00:00:30:01+pci-0000:00:10.0=")
+                && breaks.contains("+52:54:00:00:30:01~pci+pci-0000:00:10.0=")
                 && breaks.contains(" carded\n")
                 && !breaks.contains(" 52:54:00:00:30:01"),
             "{id}: {breaks}"
@@ -731,7 +766,7 @@ fn a_bond_s_card_plugged_in_again_is_asked_by_the_test_daemon_alone_on_the_bond_
     let config = bonded(&["52:54:00:00:30:01", "pci-0000:00:10.0"]);
     assert_eq!(
         atomos_config::expectations::card_returning(&config),
-        Some(["lan", "1", "10", "52:54:00:00:30:01", "lan-1"].map(str::to_owned))
+        Some(["lan", "1", "10", "52:54:00:00:30:01~pci", "lan-1"].map(str::to_owned))
     );
     assert!(
         atomos_config::expectations::derive(&config)
@@ -882,6 +917,7 @@ fn a_card_plugged_in_is_claimed_on_a_network_whose_port_is_a_card() {
         config.machine = Some(atomos_config::machine::Machine {
             hostname: "gw".to_owned(),
             profiles: Vec::new(),
+            adapters: on_pci(),
             bound: vec!["lan".to_owned(), "servers".to_owned(), "uplink".to_owned()],
             tagged: Vec::new(),
             bonds: bonded
@@ -936,6 +972,7 @@ fn a_bond_s_card_plugged_in_again_is_asked_once_on_a_bond_of_two_cards() {
         config.machine = Some(atomos_config::machine::Machine {
             hostname: "gw".to_owned(),
             profiles: Vec::new(),
+            adapters: on_pci(),
             bound: vec!["lan".to_owned(), "servers".to_owned(), "uplink".to_owned()],
             tagged: Vec::new(),
             bonds: vec![atomos_config::machine::Bonded {
@@ -1011,6 +1048,7 @@ fn a_card_plugged_in_names_every_network_kea_serves_on_it() {
     config.machine = Some(atomos_config::machine::Machine {
         hostname: "gw".to_owned(),
         profiles: Vec::new(),
+        adapters: on_pci(),
         bound: vec![
             "lan".to_owned(),
             "office".to_owned(),
@@ -1208,6 +1246,7 @@ fn kea_is_claimed_held_back_once_on_the_network_made_last() {
         config.machine = Some(atomos_config::machine::Machine {
             hostname: "gw".to_owned(),
             profiles: Vec::new(),
+            adapters: on_pci(),
             bound: vec!["office".to_owned(), "lan".to_owned(), "uplink".to_owned()],
             tagged: tagged.iter().map(|name| (*name).to_owned()).collect(),
             bonds: Vec::new(),
@@ -1266,6 +1305,7 @@ fn a_kea_stopped_and_started_again_is_claimed_on_a_vlan_made_again_beside_anothe
     config.machine = Some(atomos_config::machine::Machine {
         hostname: "gw".to_owned(),
         profiles: Vec::new(),
+        adapters: on_pci(),
         bound: vec!["office".to_owned(), "lan".to_owned(), "uplink".to_owned()],
         tagged: vec!["lan".to_owned()],
         bonds: Vec::new(),
@@ -1423,6 +1463,7 @@ fn trunks_router(bound: bool) -> atomos_config::schema::Config {
         config.machine = Some(atomos_config::machine::Machine {
             hostname: "gw".to_owned(),
             profiles: Vec::new(),
+            adapters: on_pci(),
             bound: PORTS.iter().map(|(name, _)| (*name).to_owned()).collect(),
             tagged: ["phones", "servers", "cameras", "lab"]
                 .map(str::to_owned)

@@ -98,17 +98,22 @@ wiring before, write it yourself. The router's, `gw.settings.yaml`, with
 ```
 
 A socket is named by its card's hardware address, or by the PCI slot the
-card is in, as udev names it: `pci-0000:03:00.0`. Exactly one network on
-each socket arrives untagged, `tagged: false`; every other network on it
-arrives `tagged: true` with its VLAN, on top of it. A socket with one
-network takes that network's name. A socket that carries VLANs as well
-is named after its untagged network, `staff_port` for `staff`, and the
-untagged network is a link of its own on top of it, which no VLAN's frame
-reaches. The switch port the socket is plugged into carries the same:
-the untagged network as its native VLAN, the others tagged. `uplink` has a
-socket of its own: were it the untagged network of the office's socket,
-in place of `staff`, the provider's side of the line would be the switch
-port's native VLAN, open to [double
+card is in, as udev names it: `pci-0000:03:00.0`. A card named by its
+address is listed under `adapters` with where it was found: `bus: pci`, or
+`bus: usb` with the `vendor`, `product` and `serial` udev reads from it.
+An address alone is any adapter's that says it -- a second one plugged in,
+or the link the machine makes for the untagged network, which wears its
+card's address -- and where it was found is what tells them apart. Exactly
+one network on each socket arrives untagged, `tagged: false`; every other
+network on it arrives `tagged: true` with its VLAN, on top of it. A socket
+with one network takes that network's name. A socket that carries VLANs as
+well is named after its untagged network, `staff_port` for `staff`, and
+the untagged network is a link of its own on top of it, which no VLAN's
+frame reaches. The switch port the socket is plugged into carries the
+same: the untagged network as its native VLAN, the others tagged. `uplink`
+has a socket of its own: were it the untagged network of the office's
+socket, in place of `staff`, the provider's side of the line would be the
+switch port's native VLAN, open to [double
 tagging](../../foundations/networking/vlans.md#caveats).
 
 ## Verify
@@ -125,6 +130,10 @@ Check gw.settings.yaml · 1 step
 │ Checked   the settings file alone; name a configuration to check it against [..]
 │ Hostname  gw [..]
 │ Layout    none recorded, so no storage was installed against it [..]
+├─ Adapters ─[..]
+│ Adapter            Bus [..]
+│ a4:bb:6d:00:1f:01  pci [..]
+│ a4:bb:6d:00:1f:02  pci [..]
 ├─ Networks ─[..]
 │ Network   Socket             How [..]
 │ uplink    a4:bb:6d:00:1f:01  untagged, and the socket answers to this name [..]

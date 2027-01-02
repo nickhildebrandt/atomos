@@ -346,9 +346,11 @@ pub struct Missing {
     /// Its identity, which the hardware's enumeration judges it by
     /// ([`crate::enumeration::judged`]).
     pub card: Card,
-    /// The name of the kernel's link that has its permanent address, where
-    /// one has: the card, not yet named as the plan names it.
-    pub renamed: Option<String>,
+    /// The names of the kernel's links that have its permanent address:
+    /// the card, not yet named as the plan names it, or another adapter
+    /// that says its address ([`crate::enumeration::judged`] tells them
+    /// apart).
+    pub renamed: Vec<String>,
 }
 
 /// What one comparison found to write, in the order to write it, what it
@@ -831,17 +833,18 @@ impl<'a> Round<'a> {
             LinkKind::Ethernet { card } | LinkKind::Wireless { card } => {
                 self.gone.insert(link.name.to_string());
                 let renamed = match card {
-                    Card::PermanentAddress(address) => self
+                    Card::PermanentAddress { address, .. } => self
                         .observed
                         .links
                         .iter()
-                        .find(|found| {
+                        .filter(|found| {
                             matches!(found.kind, KernelKind::Device | KernelKind::Wireless)
                                 && found.permanent_address.as_deref()
                                     == Some(address.octets().as_slice())
                         })
-                        .map(|found| found.name.clone()),
-                    Card::Path(_) => None,
+                        .map(|found| found.name.clone())
+                        .collect(),
+                    Card::Path(_) | Card::Unbound(_) => Vec::new(),
                 };
                 self.missing.push(Missing {
                     name: link.name.clone(),

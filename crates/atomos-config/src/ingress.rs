@@ -41,8 +41,9 @@
 //! configuration declares it: the program judges the VLAN's frames on its
 //! port by it, and the attaching unit asks the kernel only which port that
 //! is. On a machine the build is bound to, it names the sockets the network
-//! arrives on as the settings name them -- its card, or every card of its
-//! bond: the program judges a bond's networks on its cards, and the boot's
+//! arrives on as the settings name them and the hardware knows them -- a
+//! card's slot, or its address and where it was found (REQ-NET-888) -- its
+//! card, or every card of its bond: the program judges a bond's networks on its cards, and the boot's
 //! assessment tells an interface NetworkManager did not make from hardware
 //! that is not there by them. Each card of a bond is judged by a unit of
 //! its own as it appears ([`cards`]).
@@ -59,6 +60,7 @@ use std::collections::BTreeSet;
 
 use atomos_ingress_definition::attachment::{Attachment, Protection};
 use atomos_ingress_definition::layout::NETWORKS;
+use atomos_network_plan::Card;
 
 use crate::error::{Anchor, Contradiction, Error};
 use crate::schema::networks::{Addressing, Fixed, Network, Role, Served};
@@ -87,7 +89,7 @@ pub fn attachments(config: &Config) -> Vec<Attachment> {
 /// in place, the clients it was told kept, and the boot's assessment judges
 /// and holds nothing on a running machine.
 #[must_use]
-pub fn held(attachments: &[Attachment], cards: &[String]) -> Vec<crate::protection::Held> {
+pub fn held(attachments: &[Attachment], cards: &[Card]) -> Vec<crate::protection::Held> {
     use atomos_ingress_definition::layout::{PINS, PINS_MOUNT};
     use atomos_ingress_definition::units::{UNIT, card_instance, card_name, instance};
 
@@ -124,24 +126,29 @@ pub fn held(attachments: &[Attachment], cards: &[String]) -> Vec<crate::protecti
 }
 
 /// Each card of a bond the program is attached for, by the socket the
-/// machine's binding names it by, in the networks' order and each once: a
-/// card's own unit judges every network on its bond on the card as it
-/// appears, and takes what it judged away as it goes, while the bond and
-/// its networks' Kea run on (decision 0086). None on a machine with no
-/// binding or no bond.
+/// machine's binding names it by and as the hardware knows it
+/// ([`Machine::card_of`](crate::machine::Machine::card_of)), in the
+/// networks' order and each once: a card's own unit judges every network on
+/// its bond on the card as it appears, and takes what it judged away as it
+/// goes, while the bond and its networks' Kea run on (decision 0086). None
+/// on a machine with no binding or no bond.
 #[must_use]
-pub fn cards(config: &Config) -> Vec<String> {
+pub fn cards(config: &Config) -> Vec<Card> {
     let Some(machine) = config.machine.as_ref() else {
         return Vec::new();
     };
-    let mut out: Vec<String> = Vec::new();
+    let mut out: Vec<Card> = Vec::new();
     for (network, _) in attached(config) {
         let Some(bond) = machine.bond_of(&network.name.value) else {
             continue;
         };
-        for socket in &bond.sockets {
-            if atomos_network_plan::is_socket(socket) && !out.contains(socket) {
-                out.push(socket.clone());
+        for card in bond
+            .sockets
+            .iter()
+            .filter_map(|socket| machine.card_of(socket))
+        {
+            if !out.contains(&card) {
+                out.push(card);
             }
         }
     }
@@ -289,13 +296,13 @@ pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
                 vlan: config.tagged_vlan(network),
                 // A bond's name, where the settings bind a network to a bond
                 // no untagged network is, names no hardware.
-                sockets: config
-                    .machine
-                    .as_ref()
-                    .map_or_default(|machine| machine.hardware_of(&network.name.value))
-                    .into_iter()
-                    .filter(|socket| atomos_network_plan::is_socket(socket))
-                    .collect(),
+                sockets: config.machine.as_ref().map_or_default(|machine| {
+                    machine
+                        .hardware_of(&network.name.value)
+                        .iter()
+                        .filter_map(|socket| machine.card_of(socket))
+                        .collect()
+                }),
                 protections,
                 subnet,
             };

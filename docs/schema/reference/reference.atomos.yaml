@@ -189,6 +189,26 @@ bonds:
     # through it (single-switch).
     switches: 2
 
+# Where each adapter a socket names by its hardware address was found: an
+# address alone is any adapter's that says it -- a USB adapter says its own --
+# so the adapter is matched by its address and where it was found, and keeps
+# its network moved to another slot or port. Required for every hardware
+# address a `socket` or a bond's `sockets` names here; a PCI slot needs none.
+# Default: none.
+adapters:
+  # The adapter, by the hardware address its socket names it by. Required.
+  - adapter: "a4:bb:6d:00:1f:01"
+    # Where it was found: pci, in a PCI slot, or usb. Required.
+    bus: usb
+    # On USB, the device's vendor and product as udev records them, four hex
+    # digits each (ID_VENDOR_ID, ID_MODEL_ID; lsusb shows them). Required on
+    # usb, refused on pci.
+    vendor: "12d1"
+    product: "14db"
+    # On USB, the device's serial number as udev records it (ID_SERIAL_SHORT).
+    # Default: none, for a device that reports none; refused on pci.
+    serial: "867530912345678"
+
 # Coarse hardware categories: amd_graphics, intel_graphics, audio, wifi.
 # Default: none.
 hardware: [intel_graphics, audio]

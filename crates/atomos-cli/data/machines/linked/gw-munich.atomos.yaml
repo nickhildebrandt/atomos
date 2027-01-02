@@ -30,3 +30,11 @@ acknowledge:
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 updates: { reachable_from: [lan-muc] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+
+# Where each card a socket names by its hardware address was found: the
+# virtual machine's virtio-net cards, each in a PCI slot.
+adapters:
+  - adapter: "52:54:00:00:40:01"
+    bus: pci
+  - adapter: "52:54:00:00:40:02"
+    bus: pci

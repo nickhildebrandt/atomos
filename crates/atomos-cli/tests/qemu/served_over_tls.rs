@@ -22,7 +22,7 @@ use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::kept::said_times;
 use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{
-    CLIENT_CARDS, CLIENT_SLOTS, DEFERRING, WORLD_CARD, on_wires_alone,
+    CLIENT_CARDS, CLIENT_SLOTS, DEFERRING, WORLD_CARD, Wiring, on_wires_alone,
     router_client_and_world_built, router_client_and_world_built_as, the_router,
     the_router_s_project_asking,
 };
@@ -96,6 +96,7 @@ fn every_name_a_client_asks_resolves_once_the_router_s_vault_is_opened_after_a_c
         &router_at,
         &client_at,
         &world_at,
+        Wiring::Bonded,
     );
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
     // Nothing handed by the hypervisor: the vault waits for its console.
@@ -193,7 +194,7 @@ fn a_client_started_at_its_image_s_epoch_reaches_the_time_by_a_router_whose_cloc
         at.directory("world"),
     );
     let (router_file, (vault, own)) =
-        router_client_and_world_built(&router_at, &client_at, &world_at);
+        router_client_and_world_built(&router_at, &client_at, &world_at, Wiring::Bonded);
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
     let mut its_router = the_router(&router_at, (&vault, &own), the_world_s_wire(&world_at), &[]);
     its_router.credentials.push(deferred());

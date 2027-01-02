@@ -12,7 +12,7 @@ use atomos_settings::{
 
 use common::machines::{
     AWKWARD_SSIDS, LAPTOP, PHONE, bonded, declared, dialled, fixed, joined, joining, linked,
-    settings, sided, sided_settings, slotted, tunnelled, uplink, wlan,
+    on_pci, settings, sided, sided_settings, slotted, tunnelled, uplink, wlan,
 };
 
 /// Where the profiles go.
@@ -33,6 +33,11 @@ fn file<'a>(files: &'a [atomos_settings::File], path: &str) -> &'a atomos_settin
             )
         })
 }
+
+/// The link file of the fixture's `private_port`: the card by its permanent
+/// address, found in a PCI slot, any, and its name.
+const PRIVATE_PORT_LINK: &str = "[Match]\nPermanentMACAddress=a4:bb:6d:00:1f:02\n\
+                                 Path=pci-????:??:??.?\n\n[Link]\nName=private_port\n";
 
 #[test]
 fn every_socket_gets_its_name_and_every_network_its_profile() {
@@ -55,14 +60,10 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
     );
 
     let link = &file(&files, "etc/systemd/network/10-atomos-private_port.link").contents;
-    // The card's permanent address, never its current one: a bond member
-    // wears its bond's address, and would lose its name at the next udev
-    // `add` event.
-    assert!(
-        link.contains("[Match]\nPermanentMACAddress=a4:bb:6d:00:1f:02\n"),
-        "{link}"
-    );
-    assert!(link.contains("[Link]\nName=private_port\n"), "{link}");
+    // The card's permanent address, never its current one, which a bond
+    // member gives up; and a PCI slot, any: a passthru macvlan above it wears
+    // that address on no bus (speed-r29-1), a USB adapter any (attack-r13-2).
+    assert!(link.contains(PRIVATE_PORT_LINK), "{link}");
     // The tag left in the frame, for the ingress program to read (decision
     // 0086): this file matches the card before the default its drop-in is
     // beside.
@@ -238,11 +239,12 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
 
     // A radio carries no VLAN: a network tagged on a wireless network's
     // socket would leave that network nothing but the socket to be on.
-    let radio = Settings::read(
+    let radio = Settings::read(&format!(
         "hostname: gw01\nnetworks:\n  - network: private\n    socket: a4:bb:6d:00:1f:02\n    \
          tagged: false\n  - network: guests\n    socket: a4:bb:6d:00:1f:09\n    tagged: true\n  \
-         - network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n",
-    )
+         - network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n{}",
+        on_pci(&["a4:bb:6d:00:1f:02", "a4:bb:6d:00:1f:09"])
+    ))
     .expect("settings");
     assert_eq!(
         profiles(&declared(), &radio),
@@ -260,7 +262,8 @@ fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_ow
         file(&files, "etc/systemd/network/10-atomos-external_port.link")
             .contents
             .contains(
-                "[Match]\nPermanentMACAddress=a4:bb:6d:00:1f:09\n\n[Link]\nName=external_port\n"
+                "[Match]\nPermanentMACAddress=a4:bb:6d:00:1f:09\nPath=pci-????:??:??.?\n\n[Link]\n\
+                 Name=external_port\n"
             )
     );
     let port = &file(&files, &format!("{KEYFILES}/external_port.nmconnection")).contents;
@@ -487,6 +490,22 @@ fn which_vault_entry_each_secret_is_lies_beside_the_profiles_and_no_secret_does(
 }
 
 #[test]
+fn each_socket_of_a_bond_is_named_by_a_link_file_of_its_own() {
+    // Requirement: REQ-NET-888 -- a bond's port is found by the name its
+    // link file gives the card, which matches it by its address and a PCI
+    // slot, any. Technique: known answer. Oracle: systemd.link(5)'s keys.
+    let files = profiles(&declared(), &bonded("gw01")).expect("bound");
+    let member = &file(&files, "etc/systemd/network/10-atomos-private_port_1.link").contents;
+    assert!(
+        member.contains(
+            "[Match]\nPermanentMACAddress=a4:bb:6d:00:1f:03\nPath=pci-????:??:??.?\n\n[Link]\n\
+             Name=private_port_1\n"
+        ),
+        "{member}"
+    );
+}
+
+#[test]
 fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
     let files = profiles(&declared(), &bonded("gw01")).expect("bound");
     let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
@@ -501,9 +520,11 @@ fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
             "etc/NetworkManager/system-connections/private_port.nmconnection",
             "etc/atomos/secrets",
             "etc/systemd/network/10-atomos-office.link",
+            "etc/systemd/network/10-atomos-private_port_0.link",
+            "etc/systemd/network/10-atomos-private_port_1.link",
         ],
-        "no socket of the bond is renamed: the bond's device has the name of its network's \
-         port, as it carries a VLAN as well"
+        "each socket of the bond named by a link file of its own; the bond's device has the name \
+         of its network's port, as it carries a VLAN as well"
     );
     let private = &file(
         &files,
@@ -538,8 +559,7 @@ fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
     assert_eq!(port.mode, 0o600);
     for line in [
         "type=ethernet\n",
-        "controller=private_port\nport-type=bond\n",
-        "[ethernet]\nmac-address=A4:BB:6D:00:1F:03\n",
+        "interface-name=private_port_1\ncontroller=private_port\nport-type=bond\n",
     ] {
         assert!(
             port.contents.contains(line),
@@ -547,9 +567,11 @@ fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
             port.contents
         );
     }
+    // Found by the name its link file gives the card by its address and where
+    // it was found, never by the address alone, as `mac-address` is.
     assert!(
-        !port.contents.contains("[ipv4]") && !port.contents.contains("interface-name"),
-        "a port has no address and no name of its own:\n{}",
+        !port.contents.contains("[ipv4]") && !port.contents.contains("mac-address"),
+        "a port has no address, and is found by its name alone:\n{}",
         port.contents
     );
     let guests = &file(
@@ -635,8 +657,9 @@ fn every_mode_is_the_kernel_s_and_a_wireless_network_is_on_no_bond() {
 
 #[test]
 fn a_socket_named_by_its_slot_is_matched_by_its_slot() {
-    // A `.link` file with `Path=` for the card, and the bond's sockets found
-    // by `match.path` -- never by a hardware address nobody wrote down.
+    // A `.link` file with `Path=` for the card, and for each of the bond's
+    // sockets, which its keyfile finds by the name that file gives it --
+    // never by a hardware address nobody wrote down.
     let files = profiles(&declared(), &slotted("gw01")).expect("bound");
     let link = &file(&files, "etc/systemd/network/10-atomos-office.link").contents;
     assert!(
@@ -653,8 +676,13 @@ fn a_socket_named_by_its_slot_is_matched_by_its_slot() {
         port.contains("controller=private_port\nport-type=bond\n"),
         "{port}"
     );
-    assert!(port.contains("[match]\npath=pci-0000:03:00.0;\n"), "{port}");
+    assert!(port.contains("interface-name=private_port_0\n"), "{port}");
     assert!(!port.contains("mac-address"), "{port}");
+    let member = &file(&files, "etc/systemd/network/10-atomos-private_port_0.link").contents;
+    assert!(
+        member.contains("[Match]\nPath=pci-0000:03:00.0\n\n[Link]\nName=private_port_0\n"),
+        "{member}"
+    );
 }
 
 #[test]
@@ -716,12 +744,17 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
     );
 
     // And bound to a socket, as if a wire carried it: refused.
-    let wired = Settings::read(
+    let wired = Settings::read(&format!(
         "hostname: gw01\nnetworks:\n  - network: private\n    socket: a4:bb:6d:00:1f:02\n    \
          tagged: false\n  - network: guests\n    socket: a4:bb:6d:00:1f:02\n    tagged: true\n  \
          - network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n  \
-         - network: vpn\n    socket: a4:bb:6d:00:1f:0a\n    tagged: false\n",
-    )
+         - network: vpn\n    socket: a4:bb:6d:00:1f:0a\n    tagged: false\n{}",
+        on_pci(&[
+            "a4:bb:6d:00:1f:02",
+            "a4:bb:6d:00:1f:09",
+            "a4:bb:6d:00:1f:0a"
+        ])
+    ))
     .expect("settings");
     assert_eq!(
         profiles(&tunnelled(), &wired),
@@ -1065,4 +1098,71 @@ fn nmcli_reads_every_profile_as_written() {
             );
         }
     }
+}
+
+#[test]
+fn every_link_file_matches_a_card_by_a_key_no_link_of_the_machine_s_own_carries() {
+    // Requirement: REQ-NET-889 -- no link the machine makes itself meets a
+    // card's match: the untagged network's link above a card that carries
+    // VLANs as well, a passthru macvlan, wears the card's permanent
+    // address (speed-r29-1), and a USB adapter says any address
+    // (attack-r13-2). Technique: every socket form -- by address, by slot,
+    // a bond's member, an untagged network alone and one with tagged
+    // siblings, a session's port, and an adapter on USB -- for both
+    // subsystems' files (NetworkManager's and the atomos Network
+    // Manager's). Oracle: udev's keys a link of the machine's own never
+    // carries -- `ID_PATH`, which `path_id` sets for a device on a bus
+    // alone, and `usb_id`'s `ID_BUS=usb` with the device's numbers. The
+    // match by the address alone that develop wrote breaks it.
+    let on_usb = Settings::read(
+        "hostname: gw01\nnetworks:\n  - network: private\n    socket: a4:bb:6d:00:1f:02\n    \
+         tagged: false\n  - network: guests\n    socket: a4:bb:6d:00:1f:02\n    tagged: true\n  \
+         - network: office\n    socket: pci-0000:04:00.0\n    tagged: false\nadapters:\n  - \
+         adapter: a4:bb:6d:00:1f:02\n    bus: usb\n    vendor: 0bda\n    product: 8153\n    \
+         serial: \"000001\"\n",
+    )
+    .expect("settings");
+    let mut written = 0;
+    for settings in [
+        settings("gw01"),
+        bonded("gw01"),
+        slotted("gw01"),
+        dialled("untagged"),
+        dialled("tagged"),
+        dialled("bonded untagged"),
+        on_usb,
+    ] {
+        let declared = if settings
+            .networks
+            .iter()
+            .any(|wiring| wiring.network == "external")
+        {
+            uplink(Authentication::Chap)
+        } else {
+            declared()
+        };
+        let mut files = profiles(&declared, &settings).expect("bound");
+        files
+            .extend(atomos_settings::plan_files(&declared, &[], &settings, None).expect("planned"));
+        for file in files.iter().filter(|file| {
+            std::path::Path::new(&file.path)
+                .extension()
+                .is_some_and(|extension| extension == "link")
+        }) {
+            let (_, section) = file
+                .contents
+                .split_once("[Match]\n")
+                .expect("a match section");
+            let (matched, _) = section.split_once("\n\n").expect("its end");
+            let keys: Vec<&str> = matched.lines().collect();
+            let placed = keys.iter().any(|key| key.starts_with("Path=pci-"))
+                || keys.iter().any(|key| {
+                    key.starts_with("Property=ID_BUS=usb ID_VENDOR_ID=")
+                        && key.contains(" ID_MODEL_ID=")
+                });
+            assert!(placed, "{}:\n{}", file.path, file.contents);
+            written += 1;
+        }
+    }
+    assert!(written >= 14, "{written} link files");
 }

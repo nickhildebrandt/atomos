@@ -12,6 +12,8 @@
 //! the settings -- this crate depends on nothing (§5) -- and carried here, so
 //! that the modules that write them see one configuration.
 
+use atomos_network_plan::{Card, Found, HardwareAddress};
+
 use crate::schema::Config;
 
 /// What a configuration knows once it is built for one machine.
@@ -37,6 +39,10 @@ pub struct Machine {
     /// hardware address, a PCI slot (`pci-0000:00:10.0`) or a bond's name.
     /// What a test run gives the machine to find its networks on.
     pub sockets: Vec<(String, String)>,
+    /// Where the machine found each card its settings bind by its hardware
+    /// address, as the settings' `adapters` and the configuration's record
+    /// it (attack-r13-2): an address alone is any adapter's that says it.
+    pub adapters: Vec<(HardwareAddress, Found)>,
 }
 
 /// The atomos Network Manager's unit, on a machine whose links it owns
@@ -186,6 +192,22 @@ impl Machine {
         cards
     }
 
+    /// The card the socket `socket` names, as the hardware knows it: its
+    /// slot, or its address and where [`Machine::adapters`] records it was
+    /// found -- what every match of the card is made by (REQ-NET-888). None
+    /// for a bond's name, and for an address no adapter records, which the
+    /// settings' check refuses before a machine is bound.
+    #[must_use]
+    pub fn card_of(&self, socket: &str) -> Option<Card> {
+        Card::of(socket, |address| {
+            self.adapters
+                .iter()
+                .find(|(recorded, _)| *recorded == address)
+                .map(|(_, found)| found.clone())
+        })
+        .ok()
+    }
+
     /// The sockets `network` arrives on: its own, or its bond's.
     fn arrives_on(&self, network: &str) -> Vec<&str> {
         match (self.bond_of(network), self.socket_of(network)) {
@@ -251,6 +273,8 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    use atomos_network_plan::{Card, Found, UsbDevice};
+
     use super::{Bonded, Machine};
 
     /// A machine bound by `sockets`, with `bonds`.
@@ -268,6 +292,17 @@ mod tests {
                 .iter()
                 .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
                 .collect(),
+            adapters: vec![
+                ("02:00:00:00:00:01".parse().expect("an address"), Found::Pci),
+                (
+                    "a4:bb:6d:00:1f:02".parse().expect("an address"),
+                    Found::Usb(UsbDevice {
+                        vendor: 0x0bda_u16.into(),
+                        product: 0x8153_u16.into(),
+                        serial: None,
+                    }),
+                ),
+            ],
         }
     }
 
@@ -310,5 +345,33 @@ mod tests {
         );
         assert_eq!(machine.hardware_of("absent"), [] as [String; 0]);
         assert_eq!(wired(&[], Vec::new()).cards(), [] as [(&str, Vec<&str>); 0]);
+    }
+
+    #[test]
+    fn a_card_is_its_slot_or_its_address_where_its_adapter_was_found() {
+        // Requirement: REQ-NET-888 -- every match that names a card holds
+        // the address and where it was found. Technique: partition -- a
+        // slot, an address found on PCI, one found on USB, one no adapter
+        // records, a bond's name. Oracle: the adapters written in `wired`.
+        let machine = wired(&[], Vec::new());
+        assert_eq!(
+            machine.card_of("pci-0000:00:10.0"),
+            Some(Card::Path("pci-0000:00:10.0".parse().expect("a slot")))
+        );
+        assert_eq!(
+            machine.card_of("02:00:00:00:00:01"),
+            Some(Card::PermanentAddress {
+                address: "02:00:00:00:00:01".parse().expect("an address"),
+                found: Found::Pci,
+            })
+        );
+        assert_eq!(
+            machine
+                .card_of("a4:bb:6d:00:1f:02")
+                .and_then(|card| card.word()),
+            Some("a4:bb:6d:00:1f:02~usb~0bda~8153".to_owned())
+        );
+        assert_eq!(machine.card_of("02:00:00:00:00:02"), None);
+        assert_eq!(machine.card_of("uplink"), None);
     }
 }

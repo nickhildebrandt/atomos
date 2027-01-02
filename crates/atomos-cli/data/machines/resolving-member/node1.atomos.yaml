@@ -37,3 +37,9 @@ acknowledge:
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 file_cache: 25%  # of the memory left once what the machine runs has its share
+
+# Where each card a socket names by its hardware address was found: the
+# virtual machine's virtio-net cards, each in a PCI slot.
+adapters:
+  - adapter: "52:54:00:00:43:01"
+    bus: pci

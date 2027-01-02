@@ -1568,6 +1568,7 @@ fn pushed_to_on_its_card(bound: bool) -> atomos_config::schema::Config {
             } else {
                 Vec::new()
             },
+            adapters: Vec::new(),
         })
         .expect("bound");
     config

@@ -20,12 +20,18 @@
 //! VLAN at all, each VLAN's frames judged as its port's.
 //!
 //! A port that is a bond is judged on its cards ([`bond`], [`cards`]), and a
-//! card is found by the socket the machine's binding names ([`card`]).
+//! card is found by the socket the machine's binding names, by the one rule
+//! every match of a card is made by ([`card`], atomos-network-plan's
+//! `Card::is`): its slot, or its address and where it was found --
+//! REQ-NET-888: an adapter elsewhere that says a card's address is not the
+//! card.
 //!
 //! [`Attachment::vlan`]: atomos_ingress_definition::attachment::Attachment::vlan
 
 use std::collections::BTreeSet;
 use std::path::Path;
+
+use atomos_network_plan::{Bus, Card, Seen};
 
 /// Where the kernel lists its interfaces, each a directory of its name.
 pub const INTERFACES: &str = "/sys/class/net";
@@ -70,7 +76,7 @@ pub fn bond(interfaces: &Path, ifindex: u32) -> Option<String> {
 /// bond is there, and the program is on the card before its first frame
 /// for the bond's networks.
 #[must_use]
-pub fn cards(interfaces: &Path, bond: &str, sockets: &[String]) -> BTreeSet<u32> {
+pub fn cards(interfaces: &Path, bond: &str, sockets: &[Card]) -> BTreeSet<u32> {
     let held = std::fs::read_dir(interfaces.join(bond)).map_or_default(|entries| {
         entries
             .filter_map(Result::ok)
@@ -84,19 +90,22 @@ pub fn cards(interfaces: &Path, bond: &str, sockets: &[String]) -> BTreeSet<u32>
     held.into_iter().chain(named).collect()
 }
 
-/// The index of the card that is the socket `socket` -- a hardware address
-/// or a PCI slot as udev writes it -- as the kernel lists interfaces under
-/// `interfaces`: none where no card is that socket now. Only a card is
-/// asked, an interface with a device beneath it: a bond and a VLAN take a
-/// card's hardware address as their own. A card a bond holds says the
-/// address it came with (`bonding_slave/perm_hwaddr`): the bond may have
-/// given it the bond's. A card that is the socket by what it came with --
-/// its slot, or the address a bond keeps of it -- is the one before a card
-/// that has the address now: a card a bond is taking has the bond's address
-/// a moment before the bond keeps its own, and the bond's may be another
-/// card's.
+/// The index of the card that is the socket `socket` -- a PCI slot, or a
+/// hardware address and where the card was found -- as the kernel lists
+/// interfaces under `interfaces`: none where no card is that socket now.
+/// Only a card is asked, an interface with a device beneath it: a bond and
+/// a VLAN take a card's hardware address as their own, and lie on no bus.
+/// A card a bond holds says the address it came with
+/// (`bonding_slave/perm_hwaddr`): the bond may have given it the bond's. A
+/// card that is the socket by what it came with -- its slot, or the address
+/// a bond keeps of it -- is the one before a card that has the address now:
+/// a card a bond is taking has the bond's address a moment before the bond
+/// keeps its own, and the bond's may be another card's. Either is the
+/// socket only where it was found where the socket's card was
+/// (`Card::is`): an adapter on USB that says a PCI card's address, or
+/// another USB device's, is no card of the socket's.
 #[must_use]
-pub fn card(interfaces: &Path, socket: &str) -> Option<u32> {
+pub fn card(interfaces: &Path, socket: &Card) -> Option<u32> {
     let entries = std::fs::read_dir(interfaces).ok()?;
     entries
         .filter_map(Result::ok)
@@ -173,24 +182,23 @@ enum Named {
 }
 
 /// How the interface at `at` is a card -- one with a device beneath it --
-/// and the socket `socket`: by its PCI slot, an ancestor of its device; by
-/// its hardware address, the one it came with as a bond holds it, or else
-/// the one it has now. None where it is no card, or not that socket.
-fn is_socket(at: &Path, socket: &str) -> Option<Named> {
+/// and the socket `socket` (`Card::is`): by its PCI slot, its device's bus;
+/// by its hardware address, the one it came with as a bond holds it, or
+/// else the one it has now, and where its device was found. None where it
+/// is no card, or not that socket.
+fn is_socket(at: &Path, socket: &Card) -> Option<Named> {
     let device = std::fs::canonicalize(at.join("device")).ok()?;
-    let is = |address: &str| address.trim().eq_ignore_ascii_case(socket);
-    match socket.strip_prefix("pci-") {
-        Some(slot) => device
-            .ancestors()
-            .any(|path| path.file_name().is_some_and(|name| name == slot))
-            .then_some(Named::Kept),
-        None => match std::fs::read_to_string(at.join("bonding_slave").join("perm_hwaddr")) {
-            Ok(kept) => is(&kept).then_some(Named::Kept),
-            Err(_) => std::fs::read_to_string(at.join("address"))
-                .is_ok_and(|now| is(&now))
-                .then_some(Named::Now),
+    let on = Bus::of_device(&device);
+    let read = |file: &Path| std::fs::read_to_string(file).ok();
+    let (said, named) = match socket {
+        Card::Path(_) => (None, Named::Kept),
+        _ => match read(&at.join("bonding_slave").join("perm_hwaddr")) {
+            Some(kept) => (Some(kept), Named::Kept),
+            None => (read(&at.join("address")), Named::Now),
         },
-    }
+    };
+    let permanent = said.and_then(|address| address.trim().parse().ok());
+    socket.is(&Seen { permanent, on }).then_some(named)
 }
 
 /// The number in the file `file` of the interface `name`'s directory.
@@ -206,7 +214,14 @@ fn number(interfaces: &Path, name: &str, file: &str) -> Option<u32> {
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_network_plan::Card;
+
     use super::{bond, card, cards, every_card, exists, held, index, port};
+
+    /// The socket a word says, as an attachment names it.
+    fn socket(word: &str) -> Card {
+        Card::of_word(word).expect("a socket")
+    }
 
     fn interface(directory: &std::path::Path, name: &str, ifindex: &str, iflink: &str) {
         let at = directory.join(name);
@@ -255,13 +270,30 @@ mod tests {
     ) {
         let net = root.join("net");
         interface(&net, name, ifindex, ifindex);
-        let device = root
-            .join("devices")
-            .join("pci0000:00")
-            .join(slot)
-            .join("virtio1");
+        let pci = root.join("devices").join("pci0000:00").join(slot);
+        let device = pci.join("virtio1");
         std::fs::create_dir_all(&device).expect("the card");
-        std::os::unix::fs::symlink(&device, net.join(name).join("device")).expect("its device");
+        on_bus(root, &pci, "pci");
+        on_bus(root, &device, "virtio");
+        addressed(&net, name, &device, addresses);
+    }
+
+    /// The device at `device` on the bus `bus`, as sysfs links it.
+    fn on_bus(root: &std::path::Path, device: &std::path::Path, bus: &str) {
+        std::os::unix::fs::symlink(root.join("bus").join(bus), device.join("subsystem"))
+            .expect("its bus");
+    }
+
+    /// The interface `name` under `net` of the device at `device`, with the
+    /// hardware address `address` -- and, where a bond holds it, the
+    /// address it came with.
+    fn addressed(
+        net: &std::path::Path,
+        name: &str,
+        device: &std::path::Path,
+        addresses: (&str, Option<&str>),
+    ) {
+        std::os::unix::fs::symlink(device, net.join(name).join("device")).expect("its device");
         std::fs::write(net.join(name).join("address"), format!("{}\n", addresses.0))
             .expect("its address");
         if let Some(permanent) = addresses.1 {
@@ -269,6 +301,37 @@ mod tests {
             std::fs::create_dir(&held).expect("held by a bond");
             std::fs::write(held.join("perm_hwaddr"), format!("{permanent}\n")).expect("its own");
         }
+    }
+
+    /// An adapter on USB under `root`, at the port `port` of the
+    /// controller at `0000:00:14.0`, with the interface `name` of
+    /// `ifindex`, the USB device's vendor `0525`, product `a4a2` and serial
+    /// `serial`, and the hardware address `address`.
+    fn adapter_at(
+        root: &std::path::Path,
+        (name, ifindex): (&str, &str),
+        (port, serial): (&str, &str),
+        address: &str,
+    ) {
+        let net = root.join("net");
+        interface(&net, name, ifindex, ifindex);
+        let controller = root.join("devices").join("pci0000:00").join("0000:00:14.0");
+        let usb = controller.join("usb1").join(port);
+        let function = usb.join(format!("{port}:1.0"));
+        std::fs::create_dir_all(&function).expect("the adapter");
+        if controller.join("subsystem").symlink_metadata().is_err() {
+            on_bus(root, &controller, "pci");
+        }
+        on_bus(root, &usb, "usb");
+        on_bus(root, &function, "usb");
+        for (file, said) in [
+            ("idVendor", "0525"),
+            ("idProduct", "a4a2"),
+            ("serial", serial),
+        ] {
+            std::fs::write(usb.join(file), format!("{said}\n")).expect("what it says");
+        }
+        addressed(&net, name, &function, (address, None));
     }
 
     /// Verifies: REQ-FIREWALL-222. Technique: partition. Oracle: specification.
@@ -307,7 +370,7 @@ mod tests {
         interface(&net, "guests", "8", "4");
         assert_eq!(every_card(&net), BTreeSet::from([5, 6, 7]));
         // eth3 by no socket, as the taking leaves it: a card all the same.
-        assert_eq!(card(&net, "52:54:00:00:00:03"), None);
+        assert_eq!(card(&net, &socket("52:54:00:00:00:03~pci")), None);
         assert_eq!(every_card(&root.path().join("none")), BTreeSet::new());
     }
 
@@ -340,14 +403,17 @@ mod tests {
             .expect("its address");
         std::fs::create_dir(net.join("trunk").join("bonding")).expect("a bond");
         std::os::unix::fs::symlink("../eth1", net.join("trunk").join("lower_eth1")).expect("held");
-        assert_eq!(card(&net, "52:54:00:00:00:01"), Some(5));
-        assert_eq!(card(&net, "52:54:00:00:00:02"), Some(6));
-        assert_eq!(card(&net, "pci-0000:00:07.0"), Some(7));
+        assert_eq!(card(&net, &socket("52:54:00:00:00:01~pci")), Some(5));
+        assert_eq!(card(&net, &socket("52:54:00:00:00:02~pci")), Some(6));
+        assert_eq!(card(&net, &socket("pci-0000:00:07.0")), Some(7));
         // The address the bond gave its card, the bond's own, is no socket.
-        assert_eq!(card(&net, "02:00:00:00:00:01"), None);
-        assert_eq!(card(&net, "pci-0000:00:09.0"), None);
-        assert_eq!(card(&net, "52:54:00:00:00:09"), None);
-        assert_eq!(card(&root.path().join("none"), "52:54:00:00:00:01"), None);
+        assert_eq!(card(&net, &socket("02:00:00:00:00:01~pci")), None);
+        assert_eq!(card(&net, &socket("pci-0000:00:09.0")), None);
+        assert_eq!(card(&net, &socket("52:54:00:00:00:09~pci")), None);
+        assert_eq!(
+            card(&root.path().join("none"), &socket("52:54:00:00:00:01~pci")),
+            None
+        );
         // A card a bond is taking, with the address the bond gave it --
         // eth1's -- and no address of its own kept yet, is not eth1.
         card_at(
@@ -356,15 +422,12 @@ mod tests {
             "0000:00:08.0",
             ("52:54:00:00:00:01", None),
         );
-        assert_eq!(card(&net, "52:54:00:00:00:01"), Some(5));
+        assert_eq!(card(&net, &socket("52:54:00:00:00:01~pci")), Some(5));
         assert_eq!(
             cards(
                 &net,
                 "trunk",
-                &[
-                    "52:54:00:00:00:02".to_owned(),
-                    "pci-0000:00:09.0".to_owned()
-                ]
+                &[socket("52:54:00:00:00:02~pci"), socket("pci-0000:00:09.0")]
             ),
             BTreeSet::from([5, 6])
         );
@@ -381,5 +444,60 @@ mod tests {
         assert!(exists(&net, 6));
         assert!(!exists(&net, 9));
         assert!(!exists(&root.path().join("none"), 5));
+    }
+
+    /// Verifies: REQ-NET-888. Technique: partition -- a bond's card on PCI
+    /// and adapters on USB that say its address, or the address of a card
+    /// found on USB, from another device or the same. Oracle: the rule a
+    /// card's `.link` file matches by: the address and where the card was
+    /// found, never the address alone.
+    #[test]
+    fn an_adapter_that_says_a_card_s_address_elsewhere_is_no_card_of_the_socket() {
+        let root = tempfile::tempdir().expect("a directory");
+        let net = root.path().join("net");
+        // eth1, a bond's card on PCI, holds the bond's address and keeps
+        // its own; enx1 on USB says eth1's own, and is held by no bond.
+        card_at(
+            root.path(),
+            ("eth1", "5"),
+            "0000:00:05.0",
+            ("02:00:00:00:00:01", Some("52:54:00:00:00:01")),
+        );
+        adapter_at(
+            root.path(),
+            ("enx1", "9"),
+            ("1-2", "copy-1"),
+            "52:54:00:00:00:01",
+        );
+        assert_eq!(card(&net, &socket("52:54:00:00:00:01~pci")), Some(5));
+        // Without eth1, the adapter is still no card of the socket.
+        std::fs::remove_file(net.join("eth1").join("device")).expect("eth1 gone");
+        assert_eq!(card(&net, &socket("52:54:00:00:00:01~pci")), None);
+        // A card found on USB is the adapter of its vendor, product and
+        // serial, and not one of another serial that says its address.
+        adapter_at(
+            root.path(),
+            ("enx2", "10"),
+            ("1-3", "dock-1"),
+            "02:5a:7e:13:00:01",
+        );
+        adapter_at(
+            root.path(),
+            ("enx3", "11"),
+            ("1-4", "dock-2"),
+            "02:5a:7e:13:00:01",
+        );
+        let dock = |serial: &[u8]| {
+            socket(&format!(
+                "02:5a:7e:13:00:01~usb~0525~a4a2~{}",
+                atomos_hexadecimal::encode(serial)
+            ))
+        };
+        assert_eq!(card(&net, &dock(b"dock-1")), Some(10));
+        assert_eq!(card(&net, &dock(b"dock-2")), Some(11));
+        assert_eq!(card(&net, &dock(b"dock-3")), None);
+        assert_eq!(card(&net, &socket("02:5a:7e:13:00:01~pci")), None);
+        // Nor is a PCI slot the adapter beneath its controller.
+        assert_eq!(card(&net, &socket("pci-0000:00:14.0")), None);
     }
 }

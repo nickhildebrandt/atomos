@@ -51,6 +51,14 @@ pub(crate) fn declared(config: &Config) -> Machine {
             .iter()
             .filter_map(|network| Some((named(network), network.socket.as_ref()?.value.clone())))
             .collect(),
+        // Where the configuration records each card it names by its
+        // address was found, as the build reads it.
+        adapters: config
+            .adapters
+            .iter()
+            .filter_map(|adapter| adapter.recorded("").ok())
+            .map(|recorded| (recorded.adapter, recorded.bus))
+            .collect(),
     }
 }
 

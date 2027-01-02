@@ -27,8 +27,9 @@
 //! own files, as the kernel writes them, linked from a directory of the
 //! test's, and each card given a device beneath it -- a card of virtual
 //! wire has none, and the run judges only an interface with a device as a
-//! card. The program's table and links are a stand-in's: a user namespace
-//! gives no right to load a program.
+//! card, on PCI here, where the sockets say the cards were found. The
+//! program's table and links are a stand-in's: a user namespace gives no
+//! right to load a program.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -156,7 +157,7 @@ fn mounted(root: &Path) -> PathBuf {
 
 /// The view at `view` of the interfaces the kernel lists under `net`, as
 /// they are now: each interface a directory of links to its own files, and
-/// each of [`CARDS`] a device beneath it, under `root`'s `devices`.
+/// each of [`CARDS`] a device on PCI beneath it, under `root`'s `devices`.
 fn viewed(net: &Path, view: &Path, root: &Path) {
     if view.exists() {
         std::fs::remove_dir_all(view).expect("the view before");
@@ -175,9 +176,18 @@ fn viewed(net: &Path, view: &Path, root: &Path) {
             std::os::unix::fs::symlink(net.join(&interface).join(&file), into.join(&file))
                 .expect("a link to the kernel's file");
         }
-        if CARDS.iter().any(|card| interface == *card) {
-            let device = root.join("devices").join(&interface);
-            std::fs::create_dir_all(&device).expect("its device");
+        if let Some(at) = CARDS.iter().position(|card| interface == *card) {
+            // A device on PCI, in a slot of its own, where its socket says
+            // its card was found (REQ-NET-888).
+            let device = root.join("devices").join(format!("0000:00:0{}.0", at + 1));
+            if !device.exists() {
+                std::fs::create_dir_all(&device).expect("its device");
+                std::os::unix::fs::symlink(
+                    root.join("sys").join("bus").join("pci"),
+                    device.join("subsystem"),
+                )
+                .expect("its bus");
+            }
             std::os::unix::fs::symlink(&device, into.join("device")).expect("a card's device");
         }
     }
@@ -237,6 +247,12 @@ impl Kernel for Table {
     }
 }
 
+/// The bond's own network's attachment: its two cards, each by the address
+/// it came with and found on PCI, as the machine's binding names them.
+fn trunk(sockets: &[String; 2]) -> String {
+    format!("1:trunk+{}~pci+{}~pci=early", sockets[0], sockets[1])
+}
+
 /// `attach-card` of the card `socket` for the bond's own network, as its
 /// unit starts it -- by the card's name, `trunk-1` or `trunk-2`: its code
 /// and what it said.
@@ -254,7 +270,7 @@ fn carded(
     let words = [
         "attach-card".to_owned(),
         format!("trunk-{number}"),
-        format!("1:trunk+{}+{}=early", sockets[0], sockets[1]),
+        trunk(sockets),
     ];
     let mut journal = Vec::new();
     let code = run(&invoked(&words), context, table, &mut journal);
@@ -272,7 +288,7 @@ fn networked(
 ) -> (u8, String) {
     let words = [
         verb.to_owned(),
-        format!("1:trunk+{}+{}=early", sockets[0], sockets[1]),
+        trunk(sockets),
         atomos_ingress_definition::units::CARDED.to_owned(),
     ];
     let mut journal = Vec::new();

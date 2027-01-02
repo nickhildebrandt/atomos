@@ -48,8 +48,9 @@
 //! pools.
 
 use atomos_cryptography::digest::framed;
+use atomos_network_plan::{Found, HardwareAddress};
 
-use crate::{Settings, Wiring};
+use crate::{Adapter, Settings, Wiring};
 
 /// The domain of the digest a card's address is taken from: what kind of
 /// name it is, kept apart from every other name atomos derives with the
@@ -65,6 +66,11 @@ const ADMINISTERED_UNICAST: u8 = 0b0010;
 /// write one: six lowercase hex pairs.
 #[must_use]
 pub fn hardware_address(project: &str, machine: &str, network: &str) -> String {
+    derived_address(project, machine, network).to_string()
+}
+
+/// [`hardware_address`], as the address it is.
+fn derived_address(project: &str, machine: &str, network: &str) -> HardwareAddress {
     let digest = framed(
         DOMAIN,
         &[project.as_bytes(), machine.as_bytes(), network.as_bytes()],
@@ -72,33 +78,44 @@ pub fn hardware_address(project: &str, machine: &str, network: &str) -> String {
     let mut octets = [0u8; 6];
     octets.copy_from_slice(&digest[..6]);
     octets[0] = (octets[0] & 0xf0) | ADMINISTERED_UNICAST;
-    octets
-        .map(|octet| atomos_hexadecimal::encode([octet]))
-        .join(":")
+    HardwareAddress::from(octets)
 }
 
 impl Settings {
     /// The settings of the virtual machine `machine` of the project
     /// `project`: its name, and each of `networks` -- those the image does
     /// not bind itself -- untagged on a card of its own, at
-    /// [`hardware_address`]. Nothing else: no bonds, no pools, no layout.
+    /// [`hardware_address`], found on PCI: a virtual machine's network
+    /// card is a PCI device of its hypervisor's, `virtio-net-pci` on QEMU
+    /// and KubeVirt alike. Nothing else: no bonds, no pools, no layout.
     #[must_use]
     pub fn derived<'a>(
         project: &str,
         machine: &str,
         networks: impl IntoIterator<Item = &'a str>,
     ) -> Self {
+        let (networks, adapters) = networks
+            .into_iter()
+            .map(|network| {
+                let adapter = derived_address(project, machine, network);
+                (
+                    Wiring {
+                        network: network.to_owned(),
+                        socket: adapter.to_string(),
+                        tagged: false,
+                    },
+                    Adapter {
+                        adapter,
+                        bus: Found::Pci,
+                    },
+                )
+            })
+            .unzip();
         Self {
             hostname: Some(machine.to_owned()),
             bonds: Vec::new(),
-            networks: networks
-                .into_iter()
-                .map(|network| Wiring {
-                    network: network.to_owned(),
-                    socket: hardware_address(project, machine, network),
-                    tagged: false,
-                })
-                .collect(),
+            networks,
+            adapters,
             pools: Vec::new(),
             layout: None,
         }
@@ -213,11 +230,11 @@ mod tests {
             }
         }
 
-        /// Verifies: REQ-CONFIG-504. Technique: property, round trip.
-        /// Oracle: specification -- the settings file's one reader: what
-        /// is derived is settings a single machine's file may say, written
-        /// by the one writer and read back the same, each network untagged
-        /// on a card no other network is on.
+        /// Verifies: REQ-CONFIG-504, REQ-NET-888. Technique: property,
+        /// round trip. Oracle: specification -- the settings file's one
+        /// reader: what is derived is settings a single machine's file may
+        /// say, written by the one writer and read back the same, each
+        /// network untagged on a card no other network is on, found on PCI.
         #[test]
         fn derived_settings_are_a_single_machine_s_file_read_back_the_same(
             project in name(),
@@ -232,7 +249,21 @@ mod tests {
             for wiring in &derived.networks {
                 prop_assert!(!wiring.tagged);
                 prop_assert_eq!(derived.socket_is_called(&wiring.socket), Some(wiring.network.as_str()));
+                // A virtual machine's card, found on PCI (attack-r13-2).
+                let card = derived.card(&wiring.socket);
+                prop_assert!(
+                    matches!(
+                        &card,
+                        Ok(atomos_network_plan::Card::PermanentAddress {
+                            found: atomos_network_plan::Found::Pci,
+                            ..
+                        })
+                    ),
+                    "{:?}",
+                    card
+                );
             }
+            prop_assert_eq!(derived.adapters.len(), networks.len());
             let written = derived.written();
             let read = Settings::read_for(&written, Naming::Itself);
             prop_assert!(read.is_ok(), "{}\n{:?}", written, read);

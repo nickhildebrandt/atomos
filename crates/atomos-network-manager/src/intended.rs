@@ -1013,12 +1013,12 @@ fn joinable(plan: &Plan, profiles: &Layer, facts: &Facts) -> Vec<IntendedLink> {
         .map(|(name, found)| IntendedLink {
             name: name.clone(),
             kind: {
-                // Known by the address its maker gave it; one the kernel
-                // says none of holds it unset, all noughts, as the kernel
-                // keeps it (`perm_addr`), which no card's link answers to.
-                let card = atomos_network_plan::Card::PermanentAddress(
-                    found.permanent.unwrap_or_default().into(),
-                );
+                // No settings bind it: taken as the kernel has it, by the
+                // address its maker gave it; one the kernel says none of
+                // holds it unset, all noughts, as the kernel keeps it
+                // (`perm_addr`). In no plan, and matched by nothing.
+                let card =
+                    atomos_network_plan::Card::Unbound(found.permanent.unwrap_or_default().into());
                 if found.wireless {
                     LinkKind::Wireless { card }
                 } else {

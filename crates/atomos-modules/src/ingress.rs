@@ -55,7 +55,8 @@
 //!     them ([`card_name`]), with no escape, the socket looked up by the
 //!     program inside -- judges every network on the bond on the card: the
 //!     same account and capabilities, bound to the card's device, which
-//!     udev finds by the socket and names by the card's name ([`NAMING`])
+//!     udev finds by the socket and where it was found and names by the
+//!     card's name ([`NAMING`])
 //!     and which upholds the unit -- started as the card appears, the
 //!     bond's networks and their Kea running on, and stopped as it goes,
 //!     what it made taken away. Each network on the bond is ordered after
@@ -126,6 +127,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::recipes::XdpIngress;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_network_plan::{ANY_PCI_SLOT, Card, Found};
 use atomos_program_manifest::{
     Backoff, Capability, Directories, Exception, Kind, Network, ProgramManifest, Restart, User,
 };
@@ -331,7 +333,14 @@ impl Legacy for Ingress {
             .writes(Place::path(VLAN_OFFLOADS[0]))
             .writes(Place::path(VLAN_OFFLOADS[1]))
             .with("attachments", said.join(" "))
-            .with("cards", cards.join(" "))
+            .with(
+                "cards",
+                cards
+                    .iter()
+                    .filter_map(Card::word)
+                    .collect::<Vec<String>>()
+                    .join(" "),
+            )
             .with("sources", atomos_hexadecimal::encode(sources_hash()));
         Ok(vec![step])
     }
@@ -451,7 +460,7 @@ impl Ingress {
                 path: NAMING.to_owned(),
                 contents: naming(&attachments, &cards)?,
                 because: "each card of a bond the ingress program judges is found by its socket \
-                          and named by its network and its number"
+                          and where it was found, and named by its network and its number"
                     .to_owned(),
             },
         )
@@ -530,15 +539,16 @@ fn attachments_of(step: &Step) -> Result<Vec<Attachment>, Error> {
         .collect()
 }
 
-/// The cards of bonds the step names, each by its socket: none where the
-/// machine has no bond the program is attached for.
+/// The cards of bonds the step names, each by its socket and where it was
+/// found (`Card::word`): none where the machine has no bond the program is
+/// attached for.
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a step with none said, or a card that is no
 /// socket or that no attachment arrives on, which the planner does not
 /// produce.
-fn cards_of(step: &Step, attachments: &[Attachment]) -> Result<Vec<String>, Error> {
+fn cards_of(step: &Step, attachments: &[Attachment]) -> Result<Vec<Card>, Error> {
     let Some(said) = step.inputs.get("cards") else {
         return Err(unsupported(
             "a step with no cards in it, not even none, which the planner does not produce"
@@ -547,11 +557,13 @@ fn cards_of(step: &Step, attachments: &[Attachment]) -> Result<Vec<String>, Erro
     };
     said.split_whitespace()
         .map(|socket| {
-            let arrives = attachments
-                .iter()
-                .any(|attachment| attachment.sockets.iter().any(|on| on == socket));
-            if atomos_network_plan::is_socket(socket) && arrives {
-                Ok(socket.to_owned())
+            let card = Card::of_word(socket).ok().filter(|card| {
+                attachments
+                    .iter()
+                    .any(|attachment| attachment.sockets.contains(card))
+            });
+            if let Some(card) = card {
+                Ok(card)
             } else {
                 Err(unsupported(format!(
                     "the card `{socket}`, which is no socket that a network the program is \
@@ -572,7 +584,7 @@ fn cards_of(step: &Step, attachments: &[Attachment]) -> Result<Vec<String>, Erro
 ///
 /// [`Error::Unsupported`] for a card that is no socket, or that no network
 /// of `attachments` arrives on, which names no device ([`card_device`]).
-pub fn units(attachments: &[Attachment], cards: &[String]) -> Result<Vec<Service>, Error> {
+pub fn units(attachments: &[Attachment], cards: &[Card]) -> Result<Vec<Service>, Error> {
     let served: Vec<&Attachment> = attachments
         .iter()
         .filter(|attachment| attachment.protections.contains(&Protection::Dhcp))
@@ -689,7 +701,7 @@ fn loader(wanted: Vec<String>) -> Service {
 /// every card there to the cards' units -- a card the bond let go among
 /// them, until it goes. A failed start fails the unit and leaves its Kea
 /// unstarted.
-fn attaching(attachment: &Attachment, attachments: &[Attachment], cards: &[String]) -> Service {
+fn attaching(attachment: &Attachment, attachments: &[Attachment], cards: &[Card]) -> Service {
     let interface = &attachment.interface;
     let name = instance(interface);
     let mut after = vec![UNIT.to_owned(), device(interface)];
@@ -739,7 +751,7 @@ fn attaching(attachment: &Attachment, attachments: &[Attachment], cards: &[Strin
 /// stated in a runtime directory of its own, which goes with the unit.
 /// The networks' units state their protection. Stopped and started again
 /// with the program's loader.
-fn carding(socket: &str, attachments: &[Attachment]) -> Result<Service, Error> {
+fn carding(socket: &Card, attachments: &[Attachment]) -> Result<Service, Error> {
     let on: Vec<String> = attachments
         .iter()
         .filter(|attachment| attachment.sockets.iter().any(|named| named == socket))
@@ -785,7 +797,7 @@ fn carding(socket: &str, attachments: &[Attachment]) -> Result<Service, Error> {
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a card that names no device.
-fn card_devices(attachments: &[Attachment], cards: &[String]) -> Result<Vec<String>, Error> {
+fn card_devices(attachments: &[Attachment], cards: &[Card]) -> Result<Vec<String>, Error> {
     cards
         .iter()
         .map(|socket| card_device_of(attachments, socket))
@@ -799,9 +811,9 @@ fn card_devices(attachments: &[Attachment], cards: &[String]) -> Result<Vec<Stri
 /// [`Error::Unsupported`] for a socket that is none, that no network of
 /// `attachments` arrives on, or whose first network's name makes no card's
 /// name, which the planner does not produce.
-fn card_name_of(attachments: &[Attachment], socket: &str) -> Result<String, Error> {
+fn card_name_of(attachments: &[Attachment], socket: &Card) -> Result<String, Error> {
     card_name(attachments, socket)
-        .filter(|name| atomos_network_plan::is_socket(socket) && card_device(name).is_some())
+        .filter(|name| card_device(name).is_some())
         .ok_or_else(|| {
             unsupported(format!(
                 "the card `{socket}`, which is no socket a network the program is attached for \
@@ -816,7 +828,7 @@ fn card_name_of(attachments: &[Attachment], socket: &str) -> Result<String, Erro
 /// # Errors
 ///
 /// [`Error::Unsupported`] as [`card_name_of`].
-fn card_device_of(attachments: &[Attachment], socket: &str) -> Result<String, Error> {
+fn card_device_of(attachments: &[Attachment], socket: &Card) -> Result<String, Error> {
     let name = card_name_of(attachments, socket)?;
     card_device(&name).ok_or_else(|| {
         unsupported(format!(
@@ -841,7 +853,7 @@ fn card_device_of(attachments: &[Attachment], socket: &str) -> Result<String, Er
 /// at every boot; a check of `boot-complete.target`, which a version on
 /// trial waits for ([`ASSESSMENT_CHECKED`]), ordered before it by the
 /// check's drop-in.
-fn assessing(attachments: &[Attachment], cards: &[String]) -> Service {
+fn assessing(attachments: &[Attachment], cards: &[Card]) -> Service {
     let said: Vec<String> = attachments.iter().map(ToString::to_string).collect();
     let mut arguments = vec!["assess"];
     arguments.extend(said.iter().map(String::as_str));
@@ -936,38 +948,64 @@ fn clients(served: &[&Attachment]) -> Service {
     service
 }
 
-/// The rules that find each card of `cards` by its socket and name it by
-/// its name among `attachments` ([`card_name`]), as an alias of its
-/// device's unit ([`card_device`]) at every event of the card's but its
-/// going: a card on a PCI slot found by the slot, an ancestor of its device; one
-/// by its hardware address by the address it came with -- the one it has,
-/// while no bond holds it, or the one a bond keeps of it
-/// (`bonding_slave/perm_hwaddr`), since a bond gives each card it holds the
-/// bond's, which is another card's. Only a card is named, an interface with
-/// a device beneath it: a bond and a VLAN take a card's address as theirs.
-/// A rule of udev's names; none of these runs anything.
+/// The rules that find each card of `cards` by its socket and where it was
+/// found -- as its `.link` file finds it (REQ-NET-888, `Card::link_match`)
+/// -- and name it by its name among `attachments` ([`card_name`]), as an
+/// alias of its device's unit ([`card_device`]) at every event of the
+/// card's but its going. Read after `75-net-description.rules`, which
+/// imports a USB device's `ID_BUS`, `ID_VENDOR_ID`, `ID_MODEL_ID` and
+/// `ID_SERIAL_SHORT` (`usb_id`), and `80-net-setup-link.rules`, which
+/// imports every device's `ID_PATH` (`path_id`): a card in a PCI slot by
+/// its `ID_PATH`, the slot and nothing after it; one by its hardware
+/// address by the address it came with -- the one it has, while no bond
+/// holds it, or the one a bond keeps of it (`bonding_slave/perm_hwaddr`),
+/// since a bond gives each card it holds the bond's, which is another
+/// card's -- and by where it was found: on PCI, an `ID_PATH` of a slot, any
+/// slot ([`ANY_PCI_SLOT`]); on USB, the device's vendor and product, and
+/// its serial where one was recorded. An adapter elsewhere that says a
+/// card's address is named by none. Only a card is named, an interface with
+/// a device beneath it: a bond and a VLAN take a card's address as theirs,
+/// and have neither an `ID_PATH` nor a USB device. No value holds a glob's
+/// character (`UsbSerial`), so each but [`ANY_PCI_SLOT`] is matched whole. A
+/// rule of udev's names; none of these runs anything.
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] as [`card_name_of`].
-fn naming(attachments: &[Attachment], cards: &[String]) -> Result<String, Error> {
+/// [`Error::Unsupported`] as [`card_name_of`], and for a card no settings
+/// bind, which the planner does not produce.
+fn naming(attachments: &[Attachment], cards: &[Card]) -> Result<String, Error> {
     let mut out = String::new();
     for socket in cards {
         let name = card_name_of(attachments, socket)?;
         let alias = format!("ENV{{SYSTEMD_ALIAS}}+=\"{}\"", card_alias(&name));
-        let event = "SUBSYSTEM==\"net\", ACTION!=\"remove\"";
-        let _ = match socket.strip_prefix("pci-") {
-            Some(slot) => writeln!(
-                out,
-                "{event}, TEST==\"device\", KERNELS==\"{slot}\", {alias}"
-            ),
-            None => writeln!(
-                out,
-                "{event}, TEST==\"device\", TEST!=\"bonding_slave\", \
-                 ATTR{{address}}==\"{socket}\", {alias}\n\
-                 {event}, TEST==\"device\", ATTR{{bonding_slave/perm_hwaddr}}==\"{socket}\", \
-                 {alias}"
-            ),
+        let event = "SUBSYSTEM==\"net\", ACTION!=\"remove\", TEST==\"device\"";
+        let _ = match socket {
+            Card::Path(slot) => writeln!(out, "{event}, ENV{{ID_PATH}}==\"{slot}\", {alias}"),
+            Card::PermanentAddress { address, found } => {
+                let place = match found {
+                    Found::Pci => format!("ENV{{ID_PATH}}==\"{ANY_PCI_SLOT}\""),
+                    Found::Usb(device) => format!(
+                        "ENV{{ID_BUS}}==\"usb\", ENV{{ID_VENDOR_ID}}==\"{}\", \
+                         ENV{{ID_MODEL_ID}}==\"{}\"{}",
+                        device.vendor,
+                        device.product,
+                        device.serial.as_ref().map_or_default(|serial| format!(
+                            ", ENV{{ID_SERIAL_SHORT}}==\"{serial}\""
+                        ))
+                    ),
+                };
+                writeln!(
+                    out,
+                    "{event}, TEST!=\"bonding_slave\", ATTR{{address}}==\"{address}\", \
+                     {place}, {alias}\n\
+                     {event}, ATTR{{bonding_slave/perm_hwaddr}}==\"{address}\", {place}, {alias}"
+                )
+            }
+            Card::Unbound(address) => {
+                return Err(unsupported(format!(
+                    "the card {address}, which no settings bind: the planner does not produce it"
+                )));
+            }
         };
     }
     Ok(out)
@@ -1069,6 +1107,7 @@ mod tests {
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::step::Step;
     use atomos_modulekit::written::Written;
+    use atomos_network_plan::Card;
     use atomos_recipe::source::Source;
     use atomos_recipe::value::Moment;
 
@@ -1319,11 +1358,11 @@ mod tests {
 
     /// The bond `trunk` of a card by its address and one by its slot, its
     /// own network and a VLAN on it.
-    const TRUNK: &str = "3:trunk+52:54:00:00:00:08+pci-0000:00:09.0=early,storm \
-                         4:guests/20+52:54:00:00:00:08+pci-0000:00:09.0=early";
+    const TRUNK: &str = "3:trunk+52:54:00:00:00:08~pci+pci-0000:00:09.0=early,storm \
+                         4:guests/20+52:54:00:00:00:08~pci+pci-0000:00:09.0=early";
 
     /// Its cards.
-    const TRUNK_CARDS: &str = "52:54:00:00:00:08 pci-0000:00:09.0";
+    const TRUNK_CARDS: &str = "52:54:00:00:00:08~pci pci-0000:00:09.0";
 
     /// The SHA-256 of `object`, in hexadecimal.
     fn digest(object: &[u8]) -> String {
@@ -1383,7 +1422,7 @@ mod tests {
             Some(&workshop),
             &step(Some(
                 "1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
-                 2:voice/30+52:54:00:00:00:07=early",
+                 2:voice/30+52:54:00:00:00:07~pci=early",
             )),
         );
         done.expect("the step runs");
@@ -1431,7 +1470,7 @@ mod tests {
             Some(&workshop),
             &step(Some(
                 "1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
-                 2:voice/30+52:54:00:00:00:07=early",
+                 2:voice/30+52:54:00:00:00:07~pci=early",
             )),
         );
         done.expect("the step runs");
@@ -1462,9 +1501,9 @@ mod tests {
         let attaching = text("/etc/systemd/system/atomos-ingress@voice.service");
         for line in [
             "\nExecStart=/usr/lib/atomos/atomos-ingress attach \
-             2:voice/30+52:54:00:00:00:07=early\n",
+             2:voice/30+52:54:00:00:00:07~pci=early\n",
             "\nExecStopPost=/usr/lib/atomos/atomos-ingress detach \
-             2:voice/30+52:54:00:00:00:07=early\n",
+             2:voice/30+52:54:00:00:00:07~pci=early\n",
             "\nRequires=atomos-ingress.service\n",
             "\nBindsTo=sys-subsystem-net-devices-voice.device\n",
             "\nAfter=atomos-ingress.service sys-subsystem-net-devices-voice.device\n",
@@ -1720,9 +1759,27 @@ mod tests {
                 "{kept}"
             );
         }
-        // udev finds each card by its socket and names it by its name, and
-        // runs nothing: by its slot; by its address, its own while no bond
-        // holds it, the one it came with once one does.
+    }
+
+    /// Verifies: REQ-FIREWALL-219, REQ-NET-888. Technique: partition -- a
+    /// bond's card by its address and one by its slot. Oracle: the card's
+    /// `.link` file's keys, as udev names them in a rule.
+    #[test]
+    fn the_rules_name_each_card_of_a_bond_by_its_socket_and_where_it_was_found() {
+        let workshop = Workshop::default();
+        let (done, image) = ran(
+            Some(&workshop),
+            &carded(&format!("1:lan=early {TRUNK}"), TRUNK_CARDS),
+        );
+        done.expect("the step runs");
+        let text = |path: &str| {
+            String::from_utf8_lossy(image.read(path).unwrap_or_else(|| panic!("{path}")))
+                .into_owned()
+        };
+        // udev finds each card by its socket and where it was found, and
+        // names it by its name, and runs nothing: by its slot; by its
+        // address, its own while no bond holds it, the one it came with once
+        // one does, and a PCI slot, any slot (REQ-NET-888).
         let rules = text(super::NAMING);
         let alias = |name: &str| {
             format!("ENV{{SYSTEMD_ALIAS}}+=\"/sys/subsystem/net/atomos-cards/{name}\"")
@@ -1735,17 +1792,19 @@ mod tests {
             [
                 format!(
                     "SUBSYSTEM==\"net\", ACTION!=\"remove\", TEST==\"device\", \
-                     TEST!=\"bonding_slave\", ATTR{{address}}==\"52:54:00:00:00:08\", {}",
+                     TEST!=\"bonding_slave\", ATTR{{address}}==\"52:54:00:00:00:08\", \
+                     ENV{{ID_PATH}}==\"pci-????:??:??.?\", {}",
                     alias("trunk-1")
                 ),
                 format!(
                     "SUBSYSTEM==\"net\", ACTION!=\"remove\", TEST==\"device\", \
-                     ATTR{{bonding_slave/perm_hwaddr}}==\"52:54:00:00:00:08\", {}",
+                     ATTR{{bonding_slave/perm_hwaddr}}==\"52:54:00:00:00:08\", \
+                     ENV{{ID_PATH}}==\"pci-????:??:??.?\", {}",
                     alias("trunk-1")
                 ),
                 format!(
                     "SUBSYSTEM==\"net\", ACTION!=\"remove\", TEST==\"device\", \
-                     KERNELS==\"0000:00:09.0\", {}",
+                     ENV{{ID_PATH}}==\"pci-0000:00:09.0\", {}",
                     alias("trunk-2")
                 ),
             ],
@@ -1759,7 +1818,14 @@ mod tests {
         let workshop = Workshop::default();
         let unsaid = bare().with("attachments", "1:lan=early");
         assert!(said(ran(Some(&workshop), &unsaid).0).contains("no cards in it"));
-        for card in ["52:54:00:00:00:09", "trunk"] {
+        // A card of the bond's by its address alone, or found elsewhere, is
+        // none of its sockets (REQ-NET-888).
+        for card in [
+            "52:54:00:00:00:09~pci",
+            "trunk",
+            "52:54:00:00:00:08",
+            "52:54:00:00:00:08~usb~0525~a4a2",
+        ] {
             assert!(
                 said(ran(Some(&workshop), &carded(TRUNK, card)).0)
                     .contains(&format!("the card `{card}`, which is no socket")),
@@ -1767,11 +1833,91 @@ mod tests {
             );
         }
         // Nor does what is no socket name a card's device.
-        assert!(super::card_device_of(&[], "trunk").is_err_and(|error| {
+        let elsewhere = Card::of_word("52:54:00:00:00:08~usb~0525~a4a2").expect("a card");
+        assert!(super::card_device_of(&[], &elsewhere).is_err_and(|error| {
             error
                 .to_string()
                 .contains("which is no socket a network the program is attached for arrives on")
         }));
+    }
+
+    /// Verifies: REQ-NET-888. Technique: partition -- a card of a bond
+    /// found on USB with a serial and one without, beside one on PCI.
+    /// Oracle: the card's `.link` file's keys (`Card::link_match`), as udev
+    /// names them in a rule: `ID_PATH`, and `usb_id`'s `ID_BUS`,
+    /// `ID_VENDOR_ID`, `ID_MODEL_ID` and `ID_SERIAL_SHORT`.
+    #[test]
+    fn a_card_found_on_usb_is_named_by_its_address_and_its_device() {
+        let attachments = [atomos_ingress_definition::attachment::read(
+            "3:dock+02:5a:7e:13:00:01~usb~0525~a4a2~646f636b2d31+02:5a:7e:13:00:02~usb~0bda~8153\
+             +52:54:00:00:00:08~pci=early",
+        )
+        .expect("an attachment")];
+        let rules = super::naming(&attachments, &attachments[0].sockets).expect("the rules");
+        let alias = |name: &str| {
+            format!("ENV{{SYSTEMD_ALIAS}}+=\"/sys/subsystem/net/atomos-cards/{name}\"")
+        };
+        let event = "SUBSYSTEM==\"net\", ACTION!=\"remove\", TEST==\"device\"";
+        let both = |address: &str, place: &str, name: &str| {
+            [
+                format!(
+                    "{event}, TEST!=\"bonding_slave\", ATTR{{address}}==\"{address}\", {place}, {}",
+                    alias(name)
+                ),
+                format!(
+                    "{event}, ATTR{{bonding_slave/perm_hwaddr}}==\"{address}\", {place}, {}",
+                    alias(name)
+                ),
+            ]
+        };
+        let wanted: Vec<String> = [
+            both(
+                "02:5a:7e:13:00:01",
+                "ENV{ID_BUS}==\"usb\", ENV{ID_VENDOR_ID}==\"0525\", ENV{ID_MODEL_ID}==\"a4a2\", \
+                 ENV{ID_SERIAL_SHORT}==\"dock-1\"",
+                "dock-1",
+            ),
+            both(
+                "02:5a:7e:13:00:02",
+                "ENV{ID_BUS}==\"usb\", ENV{ID_VENDOR_ID}==\"0bda\", ENV{ID_MODEL_ID}==\"8153\"",
+                "dock-2",
+            ),
+            both(
+                "52:54:00:00:00:08",
+                "ENV{ID_PATH}==\"pci-????:??:??.?\"",
+                "dock-3",
+            ),
+        ]
+        .concat();
+        assert_eq!(rules.lines().collect::<Vec<_>>(), wanted, "{rules}");
+    }
+
+    /// Verifies: REQ-NET-888. Technique: partition. Oracle: specification.
+    ///
+    /// The class of a card no settings bind: the words give no such card
+    /// (`Card::of_word`); the plan's own card of an address alone reaches
+    /// the rules only by a planner that made one, and is refused there
+    /// rather than named by the address any adapter says.
+    #[test]
+    fn a_card_no_settings_bind_is_refused_by_the_rules_not_named_by_its_address() {
+        let mut attachment =
+            atomos_ingress_definition::attachment::read("3:dock+52:54:00:00:00:08~pci=early")
+                .expect("an attachment");
+        attachment.sockets = vec![Card::Unbound(
+            "52:54:00:00:00:08".parse().expect("an address"),
+        )];
+        let refused = super::naming(std::slice::from_ref(&attachment), &attachment.sockets)
+            .expect_err("a card no settings bind");
+        assert!(
+            matches!(
+                &refused,
+                Error::Unsupported { module, problem }
+                    if *module == ID
+                        && problem == "the card 52:54:00:00:00:08, which no settings bind: \
+                                       the planner does not produce it"
+            ),
+            "{refused:?}"
+        );
     }
 
     #[test]
@@ -1781,7 +1927,7 @@ mod tests {
             Some(&workshop),
             &step(Some(
                 "1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
-                 2:voice/30+52:54:00:00:00:07=early",
+                 2:voice/30+52:54:00:00:00:07~pci=early",
             )),
         );
         done.expect("the step runs");
@@ -1816,7 +1962,7 @@ mod tests {
         for line in [
             "\nExecStart=/usr/lib/atomos/atomos-ingress assess \
              1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
-             2:voice/30+52:54:00:00:00:07=early\n",
+             2:voice/30+52:54:00:00:00:07~pci=early\n",
             "\nAfter=atomos-ingress.service atomos-ingress@lan.service atomos-kea@lan.service \
              atomos-ingress@voice.service\n",
             "\nWants=atomos-ingress@lan.service atomos-ingress@voice.service\n",
@@ -2200,8 +2346,10 @@ mod tests {
             bonded in proptest::bool::ANY,
         ) {
             // The first network on a bond of two cards, or none.
-            let cards: Vec<String> = if bonded {
-                vec!["52:54:00:00:00:01".to_owned(), "pci-0000:00:09.0".to_owned()]
+            let cards: Vec<Card> = if bonded {
+                ["52:54:00:00:00:01~pci", "pci-0000:00:09.0"]
+                    .map(|word| Card::of_word(word).expect("a card"))
+                    .into()
             } else {
                 Vec::new()
             };
@@ -2216,7 +2364,10 @@ mod tests {
                         String::new()
                     };
                     let on = if number == 1 {
-                        cards.iter().fold(String::new(), |on, socket| on + "+" + socket)
+                        cards
+                            .iter()
+                            .filter_map(Card::word)
+                            .fold(String::new(), |on, socket| on + "+" + &socket)
                     } else {
                         String::new()
                     };

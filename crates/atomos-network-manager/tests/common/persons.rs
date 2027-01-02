@@ -28,13 +28,19 @@ pub(crate) fn laptop() -> OrderedPlan {
             card(
                 "eth0",
                 LinkKind::Ethernet {
-                    card: "52:54:00:00:00:01".parse().expect("a card"),
+                    card: atomos_network_plan::Card::of("52:54:00:00:00:01", |_| {
+                        Some(atomos_network_plan::Found::Pci)
+                    })
+                    .expect("a card"),
                 },
             ),
             card(
                 "wlan0",
                 LinkKind::Wireless {
-                    card: "52:54:00:00:00:02".parse().expect("a card"),
+                    card: atomos_network_plan::Card::of("52:54:00:00:00:02", |_| {
+                        Some(atomos_network_plan::Found::Pci)
+                    })
+                    .expect("a card"),
                 },
             ),
         ],

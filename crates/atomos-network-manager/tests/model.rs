@@ -688,7 +688,10 @@ fn a_wireless_card_is_said_by_the_plan_s_word() {
     plan.links.push(Link {
         name: name("wlan0"),
         kind: LinkKind::Wireless {
-            card: "52:54:00:00:00:09".parse().expect("a card"),
+            card: atomos_network_plan::Card::of("52:54:00:00:00:09", |_| {
+                Some(atomos_network_plan::Found::Pci)
+            })
+            .expect("a card"),
         },
         master: None,
     });

@@ -252,6 +252,7 @@ atomos-modules/lib/atomos_modules/ingress::tests::the_clients_teller_and_the_boo
 atomos-modules/lib/atomos_modules/ingress::tests::the_environment_s_compiler_is_held_to_the_record_s_release_before_it_compiles
 atomos-modules/lib/atomos_modules/ingress::tests::the_object_is_compiled_once_kept_and_laid_where_the_loader_reads_it
 atomos-modules/lib/atomos_modules/ingress::tests::the_program_stands_in_front_of_the_network_stack_early_and_on_nothing_of_a_pool
+atomos-modules/lib/atomos_modules/ingress::tests::the_rules_name_each_card_of_a_bond_by_its_socket_and_where_it_was_found
 atomos-modules/lib/atomos_modules/setup::tests::systemd_verifies_every_line_of_the_target
 atomos-modules/lib/atomos_modules/updates::units::tests::systemd_verifies_every_line_of_the_units_that_ask_etcd
 atomos-modules/lib/atomos_modules/updates::units::tests::systemd_verifies_every_line_of_the_units_that_ask_the_clock

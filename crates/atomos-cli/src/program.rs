@@ -23,9 +23,9 @@ use crate::command_line::arguments::{
     Secrets, Serving, ShellName, SshHosts, TestArguments,
 };
 use crate::{
-    admin, approve, assignment, brake, build, cache, derived, dns, doctor, init, install,
-    installer, journal, key, ledger, lock, machine, module, publish, reading, recipes, register,
-    restore, sarif, scan, ssh_hosts, testing, together, validate, vault,
+    admin, approve, assignment, brake, build, cache, checking, derived, dns, doctor, init, install,
+    installer, journal, key, ledger, lock, module, publish, reading, recipes, register, restore,
+    sarif, scan, ssh_hosts, testing, together, validate, vault,
 };
 
 /// The atomos Network Manager's preview, which only a test's arguments
@@ -161,7 +161,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             |findings| match config {
                 // Machines' settings alone: no configuration's findings.
                 None if !settings.is_empty() => {
-                    machine::checked_each(settings, (*expectations, *plan), output)
+                    checking::checked_each(settings, (*expectations, *plan), output)
                 }
                 _ => validate::every(
                     config.as_deref(),

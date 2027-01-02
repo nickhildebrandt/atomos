@@ -35,6 +35,11 @@ atomos-error = { workspace = true }
 # read here as they read it (decision 0086).
 atomos-ingress-definition = { workspace = true }
 atomos-journal = { workspace = true }
+# A card as the hardware knows it, and the one rule a card the kernel has is
+# matched by (`Card::is`): the socket a network arrives on found by its slot,
+# or by its address and where it was found, as its `.link` file finds it
+# (REQ-NET-888).
+atomos-network-plan = { workspace = true }
 # Its command line answered on its streams: its help and version on standard
 # output, a refusal in the journal (atomos_output::invoked_with_refusals, §6b).
 atomos-output = { workspace = true }

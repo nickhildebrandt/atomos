@@ -38,6 +38,9 @@ const GATEWAY: &str = "hostname: gw01\nnetworks:\n  \
      - network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  \
      - network: private\n    socket: a4:bb:6d:00:1f:02\n    tagged: false\n  \
      - network: guests\n    socket: a4:bb:6d:00:1f:02\n    tagged: true\n\
+     adapters:\n  - adapter: a4:bb:6d:00:1f:01\n    bus: pci\n  \
+     - adapter: a4:bb:6d:00:1f:02\n    bus: usb\n    vendor: 0bda\n    product: 8153\n    \
+     serial: \"000001\"\n\
      pools:\n  - pool: data\n    disks: [SERIAL1, SERIAL2]\n\
      layout: 0e5c1d2b\n";
 
@@ -167,7 +170,8 @@ fn the_longest_names_settings_take_are_the_longest_an_image_gives() {
         );
         let settings = atomos_settings::Settings::read(&format!(
             "hostname: box\nnetworks:\n  - network: {name:?}\n    socket: \
-             a4:bb:6d:00:1f:01\n    tagged: false\n"
+             a4:bb:6d:00:1f:01\n    tagged: false\nadapters:\n  - adapter: a4:bb:6d:00:1f:01\n    \
+             bus: pci\n"
         ));
         assert_eq!(
             refuses_the_name(&image, "networks.name"),

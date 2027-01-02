@@ -483,6 +483,16 @@ settings file's `bonds.mode` that still takes LACP where it names none is
 M3.54's to make required, as the image file's is; M3.177 renames
 `sockets` and `socket` in both files.
 
+**Amended 2027-01-01** (block socketplace; attack-r13-2 ruled (a)):
+`adapters` is a key whose home is chosen per binding as well, beside
+`bonds`: where each adapter a socket names by its hardware address was
+found is the device's wiring and the installer's to record, and an image
+file whose devices all have the same sockets may record it itself. An
+adapter is recorded in one place: written in both, the build refuses it
+at the image file's line (`atomos-cli`'s `machine::settings_for`; its
+test `an_adapter_is_recorded_in_the_configuration_or_in_the_settings`).
+The table below carries its two rows, each marked so.
+
 | Key | Home | Why there | Shared as |
 | --- | --- | --- | --- |
 | `name` | project | The project's identity (S-SHAPE-2) | identity |
@@ -546,6 +556,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `users` | image | This build's accounts; the persons among them leave for runtime data with M3.34 (section 6) | |
 | `networks` | image | The project's networks this build is on, and its own on each (S-WORD-6) | declared, attached, wired |
 | `bonds` | image | Its sockets bundled, where every device it builds has the same ones (Q-119, above) | bound once (Q-119) |
+| `adapters` | image | Where each adapter its sockets name by hardware address was found, where every device it builds has the same ones (Q-119, above; attack-r13-2). *Amended 2027-01-01* (block socketplace; attack-r13-2 ruled (a)) | bound once (Q-119) |
 | `hardware` | image | What this build is made for | |
 | `dns` | image | Where this build's resolver forwards (the resolver of the machine; L4) | |
 | `firewall` | image | What one network reaches of another through this build | |
@@ -565,6 +576,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `hostname` | installation | A single machine's name: two machines of one image are two machines (a device of a class is named by its image at boot, Q-273) | |
 | `networks` | installation | Which of the device's sockets each network of its image is on, tagged or not: the device's wiring (Q-116) | declared, attached, wired |
 | `bonds` | installation | The device's sockets bundled into one (Q-116), where its image file does not bundle them (Q-119, above) | bound once (Q-119) |
+| `adapters` | installation | Where each of the device's adapters its sockets name by hardware address was found (attack-r13-2), where its image file does not record it (Q-119, above). *Amended 2027-01-01* (block socketplace; attack-r13-2 ruled (a)) | bound once (Q-119) |
 | `pools` | installation | Which of the device's disks each pool of its image is made of | declared, wired |
 | `layout` | installation | The checksum of the storage layout the device was installed against, so an update refuses to change it silently | |
 

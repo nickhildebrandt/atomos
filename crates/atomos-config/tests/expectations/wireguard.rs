@@ -678,10 +678,16 @@ fn a_tunnel_s_seal_on_a_dial_is_asked_by_the_device_the_dial_runs_over() {
                   key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
     "};
     let sealed = |bound: &str| {
+        // The card a socket names by its address, recorded where it was found.
+        let found = if bound.is_empty() {
+            ""
+        } else {
+            "adapters:\n  - adapter: \"52:54:00:00:1f:09\"\n    bus: pci\n"
+        };
         let source = format!(
             "networks:\n  - network: uplink\n    pppoe:\n      username: isp\n      password: \
              vault:isp\n{bound}  - network: vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
-             149.112.112.112]\nvault:\n  unlock: passphrase\n"
+             149.112.112.112]\nvault:\n  unlock: passphrase\n{found}"
         );
         check_of(
             &derive(&with_its_tunnel(blocks, &source)),

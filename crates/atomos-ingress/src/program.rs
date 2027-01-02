@@ -73,6 +73,7 @@ use atomos_journal::message::ingress::{
     INGRESS_LOADED, INGRESS_NOT_UNLOADED, INGRESS_UNLOADED, NETWORK_ATTACHED, NETWORK_DETACHED,
     NETWORK_NOT_ATTACHED, NETWORK_NOT_DETACHED,
 };
+use atomos_network_plan::Card;
 
 use crate::command_line::{self, Carded, Written};
 use crate::journal;
@@ -313,7 +314,7 @@ pub fn run<K: Kernel>(
                 .map(|(socket, attachments)| {
                     if is(&command_line::ATTACH_CARD) {
                         attach_card(
-                            (card.as_str(), socket.as_str()),
+                            (card.as_str(), &socket),
                             &attachments,
                             context,
                             kernel,
@@ -334,10 +335,7 @@ pub fn run<K: Kernel>(
 /// The socket of the card `card` -- its name ([`card_socket`]) -- and the
 /// attachments it is given, each of a network that arrives on the card --
 /// the socket one of its sockets -- and no interface twice.
-fn on_the_card(
-    card: &str,
-    attachments: Vec<Attachment>,
-) -> Result<(String, Vec<Attachment>), Asked> {
+fn on_the_card(card: &str, attachments: Vec<Attachment>) -> Result<(Card, Vec<Attachment>), Asked> {
     for (at, attachment) in attachments.iter().enumerate() {
         if attachments
             .iter()
@@ -350,7 +348,7 @@ fn on_the_card(
     let socket = card_socket(card, &attachments).ok_or_else(|| Asked::Unnamed(card.to_owned()))?;
     for attachment in &attachments {
         if !attachment.sockets.contains(&socket) {
-            return Err(Asked::Elsewhere(attachment.to_string(), socket));
+            return Err(Asked::Elsewhere(attachment.to_string(), socket.to_string()));
         }
     }
     Ok((socket, attachments))
@@ -769,7 +767,7 @@ fn networks_said(attachments: &[Attachment]) -> String {
 /// `name`, whose socket is `socket`, and what a card that went left taken
 /// away.
 fn attach_card<K: Kernel>(
-    (name, socket): (&str, &str),
+    (name, socket): (&str, &Card),
     attachments: &[Attachment],
     context: &Context,
     kernel: &mut K,
@@ -837,7 +835,7 @@ fn attach_card<K: Kernel>(
 /// the card's before it went -- taken away with their links. The link made,
 /// and whether a bond held the card already.
 fn card_attached<K: Kernel>(
-    socket: &str,
+    socket: &Card,
     attachments: &[Attachment],
     context: &Context,
     kernel: &mut K,
@@ -845,7 +843,7 @@ fn card_attached<K: Kernel>(
     let _lock = locked(&context.pins)?;
     let interfaces = &context.interfaces;
     let card =
-        ports::card(interfaces, socket).ok_or_else(|| Unprotected::Cardless(socket.to_owned()))?;
+        ports::card(interfaces, socket).ok_or_else(|| Unprotected::Cardless(socket.to_string()))?;
     let gone = went(attachments, interfaces, kernel)?;
     for at in &gone {
         kernel.remove(*at).map_err(Unprotected::Kernel)?;
@@ -888,7 +886,7 @@ fn went<K: Kernel>(
 /// `detach-card`: the networks of `attachments` no longer judged on the
 /// card `socket`.
 fn detach_card<K: Kernel>(
-    socket: &str,
+    socket: &Card,
     attachments: &[Attachment],
     context: &Context,
     kernel: &mut K,
@@ -926,7 +924,7 @@ fn detach_card<K: Kernel>(
 /// interface that went -- the card, where it went -- taken away, and each
 /// link no network needs any more with them.
 fn card_detached<K: Kernel>(
-    socket: &str,
+    socket: &Card,
     attachments: &[Attachment],
     context: &Context,
     kernel: &mut K,
@@ -958,6 +956,7 @@ mod tests {
         NETWORK_NOT_ATTACHED, NETWORK_NOT_DETACHED,
     };
     use atomos_journal::{Priority, Recording};
+    use atomos_network_plan::Card;
 
     use super::{Asked, Context, Kernel, Unprotected, run};
     use crate::command_line::COMMAND_LINE;
@@ -1052,6 +1051,16 @@ mod tests {
         }
     }
 
+    /// A card's device at a slot of the PCI bus beneath `at`, as sysfs
+    /// links it: where a card bound by its address is found
+    /// (`Card::is`).
+    fn on_pci(at: &Path) -> std::path::PathBuf {
+        let device = at.join("0000:00:00.0");
+        std::fs::create_dir_all(&device).expect("a card");
+        std::os::unix::fs::symlink("/sys/bus/pci", device.join("subsystem")).expect("its bus");
+        device
+    }
+
     /// A machine's directories, in `root`: the pins', the interfaces' --
     /// `lan` at 3, a port, `voice` at 7 on it, `bond` at 4 a bond holding
     /// the card `eth1` at 5, `guests` at 8 on the bond, and the card `eth2`
@@ -1082,8 +1091,7 @@ mod tests {
             std::fs::write(at.join("iflink"), format!("{iflink}\n")).expect("its link");
         }
         for (card, address) in [("eth1", "52:54:00:00:00:01"), ("eth2", "52:54:00:00:00:02")] {
-            let device = root.join("devices").join(card);
-            std::fs::create_dir_all(&device).expect("a card");
+            let device = on_pci(&root.join("devices").join(card));
             let at = context.interfaces.join(card);
             std::os::unix::fs::symlink(&device, at.join("device")).expect("its device");
             std::fs::write(at.join("address"), format!("{address}\n")).expect("its address");
@@ -1351,7 +1359,7 @@ mod tests {
         // VLAN's frames arrive with their tags taken off.
         let mut kernel = Stand::default();
         let (code, journal) = ran(
-            &["attach", "3:bond+52:54:00:00:00:02=early"],
+            &["attach", "3:bond+52:54:00:00:00:02~pci=early"],
             &context,
             &mut kernel,
         );
@@ -1383,16 +1391,23 @@ mod tests {
     /// The bond's own network and its VLAN, each arriving on both cards the
     /// binding names.
     const ON_THE_BOND: [&str; 2] = [
-        "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early",
-        "4:guests/20+52:54:00:00:00:01+52:54:00:00:00:02=early,dhcp@10.20.0.0",
+        "3:bond+52:54:00:00:00:01~pci+52:54:00:00:00:02~pci=early",
+        "4:guests/20+52:54:00:00:00:01~pci+52:54:00:00:00:02~pci=early,dhcp@10.20.0.0",
     ];
+
+    /// The socket of `eth1`, the bond's card, where it was found.
+    const ETH1: &str = "52:54:00:00:00:01~pci";
+
+    /// The socket of `eth2`, not the bond's yet, where it was found.
+    const ETH2: &str = "52:54:00:00:00:02~pci";
 
     /// `verb` of the card `socket`, for the networks of [`ON_THE_BOND`],
     /// by its name as its unit is given it: `bond-1` or `bond-2`.
     fn carded(verb: &str, socket: &str, context: &Context, kernel: &mut Stand) -> (u8, Recording) {
         let attachments = ON_THE_BOND
             .map(|written| atomos_ingress_definition::attachment::read(written).expect("one"));
-        let name = atomos_ingress_definition::units::card_name(&attachments, socket)
+        let socket = Card::of_word(socket).expect("a socket");
+        let name = atomos_ingress_definition::units::card_name(&attachments, &socket)
             .expect("a card of the bond");
         let mut words = vec![verb, name.as_str()];
         words.extend(ON_THE_BOND);
@@ -1412,7 +1427,7 @@ mod tests {
             entries: BTreeMap::from([([9, 0], [1, 1])]),
             ..Stand::default()
         };
-        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        let (code, journal) = carded("attach-card", ETH2, &context, &mut kernel);
         assert_eq!(code, 0, "{journal:?}");
         assert!(
             written(&journal).contains(
@@ -1437,7 +1452,7 @@ mod tests {
             .entries
             .extend([([10, 0], [1, 3]), ([10, 20], [3, 4])]);
         kernel.links.insert(10, 0);
-        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        let (code, journal) = carded("attach-card", ETH2, &context, &mut kernel);
         assert_eq!(code, 0, "{journal:?}");
         assert!(
             written(&journal).contains("(6, a link there already; the bond's already)"),
@@ -1468,7 +1483,7 @@ mod tests {
         let eth2 = context.interfaces.join("eth2");
         std::fs::write(eth2.join("address"), "52:54:00:00:00:01\n").expect("the bond's");
         let mut kernel = Stand::default();
-        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        let (code, journal) = carded("attach-card", ETH2, &context, &mut kernel);
         assert_eq!(code, super::NO_CARD_YET, "{journal:?}");
         assert!(
             written(&journal).contains("no card is the socket 52:54:00:00:00:02"),
@@ -1476,7 +1491,7 @@ mod tests {
         );
         assert_eq!(kernel.entries, BTreeMap::new());
         assert_eq!(kernel.made, [] as [u32; 0]);
-        let (code, journal) = carded("attach-card", "52:54:00:00:00:01", &context, &mut kernel);
+        let (code, journal) = carded("attach-card", ETH1, &context, &mut kernel);
         assert_eq!(code, 0, "{journal:?}");
         assert_eq!(
             kernel.entries,
@@ -1491,7 +1506,7 @@ mod tests {
         )
         .expect("its own");
         std::os::unix::fs::symlink("../bond", eth2.join("master")).expect("the bond's");
-        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        let (code, journal) = carded("attach-card", ETH2, &context, &mut kernel);
         assert_eq!(code, 0, "{journal:?}");
         assert!(
             written(&journal).contains("the bond's already"),
@@ -1521,7 +1536,7 @@ mod tests {
             links: BTreeMap::from([(6, 6), (5, 5)]),
             ..Stand::default()
         };
-        let (code, journal) = carded("detach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        let (code, journal) = carded("detach-card", ETH2, &context, &mut kernel);
         assert_eq!(code, 0, "{journal:?}");
         assert!(
             written(&journal).contains(
@@ -1541,7 +1556,7 @@ mod tests {
             ..Stand::default()
         };
         std::fs::remove_dir_all(context.interfaces.join("eth2")).expect("taken away");
-        let (code, journal) = carded("detach-card", "52:54:00:00:00:02", &context, &mut gone);
+        let (code, journal) = carded("detach-card", ETH2, &context, &mut gone);
         assert_eq!(code, 0, "{journal:?}");
         // Another network's entry there is no card's to take: it stays, and
         // the link's pin with it, until that network's unit is started.
@@ -1549,7 +1564,7 @@ mod tests {
         assert_eq!(gone.unlinked, [] as [u32; 0]);
         // And a card that is not there is judged for nothing, its run ending
         // as one inside a bond's taking does.
-        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut gone);
+        let (code, journal) = carded("attach-card", ETH2, &context, &mut gone);
         assert_eq!(code, super::NO_CARD_YET);
         assert!(
             written(&journal).contains(
@@ -1571,8 +1586,7 @@ mod tests {
         std::fs::write(at.join("ifindex"), format!("{ifindex}\n")).expect("its index");
         std::fs::write(at.join("iflink"), format!("{ifindex}\n")).expect("its link");
         std::fs::write(at.join("address"), format!("{address}\n")).expect("the bond's address");
-        let device = context.interfaces.join("..").join("devices").join(name);
-        std::fs::create_dir_all(&device).expect("its device");
+        let device = on_pci(&context.interfaces.join("..").join("devices").join(name));
         std::os::unix::fs::symlink(&device, at.join("device")).expect("a card's device");
     }
 
@@ -1603,7 +1617,7 @@ mod tests {
         let (code, journal) = ran(
             &[
                 "attach",
-                "3:bond+52:54:00:00:00:02+52:54:00:00:00:09=early",
+                "3:bond+52:54:00:00:00:02~pci+52:54:00:00:00:09~pci=early",
                 "carded",
             ],
             &context,
@@ -1636,7 +1650,7 @@ mod tests {
         let context = machine(root.path());
         std::os::unix::fs::symlink("../bond", context.interfaces.join("eth1").join("master"))
             .expect("eth1's bond");
-        let both = "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early";
+        let both = "3:bond+52:54:00:00:00:01~pci+52:54:00:00:00:02~pci=early";
         // eth1, at 5, held, and eth2, at 6, out of every bond, are cards
         // there with units of their own: their entries stay, and their
         // links. The entry at 4, on the bond, which is no card, goes.
@@ -1672,7 +1686,7 @@ mod tests {
             ..Stand::default()
         };
         let (code, journal) = ran(
-            &["detach", "9:gone/30+52:54:00:00:00:02=early"],
+            &["detach", "9:gone/30+52:54:00:00:00:02~pci=early"],
             &context,
             &mut kernel,
         );
@@ -1691,7 +1705,7 @@ mod tests {
         let (code, journal) = ran(
             &[
                 "detach",
-                "3:gone+52:54:00:00:00:02+52:54:00:00:00:09=early",
+                "3:gone+52:54:00:00:00:02~pci+52:54:00:00:00:09~pci=early",
                 "carded",
             ],
             &context,
@@ -1783,7 +1797,7 @@ mod tests {
             std::os::unix::fs::symlink("../bond", eth1.join("master")).expect("its bond");
             // eth2's unit judges it before the bond takes it.
             let mut kernel = Stand::default();
-            let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+            let (code, journal) = carded("attach-card", ETH2, &context, &mut kernel);
             assert_eq!(code, 0, "{journal:?}");
             assert_eq!(
                 kernel.entries,
@@ -1816,7 +1830,7 @@ mod tests {
     /// refuses anything else before the run: `command_line`'s refusals).
     #[test]
     fn a_network_s_unit_is_told_carded_alone_and_once_beside_its_attachment() {
-        let bonded = "3:bond+52:54:00:00:00:02=early";
+        let bonded = "3:bond+52:54:00:00:00:02~pci=early";
         for words in [
             vec!["attach", bonded, "nonsense"],
             vec!["detach", bonded, "52:54:00:00:00:02"],
@@ -1845,7 +1859,7 @@ mod tests {
                 refusing: BTreeSet::from([refusing]),
                 ..Stand::default()
             };
-            let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+            let (code, journal) = carded("attach-card", ETH2, &context, &mut kernel);
             // Done, said once, and stated of eth2, at 6, with the kernel's
             // reason: no failure of the unit, which is not run again.
             assert_eq!(code, super::CARD_REFUSED, "{refusing}: {journal:?}");
@@ -1874,7 +1888,7 @@ mod tests {
             refusing: BTreeSet::from(["link"]),
             ..Stand::default()
         };
-        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        let (code, journal) = carded("attach-card", ETH2, &context, &mut kernel);
         assert_eq!(code, super::CARD_REFUSED, "{journal:?}");
         assert_eq!(journal.entries.len(), 1, "{journal:?}");
         assert!(
@@ -1888,7 +1902,7 @@ mod tests {
                 refusing: BTreeSet::from([refusing]),
                 ..Stand::default()
             };
-            let (code, journal) = carded("detach-card", "52:54:00:00:00:02", &context, &mut kernel);
+            let (code, journal) = carded("detach-card", ETH2, &context, &mut kernel);
             assert_eq!(code, 1, "{refusing}: {journal:?}");
             assert!(
                 written(&journal).contains(
@@ -1902,8 +1916,7 @@ mod tests {
         let mut elsewhere = context;
         elsewhere.pins = root.path().join("none");
         for (verb, ended) in [("attach-card", super::CARD_REFUSED), ("detach-card", 1)] {
-            let (code, journal) =
-                carded(verb, "52:54:00:00:00:02", &elsewhere, &mut Stand::default());
+            let (code, journal) = carded(verb, ETH2, &elsewhere, &mut Stand::default());
             assert_eq!(code, ended, "{verb}");
             assert!(
                 written(&journal).contains("cannot be locked"),
@@ -1912,12 +1925,7 @@ mod tests {
         }
         // Nor a card by the socket to state the refusal of.
         std::fs::remove_dir_all(elsewhere.interfaces.join("eth2")).expect("taken away");
-        let (code, journal) = carded(
-            "attach-card",
-            "52:54:00:00:00:02",
-            &elsewhere,
-            &mut Stand::default(),
-        );
+        let (code, journal) = carded("attach-card", ETH2, &elsewhere, &mut Stand::default());
         assert_eq!(code, super::CARD_REFUSED, "{journal:?}");
         assert!(
             written(&journal).contains("; no card is the socket to state it of"),
@@ -1976,8 +1984,8 @@ mod tests {
         );
         // One network twice, by its number or by its interface.
         for twice in [
-            "3:other+52:54:00:00:00:02=early",
-            "5:bond+52:54:00:00:00:02=early",
+            "3:other+52:54:00:00:00:02~pci=early",
+            "5:bond+52:54:00:00:00:02~pci=early",
         ] {
             assert_eq!(
                 refused(&["detach-card", "bond-2", ON_THE_BOND[0], twice]),

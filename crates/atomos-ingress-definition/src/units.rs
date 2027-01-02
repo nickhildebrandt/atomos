@@ -8,6 +8,7 @@
 //! the machine for them, and the program and the test daemon name them
 //! alike.
 
+use atomos_network_plan::Card;
 use atomos_programs::unit_name;
 
 use crate::attachment::Attachment;
@@ -74,7 +75,7 @@ pub fn instance(interface: &str) -> String {
 /// `<network>-<number>`, which needs no escape in a unit's name or a claim's
 /// id. None where no network of them arrives on `socket`.
 #[must_use]
-pub fn card_name(attachments: &[Attachment], socket: &str) -> Option<String> {
+pub fn card_name(attachments: &[Attachment], socket: &Card) -> Option<String> {
     attachments.iter().find_map(|attachment| {
         attachment
             .sockets
@@ -103,17 +104,15 @@ pub fn card_named(name: &str) -> Option<(&str, usize)> {
 /// [`card_name`] names it: the socket at the card's number among its
 /// network's, which is the one `name` names. None where `name` is no
 /// card's name, its network is none of `attachments`, or the socket at its
-/// number is none, or no socket.
+/// number is none.
 #[must_use]
-pub fn card_socket(name: &str, attachments: &[Attachment]) -> Option<String> {
+pub fn card_socket(name: &str, attachments: &[Attachment]) -> Option<Card> {
     let (network, number) = card_named(name)?;
     let attachment = attachments
         .iter()
         .find(|attachment| attachment.interface == network)?;
     let socket = attachment.sockets.get(number - 1)?;
-    (atomos_network_plan::is_socket(socket)
-        && card_name(attachments, socket).as_deref() == Some(name))
-    .then(|| socket.clone())
+    (card_name(attachments, socket).as_deref() == Some(name)).then(|| socket.clone())
 }
 
 /// The path the card `name` ([`card_name`]) is known by among systemd's
@@ -178,7 +177,7 @@ pub const CARDED: &str = "carded";
 /// cards of the machine's bonds that have units of their own, is one the
 /// network arrives on.
 #[must_use]
-pub fn network_words(verb: &str, attachment: &Attachment, cards: &[String]) -> Vec<String> {
+pub fn network_words(verb: &str, attachment: &Attachment, cards: &[Card]) -> Vec<String> {
     let mut words = vec![verb.to_owned(), attachment.to_string()];
     if cards
         .iter()
@@ -191,39 +190,50 @@ pub fn network_words(verb: &str, attachment: &Attachment, cards: &[String]) -> V
 
 #[cfg(test)]
 mod tests {
+    use atomos_network_plan::Card;
+
     use super::{
         card_alias, card_device, card_instance, card_name, card_named, card_socket, card_upholding,
         device, instance, network_words, upholding,
     };
 
+    /// The card a word says.
+    fn card(word: &str) -> Card {
+        Card::of_word(word).expect("a card")
+    }
+
     /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_s_unit_is_told_whether_the_cards_of_its_bond_have_units() {
-        let bonded = crate::attachment::read("3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early")
-            .expect("an attachment");
+        let bonded =
+            crate::attachment::read("3:bond+52:54:00:00:00:01~pci+52:54:00:00:00:02~pci=early")
+                .expect("an attachment");
         let cards = [
-            "52:54:00:00:00:02".to_owned(),
-            "52:54:00:00:00:09".to_owned(),
-            "52:54:00:00:00:01".to_owned(),
+            card("52:54:00:00:00:02~pci"),
+            card("52:54:00:00:00:09~pci"),
+            card("52:54:00:00:00:01~pci"),
         ];
         assert_eq!(
             network_words("attach", &bonded, &cards),
             [
                 "attach",
-                "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early",
+                "3:bond+52:54:00:00:00:01~pci+52:54:00:00:00:02~pci=early",
                 "carded",
             ]
         );
         // A bond none of whose cards has a unit: nothing beside.
         assert_eq!(
             network_words("attach", &bonded, &cards[1..2]),
-            ["attach", "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early"]
+            [
+                "attach",
+                "3:bond+52:54:00:00:00:01~pci+52:54:00:00:00:02~pci=early"
+            ]
         );
         // A network on a card in no bond: no card of its has a unit.
-        let plain = crate::attachment::read("1:lan+52:54:00:00:00:07=early").expect("one");
+        let plain = crate::attachment::read("1:lan+52:54:00:00:00:07~pci=early").expect("one");
         assert_eq!(
             network_words("detach", &plain, &cards),
-            ["detach", "1:lan+52:54:00:00:00:07=early"]
+            ["detach", "1:lan+52:54:00:00:00:07~pci=early"]
         );
     }
 
@@ -280,23 +290,31 @@ mod tests {
     #[test]
     fn a_card_is_named_by_the_first_network_on_it_and_its_number_and_looked_up_by_that_name() {
         let attachments = [
-            "1:lan+52:54:00:00:00:07=early",
-            "3:bond+52:54:00:00:00:01+pci-0000:00:10.0=early",
-            "4:guests/20+52:54:00:00:00:01+pci-0000:00:10.0=early",
+            "1:lan+52:54:00:00:00:07~pci=early",
+            "3:bond+52:54:00:00:00:01~pci+pci-0000:00:10.0=early",
+            "4:guests/20+52:54:00:00:00:01~pci+pci-0000:00:10.0=early",
         ]
         .map(|written| crate::attachment::read(written).expect("an attachment"));
         assert_eq!(
-            card_name(&attachments, "pci-0000:00:10.0").as_deref(),
+            card_name(&attachments, &card("pci-0000:00:10.0")).as_deref(),
             Some("bond-2")
         );
         assert_eq!(
-            card_name(&attachments, "52:54:00:00:00:01").as_deref(),
+            card_name(&attachments, &card("52:54:00:00:00:01~pci")).as_deref(),
             Some("bond-1")
         );
-        assert_eq!(card_name(&attachments, "52:54:00:00:00:09"), None);
         assert_eq!(
-            card_socket("bond-2", &attachments).as_deref(),
-            Some("pci-0000:00:10.0")
+            card_name(&attachments, &card("52:54:00:00:00:09~pci")),
+            None
+        );
+        // The bond's card's address, found elsewhere, is another card.
+        assert_eq!(
+            card_name(&attachments, &card("52:54:00:00:00:01~usb~0525~a4a2")),
+            None
+        );
+        assert_eq!(
+            card_socket("bond-2", &attachments),
+            Some(card("pci-0000:00:10.0"))
         );
         // Each card by the first network on it alone, at a number it has.
         for name in ["guests-1", "bond-3", "other-1", "bond-0", "bond"] {
@@ -305,8 +323,8 @@ mod tests {
         // Given the bond's networks alone, as its card's unit is, a card's
         // name reads the same.
         assert_eq!(
-            card_socket("bond-1", &attachments[1..]).as_deref(),
-            Some("52:54:00:00:00:01")
+            card_socket("bond-1", &attachments[1..]),
+            Some(card("52:54:00:00:00:01~pci"))
         );
     }
 

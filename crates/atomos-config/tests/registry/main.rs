@@ -324,7 +324,7 @@ fn a_variable_s_value_is_the_one_field_of_any_shape() {
 /// project file, whose help an editor shows as the JSON Schema's
 /// `description`: their blocks whole, and the fields of older blocks they
 /// added, as `(block, Some(key))`.
-const PLAIN: [(&str, Option<&str>); 31] = [
+const PLAIN: [(&str, Option<&str>); 33] = [
     ("Workload", None),
     ("Migrations", None),
     ("VolumeMount", None),
@@ -356,6 +356,8 @@ const PLAIN: [(&str, Option<&str>); 31] = [
     ("Pool", Some("survives")),
     ("Pool", Some("accelerate")),
     ("Service", Some("devices")),
+    ("Adapter", None),
+    ("ImageFile", Some("adapters")),
 ];
 
 /// What a help a person reads does not carry: a reference into atomos's

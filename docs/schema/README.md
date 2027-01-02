@@ -75,6 +75,7 @@ is reached by naming the network it reaches into (Q-336).
 | `cryptographic_exceptions` | list | **The project's**: the servers its machines ask, and the names they serve, let in below atomos's cryptography, each alone -- `server`, a host name, or `served`, a name the machines serve, in lower case, and `allows`: `classical_key_agreement`, a key agreed without a post-quantum exchange, or `tls_1_2`, TLS 1.2 as well. Every other server is asked, and every other visitor served, with a post-quantum key exchange -- SecP384r1MLKEM1024 between atomos's machines, with X25519MLKEM768 towards the outside -- and one that offers less is refused, the refusal naming this field. Each is held until acknowledged for its name, `older-cryptography-excepted` ([decision 0066](../decisions/0066-post-quantum-key-exchange.md) as amended). What atomos itself fetches -- a build's sources, the public time servers -- needs none: atomos approves it in the product ([what atomos approves](../downloads.md#what-atomos-approves-below-the-strict-key-exchange)) |
 | `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer`, the default, or `provider`), `address` (`dhcp` or an address; unwritten, a network with a `pppoe` block dials it, a provider's is the range's first host, a class's is handed out by DHCP, and a single machine's on a network with a `range` that a machine of the project provides is derived from its name, outside the `dhcp` run and past every host held, and said among the build's decisions), `pppoe`, `gateway`, `way_out`, `priority` (its place among several ways out, Q-272); and `socket` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wifi` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one a network's `socket` names: `name`, `mode`, a fact required on every bond, as the switch it is plugged into is set to (`lacp`, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb` or `balance-alb`; decision 0100), and `sockets` |
+| `adapters` | list | Where each adapter a network's `socket` or a bond's `sockets` names by its hardware address was found: `adapter`, the address, and `bus`, a fact required on every entry -- `pci`, in a PCI slot, or `usb`, with the device's `vendor` and `product` and, where it reports one, its `serial`, as udev records them. Required for every socket by address the file names, in this file: the file that names a socket records where its adapter was found, and the settings file records its own; a socket by its PCI slot needs none ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)) |
 | `hardware` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `audio`, `wifi`, `bluetooth`. Everything here adds; nothing is on by default |
 | `retention` | map | **The project's**: how long each class of the data its machines keep is kept (decision 0160), each a whole number of days and a choice written where the project keeps a kind of the class -- `security_evidence` in every project, the journal's days among it, `90d` recommended; `personal_detail` (`7d`) and `anonymous_aggregates` (`397d`) once something the project builds keeps their kinds, refused before ([below](#everything-logs-to-the-journal); the manual's retention page gives the sources) |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, the resolvers its own resolver asks, over TLS and every answer checked, whatever it is told by a network (the owner's answer of 2026-12-22, item 11.8); required beside a fixed address on a network nobody in the project runs that is its way out -- a server behind somebody else's router. The project's own names are asked of the project's machine that runs the network it is on. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. Every resolver is asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)) -- under the name its certificate proves: the one atomos knows for Quad9's, Cloudflare's and Google's, and `tls_name` for any other -- DNS4EU's refused over TLS, as they agree no post-quantum exchange -- required there; `tls_name: none` asks in the clear, a weakening acknowledged as `dns-in-the-clear`. The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089), but the names the project's `allowances` lets through for its clients. The feeds are the project's `threats`, each a feed of the catalogue and, where it needs an account, its `key` from the vault. Turning the protection off is no switch: it is the project's `threats` leaving the feeds out. The block is the image file's alone: the project's file takes no `dns` |
@@ -2275,7 +2276,9 @@ domain. A machine that only joins networks needs none.
 Which socket a network is on is a machine's, and usually the installer's to
 record. When every machine the file builds has the same sockets — identical
 machines, a fleet of one kind, a virtual machine's cards — the file may say
-it itself (Q-119): `socket:` on the network, and `tagged:` beside it.
+it itself (Q-119): `socket:` on the network, and `tagged:` beside it; and,
+for a socket named by its hardware address, where its adapter was found,
+under `adapters:`.
 
 ```yaml
 # gw01.atomos.yaml
@@ -2318,24 +2321,53 @@ acknowledge:
 
 A socket is named by what does not change with the order the kernel found it in:
 the **PCI slot**, as udev writes the device's `ID_PATH` (`pci-0000:03:00.0`) —
-the same slot on every machine of one build — or a **hardware address**, which
-is one card's and so one machine's; or a **bond** under `bonds`, as the settings
-file declares one. `tagged` comes with every `socket` and never without one:
-exactly one network arrives untagged on a socket, and which one is written rather
-than guessed. A WLAN's socket is its radio, which joins one network and carries
-no tag, so a WLAN leaves `tagged` out.
+the same slot on every machine of one build — or a **hardware address**; or a
+**bond** under `bonds`, as the settings file declares one. A hardware address is
+any adapter's that says it — a USB adapter says its own, and the kernel records
+it as the adapter's permanent one — so a socket named by one is matched by the
+address together with where its adapter was found, recorded under `adapters`:
+`bus: pci`, matched in any PCI slot, or `bus: usb`, matched as the USB device of
+its `vendor`, `product` and `serial` as udev records them (`udevadm info
+--query=property /sys/class/net/<interface>` says `ID_BUS`, `ID_VENDOR_ID`,
+`ID_MODEL_ID` and `ID_SERIAL_SHORT`), the serial left out for a device that
+reports none. An adapter moved to another slot or port keeps its network
+(Q-119). A socket named by its PCI slot needs no entry, and an entry no socket
+names is refused. `tagged` comes with every `socket` and never without one:
+exactly one network arrives untagged on a socket, and which one is written
+rather than guessed. A WLAN's socket is its radio, which joins one network and
+carries no tag, so a WLAN leaves `tagged` out.
 
-These bindings are the settings file's kind of thing, and held to the same
-rules — the socket rule, a socket in one bond, no bond nothing uses — by the same
-check, before anything is built. **A network is bound in one place**: one with
-a `socket:` here, bound again in the settings, is refused, as is a bond declared
-in both. What the file leaves unbound is the installer's; on a **stateless**
-image nothing installs it, so the build -- and `atomos validate`, which binds
-it by the same function -- refuses one it leaves unbound unless `--settings`
-binds it, and names every network that is. A single **virtual machine**'s
-are no one's to answer: its build derives a card for each wired network the
-file leaves unbound ([above](#a-virtual-machines-disk-is-the-installers)). A **class** binds by the slot: a
-hardware address is one device's card, and refused in a class's file.
+A single machine whose uplink is a USB adapter, bound by its address:
+
+```yaml
+# workstation.atomos.yaml
+networks:
+  - network: office
+    socket: "00:e0:4c:68:01:2a"
+    tagged: false
+
+adapters:
+  - adapter: "00:e0:4c:68:01:2a"
+    bus: usb
+    vendor: "0bda"
+    product: "8153"
+    serial: "000001"
+```
+
+These bindings are the settings file's kind of thing, and held to the same rules
+— the socket rule, a socket in one bond, no bond nothing uses, every socket by
+address recorded in the file that names it and no adapter nothing names — by the
+same check, before anything is built. **A network is bound in one place**: one
+with a `socket:` here, bound again in the settings, is refused, as is a bond
+declared in both and an adapter recorded in both. What the file leaves unbound
+is the installer's; on a **stateless** image nothing installs it, so the build
+-- and `atomos validate`, which binds it by the same function -- refuses one it
+leaves unbound unless `--settings` binds it, and names every network that is. A
+single **virtual machine**'s are no one's to answer: its build derives a card
+for each wired network the file leaves unbound
+([above](#a-virtual-machines-disk-is-the-installers)). A **class** binds by the
+slot: a hardware address is one device's card, and refused in a class's file,
+and so is `adapters`.
 
 ### Dialling a PPPoE connection
 

@@ -23,6 +23,7 @@ mod assignment;
 mod brake;
 mod build;
 mod cache;
+mod checking;
 mod claiming;
 mod coverage;
 mod derived;

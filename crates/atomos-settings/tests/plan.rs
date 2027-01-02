@@ -17,8 +17,8 @@ use std::path::Path;
 use atomos_ip_address::Family;
 use atomos_network_plan::Authentication;
 use atomos_network_plan::{
-    Addressing, BondMode, CongestionControl, Country, InterfaceName, LinkKind, MacvlanMode, Plan,
-    Renewal, Rule, Span, Veto, WORLD, WayOut, Work, read,
+    Addressing, BondMode, Card, CongestionControl, Country, Found, InterfaceName, LinkKind,
+    MacvlanMode, Plan, Renewal, Rule, Span, Veto, WORLD, WayOut, Work, read,
 };
 use atomos_settings::{Address, Declared, Mode, Settings, plan, profiles};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
@@ -111,7 +111,19 @@ fn several() -> (Vec<Declared>, Settings) {
          a4:bb:6d:00:1f:02]\n  - name: modem\n    mode: active-backup\n    sockets: \
          [a4:bb:6d:00:1f:08, a4:bb:6d:00:1f:0b]\nnetworks:\n{untagged}  - network: guests\n    \
          socket: trunk\n    tagged: true\n  - network: external\n    socket: modem\n    \
-         tagged: true\n"
+         tagged: true\n{}",
+        common::machines::on_pci(&[
+            "a4:bb:6d:00:1f:02",
+            "a4:bb:6d:00:1f:03",
+            "a4:bb:6d:00:1f:08",
+            "a4:bb:6d:00:1f:09",
+            "a4:bb:6d:00:1f:0a",
+            "a4:bb:6d:00:1f:0b",
+            "a4:bb:6d:00:1f:0c",
+            "a4:bb:6d:00:1f:0d",
+            "a4:bb:6d:00:1f:0e",
+            "a4:bb:6d:00:1f:0f",
+        ])
     ))
     .expect("settings");
     settings.check_with(&networks).expect("the socket rule");
@@ -215,13 +227,20 @@ fn networks_that_come_to_one_link_s_name_are_refused_at_the_build() {
     let mut networks = declared();
     networks[0].name = "networkalpha-1".to_owned();
     networks[1].name = "networkalpha-2".to_owned();
-    let settings = Settings::read(
+    let settings = Settings::read(&format!(
         "hostname: gw01\nbonds:\n  - name: one\n    sockets: [a4:bb:6d:00:1f:02, \
          a4:bb:6d:00:1f:03]\n  - name: two\n    sockets: [a4:bb:6d:00:1f:04, \
          a4:bb:6d:00:1f:05]\nnetworks:\n  - network: networkalpha-1\n    socket: one\n    \
          tagged: false\n  - network: networkalpha-2\n    socket: two\n    tagged: false\n  - \
-         network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n",
-    )
+         network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n{}",
+        common::machines::on_pci(&[
+            "a4:bb:6d:00:1f:02",
+            "a4:bb:6d:00:1f:03",
+            "a4:bb:6d:00:1f:04",
+            "a4:bb:6d:00:1f:05",
+            "a4:bb:6d:00:1f:09",
+        ])
+    ))
     .expect("settings");
     let refused = plan(&networks, &[], &settings, None).expect_err("one name twice");
     assert_eq!(
@@ -244,14 +263,19 @@ fn networks_above_ports_that_come_to_one_port_s_name_are_refused_at_the_build() 
             ..plain("voice", Address::Dhcp)
         },
     ]);
-    let settings = Settings::read(
+    let settings = Settings::read(&format!(
         "hostname: gw01\nnetworks:\n  - network: networkalpha-1\n    socket: \
          a4:bb:6d:00:1f:02\n    tagged: false\n  - network: guests\n    socket: \
          a4:bb:6d:00:1f:02\n    tagged: true\n  - network: networkalpha-2\n    socket: \
          a4:bb:6d:00:1f:0a\n    tagged: false\n  - network: voice\n    socket: \
          a4:bb:6d:00:1f:0a\n    tagged: true\n  - network: office\n    socket: \
-         a4:bb:6d:00:1f:09\n    tagged: false\n",
-    )
+         a4:bb:6d:00:1f:09\n    tagged: false\n{}",
+        common::machines::on_pci(&[
+            "a4:bb:6d:00:1f:02",
+            "a4:bb:6d:00:1f:0a",
+            "a4:bb:6d:00:1f:09"
+        ])
+    ))
     .expect("settings");
     let refused = plan(&networks, &[], &settings, None).expect_err("one name twice");
     assert_eq!(
@@ -337,18 +361,25 @@ fn above(parent: &str) -> LinkKind {
 }
 
 /// A wired card the settings name `socket`: its identity, as the plan
-/// carries it.
+/// carries it -- a card by its address found on PCI, as the machines'
+/// settings record each ([`common::machines::on_pci`]).
 fn wired(socket: &str) -> LinkKind {
     LinkKind::Ethernet {
-        card: socket.parse().expect("a card's identity"),
+        card: found_on_pci(socket),
     }
 }
 
 /// A wireless card the settings name `socket`.
 fn wireless(socket: &str) -> LinkKind {
     LinkKind::Wireless {
-        card: socket.parse().expect("a card's identity"),
+        card: found_on_pci(socket),
     }
+}
+
+/// The card the settings name `socket`, by its address found on PCI or by
+/// its slot.
+fn found_on_pci(socket: &str) -> Card {
+    Card::of(socket, |_| Some(Found::Pci)).expect("a card's identity")
 }
 
 /// A VLAN device of `id` on `parent`.
@@ -1096,10 +1127,11 @@ fn a_socket_that_names_no_card_is_refused_by_the_plan_and_by_the_keyfiles() {
         .find(|wiring| wiring.network == "office")
         .expect("the office's wiring");
     office.socket = "wlan0".to_owned();
-    let said = format!(
-        "the network office gives \"wlan0\" where its network plan needs {}",
-        atomos_network_plan::A_SOCKET
-    );
+    // What the settings' binding needs beside the socket's form: where an
+    // adapter named by its address was found.
+    let said = "the network office gives \"wlan0\" where its network plan needs a hardware \
+                address as six lowercase hex pairs, a4:bb:6d:00:1f:01, with where its adapter \
+                was found under `adapters`, or the PCI slot as udev writes it, pci-0000:03:00.0";
     let refused = plan(&declared(), &[], &unchecked, None).expect_err("no card");
     assert_eq!(refused.to_string(), said);
     let refused = profiles(&declared(), &unchecked).expect_err("no card");

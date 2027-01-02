@@ -5,7 +5,7 @@
 //!
 //! A network's [`Attachment`] is written
 //! `<number>:<interface>[/<vlan>][+<socket>...]=<protection>,...[@<subnet>]`
-//! -- `3:voice/30+52:54:00:12:34:56=early,dhcp,storm@10.30.0.0` -- one
+//! -- `3:voice/30+52:54:00:12:34:56~pci=early,dhcp,storm@10.30.0.0` -- one
 //! argument of the program's command line, which the build derives from the
 //! configuration and nobody writes by hand. The number is the network's, the build's own, which the
 //! program keeps every record of the network's sources and every budget of
@@ -15,9 +15,12 @@
 //! one a network arriving tagged declares, whose frames the program judges
 //! on its port (atomos-ingress's `xdp::ports`); `/` is in no interface's name, so it can mean
 //! nothing else. Each socket is a piece of the machine's hardware the
-//! network arrives on, as the machine's binding names it -- a hardware
-//! address, or a PCI slot as udev writes it (`pci-0000:03:00.0`): its card,
-//! or each card of the bond it is on. A network on a bond is judged on the
+//! network arrives on, as the machine's binding names it and the hardware
+//! knows it (atomos-network-plan's `Card::word`) -- a PCI slot as udev
+//! writes it (`pci-0000:03:00.0`), or a hardware address and where the card
+//! was found (`52:54:00:12:34:56~pci`, `02:5a:7e:13:00:01~usb~0525~a4a2`),
+//! since an address alone is any adapter's that says it (REQ-NET-888): its
+//! card, or each card of the bond it is on. A network on a bond is judged on the
 //! bond's cards (`xdp::ports`), and a network whose interface is not there is a
 //! fault of the hardware only where none of its sockets is (`assess`). The
 //! subnet is the one Kea serves there, by its first
@@ -28,6 +31,8 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::net::Ipv4Addr;
+
+use atomos_network_plan::Card;
 
 /// What the program does on an interface, each a bit of what the loader
 /// sets it to (`PROTECT_*` in `ingress.c`).
@@ -89,10 +94,10 @@ pub struct Attachment {
     /// The VLAN the interface is, as the network declares it, where it
     /// arrives tagged: its frames are judged on its port.
     pub vlan: Option<u16>,
-    /// The sockets it arrives on, as the machine's binding names them: its
-    /// card, or the cards of the bond it is on -- none where the machine is
-    /// not bound.
-    pub sockets: Vec<String>,
+    /// The sockets it arrives on, as the machine's binding names them and
+    /// the hardware knows them: its card, or the cards of the bond it is on
+    /// -- none where the machine is not bound.
+    pub sockets: Vec<Card>,
     /// What the program does there; never none.
     pub protections: BTreeSet<Protection>,
     /// The subnet Kea serves there, by its first address -- Kea's number
@@ -118,8 +123,8 @@ impl fmt::Display for Attachment {
         if let Some(vlan) = self.vlan {
             write!(formatter, "/{vlan}")?;
         }
-        for socket in &self.sockets {
-            write!(formatter, "+{socket}")?;
+        for word in self.sockets.iter().filter_map(Card::word) {
+            write!(formatter, "+{word}")?;
         }
         write!(formatter, "={}", words.join(","))?;
         match self.subnet {
@@ -160,8 +165,10 @@ pub enum Error {
     Vlan(String),
     /// A socket the machine's binding cannot name, or one named twice.
     #[error(
-        "`{0}` is no socket: a hardware address as six lowercase hex pairs, \
-         a4:bb:6d:00:1f:01, or a PCI slot as udev writes it, pci-0000:03:00.0 -- each once"
+        "`{0}` is no socket: a PCI slot as udev writes it, pci-0000:03:00.0, or a hardware \
+         address as six lowercase hex pairs and where the card was found, \
+         a4:bb:6d:00:1f:01~pci or a4:bb:6d:00:1f:01~usb~<vendor>~<product>[~<serial in hex>] \
+         -- each once"
     )]
     Socket(String),
     /// None at all.
@@ -202,12 +209,18 @@ pub fn read(written: &str) -> Result<Attachment, Error> {
         .ok_or_else(|| Error::Number(number.to_owned()))?;
     let mut parts = named_as.split('+');
     let named_as = parts.next().unwrap_or_default();
-    let mut sockets: Vec<String> = Vec::new();
-    for socket in parts {
-        if !atomos_network_plan::is_socket(socket) || sockets.iter().any(|seen| seen == socket) {
-            return Err(Error::Socket(socket.to_owned()));
+    let mut sockets: Vec<Card> = Vec::new();
+    for word in parts {
+        let card = Card::of_word(word).map_err(|_| Error::Socket(word.to_owned()))?;
+        // Each card once, by its address or slot alone: one address is one
+        // card's, wherever it was found.
+        if sockets
+            .iter()
+            .any(|seen| seen.to_string() == card.to_string())
+        {
+            return Err(Error::Socket(word.to_owned()));
         }
-        sockets.push(socket.to_owned());
+        sockets.push(card);
     }
     let (interface, vlan) = match named_as.split_once('/') {
         Some((interface, vlan)) => (
@@ -281,9 +294,15 @@ fn named(name: &str) -> bool {
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_network_plan::{Card, Found};
     use proptest::prelude::*;
 
     use super::{Attachment, Error, Protection, read};
+
+    /// The card a word says ([`Card::word`]).
+    fn card(word: &str) -> Card {
+        Card::of_word(word).expect("a card")
+    }
 
     /// The subnet the tests' DHCP is served on.
     const SERVED: std::net::Ipv4Addr = std::net::Ipv4Addr::new(192, 168, 10, 0);
@@ -296,6 +315,32 @@ mod tests {
             sockets: Vec::new(),
             protections: protections.iter().copied().collect(),
             subnet: protections.contains(&Protection::Dhcp).then_some(SERVED),
+        }
+    }
+
+    #[test]
+    fn the_attachment_the_module_shows_is_one_the_reader_takes() {
+        // The module's words, whose backquoted pieces that start with a
+        // number and give a protection are attachments it shows.
+        let documented = include_str!("attachment.rs")
+            .lines()
+            .filter_map(|line| line.strip_prefix("//!"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let shown: Vec<&str> = documented
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|piece| {
+                piece.starts_with(|first: char| first.is_ascii_digit()) && piece.contains('=')
+            })
+            .collect();
+        assert!(!shown.is_empty(), "{documented}");
+        for attachment in shown {
+            assert_eq!(
+                read(attachment).map(|read| read.to_string()),
+                Ok(attachment.to_owned())
+            );
         }
     }
 
@@ -321,14 +366,18 @@ mod tests {
                 ..attached(3, "voice", &[Protection::Early, Protection::Storm])
             })
         );
-        // One on a bond names the bond's cards, by hardware address or slot.
+        // One on a bond names the bond's cards, by slot, or by hardware
+        // address and where the card was found.
         assert_eq!(
-            read("5:guests/20+52:54:00:12:34:56+pci-0000:00:1f.7=early"),
+            read(
+                "5:guests/20+52:54:00:12:34:56~pci+pci-0000:00:1f.7+02:5a:7e:13:00:01~usb~0525~a4a2=early"
+            ),
             Ok(Attachment {
                 vlan: Some(20),
                 sockets: vec![
-                    "52:54:00:12:34:56".to_owned(),
-                    "pci-0000:00:1f.7".to_owned()
+                    card("52:54:00:12:34:56~pci"),
+                    card("pci-0000:00:1f.7"),
+                    card("02:5a:7e:13:00:01~usb~0525~a4a2"),
                 ],
                 ..attached(5, "guests", &[Protection::Early])
             })
@@ -354,12 +403,12 @@ mod tests {
         assert_eq!(all.to_string(), "7:lan=early,dhcp,storm@192.168.10.0");
         let tagged = Attachment {
             vlan: Some(4094),
-            sockets: vec!["a4:bb:6d:00:1f:01".to_owned()],
+            sockets: vec![card("a4:bb:6d:00:1f:01~pci")],
             ..all
         };
         assert_eq!(
             tagged.to_string(),
-            "7:lan/4094+a4:bb:6d:00:1f:01=early,dhcp,storm@192.168.10.0"
+            "7:lan/4094+a4:bb:6d:00:1f:01~pci=early,dhcp,storm@192.168.10.0"
         );
         assert_eq!(attached(1, "wan", &[Protection::Dhcp]).bits(), 2);
         assert_eq!(Protection::Storm.to_string(), "storm");
@@ -399,6 +448,11 @@ mod tests {
         assert_eq!(read("1:/30=early"), Err(Error::Interface(String::new())));
         for socket in [
             "",
+            // An address alone: where the card was found is missing
+            // (REQ-NET-888).
+            "52:54:00:12:34:56",
+            "52:54:00:12:34:56~",
+            "52:54:00:12:34:56~usb",
             "52:54:00:12:34",
             "52:54:00:12:34:5G",
             "52:54:00:12:34:5",
@@ -417,8 +471,13 @@ mod tests {
             );
         }
         assert_eq!(
-            read("1:lan+52:54:00:12:34:56+52:54:00:12:34:56=early"),
-            Err(Error::Socket("52:54:00:12:34:56".to_owned()))
+            read("1:lan+52:54:00:12:34:56~pci+52:54:00:12:34:56~pci=early"),
+            Err(Error::Socket("52:54:00:12:34:56~pci".to_owned()))
+        );
+        // One address is one card's, wherever it was found.
+        assert_eq!(
+            read("1:lan+52:54:00:12:34:56~pci+52:54:00:12:34:56~usb~0525~a4a2=early"),
+            Err(Error::Socket("52:54:00:12:34:56~usb~0525~a4a2".to_owned()))
         );
         assert_eq!(read("1:lan=early,"), Err(Error::Protection(String::new())));
         assert_eq!(
@@ -469,8 +528,10 @@ mod tests {
         );
         assert_eq!(
             Error::Socket("x".to_owned()).to_string(),
-            "`x` is no socket: a hardware address as six lowercase hex pairs, a4:bb:6d:00:1f:01, \
-             or a PCI slot as udev writes it, pci-0000:03:00.0 -- each once"
+            "`x` is no socket: a PCI slot as udev writes it, pci-0000:03:00.0, or a hardware \
+             address as six lowercase hex pairs and where the card was found, \
+             a4:bb:6d:00:1f:01~pci or a4:bb:6d:00:1f:01~usb~<vendor>~<product>[~<serial in hex>] \
+             -- each once"
         );
         assert_eq!(
             Error::Unprotected("lan".to_owned()).to_string(),
@@ -504,7 +565,11 @@ mod tests {
             chosen in proptest::collection::btree_set(0..3_usize, 1..=3),
             first in any::<u32>(),
             vlan in proptest::option::of(1..=4094_u16),
-            cards in proptest::collection::btree_set(any::<[u8; 6]>(), 0..3),
+            cards in proptest::collection::btree_map(
+                any::<[u8; 6]>(),
+                proptest::option::of((any::<u16>(), any::<u16>(), proptest::option::of("[0-9A-Za-z#+.:=@_-]{1,20}"))),
+                0..3,
+            ),
             slot in proptest::option::of((any::<u16>(), any::<u8>(), 0..32_u8, 0..8_u8)),
         ) {
             prop_assume!(interface != "." && interface != "..");
@@ -513,14 +578,24 @@ mod tests {
             let subnet = protections
                 .contains(&Protection::Dhcp)
                 .then_some(std::net::Ipv4Addr::from(first));
-            let mut sockets: Vec<String> = cards
-                .iter()
-                .map(|card| {
-                    card.iter().map(|byte| atomos_hexadecimal::encode([*byte])).collect::<Vec<_>>().join(":")
+            // Each card by its address, found on PCI or on USB -- its serial
+            // any udev records, the `+` and `=` of the words around it among
+            // them -- and one by its slot.
+            let mut sockets: Vec<Card> = cards
+                .into_iter()
+                .map(|(octets, usb)| Card::PermanentAddress {
+                    address: octets.into(),
+                    found: usb.map_or(Found::Pci, |(vendor, product, serial)| {
+                        Found::Usb(atomos_network_plan::UsbDevice {
+                            vendor: vendor.into(),
+                            product: product.into(),
+                            serial: serial.map(|serial| serial.parse().expect("a serial")),
+                        })
+                    }),
                 })
                 .collect();
             sockets.extend(slot.map(|(domain, bus, device, function)| {
-                format!("pci-{domain:04x}:{bus:02x}:{device:02x}.{function}")
+                card(&format!("pci-{domain:04x}:{bus:02x}:{device:02x}.{function}"))
             }));
             let attachment = Attachment { number, interface, vlan, sockets, protections, subnet };
             prop_assert_eq!(read(&attachment.to_string()), Ok(attachment));

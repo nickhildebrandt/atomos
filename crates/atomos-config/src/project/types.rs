@@ -1543,6 +1543,11 @@ pub struct ImageFile {
     /// Sockets bundled into one, for a network's `socket` to name (Q-119).
     #[serde(default)]
     pub bonds: Vec<crate::schema::bonds::Bond>,
+    /// Where each network adapter a socket names by its hardware address
+    /// was found: an address alone is any adapter's that says it
+    /// (attack-r13-2, Q-119).
+    #[serde(default)]
+    pub adapters: Vec<crate::schema::adapters::Adapter>,
     /// Which hardware the machine has to work with, in coarse categories.
     #[serde(default)]
     pub hardware: Vec<Spanned<crate::schema::hardware::Hardware>>,
@@ -1635,6 +1640,7 @@ impl Described for ImageFile {
             users,
             networks,
             bonds,
+            adapters,
             hardware,
             dns,
             firewall,
@@ -1667,6 +1673,7 @@ impl Described for ImageFile {
                 users,
                 networks,
                 bonds,
+                adapters,
                 hardware,
                 dns,
                 firewall,
@@ -1699,6 +1706,7 @@ impl Described for ImageFile {
                 Some(users),
                 Some(networks),
                 Some(bonds),
+                Some(adapters),
                 Some(hardware),
                 Some(dns),
                 Some(firewall),
@@ -1722,7 +1730,7 @@ impl Described for ImageFile {
             None => (
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None,
+                None, None,
             ),
         };
         &Block {
@@ -1822,6 +1830,18 @@ impl Described for ImageFile {
                     Kind::List,
                     Absence::Nothing("none: no sockets bundled"),
                     "Sockets bundled into one, for a network's `socket` to name (Q-119).",
+                ),
+                Field::of(
+                    adapters,
+                    "adapters",
+                    Kind::List,
+                    Absence::Nothing(
+                        "none: no socket is named by a hardware address here; refused missing \
+                            for a socket by address this file names, which the file that names \
+                            it records",
+                    ),
+                    "Where each network adapter a socket names by its hardware address was \
+                        found: an address alone is any adapter's that says it.",
                 ),
                 Field::of(
                     hardware,

@@ -113,6 +113,12 @@ it is one of a closed set, `block` where it holds others.
 | `bonds.mode` | fact | `lacp`, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb` | Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up (decision 0100) |
 | `bonds.sockets` | fact | list of text | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
 | `bonds.switches` | fact | count | one (D5): how many independent switches the bond's sockets reach is a fact of the wiring atomos cannot know, and where machines others depend on reach a network through one switch the risk analysis raises `single-switch` in proportion (Q-613); refused at none, or at more than the bond has sockets |
+| `adapters` | list | list of block | none: no socket is named by a hardware address here; refused missing for a socket by address this file names, which the file that names it records |
+| `adapters.adapter` | identity | text | Refused: the hardware address a network's `socket` or a bond's `sockets` names the adapter by |
+| `adapters.bus` | fact | `pci`, `usb` | Refused: where the adapter was found, which its address does not say -- a USB adapter says an address of its own -- and atomos cannot know the machine's hardware |
+| `adapters.vendor` | fact | text | none: an adapter in a PCI slot, which is matched by its address and that it is in a PCI slot; refused missing on USB, and written on PCI |
+| `adapters.product` | fact | text | none: an adapter in a PCI slot, which is matched by its address and that it is in a PCI slot; refused missing on USB, and written on PCI |
+| `adapters.serial` | fact | text | none: a USB device that reports no serial number, matched by its address, vendor and product alone, or an adapter in a PCI slot; refused written on PCI |
 | `hardware` | fact | list of `amd_graphics`, `intel_graphics`, `audio`, `wifi`, `bluetooth` | none: the Debian standard and no more |
 | `dns` | feature | block | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
 | `dns.upstream` | fact | list of text | Refused: which resolvers; `dns` written is written for them, and atomos cannot know whose the operator trusts |

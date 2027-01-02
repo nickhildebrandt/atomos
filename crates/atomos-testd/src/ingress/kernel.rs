@@ -572,7 +572,8 @@ impl Units for Machine {
     }
 
     fn card(&mut self, socket: &str) -> Option<(String, u32)> {
-        let index = atomos_ingress::xdp::ports::card(Path::new(INTERFACES), socket)?;
+        let socket = atomos_network_plan::Card::of_word(socket).ok()?;
+        let index = atomos_ingress::xdp::ports::card(Path::new(INTERFACES), &socket)?;
         Some((named(index)?, index))
     }
 

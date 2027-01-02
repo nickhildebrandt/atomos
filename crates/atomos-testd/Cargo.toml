@@ -169,6 +169,10 @@ atomos-namespace = { workspace = true }
 # daemon's own (`wireguard-listens`, `wireguard-keyed`, `wireguard-peer`
 # and their breakers; roadmap M21.10), no `wg` in any image.
 atomos-netlink = { workspace = true }
+# A card as the hardware knows it, read from the word `card-returned` is
+# given the card by -- its slot, or its address and where it was found --
+# and looked up by the ingress program's own rule (REQ-NET-888).
+atomos-network-plan = { workspace = true }
 # NTS's key exchange records and NTP's packets, which the daemon's own
 # client composes to ask a clock of the machine's as a device does
 # (`nts-time`), apart from the time service's synchroniser: adopted from

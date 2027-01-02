@@ -96,12 +96,23 @@ pub(crate) const AWKWARD_SSIDS: [(&str, &str); 6] = [
     ("Caf\u{e9}", "67;97;102;195;169;"),
 ];
 
+/// The `adapters` of settings whose sockets by address are `addresses`,
+/// each found in a PCI slot.
+pub(crate) fn on_pci(addresses: &[&str]) -> String {
+    let entries: String = addresses
+        .iter()
+        .map(|address| ["  - adapter: ", address, "\n    bus: pci\n"].concat())
+        .collect();
+    format!("adapters:\n{entries}")
+}
+
 pub(crate) fn settings(hostname: &str) -> Settings {
     Settings::read(&format!(
         "hostname: {hostname}\nnetworks:\n  - network: private\n    socket: \
          a4:bb:6d:00:1f:02\n    tagged: false\n  - network: guests\n    socket: \
          a4:bb:6d:00:1f:02\n    tagged: true\n  - network: office\n    socket: \
-         a4:bb:6d:00:1f:09\n    tagged: false\n"
+         a4:bb:6d:00:1f:09\n    tagged: false\n{}",
+        on_pci(&["a4:bb:6d:00:1f:02", "a4:bb:6d:00:1f:09"])
     ))
     .expect("settings")
 }
@@ -113,7 +124,12 @@ pub(crate) fn bonded(hostname: &str) -> Settings {
         "hostname: {hostname}\nbonds:\n  - name: trunk\n    sockets: \
          [a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03]\nnetworks:\n  - network: private\n    socket: \
          trunk\n    tagged: false\n  - network: guests\n    socket: trunk\n    tagged: true\n  \
-         - network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n"
+         - network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n{}",
+        on_pci(&[
+            "a4:bb:6d:00:1f:02",
+            "a4:bb:6d:00:1f:03",
+            "a4:bb:6d:00:1f:09"
+        ])
     ))
     .expect("settings")
 }
@@ -157,21 +173,36 @@ pub(crate) fn uplink(authentication: Authentication) -> Vec<Declared> {
 /// The PPPoE uplink's settings: on the socket untagged, tagged there, or on a
 /// bond.
 pub(crate) fn dialled(how: &str) -> Settings {
-    let (bonds, socket, tagged) = match how {
-        "untagged" => ("", "a4:bb:6d:00:1f:09", false),
-        "tagged" => ("", "a4:bb:6d:00:1f:09", true),
+    let (bonds, socket, tagged, adapters) = match how {
+        "untagged" => (
+            "",
+            "a4:bb:6d:00:1f:09",
+            false,
+            on_pci(&["a4:bb:6d:00:1f:02", "a4:bb:6d:00:1f:09"]),
+        ),
+        "tagged" => (
+            "",
+            "a4:bb:6d:00:1f:09",
+            true,
+            on_pci(&["a4:bb:6d:00:1f:02", "a4:bb:6d:00:1f:09"]),
+        ),
         bonded => (
             "bonds:\n  - name: modem\n    mode: active-backup\n    sockets: \
              [a4:bb:6d:00:1f:08, a4:bb:6d:00:1f:09]\n",
             "modem",
             bonded != "bonded untagged",
+            on_pci(&[
+                "a4:bb:6d:00:1f:02",
+                "a4:bb:6d:00:1f:08",
+                "a4:bb:6d:00:1f:09",
+            ]),
         ),
     };
     Settings::read(&format!(
         "hostname: gw01\n{bonds}networks:\n  - network: private\n    socket: \
          a4:bb:6d:00:1f:02\n    tagged: false\n  - network: guests\n    socket: \
          a4:bb:6d:00:1f:02\n    tagged: true\n  - network: external\n    socket: {socket}\n    \
-         tagged: {tagged}\n"
+         tagged: {tagged}\n{adapters}"
     ))
     .expect("settings")
 }

@@ -2165,6 +2165,7 @@ mod tests {
                     wiring("vpn", "pci-0000:00:11.0"),
                     wiring("lan", "pci-0000:00:10.0"),
                 ],
+                adapters: Vec::new(),
                 pools: Vec::new(),
                 layout: None,
             },

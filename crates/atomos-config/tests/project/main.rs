@@ -186,7 +186,8 @@ const DESK: &str = "networks:\n  - network: lan\n    role: consumer\n    address
 /// [`DESK`], its socket named by its hardware address -- which the router
 /// binds its name to (decision 0076).
 const BOUND_DESK: &str = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    \
-                          socket: \"52:54:00:00:32:01\"\n    tagged: false\n";
+                          socket: \"52:54:00:00:32:01\"\n    tagged: false\nadapters:\n  - \
+                          adapter: \"52:54:00:00:32:01\"\n    bus: pci\n";
 
 const KIOSK: &str = "networks:\n  - network: lan\n    role: consumer\n";
 

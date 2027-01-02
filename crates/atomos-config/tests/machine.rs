@@ -40,6 +40,16 @@ fn wiring(hostname: &str) -> Machine {
         tagged: Vec::new(),
         bonds: Vec::new(),
         sockets: Vec::new(),
+        // The cards the tests bond, each found in a PCI slot, as a virtual
+        // machine's `virtio-net-pci` is.
+        adapters: ["52:54:00:00:00:01", "52:54:00:00:00:02"]
+            .map(|address| {
+                (
+                    address.parse().expect("an address"),
+                    atomos_network_plan::Found::Pci,
+                )
+            })
+            .into(),
     }
 }
 
@@ -225,7 +235,8 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
                   internet: none\n  - name: wan\n    internet: exposed\n";
     let source = "networks:\n  - network: lan\n    socket: pci-0000:03:00.0\n    tagged: false\n  \
                   - network: guests\n    socket: pci-0000:03:00.0\n    tagged: true\n  - network: \
-                  wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n";
+                  wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\nadapters:\n  - adapter: \
+                  a4:bb:6d:00:1f:01\n    bus: pci\n";
     let config = wired_on(blocks, source);
     let claims = atomos_config::expectations::derive(&config);
     let claim = |id: &str| {
@@ -283,7 +294,8 @@ fn a_wlan_on_a_radio_it_names_is_claimed_on_that_radio_without_a_tag() {
                   Floor\n      passphrase: vault:shop-wifi\nsites:\n  - name: shop\n    \
                   timezone: Europe/Vienna\n";
     let source = "networks:\n  - network: shop\n    socket: 3c:22:fb:5a:10:01\nhardware: \
-                  [wifi]\nvault:\n  unlock: passphrase\n";
+                  [wifi]\nvault:\n  unlock: passphrase\nadapters:\n  - adapter: 3c:22:fb:5a:10:01\n    \
+                  bus: pci\n";
     let config = wired_on(blocks, source);
     let claims = atomos_config::expectations::derive(&config);
     let on_port = claims
@@ -314,7 +326,7 @@ fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
     let blocks = "networks:\n  - name: external\n    internet: exposed\n    vlan: 7\n";
     let source = "networks:\n  - network: external\n    pppoe:\n      username: isp\n      \
                   password: vault:isp\n    socket: a4:bb:6d:00:1f:09\n    tagged: true\nvault:\n  \
-                  unlock: passphrase\n";
+                  unlock: passphrase\nadapters:\n  - adapter: a4:bb:6d:00:1f:09\n    bus: pci\n";
     let config = wired_on(blocks, source);
     let claims = atomos_config::expectations::derive(&config);
     let claim = |id: &str| {
@@ -402,6 +414,7 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
             tagged: vec!["external".to_owned()],
             bonds: Vec::new(),
             sockets: Vec::new(),
+            adapters: Vec::new(),
         })
         .expect("bound");
     let over = over(&config).expect("bound tagged");
@@ -457,7 +470,8 @@ fn the_networks_checked_at_boot_are_those_updated_on_that_the_machine_binds_to_a
                   password: vault:isp\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n  - \
                   network: lan\n    socket: pci-0000:00:11.0\n    tagged: false\n  - network: \
                   dmz\n    socket: pci-0000:00:12.0\n    tagged: false\n  - network: guests\n\
-                  vault:\n  unlock: passphrase\n";
+                  vault:\n  unlock: passphrase\nadapters:\n  - adapter: a4:bb:6d:00:1f:09\n    \
+                  bus: pci\n";
     let mut config = wired_on(blocks, source);
     let hostname = config.host_name().to_owned();
     let card = |network: &str, socket: &str| (network.to_owned(), socket.to_owned());
@@ -473,6 +487,10 @@ fn the_networks_checked_at_boot_are_those_updated_on_that_the_machine_binds_to_a
                 card("lan", "pci-0000:00:11.0"),
                 card("dmz", "pci-0000:00:12.0"),
             ],
+            adapters: vec![(
+                "a4:bb:6d:00:1f:09".parse().expect("an address"),
+                atomos_network_plan::Found::Pci,
+            )],
         })
         .expect("bound");
     assert_eq!(

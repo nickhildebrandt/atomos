@@ -1010,6 +1010,19 @@ pub(crate) fn wired_router_settings() -> String {
     )
 }
 
+/// The settings the lab's router is built with (speed-r29-1): its way out to
+/// [`UPLINK_CARD`], and `private` untagged and `guests` tagged on the first of
+/// [`PRIVATE_CARDS`] alone, bound by its address -- the link NetworkManager
+/// makes for `private` above the card wears the card's address.
+pub(crate) fn lab_router_settings() -> String {
+    settings_binding(
+        "router",
+        &[],
+        &[(WAY_OUT, UPLINK_CARD), ("private", PRIVATE_CARDS[0])],
+        &[("guests", PRIVATE_CARDS[0])],
+    )
+}
+
 /// The machines of the fixtures that their tests build with a settings file,
 /// by the fixture's directory under `data/machines` and the machine's file,
 /// with the settings' text: what `tests/validate.rs` validates each with, as
@@ -1020,7 +1033,8 @@ pub(crate) fn built_with_settings() -> Vec<(&'static str, &'static str, String)>
 
 /// Settings that bundle these cards into a bond called `trunk`, and bind each
 /// named network to the card with this address -- or to the bond -- untagged,
-/// and each `tagged` one with its VLAN id.
+/// and each `tagged` one with its VLAN id; each card by its address found in
+/// a PCI slot, as a virtual machine's is.
 fn settings_binding(
     hostname: &str,
     trunk: &[&str],
@@ -1041,11 +1055,20 @@ fn settings_binding(
         .iter()
         .map(|binding| (binding, false))
         .chain(tagged.iter().map(|binding| (binding, true)));
+    let mut adapters: Vec<&str> = trunk.to_vec();
     for ((network, socket), tagged) in bound {
         let _ = write!(
             settings,
             "  - network: {network}\n    socket: {socket}\n    tagged: {tagged}\n"
         );
+        if atomos_network_plan::is_hardware_address(socket) && !adapters.contains(socket) {
+            adapters.push(socket);
+        }
+    }
+    // Each card a virtual machine's: `virtio-net-pci`, in a PCI slot.
+    settings.push_str("adapters:\n");
+    for adapter in adapters {
+        let _ = write!(settings, "  - adapter: {adapter}\n    bus: pci\n");
     }
     settings
 }

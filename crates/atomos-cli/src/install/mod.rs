@@ -476,8 +476,9 @@ fn this_machine() -> Here<'static> {
 /// the machine that installs it (decision 0133), where it was not: the
 /// disks are another machine's (`whose`) -- installed from the build PC
 /// onto a disk it carries to the machine, a file, or said to be for
-/// another -- or a socket a network is bound to, by its hardware address or
-/// its PCI slot, is none of this machine's, read under `root`. Nothing
+/// another -- or a socket a network is bound to, by its hardware address
+/// with where its adapter was found or by its PCI slot, is none of this
+/// machine's, read under `root`. Nothing
 /// where every disk is a device fixed in this machine and every socket the
 /// settings name is here: it is the machine.
 /// [`selection_not_detected`] said on `output`, where it is; whether it
@@ -500,11 +501,15 @@ fn selection_not_detected(
     whose: &Destination,
     root: &Path,
 ) -> Option<atomos_config::warnings::Warning> {
-    let here = sockets_here(root);
+    let here = cards_here(root);
     let named = sockets_named(settings);
     let absent: Vec<&str> = named
         .iter()
-        .filter(|socket| !here.contains(socket.as_str()))
+        .filter(|socket| {
+            !settings
+                .card(socket)
+                .is_ok_and(|card| here.iter().any(|seen| card.is(seen)))
+        })
         .map(String::as_str)
         .collect();
     let mut why = Vec::new();
@@ -563,33 +568,19 @@ fn sockets_named(settings: &atomos_settings::Settings) -> Vec<String> {
     named
 }
 
-/// The sockets of the machine whose root is `root`, as the settings name
-/// one: each network interface's hardware address, as the kernel writes it in lower case, and the
-/// PCI slot of the device under it, `pci-0000:03:00.0`.
-fn sockets_here(root: &Path) -> std::collections::BTreeSet<String> {
-    let mut here = std::collections::BTreeSet::new();
-    let interfaces = root.join("sys/class/net");
-    for interface in std::fs::read_dir(&interfaces)
+/// The cards of the machine whose root is `root`, each as the kernel's
+/// link of it says it -- its permanent address and the bus it was found on
+/// ([`atomos_network_plan::Seen::of_link`]) -- for the settings' sockets to
+/// be judged against by the one rule of a card's match
+/// ([`atomos_network_plan::Card::is`]): a socket by its slot, or by its
+/// address with where its adapter was found (attack-r13-2).
+fn cards_here(root: &Path) -> Vec<atomos_network_plan::Seen> {
+    std::fs::read_dir(root.join("sys/class/net"))
         .into_iter()
         .flatten()
         .flatten()
-    {
-        let at = interface.path();
-        if let Ok(address) = std::fs::read_to_string(at.join("address")) {
-            here.insert(address.trim().to_owned());
-        }
-        if let Some(slot) = std::fs::read_link(at.join("device"))
-            .ok()
-            .and_then(|device| {
-                device
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-            })
-        {
-            here.insert(format!("pci-{slot}"));
-        }
-    }
-    here
+        .filter_map(|link| atomos_network_plan::Seen::of_link(&link.path()))
+        .collect()
 }
 
 /// Where an installation writes what it builds and the images of the
@@ -1551,7 +1542,9 @@ mod tests {
             "hostname: gw\nbonds:\n  - name: trunk\n    sockets: [a4:bb:6d:00:1f:02, \
              a4:bb:6d:00:1f:03]\nnetworks:\n  - network: private\n    socket: trunk\n    \
              tagged: false\n  - network: guests\n    socket: trunk\n    tagged: true\n  - \
-             network: uplink\n    socket: pci-0000:04:00.0\n    tagged: false\n",
+             network: uplink\n    socket: pci-0000:04:00.0\n    tagged: false\nadapters:\n  - \
+             adapter: a4:bb:6d:00:1f:02\n    bus: pci\n  - adapter: a4:bb:6d:00:1f:03\n    \
+             bus: pci\n",
         )
         .expect("settings")
     }
@@ -1559,12 +1552,16 @@ mod tests {
     /// A machine's root at `root` with the network interfaces `interfaces`:
     /// each its name, its hardware address and the PCI slot of its device.
     fn a_root_with(root: &std::path::Path, interfaces: &[(&str, &str, &str)]) {
+        let pci = root.join("sys/bus/pci");
+        std::fs::create_dir_all(&pci).expect("made");
         for (name, address, slot) in interfaces {
             let at = root.join("sys/class/net").join(name);
             std::fs::create_dir_all(&at).expect("made");
             std::fs::write(at.join("address"), format!("{address}\n")).expect("written");
+            std::fs::write(at.join("addr_assign_type"), "0\n").expect("written");
             let device = root.join("sys/devices/pci0000:00").join(slot);
             std::fs::create_dir_all(&device).expect("made");
+            std::os::unix::fs::symlink(&pci, device.join("subsystem")).expect("its bus");
             std::os::unix::fs::symlink(&device, at.join("device")).expect("a link");
         }
         // An interface of no device, as the loopback is.
@@ -1593,19 +1590,24 @@ mod tests {
                 ("enp4s0", "02:00:00:00:00:04", "0000:04:00.0"),
             ],
         );
+        let mut here: Vec<(String, String)> = super::cards_here(root)
+            .into_iter()
+            .map(|seen| {
+                (
+                    seen.permanent.map_or_default(|address| address.to_string()),
+                    format!("{:?}", seen.on),
+                )
+            })
+            .collect();
+        here.sort();
         assert_eq!(
-            super::sockets_here(root),
+            here,
             [
-                "00:00:00:00:00:00",
-                "02:00:00:00:00:04",
-                "a4:bb:6d:00:1f:02",
-                "a4:bb:6d:00:1f:03",
-                "pci-0000:03:00.0",
-                "pci-0000:03:00.1",
-                "pci-0000:04:00.0",
+                ("02:00:00:00:00:04", "Pci(DevicePath(\"pci-0000:04:00.0\"))"),
+                ("a4:bb:6d:00:1f:02", "Pci(DevicePath(\"pci-0000:03:00.0\"))"),
+                ("a4:bb:6d:00:1f:03", "Pci(DevicePath(\"pci-0000:03:00.1\"))"),
             ]
-            .map(str::to_owned)
-            .into()
+            .map(|(address, on)| (address.to_owned(), on.to_owned()))
         );
         assert!(
             super::selection_not_detected(&settings, &super::Destination::This, root).is_none()
@@ -1672,10 +1674,50 @@ mod tests {
             root
         ));
         // A machine's root that has no interfaces to read, and an interface
-        // whose address cannot be read.
-        assert!(super::sockets_here(&directory.path().join("nothing")).is_empty());
+        // with no device.
+        let none: [atomos_network_plan::Seen; 0] = [];
+        assert_eq!(super::cards_here(&directory.path().join("nothing")), none);
         let unread = directory.path().join("unread");
         std::fs::create_dir_all(unread.join("sys/class/net/wwan0")).expect("made");
-        assert!(super::sockets_here(&unread).is_empty());
+        assert_eq!(super::cards_here(&unread), none);
+    }
+
+    #[test]
+    fn a_socket_by_address_is_detected_only_where_its_adapter_was_found() {
+        // Requirement: REQ-NET-888 -- a socket by its hardware address is a
+        // card only as its adapter was found (attack-r13-2): the card here
+        // in a PCI slot is no adapter the settings record on USB. Technique:
+        // one case each way. Oracle: the one rule of a card's match.
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        a_root_with(root, &[("enp3s0", "a4:bb:6d:00:1f:02", "0000:03:00.0")]);
+        let bound = |bus: &str| {
+            atomos_settings::Settings::read(&format!(
+                "hostname: gw\nnetworks:\n  - network: private\n    socket: a4:bb:6d:00:1f:02\n    \
+                 tagged: false\nadapters:\n  - adapter: a4:bb:6d:00:1f:02\n{bus}"
+            ))
+            .expect("settings")
+        };
+        assert!(
+            super::selection_not_detected(
+                &bound("    bus: pci\n"),
+                &super::Destination::This,
+                root
+            )
+            .is_none()
+        );
+        let warning = super::selection_not_detected(
+            &bound("    bus: usb\n    vendor: 0bda\n    product: 8153\n"),
+            &super::Destination::This,
+            root,
+        )
+        .expect("not the adapter recorded");
+        assert!(
+            warning
+                .text
+                .contains("the sockets a4:bb:6d:00:1f:02 are not on this machine"),
+            "{}",
+            warning.text
+        );
     }
 }

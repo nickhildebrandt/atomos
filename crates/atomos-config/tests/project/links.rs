@@ -219,7 +219,8 @@ fn what_a_link_carries_is_claimed_refused_on_the_port_an_end_s_dial_runs_over() 
         "networks:\n  - network: lan-ber\n    role: provider\n  - network: uplink-ber\n    role: \
          consumer\n    socket: \"52:54:00:00:1f:0a\"\n    tagged: false\n    pppoe:\n      \
          username: isp\n      password: vault:isp\ndns:\n  upstream: [9.9.9.9, \
-         149.112.112.112]\nvault:\n  unlock: passphrase\n",
+         149.112.112.112]\nvault:\n  unlock: passphrase\nadapters:\n  - adapter: \
+         \"52:54:00:00:1f:0a\"\n    bus: pci\n",
         &router(
             "lan-ham",
             "uplink-ham",

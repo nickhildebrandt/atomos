@@ -1,0 +1,19 @@
+hostname: gw01
+networks:
+  - network: uplink
+    socket: a4:bb:6d:00:1f:01
+    tagged: false
+  - network: private
+    socket: 00:e0:4c:68:01:2a
+    tagged: false
+  - network: guests
+    socket: 00:e0:4c:68:01:2a
+    tagged: true
+adapters:
+  - adapter: a4:bb:6d:00:1f:01
+    bus: pci
+  - adapter: 00:e0:4c:68:01:2a
+    bus: usb
+    vendor: "0bda"
+    product: "8153"
+    serial: "000001"

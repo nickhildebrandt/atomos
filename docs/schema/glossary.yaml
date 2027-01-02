@@ -52,6 +52,22 @@ keys:
     source: english
     not: [exceptions, waivers, suppress, ignore]
 
+  - word: adapter
+    sense: A network adapter recorded in `adapters`, by the hardware address a network's `socket` or a bond's `sockets` names it by, in a machine's file and in the settings file; the noun M3.177 makes a network's `socket` too.
+    form: singular
+    shape: value
+    source: standard
+    reference: IEEE 802's network adapter, every operating system's own word for the card
+    not: [mac, nic, card, interface]
+
+  - word: adapters
+    sense: The network adapters a machine's sockets name by their hardware addresses, each with where the machine found it -- its `bus`, and on USB its `vendor`, `product` and `serial` -- since an address is any adapter's that says it, in a machine's file where every machine it builds has them and otherwise in the settings file.
+    form: plural
+    shape: entries
+    source: standard
+    reference: IEEE 802's network adapter, every operating system's own word for the card
+    not: [cards, nics, interfaces, devices]
+
   - word: address
     sense: An IPv4 address a machine, a client, a peer or a service has on a network, `192.168.10.5` or with its prefix length `192.168.10.1/24`, or in a test an address a name is to resolve to; a machine's address on a network may be `dhcp`, a word no address spells.
     form: singular
@@ -281,6 +297,14 @@ keys:
     source: tool
     reference: Amazon S3 API
     not: [object_stores, storage]
+
+  - word: bus
+    sense: Where the machine found a network adapter recorded in `adapters`, `pci` in a PCI slot or `usb` on USB, as udev names the bus a device is on.
+    form: singular
+    shape: value
+    source: tool
+    reference: udev's ID_BUS, of the Linux kernel's bus types
+    not: [type, connection, attached]
 
   - word: by
     sense: The machine of the project a project's test is asked by, or the administrator who admitted, vouched for, confirmed or replaced something, by name.
@@ -1383,6 +1407,14 @@ keys:
     reference: POSIX.1-2024
     not: [pid, program]
 
+  - word: product
+    sense: On USB, the product of the device a network adapter recorded in `adapters` is, four lowercase hex digits as udev records them, `8153`.
+    form: singular
+    shape: value
+    source: standard
+    reference: USB 2.0, the device descriptor's idProduct (udev's ID_MODEL_ID)
+    not: [product_id, pid, model]
+
   - word: project
     sense: The brake's limits on every administrator's acts taken together, a field for each class of acts as for one administrator.
     form: singular
@@ -1666,6 +1698,14 @@ keys:
     shape: value
     source: english
     not: [logs, audit_log]
+
+  - word: serial
+    sense: On USB, the serial number the device of a network adapter recorded in `adapters` reports, as udev records it, left out for a device that reports none.
+    form: singular
+    shape: value
+    source: standard
+    reference: USB 2.0, the device descriptor's iSerialNumber (udev's ID_SERIAL_SHORT)
+    not: [serial_number, sn]
 
   - word: served
     sense: In a declared cryptographic exception, the one name a machine of the project serves that it is for, as its visitors ask for it.
@@ -2091,6 +2131,14 @@ keys:
     source: english
     not: [keyring, keystore, secrets]
 
+  - word: vendor
+    sense: On USB, the vendor of the device a network adapter recorded in `adapters` is, four lowercase hex digits as udev records them, `0bda`.
+    form: singular
+    shape: value
+    source: standard
+    reference: USB 2.0, the device descriptor's idVendor (udev's ID_VENDOR_ID)
+    not: [vendor_id, vid, manufacturer]
+
   - word: version
     sense: In a test, what the installed version of a Debian `package` is asked to begin with.
     form: singular
@@ -2422,6 +2470,14 @@ values:
     source: english
     not: [password, pin]
 
+  - value: pci
+    sense: A network adapter recorded in `adapters` was found in a PCI slot, built into the machine or a card in it, and is matched at any slot.
+    form: singular
+    keys: [bus]
+    source: standard
+    reference: PCI Express Base Specification (PCI-SIG), as udev's ID_BUS names the bus
+    not: [pcie, internal, onboard]
+
   - value: provider
     sense: A machine runs a network -- its addresses, its names, its time -- for the machines on it.
     form: singular
@@ -2500,6 +2556,14 @@ values:
     keys: [timeout]
     source: english
     not: [none, "0", "-1", forever]
+
+  - value: usb
+    sense: A network adapter recorded in `adapters` was found on USB, a dock's or an adapter's, and is matched by its device's `vendor`, `product` and `serial` at any port.
+    form: singular
+    keys: [bus]
+    source: standard
+    reference: USB 2.0 (USB-IF), as udev's ID_BUS names the bus
+    not: [external, dongle]
 
   - value: very_high
     sense: The protection need whose loss can do existentially threatening, catastrophic harm, BSI 200-2's highest category; for availability, a tolerable downtime of less than one hour, by atomos's bound after 200-2's example.

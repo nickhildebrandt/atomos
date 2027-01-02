@@ -180,6 +180,7 @@ fn assemble_one(
         users: machine.users,
         networks,
         bonds: machine.bonds,
+        adapters: machine.adapters,
         hardware: machine.hardware,
         dns: machine.dns,
         firewall: machine.firewall,
@@ -452,7 +453,8 @@ pub struct FromTheProject {
 ///   whichever device asked last.
 /// - A port that is a card's hardware address: one device's card, which no
 ///   other device has -- a class's ports are slots, or found by the
-///   installer (round 15, rule 4).
+///   installer (round 15, rule 4). And so the record of where such a card
+///   was found, `adapters`, which only a socket by address needs.
 fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
     let card = config
         .networks
@@ -480,6 +482,22 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
             format!("{:?}", port.value),
             "a hardware address is one device's card, and every other device of the class has \
              another: name the slot the card is in, which every device of the class has alike",
+        ));
+    }
+    if let Some(adapter) = config.adapters.first() {
+        return Err(refused(
+            path,
+            at(&adapter.adapter),
+            "adapters.adapter",
+            (
+                "a class's file records a card by its hardware address",
+                "no `adapters`: a class's socket is the PCI slot its card is in, which needs no \
+                 record",
+            ),
+            format!("{:?}", adapter.adapter.value),
+            "a hardware address is one device's card, and every other device of the class has \
+             another: name each socket by the slot its card is in, which every device of the \
+             class has alike, and leave `adapters` out",
         ));
     }
     if let Some(dyndns) = &config.dyndns {

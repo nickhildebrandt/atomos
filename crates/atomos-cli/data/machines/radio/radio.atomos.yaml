@@ -27,3 +27,9 @@ sleep: allowed  # lid, keys and idle time may suspend it; a machine that provide
 # is derived (decision 0098).
 updates:
   reachable_from: [shop]
+
+# Where each card a socket names by its hardware address was found: the
+# radio, a card in a PCI slot.
+adapters:
+  - adapter: "3c:22:fb:5a:10:01"
+    bus: pci

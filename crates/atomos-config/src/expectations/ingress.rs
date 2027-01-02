@@ -164,6 +164,7 @@ use atomos_ingress_definition::attachment::{Attachment, Protection};
 use atomos_ingress_definition::layout::{LINKS, PINS};
 use atomos_ingress_definition::leases;
 use atomos_ingress_definition::units::{PROGRAM, instance, network_words, upholding};
+use atomos_network_plan::Card;
 
 use super::networks::{KEA_SOCKETS, kea_configuration, kea_interfaces, kea_unit};
 use super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, Outcome, quoted};
@@ -454,7 +455,7 @@ fn unlinked(config: &Config, name: &str) -> String {
 /// told ([`network_words`]). Mended by the drop-in taken away and the unit
 /// started again. Its claim meets another answer: the frame recorded under
 /// another number, or under none.
-fn misjudged(attachment: &Attachment, vlan: u16, cards: &[String]) -> Breaker {
+fn misjudged(attachment: &Attachment, vlan: u16, cards: &[Card]) -> Breaker {
     let mut moved = attachment.clone();
     moved.vlan = Some(vlan % 4094 + 1);
     let unit = instance(&attachment.interface);
@@ -786,7 +787,8 @@ fn late(
 /// network Kea serves that arrives on a bond of two cards or more -- one
 /// card taken off, the bond stays on the cards left -- its number, the VLAN
 /// it arrives tagged with or 0, and the bond's first card the program judges
-/// ([`crate::ingress::cards`]), by its socket and by the name its unit is
+/// ([`crate::ingress::cards`]), by its socket as a word of a command line
+/// says it, where found as well (`Card::word`), and by the name its unit is
 /// known by ([`card_name`](atomos_ingress_definition::units::card_name)).
 /// None where no network served is on such a bond.
 #[must_use]
@@ -803,7 +805,7 @@ pub(super) fn card_returning(config: &Config) -> Option<[String; 5]> {
     let name = &network.name.value;
     let socket = crate::ingress::cards(config)
         .into_iter()
-        .find(|socket| bond.sockets.contains(socket))?;
+        .find(|socket| bond.sockets.contains(&socket.to_string()))?;
     let attachment = attachments
         .iter()
         .find(|attachment| attachment.interface == *name)?;
@@ -812,7 +814,7 @@ pub(super) fn card_returning(config: &Config) -> Option<[String; 5]> {
         name.clone(),
         attachment.number.to_string(),
         attachment.vlan.unwrap_or(0).to_string(),
-        socket,
+        socket.word()?,
         card,
     ])
 }
@@ -877,7 +879,7 @@ fn on_a_bond(config: &Config, name: &str) -> bool {
 /// answer: the flood took more leases than the budget lets be taken --
 /// what the fault does whatever the pool's size, and what the claim judges
 /// first.
-fn unlimited(attachments: &[Attachment], name: &str, cards: &[String]) -> Breaker {
+fn unlimited(attachments: &[Attachment], name: &str, cards: &[Card]) -> Breaker {
     let lifted = attachments
         .iter()
         .find(|attachment| attachment.interface == name)

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_ip_address::Family;
 
 use crate::bridge::{PortFlag, Vlans};
+use crate::cards::Card;
 use crate::entities::{Addressing, Link, LinkKind, Plan};
 use crate::names::InterfaceName;
 
@@ -134,12 +135,19 @@ fn links(plan: &Plan) -> Result<BTreeMap<&InterfaceName, &Link>, Error> {
                 what: format!("the link {}", link.name),
             });
         }
-        if let LinkKind::Ethernet { card } | LinkKind::Wireless { card } = &link.kind
-            && !cards.insert(card)
-        {
-            return Err(Error::Twice {
-                what: format!("the card {card}"),
-            });
+        if let LinkKind::Ethernet { card } | LinkKind::Wireless { card } = &link.kind {
+            if let Card::Unbound(_) = card {
+                return Err(Error::Unbounded {
+                    what: format!("the link {}", link.name),
+                    why: "a card a plan declares is bound: by its PCI slot, or by its hardware \
+                          address and where its adapter was found",
+                });
+            }
+            if !cards.insert(card) {
+                return Err(Error::Twice {
+                    what: format!("the card {card}"),
+                });
+            }
         }
     }
     Ok(links)

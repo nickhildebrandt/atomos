@@ -17,3 +17,9 @@ acknowledge:
   - warning: unbuilt-receiver
     digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179
     because: a test of a neighbour, which takes its one build and no pushed version
+
+# Where each card a socket names by its hardware address was found: the
+# virtual machine's virtio-net cards, each in a PCI slot.
+adapters:
+  - adapter: "52:54:00:00:36:01"
+    bus: pci

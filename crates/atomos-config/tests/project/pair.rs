@@ -231,11 +231,15 @@ fn a_client_of_the_pair_is_told_no_member_s_hardware_address() {
     // answers from the kernel. Partition over the provider: a pair here, a
     // single machine in apart.rs.
     let named = |card: &str| {
-        PAIR.replace(
-            "    role: provider\n  - network: voice",
-            &format!(
-                "    role: provider\n    socket: \"{card}\"\n    tagged: false\n  - network: voice"
-            ),
+        format!(
+            "{}adapters:\n  - adapter: \"{card}\"\n    bus: pci\n",
+            PAIR.replace(
+                "    role: provider\n  - network: voice",
+                &format!(
+                    "    role: provider\n    socket: \"{card}\"\n    tagged: false\n  - network: \
+                     voice"
+                ),
+            )
         )
     };
     let (a, b) = (named("52:54:00:00:10:01"), named("52:54:00:00:10:02"));

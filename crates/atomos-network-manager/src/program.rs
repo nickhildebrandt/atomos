@@ -766,7 +766,7 @@ impl Said {
             .map(|card| {
                 let (priority, words) = match crate::enumeration::judged(
                     &card.card,
-                    card.renamed.as_deref(),
+                    &card.renamed.iter().map(String::as_str).collect::<Vec<_>>(),
                     enumeration,
                 ) {
                     Presence::Absent(why) if card.served => (

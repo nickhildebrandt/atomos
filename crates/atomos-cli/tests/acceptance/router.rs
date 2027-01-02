@@ -23,7 +23,9 @@ use super::prober::the_prober_built;
 use super::projects::with_its_vault;
 use super::vaulted::PASSPHRASE;
 use super::vm::assembled;
-use crate::common::fixtures::{PRIVATE_CARDS, UPLINK_CARD, wired_router_settings};
+use crate::common::fixtures::{
+    PRIVATE_CARDS, UPLINK_CARD, lab_router_settings, wired_router_settings,
+};
 
 /// The name of the router's test of its own that has the first card of its
 /// bond plugged in again ([`card_returned_asked`]).
@@ -67,8 +69,28 @@ pub(crate) const DEFERRING: &str = "TESTD deferred until asked";
 /// `private` and `guests` to a bond of [`PRIVATE_CARDS`]: the project's
 /// directory and the settings file.
 pub(crate) fn the_router_s_project(router_at: &Path) -> (PathBuf, PathBuf) {
+    the_router_s_project_wired(router_at, Wiring::Bonded)
+}
+
+/// How the router's private networks reach the client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wiring {
+    /// `private` and `guests` on a bond of both [`PRIVATE_CARDS`], and on
+    /// the client's of both its cards (Q-116): [`wired_router_settings`].
+    Bonded,
+    /// `private` untagged and `guests` tagged on the first of
+    /// [`PRIVATE_CARDS`] alone, bound by its hardware address, as the lab
+    /// binds its router (speed-r29-1): [`lab_router_settings`]. The link
+    /// NetworkManager makes for `private` above the card wears the card's
+    /// address. The client's two networks on its first card alone, by its
+    /// slot.
+    OneCard,
+}
+
+/// [`the_router_s_project`] with the settings of `wiring`.
+fn the_router_s_project_wired(router_at: &Path, wiring: Wiring) -> (PathBuf, PathBuf) {
     let project = with_its_vault(WIRED, &WIRED_FILES, &router_at.join("wired"));
-    (project, the_router_s_settings(router_at))
+    (project, the_router_s_settings(router_at, wiring))
 }
 
 /// [`the_router_s_project`], its router opening its vault by a passphrase
@@ -96,15 +118,38 @@ pub(crate) fn the_router_s_project_asking(router_at: &Path) -> (PathBuf, PathBuf
         &WIRED_FILES,
         &router_at.join("wired"),
     );
-    (project, the_router_s_settings(router_at))
+    (project, the_router_s_settings(router_at, Wiring::Bonded))
 }
 
-/// The settings file that binds the router's networks to its cards, in
-/// `router_at`.
-fn the_router_s_settings(router_at: &Path) -> PathBuf {
+/// The settings file that binds the router's networks to its cards as
+/// `wiring` says, in `router_at`.
+fn the_router_s_settings(router_at: &Path, wiring: Wiring) -> PathBuf {
     let settings = router_at.join("machine.settings.yaml");
-    std::fs::write(&settings, wired_router_settings()).expect("a writable settings file");
+    let text = match wiring {
+        Wiring::Bonded => wired_router_settings(),
+        Wiring::OneCard => lab_router_settings(),
+    };
+    std::fs::write(&settings, text).expect("a writable settings file");
     settings
+}
+
+/// The client's file of [`WIRED`] with its two networks on the card in its
+/// first slot, [`CLIENT_SLOTS`]'s first, and no bond: the client of
+/// [`Wiring::OneCard`].
+fn on_one_card(client: &str) -> String {
+    let slot = format!("pci-0000:00:{:02x}.0", CLIENT_SLOTS[0]);
+    let (networks, bonds) = client
+        .split_once("\nbonds:\n")
+        .expect("the client's file declares its bond");
+    let (_, after) = bonds
+        .split_once("\nkeyboard:")
+        .expect("the client's bond is followed by its keyboard");
+    let networks = networks.replace("socket: trunk", &format!("socket: {slot}"));
+    assert!(
+        !networks.contains("trunk") && networks.matches(&slot).count() == 2,
+        "the client's two networks, each on its bond:\n{client}"
+    );
+    format!("{networks}\nkeyboard:{after}")
 }
 
 /// The router's test of its own that takes the first card of its bond,
@@ -131,11 +176,12 @@ fn card_returned_asked(router: &Path) -> String {
 }
 
 /// [`card_returned_asked`]'s entry for `private` numbered `number`, the
-/// card's unit named by `card`.
+/// card's unit named by `card`: the card by its socket and where it was
+/// found, a PCI slot, as the program's own words say it (`Card::word`).
 fn card_returned_entry(number: u32, card: &str) -> String {
     format!(
         "  - name: {CARD_RETURNED}\n    command: [{}, card-returned, private, \"{number}\", \
-         \"0\", \"{}\", {card}]\n    timeout: 5min\n",
+         \"0\", \"{}~pci\", {card}]\n    timeout: 5min\n",
         atomos_programs::TESTD.path,
         PRIVATE_CARDS[0],
     )
@@ -168,40 +214,55 @@ pub(crate) fn router_building(router_at: &Path, project: &Path, settings: &Path)
 /// prober is the image every test with a world builds for it, and the
 /// router's project and settings [`the_router_s_project`]'s. The router
 /// asks a card of its bond plugged in again by a test of its own
-/// ([`card_returned_asked`]). The router's file, and its own vault and
-/// passphrase ([`machine_own`]): its hypervisor is handed the passphrase.
+/// ([`card_returned_asked`]) where it has a bond, `wiring`'s
+/// [`Wiring::Bonded`]; with [`Wiring::OneCard`] the client's file is
+/// [`on_one_card`]. The router's file, and its own vault and passphrase
+/// ([`machine_own`]): its hypervisor is handed the passphrase.
 pub(crate) fn router_client_and_world_built(
     router_at: &Path,
     client_at: &Path,
     world_at: &Path,
+    wiring: Wiring,
 ) -> (PathBuf, (String, String)) {
     router_client_and_world_built_as(
-        the_router_s_project(router_at),
+        the_router_s_project_wired(router_at, wiring),
         router_at,
         client_at,
         world_at,
+        wiring,
     )
 }
 
 /// [`router_client_and_world_built`], the router's project and settings
-/// `project`: [`the_router_s_project`]'s, or
-/// [`the_router_s_project_asking`]'s.
+/// `project`: [`the_router_s_project`]'s with the settings of `wiring`, or
+/// [`the_router_s_project_asking`]'s with [`Wiring::Bonded`]'s.
 pub(crate) fn router_client_and_world_built_as(
     (project, settings): (PathBuf, PathBuf),
     router_at: &Path,
     client_at: &Path,
     world_at: &Path,
+    wiring: Wiring,
 ) -> (PathBuf, (String, String)) {
-    // The router asks a card of its bond plugged in again by a test of its
-    // own, written here.
     let file = project.join("router.atomos.yaml");
-    let shipped = std::fs::read_to_string(&file).expect("the router's file");
-    assert!(
-        !shipped.contains("\ntests:"),
-        "the router has no tests of its own"
-    );
-    let entry = card_returned_asked(&file);
-    std::fs::write(&file, format!("{shipped}tests:\n{entry}")).expect("the router, with its test");
+    match wiring {
+        // The router asks a card of its bond plugged in again by a test of
+        // its own, written here.
+        Wiring::Bonded => {
+            let shipped = std::fs::read_to_string(&file).expect("the router's file");
+            assert!(
+                !shipped.contains("\ntests:"),
+                "the router has no tests of its own"
+            );
+            let entry = card_returned_asked(&file);
+            std::fs::write(&file, format!("{shipped}tests:\n{entry}"))
+                .expect("the router, with its test");
+        }
+        Wiring::OneCard => {
+            let client = project.join("client.atomos.yaml");
+            let shipped = std::fs::read_to_string(&client).expect("the client's file");
+            std::fs::write(&client, on_one_card(&shipped)).expect("the client, on one card");
+        }
+    }
     let router = std::thread::scope(|all| {
         let world = all.spawn(|| the_prober_built(world_at));
         let router = all.spawn(|| router_building(router_at, &project, &settings));
@@ -454,7 +515,7 @@ mod tests {
                 "private",
                 "2",
                 "0",
-                "52:54:00:00:01:02",
+                "52:54:00:00:01:02~pci",
                 "private-1",
             ]
         );

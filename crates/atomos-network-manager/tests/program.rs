@@ -404,6 +404,7 @@ fn a_card_the_hardware_enumerated_is_coming_not_absent_and_said_once_at_notice()
             linked: false,
             driver: None,
         }],
+        links: BTreeMap::new(),
     };
     let (code, journal) = around.ran(&mut fake, 3);
     assert_eq!(code, 0);
@@ -443,6 +444,7 @@ fn a_controller_handed_to_a_virtual_machine_keeps_no_card_coming() {
             linked: false,
             driver: Some("vfio-pci".to_owned()),
         }],
+        links: BTreeMap::new(),
     };
     let (_, journal) = around.ran(&mut fake, 2);
     assert_eq!(
@@ -466,6 +468,10 @@ fn a_card_the_kernel_has_under_another_name_is_coming_until_udev_names_it() {
     let index = fake.add("eth9", atomos_netlink::route::KernelKind::Device, None);
     fake.link_mut(index).expect("the card").permanent_address = Some(vec![0x52, 0x54, 0, 0, 0, 4]);
     let mut around = Around::default();
+    around.hardware.enumeration.links = BTreeMap::from([(
+        "eth9".to_owned(),
+        atomos_network_plan::Bus::Pci("pci-0000:00:05.0".parse().expect("a slot")),
+    )]);
     let (_, journal) = around.ran(&mut fake, 2);
     assert!(
         journal.contains(
@@ -475,6 +481,43 @@ fn a_card_the_kernel_has_under_another_name_is_coming_until_udev_names_it() {
         "{journal}"
     );
     assert!(!journal.contains("<2>"), "nothing at crit: {journal}");
+}
+
+#[test]
+fn an_adapter_that_says_a_card_s_address_on_another_bus_is_another_card_said_once() {
+    // Requirement: REQ-NET-890 -- a link of the kernel's that says a
+    // declared card's permanent address and is not that card, here a USB
+    // adapter where the card was found on PCI (attack-r13-2), is said once,
+    // as REQ-NET-662 says a card not there: at crit, as a network the
+    // machine serves is on it. Technique: scenario over two rounds.
+    // Oracle: REQ-NET-890, REQ-NET-662 and Q-517's priorities.
+    let mut fake = Fake::with_cards(&CARDS[..3]);
+    let index = fake.add("eth9", atomos_netlink::route::KernelKind::Device, None);
+    fake.link_mut(index).expect("the adapter").permanent_address =
+        Some(vec![0x52, 0x54, 0, 0, 0, 4]);
+    let mut around = Around::default();
+    around.hardware.enumeration.links = BTreeMap::from([(
+        "eth9".to_owned(),
+        atomos_network_plan::Bus::Usb(atomos_network_plan::UsbDevice {
+            vendor: "0525".parse().expect("a vendor"),
+            product: "a4a2".parse().expect("a product"),
+            serial: Some("other-7".parse().expect("a serial")),
+        }),
+    )]);
+    let (_, journal) = around.ran(&mut fake, 2);
+    assert_eq!(
+        journal
+            .matches(
+                "<2>[network-manager-card-missing] the card lab_port is not there, and a network \
+                 the machine serves is on it: the kernel's link eth9 says its address and is on \
+                 USB as 0525:a4a2, serial other-7: another adapter than the card, which was \
+                 found on PCI, and not given its name\n"
+            )
+            .count(),
+        1,
+        "{journal}"
+    );
+    assert!(!journal.contains("udev has not named yet"), "{journal}");
 }
 
 /// The tests' hardware, whose controller's driver makes its link once it
@@ -493,6 +536,7 @@ impl Hardware for DriverLoaded {
                 linked: self.asked > self.after,
                 driver: Some("virtio-pci".to_owned()),
             }],
+            links: BTreeMap::new(),
         })
     }
 }

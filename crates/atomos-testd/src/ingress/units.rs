@@ -137,9 +137,10 @@ pub(crate) trait Units {
     /// Why the directory's permission was not changed.
     fn refusing(&mut self, refused: bool) -> Result<(), String>;
 
-    /// The card that is the socket `socket` -- a hardware address or a PCI
-    /// slot, as the machine's binding names a card -- by its interface's
-    /// name and index now: none where no card is that socket.
+    /// The card that is the socket `socket` -- a PCI slot, or a hardware
+    /// address and where the card was found, as a word of a command line
+    /// says a card (`Card::word`) -- by its interface's name and index now:
+    /// none where no card is that socket.
     fn card(&mut self, socket: &str) -> Option<(String, u32)>;
 
     /// The card the port of `interface` is on taken off its bus.

@@ -57,7 +57,7 @@
 use std::fmt::Write as _;
 
 use atomos_ip_address::Prefix;
-use atomos_network_plan::{A_SOCKET, Authentication, Card, Renewal, pppoe_port, pppoe_vlan};
+use atomos_network_plan::{Authentication, Card, Renewal, pppoe_port, pppoe_vlan};
 
 use crate::{Bond, Mode, Settings};
 
@@ -472,14 +472,9 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 device,
                 above,
             } => {
-                for socket in &bond.sockets {
-                    files.push(bonded(
-                        machine,
-                        &device,
-                        bond,
-                        &identified(&network.name, socket)?,
-                    ));
-                }
+                files.extend(ported(machine, &device, bond, |socket| {
+                    identified(settings, &network.name, socket)
+                })?);
                 if let Some((username, authentication)) = dialled {
                     files.push(quiet(machine, &device, &bonding(bond)));
                     Kind::Pppoe {
@@ -499,7 +494,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 device,
                 above,
             } => {
-                files.push(link(&device, &identified(&network.name, socket)?));
+                files.extend(link(&device, &identified(settings, &network.name, socket)?));
                 if let Some((username, authentication)) = dialled {
                     files.push(quiet(machine, &device, ""));
                     Kind::Pppoe {
@@ -765,35 +760,75 @@ fn sessions_only_profiles(
     for socket in sessions_only(settings) {
         let device = device_of(declared, settings, socket);
         if let Some(bond) = settings.bond(socket) {
-            for bundled in &bond.sockets {
-                files.push(bonded(
-                    machine,
-                    &device,
-                    bond,
-                    &identified(&device, bundled)?,
-                ));
-            }
+            files.extend(ported(machine, &device, bond, |bundled| {
+                identified(settings, &device, bundled)
+            })?);
             files.push(quiet(machine, &device, &bonding(bond)));
         } else {
-            files.push(link(&device, &identified(&device, socket)?));
+            files.extend(link(&device, &identified(settings, &device, socket)?));
             files.push(quiet(machine, &device, ""));
         }
     }
     Ok(files)
 }
 
-/// `socket`, the card the settings bind the network `network` to.
+/// `socket`, the card `settings` bind the network `network` to: its slot,
+/// or its address with where its adapter was found.
 ///
 /// # Errors
 ///
-/// [`Unbound::Unplannable`] for a socket that names no card, which the
-/// settings' own check refuses before.
-pub(crate) fn identified(network: &str, socket: &str) -> Result<Card, Unbound> {
-    socket.parse().map_err(|_| Unbound::Unplannable {
+/// [`Unbound::Unplannable`] for a socket that names no card, or an address
+/// no adapter of the settings is, which the settings' own check refuses
+/// before.
+pub(crate) fn identified(
+    settings: &Settings,
+    network: &str,
+    socket: &str,
+) -> Result<Card, Unbound> {
+    settings.card(socket).map_err(|_| Unbound::Unplannable {
         network: network.to_owned(),
         value: socket.to_owned(),
-        expected: A_SOCKET,
+        expected: ADAPTED,
     })
+}
+
+/// What a socket is written as, with what a socket named by its address
+/// needs beside it.
+const ADAPTED: &str = "a hardware address as six lowercase hex pairs, a4:bb:6d:00:1f:01, with \
+                       where its adapter was found under `adapters`, or the PCI slot as udev \
+                       writes it, pci-0000:03:00.0";
+
+/// The name of the bond `device`'s member at `place`, from 0: the bond's
+/// name and the number, the name shortened rather than the number, as a
+/// session's port is, so that the whole fits the kernel's fifteen. The
+/// plan's link and the `.link` file that names the card give it this one
+/// name.
+pub(crate) fn member_of(device: &str, place: usize) -> String {
+    atomos_network_plan::derived(device, &format!("_{place}"))
+}
+
+/// The files that make each socket of `bond` a port of it, whose device is
+/// `device`: each card, as `identified` knows it, named by a `.link` file
+/// of its own ([`link`]) as the plan names the bond's member
+/// ([`member_of`]), and its keyfile ([`bonded`]), which finds it by that
+/// name.
+///
+/// # Errors
+///
+/// What `identified` says of a socket.
+fn ported(
+    machine: &str,
+    device: &str,
+    bond: &Bond,
+    identified: impl Fn(&str) -> Result<Card, Unbound>,
+) -> Result<Vec<File>, Unbound> {
+    let mut files = Vec::new();
+    for (place, socket) in bond.sockets.iter().enumerate() {
+        let member = member_of(device, place);
+        files.extend(link(&member, &identified(socket)?));
+        files.push(bonded(machine, device, bond, (socket, &member)));
+    }
+    Ok(files)
 }
 
 /// The device a network's `socket` is on this machine: the socket or bond,
@@ -862,23 +897,17 @@ enum Kind<'a> {
 /// milliseconds: what Q-116 settled, for every mode.
 const LINK_CHECKED_EVERY: u32 = 100;
 
-/// The keyfile that makes one socket a port of a bond: found by its hardware
-/// address, under the bond's device -- which has the name of the network on
-/// it, or its port's -- and with no address of its own, which NetworkManager
-/// does not give a port.
-fn bonded(machine: &str, network: &str, bond: &Bond, card: &Card) -> File {
-    let socket = card.to_string();
+/// The keyfile that makes one socket a port of a bond: the card its
+/// `.link` file names `member` ([`ported`]), found by that name, under the
+/// bond's device -- which has the name of the network on it, or its
+/// port's -- and with no address of its own, which NetworkManager does not
+/// give a port. NetworkManager's own match of a device takes a hardware
+/// address, a path, a driver or a name (nm-settings-nmcli(5), `[match]`,
+/// `ethernet.mac-address`), and no USB device's vendor, product or serial:
+/// the card is matched where every card is, by its `.link` file, and its
+/// keyfile takes the name that file gives it.
+fn bonded(machine: &str, network: &str, bond: &Bond, (socket, member): (&str, &str)) -> File {
     let id = format!("{network}-port-{}", socket.replace([':', '.'], ""));
-    // Found by its hardware address, or by the slot it is in, which udev
-    // calls the device's path -- a list to NetworkManager, written the way it
-    // writes one back.
-    let found = match card {
-        Card::Path(path) => format!("[match]\npath={path};\n"),
-        Card::PermanentAddress(address) => format!(
-            "[ethernet]\nmac-address={}\n",
-            address.to_string().to_ascii_uppercase()
-        ),
-    };
     File {
         path: format!("{KEYFILES}/{id}.nmconnection"),
         mode: 0o600,
@@ -889,11 +918,10 @@ fn bonded(machine: &str, network: &str, bond: &Bond, card: &Card) -> File {
              id={id}\n\
              uuid={}\n\
              type=ethernet\n\
+             interface-name={member}\n\
              controller={network}\n\
-             port-type=bond\n\
-             \n\
-             {found}",
-            uuid(&[machine, "port", &socket]),
+             port-type=bond\n",
+            uuid(&[machine, "port", socket]),
             bond = bond.name,
         ),
     }
@@ -955,11 +983,20 @@ fn quiet(machine: &str, device: &str, section: &str) -> File {
     }
 }
 
-/// The `.link` file that gives a socket its network's name. A socket named
-/// by its hardware address is matched by its permanent one, which the card
-/// reports and nothing changes: a bond member wears its bond's address, and
-/// a match on the current one would leave it nameless at the next udev
-/// `add` event (systemd.link(5), `PermanentMACAddress=`).
+/// The `.link` file that gives a socket its name: its network's, its
+/// port's, or a bond's member's. It matches the card by the one rule of
+/// [`Card::link_match`]: by its slot; or by its permanent address, which
+/// the card reports and nothing changes -- a bond member wears its bond's
+/// address, and a match on the current one would leave it nameless at the
+/// next udev `add` event (systemd.link(5), `PermanentMACAddress=`) -- and
+/// where it was found, a PCI slot, any, or the USB device it is. An address
+/// alone is no card's: a USB adapter says its own (attack-r13-2), and the
+/// link the machine makes above the card for the untagged network of a
+/// socket that carries VLANs, a `passthru` macvlan, wears the card's
+/// permanent address as well -- matched by it alone, udev would give the
+/// network's own link the port's name, and fail, and leave the network
+/// without its device (speed-r29-1). A macvlan is on no bus, and no match
+/// here takes it. None for a card no settings bind, which no file names.
 ///
 /// And the card's VLAN offload off: udev applies the first link file that
 /// matches a card and no other, and this one matches before the default
@@ -968,19 +1005,20 @@ fn quiet(machine: &str, device: &str, section: &str) -> File {
 /// frame without it, which it would judge as the socket's untagged
 /// network's -- and a message to a DHCP server tagged for a VLAN the
 /// socket does not carry, which it drops, as one of that network's.
-pub(crate) fn link(name: &str, card: &Card) -> File {
-    let (which, matched) = match card {
-        Card::Path(path) => ("in this PCI slot", format!("Path={path}")),
-        Card::PermanentAddress(address) => (
-            "with this permanent hardware address",
-            format!("PermanentMACAddress={address}"),
-        ),
+pub(crate) fn link(name: &str, card: &Card) -> Option<File> {
+    let which = match card {
+        Card::PermanentAddress { found, .. } => {
+            format!("with this permanent hardware address, found {found},")
+        }
+        Card::Path(_) => "in this PCI slot".to_owned(),
+        Card::Unbound(_) => return None,
     };
-    File {
+    let matched = card.link_match()?;
+    Some(File {
         path: format!("{LINKS}/10-atomos-{name}.link"),
         mode: 0o644,
         contents: format!(
-            "# Written by atomos: the socket {which} is the network\n\
+            "# Written by atomos: the socket {which} is\n\
              # {name}, which every rule and every service names it by.\n\
              [Match]\n\
              {matched}\n\
@@ -989,7 +1027,7 @@ pub(crate) fn link(name: &str, card: &Card) -> File {
              Name={name}\n\
              ReceiveVLANCTAGHardwareAcceleration=false\n"
         ),
-    }
+    })
 }
 
 /// A session's PPP: a line that answers nothing is a line gone -- asked
@@ -1388,7 +1426,18 @@ fn uuid(what: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::uuid;
+    use super::{link, uuid};
+
+    #[test]
+    fn a_card_no_settings_bind_is_named_by_no_link_file() {
+        // Requirement: REQ-NET-888 -- a card is matched by a link file only
+        // as the settings bind it. Technique: the one form with no binding.
+        // Oracle: the rule -- a card a person joins with, as the kernel has
+        // it, is matched by nothing.
+        let unbound =
+            atomos_network_plan::Card::Unbound("a4:bb:6d:00:1f:09".parse().expect("an address"));
+        assert_eq!(link("lan", &unbound), None);
+    }
 
     #[test]
     fn a_profile_s_uuid_is_framed_so_no_two_lists_of_parts_meet() {

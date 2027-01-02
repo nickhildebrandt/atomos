@@ -125,10 +125,10 @@ pub fn assessed(attachment: &Attachment, context: &Context, tables: &Tables) -> 
                 .sockets
                 .iter()
                 .filter(|socket| ports::card(&context.interfaces, socket).is_some())
-                .cloned()
+                .map(ToString::to_string)
                 .collect();
             return if there.is_empty() {
-                Assessed::Absent(attachment.sockets.clone())
+                Assessed::Absent(attachment.sockets.iter().map(ToString::to_string).collect())
             } else {
                 Assessed::Unmade(there)
             };
@@ -185,10 +185,11 @@ fn cardless(attachments: &[Attachment], interfaces: &Path) -> Vec<(String, Strin
             continue;
         };
         for socket in &attachment.sockets {
+            let named = socket.to_string();
             if ports::card(interfaces, socket).is_none()
-                && !out.iter().any(|(said, _)| said == socket)
+                && !out.iter().any(|(said, _)| *said == named)
             {
-                out.push((socket.clone(), bond.clone()));
+                out.push((named, bond.clone()));
             }
         }
     }
@@ -466,6 +467,8 @@ mod tests {
         ] {
             let device = root.join("devices").join(slot);
             std::fs::create_dir_all(&device).expect("a card");
+            // On the PCI bus, where a card bound by its address is found.
+            std::os::unix::fs::symlink("/sys/bus/pci", device.join("subsystem")).expect("its bus");
             let at = context.interfaces.join(card);
             std::os::unix::fs::symlink(&device, at.join("device")).expect("its device");
             std::fs::write(at.join("address"), format!("{address}\n")).expect("its address");
@@ -540,7 +543,7 @@ mod tests {
         for (written, port) in [
             ("1:lan+pci-0000:00:03.0=early", 3),
             ("2:voice/30+pci-0000:00:03.0=early", 3),
-            ("3:trunk+52:54:00:00:00:01=early", 4),
+            ("3:trunk+52:54:00:00:00:01~pci=early", 4),
         ] {
             let attachment = read(written).expect("an attachment");
             assert_eq!(
@@ -608,7 +611,7 @@ mod tests {
         let tables = tables_of(&mut protecting());
         // The VLAN on eth9's socket, which is there: NetworkManager did not
         // make it.
-        let unmade = read("5:guests/20+52:54:00:00:00:09=early").expect("an attachment");
+        let unmade = read("5:guests/20+52:54:00:00:00:09~pci=early").expect("an attachment");
         assert_eq!(
             assessed(&unmade, &context, &tables),
             Assessed::Unmade(vec!["52:54:00:00:00:09".to_owned()])
@@ -616,14 +619,14 @@ mod tests {
         // A network on a card that is not there, by its address or its
         // slot, and one on a machine that is bound to none.
         for written in [
-            "6:wan+52:54:00:00:00:06=early",
+            "6:wan+52:54:00:00:00:06~pci=early",
             "6:wan+pci-0000:00:06.0=early",
             "6:wan=early",
         ] {
             let absent = read(written).expect("an attachment");
             assert_eq!(
                 assessed(&absent, &context, &tables),
-                Assessed::Absent(absent.sockets.clone()),
+                Assessed::Absent(absent.sockets.iter().map(ToString::to_string).collect()),
                 "{written}"
             );
         }
@@ -654,8 +657,8 @@ mod tests {
         kernel.entries.insert([5, 20], [1, 8]);
         let (code, journal) = ran(
             &[
-                "3:trunk+52:54:00:00:00:01+52:54:00:00:00:02+pci-0000:00:06.0=early",
-                "8:guests/20+52:54:00:00:00:01+52:54:00:00:00:02+pci-0000:00:06.0=early",
+                "3:trunk+52:54:00:00:00:01~pci+52:54:00:00:00:02~pci+pci-0000:00:06.0=early",
+                "8:guests/20+52:54:00:00:00:01~pci+52:54:00:00:00:02~pci+pci-0000:00:06.0=early",
             ],
             &context,
             &mut kernel,
@@ -687,7 +690,7 @@ mod tests {
         let (code, journal) = ran(
             &[
                 "1:lan+pci-0000:00:03.0=early",
-                "6:wan+52:54:00:00:00:06=early",
+                "6:wan+52:54:00:00:00:06~pci=early",
             ],
             &context,
             &mut protecting(),
@@ -703,7 +706,7 @@ mod tests {
         let (code, journal) = ran(
             &[
                 "1:lan+pci-0000:00:03.0=early",
-                "6:wan+52:54:00:00:00:06=early",
+                "6:wan+52:54:00:00:00:06~pci=early",
                 "7:dmz=early",
             ],
             &context,
@@ -734,7 +737,7 @@ mod tests {
         // with what a claim finds it by.
         let mut stream = Vec::new();
         run(
-            &invoked(&["6:wan+52:54:00:00:00:06=early"]),
+            &invoked(&["6:wan+52:54:00:00:00:06~pci=early"]),
             &context,
             (&mut protecting(), Duration::ZERO),
             &mut stream,
@@ -745,7 +748,7 @@ mod tests {
             "{stream}"
         );
         let (code, journal) = ran(
-            &["5:guests/20+52:54:00:00:00:09=early", "1:lan=early"],
+            &["5:guests/20+52:54:00:00:00:09~pci=early", "1:lan=early"],
             &context,
             &mut Stand {
                 refuses: true,

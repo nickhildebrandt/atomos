@@ -21,12 +21,25 @@ what "the backend" means is decided once (D-31, master prompt section 11).
 What it does **not** write is the profiles — one keyfile per network under
 `/etc/NetworkManager/system-connections/`. A keyfile's connection type and a
 VLAN's parent both depend on which socket the cable is in, which is hardware and
-comes from outside the configuration
-([Q-034](../QUESTIONS.md#settled)). They are [`networks`](networks.md)'s, from
-`atomos-settings`: written by the build for a machine whose wiring is known when
-it is built — `--settings`, or a `socket:` in the configuration (Q-052, Q-119) —
-and by the installer for one whose wiring is found on the machine, which is not
-built; the design is [the network phase](../planning/the-network-phase.md).
+comes from outside the configuration ([Q-034](../QUESTIONS.md#settled)). They
+are [`networks`](networks.md)'s, from `atomos-settings`: written by the build
+for a machine whose wiring is known when it is built — `--settings`, or a
+`socket:` in the configuration (Q-052, Q-119) — and by the installer for one
+whose wiring is found on the machine, which is not built; the design is [the
+network phase](../planning/the-network-phase.md). A socket named by its hardware
+address is matched by that address and by where its adapter was found, which
+`adapters:` records: a `.link` file asks `PermanentMACAddress=` beside a PCI
+path in any slot, or beside the USB vendor, product and serial udev reads, and a
+bond's port is named by a `.link` file of its own, since a keyfile's `[match]`
+reads no udev property. A link the machine makes itself wears the card's address
+too — the passthru macvlan that gives an untagged network its name beside tagged
+ones — and it has neither a PCI path nor a USB parent, so no match takes it. Two
+adapters that agree in the address and in where they were found — two PCI
+cards, or copies of a USB adapter's vendor, product and serial — are one card
+to udev: the first it reads is named, and the second keeps the kernel's name.
+Nothing on these images reads every card's address to say so; the atomos Network
+Manager (M21.27) says an adapter that says a missing card's address once, as the
+card not there.
 
 ## Parameters
 
@@ -201,7 +214,7 @@ What was decided:
 | For | Decision | Why |
 | --- | --- | --- |
 | Security | `auth-polkit=root-only` | Polkit is not on the machine, so every other account was refused already — by its absence, which a package bringing it would end. Now by rule |
-| Security | `hostname-mode=none` | No DHCP server names this machine, and no reverse lookup tells the network what it is called |
+| Security | `hostname-mode=none` | The machine takes no name from the network: neither a DHCP server's nor a reverse lookup's. What a network it joins hears today is its host name, in its DHCP requests, and its card's permanent hardware address; [decision 0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md)'s rule for a network not proven the project's own is not yet carried to NetworkManager's images |
 | Security | Wi-Fi unmanaged where no network is a WLAN | CIS 3.1.2: a radio nothing uses neither scans nor joins |
 | Security | As before: keyfiles only, no invented connection, no connectivity check | The table above |
 | Stability | `no-auto-default=*`, `rc-manager` as the role says | A socket nobody assigned stays down; the resolver file is written once, by one writer |

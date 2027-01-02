@@ -78,6 +78,16 @@ fn bonded() -> atomos_config::schema::Config {
             ("lan".to_owned(), "trunk".to_owned()),
             ("uplink".to_owned(), "52:54:00:00:30:09".to_owned()),
         ],
+        // Each card found in a PCI slot, as a virtual machine's
+        // `virtio-net-pci` is.
+        adapters: ["52:54:00:00:30:01", "52:54:00:00:30:09"]
+            .map(|address| {
+                (
+                    address.parse().expect("an address"),
+                    atomos_network_plan::Found::Pci,
+                )
+            })
+            .into(),
     });
     config
 }
@@ -243,23 +253,28 @@ fn each_card_of_a_bond_is_judged_by_a_unit_its_name_upholds_and_the_rules_only_n
             "{upholding}"
         );
     }
-    // The card by its address, while no bond holds it and once one does;
-    // the card by its slot: each named by its name.
+    // The card by its address, while no bond holds it and once one does,
+    // and where it was found, a PCI slot, any slot (REQ-NET-888); the card
+    // by its slot: each named by its name.
     let alias =
         |name: &str| format!("ENV{{SYSTEMD_ALIAS}}+=\"/sys/subsystem/net/atomos-cards/{name}\"");
     let event = r#"SUBSYSTEM=="net", ACTION!="remove", TEST=="device""#;
+    let on_pci = r#"ENV{ID_PATH}=="pci-????:??:??.?""#;
     assert_eq!(
         naming_rules(&image),
         [
             format!(
-                r#"{event}, TEST!="bonding_slave", ATTR{{address}}=="52:54:00:00:30:01", {}"#,
+                r#"{event}, TEST!="bonding_slave", ATTR{{address}}=="52:54:00:00:30:01", {on_pci}, {}"#,
                 alias("lan-1")
             ),
             format!(
-                r#"{event}, ATTR{{bonding_slave/perm_hwaddr}}=="52:54:00:00:30:01", {}"#,
+                r#"{event}, ATTR{{bonding_slave/perm_hwaddr}}=="52:54:00:00:30:01", {on_pci}, {}"#,
                 alias("lan-1")
             ),
-            format!(r#"{event}, KERNELS=="0000:00:10.0", {}"#, alias("lan-2")),
+            format!(
+                r#"{event}, ENV{{ID_PATH}}=="pci-0000:00:10.0", {}"#,
+                alias("lan-2")
+            ),
         ]
     );
     // A machine with no bond has no card to name.

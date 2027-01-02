@@ -1638,6 +1638,7 @@ fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
                                 linked: false,
                                 driver: None,
                             }],
+                            links: std::collections::BTreeMap::new(),
                         },
                         asked: 0,
                     },

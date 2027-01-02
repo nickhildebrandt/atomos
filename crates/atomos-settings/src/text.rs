@@ -11,10 +11,11 @@
 
 use std::collections::BTreeMap;
 
+use atomos_network_plan::{Found, UsbDevice};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use crate::{Bond, Mode, Pool, Refused, Settings, Wiring, check::Error};
+use crate::{Adapter, Bond, Mode, Pool, Refused, Settings, Wiring, check::Error};
 
 /// A line and a column in the file.
 pub(crate) type Position = (u64, u64);
@@ -29,6 +30,7 @@ pub(crate) struct Places {
     pub(crate) modes: BTreeMap<String, Position>,
     pub(crate) networks: BTreeMap<String, Position>,
     pub(crate) sockets: BTreeMap<String, Position>,
+    pub(crate) adapters: BTreeMap<String, Position>,
     pub(crate) pools: BTreeMap<String, Position>,
     pub(crate) disks: BTreeMap<String, Position>,
     pub(crate) layout: Option<Position>,
@@ -56,6 +58,9 @@ struct File {
     /// The wiring, network by network.
     #[serde(default)]
     networks: Vec<Wired>,
+    /// Where each adapter a socket names by its address was found.
+    #[serde(default)]
+    adapters: Vec<Located>,
     /// The disks, pool by pool.
     #[serde(default)]
     pools: Vec<Made>,
@@ -92,6 +97,20 @@ struct Wired {
     network: Spanned<String>,
     socket: Spanned<String>,
     tagged: bool,
+}
+
+/// One adapter, and where it was found.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Located {
+    adapter: Spanned<String>,
+    bus: Spanned<String>,
+    #[serde(default, deserialize_with = "written")]
+    vendor: Option<Spanned<String>>,
+    #[serde(default, deserialize_with = "written")]
+    product: Option<Spanned<String>>,
+    #[serde(default, deserialize_with = "written")]
+    serial: Option<Spanned<String>>,
 }
 
 /// One pool's disks.
@@ -144,6 +163,11 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
 
     let places = places_of(&file);
     let bonds = bonds(file.bonds, &places)?;
+    let adapters = file
+        .adapters
+        .iter()
+        .map(adapter)
+        .collect::<Result<Vec<_>, _>>()?;
 
     let settings = Settings {
         hostname: file.hostname.map(|hostname| hostname.value),
@@ -157,6 +181,7 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
                 tagged: wired.tagged,
             })
             .collect(),
+        adapters,
         pools: file
             .pools
             .into_iter()
@@ -196,6 +221,11 @@ fn places_of(file: &File) -> Places {
         places
             .sockets
             .insert(wired.socket.value.clone(), at(&wired.socket));
+    }
+    for found in &file.adapters {
+        places
+            .adapters
+            .insert(found.adapter.value.clone(), at(&found.adapter));
     }
     for made in &file.pools {
         places.pools.insert(made.pool.value.clone(), at(&made.pool));
@@ -241,6 +271,97 @@ fn bonds(written: Vec<Bonded>, places: &Places) -> Result<Vec<Bond>, Refused> {
     Ok(bonds)
 }
 
+/// The adapter `found` as the file has it: its address, its bus, and on
+/// USB the device's vendor, product and serial -- each held to the form
+/// udev records it in, and the keys that go with the bus written and no
+/// other.
+///
+/// # Errors
+///
+/// A value not in its form, refused at its own place in this entry -- not
+/// at another entry's that says the same -- and a bus whose keys are not
+/// the ones that go with it, at the entry's address.
+fn adapter(found: &Located) -> Result<Adapter, Refused> {
+    let unusable = |field: &'static str, value: &Spanned<String>, expected: &'static str| Refused {
+        position: Some(at(value)),
+        error: Error::Unusable {
+            field,
+            value: value.value.clone(),
+            expected,
+        },
+    };
+    let address = found.adapter.value.parse().map_err(|_| {
+        unusable(
+            "adapters.adapter",
+            &found.adapter,
+            "a hardware address as six lowercase hex pairs, a4:bb:6d:00:1f:01",
+        )
+    })?;
+    let bus = |why| Refused {
+        position: Some(at(&found.adapter)),
+        error: Error::AdapterBus {
+            adapter: found.adapter.value.clone(),
+            bus: found.bus.value.clone(),
+            why,
+        },
+    };
+    let bus = match found.bus.value.as_str() {
+        "pci" => {
+            if found.vendor.is_some() || found.product.is_some() || found.serial.is_some() {
+                return Err(bus(
+                    "a `vendor`, `product` or `serial` is written beside it",
+                ));
+            }
+            Found::Pci
+        }
+        "usb" => {
+            let (Some(vendor), Some(product)) = (&found.vendor, &found.product) else {
+                return Err(bus("its `vendor` or its `product` is not written"));
+            };
+            let id = |field, written: &Spanned<String>| {
+                written.value.parse().map_err(|_| {
+                    unusable(
+                        field,
+                        written,
+                        "a USB vendor's or product's number as udev records it, four lowercase \
+                         hex digits, 0bda",
+                    )
+                })
+            };
+            Found::Usb(UsbDevice {
+                vendor: id("adapters.vendor", vendor)?,
+                product: id("adapters.product", product)?,
+                serial: found
+                    .serial
+                    .as_ref()
+                    .map(|serial| {
+                        serial.value.parse().map_err(|_| {
+                            unusable(
+                                "adapters.serial",
+                                serial,
+                                "the device's serial number as udev records it \
+                                 (ID_SERIAL_SHORT): 1 to 126 of 0-9, A-Z, a-z and #+-.:=@_; \
+                                 left out for a device that reports none",
+                            )
+                        })
+                    })
+                    .transpose()?,
+            })
+        }
+        _ => {
+            return Err(unusable(
+                "adapters.bus",
+                &found.bus,
+                "pci, for an adapter in a PCI slot, or usb, for one on USB",
+            ));
+        }
+    };
+    Ok(Adapter {
+        adapter: address,
+        bus,
+    })
+}
+
 /// Text as YAML reads it back unchanged: in double quotes, with the quote, the
 /// backslash, every control character and every other character atomos's
 /// YAML holds only escaped -- the byte order mark and the noncharacters
@@ -269,6 +390,38 @@ fn quoted(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+/// The `adapters` section of a settings file, written into `out`: nothing
+/// where there is none.
+fn written_adapters(out: &mut String, adapters: &[Adapter]) {
+    use std::fmt::Write as _;
+    if adapters.is_empty() {
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "\n# Where each adapter a socket names by its hardware address was found: an\n\
+         # address alone is any adapter's that says it. On USB, the device's vendor,\n\
+         # product and serial, as udev records them."
+    );
+    let _ = writeln!(out, "adapters:");
+    for adapter in adapters {
+        let _ = writeln!(out, "  - adapter: {}", quoted(&adapter.adapter.to_string()));
+        match &adapter.bus {
+            Found::Pci => {
+                let _ = writeln!(out, "    bus: pci");
+            }
+            Found::Usb(device) => {
+                let _ = writeln!(out, "    bus: usb");
+                let _ = writeln!(out, "    vendor: {}", quoted(&device.vendor.to_string()));
+                let _ = writeln!(out, "    product: {}", quoted(&device.product.to_string()));
+                if let Some(serial) = &device.serial {
+                    let _ = writeln!(out, "    serial: {}", quoted(&serial.to_string()));
+                }
+            }
+        }
+    }
 }
 
 /// Write a settings file, comments and all.
@@ -337,6 +490,8 @@ pub(crate) fn write(settings: &Settings) -> String {
             let _ = writeln!(out, "    tagged: {}", wiring.tagged);
         }
     }
+
+    written_adapters(&mut out, &settings.adapters);
 
     if !settings.pools.is_empty() {
         let _ = writeln!(

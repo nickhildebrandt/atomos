@@ -59,6 +59,14 @@
 //!     socket: a4:bb:6d:00:1f:02
 //!     tagged: true
 //!
+//! adapters:
+//!   - adapter: a4:bb:6d:00:1f:01
+//!     bus: pci
+//!   - adapter: a4:bb:6d:00:1f:02
+//!     bus: pci
+//!   - adapter: a4:bb:6d:00:1f:03
+//!     bus: pci
+//!
 //! pools:
 //!   - pool: data
 //!     disks: [S3Z8NB0KA12345, S3Z8NB0KA67890]
@@ -74,6 +82,8 @@ mod derived;
 mod plan;
 mod profiles;
 mod text;
+
+use atomos_network_plan::{Card, Found, HardwareAddress, Unidentified};
 
 pub use check::{Error, Named};
 pub use derived::hardware_address;
@@ -119,6 +129,13 @@ impl Refused {
                 what: Named::Network,
                 name,
             } => places.networks.get(name).copied(),
+            Error::Twice {
+                what: Named::Adapter,
+                name: adapter,
+            }
+            | Error::IdleAdapter { adapter }
+            | Error::AdapterBus { adapter, .. } => places.adapters.get(adapter).copied(),
+            Error::Unrecorded { socket } => places.sockets.get(socket).copied(),
             Error::Twice {
                 what: Named::Bond,
                 name: bond,
@@ -166,6 +183,10 @@ pub struct Settings {
     pub bonds: Vec<Bond>,
     /// Which socket each logical network is on, and whether it is tagged there.
     pub networks: Vec<Wiring>,
+    /// Where each network adapter a socket names by its hardware address
+    /// was found: an address alone is any adapter's that says it
+    /// (attack-r13-2).
+    pub adapters: Vec<Adapter>,
     /// Which disks each pool is made of.
     pub pools: Vec<Pool>,
     /// The checksum of the storage layout this machine was installed against,
@@ -198,6 +219,21 @@ pub struct Wiring {
     /// socket rule, and it is required rather than conventional (§11c) — and
     /// any number arrive tagged on top of it.
     pub tagged: bool,
+}
+
+/// A network adapter a socket names by its hardware address, and where the
+/// machine found it: on PCI, or on USB as a device of a vendor, product and
+/// serial. A USB adapter says its own address -- `cdc_ether` reads it from
+/// the device's descriptor, and the kernel records it as permanent -- so an
+/// address is matched only together with where its adapter was found
+/// ([`atomos_network_plan::Card::is`]); a socket by its PCI slot needs no
+/// entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Adapter {
+    /// Its permanent hardware address, which a socket names it by.
+    pub adapter: HardwareAddress,
+    /// Where the machine found it.
+    pub bus: Found,
 }
 
 /// Two or more sockets bundled into one (Q-116).
@@ -461,5 +497,21 @@ impl Settings {
     #[must_use]
     pub fn bond(&self, socket: &str) -> Option<&Bond> {
         self.bonds.iter().find(|bond| bond.name == socket)
+    }
+
+    /// The card `socket` names: its PCI slot, or its hardware address with
+    /// where `adapters` says it was found.
+    ///
+    /// # Errors
+    ///
+    /// [`Unidentified`] for a socket that names no card, or an address no
+    /// adapter of `adapters` is -- which [`Settings::check`] refuses first.
+    pub fn card(&self, socket: &str) -> Result<Card, Unidentified> {
+        Card::of(socket, |address| {
+            self.adapters
+                .iter()
+                .find(|adapter| adapter.adapter == address)
+                .map(|adapter| adapter.bus.clone())
+        })
     }
 }

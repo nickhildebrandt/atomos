@@ -348,9 +348,10 @@ fn a_wireless_link_is_a_radio_and_a_wired_one_no_radio() {
         plan.links.push(Link {
             name: name(card),
             kind: LinkKind::Wireless {
-                card: atomos_network_plan::Card::PermanentAddress(
-                    [0x52, 0x54, 0, 0, 0, last].into(),
-                ),
+                card: atomos_network_plan::Card::PermanentAddress {
+                    address: [0x52, 0x54, 0, 0, 0, last].into(),
+                    found: atomos_network_plan::Found::Pci,
+                },
             },
             master: None,
         });
@@ -447,7 +448,10 @@ fn a_card_known_by_its_slot_and_not_there_is_missing_under_no_other_name() {
     for link in &mut plan.links {
         if link.name == name("uplink") {
             link.kind = LinkKind::Ethernet {
-                card: "pci-0000:00:05.0".parse().expect("a slot"),
+                card: atomos_network_plan::Card::of("pci-0000:00:05.0", |_| {
+                    Some(atomos_network_plan::Found::Pci)
+                })
+                .expect("a slot"),
             };
         }
     }
@@ -461,8 +465,11 @@ fn a_card_known_by_its_slot_and_not_there_is_missing_under_no_other_name() {
         [Missing {
             name: name("uplink"),
             served: false,
-            card: "pci-0000:00:05.0".parse().expect("its identity"),
-            renamed: None,
+            card: atomos_network_plan::Card::of("pci-0000:00:05.0", |_| {
+                Some(atomos_network_plan::Found::Pci)
+            })
+            .expect("its identity"),
+            renamed: Vec::new(),
         }]
     );
 }
@@ -491,8 +498,11 @@ fn a_link_on_a_link_that_is_not_there_waits_for_it() {
         [Missing {
             name: name("uplink"),
             served: false,
-            card: "52:54:00:00:00:03".parse().expect("its identity"),
-            renamed: None,
+            card: atomos_network_plan::Card::of("52:54:00:00:00:03", |_| {
+                Some(atomos_network_plan::Found::Pci)
+            })
+            .expect("its identity"),
+            renamed: Vec::new(),
         }]
     );
     assert_eq!(

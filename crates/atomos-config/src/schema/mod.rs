@@ -9,6 +9,7 @@
 //! reader wants to hear about immediately, not a setting silently ignored.
 
 pub mod acknowledge;
+pub mod adapters;
 pub mod address;
 pub mod administrators;
 pub mod backup;
@@ -146,6 +147,11 @@ pub struct Config {
     /// Sockets bundled into one port, for a network's `socket` to name, when
     /// every machine this file builds has the same ones (Q-119).
     pub bonds: Vec<bonds::Bond>,
+
+    /// Where each network adapter a socket names by its hardware address
+    /// was found, when every machine this file builds has the same ones:
+    /// an address alone is any adapter's that says it (attack-r13-2).
+    pub adapters: Vec<adapters::Adapter>,
 
     /// Which hardware this machine has to work with, in coarse categories.
     ///
@@ -1552,6 +1558,7 @@ impl Config {
         services::validate(path, self)?;
         users::validate(path, &self.users)?;
         bonds::validate(path, &self.bonds)?;
+        adapters::validate(path, &self.adapters)?;
         // A network an access names may be a tunnel of its own, which has no
         // VLAN: what makes it one is the access.
         let tunnels: Vec<&str> = self

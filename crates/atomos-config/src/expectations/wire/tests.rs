@@ -552,6 +552,7 @@ fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
             tagged: Vec::new(),
             bonds: Vec::new(),
             sockets: Vec::new(),
+            adapters: Vec::new(),
         })
         .expect("one name");
     let bound = super::world(&config);

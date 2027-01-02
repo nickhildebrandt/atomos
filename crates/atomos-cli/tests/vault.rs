@@ -1127,7 +1127,8 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     std::fs::write(
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: wan\n    socket: 3c:22:fb:5a:10:00\n    tagged: false\n  - network: shop\n    \
-         socket: 3c:22:fb:5a:10:01\nhardware: [wifi]\nvault:\n  unlock: passphrase\n",
+         socket: 3c:22:fb:5a:10:01\nadapters:\n  - adapter: 3c:22:fb:5a:10:00\n    bus: pci\n  - \
+         adapter: 3c:22:fb:5a:10:01\n    bus: pci\nhardware: [wifi]\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine on it");
     let (ok, said) = run(

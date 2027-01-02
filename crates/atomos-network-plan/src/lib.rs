@@ -35,7 +35,9 @@
 //!
 //! A link the hardware brings is wired to a socket, which the configuration
 //! and the settings name by its hardware address or its PCI slot; both are
-//! held to the one form here ([`is_socket`]).
+//! held to the one form here ([`is_socket`]), and a card named by its
+//! address is matched with where it was found, by the one rule of
+//! [`Card::is`] and [`Card::link_match`].
 
 #![forbid(unsafe_code)]
 
@@ -57,7 +59,10 @@ mod tunnels;
 
 pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
 pub use bridge::{Port, PortFlag, Vlans};
-pub use cards::{Card, DevicePath, HardwareAddress, Unidentified};
+pub use cards::{
+    ANY_PCI_SLOT, Bus, Card, DevicePath, Found, HardwareAddress, Seen, Unidentified, UsbDevice,
+    UsbId, UsbSerial,
+};
 pub use entities::{
     Address, Addressing, BondMode, CongestionControl, EnforcementElement, Link, LinkKind,
     MacvlanMode, Network, Peer, Place, Plan, Route, Rule, Session, Vrrp, VrrpGroup, WATCH_FAILURES,

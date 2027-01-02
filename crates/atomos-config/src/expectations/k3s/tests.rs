@@ -129,7 +129,7 @@ fn a_member_whose_way_out_dials_is_asked_the_pods_range_refused_on_its_port() {
            149.112.112.112]\npools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
            encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
            pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
-           disk\n",
+           disk\nadapters:\n  - adapter: \"52:54:00:00:1f:0b\"\n    bus: pci\n",
         ],
     )
     .expect("one server assembles");

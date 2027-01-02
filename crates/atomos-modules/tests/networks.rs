@@ -2185,6 +2185,7 @@ fn a_machine_with_no_network_is_bound_to_nothing_and_built() {
             tagged: Vec::new(),
             bonds: Vec::new(),
             sockets: Vec::new(),
+            adapters: Vec::new(),
         })
         .expect("bound");
     let registry = atomos_modules::registry().expect("it registers");
@@ -2238,6 +2239,7 @@ fn bound() -> Rootfs {
             tagged: Vec::new(),
             bonds: Vec::new(),
             sockets: Vec::new(),
+            adapters: Vec::new(),
         })
         .expect("bound");
     let registry = atomos_modules::registry().expect("it registers");

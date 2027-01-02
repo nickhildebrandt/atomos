@@ -98,7 +98,10 @@
       "kind": {
         "wireless": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:0f"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:0f",
+              "found": "pci"
+            }
           }
         }
       },
@@ -109,7 +112,10 @@
       "kind": {
         "ethernet": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:0c"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:0c",
+              "found": "pci"
+            }
           }
         }
       },
@@ -120,7 +126,10 @@
       "kind": {
         "ethernet": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:0a"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:0a",
+              "found": "pci"
+            }
           }
         }
       },
@@ -140,7 +149,10 @@
       "kind": {
         "ethernet": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:08"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:08",
+              "found": "pci"
+            }
           }
         }
       },
@@ -151,7 +163,10 @@
       "kind": {
         "ethernet": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:0b"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:0b",
+              "found": "pci"
+            }
           }
         }
       },
@@ -182,7 +197,10 @@
       "kind": {
         "wireless": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:0e"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:0e",
+              "found": "pci"
+            }
           }
         }
       },
@@ -193,7 +211,10 @@
       "kind": {
         "ethernet": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:09"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:09",
+              "found": "pci"
+            }
           }
         }
       },
@@ -223,7 +244,10 @@
       "kind": {
         "ethernet": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:03"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:03",
+              "found": "pci"
+            }
           }
         }
       },
@@ -234,7 +258,10 @@
       "kind": {
         "ethernet": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:02"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:02",
+              "found": "pci"
+            }
           }
         }
       },
@@ -245,7 +272,10 @@
       "kind": {
         "ethernet": {
           "card": {
-            "permanent_address": "a4:bb:6d:00:1f:0d"
+            "permanent_address": {
+              "address": "a4:bb:6d:00:1f:0d",
+              "found": "pci"
+            }
           }
         }
       },

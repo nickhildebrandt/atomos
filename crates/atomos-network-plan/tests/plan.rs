@@ -8,7 +8,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_ip_address::Family;
 use atomos_network_plan::{
-    Address, Addressing, Authentication, BondMode, Card, CongestionControl, Country, Error,
+    Address, Addressing, Authentication, BondMode, Card, CongestionControl, Country, Error, Found,
     InterfaceName, Link, LinkKind, MacvlanMode, Network, Peer, Place, Plan, Port, PortFlag,
     Renewal, Route, Rule, SecretReference, Session, Span, Veto, VlanId, Vlans, Vrrp, VrrpGroup,
     WAY_OUT_CONGESTION, WORLD, WayOut, Wlan, Work, read,
@@ -42,8 +42,9 @@ fn wired(slot: u8) -> LinkKind {
     }
 }
 
+/// The card a socket names: its slot, or its address found on PCI.
 fn card(written: &str) -> Card {
-    written.parse().expect("a card")
+    Card::of(written, |_| Some(Found::Pci)).expect("a card")
 }
 
 fn network(text: &str, link: &str, addressing: Addressing) -> Network {
@@ -536,7 +537,9 @@ fn a_card_is_known_by_its_identity_and_two_names_for_one_card_are_refused() {
         "{written}"
     );
     assert!(
-        written.contains("\"permanent_address\": \"a4:bb:6d:00:1f:01\""),
+        written.contains("\"permanent_address\": {")
+            && written.contains("\"address\": \"a4:bb:6d:00:1f:01\"")
+            && written.contains("\"found\": \"pci\""),
         "{written}"
     );
     // One card under two names is two links the hardware makes one of: by
@@ -550,6 +553,20 @@ fn a_card_is_known_by_its_identity_and_two_names_for_one_card_are_refused() {
             card: card("a4:bb:6d:00:1f:01"),
         }),
         "the network plan declares the card a4:bb:6d:00:1f:01 twice"
+    );
+    // A card no settings bind -- one a person joins with, which the
+    // reconciler takes as the kernel has it -- is no plan's (REQ-NET-888):
+    // a card a plan declares is bound by its slot or by its address and
+    // where it was found.
+    assert_eq!(
+        refused(|plan| plan.links[0].kind = LinkKind::Ethernet {
+            card: Card::Unbound("a4:bb:6d:00:1f:09".parse().expect("an address")),
+        }),
+        format!(
+            "the link {}: a card a plan declares is bound: by its PCI slot, or by its hardware \
+             address and where its adapter was found",
+            gateway().links[0].name
+        )
     );
     // A card of neither form is no plan's.
     let unidentified = gateway()

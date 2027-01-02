@@ -1222,6 +1222,7 @@ fn on_cards(sockets: &[(&str, &str)]) -> atomos_config::machine::Machine {
             .iter()
             .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
             .collect(),
+        adapters: Vec::new(),
     }
 }
 
@@ -1466,6 +1467,11 @@ fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_
             )
             .expect("a string takes what is written");
         }
+        // The bond's cards, each recorded as found in a PCI slot.
+        wired.push_str(
+            "adapters:\n  - adapter: 52:54:00:12:34:56\n    bus: pci\n  - adapter: \
+             52:54:00:12:34:57\n    bus: pci\n",
+        );
         let project = directory.path().join("atomos.project.yaml");
         let file = directory.path().join("gw.atomos.yaml");
         let settings = directory.path().join("gw.settings.yaml");

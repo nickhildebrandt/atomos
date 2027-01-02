@@ -463,9 +463,12 @@ fn a_client_is_told_the_hardware_address_its_provider_s_socket_is_named_by() {
     // is told to the client, which judges every neighbour by it alone; a
     // provider whose socket names no card tells none, and the client
     // learns it from the kernel. Partition over the provider's socket.
-    let named_card = ROUTER.replace(
-        "    role: provider\n",
-        "    role: provider\n    socket: \"52:54:00:00:10:01\"\n    tagged: false\n",
+    let named_card = format!(
+        "{}adapters:\n  - adapter: \"52:54:00:00:10:01\"\n    bus: pci\n",
+        ROUTER.replace(
+            "    role: provider\n",
+            "    role: provider\n    socket: \"52:54:00:00:10:01\"\n    tagged: false\n",
+        )
     );
     for (router, told) in [
         (named_card.as_str(), Some("52:54:00:00:10:01")),

@@ -1307,7 +1307,10 @@ pub(crate) const CARDS: [&str; 4] = ["lan_a", "lan_b", "uplink", "lab_port"];
 /// the reconciler names nothing by.
 pub(crate) fn wired(last: u8) -> LinkKind {
     LinkKind::Ethernet {
-        card: atomos_network_plan::Card::PermanentAddress([0x52, 0x54, 0, 0, 0, last].into()),
+        card: atomos_network_plan::Card::PermanentAddress {
+            address: [0x52, 0x54, 0, 0, 0, last].into(),
+            found: atomos_network_plan::Found::Pci,
+        },
     }
 }
 

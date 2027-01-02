@@ -165,6 +165,14 @@ pub(crate) fn bound_as_built(
                 .into_iter()
                 .map(|(name, socket, _)| (name, socket))
                 .collect(),
+            // Where the configuration records each card it names by its
+            // address was found, as the build reads it.
+            adapters: config
+                .adapters
+                .iter()
+                .filter_map(|adapter| adapter.recorded("").ok())
+                .map(|recorded| (recorded.adapter, recorded.bus))
+                .collect(),
         })
         .expect("the machine's own name");
     config

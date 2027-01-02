@@ -999,7 +999,7 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
         "{named}"
     );
     let tagged = "hostname: gw\nnetworks:\n  - network: guests\n    socket: a4:bb:6d:00:1f:01\n    \
-                  tagged: true\n";
+                  tagged: true\nadapters:\n  - adapter: a4:bb:6d:00:1f:01\n    bus: pci\n";
     let socket = refused(&single, tagged);
     assert!(
         socket.starts_with("/efi/settings.yml, for the image of gw: ")

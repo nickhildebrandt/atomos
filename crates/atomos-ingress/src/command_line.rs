@@ -295,9 +295,9 @@ mod tests {
     /// the attachment's syntax, read as `attachment::read` reads it).
     #[test]
     fn each_command_is_read_with_its_attachments() {
-        let lan = "1:lan/10+a4:bb:6d:00:1f:01=early,dhcp,storm@192.168.10.0";
+        let lan = "1:lan/10+a4:bb:6d:00:1f:01~pci=early,dhcp,storm@192.168.10.0";
         let uplink = "2:uplink=early";
-        let bond = "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early";
+        let bond = "3:bond+52:54:00:00:00:01~pci+52:54:00:00:00:02~pci=early";
         let cases: [(&[&str], &Command, &[&str], bool); 9] = [
             (&["load"], &LOAD, &[], false),
             (&["unload"], &UNLOAD, &[], false),
@@ -348,7 +348,7 @@ mod tests {
     /// specification (GNU's refusals; the attachment's reader's words).
     #[test]
     fn a_command_line_it_does_not_take_is_refused_in_gnu_s_words() {
-        let bonded = "3:bond+52:54:00:00:00:02=early";
+        let bonded = "3:bond+52:54:00:00:00:02~pci=early";
         for (words, refusal) in [
             (&[][..], "missing command".to_owned()),
             (&["census"][..], "unknown command 'census'".to_owned()),

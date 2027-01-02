@@ -81,6 +81,60 @@
       ],
       "additionalProperties": false
     },
+    "Adapter": {
+      "type": "object",
+      "description": "A network adapter a socket names by its hardware address, and where the machine found it: an address alone is any adapter's that says it.",
+      "properties": {
+        "adapter": {
+          "description": "Its permanent hardware address, which a socket names it by: `a4:bb:6d:00:1f:01`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the hardware address a network's `socket` or a bond's `sockets` names the adapter by"
+        },
+        "bus": {
+          "description": "Where the machine found it: in a PCI slot, or on USB.",
+          "type": "string",
+          "enum": [
+            "pci",
+            "usb"
+          ],
+          "x-atomos-words": {
+            "pci": "In a PCI slot: built into the machine, or a card in it.",
+            "usb": "On USB: a dock's or an adapter's."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: where the adapter was found, which its address does not say -- a USB adapter says an address of its own -- and atomos cannot know the machine's hardware"
+        },
+        "vendor": {
+          "description": "On USB, the device's vendor as udev records it, four hexadecimal digits: `0bda`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: an adapter in a PCI slot, which is matched by its address and that it is in a PCI slot; refused missing on USB, and written on PCI"
+        },
+        "product": {
+          "description": "On USB, the device's product as udev records it, four hexadecimal digits: `8153`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: an adapter in a PCI slot, which is matched by its address and that it is in a PCI slot; refused missing on USB, and written on PCI"
+        },
+        "serial": {
+          "description": "On USB, the device's serial number as udev records it, where the device reports one.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a USB device that reports no serial number, matched by its address, vendor and product alone, or an adapter in a PCI slot; refused written on PCI"
+        }
+      },
+      "required": [
+        "adapter",
+        "bus"
+      ],
+      "additionalProperties": false
+    },
     "Attachment": {
       "type": "object",
       "description": "A machine's attachment to a network of the project: what is the machine's own on it.",
@@ -754,6 +808,19 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: no sockets bundled"
+        },
+        "adapters": {
+          "description": "Where each network adapter a socket names by its hardware address was found: an address alone is any adapter's that says it.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Adapter"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no socket is named by a hardware address here; refused missing for a socket by address this file names, which the file that names it records"
         },
         "hardware": {
           "description": "Which hardware the machine has to work with, in coarse categories.",

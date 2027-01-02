@@ -201,8 +201,8 @@ fn a_word_of_several_homes_names_one_noun_in_each() {
         }
     }
     // name, description, variables, acknowledge, tests, networks, pools,
-    // bonds.
-    assert_eq!(shared, 8, "{homes:?}");
+    // bonds, adapters.
+    assert_eq!(shared, 9, "{homes:?}");
 }
 
 /// The refusal of `source`'s unknown field as the project's file, or as

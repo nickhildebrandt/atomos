@@ -41,12 +41,12 @@ use std::net::IpAddr;
 use atomos_ip_address::{Family, Prefix};
 use atomos_network_plan::{
     Addressing, BondMode, Country, InterfaceName, Link, LinkKind, MacvlanMode, Network, Plan,
-    Route, Rule, SecretReference, Session, Veto, VlanId, WayOut, derived, pppoe_vlan,
+    Route, Rule, SecretReference, Session, Veto, VlanId, WayOut, pppoe_vlan,
 };
 
 use crate::profiles::{
     Address, Bound, Declared, File, KEEPALIVE, Peer, Routed, Tunnel, Unbound, bound, device_of,
-    dialled, first_on, identified, link as link_file, named, routed, sessions_only,
+    dialled, first_on, identified, link as link_file, member_of, named, routed, sessions_only,
 };
 use crate::{Bond, Mode, Settings};
 
@@ -96,7 +96,7 @@ pub fn plan(
         ..Plan::default()
     };
     for (network, binding) in bindings {
-        planned(&mut plan, network, binding)?;
+        planned(&mut plan, settings, network, binding)?;
     }
     for each in routed(declared)? {
         carried(&mut plan, &each)?;
@@ -109,11 +109,11 @@ pub fn plan(
     for (socket, first) in carriers {
         let device = interface(&first.name, &device_of(declared, settings, socket))?;
         match settings.bond(socket) {
-            Some(bond) => bonded(&mut plan, &first.name, device, bond)?,
+            Some(bond) => bonded(&mut plan, settings, &first.name, device, bond)?,
             None => plan.links.push(link(
                 device,
                 LinkKind::Ethernet {
-                    card: identified(&first.name, socket)?,
+                    card: identified(settings, &first.name, socket)?,
                 },
             )),
         }
@@ -181,7 +181,7 @@ pub fn plan_files(
         .iter()
         .filter_map(|link| match &link.kind {
             LinkKind::Ethernet { card } | LinkKind::Wireless { card } => {
-                Some(link_file(link.name.word(), card))
+                link_file(link.name.word(), card)
             }
             _ => None,
         })
@@ -201,6 +201,7 @@ pub fn plan_files(
 /// beneath it added to `plan`: for a session, the link it is dialled over.
 fn carrier(
     plan: &mut Plan,
+    settings: &Settings,
     network: &Declared,
     binding: Bound<'_>,
     own: &InterfaceName,
@@ -227,7 +228,7 @@ fn carrier(
             above,
         } => {
             let device = interface(name, &device)?;
-            bonded(plan, name, device.clone(), bond)?;
+            bonded(plan, settings, name, device.clone(), bond)?;
             above_it(plan, own, device, above)
         }
         Bound::Socket {
@@ -236,7 +237,7 @@ fn carrier(
             above,
         } => {
             let device = interface(name, &device)?;
-            let card = identified(name, socket)?;
+            let card = identified(settings, name, socket)?;
             let kind = match network.wlan {
                 Some(_) => LinkKind::Wireless { card },
                 None => LinkKind::Ethernet { card },
@@ -249,10 +250,15 @@ fn carrier(
 
 /// What `network`, bound as `binding`, adds to `plan`: its link, or the
 /// links under it, the network itself, and what it needs beside them.
-fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<(), Unbound> {
+fn planned(
+    plan: &mut Plan,
+    settings: &Settings,
+    network: &Declared,
+    binding: Bound<'_>,
+) -> Result<(), Unbound> {
     let name = &network.name;
     let own = interface(name, name)?;
-    let carrier = carrier(plan, network, binding, &own)?;
+    let carrier = carrier(plan, settings, network, binding, &own)?;
     let addressing = match &network.address {
         Address::Manual(address) => {
             plan.addresses.push(atomos_network_plan::Address {
@@ -450,12 +456,18 @@ fn peered(name: &str, peer: &Peer) -> Result<atomos_network_plan::Peer, Unbound>
 /// A bond of the network `name`, of the device `device`, and its members:
 /// a wired card each, one for each of the bond's sockets, known by the
 /// socket and named after the bond and a number.
-fn bonded(plan: &mut Plan, name: &str, device: InterfaceName, bond: &Bond) -> Result<(), Unbound> {
+fn bonded(
+    plan: &mut Plan,
+    settings: &Settings,
+    name: &str,
+    device: InterfaceName,
+    bond: &Bond,
+) -> Result<(), Unbound> {
     for (place, socket) in bond.sockets.iter().enumerate() {
         let mut member = link(
             interface(name, &member_of(device.word(), place))?,
             LinkKind::Ethernet {
-                card: identified(name, socket)?,
+                card: identified(settings, name, socket)?,
             },
         );
         member.master = Some(device.clone());
@@ -468,13 +480,6 @@ fn bonded(plan: &mut Plan, name: &str, device: InterfaceName, bond: &Bond) -> Re
         },
     ));
     Ok(())
-}
-
-/// The name of the bond `device`'s member at `place`, from 0: the bond's
-/// name and the number, the name shortened rather than the number, as a
-/// session's port is, so that the whole fits the kernel's fifteen.
-fn member_of(device: &str, place: usize) -> String {
-    derived(device, &format!("_{place}"))
 }
 
 /// A link of the plan's own, of no bond or bridge.
