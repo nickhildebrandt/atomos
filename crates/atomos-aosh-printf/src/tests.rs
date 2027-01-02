@@ -1029,18 +1029,21 @@ fn the_largest_precision_in_general_style_writes_only_the_digits_there_are() {
 }
 
 /// Verifies: REQ-SHELL-224. Technique: partition (a letter of one column,
-/// a cluster of two characters and of seven, a letter outside the Basic
-/// Multilingual Plane). Oracle: specification (fish 4.10.0: a precision
-/// counts the columns of whole grapheme clusters, and a field width
-/// columns; the columns atomos-terminal-text's, each character's summed:
-/// a regional indicator two, a ZERO WIDTH JOINER none).
+/// a flag of two characters and a family of seven, a letter outside the
+/// Basic Multilingual Plane, a combining sequence and a wide letter),
+/// boundary (each at the precision's edge). Oracle: specification
+/// (D-20270101-2317: the terminal counts one character at a time, so a
+/// precision cuts before the first character whose columns would pass it;
+/// a field width counts columns; the columns atomos-terminal-text's, each
+/// character's summed: a regional indicator two, a ZERO WIDTH JOINER and a
+/// combining mark none, a CJK ideograph two).
 #[test]
-fn strings_are_measured_and_cut_by_grapheme_clusters_and_their_columns() {
+fn strings_are_measured_by_their_columns_and_cut_one_character_at_a_time() {
     // LATIN SMALL LETTER O WITH DIAERESIS, one column; the flag of the
-    // United Nations (REGIONAL INDICATOR SYMBOL LETTERS U and N), one
-    // cluster of four columns; CUNEIFORM SIGN LUGAL OPPOSING LUGAL, a letter
-    // outside the Basic Multilingual Plane, of one column; and a family (MAN,
-    // MAN, GIRL, GIRL joined by ZERO WIDTH JOINERs), one cluster of eight.
+    // United Nations (REGIONAL INDICATOR SYMBOL LETTERS U and N), two
+    // characters of two columns each; CUNEIFORM SIGN LUGAL OPPOSING LUGAL, a
+    // letter outside the Basic Multilingual Plane, of one column; and a
+    // family (MAN, MAN, GIRL, GIRL joined by ZERO WIDTH JOINERs), eight.
     formats("%3s", &mut ["\u{f6}".to_arg()], "  \u{f6}");
     formats(
         "%5s",
@@ -1057,7 +1060,9 @@ fn strings_are_measured_and_cut_by_grapheme_clusters_and_their_columns() {
         &mut ["\u{1f1fa}\u{1f1f3}\u{1f1fa}\u{1f1f3}".to_arg()],
         "\u{1f1fa}\u{1f1f3}",
     );
-    formats("%.3s", &mut ["\u{1f1fa}\u{1f1f3}".to_arg()], "");
+    // The cut falls between the flag's two characters, where the terminal
+    // counts its columns: the first indicator's two fit, the second's do not.
+    formats("%.3s", &mut ["\u{1f1fa}\u{1f1f3}".to_arg()], "\u{1f1fa}");
     formats(
         "%.5s",
         &mut ["a\u{1f1fa}\u{1f1f3}".to_arg()],
@@ -1068,7 +1073,21 @@ fn strings_are_measured_and_cut_by_grapheme_clusters_and_their_columns() {
     formats("%.1s", &mut ["\u{12219}a".to_arg()], "\u{12219}");
     let family = "\u{1f468}\u{200d}\u{1f468}\u{200d}\u{1f467}\u{200d}\u{1f467}";
     formats("%9.8s", &mut [family.to_arg()], &format!(" {family}"));
-    formats("%3.3s", &mut [family.to_arg()], "   ");
+    // MAN's two columns and the JOINER's none fit in three; the second MAN's
+    // would pass them. The field pads the two columns kept to three.
+    formats("%3.3s", &mut [family.to_arg()], " \u{1f468}\u{200d}");
+    // A combining sequence at the edge: LATIN SMALL LETTER E and COMBINING
+    // ACUTE ACCENT, one column together; the accent, of no column, stays with
+    // the letter it follows, and the next letter is cut.
+    formats("%.1s", &mut ["e\u{301}x".to_arg()], "e\u{301}");
+    formats("%3.1s", &mut ["e\u{301}x".to_arg()], "  e\u{301}");
+    formats("%.0s", &mut ["e\u{301}".to_arg()], "");
+    // A wide letter at the edge: CJK UNIFIED IDEOGRAPH-4E00, two columns, is
+    // cut whole where only one is left, and kept where two are.
+    formats("%.1s", &mut ["\u{4e00}".to_arg()], "");
+    formats("%.2s", &mut ["a\u{4e00}".to_arg()], "a");
+    formats("%3.2s", &mut ["a\u{4e00}".to_arg()], "  a");
+    formats("%.3s", &mut ["a\u{4e00}b".to_arg()], "a\u{4e00}");
     // A control character takes no column: its field is padded whole.
     assert_eq!(width_of("%c", &mut [0.to_arg()]), 0);
     formats("%2c", &mut [0.to_arg()], "  \0");

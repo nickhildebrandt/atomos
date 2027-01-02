@@ -1019,7 +1019,6 @@ atomos-aosh-widecharwidth = { path = "crates/atomos-aosh-widecharwidth", version
 atomos-aosh-widestring = { path = "crates/atomos-aosh-widestring", version = "0.1.0" }
 # The atomos Shell's dependencies (fish's, published releases; D-20261223-0532: it links
 # nothing of atomos).
-unicode-segmentation = "1.12.0"
 widestring = "1.2.0"
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
