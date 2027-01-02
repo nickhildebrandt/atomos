@@ -31,6 +31,7 @@ pub mod channel;
 pub mod framing;
 pub mod peer;
 pub mod revocation;
+pub mod wayland;
 
 use std::panic::{AssertUnwindSafe, RefUnwindSafe};
 
