@@ -89,6 +89,10 @@ pub struct Watched {
     /// What the adopting crates' records map of it: each file to the
     /// crates' files that follow it, and the names they changed or kept.
     pub mapped: Mapped,
+    /// Of code that follows a Git commit, the release its manifest names
+    /// as published nearest below it (`published`), which its advisories
+    /// are judged from.
+    pub published: Option<String>,
 }
 
 impl Watched {
@@ -1481,6 +1485,7 @@ mod tests {
             units: units.iter().map(|unit| (*unit).to_owned()).collect(),
             generators: Vec::new(),
             mapped: Mapped::default(),
+            published: None,
         }
     }
 
@@ -1951,6 +1956,7 @@ mod tests {
             units: units.iter().map(|unit| (*unit).to_owned()).collect(),
             generators: Vec::new(),
             mapped: Mapped::default(),
+            published: None,
         }
     }
 
