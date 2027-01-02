@@ -331,7 +331,7 @@ fn role(test: &str) -> Role {
     let Some(account) = std::env::var_os(ACCOUNT) else {
         return Role::Asker(PathBuf::from(path));
     };
-    let asker = started(test, Path::new(&path), None, Timeout::Start.duration());
+    let asker = copy_reaped(test, Path::new(&path), None, Timeout::Start.duration());
     std::fs::write(
         account,
         format!(
@@ -362,7 +362,7 @@ fn role(test: &str) -> Role {
 fn asked_alone(test: &str, path: &Path) -> Reaped {
     let directory = directory();
     let account = directory.path().join("account");
-    started(
+    copy_reaped(
         test,
         path,
         Some(&account),
@@ -395,7 +395,7 @@ fn asked_alone(test: &str, path: &Path) -> Reaped {
     clippy::zombie_processes,
     reason = "reaped by wait4, whose account of the asker and the helper it waited for is the test's oracle, rather than the standard library's wait"
 )]
-fn started(test: &str, path: &Path, account: Option<&Path>, deadline: Duration) -> Reaped {
+fn copy_reaped(test: &str, path: &Path, account: Option<&Path>, deadline: Duration) -> Reaped {
     let mut command =
         atomos_testkit::run::command(std::env::current_exe().expect("this test's binary"));
     command
