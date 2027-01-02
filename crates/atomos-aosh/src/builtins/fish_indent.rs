@@ -1225,7 +1225,7 @@ fn indent_one(
         Output::Check => {
             let differs = lay_out(streams, options, source) != source;
             if differs && let Some(file) = file {
-                streams.err.appendln(file);
+                streams.error.appendln(file);
             }
             return Ok(differs);
         }
@@ -1386,12 +1386,12 @@ fn prettify(
         };
         let ast = ast::parse(source, flags, None);
         let ast_dump = ast.dump(source);
-        streams.err.appendln(&ast_dump);
+        streams.error.appendln(&ast_dump);
 
         // Output metrics too.
         let mut metrics = AstSizeMetrics::default();
         metrics.visit(ast.top());
-        streams.err.appendln(&format!("{metrics}"));
+        streams.error.appendln(&format!("{metrics}"));
     }
     let ast = ast::parse(source, parse_flags(), None);
     let mut printer = PrettyPrinter::new(source, &ast, do_indent);

@@ -19,6 +19,7 @@ use atomos_aosh_common::read_blocked;
 use nix::unistd::getpid;
 
 use crate::common::get_program_name;
+use crate::eprintf;
 use crate::nix::isatty;
 use crate::threads::is_main_thread;
 

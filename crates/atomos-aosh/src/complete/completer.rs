@@ -1355,7 +1355,7 @@ impl CmdString {
     /// Find the full path and commandname from a command string `cmd_orig`.
     fn new(cmd_orig: &wstr, vars: &dyn Environment) -> Self {
         let path_result = path_try_get_path(cmd_orig, vars);
-        let found = path_result.err.is_none();
+        let found = path_result.error.is_none();
         let mut path = path_result.path;
         // Resolve commands that use relative paths because we compare full paths with "complete -p".
         if found && !path.is_empty() && path.as_char_slice().first() != Some(&'/') {

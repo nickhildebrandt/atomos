@@ -315,7 +315,7 @@ mod tests {
         let mut io = IoChain::new();
         io.push(filler.clone());
         parser.eval(script, &io);
-        let output = IoBufferfill::finish(filler).newline_serialized();
+        let output = IoBufferfill::finish(filler).newline_serialised();
         String::from_utf8(output).expect("the scripts write UTF-8")
     }
 
@@ -337,7 +337,7 @@ mod tests {
             &io,
             None,
         );
-        let output = IoBufferfill::finish(filler).newline_serialized();
+        let output = IoBufferfill::finish(filler).newline_serialised();
         (
             res,
             String::from_utf8(output).expect("the files write UTF-8"),
@@ -421,7 +421,7 @@ mod tests {
             let res = parser
                 .eval_wstr(WString::from("echo wstr; false"), &io, None, BlockType::Top)
                 .expect("the source parses");
-            assert_eq!(IoBufferfill::finish(filler).newline_serialized(), b"wstr\n");
+            assert_eq!(IoBufferfill::finish(filler).newline_serialised(), b"wstr\n");
             assert_eq!(res.status.status_value(), 1);
         }
 
@@ -538,7 +538,7 @@ mod tests {
             let mut io = IoChain::new();
             io.push(filler.clone());
             let res = parser.eval_with(script, &io, group, BlockType::Top);
-            let said = IoBufferfill::finish(filler).newline_serialized();
+            let said = IoBufferfill::finish(filler).newline_serialised();
             let signal = res.status.signal_exited().then(|| res.status.signal_code());
             (
                 String::from_utf8(said).expect("the script writes UTF-8"),

@@ -255,7 +255,7 @@ mod tests {
         let mut io = IoChain::new();
         io.push(filler.clone());
         parser.eval(script, &io);
-        let output = IoBufferfill::finish(filler).newline_serialized();
+        let output = IoBufferfill::finish(filler).newline_serialised();
         String::from_utf8(output).expect("the scripts write UTF-8")
     }
 
@@ -277,7 +277,7 @@ mod tests {
             &io,
             None,
         );
-        let output = IoBufferfill::finish(filler).newline_serialized();
+        let output = IoBufferfill::finish(filler).newline_serialised();
         (
             res,
             String::from_utf8(output).expect("the files write UTF-8"),

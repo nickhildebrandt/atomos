@@ -4,6 +4,7 @@
 //! the Shell's named test bounds.
 //!
 //! Support for thread pools and thread management.
+use crate::eprintf;
 use crate::flog::{FloggableDebug, flog};
 use nix::errno::Errno;
 use nix::sys::signal::{SigSet, SigmaskHow, Signal};

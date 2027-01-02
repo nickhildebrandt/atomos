@@ -64,7 +64,7 @@ pub fn eval(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) ->
     }
     if let Some(stderr) = stderr_fill {
         let error_output = IoBufferfill::finish(stderr);
-        streams.err.append_narrow_buffer(&error_output);
+        streams.error.append_narrow_buffer(&error_output);
     }
 
     status

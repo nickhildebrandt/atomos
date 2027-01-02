@@ -2080,7 +2080,7 @@ mod tests {
             L!("function '' ; echo fail; exit 42 ; end ; ''; echo $status"),
             &io,
         );
-        let said = IoBufferfill::finish(filler).newline_serialized();
+        let said = IoBufferfill::finish(filler).newline_serialised();
         assert_eq!(
             String::from_utf8_lossy(&said),
             format!("{STATUS_ILLEGAL_CMD}\n")
@@ -2402,7 +2402,7 @@ mod tests {
         let mut io = IoChain::new();
         io.push(filler.clone());
         parser.eval(script, &io);
-        let output = IoBufferfill::finish(filler).newline_serialized();
+        let output = IoBufferfill::finish(filler).newline_serialised();
         String::from_utf8(output).expect("the scripts write UTF-8")
     }
 

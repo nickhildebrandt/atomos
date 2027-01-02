@@ -78,8 +78,8 @@ enum FieldsMalformed {
     Field,
 }
 
-impl From<crate::wutil::wcstoi::Error> for FieldsMalformed {
-    fn from(_: crate::wutil::wcstoi::Error) -> Self {
+impl From<crate::wutil::Error> for FieldsMalformed {
+    fn from(_: crate::wutil::Error) -> Self {
         FieldsMalformed::Number
     }
 }

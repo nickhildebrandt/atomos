@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/fds.rs`; the message catalogue's look-up and
-//! every other platform's code cut; its names by atomos's rules.
+//! every other platform's code cut; its names, errors, documentation and tests
+//! by atomos's rules.
 
-use crate::{flog::flog, prelude::*, signal::signal_check_cancel, wutil::perror_nix};
-use atomos_aosh_util::perror;
-use atomos_aosh_widestring::wcs2zstring;
-use libc::{F_GETFD, F_GETFL, F_SETFD, F_SETFL, FD_CLOEXEC, O_NONBLOCK, c_int};
-use nix::errno::Errno;
-use nix::fcntl::{FcntlArg, OFlag};
 use std::{
     ffi::CStr,
     fs::File,
@@ -21,6 +16,16 @@ use std::{
     },
 };
 
+use atomos_aosh_util::perror;
+use atomos_aosh_widestring::wcs2zstring;
+use libc::{F_GETFD, F_GETFL, F_SETFD, F_SETFL, FD_CLOEXEC, O_NONBLOCK, c_int};
+use nix::errno::Errno;
+use nix::fcntl::{FcntlArg, OFlag};
+
+use crate::{flog::flog, prelude::*, signal::signal_check_cancel, wutil::perror_nix};
+
+/// The warning written when a pipe cannot be made: the start of the message every caller that
+/// makes a pipe writes before the system's reason.
 pub const PIPE_ERROR: &wstr = L!("An error occurred while setting up pipe");
 
 /// The first "high fd", which is considered outside the range of valid user-specified redirections
@@ -30,7 +35,8 @@ pub const FIRST_HIGH_FD: RawFd = 10;
 /// A sentinel value indicating no timeout.
 pub const NO_TIMEOUT: u64 = u64::MAX;
 
-/// Helper type returned from make_autoclose_pipes.
+/// Helper type returned from `make_autoclose_pipes`.
+#[derive(Debug)]
 pub struct AutoClosePipes {
     /// Read end of the pipe.
     pub read: OwnedFd,
@@ -40,14 +46,18 @@ pub struct AutoClosePipes {
 }
 
 /// Construct a pair of connected pipes, set to close-on-exec.
-/// Return None on fd exhaustion.
-pub fn make_autoclose_pipes() -> nix::Result<AutoClosePipes> {
+///
+/// # Errors
+///
+/// The system's error where the pipe cannot be made or moved out of the user range (the
+/// descriptors exhausted); a warning and the reason are printed first.
+pub fn make_autoclose_pipes() -> Result<AutoClosePipes, Errno> {
     let pipes = match nix::unistd::pipe2(OFlag::O_CLOEXEC) {
         Ok(pipes) => pipes,
-        Err(err) => {
+        Err(error) => {
             flog!(warning, PIPE_ERROR);
             perror("pipe2");
-            return Err(err);
+            return Err(error);
         }
     };
 
@@ -65,31 +75,39 @@ pub fn make_autoclose_pipes() -> nix::Result<AutoClosePipes> {
 }
 
 /// If the given fd is in the "user range", move it to a new fd in the "high range".
-/// zsh calls this movefd().
+/// zsh calls this `movefd()`.
 /// `input_has_cloexec` describes whether the input has CLOEXEC already set, so we can avoid
 /// setting it again.
-/// Return the fd, which always has CLOEXEC set; or an invalid fd on failure, in
-/// which case an error will have been printed, and the input fd closed.
-pub fn heightenise_fd(fd: OwnedFd, input_has_cloexec: bool) -> nix::Result<OwnedFd> {
+/// Return the fd, which always has CLOEXEC set.
+///
+/// # Errors
+///
+/// The system's error where no descriptor in the high range can be had; the reason is printed,
+/// and the input fd closed.
+pub fn heightenise_fd(fd: OwnedFd, input_has_cloexec: bool) -> Result<OwnedFd, Errno> {
     let raw_fd = fd.as_raw_fd();
 
     if raw_fd >= FIRST_HIGH_FD {
         if !input_has_cloexec {
-            set_cloexec(raw_fd, true);
+            // fish goes on with the descriptor as it is where the flag cannot be set.
+            _ = set_cloexec(raw_fd, true);
         }
         return Ok(fd);
     }
 
     // Here we are asking the kernel to give us a cloexec fd.
     let newfd =
-        nix::fcntl::fcntl(&fd, FcntlArg::F_DUPFD_CLOEXEC(FIRST_HIGH_FD)).inspect_err(|&err| {
-            perror_nix("fcntl", err);
+        nix::fcntl::fcntl(&fd, FcntlArg::F_DUPFD_CLOEXEC(FIRST_HIGH_FD)).inspect_err(|&error| {
+            perror_nix("fcntl", error);
         })?;
 
     Ok(unsafe { OwnedFd::from_raw_fd(newfd) })
 }
 
 /// Sets CLOEXEC on a given fd according to the value of `should_set`.
+/// Returns 0 on success, and -1 or the failed `fcntl()`'s result where the flags could not be
+/// read or written.
+#[must_use]
 pub fn set_cloexec(fd: RawFd, should_set: bool /* = true */) -> c_int {
     // Note we don't want to overwrite existing flags like O_NONBLOCK which may be set. So fetch the
     // existing flags and modify them.
@@ -110,18 +128,27 @@ pub fn set_cloexec(fd: RawFd, should_set: bool /* = true */) -> c_int {
     }
 }
 
-/// Wide character version of open() that also sets the close-on-exec flag (atomically when
+/// Wide character version of `open()` that also sets the close-on-exec flag (atomically when
 /// possible).
+///
+/// # Errors
+///
+/// As [`open_cloexec`].
 pub fn wopen_cloexec(
     pathname: &wstr,
     flags: OFlag,
     mode: nix::sys::stat::Mode,
-) -> nix::Result<File> {
+) -> Result<File, Errno> {
     open_cloexec(wcs2zstring(pathname).as_c_str(), flags, mode)
 }
 
-/// Narrow versions of wopen_cloexec().
-pub fn open_cloexec(path: &CStr, flags: OFlag, mode: nix::sys::stat::Mode) -> nix::Result<File> {
+/// Narrow versions of `wopen_cloexec()`.
+///
+/// # Errors
+///
+/// The system's error where the file cannot be opened or its descriptor moved out of the user
+/// range; an interruption by a cancelling signal ends the retries with `EINTR`.
+pub fn open_cloexec(path: &CStr, flags: OFlag, mode: nix::sys::stat::Mode) -> Result<File, Errno> {
     // Port note: the C++ version of this function had a fallback for platforms where
     // O_CLOEXEC is not supported, using fcntl. In 2023, this is no longer needed.
     // We retry this in case of signals,
@@ -134,8 +161,8 @@ pub fn open_cloexec(path: &CStr, flags: OFlag, mode: nix::sys::stat::Mode) -> ni
             Ok(file) => {
                 return Ok(file);
             }
-            Err(err) => {
-                if err != nix::Error::EINTR || signal_check_cancel() != 0 {
+            Err(error) => {
+                if error != Errno::EINTR || signal_check_cancel() != 0 {
                     return ret;
                 }
             }
@@ -143,26 +170,38 @@ pub fn open_cloexec(path: &CStr, flags: OFlag, mode: nix::sys::stat::Mode) -> ni
     }
 }
 
-/// POSIX specifies an open option O_SEARCH for opening directories for later
+/// POSIX specifies an open option `O_SEARCH` for opening directories for later
 /// `fchdir` or `openat`, not for `readdir`. The read permission is not checked,
-/// and the x permission is checked on opening. Linux does not have it; O_PATH has
+/// and the x permission is checked on opening. Linux does not have it; `O_PATH` has
 /// nearly the same semantics: we can use the fd for openat / fchdir, with only requiring
 /// x permission on the directory.
 pub const BEST_O_SEARCH: OFlag = OFlag::from_bits_truncate(libc::O_PATH);
 
-/// Wide character version of open_dir() that also sets the close-on-exec flag (atomically when
+/// Wide character version of `open_dir()` that also sets the close-on-exec flag (atomically when
 /// possible).
-pub fn wopen_dir(pathname: &wstr, flags: OFlag) -> nix::Result<OwnedFd> {
+///
+/// # Errors
+///
+/// As [`open_dir`].
+pub fn wopen_dir(pathname: &wstr, flags: OFlag) -> Result<OwnedFd, Errno> {
     open_dir(wcs2zstring(pathname).as_c_str(), flags)
 }
 
-/// Narrow version of wopen_dir().
-pub fn open_dir(path: &CStr, flags: OFlag) -> nix::Result<OwnedFd> {
+/// Narrow version of `wopen_dir()`.
+///
+/// # Errors
+///
+/// As [`open_cloexec`], and `ENOTDIR` where the path names no directory.
+pub fn open_dir(path: &CStr, flags: OFlag) -> Result<OwnedFd, Errno> {
     let mode = nix::sys::stat::Mode::empty();
     open_cloexec(path, flags | OFlag::O_DIRECTORY, mode).map(OwnedFd::from)
 }
 
 /// Close a file descriptor `fd`, retrying on EINTR.
+///
+/// # Panics
+///
+/// If `fd` is negative: only an open descriptor is closed.
 pub fn exec_close(fd: RawFd) {
     assert!(fd >= 0, "Invalid fd");
     while unsafe { libc::close(fd) } == -1 {
@@ -174,33 +213,36 @@ pub fn exec_close(fd: RawFd) {
 }
 
 /// Mark an fd as nonblocking
-pub fn make_fd_nonblocking(fd: RawFd) -> std::io::Result<()> {
+///
+/// # Errors
+///
+/// The system's error where the descriptor's flags cannot be written.
+pub fn make_fd_nonblocking(fd: RawFd) -> Result<(), io::Error> {
     let flags = unsafe { libc::fcntl(fd, F_GETFL, 0) };
     let nonblocking = (flags & O_NONBLOCK) == O_NONBLOCK;
-    if !nonblocking {
-        match unsafe { libc::fcntl(fd, F_SETFL, flags | O_NONBLOCK) } {
-            -1 => return Err(io::Error::last_os_error()),
-            _ => return Ok(()),
-        };
+    if !nonblocking && unsafe { libc::fcntl(fd, F_SETFL, flags | O_NONBLOCK) } == -1 {
+        return Err(io::Error::last_os_error());
     }
     Ok(())
 }
 
 /// Mark an fd as blocking
+///
+/// # Errors
+///
+/// The system's error where the descriptor's flags cannot be written.
 pub fn make_fd_blocking(fd: RawFd) -> Result<(), io::Error> {
     let flags = unsafe { libc::fcntl(fd, F_GETFL, 0) };
     let nonblocking = (flags & O_NONBLOCK) == O_NONBLOCK;
-    if nonblocking {
-        match unsafe { libc::fcntl(fd, F_SETFL, flags & !O_NONBLOCK) } {
-            -1 => return Err(io::Error::last_os_error()),
-            _ => return Ok(()),
-        };
+    if nonblocking && unsafe { libc::fcntl(fd, F_SETFL, flags & !O_NONBLOCK) } == -1 {
+        return Err(io::Error::last_os_error());
     }
     Ok(())
 }
 
 /// A helper type for a File that does not close on drop.
-/// Note the underlying file is never dropped; this is equivalent to mem::forget.
+/// Note the underlying file is never dropped; this is equivalent to `mem::forget`.
+#[derive(Debug)]
 pub struct BorrowedFdFile(ManuallyDrop<File>);
 
 impl Deref for BorrowedFdFile {
@@ -241,7 +283,8 @@ impl IntoRawFd for BorrowedFdFile {
 }
 
 impl BorrowedFdFile {
-    /// Return a BorrowedFdFile from stdin.
+    /// Return a `BorrowedFdFile` from stdin.
+    #[must_use]
     pub fn stdin() -> Self {
         unsafe { Self::from_raw_fd(libc::STDIN_FILENO) }
     }
@@ -257,29 +300,31 @@ impl Clone for BorrowedFdFile {
 }
 
 impl std::io::Read for BorrowedFdFile {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.deref_mut().read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.deref_mut().read(buffer)
     }
-    fn read_vectored(&mut self, bufs: &mut [io::IoSliceMut<'_>]) -> io::Result<usize> {
-        self.deref_mut().read_vectored(bufs)
+    fn read_vectored(&mut self, buffers: &mut [io::IoSliceMut<'_>]) -> io::Result<usize> {
+        self.deref_mut().read_vectored(buffers)
     }
-    fn read_to_end(&mut self, buf: &mut Vec<u8>) -> io::Result<usize> {
-        self.deref_mut().read_to_end(buf)
+    fn read_to_end(&mut self, buffer: &mut Vec<u8>) -> io::Result<usize> {
+        self.deref_mut().read_to_end(buffer)
     }
-    fn read_to_string(&mut self, buf: &mut String) -> io::Result<usize> {
-        self.deref_mut().read_to_string(buf)
+    fn read_to_string(&mut self, buffer: &mut String) -> io::Result<usize> {
+        self.deref_mut().read_to_string(buffer)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BorrowedFdFile, FIRST_HIGH_FD, make_autoclose_pipes};
-    use crate::tests::prelude::*;
-    use libc::FD_CLOEXEC;
     use std::os::fd::{AsRawFd as _, FromRawFd as _};
 
+    use libc::FD_CLOEXEC;
+
+    use super::{BorrowedFdFile, FIRST_HIGH_FD, make_autoclose_pipes};
+    use crate::tests::prelude::*;
+
     #[test]
-    fn test_pipes() {
+    fn each_pipe_end_is_close_on_exec_and_above_the_user_range() {
         let _serial = serial();
         test_init();
         // Here we just test that each pipe has CLOEXEC set and is in the high range.
@@ -300,11 +345,14 @@ mod tests {
     }
 
     #[test]
-    fn test_borrowed_fd_file_does_not_close() {
+    fn a_borrowed_file_leaves_its_descriptor_open_when_dropped() {
         let file = std::fs::File::open("/dev/null").unwrap();
         let fd = file.as_raw_fd();
         let borrowed = unsafe { BorrowedFdFile::from_raw_fd(fd) };
-        #[allow(clippy::drop_non_drop)]
+        #[expect(
+            clippy::drop_non_drop,
+            reason = "dropping the borrowed file is the act under test: it must not close the descriptor"
+        )]
         drop(borrowed);
         let flags = unsafe { libc::fcntl(fd, libc::F_GETFD, 0) };
         assert!(flags >= 0);

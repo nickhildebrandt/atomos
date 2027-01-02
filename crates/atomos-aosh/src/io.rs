@@ -1,7 +1,22 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/io.rs`; the streams' error fields named by
-//! atomos's rules.
+//! atomos's rules; its names, errors, documentation and tests by atomos's
+//! rules, a poisoned lock taken on rather than unwrapped, and a redirection's
+//! open flags asked of its mode alone.
+
+use std::{
+    fmt,
+    fs::File,
+    io,
+    os::fd::{AsFd as _, AsRawFd, BorrowedFd, OwnedFd, RawFd},
+    sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
+};
+
+use atomos_aosh_util::perror;
+use atomos_aosh_widestring::{bytes2wcstring, wcs2bytes};
+use libc::STDOUT_FILENO;
+use nix::{errno::Errno, fcntl::OFlag, sys::stat::Mode};
 
 use crate::{
     builtins::{STATUS_CMD_ERROR, STATUS_CMD_OK, STATUS_READ_TOO_MUCH},
@@ -12,28 +27,15 @@ use crate::{
     path::path_apply_working_directory,
     prelude::*,
     proc::JobGroupRef,
-    redirection::{RedirectionMode, RedirectionSpecList},
+    redirection::{RedirectionMode, RedirectionSpec, RedirectionSpecList},
     wutil::{perror_io, perror_nix, unescape_bytes_and_write_to_fd, wdirname, wstat},
 };
-use atomos_aosh_util::perror;
-use atomos_aosh_widestring::{bytes2wcstring, wcs2bytes};
-use libc::STDOUT_FILENO;
-use nix::{errno::Errno, fcntl::OFlag, sys::stat::Mode};
-use std::{
-    fs::File,
-    io,
-    os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd},
-    sync::{Arc, LazyLock, Mutex, MutexGuard},
-};
 
-/// separated_buffer_t represents a buffer of output from commands, prepared to be turned into a
-/// variable. For example, command substitutions output into one of these. Most commands just
-/// produce a stream of bytes, and those get stored directly. However other commands produce
-/// explicitly separated output, in particular `string` like `string collect` and `string split0`.
-/// The buffer tracks a sequence of elements. Some elements are explicitly separated and should not
-/// be further split; other elements have inferred separation and may be split by IFS (or not,
-/// depending on its value).
-#[derive(Clone, Copy, PartialEq)]
+/// How an element of a [`SeparatedBuffer`] is split further when the buffer becomes a
+/// variable: most commands produce a stream of bytes, whose separation is inferred and may be
+/// split by IFS (or not, depending on its value); others, `string collect` and `string split0`
+/// among them, produce explicitly separated elements, which are not split further.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SeparationType {
     /// this element should be further separated by IFS
     Inferred,
@@ -41,25 +43,35 @@ pub enum SeparationType {
     Explicitly,
 }
 
+/// One element of a `SeparatedBuffer`: bytes a command wrote, and how they are split further.
+#[derive(Debug)]
 pub struct BufferElement {
+    /// The bytes of the element.
     pub contents: Vec<u8>,
+    /// Whether the element is split further by IFS.
     pub separation: SeparationType,
 }
 
 impl BufferElement {
+    /// An element of `contents`, split further as `separation` says.
+    #[must_use]
     pub fn new(contents: Vec<u8>, separation: SeparationType) -> Self {
         BufferElement {
             contents,
             separation,
         }
     }
+
+    /// Whether the element is separated explicitly, and so not split further.
+    #[must_use]
     pub fn is_explicitly_separated(&self) -> bool {
         self.separation == SeparationType::Explicitly
     }
 }
 
-/// A separated_buffer_t contains a list of elements, some of which may be separated explicitly and
+/// A `SeparatedBuffer` contains a list of elements, some of which may be separated explicitly and
 /// others which must be separated further by the user (e.g. via IFS).
+#[derive(Debug)]
 pub struct SeparatedBuffer {
     /// Limit on how much data we'll buffer. Zero means no limit.
     buffer_limit: usize,
@@ -67,11 +79,13 @@ pub struct SeparatedBuffer {
     contents_size: usize,
     /// List of buffer elements.
     elements: Vec<BufferElement>,
-    /// True if we're discarding input because our buffer_limit has been exceeded.
+    /// True if we're discarding input because our `buffer_limit` has been exceeded.
     discard: bool,
 }
 
 impl SeparatedBuffer {
+    /// An empty buffer that takes at most `limit` bytes, or any number where `limit` is zero.
+    #[must_use]
     pub fn new(limit: usize) -> Self {
         SeparatedBuffer {
             buffer_limit: limit,
@@ -82,27 +96,37 @@ impl SeparatedBuffer {
     }
 
     /// Return the buffer limit size, or 0 for no limit.
+    #[must_use]
     pub fn limit(&self) -> usize {
         self.buffer_limit
     }
 
     /// Return the contents size.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.contents_size
     }
 
+    /// Return whether the buffer holds no bytes.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.contents_size == 0
+    }
+
     /// Return whether the output has been discarded.
+    #[must_use]
     pub fn discarded(&self) -> bool {
         self.discard
     }
 
     /// Serialize the contents to a single string, where explicitly separated elements have a
     /// newline appended.
-    pub fn newline_serialized(&self) -> Vec<u8> {
+    #[must_use]
+    pub fn newline_serialised(&self) -> Vec<u8> {
         let mut result = Vec::with_capacity(self.len());
-        for elem in &self.elements {
-            result.extend_from_slice(&elem.contents);
-            if elem.is_explicitly_separated() {
+        for element in &self.elements {
+            result.extend_from_slice(&element.contents);
+            if element.is_explicitly_separated() {
                 result.push(b'\n');
             }
         }
@@ -110,25 +134,29 @@ impl SeparatedBuffer {
     }
 
     /// Return the list of elements.
+    #[must_use]
     pub fn elements(&self) -> &[BufferElement] {
         &self.elements
     }
 
-    /// Append the given data with separation type `sep`.
-    pub fn append(&mut self, data: &[u8], sep: SeparationType) -> bool {
+    /// Append the given data with separation `separation`. Returns false where the limit is
+    /// exceeded, and the buffer then discards everything.
+    pub fn append(&mut self, data: &[u8], separation: SeparationType) -> bool {
         if !self.try_add_size(data.len()) {
             return false;
         }
         // Try merging with the last element.
-        if sep == SeparationType::Inferred && self.last_inferred() {
-            self.elements
+        if separation == SeparationType::Inferred
+            && let Some(last) = self
+                .elements
                 .last_mut()
-                .unwrap()
-                .contents
-                .extend_from_slice(data);
-        } else {
-            self.elements.push(BufferElement::new(data.to_vec(), sep));
+                .filter(|last| !last.is_explicitly_separated())
+        {
+            last.contents.extend_from_slice(data);
+            return true;
         }
+        self.elements
+            .push(BufferElement::new(data.to_vec(), separation));
         true
     }
 
@@ -139,59 +167,67 @@ impl SeparatedBuffer {
         self.discard = false;
     }
 
-    /// Return true if our last element has an inferred separation type.
-    fn last_inferred(&self) -> bool {
-        !self.elements.is_empty() && !self.elements.last().unwrap().is_explicitly_separated()
-    }
-
     /// Mark that we are about to add the given size `delta` to the buffer. Return true if we
-    /// succeed, false if we exceed buffer_limit.
+    /// succeed, false if we exceed `buffer_limit`.
     fn try_add_size(&mut self, delta: usize) -> bool {
         if self.discard {
             return false;
         }
-        let proposed_size = self.contents_size + delta;
-        if proposed_size < delta || (self.buffer_limit > 0 && proposed_size > self.buffer_limit) {
+        let Some(proposed_size) = self
+            .contents_size
+            .checked_add(delta)
+            .filter(|&size| self.buffer_limit == 0 || size <= self.buffer_limit)
+        else {
             self.clear();
             self.discard = true;
             return false;
-        }
+        };
         self.contents_size = proposed_size;
         true
     }
 }
 
-/// Describes what type of IO operation an io_data_t represents.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Describes what type of IO operation an `IoData` represents.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum IoMode {
+    /// A redirection to or from an opened file.
     File,
+    /// One end of a pipe.
     Pipe,
+    /// A descriptor duplicated onto another.
     Fd,
+    /// A descriptor closed.
     Close,
+    /// The write end of a pipe whose read end fills a buffer.
     BufferFill,
 }
 
 /// Represents a FD redirection.
-pub trait IoData: Send + Sync {
+pub trait IoData: Send + Sync + fmt::Debug {
     /// Type of redirect.
     fn io_mode(&self) -> IoMode;
     /// FD to redirect.
     fn fd(&self) -> RawFd;
     /// Source fd. This is dup2'd to fd, or if it is -1, then fd is closed.
-    /// That is, we call dup2(source_fd, fd).
+    /// That is, we call `dup2(source_fd, fd)`.
     fn source_fd(&self) -> RawFd;
+    /// Write a line describing the redirection to standard error, for debugging.
     fn print(&self);
 
-    // If this is an IoBufferfill, return a reference to it.
+    /// If this is an `IoBufferfill`, return a reference to it.
     fn as_bufferfill(&self) -> Option<&IoBufferfill> {
         None
     }
 }
 
+/// A redirection that closes a descriptor: `2>&-`.
+#[derive(Debug)]
 pub struct IoClose {
     fd: RawFd,
 }
 impl IoClose {
+    /// The closing of `fd`.
+    #[must_use]
     pub fn new(fd: RawFd) -> Self {
         IoClose { fd }
     }
@@ -211,13 +247,16 @@ impl IoData for IoClose {
     }
 }
 
+/// A redirection that duplicates one descriptor onto another: `2>&1`.
+#[derive(Debug)]
 pub struct IoFd {
     fd: RawFd,
     source_fd: RawFd,
 }
 impl IoFd {
-    /// fd to redirect specified fd to. For example, in 2>&1, source_fd is 1, and io_data_t::fd
+    /// fd to redirect specified fd to. For example, in 2>&1, `source_fd` is 1, and `fd`
     /// is 2.
+    #[must_use]
     pub fn new(fd: RawFd, source_fd: RawFd) -> Self {
         IoFd { fd, source_fd }
     }
@@ -238,12 +277,15 @@ impl IoData for IoFd {
 }
 
 /// Represents a redirection to or from an opened file.
+#[derive(Debug)]
 pub struct IoFile {
     fd: RawFd,
     // The file which we are writing to or reading from.
     file: File,
 }
 impl IoFile {
+    /// The redirection of `fd` to or from the opened `file`.
+    #[must_use]
     pub fn new(fd: RawFd, file: File) -> Self {
         IoFile { fd, file }
         // Invalid file redirections are replaced with a closed fd, so the following
@@ -267,6 +309,7 @@ impl IoData for IoFile {
 }
 
 /// Represents (one end) of a pipe.
+#[derive(Debug)]
 pub struct IoPipe {
     fd: RawFd,
     // The pipe's fd. Conceptually this is dup2'd to io_data_t::fd.
@@ -275,6 +318,8 @@ pub struct IoPipe {
     is_input: bool,
 }
 impl IoPipe {
+    /// The redirection of `fd` to the pipe's end `pipe_fd`, its input end where `is_input`.
+    #[must_use]
     pub fn new(fd: RawFd, is_input: bool, pipe_fd: OwnedFd) -> Self {
         IoPipe {
             fd,
@@ -303,11 +348,12 @@ impl IoData for IoPipe {
     }
 }
 
-/// Represents filling an IoBuffer. Very similar to IoPipe.
+/// Represents filling an `IoBuffer`. Very similar to `IoPipe`.
+#[derive(Debug)]
 pub struct IoBufferfill {
     target: RawFd,
 
-    /// Write end. The other end is connected to an IoBuffer.
+    /// Write end. The other end is connected to an `IoBuffer`.
     write_fd: OwnedFd,
 
     /// The receiving buffer.
@@ -317,16 +363,28 @@ pub struct IoBufferfill {
     item_id: FdMonitorItemId,
 }
 impl IoBufferfill {
-    /// Create an IoBufferfill which, when written from, fills a buffer with the contents.
-    /// Returns an error on failure, e.g. too many open fds.
-    pub fn create() -> io::Result<Arc<Self>> {
+    /// Create an `IoBufferfill` which, when written from, fills a buffer with the contents.
+    ///
+    /// # Errors
+    ///
+    /// As [`IoBufferfill::create_opts`].
+    pub fn create() -> Result<Arc<Self>, io::Error> {
         Self::create_opts(0, STDOUT_FILENO)
     }
-    /// Create an IoBufferfill which, when written from, fills a buffer with the contents.
-    /// Returns an error on failure, e.g. too many open fds.
+
+    /// Create an `IoBufferfill` which, when written from, fills a buffer with the contents,
+    /// taking at most `buffer_limit` bytes (any number where it is zero); `target` is the fd
+    /// which this will be dup2'd to - typically stdout.
     ///
-    /// \param target the fd which this will be dup2'd to - typically stdout.
-    pub fn create_opts(buffer_limit: usize, target: RawFd) -> io::Result<Arc<Self>> {
+    /// # Errors
+    ///
+    /// The system's error where the pipe cannot be made or its read end made nonblocking, e.g.
+    /// too many open fds.
+    ///
+    /// # Panics
+    ///
+    /// If `target` is negative: a buffer fills from an open descriptor.
+    pub fn create_opts(buffer_limit: usize, target: RawFd) -> Result<Arc<Self>, io::Error> {
         assert!(target >= 0, "Invalid target fd");
 
         // Construct our pipes.
@@ -334,13 +392,10 @@ impl IoBufferfill {
         // Our buffer will read from the read end of the pipe. This end must be non-blocking. This is
         // because our fillthread needs to poll to decide if it should shut down, and also accept input
         // from direct buffer transfers.
-        match make_fd_nonblocking(pipes.read.as_raw_fd()) {
-            Ok(_) => (),
-            Err(e) => {
-                flog!(warning, PIPE_ERROR);
-                perror_io("fcntl", &e);
-                return Err(e);
-            }
+        if let Err(error) = make_fd_nonblocking(pipes.read.as_raw_fd()) {
+            flog!(warning, PIPE_ERROR);
+            perror_io("fcntl", &error);
+            return Err(error);
         }
         // Our fillthread gets the read end of the pipe. Our returned Bufferfill gets the write end.
         let buffer = IoBuffer::new(buffer_limit);
@@ -353,16 +408,24 @@ impl IoBufferfill {
         }))
     }
 
+    /// The buffer the pipe's read end fills.
+    #[must_use]
     pub fn buffer(&self) -> &IoBuffer {
         &self.buffer
     }
 
+    /// Read what the pipe holds now into the buffer, without waiting for more.
     pub fn read_all_available(&self) {
         fd_monitor().with_fd(self.item_id, |fd| self.buffer.read_all_available(fd));
     }
 
     /// Reset the receiver (possibly closing the write end of the pipe), and complete the fillthread
     /// of the buffer. Return the buffer.
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the filler is taken whole: finished, it is used no more, and the pipe's write end closes as its last reference drops here"
+    )]
     pub fn finish(filler: Arc<Self>) -> SeparatedBuffer {
         // The io filler is passed in. This typically holds the only instance of the write side of the
         // pipe used by the buffer's fillthread (except for that side held by other processes).
@@ -394,28 +457,41 @@ impl IoData for IoBufferfill {
 }
 
 /// Type wrapping a lock-protected separated buffer.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct IoBuffer(Arc<Mutex<SeparatedBuffer>>);
 
 impl IoBuffer {
-    /// Create a new IoBuffer.
+    /// Create a new `IoBuffer`.
     fn new(buffer_limit: usize) -> Self {
         IoBuffer(Arc::new(Mutex::new(SeparatedBuffer::new(buffer_limit))))
     }
 
-    /// Append a string to the buffer.
-    pub fn append(&self, data: &[u8], typ: SeparationType) -> bool {
-        self.0.lock().unwrap().append(data, typ)
+    /// The buffer, locked; a lock a panic left poisoned is taken on, as the buffer holds no
+    /// invariant a half-done append could break.
+    fn locked(&self) -> MutexGuard<'_, SeparatedBuffer> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Append a string to the buffer. Returns false where the limit is exceeded, and the
+    /// buffer then discards everything.
+    #[must_use]
+    pub fn append(&self, data: &[u8], separation: SeparationType) -> bool {
+        self.locked().append(data, separation)
     }
 
     /// Return true if output was discarded due to exceeding the read limit.
+    #[must_use]
     pub fn discarded(&self) -> bool {
-        self.0.lock().unwrap().discarded()
+        self.locked().discarded()
     }
 
     /// Read some, filling the buffer. The buffer is passed in to enforce that the append lock is
-    /// held. Return positive on success, 0 if closed, -1 on error (in which case errno will be
-    /// set).
+    /// held. Return the number of bytes read, 0 if closed.
+    ///
+    /// # Errors
+    ///
+    /// The system's error of `read()` but `EINTR`, which is retried; any but `EAGAIN` is
+    /// printed.
     pub fn read_once(
         fd: BorrowedFd<'_>,
         buffer: &mut MutexGuard<'_, SeparatedBuffer>,
@@ -424,11 +500,11 @@ impl IoBuffer {
 
         // We want to swallow EINTR only; in particular EAGAIN needs to be returned back to the caller.
         loop {
-            let amt = nix::unistd::read(fd, &mut bytes);
-            match amt {
-                Ok(amt) => {
-                    if amt != 0 {
-                        buffer.append(&bytes[0..amt], SeparationType::Inferred);
+            let amount = nix::unistd::read(fd, &mut bytes);
+            match amount {
+                Ok(amount) => {
+                    if amount != 0 {
+                        buffer.append(&bytes[0..amount], SeparationType::Inferred);
                     }
                 }
                 Err(Errno::EINTR) => continue,
@@ -438,39 +514,37 @@ impl IoBuffer {
                     }
                 }
             }
-            break amt;
+            break amount;
         }
     }
 
+    /// Read what `fd` holds now into the buffer, without waiting for more.
     pub fn read_all_available(&self, fd: BorrowedFd) {
-        let mut locked_buff = self.0.lock().unwrap();
-        self.do_read_all_available(fd, &mut locked_buff);
+        let mut locked_buffer = self.locked();
+        Self::do_read_all_available(fd, &mut locked_buffer);
     }
 
-    fn do_read_all_available(
-        &self,
-        fd: BorrowedFd,
-        locked_buff: &mut MutexGuard<'_, SeparatedBuffer>,
-    ) {
+    fn do_read_all_available(fd: BorrowedFd, locked_buffer: &mut MutexGuard<'_, SeparatedBuffer>) {
         // Read any remaining data from the pipe.
-        while IoBuffer::read_once(fd, &mut *locked_buff).is_ok_and(|amt| amt != 0) {
+        while IoBuffer::read_once(fd, &mut *locked_buffer).is_ok_and(|amount| amount != 0) {
             // pass
         }
     }
 
     /// End the background fillthread operation, and return the buffer, transferring ownership.
     /// The read end of the pipe is provided.
+    #[must_use]
     pub fn complete_and_take_buffer(&self, fd: Option<OwnedFd>) -> SeparatedBuffer {
         // Read any remaining data from the pipe.
-        let mut locked_buff = self.0.lock().unwrap();
+        let mut locked_buffer = self.locked();
 
         if let Some(fd) = fd {
-            self.do_read_all_available(fd.as_fd(), &mut locked_buff);
+            Self::do_read_all_available(fd.as_fd(), &mut locked_buffer);
         }
 
         // Return our buffer, transferring ownership.
-        let limit = locked_buff.limit();
-        std::mem::replace(&mut locked_buff, SeparatedBuffer::new(limit))
+        let limit = locked_buffer.limit();
+        std::mem::replace(&mut locked_buffer, SeparatedBuffer::new(limit))
     }
 }
 
@@ -492,13 +566,18 @@ fn begin_filling(iobuffer: IoBuffer, fd: OwnedFd) -> FdMonitorItemId {
     // and read until we get EAGAIN and then give up.
     // Run our function to read until the receiver is closed.
     let item_callback: Callback = Box::new(move |fd: &mut Option<OwnedFd>| {
-        let mut buf = iobuffer.0.lock().unwrap();
-        let ret = IoBuffer::read_once(fd.as_ref().unwrap().as_fd(), &mut buf);
-        if match ret {
+        // The monitor calls an item only while it holds its descriptor; a closed one has nothing
+        // left to read.
+        let Some(read_end) = fd.as_ref() else {
+            return;
+        };
+        let mut buffer = iobuffer.locked();
+        let finished = match IoBuffer::read_once(read_end.as_fd(), &mut buffer) {
             Err(error) if [nix::Error::EAGAIN, nix::Error::EWOULDBLOCK].contains(&error) => false,
             Ok(0) | Err(_) => true,
-            _ => false,
-        } {
+            Ok(_) => false,
+        };
+        if finished {
             // Either it's finished or some other error - we're done.
             drop(fd.take());
         }
@@ -507,137 +586,128 @@ fn begin_filling(iobuffer: IoBuffer, fd: OwnedFd) -> FdMonitorItemId {
     fd_monitor().add(fd, item_callback)
 }
 
+/// A redirection shared among the chains and jobs that apply it.
 pub type IoDataRef = Arc<dyn IoData>;
 
-#[derive(Clone, Default)]
-pub struct IoChain(pub Vec<IoDataRef>);
+/// The redirections that apply to a command or a block, in the order they apply: a later one of
+/// a descriptor overrides an earlier.
+#[derive(Debug, Clone, Default)]
+pub struct IoChain(
+    /// The redirections, in the order they apply.
+    pub Vec<IoDataRef>,
+);
 
 impl IoChain {
+    /// An empty chain, which redirects nothing.
+    #[must_use]
     pub fn new() -> Self {
-        Default::default()
+        Self::default()
     }
+
+    /// Remove `element`, found by identity, from the chain.
+    ///
+    /// # Panics
+    ///
+    /// If the chain does not hold `element`: a caller removes only a redirection it pushed.
     pub fn remove(&mut self, element: &dyn IoData) {
         // Discard vtable pointers when comparing.
-        let e1 = std::ptr::from_ref(element).cast::<()>();
-        let idx = self
+        let wanted = std::ptr::from_ref(element).cast::<()>();
+        let Some(index) = self
             .0
             .iter()
-            .position(|e2| Arc::as_ptr(e2).cast::<()>() == e1)
-            .expect("Element not found");
-        self.0.remove(idx);
+            .position(|held| Arc::as_ptr(held).cast::<()>() == wanted)
+        else {
+            panic!("Element not found: a chain removes only a redirection it holds");
+        };
+        self.0.remove(index);
     }
+
+    /// Remove every redirection.
     pub fn clear(&mut self) {
         self.0.clear();
     }
+
+    /// Append `element` as the last redirection.
     pub fn push(&mut self, element: IoDataRef) {
         self.0.push(element);
     }
+
+    /// Append the redirections of `chain` after this chain's own; always true.
     pub fn append(&mut self, chain: &IoChain) -> bool {
         self.0.extend_from_slice(&chain.0);
         true
     }
 
-    /// Return the last io redirection in the chain for the specified file descriptor, or nullptr
+    /// Return the last io redirection in the chain for the specified file descriptor, or none
     /// if none.
+    #[must_use]
     pub fn io_for_fd(&self, fd: RawFd) -> Option<IoDataRef> {
         self.0.iter().rev().find(|data| data.fd() == fd).cloned()
     }
 
     /// Attempt to resolve a list of redirection specs to IOs, appending to 'this'.
     /// Return true on success, false on error, in which case an error will have been printed.
-    #[allow(clippy::collapsible_else_if)]
+    ///
+    /// # Panics
+    ///
+    /// If a descriptor redirection's target is no descriptor: the parser refuses such a
+    /// redirection before it reaches a chain.
     pub fn append_from_specs(&mut self, specs: &RedirectionSpecList, pwd: &wstr) -> bool {
         let mut have_error = false;
 
-        let print_error = |err, target: &wstr| {
-            // If the error is that the file doesn't exist
-            // or there's a non-directory component,
-            // find the first problematic component for a better message.
-            if [Errno::ENOENT, Errno::ENOTDIR].contains(&err) {
-                flogf!(warning, FILE_ERROR, target);
-                let mut dname: &wstr = target;
-                while !dname.is_empty() {
-                    let next: &wstr = wdirname(dname);
-                    if let Ok(md) = wstat(next) {
-                        if !md.is_dir() {
-                            flogf!(warning, "Path '%s' is not a directory", next);
-                        } else {
-                            flogf!(warning, "Path '%s' does not exist", dname);
-                        }
-                        break;
-                    }
-                    dname = next;
-                }
-            } else if err != Errno::EINTR {
-                // If we get EINTR we had a cancel signal.
-                // That's expected (ctrl-c on the commandline),
-                // so no warning.
-                flogf!(warning, FILE_ERROR, target);
-                perror("open");
-            }
-        };
-
         for spec in specs {
-            match spec.mode {
-                RedirectionMode::Fd => {
-                    if spec.is_close() {
-                        self.push(Arc::new(IoClose::new(spec.fd)));
-                    } else {
-                        let target_fd = spec
-                            .get_target_as_fd()
-                            .expect("fd redirection should have been validated already");
-                        self.push(Arc::new(IoFd::new(spec.fd, target_fd)));
-                    }
+            let Some(oflags) = spec.mode.oflags() else {
+                self.push_descriptor_redirection(spec);
+                continue;
+            };
+            // We have a path-based redirection. Resolve it to a file.
+            // Mark it as CLOEXEC because we don't want it to be open in any child.
+            let path = path_apply_working_directory(&spec.target, pwd);
+            match wopen_cloexec(&path, oflags, OPEN_MASK) {
+                Ok(file) => {
+                    self.push(Arc::new(IoFile::new(spec.fd, file)));
                 }
-                _ => {
-                    // We have a path-based redirection. Resolve it to a file.
-                    // Mark it as CLOEXEC because we don't want it to be open in any child.
-                    let path = path_apply_working_directory(&spec.target, pwd);
-                    let oflags = spec.oflags();
-
-                    match wopen_cloexec(&path, oflags, OPEN_MASK) {
-                        Ok(file) => {
+                Err(error) => {
+                    if oflags.contains(OFlag::O_EXCL) && error == nix::Error::EEXIST {
+                        flogf!(warning, NOCLOB_ERROR, spec.target);
+                    } else if spec.mode != RedirectionMode::TryInput && should_flog!(warning) {
+                        print_redirection_error(Errno::last(), &spec.target);
+                    }
+                    if spec.mode == RedirectionMode::TryInput {
+                        // If we're told to try via `<?`, we use /dev/null
+                        if let Ok(file) = wopen_cloexec(L!("/dev/null"), oflags, OPEN_MASK) {
                             self.push(Arc::new(IoFile::new(spec.fd, file)));
+                            continue;
                         }
-                        Err(err) => {
-                            if oflags.contains(OFlag::O_EXCL) && err == nix::Error::EEXIST {
-                                flogf!(warning, NOCLOB_ERROR, spec.target);
-                            } else if spec.mode != RedirectionMode::TryInput
-                                && should_flog!(warning)
-                            {
-                                print_error(Errno::last(), &spec.target);
-                            }
-                            // If opening a file fails, insert a closed FD instead of the file redirection
-                            // and return false. This lets execution potentially recover and at least gives
-                            // the shell a chance to gracefully regain control of the shell (see
-                            // fish-shell issue 7038).
-                            if spec.mode != RedirectionMode::TryInput {
-                                self.push(Arc::new(IoClose::new(spec.fd)));
-                                have_error = true;
-                                continue;
-                            } else {
-                                // If we're told to try via `<?`, we use /dev/null
-                                match wopen_cloexec(L!("/dev/null"), oflags, OPEN_MASK) {
-                                    Ok(fd) => {
-                                        self.push(Arc::new(IoFile::new(spec.fd, fd)));
-                                    }
-                                    _ => {
-                                        // /dev/null can't be opened???
-                                        if should_flog!(warning) {
-                                            print_error(Errno::last(), L!("/dev/null"));
-                                        }
-                                        self.push(Arc::new(IoClose::new(spec.fd)));
-                                        have_error = true;
-                                        continue;
-                                    }
-                                }
-                            }
+                        // /dev/null can't be opened???
+                        if should_flog!(warning) {
+                            print_redirection_error(Errno::last(), L!("/dev/null"));
                         }
                     }
+                    // If opening a file fails, insert a closed FD instead of the file redirection
+                    // and return false. This lets execution potentially recover and at least gives
+                    // the shell a chance to gracefully regain control of the shell (see
+                    // fish-shell issue 7038).
+                    self.push(Arc::new(IoClose::new(spec.fd)));
+                    have_error = true;
                 }
             }
         }
         !have_error
+    }
+
+    /// Append the descriptor redirection `spec`: a close, or a duplication of its target.
+    fn push_descriptor_redirection(&mut self, spec: &RedirectionSpec) {
+        if spec.is_close() {
+            self.push(Arc::new(IoClose::new(spec.fd)));
+            return;
+        }
+        let Some(target_fd) = spec.get_target_as_fd() else {
+            panic!(
+                "fd redirection should have been validated already: the parser refuses a target that is no descriptor"
+            );
+        };
+        self.push(Arc::new(IoFd::new(spec.fd, target_fd)));
     }
 
     /// Output debugging information to stderr.
@@ -659,20 +729,52 @@ impl IoChain {
     }
 }
 
+/// Warn that the redirection to `target` failed with `error`. Where the file does not exist or a
+/// component is no directory, name the first component at fault, for a better message.
+fn print_redirection_error(error: Errno, target: &wstr) {
+    if [Errno::ENOENT, Errno::ENOTDIR].contains(&error) {
+        flogf!(warning, FILE_ERROR, target);
+        let mut directory: &wstr = target;
+        while !directory.is_empty() {
+            let next: &wstr = wdirname(directory);
+            if let Ok(metadata) = wstat(next) {
+                if metadata.is_dir() {
+                    flogf!(warning, "Path '%s' does not exist", directory);
+                } else {
+                    flogf!(warning, "Path '%s' is not a directory", next);
+                }
+                break;
+            }
+            directory = next;
+        }
+    } else if error != Errno::EINTR {
+        // If we get EINTR we had a cancel signal.
+        // That's expected (ctrl-c on the commandline),
+        // so no warning.
+        flogf!(warning, FILE_ERROR, target);
+        perror("open");
+    }
+}
+
 /// Base class representing the output that a builtin can generate.
 /// This has various subclasses depending on the ultimate output destination.
+#[derive(Debug)]
 pub enum OutputStream {
     /// A null output stream which ignores all writes.
     Null,
+    /// A stream that writes to a descriptor.
     Fd(FdOutputStream),
+    /// A stream that keeps what is written as a string.
     String(StringOutputStream),
+    /// A stream that writes into a separated buffer.
     Buffered(BufferedOutputStream),
 }
 
 impl OutputStream {
     /// Return any internally buffered contents.
-    /// This is only implemented for a string_output_stream; others flush data to their underlying
+    /// This is only implemented for a `string_output_stream`; others flush data to their underlying
     /// receiver (fd, or separated buffer) immediately and so will return an empty string here.
+    #[must_use]
     pub fn contents(&self) -> &wstr {
         match self {
             OutputStream::String(stream) => stream.contents(),
@@ -681,7 +783,8 @@ impl OutputStream {
     }
 
     /// Consume and return any internally buffered contents.
-    /// This is only implemented for a string_output_stream; others will return an empty string.
+    /// This is only implemented for a `string_output_stream`; others will return an empty string.
+    #[must_use]
     pub fn take(self) -> WString {
         match self {
             OutputStream::String(stream) => stream.take(),
@@ -718,18 +821,20 @@ impl OutputStream {
     }
 
     /// An optional override point. This is for explicit separation.
-    /// \param want_newline this is true if the output item should be ended with a newline. This
+    /// `want_newline` is true if the output item should be ended with a newline. This
     /// is only relevant if we are printing the output to a stream,
     pub fn append_with_separation(
         &mut self,
         s: impl IntoCharIter,
-        typ: SeparationType,
+        separation: SeparationType,
         want_newline: bool,
     ) -> bool {
         match self {
-            OutputStream::Buffered(stream) => stream.append_with_separation(s, typ, want_newline),
+            OutputStream::Buffered(stream) => {
+                stream.append_with_separation(s, separation, want_newline)
+            }
             OutputStream::Fd(_) | OutputStream::Null | OutputStream::String(_) => {
-                if typ == SeparationType::Explicitly && want_newline {
+                if separation == SeparationType::Explicitly && want_newline {
                     self.appendln(s)
                 } else {
                     self.append(s)
@@ -738,12 +843,12 @@ impl OutputStream {
         }
     }
 
-    // Append data from a narrow buffer, widening it.
+    /// Append data from a narrow buffer, widening it.
     pub fn append_narrow_buffer(&mut self, buffer: &SeparatedBuffer) -> bool {
-        for rhs_elem in buffer.elements() {
+        for element in buffer.elements() {
             if !self.append_with_separation(
-                &bytes2wcstring(&rhs_elem.contents),
-                rhs_elem.separation,
+                &bytes2wcstring(&element.contents),
+                element.separation,
                 false,
             ) {
                 return false;
@@ -755,6 +860,7 @@ impl OutputStream {
 
 /// An output stream for builtins which outputs to an fd.
 /// Note the fd may be something like stdout; there is no ownership implied here.
+#[derive(Debug)]
 pub struct FdOutputStream {
     /// The file descriptor to write to.
     fd: RawFd,
@@ -763,7 +869,12 @@ pub struct FdOutputStream {
     errored: bool,
 }
 impl FdOutputStream {
-    /// Construct from a file descriptor, which must be nonegative.
+    /// Construct from a file descriptor, which must be nonnegative.
+    ///
+    /// # Panics
+    ///
+    /// If `fd` is negative: a stream writes to an open descriptor.
+    #[must_use]
     pub fn new(fd: RawFd) -> Self {
         assert!(fd >= 0, "Invalid fd");
         FdOutputStream { fd, errored: false }
@@ -790,13 +901,15 @@ impl FdOutputStream {
 }
 
 /// A simple output stream which buffers into a wcstring.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct StringOutputStream {
     contents: WString,
 }
 impl StringOutputStream {
+    /// An empty stream.
+    #[must_use]
     pub fn new() -> Self {
-        Default::default()
+        Self::default()
     }
     fn append(&mut self, s: impl IntoCharIter) -> bool {
         if !s.extend_wstring(&mut self.contents) {
@@ -816,11 +929,14 @@ impl StringOutputStream {
 }
 
 /// An output stream for builtins which writes into a separated buffer.
+#[derive(Debug)]
 pub struct BufferedOutputStream {
     /// The buffer we are filling.
     buffer: IoBuffer,
 }
 impl BufferedOutputStream {
+    /// A stream that writes into `buffer`.
+    #[must_use]
     pub fn new(buffer: IoBuffer) -> Self {
         Self { buffer }
     }
@@ -830,10 +946,10 @@ impl BufferedOutputStream {
     fn append_with_separation(
         &mut self,
         s: impl IntoCharIter,
-        typ: SeparationType,
+        separation: SeparationType,
         _want_newline: bool,
     ) -> bool {
-        self.buffer.append(&wcs2bytes(s), typ)
+        self.buffer.append(&wcs2bytes(s), separation)
     }
     fn flush_and_check_error(&mut self) -> libc::c_int {
         if self.buffer.discarded() {
@@ -843,48 +959,61 @@ impl BufferedOutputStream {
     }
 }
 
+/// What a builtin reads and writes: its output and error streams, its standard input, and how
+/// each is redirected.
+#[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is one independent fact of the redirections that the builtins read one by one, as fish has them"
+)]
 pub struct IoStreams<'a> {
-    // Streams for out and err.
+    /// The stream of the builtin's output.
     pub out: &'a mut OutputStream,
-    pub err: &'a mut OutputStream,
+    /// The stream of the builtin's errors.
+    pub error: &'a mut OutputStream,
 
-    // File representing stdin.
-    // Note: if stdin is explicitly closed by `<&-` then this is None!
+    /// File representing stdin.
+    /// Note: if stdin is explicitly closed by `<&-` then this is None!
     pub stdin_file: Option<BorrowedFdFile>,
 
-    // Whether stdin is "directly redirected," meaning it is the recipient of a pipe (foo | cmd) or
-    // direct redirection (cmd < foo.txt). An "indirect redirection" would be e.g.
-    //    begin ; cmd ; end < foo.txt
-    // If stdin is closed (cmd <&-) this is false.
+    /// Whether stdin is "directly redirected," meaning it is the recipient of a pipe (`foo | cmd`)
+    /// or direct redirection (`cmd < foo.txt`). An "indirect redirection" would be e.g.
+    /// `begin ; cmd ; end < foo.txt`.
+    /// If stdin is closed (`cmd <&-`) this is false.
     pub stdin_is_directly_redirected: bool,
 
-    // Indicates whether stdout and stderr are specifically piped.
-    // If this is set, then the is_redirected flags must also be set.
+    /// Whether stdout is specifically piped.
+    /// If this is set, then the `is_redirected` flags must also be set.
     pub out_is_piped: bool,
+    /// Whether stderr is specifically piped.
     pub error_is_piped: bool,
 
-    // Indicates whether stdout and stderr are at all redirected (e.g. to a file or piped).
+    /// Whether stdout is at all redirected (e.g. to a file or piped).
     pub out_is_redirected: bool,
+    /// Whether stderr is at all redirected (e.g. to a file or piped).
     pub error_is_redirected: bool,
 
-    // Actual IO redirections. This is only used by the source builtin.
+    /// Actual IO redirections. This is only used by the source builtin.
     pub io_chain: &'a IoChain,
 
-    // The job group of the job, if any. This enables builtins which run more code like eval() to
-    // share pgid.
+    /// The job group of the job, if any. This enables builtins which run more code like `eval` to
+    /// share pgid.
     // FIXME: this is awkwardly placed.
     pub job_group: Option<JobGroupRef>,
 }
 
 impl<'a> IoStreams<'a> {
+    /// The streams of a builtin writing to `out` and `error`, under the redirections of
+    /// `io_chain`, with stdin closed and nothing redirected.
+    #[must_use]
     pub fn new(
         out: &'a mut OutputStream,
-        err: &'a mut OutputStream,
+        error: &'a mut OutputStream,
         io_chain: &'a IoChain,
     ) -> Self {
         IoStreams {
             out,
-            err,
+            error,
             stdin_file: None,
             stdin_is_directly_redirected: false,
             out_is_piped: false,
@@ -896,19 +1025,23 @@ impl<'a> IoStreams<'a> {
         }
     }
 
+    /// Whether the builtin's output goes to a terminal: not redirected, and stdout a terminal.
+    #[must_use]
     pub fn out_is_terminal(&self) -> bool {
         !self.out_is_redirected && isatty(STDOUT_FILENO)
     }
 
     /// Return the fd for stdin, or -1 if stdin is closed.
+    #[must_use]
     pub fn stdin_fd(&self) -> RawFd {
-        self.stdin_file.as_ref().map_or(-1, |f| f.as_raw_fd())
+        self.stdin_file.as_ref().map_or(-1, AsRawFd::as_raw_fd)
     }
 
     /// Return whether stdin is closed.
     /// This is "closed in the fish sense" - i.e. `<&-` has been used.
     /// This does not handle the case where a closed stdin was inherited - in that case
-    /// we'll have an stdin_fd of 0 and we'll just get syscall errors when we try to use it.
+    /// we'll have an `stdin_fd` of 0 and we'll just get syscall errors when we try to use it.
+    #[must_use]
     pub fn is_stdin_closed(&self) -> bool {
         self.stdin_file.is_none()
     }
@@ -924,6 +1057,8 @@ const OPEN_MASK: Mode = Mode::from_bits_truncate(0o666);
 /// Provide the fd monitor used for background fillthread operations.
 static FD_MONITOR: LazyLock<FdMonitor> = LazyLock::new(FdMonitor::new);
 
+/// The fd monitor that fills every command substitution's buffer in the background.
+#[must_use]
 pub fn fd_monitor() -> &'static FdMonitor {
     &FD_MONITOR
 }

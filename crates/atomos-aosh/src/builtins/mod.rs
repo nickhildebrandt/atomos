@@ -149,8 +149,8 @@ mod tests {
             chain.push(errors.clone());
             let result = self.parser.eval(&WString::from_str(script), &chain);
             chain.clear();
-            let output = IoBufferfill::finish(output).newline_serialized();
-            let errors = IoBufferfill::finish(errors).newline_serialized();
+            let output = IoBufferfill::finish(output).newline_serialised();
+            let errors = IoBufferfill::finish(errors).newline_serialised();
             Ran {
                 output: String::from_utf8(output).expect("the script's output is UTF-8"),
                 errors: String::from_utf8(errors).expect("the script's errors are UTF-8"),

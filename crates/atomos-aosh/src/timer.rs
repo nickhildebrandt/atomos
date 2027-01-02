@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 use nix::sys::resource::{Usage, UsageWho, getrusage};
 use nix::sys::time::TimeVal;
 
+use crate::eprintf;
+
 /// The unit a time is shown in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unit {

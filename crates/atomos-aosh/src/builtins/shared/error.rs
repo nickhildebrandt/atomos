@@ -236,7 +236,7 @@ impl<'a> Error<'a> {
 
     /// Says the error on the builtin's standard error.
     pub fn finish(self, streams: &mut IoStreams) {
-        self.write_to(streams.err);
+        self.write_to(streams.error);
     }
 
     /// The error as it would be said.

@@ -730,7 +730,7 @@ fn validate_arg<'opts>(
     );
 
     for output in cmd_output {
-        streams.err.appendln(&output);
+        streams.error.appendln(&output);
     }
     parser.vars().pop(parser.is_repainting());
     retval.map(|()| SUCCESS)
@@ -1189,7 +1189,7 @@ pub fn argparse(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]
         // This is an error in argparse usage, so we append the error trailer with a stack trace.
         // The other errors are an error in using *the command* that is using argparse,
         // so our help doesn't apply.
-        builtin_print_error_trailer(parser, streams.err, cmd);
+        builtin_print_error_trailer(parser, streams.error, cmd);
         return retval;
     }
 

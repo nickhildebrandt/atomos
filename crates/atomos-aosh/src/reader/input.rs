@@ -16,6 +16,7 @@ use crate::{
     input::{CharEvent, InputData, InputEventQueuer, ReadlineCmd, input_get_bind_mode},
     proc::job_reap,
     signal::signal_clear_cancel,
+    sprintf,
 };
 
 impl InputEventQueuer for Reader<'_> {

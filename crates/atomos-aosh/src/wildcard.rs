@@ -408,8 +408,11 @@ fn wildcard_test_flags_then_complete(
     }
 
     // regular file *excludes* broken links - we have no use for them as commands.
-    let is_regular_file =
-        LazyCell::new(|| entry.check_type().is_some_and(|x| x == DirEntryType::Reg));
+    let is_regular_file = LazyCell::new(|| {
+        entry
+            .check_type()
+            .is_some_and(|x| x == DirEntryType::Regular)
+    });
     let is_executable =
         LazyCell::new(|| *is_regular_file && waccess(filepath, AccessFlags::X_OK).is_ok());
     if executables_only && !*is_executable {
@@ -777,7 +780,7 @@ mod expander {
                     break;
                 };
                 // Note that it's critical we ignore leading dots here, else we may descend into . and ..
-                if !wildcard_match(&entry.name, wc_segment, true) {
+                if !wildcard_match(entry.name(), wc_segment, true) {
                     // Doesn't match the wildcard for this segment, skip it.
                     continue;
                 }
@@ -792,7 +795,7 @@ mod expander {
                 // We only do this when we are the last `*/` component,
                 // because we're a bit inconsistent on when we will enter loops.
                 if is_final && entry.is_possible_link() == Some(false) {
-                    let full_path: WString = base_dir.to_owned() + entry.name.as_utfstr() + L!("/");
+                    let full_path: WString = base_dir.to_owned() + entry.name() + L!("/");
                     let prefix: WString = prefix.to_owned() + wc_segment + L!("/");
 
                     self.expand(&full_path, wc_remainder, &prefix, info);
@@ -808,7 +811,7 @@ mod expander {
                     continue;
                 }
 
-                let full_path: WString = base_dir.to_owned() + entry.name.as_utfstr() + L!("/");
+                let full_path: WString = base_dir.to_owned() + entry.name() + L!("/");
                 let prefix: WString = prefix.to_owned() + wc_segment + L!("/");
 
                 self.expand(&full_path, wc_remainder, &prefix, info);
@@ -838,11 +841,11 @@ mod expander {
                 };
 
                 // Don't bother with . and ..
-                if entry.name == "." || entry.name == ".." {
+                if entry.name() == "." || entry.name() == ".." {
                     continue;
                 }
 
-                let Some(m) = string_fuzzy_match_string(wc_segment, &entry.name, false) else {
+                let Some(m) = string_fuzzy_match_string(wc_segment, entry.name(), false) else {
                     continue;
                 };
                 if m.is_samecase_exact() {
@@ -858,8 +861,8 @@ mod expander {
                 // Normally this would be the wildcard segment, but here we know our segment doesn't have
                 // wildcards ("literal") and we are doing fuzzy expansion, which means we replace the
                 // segment with files found through fuzzy matching.
-                let child_prefix: WString = prefix.to_owned() + entry.name.as_utfstr() + L!("/");
-                let new_full_path: WString = base_dir.to_owned() + entry.name.as_utfstr() + L!("/");
+                let child_prefix: WString = prefix.to_owned() + entry.name() + L!("/");
+                let new_full_path: WString = base_dir.to_owned() + entry.name() + L!("/");
 
                 // Ok, this directory matches. Recurse to it. Then mark each resulting completion as fuzzy.
                 let before = self.resolved_completions.len();
@@ -910,8 +913,8 @@ mod expander {
 
                 if self.flags.for_completions {
                     self.try_add_completion_result(
-                        &(base_dir.to_owned() + entry.name.as_utfstr()),
-                        &entry.name,
+                        &(base_dir.to_owned() + entry.name()),
+                        entry.name(),
                         wc,
                         prefix,
                         entry,
@@ -920,11 +923,11 @@ mod expander {
                 } else {
                     // Normal wildcard expansion, not for completions.
                     if wildcard_match(
-                        &entry.name,
+                        entry.name(),
                         wc,
                         true, /* skip files with leading dots */
                     ) {
-                        self.add_expansion_result(base_dir.to_owned() + entry.name.as_utfstr());
+                        self.add_expansion_result(base_dir.to_owned() + entry.name());
                     }
                 }
             }
@@ -976,17 +979,17 @@ mod expander {
                 };
 
                 while let Some(Ok(entry)) = dir.next() {
-                    if entry.name.is_empty() || entry.name.starts_with('.') {
+                    if entry.name().is_empty() || entry.name().starts_with('.') {
                         // either hidden, or . and .. entries -- skip them
                         continue;
                     }
-                    if !visited_inodes.insert(entry.inode) {
+                    if !visited_inodes.insert(entry.inode()) {
                         // Either we've visited this inode already or there's multiple files;
                         // either way stop.
                         break;
                     } else if entry.is_dir() && unique_entry.is_empty() {
                         // first candidate
-                        unique_entry = entry.name.clone();
+                        unique_entry = entry.name().to_owned();
                     } else {
                         // We either have two or more candidates, or the child is not a directory. We're
                         // done.

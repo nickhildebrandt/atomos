@@ -1090,7 +1090,7 @@ fn exec_block_or_func_process(
         // Remove our write pipe and forget it. This may close the pipe, unless another thread has
         // claimed it (background write) or another process has inherited it.
         io_chain.remove(&*block_output_bufferfill);
-        buffer_contents = IoBufferfill::finish(block_output_bufferfill).newline_serialized();
+        buffer_contents = IoBufferfill::finish(block_output_bufferfill).newline_serialised();
     }
 
     run_internal_process_or_short_circuit(
