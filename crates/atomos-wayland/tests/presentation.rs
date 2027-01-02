@@ -298,7 +298,13 @@ fn feedback_is_bounded_per_surface_and_a_client_past_it_ended_alone() {
     let _ = presentation.feedback(&child, &world.queue(), ());
     // wl_display.no_memory.
     let message = world.assert_refused("wl_display", 2);
-    assert!(message.contains("presentation feedback"), "{message}");
+    assert_eq!(
+        message,
+        format!(
+            "at most {} presentation feedbacks of one surface not yet applied",
+            quota::PRESENTATION_FEEDBACK
+        )
+    );
     world.assert_neighbour_served(&mut neighbour);
 }
 

@@ -709,7 +709,7 @@ where
                     .device_ticket::<Clipboard>(&client.id())
                 {
                     Ok(ticket) => ticket,
-                    Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                    Err(bound) => return refuse(data_init, id, bound, Ending::NoMemory),
                 };
                 let (device, taken) = data_init.init(
                     id,

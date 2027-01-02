@@ -1035,7 +1035,7 @@ where
         let zwp_tablet_manager_v2::Making::GetTabletSeat { tablet_seat, .. } = making;
         let count = locked(&data.inner).seat_count.clone();
         let Some(ticket) = count.take(&client.id()) else {
-            return refuse(data_init, tablet_seat, &count, Ending::NoMemory);
+            return refuse(data_init, tablet_seat, count.bound(), Ending::NoMemory);
         };
         let (object, taken) = data_init.init(
             tablet_seat,

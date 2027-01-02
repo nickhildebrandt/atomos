@@ -29,11 +29,14 @@ use std::sync::{Arc, Mutex};
 use atomos_wayland_protocols::wayland::server::wl_region::{self, WlRegion};
 use atomos_wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
 
-use crate::compositor::{CompositorHandler, CompositorState, exhausted};
+use crate::compositor::{CompositorHandler, CompositorState};
 use crate::geometry::{Logical, Point, Rectangle, Size};
 use crate::locking::locked;
-use crate::quota;
+use crate::quota::{self, Bound};
 use crate::retained::{Footprint, Kept, RetainedHandler};
+
+/// The rectangles one region may hold.
+const RECTANGLES: Bound = Bound::new(quota::REGION_RECTANGLES, "rectangles of one region");
 
 /// Whether a rectangle adds to a region or takes from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,13 +132,9 @@ where
         }
         let mut region = locked(&data.region);
         let held = region.as_ref().map_or(0, |kept| kept.rectangles.len());
-        if held >= quota::REGION_RECTANGLES {
+        if !RECTANGLES.admits(held) {
             drop(region);
-            exhausted(
-                client,
-                handle,
-                &format!("a region may hold {} rectangles", quota::REGION_RECTANGLES),
-            );
+            quota::end(client, handle, RECTANGLES);
             return;
         }
         let rectangle = (

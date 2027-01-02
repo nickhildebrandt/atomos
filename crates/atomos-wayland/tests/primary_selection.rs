@@ -439,7 +439,7 @@ fn a_primary_source_offering_past_the_count_ends_the_client_with_no_memory() {
     }
     assert_eq!(
         world.assert_refused("wl_display", NO_MEMORY),
-        "a data source may offer 64 mime types"
+        "at most 64 mime types of one data source"
     );
 }
 

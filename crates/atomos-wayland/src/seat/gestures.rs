@@ -423,16 +423,16 @@ where
     ) -> Taken {
         let ticket = match ticket(&data.seat, &client.id()) {
             Ok(ticket) => ticket,
-            Err(count) => {
+            Err(bound) => {
                 return match making {
                     zwp_pointer_gestures_v1::Making::GetSwipeGesture { id, .. } => {
-                        refuse(data_init, id, &count, Ending::NoMemory)
+                        refuse(data_init, id, bound, Ending::NoMemory)
                     }
                     zwp_pointer_gestures_v1::Making::GetPinchGesture { id, .. } => {
-                        refuse(data_init, id, &count, Ending::NoMemory)
+                        refuse(data_init, id, bound, Ending::NoMemory)
                     }
                     zwp_pointer_gestures_v1::Making::GetHoldGesture { id, .. } => {
-                        refuse(data_init, id, &count, Ending::NoMemory)
+                        refuse(data_init, id, bound, Ending::NoMemory)
                     }
                 };
             }

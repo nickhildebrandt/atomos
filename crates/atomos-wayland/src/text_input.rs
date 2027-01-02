@@ -362,7 +362,7 @@ where
         let zwp_text_input_manager_v3::Making::GetTextInput { id, .. } = making;
         let count = locked(&data.inner).count.clone();
         let Some(ticket) = count.take(&client.id()) else {
-            return refuse(data_init, id, &count, Ending::NoMemory);
+            return refuse(data_init, id, count.bound(), Ending::NoMemory);
         };
         let instance = Arc::new(Mutex::new(Instance::default()));
         let (input, taken) = data_init.init(

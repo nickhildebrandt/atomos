@@ -199,7 +199,7 @@ fn frame_callbacks_waiting_in_a_synchronised_subsurface_s_cache_are_bounded() {
     let _ = child.frame(&world.queue(), ());
     assert_eq!(
         world.assert_refused("wl_display", NO_MEMORY),
-        "a surface may hold 64 frame callbacks not yet applied"
+        "at most 64 frame callbacks of one surface not yet applied"
     );
 }
 
@@ -576,7 +576,10 @@ fn subsurfaces_nest_no_deeper_than_the_bound() {
     let deeper = world.surface();
     let _subsurface = world.subsurface(&deeper, &parent);
     let message = world.assert_refused("wl_subcompositor", BAD_PARENT);
-    assert_eq!(message, "subsurfaces may nest 32 deep");
+    assert_eq!(
+        message,
+        "at most 32 levels of subsurfaces nested under one root"
+    );
 }
 
 #[test]
@@ -620,7 +623,7 @@ fn a_parent_with_too_many_children_ends_the_client_with_no_memory() {
     let one_more = world.surface();
     let _subsurface = world.subsurface(&one_more, &parent);
     let message = world.assert_refused("wl_display", NO_MEMORY);
-    assert_eq!(message, "a surface may have 256 subsurfaces");
+    assert_eq!(message, "at most 256 subsurfaces of one surface");
 }
 
 #[test]
@@ -662,7 +665,7 @@ fn a_tree_of_subsurfaces_holds_no_more_surfaces_than_the_bound() {
     let _pair = world.subsurface(&pair, &middles[0]);
     assert_eq!(
         world.assert_refused("wl_display", NO_MEMORY),
-        "a tree of subsurfaces may hold 1024 surfaces"
+        "at most 1024 surfaces in one tree of subsurfaces"
     );
 }
 

@@ -133,12 +133,12 @@ use atomos_wayland_server::{ClientId, Ticket};
 use crate::access;
 use crate::clients::connections::Holder;
 use crate::clients::passing::{self, Passed};
-use crate::compositor::{exhausted, implementation_error, malformed};
+use crate::compositor::{implementation_error, malformed};
 use crate::data_control::{self, Held};
 use crate::data_device::{Clipboard, Drag};
 use crate::locking::locked;
 use crate::primary_selection::Primary;
-use crate::quota::{self, Count, Counted};
+use crate::quota::{self, Bound, Count, Counted};
 use crate::retained::{Kept, Retained};
 use crate::seat::{Inner, SeatData, SeatState};
 use crate::serial::Serial;
@@ -196,6 +196,9 @@ pub(crate) enum Act {
     /// A point of a touch screen put down: the touch screen's press.
     Touch,
 }
+
+/// The mime types one source may offer.
+const MIME_TYPES: Bound = Bound::new(quota::MIME_TYPES, "mime types of one data source");
 
 /// What the compositor is asked by a selection.
 pub trait SelectionHandler {
@@ -1004,13 +1007,13 @@ impl Selections {
     /// A ticket for one more device of `client`'s of the protocol `P`: one
     /// where it holds fewer than [`quota::DATA_DEVICES`] of them, each told
     /// of every selection its client is offered, and of every drag over
-    /// its surfaces; else the count to refuse the device by.
+    /// its surfaces; else the bound to refuse the device by.
     pub(crate) fn device_ticket<P: Protocol>(
         &mut self,
         client: &ClientId,
-    ) -> Result<Ticket, Count> {
+    ) -> Result<Ticket, Bound> {
         let count = &P::of(self).count;
-        count.take(client).ok_or_else(|| count.clone())
+        count.take(client).ok_or(count.bound())
     }
 
     /// A device of the protocol `P`, `device`, counted by `ticket`
@@ -1058,11 +1061,9 @@ impl Selections {
     /// A ticket for one more data-control device of `client`'s: one where
     /// it holds fewer than [`quota::DATA_DEVICES`] of them on the seat, as
     /// for every other kind of data device, each told every change of
-    /// either selection; else the count to refuse the device by.
-    pub(crate) fn control_ticket(&self, client: &ClientId) -> Result<Ticket, Count> {
-        self.controls
-            .take(client)
-            .ok_or_else(|| self.controls.clone())
+    /// either selection; else the bound to refuse the device by.
+    pub(crate) fn control_ticket(&self, client: &ClientId) -> Result<Ticket, Bound> {
+        self.controls.take(client).ok_or(self.controls.bound())
     }
 
     /// A data-control device, counted by `ticket`
@@ -1439,12 +1440,8 @@ impl Offered {
         if self.types().contains(&mime_type) {
             return true;
         }
-        if self.types().len() >= quota::MIME_TYPES {
-            exhausted(
-                client,
-                handle,
-                &format!("a data source may offer {} mime types", quota::MIME_TYPES),
-            );
+        if !MIME_TYPES.admits(self.types().len()) {
+            quota::end(client, handle, MIME_TYPES);
             return false;
         }
         // Counted with the type in it; past the bound, the client is
