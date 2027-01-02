@@ -579,6 +579,14 @@ pub fn flat(path: &str) -> Option<String> {
     (flat != path).then_some(flat)
 }
 
+/// What a list of files of crates is ordered by, so that the order of its
+/// rows is its crates' wherever their folders lie: the path as it lies
+/// flat ([`flat`]), or `path` itself.
+#[cfg(test)]
+pub(crate) fn by_crate(path: &str) -> String {
+    flat(path).unwrap_or_else(|| path.to_owned())
+}
+
 /// Whether `path` is a crate's manifest: the `Cargo.toml` directly in a
 /// crate's directory, as [`in_crate`] reads it -- never one of a fixture
 /// under the crate's `tests/`.
@@ -1474,10 +1482,7 @@ mod tests {
         for (name, declaration) in [
             ("atomos-alpha", "domain = \"foundation\""),
             ("atomos-kit", "domain = \"desktop/libraries\""),
-            (
-                "atomos-multiprecision",
-                "domain = \"desktop/apps/calculator\"",
-            ),
+            ("atomos-omega", "domain = \"desktop/apps/calculator\""),
         ] {
             tree.insert(
                 format!("crates/{name}/Cargo.toml"),
@@ -1505,8 +1510,8 @@ mod tests {
                     "crates/desktop/libraries/atomos-kit".to_owned()
                 ),
                 (
-                    "crates/atomos-multiprecision",
-                    "crates/desktop/apps/calculator/atomos-multiprecision".to_owned()
+                    "crates/atomos-omega",
+                    "crates/desktop/apps/calculator/atomos-omega".to_owned()
                 ),
             ]
         );
@@ -1653,8 +1658,8 @@ mod tests {
                 Some("crates/atomos-x/src/lib.rs"),
             ),
             (
-                "crates/desktop/apps/clocks/atomos-clocks/src/",
-                Some("crates/atomos-clocks/src/"),
+                "crates/desktop/apps/clocks/atomos-y/src/",
+                Some("crates/atomos-y/src/"),
             ),
             ("crates/foundation/atomos-x", Some("crates/atomos-x")),
             ("crates/atomos-x/src/lib.rs", None),

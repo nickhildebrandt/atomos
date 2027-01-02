@@ -392,6 +392,7 @@ pub(crate) const RULE: Rule = Rule {
 #[cfg(test)]
 mod tests {
     use super::{OWNERS, RULE, names};
+    use crate::domains::by_crate;
 
     /// The places the rule finds in `files`, each `path:line:column`.
     fn found(files: &[(&str, &str)]) -> Vec<String> {
@@ -468,12 +469,13 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-6216. Technique: exhaustive. Oracle: specification
-    /// -- every file listed once for a name, the list in its order.
+    /// -- every file listed once for a name, the list in the order of its
+    /// crates, which their folders leave as it is (roadmap M3.82).
     #[test]
     fn each_owner_is_listed_once_in_order() {
         for (name, _, owners) in OWNERS {
             let mut sorted = owners.to_vec();
-            sorted.sort_unstable();
+            sorted.sort_by_key(|path| by_crate(path));
             sorted.dedup();
             assert_eq!(&sorted, owners, "{name}");
         }
