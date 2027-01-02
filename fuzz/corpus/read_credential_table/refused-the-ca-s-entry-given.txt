@@ -1,0 +1,1 @@
+give	atomos-time-serve.service	intermediate.pem	ca_issuing_gw

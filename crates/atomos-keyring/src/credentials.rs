@@ -165,6 +165,27 @@ impl Table {
         self.gives.values().map(String::as_str)
     }
 
+    /// Each credential the table gives: the unit, the credential's name and
+    /// the entry it is, in order of the unit and the credential. An entry
+    /// the keyring issues -- a certificate, its key, a pair's authority's
+    /// certificate -- begins with [`ISSUED`], a pool's key with
+    /// [`POOL_KEY`]. With [`Table::entries_kept`], the table's grants whole,
+    /// as a writer of the table reads them: the fuzz target
+    /// `read_credential_table` writes them again so.
+    pub fn credentials_given(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.gives
+            .iter()
+            .map(|((unit, credential), entry)| (unit.as_str(), credential.as_str(), entry.as_str()))
+    }
+
+    /// Each entry a unit may keep: the unit and the entry, in their order,
+    /// each once.
+    pub fn entries_kept(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.keeps
+            .iter()
+            .map(|(unit, entry)| (unit.as_str(), entry.as_str()))
+    }
+
     /// Each server's certificate to issue: the entries its certificate and
     /// its key are given as, the vault entry of the issuing intermediate it
     /// is issued from, and the names it is for.
@@ -218,9 +239,11 @@ impl Table {
     ///
     /// # Errors
     ///
-    /// [`Malformed`] for a line that is not one of the two, names a unit, a
-    /// credential or an entry no unit, credential or entry can be called, or
-    /// gives one unit's credential twice.
+    /// [`Malformed`] for a line that is none of the five -- `give`, `keep`,
+    /// `issue`, `peer` and `pool` --; that names a unit, a credential, an
+    /// entry, a server or a pool nothing of its kind can be called, or an
+    /// authority of another kind than the line's; that gives a unit one of
+    /// the CA's entries; or that gives one unit's credential twice.
     pub fn read(&mut self, file: &str, text: &str) -> Result<(), Malformed> {
         for (index, line) in text.lines().enumerate() {
             let malformed = |why: String| Malformed {
@@ -575,6 +598,48 @@ mod tests {
         assert_eq!(table.entries_given().count(), 0);
     }
 
+    /// Verifies: REQ-VAULT-67. Technique: partition. Oracle: specification.
+    ///
+    /// The table's grants listed whole, a line of each kind: each
+    /// credential a line gives under the entry the module's grammar names
+    /// -- its own, [`super::issued_as`]'s, [`super::pool_key_as`]'s --
+    /// once, in order; each entry kept once, a `keep` said twice among them.
+    #[test]
+    fn a_table_lists_each_credential_it_gives_and_each_entry_it_lets_keep() {
+        let mut table = Table::default();
+        table
+            .read(
+                "all",
+                "keep\tsshd-keygen.service\tssh_host_ed25519_key\n\
+                 give\tb.service\tk\tentry_b\n\
+                 pool\ta.service\tkey\tdata\n\
+                 issue\ta.service\tnts.pem\tnts.key\tca_issuing_gw\tgw.example.com\n\
+                 peer\tc.service\tf.pem\tf.key\tf-a.pem\tpair_gw\tgw-a.example.com\n\
+                 keep\ta.service\tkept_a\n\
+                 keep\tsshd-keygen.service\tssh_host_ed25519_key\n",
+            )
+            .expect("a table");
+        assert_eq!(
+            table.credentials_given().collect::<Vec<_>>(),
+            [
+                ("a.service", "key", "pool/data"),
+                ("a.service", "nts.key", "issued/a.service/nts.pem/key"),
+                ("a.service", "nts.pem", "issued/a.service/nts.pem"),
+                ("b.service", "k", "entry_b"),
+                ("c.service", "f-a.pem", "issued/c.service/f.pem/anchor"),
+                ("c.service", "f.key", "issued/c.service/f.pem/key"),
+                ("c.service", "f.pem", "issued/c.service/f.pem"),
+            ]
+        );
+        assert_eq!(
+            table.entries_kept().collect::<Vec<_>>(),
+            [
+                ("a.service", "kept_a"),
+                ("sshd-keygen.service", "ssh_host_ed25519_key")
+            ]
+        );
+    }
+
     #[test]
     fn a_table_says_which_server_s_certificate_a_unit_is_issued() {
         let mut table = Table::default();
@@ -845,6 +910,56 @@ mod tests {
         #[test]
         fn any_table_is_read_or_refused(text in "((give|keep|[a-z]{0,6})(\t[^\t\n]{0,24}){0,5}\n?){0,5}") {
             let _ = Table::default().read("any", &text);
+        }
+
+        /// Verifies: REQ-VAULT-67, REQ-VAULT-74. Technique: property. Oracle: specification.
+        ///
+        /// Any table of `give`, `pool` and `keep` lines the build could
+        /// write -- each unit's credential once, a `keep` perhaps said
+        /// twice, in another order than the table's own -- reads to exactly
+        /// the grants it says, each once.
+        #[test]
+        fn a_table_the_build_could_write_reads_to_exactly_its_grants(
+            given in proptest::collection::btree_map(
+                ("[a-z]{1,4}\\.service", "[a-z]{1,4}"),
+                ("[a-z]{1,4}", proptest::bool::ANY),
+                0..6,
+            ),
+            kept in proptest::collection::vec(("[a-z]{1,4}\\.service", "[a-z]{1,4}"), 0..4),
+        ) {
+            let mut lines: Vec<String> = given
+                .iter()
+                .map(|((unit, credential), (entry, pool))| {
+                    let kind = if *pool { "pool" } else { "give" };
+                    format!("{kind}\t{unit}\t{credential}\t{entry}\n")
+                })
+                .chain(kept.iter().map(|(unit, entry)| format!("keep\t{unit}\t{entry}\n")))
+                .collect();
+            lines.extend(kept.first().map(|(unit, entry)| format!("keep\t{unit}\t{entry}\n")));
+            lines.reverse();
+            let mut table = Table::default();
+            table.read("any", &lines.concat()).expect("a table the build could write");
+            let expected: Vec<(String, String, String)> = given
+                .iter()
+                .map(|((unit, credential), (entry, pool))| {
+                    let entry = if *pool { super::pool_key_as(entry) } else { entry.clone() };
+                    (unit.clone(), credential.clone(), entry)
+                })
+                .collect();
+            let listed: Vec<(String, String, String)> = table
+                .credentials_given()
+                .map(|(unit, credential, entry)| {
+                    (unit.to_owned(), credential.to_owned(), entry.to_owned())
+                })
+                .collect();
+            proptest::prop_assert_eq!(listed, expected);
+            let kept: Vec<(&str, &str)> = kept
+                .iter()
+                .map(|(unit, entry)| (unit.as_str(), entry.as_str()))
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            proptest::prop_assert_eq!(table.entries_kept().collect::<Vec<_>>(), kept);
         }
     }
 }

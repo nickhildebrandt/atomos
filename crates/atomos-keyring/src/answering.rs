@@ -122,6 +122,7 @@ pub(crate) fn answer(
         });
     }
     let keeper = keep::Keeper {
+        patience: keep::PATIENCE,
         table,
         vault: Arc::clone(&vault),
         kept,

@@ -1,0 +1,1 @@
+peer	a.service	f.pem	f.key	f-a.pem	ca_root	gw-a.example.com

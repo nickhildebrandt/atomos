@@ -49,13 +49,19 @@ pub const SOCKET: &str = "/run/atomos-keyring/keep";
 /// The most an entry kept may be: far past a key.
 pub const MOST: usize = 64 << 10;
 
-/// How long a unit may take to hand an entry over, and how long it waits
-/// for the keyring to take each part of it and to answer.
-const PATIENCE: Duration = Duration::from_secs(10);
+/// How long a unit may take to hand an entry over, as the keyring ships
+/// it, and how long it waits for the keyring to take each part of it and
+/// to answer. The keyring serves with it ([`Keeper::patience`]); a test
+/// that gives a patience of its own measures against it.
+pub const PATIENCE: Duration = Duration::from_secs(10);
 
-/// What is kept, and for whom.
+/// What is kept, for whom, and how long a unit is waited for.
 #[derive(Debug)]
 pub struct Keeper {
+    /// How long each read of what a unit hands over, and the write of its
+    /// answer, waits for the unit: [`PATIENCE`] as the keyring serves, a
+    /// test's own where its claim is what a unit too slow is answered.
+    pub patience: Duration,
     /// Which unit may keep which entry.
     pub table: Table,
     /// The vault the image carries: a name it holds is not kept as well.
@@ -70,10 +76,11 @@ pub struct Keeper {
 }
 
 /// Answers whoever connects to `listener` for as long as it is there, each
-/// in turn, each read and write waiting no longer than `PATIENCE`, which
-/// no signal ends sooner. What it keeps is said in `journal` as an audit
-/// record, and what it refuses as a warning; a connection that could not be
-/// accepted is waited out and said as [`atomos_serving::accepting`] has it.
+/// in turn, each read and write waiting no longer than the keeper's
+/// patience, which no signal ends sooner. What it keeps is said in
+/// `journal` as an audit record, and what it refuses as a warning; a
+/// connection that could not be accepted is waited out and said as
+/// [`atomos_serving::accepting`] has it.
 pub fn serve(listener: &UnixListener, keeper: &Keeper, journal: &mut dyn Journal) {
     let journal = RefCell::new(journal);
     #[expect(
@@ -84,7 +91,7 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper, journal: &mut dyn Journal
     crate::serving::serve(
         listener
             .incoming()
-            .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
+            .map(|stream| stream.map(|stream| Uninterrupted::new(stream, keeper.patience))),
         SOCKET,
         |mut stream| answer(&mut stream, keeper, &mut **journal.borrow_mut()),
         std::thread::sleep,

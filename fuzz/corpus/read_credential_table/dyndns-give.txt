@@ -1,0 +1,3 @@
+# Written by atomos: atomos-dyndns is given the account's secret, the
+# vault's entry the dyndns block names (Q-135).
+give	atomos-dyndns.service	secret	dyndns

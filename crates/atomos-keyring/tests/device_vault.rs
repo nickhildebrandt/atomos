@@ -437,6 +437,7 @@ fn what_is_kept_with_its_mark_left_undone_is_answered_kept_and_said() {
     let socket = socket_in(&directory, "keep");
     let listener = UnixListener::bind(&socket).expect("bound");
     let keeper = Keeper {
+        patience: keep::PATIENCE,
         table: table(),
         vault: Arc::clone(&vault),
         kept: Arc::clone(&kept),
@@ -513,6 +514,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
         let socket = socket_in(&open, name);
         let listener = UnixListener::bind(&socket).expect("bound");
         let keeper = Keeper {
+            patience: keep::PATIENCE,
             table: table(),
             vault: Arc::clone(&vault),
             kept: Arc::clone(&kept),
@@ -921,6 +923,7 @@ fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_th
         .0,
     ));
     let keeper = Keeper {
+        patience: keep::PATIENCE,
         table: table(),
         vault: Arc::clone(&vault),
         kept: Arc::clone(&kept),
@@ -1079,6 +1082,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     ));
     let listener = UnixListener::bind(&socket).expect("bound");
     let keeper = Keeper {
+        patience: keep::PATIENCE,
         table: table(),
         vault: Arc::clone(&vault),
         kept: Arc::clone(&kept),
@@ -1110,20 +1114,6 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
             .contains("more than")
     );
 
-    // A unit that hands nothing over, and does not say it is done, is
-    // refused once the keyring's patience is spent.
-    let silent = UnixStream::connect(&socket).expect("connected");
-    let mut answer = String::new();
-    std::io::Read::read_to_string(
-        &mut Uninterrupted::new(silent, Timeout::Answer.duration()),
-        &mut answer,
-    )
-    .expect("answered");
-    assert!(
-        answer.starts_with("refused: keeper.service handed nothing over: "),
-        "{answer}"
-    );
-
     // Written to the pool before it answered, and the same on the next boot.
     let again = opened_or_made(
         Place::File(file),
@@ -1139,6 +1129,83 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
             .expect("held")
             .expose_secret(),
         b"the host key"
+    );
+}
+
+/// Verifies: REQ-VAULT-375. Technique: boundary. Oracle: specification.
+///
+/// Under a patience the test gives, far short of the shipped one, so that
+/// no run waits the shipped one out: beyond it, a unit that hands nothing
+/// over and does not say it is done is refused, saying so, once the
+/// patience given is spent and before the shipped [`keep::PATIENCE`] has
+/// passed -- a keyring that served with the shipped one whatever it is
+/// given fails here; before it, the next unit, which hands its entry over
+/// at once, is answered and its entry kept.
+#[test]
+fn a_unit_that_hands_nothing_over_is_refused_once_the_patience_given_is_spent() {
+    use std::io::{Read as _, Write as _};
+    use std::time::Instant;
+
+    // A hundredth of the shipped patience: short enough that no run waits
+    // the shipped one out, and reckoned from it rather than said anew.
+    let given = keep::PATIENCE / 100;
+    let temporary = directory("keep-patience");
+    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
+    let socket = socket_in(&open, "keep");
+    let vault = Arc::new(a_vault());
+    let kept = Arc::new(Mutex::new(
+        opened_or_made(
+            Place::Memory,
+            vault.device_vault_key().expect("a key"),
+            &vault,
+            None,
+        )
+        .expect("a device vault")
+        .0,
+    ));
+    let listener = UnixListener::bind(&socket).expect("bound");
+    // Both units connect before the keyring answers either: the silent one
+    // first, then one that hands its entry over and says it is done, so
+    // that what it hands over waits whole, however late it is read.
+    let started = Instant::now();
+    let silent = UnixStream::connect(&socket).expect("connected");
+    let mut next = UnixStream::connect(&socket).expect("connected");
+    next.write_all(b"ssh_host_ed25519_key\nthe host key")
+        .expect("written");
+    next.shutdown(std::net::Shutdown::Write)
+        .expect("all written");
+    let keeper = Keeper {
+        patience: given,
+        table: table(),
+        vault,
+        kept: Arc::clone(&kept),
+        processes: processes(temporary.path(), Some(KEEPER)),
+    };
+    std::thread::spawn(move || keep::serve(&listener, &keeper, &mut Recording::default()));
+
+    let answered = |stream: UnixStream| {
+        let mut answer = String::new();
+        Uninterrupted::new(stream, Timeout::Answer.duration())
+            .read_to_string(&mut answer)
+            .expect("answered");
+        answer
+    };
+    let answer = answered(silent);
+    let waited = started.elapsed();
+    assert!(
+        (given..keep::PATIENCE).contains(&waited),
+        "answered after {waited:?}, the patience given {given:?}, the shipped {:?}",
+        keep::PATIENCE
+    );
+    assert_eq!(
+        answer,
+        format!("refused: {KEEPER} handed nothing over: nothing arrived within {given:?}\n")
+    );
+    assert_eq!(answered(next), "kept\n");
+    assert!(
+        kept.lock()
+            .expect("not poisoned")
+            .holds("ssh_host_ed25519_key")
     );
 }
 
@@ -2439,6 +2506,7 @@ fn a_refused_device_vault_refuses_its_own_entries_and_the_vault_gives_on() {
     let keeping = socket_in(&open, "keep");
     let listener = UnixListener::bind(&keeping).expect("bound");
     let keeper = Keeper {
+        patience: keep::PATIENCE,
         table: table(),
         vault: Arc::clone(&vault),
         kept,

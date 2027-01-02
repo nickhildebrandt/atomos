@@ -1,0 +1,4 @@
+# Written by atomos: the cluster's authorities and its token, the site's
+# entry of the project's vault, given to the unit that lays them down
+# where k3s finds them (decision 0148).
+give	atomos-k3s-authorities.service	cluster	k3s_lab

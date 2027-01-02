@@ -1,0 +1,4 @@
+# Written by atomos: atomos-node is given the machine's certificate for
+# the telemetry receiver, its chain and its key, the machine's own entry
+# of the project's vault (roadmap M7.5, M7.2).
+give	atomos-node-journal.service	telemetry-client	telemetry_gw

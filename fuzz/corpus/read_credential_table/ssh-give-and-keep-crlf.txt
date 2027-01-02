@@ -1,0 +1,4 @@
+# Written by atomos: the host key agent is given the host key the vault
+# keeps, which the unit that makes it may hand over, once (Q-128).
+give	atomos-ssh-host-key-agent.service	ssh_host_ed25519_key	ssh_host_ed25519_key
+keep	sshd-keygen.service	ssh_host_ed25519_key

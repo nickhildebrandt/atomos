@@ -1,0 +1,4 @@
+# Written by atomos: atomos-feeds is given each key its feeds are
+# fetched with, the vault entry the project's threats names as the
+# feed's key (decision 0100).
+give	atomos-feeds.service	feeds_key	feeds-key
