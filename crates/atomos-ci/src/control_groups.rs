@@ -1038,9 +1038,11 @@ mod tests {
         let fuzzing =
             "user.slice/user-1000.slice/user@1000.service/app.slice/atomos-fuzz-7-1.scope";
         let scope = stand.hierarchy().mount.join(fuzzing);
-        std::fs::create_dir_all(&scope).expect("made");
+        laid(&scope);
         std::fs::write(scope.join("cgroup.controllers"), "cpu io memory pids\n").expect("written");
-        std::fs::write(scope.join("cgroup.procs"), "").expect("written");
+        for group in [RUNNER, TESTS, BUILDS] {
+            laid(&scope.join(group));
+        }
         stand.listed(DRIVER, &format!("0::/{fuzzing}\n"));
         assert_eq!(
             lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect("laid"),
