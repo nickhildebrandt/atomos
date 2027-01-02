@@ -753,12 +753,15 @@ mod tests {
             let ran = ran("echo | fish_key_reader --version; echo $status");
             let lines: Vec<&str> = ran.output.lines().collect();
             assert!(
-                lines
-                    .first()
-                    .is_some_and(|line| line.starts_with("aosh (the atomos Shell) ")),
+                lines.first().is_some_and(|line| line.starts_with("aosh ")),
                 "{lines:?}"
             );
-            assert_eq!(lines.get(1..), Some(&["0"][..]));
+            // The version line as `aosh --version` writes it (M1's), then
+            // the status.
+            assert_eq!(
+                lines.get(1..),
+                Some(&["the atomos Shell, from fish 4.10.0", "0"][..])
+            );
         }
 
         /// Verifies: REQ-SHELL-365. Technique: partition. Oracle: specification.

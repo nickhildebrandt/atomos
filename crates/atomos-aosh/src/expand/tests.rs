@@ -6,11 +6,9 @@
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
-use std::fmt::Debug;
 
 use atomos_aosh_common::{UnescapeFlags, UnescapeStringStyle, unescape_string};
 use atomos_aosh_feature_flags::{FeatureFlag, with_overridden_feature};
-use atomos_aosh_util::get_seeded_rng;
 use atomos_aosh_widestring::ANY_STRING;
 use rand::rngs::SmallRng;
 
@@ -2244,50 +2242,4 @@ fn an_expansion_result_says_whether_it_failed() {
     assert!(super::ExpandResult::new(ExpandResultCode::Overflow).failed());
     assert!(super::ExpandResult::ok().success());
     assert!(super::ExpandResult::new(ExpandResultCode::WildcardNoMatch).success());
-}
-
-// M1's crate::tests::prelude::property, until the line's replay: delete then.
-/// The number of cases a property test draws: `ATOMOS_PROPTEST_CASES`,
-/// 256 where it is unset.
-fn cases() -> u64 {
-    std::env::var("ATOMOS_PROPTEST_CASES")
-        .ok()
-        .and_then(|count| count.parse().ok())
-        .unwrap_or(256)
-}
-
-/// The seed of a property test's first case: `ATOMOS_PROPTEST_SEED`,
-/// or one fixed by the test's `name`, so that a run is repeated by
-/// running it again.
-fn seed(name: &str) -> u64 {
-    std::env::var("ATOMOS_PROPTEST_SEED")
-        .ok()
-        .and_then(|seed| seed.parse().ok())
-        .unwrap_or_else(|| {
-            name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-            })
-        })
-}
-
-/// The property `holds` over cases `draw` makes, each from a generator
-/// seeded by the test's seed and the case's number; a case it refuses
-/// fails the test with the case, its seed and its number, which
-/// `ATOMOS_PROPTEST_SEED` and `ATOMOS_PROPTEST_CASES` repeat.
-fn property<Case: Debug>(
-    name: &str,
-    mut draw: impl FnMut(&mut SmallRng) -> Case,
-    mut holds: impl FnMut(&Case) -> Result<(), String>,
-) {
-    let first = seed(name);
-    for number in 0..cases() {
-        let seed = first.wrapping_add(number);
-        let case = draw(&mut get_seeded_rng(seed));
-        if let Err(why) = holds(&case) {
-            panic!(
-                "{name}: case {number} refused, seed {seed} (ATOMOS_PROPTEST_SEED={first}): \
-                 {why}\n{case:#?}"
-            );
-        }
-    }
 }
