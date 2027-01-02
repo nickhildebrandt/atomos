@@ -455,16 +455,35 @@ fn corpus_read() {
 }
 
 fn every_app_listed() {
-    assert_eq!(corpus::unlisted(), Vec::<String>::new());
+    let (unlisted, catalogued) = corpus::unlisted();
+    assert_eq!(unlisted, Vec::<String>::new());
+    assert_eq!(
+        catalogued,
+        corpus::LISTED,
+        "a listed crate has no catalogue"
+    );
 }
 
+/// The crates directly beneath `crates/` and in places deeper, as the
+/// repository's move lays them.
 fn an_app_unlisted() {
-    let manifest = "[workspace]\nmembers = [\n    \"crates/atomos-calculator\",\n    \
-                    \"crates/atomos-maps\",\n    \"crates/atomos-quantity-notation\",\n    \
-                    \"crates/atomos-xml\",\n]\n";
-    let catalogued = |directory: &str| directory != "atomos-xml";
-    assert_eq!(
-        corpus::unlisted_in(manifest, catalogued),
-        vec!["atomos-maps".to_owned()]
-    );
+    for place in ["", "desktop/apps/"] {
+        let root = tempfile::tempdir().expect("a directory");
+        for (name, catalogue) in [
+            ("atomos-calculator", true),
+            ("atomos-maps", true),
+            ("atomos-quantity-notation", true),
+            ("atomos-xml", false),
+        ] {
+            let directory = root.path().join(format!("{place}{name}"));
+            let made = if catalogue { "po" } else { "src" };
+            std::fs::create_dir_all(directory.join(made)).expect("a crate's directory");
+            std::fs::write(directory.join("Cargo.toml"), "").expect("its manifest");
+        }
+        assert_eq!(
+            corpus::unlisted_in(root.path()),
+            (vec!["atomos-maps".to_owned()], 3),
+            "beneath crates/{place}"
+        );
+    }
 }
