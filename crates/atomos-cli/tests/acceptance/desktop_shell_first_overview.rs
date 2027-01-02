@@ -35,7 +35,8 @@ const RECORD_AND_JOURNAL: &str = "--namespace=+atomos-record";
 /// first picture unseen, held ready: a line of no catalogue's message,
 /// found by its text (`atomos_compositor::desktop::OVERVIEW_HELD_READY`,
 /// written again here: this crate depends on none of the desktop's).
-const HELD_READY: &str = "the overview's component is held ready: its first picture drawn unseen";
+pub(crate) const HELD_READY: &str =
+    "the overview's component is held ready: its first picture drawn unseen";
 
 /// What it says at debug of each opening
 /// (`atomos_compositor::desktop::OVERVIEW_OPENED`), how it found its
