@@ -600,11 +600,25 @@ mod tests {
     use rand::RngExt as _;
 
     use super::{
-        errno_text, normalise_path, said_whole, unescape_bytes_and_write_to_fd, wbasename,
-        wdirname, wreadlink, wrealpath, write_goes_on, wstr_offset_in,
+        errno_text, normalise_path, os_error_text, said_whole, unescape_bytes_and_write_to_fd,
+        wbasename, wdirname, wreadlink, wrealpath, write_goes_on, wstr_offset_in,
     };
     use crate::signal::SigChecker;
     use crate::{prelude::*, tests::prelude::*};
+
+    /// Verifies: REQ-SHELL-475. Technique: partition (the error a failed system call left; an
+    /// error of no system call). Oracle: specification (POSIX `perror(3)`: the C library's
+    /// message for the `errno` the failed call left, `ENOENT` here, without the standard
+    /// library's " (os error N)"), the text [`super::perror_io`] writes after the call's name.
+    #[test]
+    fn the_error_a_failed_call_left_is_said_in_the_c_library_s_words() {
+        assert!(std::fs::File::open("/nonexistent/aosh-perror").is_err());
+        assert_eq!(
+            os_error_text(&std::io::Error::last_os_error()),
+            "No such file or directory"
+        );
+        assert_eq!(os_error_text(&std::io::Error::other("refused")), "refused");
+    }
 
     /// `cd`'s join of a path onto the working directory (fish-shell issue 5341).
     mod normalise_for_cd {
