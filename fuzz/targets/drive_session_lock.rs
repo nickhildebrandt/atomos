@@ -17,6 +17,11 @@
 //! never by the client's end; and a second client of the display is still
 //! served.
 //!
+//! The client may stop reading what it is sent across any number of
+//! records (the driver's `WITHHOLD`), and what the display holds for it is
+//! held after every turn to the server's bounds, `OUTGOING_BYTES` and
+//! `OUTGOING_DESCRIPTORS` (`atomos_fuzz::wayland`).
+//!
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
@@ -49,7 +54,7 @@ fn exercise(data: &[u8]) {
         ],
     )
     .expect("the harness");
-    let ending = driver.run(data);
+    let ending = atomos_fuzz::wayland::played(&mut driver, data);
     if let Ending::Ended(Some((interface, _code))) = &ending {
         assert!(
             HELD.contains(&interface.as_str()),

@@ -854,20 +854,20 @@ mod tests {
         input.extend([2, 0]);
         input.extend(offered(8));
         input.extend([5, 0, 8, 4, 0, 1]);
-        assert_eq!(driver.run(&input), Ending::Served);
+        assert_eq!(driver.run(&input, |_, _| {}), Ending::Served);
         assert!(driver.harness().seat.is_dragging());
         // Its source destroyed: the drag ends. Another (8 again), for serial
         // 0, is refused.
         let mut input = vec![8, 1, 2, 0];
         input.extend(offered(8));
         input.extend([5, 0, 8, 4, 0, 0, 0, 0, 0, 0]);
-        assert_eq!(driver.run(&input), Ending::Served);
+        assert_eq!(driver.run(&input, |_, _| {}), Ending::Served);
         assert!(!driver.harness().seat.is_dragging());
         // The primary selection: a device (9), a source (10), set.
         let mut input = vec![3, 1, 1, 3, 0];
         input.extend(offered(10));
         input.extend([9, 0, 10, 1]);
-        assert_eq!(driver.run(&input), Ending::Served);
+        assert_eq!(driver.run(&input, |_, _| {}), Ending::Served);
     }
 
     /// Verifies: R22.37. Technique: state-transition. Oracle: specification
@@ -895,7 +895,7 @@ mod tests {
             input.extend(b"text/plain");
             input.push(2);
         }
-        assert_eq!(driver.run(&input), Ending::Served);
+        assert_eq!(driver.run(&input, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().secrets_withheld, 1);
     }
 
