@@ -631,6 +631,20 @@ mod tests {
             }
         }
 
+        /// Verifies: decision 0215, the brightness published and asked
+        /// back. Technique: property. Oracle: invariant -- the percent the
+        /// daemon publishes of any level of any panel, asked back as the
+        /// shell's slider writes it back, takes the panel to a level of
+        /// the same percent: neither the value nor the light drifts.
+        #[test]
+        fn a_percent_published_and_asked_back_is_published_again(
+            panel in any_backlight(),
+            at in 0_u32..200_001,
+        ) {
+            let shown = panel.percent(at.min(panel.max()));
+            prop_assert_eq!(panel.percent(panel.level(shown)), shown);
+        }
+
         #[test]
         fn the_choice_is_the_same_in_every_order(
             (all, shuffled) in proptest::collection::btree_map("[a-z]{1,6}", 0_usize..3, 1..6)

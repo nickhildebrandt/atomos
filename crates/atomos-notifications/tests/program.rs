@@ -6,7 +6,8 @@
 //! directory of the test's own: it serves, keeps what it holds across a
 //! restart, writes a burst within a second and twice at the most, writes
 //! what waits before `SIGTERM` ends it, answers and signals the owner of
-//! the shell's name alone and follows that name's owner, ends with its bus
+//! the shell's name alone and follows that name's owner, serves its three
+//! objects from their interfaces' descriptions, ends with its bus
 //! and when a name of its own is another's, says why it cannot start, says
 //! its version, and links Debian's C library alone.
 //!
@@ -29,10 +30,10 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, Connection};
+use atomos_dbus::description::{Method, Object};
 use atomos_dbus::matching::MatchRule;
-use atomos_dbus::message::{Flags, Kind, Message};
-use atomos_dbus::signature::Type;
-use atomos_dbus::specified::{BUS, BUS_PATH};
+use atomos_dbus::message::{self, Flags, Kind, Message};
+use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_journal::message::notifications::{
@@ -41,8 +42,12 @@ use atomos_journal::message::notifications::{
 };
 use atomos_namespace::ReverseDomainName;
 use atomos_notifications::pacing::TURN;
-use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
+use atomos_notifications_interface::freedesktop::{
+    self, NAME as FREEDESKTOP, Notify, PATH as FREEDESKTOP_PATH,
+};
+use atomos_notifications_interface::gtk;
+use atomos_notifications_interface::shell::{self, NAME as INTERFACE, SHELL, Shown, State};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::namespaces::Test;
@@ -78,6 +83,14 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell",
         body: a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell,
+    },
+    Test {
+        name: "its_objects_are_served_from_their_interfaces_descriptions",
+        body: its_objects_are_served_from_their_interfaces_descriptions,
+    },
+    Test {
+        name: "its_peer_answers_ping_and_keeps_the_machine_s_identity",
+        body: its_peer_answers_ping_and_keeps_the_machine_s_identity,
     },
     Test {
         name: "the_sender_hears_the_token_of_the_person_s_act_right_before_the_action",
@@ -274,9 +287,21 @@ fn asked(
     member: &str,
     body: Vec<Value>,
 ) -> Result<Message, connection::Error> {
+    asked_at(bus, interface, (path, interface), member, body)
+}
+
+/// `member` of `interface` at `path` called on the daemon by its name
+/// `name`: its answer.
+fn asked_at(
+    bus: &mut Connection,
+    name: ReverseDomainName,
+    (path, interface): (&str, ReverseDomainName),
+    member: &str,
+    body: Vec<Value>,
+) -> Result<Message, connection::Error> {
     let message = Message::method_call(path, member)
         .and_then(|message| message.with_interface(interface))
-        .and_then(|message| message.with_destination(interface.word()))
+        .and_then(|message| message.with_destination(name.word()))
         .and_then(|message| message.with_body(body))
         .expect("a call");
     bus.call(&message, PATIENCE)
@@ -294,12 +319,27 @@ fn call(
     reply.body().expect("a body").to_vec()
 }
 
-/// The name of the error `member` of the shell's interface is refused
+/// The call `made`, as atomos-notifications-interface writes it, sent to
+/// the daemon: its answer.
+fn sent(
+    bus: &mut Connection,
+    made: Result<Message, message::Error>,
+) -> Result<Message, connection::Error> {
+    let made = made.unwrap_or_else(|error| panic!("a call: {}", atomos_error::said(&error)));
+    bus.call(&made, PATIENCE)
+}
+
+/// [`sent`], answered.
+fn answer(bus: &mut Connection, made: Result<Message, message::Error>) -> Message {
+    sent(bus, made).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The name of the error `method` of the shell's interface is refused
 /// with, called from `bus`.
-fn refused(bus: &mut Connection, member: &str) -> String {
-    match asked(bus, PATH, INTERFACE, member, Vec::new()) {
+fn refused(bus: &mut Connection, method: &Method) -> String {
+    match sent(bus, shell::call(method, Vec::new())) {
         Err(connection::Error::Refused { name, .. }) => name,
-        other => panic!("{member} was not refused: {other:?}"),
+        other => panic!("{} was not refused: {other:?}", method.name()),
     }
 }
 
@@ -327,44 +367,46 @@ fn on_disk(path: &Path, count: usize) {
     );
 }
 
-/// A `Notify` of `summary`, as the mail application sends it.
-fn notification(summary: &str) -> Vec<Value> {
-    vec![
-        "Mail".into(),
-        0_u32.into(),
-        "mail-unread".into(),
-        summary.into(),
-        "From <b>Ada</b>".into(),
-        Array::new(Type::String, Vec::new())
-            .expect("no actions")
-            .into(),
-        Array::dictionary(Type::String, Type::Variant, Vec::new())
-            .expect("no hints")
-            .into(),
-        Value::Int32(-1),
-    ]
+/// A `Notify` of `summary`, as the mail application sends it: no actions,
+/// no hints, and the time it shows left to the daemon.
+fn notification(summary: &str) -> Notify {
+    Notify {
+        app_name: "Mail".to_owned(),
+        app_icon: "mail-unread".to_owned(),
+        summary: summary.to_owned(),
+        body: "From <b>Ada</b>".to_owned(),
+        ..Notify::default()
+    }
+}
+
+/// `notice` sent to the daemon: the number it answers it is shown by.
+fn shown_as(bus: &mut Connection, notice: &Notify) -> u32 {
+    freedesktop::notified(&answer(bus, notice.call()))
+        .unwrap_or_else(|error| panic!("Notify: {}", atomos_error::said(&error)))
 }
 
 fn notify(bus: &mut Connection, summary: &str) -> u32 {
-    let body = notification(summary);
-    call(bus, FREEDESKTOP_PATH, FREEDESKTOP, "Notify", body)[0]
-        .uint32()
-        .expect("a number")
+    shown_as(bus, &notification(summary))
+}
+
+/// The notifications the daemon lists to the shell.
+fn listed(bus: &mut Connection) -> Vec<Shown> {
+    shell::read_list(&answer(bus, shell::call(&shell::LIST, Vec::new())))
+        .unwrap_or_else(|error| panic!("List: {}", atomos_error::said(&error)))
 }
 
 /// The summaries the daemon lists.
 fn summaries(bus: &mut Connection) -> Vec<String> {
-    let body = call(bus, PATH, INTERFACE, "List", Vec::new());
-    body[0]
-        .array()
-        .expect("an array")
-        .items()
-        .iter()
-        .map(|item| match item {
-            Value::Struct(fields) => fields[3].string().expect("a summary").to_owned(),
-            other => panic!("not a notification: {other:?}"),
-        })
-        .collect()
+    listed(bus).into_iter().map(|shown| shown.summary).collect()
+}
+
+/// Do Not Disturb and the unread count, as the daemon answers the shell.
+fn shell_state(bus: &mut Connection) -> State {
+    let told = answer(bus, shell::call(&shell::STATE, Vec::new()));
+    let values = told
+        .returned("bu")
+        .unwrap_or_else(|error| panic!("State: {}", atomos_error::said(&error)));
+    State::read(values).unwrap_or_else(|error| panic!("State: {}", atomos_error::said(&error)))
 }
 
 fn it_serves_and_keeps_what_it_holds_across_a_restart() {
@@ -377,11 +419,20 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     let mut shell = the_shell(&bus);
     assert_eq!(notify(&mut client, "First"), 1);
     assert_eq!(notify(&mut client, "Second"), 2);
-    assert_eq!(summaries(&mut shell), ["First", "Second"]);
-    let unread = call(&mut shell, PATH, INTERFACE, "State", Vec::new());
+    // Listed by the numbers they were shown by, in the order they came.
     assert_eq!(
-        (unread[0].boolean(), unread[1].uint32()),
-        (Some(false), Some(2))
+        listed(&mut shell)
+            .iter()
+            .map(|shown| (shown.id, shown.summary.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "First"), (2, "Second")]
+    );
+    assert_eq!(
+        shell_state(&mut shell),
+        State {
+            do_not_disturb: false,
+            unread: 2
+        }
     );
     // Both on disk within a second.
     on_disk(&record, 2);
@@ -482,10 +533,10 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
     );
     assert_eq!(shell_signals(&mut bystander), Vec::<String>::new());
     assert_eq!(
-        refused(&mut bystander, "List"),
+        refused(&mut bystander, &shell::LIST),
         "org.freedesktop.DBus.Error.AccessDenied"
     );
-    let _ = call(&mut first, PATH, INTERFACE, "State", Vec::new());
+    let _ = shell_state(&mut first);
     assert_eq!(shell_signals(&mut first), ["Added", "StateChanged"]);
     // The name changes hands: the next owner is answered and signalled,
     // the last no more.
@@ -496,13 +547,13 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
         .expect("a call");
     let _ = first.call(&release, PATIENCE).expect("released");
     assert_eq!(
-        refused(&mut first, "List"),
+        refused(&mut first, &shell::LIST),
         "org.freedesktop.DBus.Error.AccessDenied"
     );
     let mut second = the_shell(&bus);
     assert_eq!(summaries(&mut second), ["First"]);
     assert_eq!(notify(&mut client, "Second"), 2);
-    let _ = call(&mut second, PATH, INTERFACE, "State", Vec::new());
+    let _ = shell_state(&mut second);
     assert_eq!(shell_signals(&mut second), ["Added", "StateChanged"]);
     let _ = call(
         &mut first,
@@ -515,7 +566,7 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
     // Its owner gone with its connection: nobody is signalled.
     drop(second);
     assert_eq!(
-        refused(&mut first, "List"),
+        refused(&mut first, &shell::LIST),
         "org.freedesktop.DBus.Error.AccessDenied"
     );
     assert_eq!(notify(&mut client, "Third"), 3);
@@ -562,10 +613,128 @@ fn a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell() {
     }
     // Its call comes after its signals: by then the daemon has read them.
     assert_eq!(
-        refused(&mut stranger, "List"),
+        refused(&mut stranger, &shell::LIST),
         "org.freedesktop.DBus.Error.AccessDenied"
     );
     assert_eq!(summaries(&mut shell), Vec::<String>::new());
+    bus_gone(&daemon.end(bus));
+}
+
+/// Verifies: REQ-BUS-163, R21.2. Technique: example -- each object, asked
+/// by a connection that does not own the shell's name. Oracle:
+/// specification -- the interfaces' descriptions of
+/// atomos-notifications-interface, answered as the D-Bus Specification
+/// 0.43's standard interfaces answer them.
+///
+/// Each of the daemon's three objects answers `Introspect` with exactly
+/// the document of its interface's description, the shell's to any
+/// connection, and `Properties.GetAll` of the shell's interface with an
+/// empty dictionary; the shell's methods are still refused to every
+/// connection but the shell's, and a method no description has is refused
+/// as none, without a word of what was sent.
+fn its_objects_are_served_from_their_interfaces_descriptions() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let bus = Bus::start("notifications");
+    let _shell = the_shell(&bus);
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let mut stranger = bus.connect();
+    let mut answered = |name: ReverseDomainName,
+                        path: &'static str,
+                        interface: ReverseDomainName,
+                        member: &'static str,
+                        body: Vec<Value>| {
+        asked_at(&mut stranger, name, (path, interface), member, body)
+            .unwrap_or_else(|error| panic!("{member}: {}", atomos_error::said(&error)))
+            .body()
+            .expect("a body")
+            .to_vec()
+    };
+    for (name, path, described) in [
+        (
+            freedesktop::NAME,
+            freedesktop::PATH,
+            &freedesktop::DESCRIBED,
+        ),
+        (gtk::NAME, gtk::PATH, &gtk::DESCRIBED),
+        (shell::NAME, shell::PATH, &shell::DESCRIBED),
+    ] {
+        let object = Object::new(&[described])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            answered(name, path, INTROSPECTABLE, "Introspect", Vec::new()),
+            [Value::from(object.document())],
+            "{path}"
+        );
+    }
+    assert_eq!(
+        answered(
+            shell::NAME,
+            shell::PATH,
+            PROPERTIES,
+            "GetAll",
+            vec![shell::NAME.word().into()]
+        ),
+        [Value::Array(Array::variant_dictionary(Vec::new()))]
+    );
+    assert_eq!(
+        refused(&mut stranger, &shell::LIST),
+        "org.freedesktop.DBus.Error.AccessDenied"
+    );
+    match asked(
+        &mut stranger,
+        FREEDESKTOP_PATH,
+        FREEDESKTOP,
+        "Forged",
+        Vec::new(),
+    ) {
+        Err(connection::Error::Refused { name, text }) => {
+            assert_eq!(name, "org.freedesktop.DBus.Error.UnknownMethod");
+            assert!(!text.contains("Forged"), "{text}");
+        }
+        Err(error) => panic!("Forged: {}", atomos_error::said(&error)),
+        Ok(_) => panic!("Forged was answered"),
+    }
+    bus_gone(&daemon.end(bus));
+}
+
+/// Verifies: REQ-BUS-162. Technique: example -- each method of `Peer`,
+/// asked at the specification's object by a connection that does not own
+/// the shell's name, as an app asks. Oracle: specification -- the D-Bus
+/// Specification 0.43's `org.freedesktop.DBus.Peer`, and decision 0150 as
+/// amended 2026-12-30: a program that keeps the machine's identity answers
+/// `GetMachineId` as no method.
+///
+/// `Ping` is returned, empty; `GetMachineId` is refused `UnknownMethod`, so
+/// that an app whose sandbox hides `/etc/machine-id` learns it by no call
+/// to the notifications (roadmap M22.3).
+fn its_peer_answers_ping_and_keeps_the_machine_s_identity() {
+    let state = tempfile::tempdir()
+        .unwrap_or_else(|error| panic!("a state directory: {}", atomos_error::said(&error)));
+    let bus = Bus::start("notifications");
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let mut app = bus.connect();
+    let mut peer = |member: &str| {
+        asked_at(
+            &mut app,
+            FREEDESKTOP,
+            (FREEDESKTOP_PATH, PEER),
+            member,
+            Vec::new(),
+        )
+    };
+    let ping = peer("Ping").unwrap_or_else(|error| panic!("Ping: {}", atomos_error::said(&error)));
+    assert_eq!(
+        ping.returned("")
+            .unwrap_or_else(|error| panic!("Ping: {}", atomos_error::said(&error))),
+        []
+    );
+    match peer("GetMachineId") {
+        Err(connection::Error::Refused { name, .. }) => {
+            assert_eq!(name, "org.freedesktop.DBus.Error.UnknownMethod");
+        }
+        Err(error) => panic!("GetMachineId: {}", atomos_error::said(&error)),
+        Ok(told) => panic!("GetMachineId was answered: {:?}", told.body()),
+    }
     bus_gone(&daemon.end(bus));
 }
 
@@ -610,21 +779,16 @@ fn the_sender_hears_the_token_of_the_person_s_act_right_before_the_action() {
     bystander
         .add_match(&rule, PATIENCE)
         .expect("the rule added");
-    let mut body = notification("A reply");
-    body[5] = Array::new(Type::String, vec!["default".into(), "Open".into()])
-        .expect("its actions")
-        .into();
-    let id = call(&mut app, FREEDESKTOP_PATH, FREEDESKTOP, "Notify", body)[0]
-        .uint32()
-        .expect("a number");
+    let reply = Notify {
+        actions: vec![("default".to_owned(), "Open".to_owned())],
+        ..notification("A reply")
+    };
+    let id = shown_as(&mut app, &reply);
     // The person clicks its banner: the shell hands the compositor's token
     // for the press with the default action.
-    let _ = call(
+    let _ = answer(
         &mut shell,
-        PATH,
-        INTERFACE,
-        "Invoke",
-        vec![id.into(), "".into(), TOKEN.into()],
+        shell::call(&shell::INVOKE, vec![id.into(), "".into(), TOKEN.into()]),
     );
     assert_eq!(
         specification_signals(&mut app, "NotificationClosed"),
@@ -774,11 +938,9 @@ fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
     let flood = |client: &mut Connection, count: usize| {
         kill_process(pid, Signal::STOP).expect("SIGSTOP sent");
         for index in 0..count {
-            let call = Message::method_call(FREEDESKTOP_PATH, "Notify")
-                .and_then(|message| message.with_interface(FREEDESKTOP))
-                .and_then(|message| message.with_destination(FREEDESKTOP.word()))
-                .and_then(|message| message.with_body(notification(&format!("Flood {index}"))))
-                .expect("a call")
+            let call = notification(&format!("Flood {index}"))
+                .call()
+                .unwrap_or_else(|error| panic!("a call: {}", atomos_error::said(&error)))
                 .with_flags(Flags::NO_REPLY_EXPECTED);
             let _ = client.send(&call, PATIENCE).expect("sent");
         }

@@ -55,10 +55,11 @@ use atomos_journal::message::settingsd::{
 use atomos_pipewire::connection::{self, Connection as Socket, SOCKET};
 use atomos_pipewire::properties::Properties;
 use atomos_pipewire::sound::session::{self, Session};
+use atomos_settingsd_interface::sound::Change;
 use atomos_syscall::event::PollFlags;
 
 use super::session::{NAME, Shown};
-use super::{Change, Refusal, Snapshot, requests};
+use super::{Refusal, Snapshot, requests};
 
 /// How long something asked waits for its answer: decision 0217's ten
 /// seconds.

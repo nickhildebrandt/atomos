@@ -116,6 +116,19 @@ impl Array {
         }
     }
 
+    /// An array of pairs of strings, `a(ss)`: each pair an element of the
+    /// array's own type, so that it is always made.
+    #[must_use]
+    pub fn of_string_pairs(pairs: impl IntoIterator<Item = (String, String)>) -> Self {
+        Self {
+            element: Type::Struct(vec![Type::String, Type::String]),
+            items: pairs
+                .into_iter()
+                .map(|(first, second)| Value::Struct(vec![first.into(), second.into()]))
+                .collect(),
+        }
+    }
+
     /// A dictionary of strings to strings, `a{ss}`.
     #[must_use]
     pub fn string_dictionary(entries: impl IntoIterator<Item = (String, String)>) -> Self {
@@ -496,6 +509,17 @@ mod tests {
             Array::new(Type::String, vec!["a".into(), "".into()]).ok()
         );
         assert_eq!(Array::of_strings(Vec::new()).element(), &Type::String);
+        let pair = Type::Struct(vec![Type::String, Type::String]);
+        let pairs = Array::of_string_pairs([("a".to_owned(), "b".to_owned())]);
+        assert_eq!(
+            Some(pairs),
+            Array::new(
+                pair.clone(),
+                vec![Value::Struct(vec!["a".into(), "b".into()])]
+            )
+            .ok()
+        );
+        assert_eq!(Array::of_string_pairs([]).element(), &pair);
     }
 
     #[test]

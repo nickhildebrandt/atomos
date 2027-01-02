@@ -56,6 +56,11 @@ atomos-arguments = { workspace = true }
 # The one catalogue, whose entries are the messages the program says in the
 # journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
 atomos-catalogue = { workspace = true }
+# The session's fakes on the display's session bus, through atomos's own
+# client driven by the one event loop (decision 0150, the `event-loop`
+# feature): their objects served from their descriptions, their names
+# asked of the bus (`session`).
+atomos-dbus = { features = ["event-loop"], workspace = true }
 # An app's desktop entry, read by the one reader of the format (decision
 # 0342): the keys its activation is held to and the messages its template
 # takes.
@@ -70,7 +75,9 @@ atomos-display-scale = { workspace = true }
 # An error a check finds, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The test world's loop, in a thread of its own: its socket, its clients,
-# the test's asks and its frame clock (`world`, decision 0149).
+# the test's asks and its frame clock (`world`, decision 0149); and the
+# session's fakes' loop, in a thread of their own, asked and stopped by a
+# channel (`session`).
 atomos-event-loop = { workspace = true }
 # An app's PO file compiled into the MO file the C library reads, for a
 # test that shows the app in a language (decision 0105).
@@ -82,6 +89,9 @@ atomos-journal = { workspace = true }
 # The desktop's one table of widths and its smallest size (R23.7), which
 # an app's breakpoints and its window are held to.
 atomos-layout = { workspace = true }
+# The notification server's interface, described once: its fake serves the
+# description and reads a notification by its reader (`session`).
+atomos-notifications-interface = { workspace = true }
 # The desktop's label colours, each measured as drawn against libadwaita's
 # accent colour of its word, and each accent's bytes held to libadwaita's
 # (decision 0267).
@@ -89,6 +99,10 @@ atomos-palette = { workspace = true }
 # The domain of atomos's one writer of quantities, whose catalogue a test
 # in a language compiles beside the app's (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
+# The session manager's interfaces, described once -- GNOME's inhibitions
+# and atomos's own Session1 --: its fake serves their descriptions and
+# reads and answers their calls by their readers (`session`).
+atomos-session-manager-interface = { workspace = true }
 # The frames' work at a percentile, by the one definition of a quantile
 # (decision 0343).
 atomos-statistics = { workspace = true }

@@ -28,10 +28,10 @@
 //!   leaves the person's work behind the lock. Docked -- an external
 //!   display in use (logind's `Docked`) -- the lid closing is no absence,
 //!   as GNOME treats it (`suspend_on_lid_close`).
-//! - **The battery lower** ([`crate::power::Warning`]): a notification at
-//!   each level it falls to, critical ones never expiring; withdrawn once
-//!   the machine is on mains again. The low battery's says power-saver
-//!   placed for it (`lowBattery`), shown again where it is placed after.
+//! - **The battery lower** ([`Warning`]): a notification at each level it
+//!   falls to, critical ones never expiring; withdrawn once the machine is
+//!   on mains again. The low battery's says power-saver placed for it
+//!   (`lowBattery`), shown again where it is placed after.
 //! - **A brightness asked for** (the interface): the level set through
 //!   logind, and the new value published.
 //! - **The panel's level read** before a phase is acted on and before a
@@ -41,34 +41,11 @@
 
 use std::collections::BTreeSet;
 
+use atomos_settingsd_interface::power::{Display, Warning};
+
 use crate::backlight::Backlight;
 use crate::idle::{self, Conditions, Delays, Phase, Timings};
-use crate::power::{Power, Saver, Warning};
-
-/// What the display shows, as the interface publishes it and the
-/// compositor follows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Display {
-    /// On, at the person's brightness.
-    #[default]
-    On,
-    /// On, dimmed.
-    Dimmed,
-    /// Off.
-    Off,
-}
-
-impl Display {
-    /// The word the interface publishes it by.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::On => "on",
-            Self::Dimmed => "dimmed",
-            Self::Off => "off",
-        }
-    }
-}
+use crate::power::{Power, Saver};
 
 /// A notification the daemon shows, by what it is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

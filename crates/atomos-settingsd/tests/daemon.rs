@@ -13,7 +13,6 @@ use std::ffi::OsString;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::address::Unnamed;
-use atomos_dbus::connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::Kind;
 use atomos_dbus::specified::{BUS, PROPERTIES};
@@ -30,16 +29,16 @@ use atomos_journal::message::settingsd::{
     SETTINGSD_POWER_STATE_PASSED_OVER, SETTINGSD_POWER_SUBSCRIBED_AGAIN, SETTINGSD_SERVING,
     SETTINGSD_SESSION_LOCKING, SETTINGSD_VIRTUALISATION_UNKNOWN,
 };
-use atomos_settingsd::interface::{INTERFACE, PATH};
 use atomos_settingsd::program::{Error, Places};
+use atomos_settingsd_interface::power::{INTERFACE, PATH};
 use atomos_syscall::io::Inheritance;
 use atomos_testkit::timeout::Timeout;
 
-use common::awaited;
 use common::compositor::{Offered, Order as Compositor};
 use common::logind::{Lost, Said, manager_changed, prepare_for_sleep, session_changed};
 use common::machine::{Machine, Setup, Socket, UID};
 use common::power::{Order as Power, answered_an_error, laptop, replied, saving};
+use common::{awaited, percent, refused};
 
 /// The notifications of the GNOME delays, in milliseconds: dim, lock,
 /// blank, warning and suspend.
@@ -63,22 +62,6 @@ fn brightness(machine: &mut Machine) -> i32 {
     match machine.property("Brightness") {
         Value::Int32(percent) => percent,
         other => panic!("an int32, not {other:?}"),
-    }
-}
-
-/// The int32 an answer carries.
-fn percent(answer: Result<atomos_dbus::message::Message, connection::Error>) -> i32 {
-    match answer.expect("answered").body().expect("a body") {
-        [Value::Int32(percent)] => *percent,
-        other => panic!("an int32, not {other:?}"),
-    }
-}
-
-/// The name of the error a call was refused with.
-fn refused(answer: Result<atomos_dbus::message::Message, connection::Error>) -> String {
-    match answer {
-        Err(connection::Error::Refused { name, .. }) => name,
-        other => panic!("refused, not {other:?}"),
     }
 }
 

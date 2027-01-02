@@ -1,0 +1,38 @@
+[package]
+name = "atomos-settingsd-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the settings daemon and those who read and write it speak on the session bus (decision 0215): its name, the descriptions of its objects of power and of the sound, their properties' values written and read, the calls that step and set them, and their errors"
+
+[package.metadata.atomos]
+domain = "desktop/session/settings-daemon"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The session bus the daemon is asked on, through atomos's own client
+# (decision 0150): its messages, values and the served objects'
+# descriptions.
+atomos-dbus = { workspace = true }
+# Its name on the session bus, its objects and interfaces, built from
+# atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The property tests' one configuration (§7).
+atomos-testkit = { workspace = true }
+# Property tests over any values published, written and read back (§7:
+# every parser boundary); the afl target is
+# fuzz/targets/read_settings_daemon.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -29,6 +29,7 @@
 use atomos_catalogue::runtime::evaluate::battery_low;
 use atomos_catalogue::status::Verdict;
 use atomos_json::{Map, Value};
+use atomos_settingsd_interface::power::Warning;
 
 /// The interface's name.
 pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Power");
@@ -154,6 +155,12 @@ impl Power {
 
     /// How low the battery is: the action's warning while the power
     /// service powers the machine off, whatever the charge it read last.
+    /// [`Warning`] is `UPower`'s `WarningLevel` (`UpDeviceLevel`), the
+    /// protocol's word the shell's battery indicator speaks -- a domain
+    /// term of its own, apart from the verdicts' scale
+    /// (`atomos_catalogue::status::Verdict`, CONTRIBUTING's glossary), so
+    /// that its `critical` is `UPower`'s "critically low" and no verdict's
+    /// word.
     #[must_use]
     pub fn warning(&self) -> Warning {
         if self.powering_off {
@@ -172,47 +179,16 @@ impl Power {
     }
 }
 
-/// How low the battery is, in the order they come: `UPower`'s
-/// `WarningLevel` (`UpDeviceLevel`), the protocol's word the shell's
-/// battery indicator speaks -- a domain term of its own, apart from the
-/// verdicts' scale (`atomos_catalogue::status::Verdict`, CONTRIBUTING's
-/// glossary), so that its `critical` is `UPower`'s "critically low" and no
-/// verdict's word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub enum Warning {
-    /// Not low, or not on battery.
-    #[default]
-    None,
-    /// Low.
-    Low,
-    /// Critically low.
-    Critical,
-    /// Empty: the power service powers the machine off.
-    Action,
-}
-
-impl Warning {
-    /// The word the journal and the interface say it by.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Low => "low",
-            Self::Critical => "critical",
-            Self::Action => "action",
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     //! The warnings at `UPower`'s levels. What is read of the power
     //! service's state is held to the service's own code in
     //! `tests/power.rs`, which writes every state it reads.
 
+    use atomos_settingsd_interface::power::Warning;
     use proptest::prelude::*;
 
-    use super::{Malformed, Power, Saver, Warning};
+    use super::{Malformed, Power, Saver};
 
     #[test]
     fn the_levels_are_upower_s_and_none_on_mains_or_charging() {

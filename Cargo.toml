@@ -396,6 +396,9 @@ members = [
     "crates/atomos-resident-interface",
     "crates/atomos-lookup",
     "crates/atomos-selinux-compiler",
+    "crates/atomos-settingsd-interface",
+    "crates/atomos-notifications-interface",
+    "crates/atomos-session-manager-interface",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -914,7 +917,6 @@ atomos-secret = { path = "crates/atomos-secret", version = "0.1.0" }
 atomos-secret-patterns = { path = "crates/atomos-secret-patterns", version = "0.1.0" }
 atomos-session-driver = { path = "crates/atomos-session-driver", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
-atomos-settingsd = { path = "crates/atomos-settingsd", version = "0.1.0" }
 atomos-shell-interface = { path = "crates/atomos-shell-interface", version = "0.1.0" }
 atomos-shell-model = { path = "crates/atomos-shell-model", version = "0.1.0" }
 atomos-status = { path = "crates/atomos-status", version = "0.1.0" }
@@ -960,7 +962,6 @@ atomos-layout = { path = "crates/atomos-layout", version = "0.1.0" }
 atomos-namespace = { path = "crates/atomos-namespace", version = "0.1.0" }
 atomos-openapi = { path = "crates/atomos-openapi", version = "0.1.0" }
 atomos-ecmascript-pattern = { path = "crates/atomos-ecmascript-pattern", version = "0.1.0" }
-atomos-notifications = { path = "crates/atomos-notifications", version = "0.1.0" }
 atomos-palette = { path = "crates/atomos-palette", version = "0.1.0" }
 atomos-monitor = { path = "crates/atomos-monitor", version = "0.1.0" }
 atomos-display-scale = { path = "crates/atomos-display-scale", version = "0.1.0" }
@@ -1000,6 +1001,9 @@ atomos-trash = { path = "crates/atomos-trash", version = "0.1.0" }
 atomos-lookup = { path = "crates/atomos-lookup", version = "0.1.0" }
 atomos-selinux-policy = { path = "crates/atomos-selinux-policy", version = "0.1.0" }
 atomos-selinux-compiler = { path = "crates/atomos-selinux-compiler", version = "0.1.0" }
+atomos-settingsd-interface = { path = "crates/atomos-settingsd-interface", version = "0.1.0" }
+atomos-notifications-interface = { path = "crates/atomos-notifications-interface", version = "0.1.0" }
+atomos-session-manager-interface = { path = "crates/atomos-session-manager-interface", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code

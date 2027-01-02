@@ -28,11 +28,12 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use atomos_notifications_interface::freedesktop::Urgency;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 #[cfg(doc)]
 use crate::store::KEPT;
-use crate::store::{Notification, Origin, Store, Urgency};
+use crate::store::{Notification, Origin, Store};
 
 /// The first line: the format, by its name alone -- no number of a form, as
 /// none is written before 1.0 (Q-535).
@@ -329,11 +330,12 @@ pub fn save(store: &Store, path: &Path) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_notifications_interface::freedesktop::Urgency;
     use proptest::prelude::*;
 
     use super::{Error, FILE_BYTES, HEADER, escaped, load, path, read, save, unescaped, written};
     use crate::store::{
-        ACTIONS, BODY_BYTES, KEPT, NAME_BYTES, Notification, Origin, SUMMARY_BYTES, Store, Urgency,
+        ACTIONS, BODY_BYTES, KEPT, NAME_BYTES, Notification, Origin, SUMMARY_BYTES, Store,
     };
 
     fn kept(id: u32, origin: Origin) -> Notification {

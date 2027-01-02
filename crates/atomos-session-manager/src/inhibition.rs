@@ -12,7 +12,7 @@
 //! - **What logind is told** is atomos's own mapping, decision 0209's
 //!   table ([`LOGIND`]): the session's end to `shutdown`, suspend to
 //!   `sleep`, idle to `idle`, each as one `block` inhibitor per inhibition
-//!   ([`Flags::logind`]). It is not gnome-session's, which takes one
+//!   ([`logind_what`]). It is not gnome-session's, which takes one
 //!   `sleep:shutdown` block for suspend alone and tells logind nothing of
 //!   the session's end or of idle. The switch to another person and the
 //!   mounting have no counterpart at logind and are the session's alone.
@@ -28,6 +28,8 @@
 
 use std::collections::BTreeMap;
 
+use atomos_session_manager_interface::Flags;
+
 /// Decision 0209's table: what logind is asked to hold off for each flag
 /// that has a counterpart there, in the order logind's `what` is written.
 /// A flag on no line is the session's alone.
@@ -37,72 +39,17 @@ pub const LOGIND: [(Flags, &str); 3] = [
     (Flags::IDLE, "idle"),
 ];
 
-/// What an inhibition holds off: GTK's and gnome-session's bits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct Flags(u32);
-
-impl Flags {
-    /// The session's end: logout, power-off, restart (`LOGOUT`).
-    pub const LOGOUT: Self = Self(1);
-    /// The switch to another person's session (`SWITCH`).
-    pub const SWITCH: Self = Self(2);
-    /// The machine's suspend (`SUSPEND`).
-    pub const SUSPEND: Self = Self(4);
-    /// The session counted idle: the screen's dimming and blanking, the
-    /// lock and the suspend that follow it (`IDLE`).
-    pub const IDLE: Self = Self(8);
-    /// The automatic mounting of media (gnome-session's `AUTOMOUNT`).
-    pub const AUTOMOUNT: Self = Self(16);
-
-    /// Every bit defined, in the order of their values.
-    pub const ALL: [Self; 5] = [
-        Self::LOGOUT,
-        Self::SWITCH,
-        Self::SUSPEND,
-        Self::IDLE,
-        Self::AUTOMOUNT,
-    ];
-
-    /// No bit.
-    pub const NONE: Self = Self(0);
-
-    /// The flags of `bits`, where every bit is one defined and one is set.
-    #[must_use]
-    pub fn of(bits: u32) -> Option<Self> {
-        let defined = Self::ALL.iter().fold(0, |all, flag| all | flag.0);
-        (bits != 0 && bits & !defined == 0).then_some(Self(bits))
-    }
-
-    /// The bits, as the bus carries them.
-    #[must_use]
-    pub const fn bits(self) -> u32 {
-        self.0
-    }
-
-    /// Whether any bit of `other` is set here too.
-    #[must_use]
-    pub const fn meets(self, other: Self) -> bool {
-        self.0 & other.0 != 0
-    }
-
-    /// Both together.
-    #[must_use]
-    pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
-    /// What logind is asked to hold off for them by [`LOGIND`], its
-    /// `what` written as logind reads it (`shutdown:sleep:idle`, in that
-    /// order): `None` where none of them has a counterpart at logind.
-    #[must_use]
-    pub fn logind(self) -> Option<String> {
-        let words: Vec<&str> = LOGIND
-            .into_iter()
-            .filter(|(flag, _)| self.meets(*flag))
-            .map(|(_, word)| word)
-            .collect();
-        (!words.is_empty()).then(|| words.join(":"))
-    }
+/// What logind is asked to hold off for `flags` by [`LOGIND`], its `what`
+/// written as logind reads it (`shutdown:sleep:idle`, in that order):
+/// `None` where none of them has a counterpart at logind.
+#[must_use]
+pub fn logind_what(flags: Flags) -> Option<String> {
+    let words: Vec<&str> = LOGIND
+        .into_iter()
+        .filter(|(flag, _)| flags.meets(*flag))
+        .map(|(_, word)| word)
+        .collect();
+    (!words.is_empty()).then(|| words.join(":"))
 }
 
 /// How many inhibitions are held at most.
@@ -305,7 +252,9 @@ mod tests {
     //! interface would need four billion inhibitions to reach, and the
     //! session's bound, held to smaller limits than a session's.
 
-    use super::{Flags, Held, Inhibition, Limits, Refusal};
+    use atomos_session_manager_interface::Flags;
+
+    use super::{Held, Inhibition, Limits, Refusal};
 
     fn asked(holder: &str) -> Inhibition {
         Inhibition {

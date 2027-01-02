@@ -13,12 +13,22 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_dbus::address::{self, Bus};
+use atomos_dbus::connection::{self, Connection};
+use atomos_dbus::description::Object;
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::served::PROPERTIES_CHANGED;
+use atomos_dbus::specified::{ACCESS_DENIED, INTROSPECTABLE, PROPERTIES, UNKNOWN_METHOD};
+use atomos_dbus::value::Value;
 use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::{self, Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
-use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
+use atomos_desktop_testkit::session::{
+    Answer, Ending, Inhibition, Request, SESSION_MANAGER, Services,
+};
 use atomos_desktop_testkit::{
     accessibility, colour, display, emitted, picture, translations, wait, warnings,
 };
@@ -26,8 +36,11 @@ use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
+use atomos_notifications_interface::freedesktop;
 use atomos_palette::Accent;
 use atomos_portal_interface::{Direction, controls};
+use atomos_session_manager_interface::session::{self, Abilities, Ability, End, Mode};
+use atomos_session_manager_interface::{Flags, gnome};
 use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
 
@@ -189,8 +202,20 @@ fn tree_and_bus_tests() -> Vec<Test> {
             session_manager,
         ),
         Test::new(
+            "the_session_manager_s_fake_answers_the_session_s_end_once_served_as_set",
+            session_ending,
+        ),
+        Test::new(
+            "the_session_manager_s_fake_answers_session1_through_its_interface_s_calls",
+            session1,
+        ),
+        Test::new(
             "the_notification_server_s_fake_records_each_notification",
             notifications,
+        ),
+        Test::new(
+            "each_fake_serves_the_one_description_of_its_service_s_interface",
+            described,
         ),
         Test::new(
             "what_a_peer_or_the_bus_answered_is_taken_in_with_their_pings",
@@ -1982,57 +2007,112 @@ fn environment() {
     );
 }
 
+/// A connection of the test's own to the display's session bus, by
+/// atomos's own client: what asks the fakes as their callers do.
+fn session_bus() -> Connection {
+    let address = address::of_the_process(Bus::Session)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    Connection::open(&address, Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// `call`, made, asked over `bus`: its answer, or the refusal as the
+/// connection says it.
+fn asked(
+    bus: &mut Connection,
+    call: Result<Message, message::Error>,
+) -> Result<Message, connection::Error> {
+    let call = call.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    bus.call(&call, Timeout::Answer.duration())
+}
+
+/// `call`, made and asked over `bus`, answered.
+fn answered_by(bus: &mut Connection, call: Result<Message, message::Error>) -> Message {
+    asked(bus, call).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The name of the error a call was refused with.
+fn refusal(answer: Result<Message, connection::Error>) -> String {
+    match answer {
+        Err(connection::Error::Refused { name, .. }) => name,
+        Err(error) => panic!("{}", atomos_error::said(&error)),
+        Ok(_) => panic!("answered, where a refusal was due"),
+    }
+}
+
+/// The call of `member` of the object at `path` of `name`'s `interface`,
+/// with `arguments`: a call the interface crates make none of -- the
+/// standard interfaces', and the session's end's methods of GNOME's name,
+/// which the session manager's interface crate does not describe.
+fn plain_call(
+    name: &str,
+    path: &str,
+    interface: atomos_namespace::ReverseDomainName,
+    member: &str,
+    arguments: Vec<Value>,
+) -> Result<Message, message::Error> {
+    Message::method_call(path, member)?
+        .with_interface(interface)?
+        .with_destination(name)?
+        .with_body(arguments)
+}
+
+/// An inhibition of `de.example.Test`'s, of what `flags` hold off, asked of
+/// the session manager over `bus` with `why`: its answer.
+fn inhibit(bus: &mut Connection, why: &str, flags: Flags) -> Result<Message, connection::Error> {
+    let asked_for = gnome::Inhibit {
+        application: "de.example.Test".to_owned(),
+        toplevel: 0,
+        reason: why.to_owned(),
+        flags,
+    };
+    asked(bus, asked_for.call())
+}
+
+/// The cookie an inhibition asked over `bus` with `why` was answered.
+fn cookie(bus: &mut Connection, why: &str, flags: Flags) -> u32 {
+    let answer =
+        inhibit(bus, why, flags).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    gnome::cookie(&answer).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Whether anything holds off what `flags` name, as the session manager
+/// answered over `bus`.
+fn is_inhibited(bus: &mut Connection, flags: Flags) -> bool {
+    let answer = answered_by(bus, gnome::is_inhibited(flags));
+    gnome::inhibited(&answer).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
 /// The session manager's fake, asked over the display's session bus as GTK
-/// asks it: each inhibition answered as the test tells it -- held with the
-/// next cookie, answered with none, refused -- and every request recorded
-/// in the order it came, until forgotten.
+/// asks it, by the session manager's interface crate: each inhibition
+/// answered as the test tells it -- held with the next cookie, answered
+/// with none, refused -- and every request recorded in the order it came,
+/// until forgotten; and whether an inhibition held holds off what it is
+/// asked after.
 fn session_manager() {
     let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     services.forget();
     let before = services.cookie();
-    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let ask = |method: &str, parameters: glib::Variant| {
-        bus.call_sync(
-            Some("org.gnome.SessionManager"),
-            "/org/gnome/SessionManager",
-            "org.gnome.SessionManager",
-            method,
-            Some(&parameters),
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-            gio::Cancellable::NONE,
-        )
-    };
-    let inhibit = |why: &str| {
-        ask(
-            "Inhibit",
-            ("de.example.Test", 0_u32, why, 4_u32).to_variant(),
-        )
-    };
-    let cookie = |why: &str| {
-        let answer = inhibit(why).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        answer
-            .get::<(u32,)>()
-            .unwrap_or_else(|| panic!("the answer {answer} is no cookie"))
-            .0
-    };
-    assert_eq!(cookie("held"), before + 1);
-    services.answer(Answer::Unheld);
-    assert_eq!(cookie("unheld"), 0);
-    services.answer(Answer::Refused);
+    let mut bus = session_bus();
+    assert_eq!(cookie(&mut bus, "held", Flags::SUSPEND), before + 1);
     assert!(
-        inhibit("refused").is_err(),
+        is_inhibited(&mut bus, Flags::SUSPEND),
+        "held: the suspend is held off"
+    );
+    services.answer(Answer::Unheld);
+    assert_eq!(cookie(&mut bus, "unheld", Flags::SUSPEND), 0);
+    services.answer(Answer::Refused);
+    assert_eq!(
+        refusal(inhibit(&mut bus, "refused", Flags::SUSPEND)),
+        ACCESS_DENIED.word(),
         "a refused inhibition is an error"
     );
     services.answer(Answer::Held);
-    ask("Uninhibit", (before + 1,).to_variant())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    answered_by(&mut bus, gnome::uninhibit(before + 1));
     let inhibition = |why: &str| Inhibition {
         application: "de.example.Test".to_owned(),
         why: why.to_owned(),
-        flags: 4,
+        flags: Flags::SUSPEND.bits(),
     };
     assert_eq!(
         services.requests(),
@@ -2061,58 +2141,274 @@ fn session_manager() {
         ]
     );
     assert_eq!(services.uninhibited(), [before + 1]);
+    let held = services.held();
     assert!(
-        !services
-            .held()
+        !held
             .iter()
             .any(|held| held.application == "de.example.Test"),
-        "{:?}",
-        services.held()
+        "{held:?}"
     );
+    // Given back: held off only where another inhibition still holds it.
+    let still = held
+        .iter()
+        .any(|held| held.flags & Flags::SUSPEND.bits() != 0);
+    assert_eq!(is_inhibited(&mut bus, Flags::SUSPEND), still);
     services.forget();
     assert_eq!(services.requests(), []);
 }
 
-/// The notification server's fake, asked over the display's session bus as
-/// GIO asks it: each notification's summary and body recorded, until
-/// forgotten.
+/// The call of the session's end's method `member` of GNOME's name, with
+/// `arguments`.
+fn ending_call(member: &str, arguments: Vec<Value>) -> Result<Message, message::Error> {
+    plain_call(
+        gnome::NAME.word(),
+        gnome::PATH,
+        gnome::NAME,
+        member,
+        arguments,
+    )
+}
+
+/// The session manager's fake refuses the session's end of GNOME's name as
+/// a session manager without it does, `UnknownMethod`, until the test
+/// serves it; served, it answers each question as told, `u` by
+/// gnome-session's `ActionAvailability`; and logind's refusal is passed on
+/// as `AccessDenied` -- every method asked written down, served or not
+/// (technique: decision table, each ending; oracle: the D-Bus
+/// Specification's refusal of an unknown method, gnome-session's answers).
+fn session_ending() {
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    services.forget();
+    let mut bus = session_bus();
+    assert_eq!(
+        refusal(asked(&mut bus, ending_call("CanShutdown", Vec::new()))),
+        UNKNOWN_METHOD.word()
+    );
+    services.end(Ending::Served {
+        suspend: 1,
+        reboot: 2,
+        shutdown: 3,
+    });
+    let can = answered_by(&mut bus, ending_call("CanShutdown", Vec::new()));
+    assert_eq!(can.returned("u"), Ok(&[Value::Uint32(3)][..]));
+    answered_by(&mut bus, ending_call("Logout", vec![Value::Uint32(0)]));
+    services.end(Ending::Refused);
+    assert_eq!(
+        refusal(asked(&mut bus, ending_call("CanSuspend", Vec::new()))),
+        ACCESS_DENIED.word()
+    );
+    assert_eq!(
+        services.asked_to_end(),
+        [
+            "CanShutdown()",
+            "CanShutdown()",
+            "Logout(uint32 0,)",
+            "CanSuspend()"
+        ]
+    );
+    services.forget();
+    assert_eq!(services.asked_to_end(), Vec::<String>::new());
+}
+
+/// What the machine can do, as the session manager's fake answered over
+/// `bus`.
+fn abilities(bus: &mut Connection) -> Abilities {
+    let answer = answered_by(bus, session::abilities());
+    Abilities::read(&answer).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The inhibitions Session1's `Inhibitions` lists, as the fake answered
+/// `Properties.Get` over `bus`.
+fn inhibitions(bus: &mut Connection) -> Vec<session::Inhibition> {
+    let get = plain_call(
+        session::NAME.word(),
+        session::PATH,
+        PROPERTIES,
+        "Get",
+        vec![
+            session::NAME.word().into(),
+            session::INHIBITIONS.name().into(),
+        ],
+    );
+    let answer = answered_by(bus, get);
+    let value = answer
+        .returned("v")
+        .ok()
+        .and_then(<[Value]>::first)
+        .and_then(Value::variant)
+        .unwrap_or_else(|| panic!("Get answered no variant"));
+    session::read_inhibitions(value)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Session1 of the session manager's fake, the interface described and
+/// tested against the fake alone until the session manager serves it,
+/// asked by the interface crate's calls and read by its readers: the
+/// session's end, the suspend and the answer to the end's question written
+/// down; what the machine can do answered as the test tells it; and the
+/// inhibitions held listed, each change of them announced (technique:
+/// state transition; oracle: the interface crate's description).
+fn session1() {
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    services.forget();
+    let mut bus = session_bus();
+    answered_by(&mut bus, session::end(End::Logout, Mode::Normal));
+    answered_by(&mut bus, session::suspend());
+    answered_by(&mut bus, session::answer_end(3, true));
+    assert_eq!(
+        services.asked_to_end(),
+        ["End(logout, normal)", "Suspend()", "AnswerEnd(3, true)"]
+    );
+    let everything = Abilities {
+        power_off: Ability::Available,
+        restart: Ability::Available,
+        suspend: Ability::Available,
+    };
+    assert_eq!(abilities(&mut bus), everything);
+    let refused = Abilities {
+        suspend: Ability::Refused {
+            error: "org.freedesktop.login1.NotSupported".to_owned(),
+            text: "Sleep verb not supported".to_owned(),
+        },
+        ..everything.clone()
+    };
+    services.can(refused.clone());
+    assert_eq!(abilities(&mut bus), refused);
+    services.forget();
+    assert_eq!(abilities(&mut bus), everything);
+    // The inhibitions held, listed, and announced as they change.
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .interface(PROPERTIES.word())
+        .and_then(|rule| rule.member(PROPERTIES_CHANGED))
+        .and_then(|rule| rule.path(session::PATH))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    bus.add_match(&rule, Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let held = session::Inhibition {
+        id: cookie(&mut bus, "Listed", Flags::IDLE),
+        unit: String::new(),
+        application: "de.example.Test".to_owned(),
+        reason: "Listed".to_owned(),
+        asked: Flags::IDLE,
+        holding: Flags::IDLE,
+    };
+    assert!(inhibitions(&mut bus).contains(&held));
+    let announced = std::iter::from_fn(|| bus.receive(Timeout::Answer.duration()).ok().flatten())
+        .find(|message| {
+            message.member().map(ToString::to_string).as_deref() == Some(PROPERTIES_CHANGED)
+        })
+        .unwrap_or_else(|| panic!("no change of the inhibitions announced"));
+    let listed = announced
+        .body()
+        .ok()
+        .and_then(|body| body.get(1))
+        .and_then(Value::array)
+        .and_then(|changed| changed.entry(session::INHIBITIONS.name()))
+        .and_then(Value::variant)
+        .and_then(|value| session::read_inhibitions(value).ok());
+    assert!(
+        listed.is_some_and(|listed| listed.contains(&held)),
+        "the change announced lists the inhibition held"
+    );
+    answered_by(&mut bus, gnome::uninhibit(held.id));
+    assert!(!inhibitions(&mut bus).contains(&held));
+    services.forget();
+}
+
+/// The notification server's fake, asked over the display's session bus by
+/// the notification interface crate: each notification's summary and body
+/// recorded, until forgotten, and each answered with an id of its own; its
+/// capabilities none, its server's words four, and a close taken.
 fn notifications() {
     let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     services.forget();
-    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let notified = bus
-        .call_sync(
-            Some("org.freedesktop.Notifications"),
-            "/org/freedesktop/Notifications",
-            "org.freedesktop.Notifications",
-            "Notify",
-            Some(
-                &(
-                    "Test",
-                    0_u32,
-                    "",
-                    "A summary",
-                    "A body",
-                    Vec::<String>::new(),
-                    BTreeMap::<String, glib::Variant>::new(),
-                    -1_i32,
-                )
-                    .to_variant(),
-            ),
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-            gio::Cancellable::NONE,
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(notified.get::<(u32,)>(), Some((1,)));
+    let mut bus = session_bus();
+    let mut notify = |summary: &str| {
+        let notice = freedesktop::Notify {
+            app_name: "Test".to_owned(),
+            summary: summary.to_owned(),
+            body: "A body".to_owned(),
+            ..freedesktop::Notify::default()
+        };
+        let answer = answered_by(&mut bus, notice.call());
+        freedesktop::notified(&answer)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let first = notify("A summary");
+    assert_ne!(first, 0, "no notification's id is 0");
+    assert_eq!(notify("Another"), first + 1, "each its own id");
     assert_eq!(
         services.notified(),
-        [("A summary".to_owned(), "A body".to_owned())]
+        [
+            ("A summary".to_owned(), "A body".to_owned()),
+            ("Another".to_owned(), "A body".to_owned())
+        ]
     );
+    answered_by(&mut bus, freedesktop::close(first));
+    let asked_of_the_server = |bus: &mut Connection, method: &str| {
+        let call = plain_call(
+            freedesktop::NAME.word(),
+            freedesktop::PATH,
+            freedesktop::NAME,
+            method,
+            Vec::new(),
+        );
+        answered_by(bus, call)
+    };
+    let capabilities = asked_of_the_server(&mut bus, freedesktop::GET_CAPABILITIES.name());
+    assert_eq!(
+        capabilities
+            .returned("as")
+            .ok()
+            .and_then(<[Value]>::first)
+            .and_then(Value::array)
+            .map(|listed| listed.items().len()),
+        Some(0)
+    );
+    let information = asked_of_the_server(&mut bus, freedesktop::GET_SERVER_INFORMATION.name());
+    assert_eq!(information.returned("ssss").map(<[Value]>::len), Ok(4));
     services.forget();
     assert_eq!(services.notified(), []);
+}
+
+/// Each object of the fakes answers `Introspect` with the document of the
+/// interface it is described by, never one of its own: GNOME's name's,
+/// the session manager's interface crate's three methods -- the same
+/// constants -- then the session's end's; Session1's and the notification
+/// specification's whole, as their interface crates describe them
+/// (technique: example; oracle: the interface crates' descriptions,
+/// written by atomos-dbus).
+fn described() {
+    let _services =
+        Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut bus = session_bus();
+    for (name, path, interface) in [
+        (gnome::NAME, gnome::PATH, &SESSION_MANAGER),
+        (session::NAME, session::PATH, &session::DESCRIBED),
+        (
+            freedesktop::NAME,
+            freedesktop::PATH,
+            &freedesktop::DESCRIBED,
+        ),
+    ] {
+        let introspect = plain_call(name.word(), path, INTROSPECTABLE, "Introspect", Vec::new());
+        let answer = answered_by(&mut bus, introspect);
+        let object = Object::new(&[interface])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            answer
+                .returned("s")
+                .ok()
+                .and_then(<[Value]>::first)
+                .and_then(Value::string),
+            Some(object.document()),
+            "{name}"
+        );
+    }
+    for method in gnome::DESCRIBED.methods() {
+        assert_eq!(SESSION_MANAGER.method(method.name()), Some(method));
+    }
 }
 
 /// The fake app [`answered`] asks.

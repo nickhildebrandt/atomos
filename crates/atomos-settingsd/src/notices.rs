@@ -2,11 +2,12 @@
 
 //! The settings daemon's notifications (decision 0215), as the
 //! freedesktop Desktop Notifications Specification 1.3 asks them of the
-//! session's server (`org.freedesktop.Notifications`, rulebook R21.2):
-//! GNOME's words, icons, urgencies and timeouts, ported from
-//! gnome-settings-daemon's power plugin (`engine_charge_low`,
-//! `engine_charge_critical`, `engine_charge_action`,
-//! `show_sleep_warning`, `create_notification`).
+//! session's server (`org.freedesktop.Notifications`, rulebook R21.2), by
+//! the one description's typed call
+//! (`atomos_notifications_interface::freedesktop::Notify`): GNOME's words,
+//! icons, urgencies and timeouts, ported from gnome-settings-daemon's power
+//! plugin (`engine_charge_low`, `engine_charge_critical`,
+//! `engine_charge_action`, `show_sleep_warning`, `create_notification`).
 //!
 //! | Notice | Summary | Urgency | Shown for |
 //! | --- | --- | --- | --- |
@@ -33,20 +34,10 @@
 //! (R21.3). The texts are English until the daemon's catalogue comes
 //! (roadmap M22.72), as the Clocks' alarm service's are (Q-540 (d)).
 
-use atomos_dbus::message::{self, Message};
-use atomos_dbus::signature::Type;
-use atomos_dbus::value::{self, Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_notifications_interface::freedesktop::{Hints, Notify, Urgency};
 use atomos_quantity_notation::{Notation, Share};
 
 use crate::state::Notice;
-
-/// The notification server's name on the session bus, and its interface.
-pub const SERVER: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Notifications");
-
-/// Its object.
-pub const SERVER_PATH: &str = "/org/freedesktop/Notifications";
 
 /// The name the notifications are shown under (GNOME's `_("Power")`).
 pub const APPLICATION: &str = "Power";
@@ -55,20 +46,9 @@ pub const APPLICATION: &str = "Power";
 /// (`GSD_POWER_MANAGER_NOTIFY_TIMEOUT_LONG`).
 pub const SHOWN_LONG: i32 = 30_000;
 
-/// Why a call could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A message that breaks the protocol.
-    #[error("the call breaks the protocol")]
-    Message(#[from] message::Error),
-    /// A value that breaks its type.
-    #[error("a value of the call breaks its type")]
-    Value(#[from] value::Error),
-}
-
-/// The specification's urgencies.
-const NORMAL: u8 = 1;
-const CRITICAL: u8 = 2;
+/// The category of every notice: a device's (the specification's
+/// `device`).
+pub const CATEGORY: &str = "device";
 
 /// What a notice says, and how.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,75 +109,33 @@ pub fn text(notice: Notice) -> Text {
     }
 }
 
-/// The server's `Notify` of `notice`, in place of the notification `replaces`
-/// (nought for none).
-///
-/// # Errors
-///
-/// None in practice: every name in it is fixed.
-pub fn notify(notice: Notice, replaces: u32) -> Result<Message, Error> {
-    let text = text(notice);
-    let mut hints = vec![
-        (
-            Value::from("urgency"),
-            Value::Variant(Box::new(Value::Byte(if text.critical {
-                CRITICAL
-            } else {
-                NORMAL
-            }))),
-        ),
-        (
-            Value::from("category"),
-            Value::Variant(Box::new("device".into())),
-        ),
-    ];
-    if let Some(icon) = text.icon {
-        hints.push((
-            Value::from("image-path"),
-            Value::Variant(Box::new(icon.into())),
-        ));
-    }
-    if !text.critical {
-        hints.push((
-            Value::from("transient"),
-            Value::Variant(Box::new(true.into())),
-        ));
-    }
-    let hints = Array::dictionary(Type::String, Type::Variant, hints)?;
-    let actions = Array::new(Type::String, Vec::new())?;
-    let body = vec![
-        APPLICATION.into(),
-        replaces.into(),
-        text.icon.unwrap_or_default().into(),
-        text.summary.into(),
-        text.body.into(),
-        actions.into(),
-        hints.into(),
-        text.timeout.into(),
-    ];
-    let call = Message::method_call(SERVER_PATH, "Notify")?
-        .with_interface(SERVER)?
-        .with_destination(SERVER.word())?
-        .with_body(body)?;
-    Ok(call)
-}
-
-/// The server's `CloseNotification` of the notification `id`.
-///
-/// # Errors
-///
-/// None in practice: every name in it is fixed.
-pub fn close(id: u32) -> Result<Message, message::Error> {
-    Message::method_call(SERVER_PATH, "CloseNotification")?
-        .with_interface(SERVER)?
-        .with_destination(SERVER.word())?
-        .with_body(vec![id.into()])
-}
-
-/// The id a `Notify` answered with, out of its answer.
+/// The server's `Notify` of `notice`, in place of the notification
+/// `replaces` (nought for none): its words, its icon as the notification's
+/// and as its image, critical urgency where it is critical -- which shows
+/// through Do Not Disturb -- and normal, transient, where it is not.
 #[must_use]
-pub fn id(answer: &Message) -> Option<u32> {
-    answer.body().ok()?.first()?.uint32()
+pub fn notification(notice: Notice, replaces: u32) -> Notify {
+    let text = text(notice);
+    Notify {
+        app_name: APPLICATION.to_owned(),
+        replaces_id: replaces,
+        app_icon: text.icon.unwrap_or_default().to_owned(),
+        summary: text.summary.to_owned(),
+        body: text.body,
+        actions: Vec::new(),
+        hints: Hints {
+            urgency: Some(if text.critical {
+                Urgency::Critical
+            } else {
+                Urgency::Normal
+            }),
+            category: Some(CATEGORY.to_owned()),
+            image_path: text.icon.map(str::to_owned),
+            transient: !text.critical,
+            ..Hints::default()
+        },
+        expire_timeout: text.timeout,
+    }
 }
 
 #[cfg(test)]
@@ -207,8 +145,9 @@ mod tests {
 
     use atomos_dbus::message::Message;
     use atomos_dbus::value::Value;
+    use atomos_notifications_interface::freedesktop::{self, Hints, Notify, Urgency};
 
-    use super::{SHOWN_LONG, Text, close, id, notify, text};
+    use super::{SHOWN_LONG, Text, notification, text};
     use crate::state::Notice;
 
     #[test]
@@ -256,56 +195,84 @@ mod tests {
     }
 
     #[test]
-    fn notify_carries_the_specification_s_arguments_and_hints() {
-        let call = notify(
+    fn each_notice_is_notified_with_its_urgency_icon_category_and_timeout() {
+        let low = notification(
             Notice::Low {
                 percent: 9,
                 saver: false,
             },
             4,
-        )
-        .expect("a call");
-        assert_eq!(call.signature().to_string(), "susssasa{sv}i");
-        let body = call.body().expect("its body");
-        assert_eq!(body[0], Value::from("Power"));
-        assert_eq!(body[1], Value::from(4_u32));
-        assert_eq!(body[3], Value::from("Low Battery"));
-        let hints = body[6].array().expect("hints");
-        assert_eq!(
-            hints.entry("urgency").and_then(Value::variant),
-            Some(&Value::Byte(1))
         );
         assert_eq!(
-            hints.entry("transient").and_then(Value::variant),
-            Some(&Value::from(true))
+            low,
+            Notify {
+                app_name: "Power".to_owned(),
+                replaces_id: 4,
+                app_icon: "battery-low-symbolic".to_owned(),
+                summary: "Low Battery".to_owned(),
+                body: "9% battery remaining".to_owned(),
+                actions: Vec::new(),
+                hints: Hints {
+                    urgency: Some(Urgency::Normal),
+                    category: Some("device".to_owned()),
+                    image_path: Some("battery-low-symbolic".to_owned()),
+                    transient: true,
+                    ..Hints::default()
+                },
+                expire_timeout: SHOWN_LONG,
+            }
         );
-        let critical = notify(Notice::Suspending, 0).expect("a call");
-        let body = critical.body().expect("its body");
-        let hints = body[6].array().expect("hints");
+        let critical = notification(Notice::Suspending, 0);
         assert_eq!(
-            hints.entry("urgency").and_then(Value::variant),
-            Some(&Value::Byte(2))
+            critical.hints,
+            Hints {
+                urgency: Some(Urgency::Critical),
+                category: Some("device".to_owned()),
+                ..Hints::default()
+            }
         );
-        assert_eq!(hints.entry("transient"), None);
-        assert_eq!(hints.entry("image-path"), None);
-        assert_eq!(body[7], Value::from(0_i32));
+        assert_eq!(
+            (
+                critical.app_icon.as_str(),
+                critical.replaces_id,
+                critical.expire_timeout
+            ),
+            ("", 0, 0)
+        );
+        for notice in [Notice::Critical, Notice::Empty] {
+            let notified = notification(notice, 7);
+            assert_eq!(notified.hints.urgency, Some(Urgency::Critical));
+            assert!(!notified.hints.transient);
+            assert_eq!(notified.expire_timeout, 0);
+            assert_eq!(notified.hints.image_path.as_deref(), text(notice).icon);
+        }
     }
 
     #[test]
-    fn close_names_the_notification_and_an_answer_its_id() {
-        let call = close(12).expect("a call");
-        assert_eq!(call.body().expect("its body"), [Value::from(12_u32)]);
-        let answer =
-            Message::method_return(&call).and_then(|answer| answer.with_body(vec![31_u32.into()]));
-        // An unsent call has no serial: the answer is made of a sent one.
-        assert!(answer.is_err());
-        let sent =
-            Message::read(&call.encode(std::num::NonZeroU32::MIN).expect("encoded")).expect("read");
+    fn the_call_is_the_specification_s_and_its_answer_names_the_id() {
+        let call = notification(Notice::Critical, 3)
+            .call()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(call.signature().to_string(), "susssasa{sv}i");
+        assert_eq!(
+            Notify::read(call.body().unwrap_or_default()),
+            Ok(notification(Notice::Critical, 3))
+        );
+        let sent = Message::read(
+            &call
+                .encode(std::num::NonZeroU32::MIN)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let answer = Message::method_return(&sent)
             .and_then(|answer| answer.with_body(vec![31_u32.into()]))
-            .expect("an answer");
-        assert_eq!(id(&answer), Some(31));
-        let empty = Message::method_return(&sent).expect("an answer");
-        assert_eq!(id(&empty), None);
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(freedesktop::notified(&answer).ok(), Some(31));
+        let empty = Message::method_return(&sent)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(freedesktop::notified(&empty).ok(), None);
+        let close =
+            freedesktop::close(12).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(close.body().ok(), Some(&[Value::from(12_u32)][..]));
     }
 }

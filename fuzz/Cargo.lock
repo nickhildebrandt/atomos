@@ -1592,6 +1592,7 @@ dependencies = [
  "atomos-node",
  "atomos-node-health",
  "atomos-notifications",
+ "atomos-notifications-interface",
  "atomos-ntp",
  "atomos-objects",
  "atomos-oci",
@@ -1666,9 +1667,11 @@ dependencies = [
  "atomos-secret-service",
  "atomos-security-documents",
  "atomos-selinux-policy",
+ "atomos-session-manager-interface",
  "atomos-setting-lines",
  "atomos-settings",
  "atomos-settingsd",
+ "atomos-settingsd-interface",
  "atomos-shell-model",
  "atomos-signer",
  "atomos-sound-recorder-model",
@@ -2708,11 +2711,21 @@ dependencies = [
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-notifications-interface",
  "atomos-output",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-notifications-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-namespace",
  "thiserror",
 ]
 
@@ -3806,6 +3819,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-session-manager-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-namespace",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-setting-lines"
 version = "0.1.0"
 dependencies = [
@@ -3841,10 +3863,12 @@ dependencies = [
  "atomos-json",
  "atomos-lookup",
  "atomos-namespace",
+ "atomos-notifications-interface",
  "atomos-output",
  "atomos-peer",
  "atomos-pipewire",
  "atomos-quantity-notation",
+ "atomos-settingsd-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -3853,6 +3877,15 @@ dependencies = [
  "atomos-wayland-protocols",
  "thiserror",
  "wayland-client",
+]
+
+[[package]]
+name = "atomos-settingsd-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-namespace",
+ "thiserror",
 ]
 
 [[package]]

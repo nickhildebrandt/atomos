@@ -289,6 +289,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-login-client | no -- every module needs GTK on a display or a socket on GLib's main loop, and each is held through its public interface on a headless one: the password buffer by its own tests, the connection and the prompt by the greeter's window tests, as the greeter uses them | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- it reads nothing of its own: a reply is cut into messages by atomos-varlink and read by the model's reader, which `read_login_reply` fuzzes |
 | atomos-dhcp | no -- every module held through its public interface, by the tests of `tests/`, as the engine, the test daemon and the probe use it | yes | yes | yes |
 | atomos-port-access | no -- every module held through its public interface, by the tests of `tests/`, as the authenticator's program uses it | yes | yes | yes |
+| atomos-settingsd-interface | yes | no -- its calls and answers are held by unit and property tests over the messages, and on a private bus by the tests of the services and the fakes that serve it | yes | yes |
 | atomos-settingsd | yes | yes | yes | yes |
 | atomos-dns | yes | yes | yes | yes |
 | atomos-dns-exchange | no -- its one module is held through its public interface, by the tests of `tests/`, against servers of the test's own as the time service, the feeds and the dynamic DNS client use it | yes | no -- what it reads is atomos-dns's codec's, held by its property tests; its own decisions are on what a server sends, one server for each class | yes |
@@ -318,6 +319,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-network-pppoe | yes | yes | yes | yes |
 | atomos-secret-service | yes | yes | yes | yes |
 | atomos-publicsuffix | no -- one reader and two questions, held through its public interface by the tests of `tests/` against Debian's list | yes | yes | yes |
+| atomos-session-manager-interface | yes | no -- its calls and answers are held by unit and property tests over the messages, and on a private bus by the tests of the services and the fakes that serve it | yes | yes |
 | atomos-session-manager | yes | yes | yes | no -- it parses nothing itself: the bus's messages are atomos-dbus's, fuzzed there, and what a call carries is taken by its type alone, each partition held by its interface tests |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-update | yes | yes | yes | yes |
@@ -375,6 +377,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-shell-model | yes | yes | yes | yes |
 | atomos-shell-interface | yes | yes | yes | no -- the bytes of a call are GLib's to read into a value of its type, and the items it holds the model's, fuzzed in the model's target (`read_provided_items`); a desktop entry is GLib's key-file reader's, and the file action's keys the model's, fuzzed in `read_file_action` |
 | atomos-shell | yes | yes | no -- what the compositor tells and what apps send its dock are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-shell-model |
+| atomos-notifications-interface | yes | no -- its calls and answers are held by unit and property tests over the messages, and on a private bus by the tests of the services and the fakes that serve it | yes | yes |
 | atomos-notifications | yes | yes | yes | yes |
 | atomos-qr | yes | yes | yes | yes |
 | atomos-microphones | yes | yes | yes | no -- what a device says of a source is GStreamer's and the sound server's to read; the choice over the sources read is pure, held by its property tests |

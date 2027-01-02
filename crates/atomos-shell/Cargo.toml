@@ -65,7 +65,9 @@ atomos-activation = { workspace = true }
 # before anything starts (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
 # Who a launcher entry's sender is, as the bus says it: the one answer of
-# GetConnectionCredentials the kit asks for over GDBus.
+# GetConnectionCredentials the kit asks for over GDBus; and the standard
+# Properties interface, its PropertiesChanged and a property's description,
+# by which the quick settings read and write the settings daemon.
 atomos-dbus = { workspace = true }
 # The translations, the journal's sayings and the kit's stylesheet every
 # process of the atomos Desktop is built on.
@@ -81,6 +83,11 @@ atomos-journal = { workspace = true }
 atomos-matching = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
+# The notification daemon's interface for the shell
+# (de.ts13.atomos.Notifications1): its name, object, State, SetDoNotDisturb
+# and StateChanged, and the name whose owner alone it answers, by which the
+# quick settings ask Do Not Disturb (§5d rule 4).
+atomos-notifications-interface = { workspace = true }
 # Its command line answered on its streams before anything opens
 # (atomos_output::invoked, §6b).
 atomos-output = { workspace = true }
@@ -91,6 +98,13 @@ atomos-peer = { workspace = true }
 # The battery's charge, written by the one writer of a share (§5d rule 55),
 # as Settings writes it.
 atomos-quantity-notation = { workspace = true }
+# org.gnome.SessionManager's name and object, which the power menu asks
+# (roadmap M22.94, §5d rule 4).
+atomos-session-manager-interface = { workspace = true }
+# The settings daemon's interface (decision 0215): its name, its objects of
+# power and of the sound, their properties and steps and the percent it
+# publishes, which the quick settings read and write (§5d rule 4).
+atomos-settingsd-interface = { workspace = true }
 # The providers' interfaces, their items read from GVariants (decision
 # 0262).
 atomos-shell-interface = { workspace = true }
@@ -130,18 +144,12 @@ atomos-desktop-testkit = { workspace = true }
 # What a test says of a failure, with every cause under it (§5d rule
 # 39).
 atomos-error = { workspace = true }
-# The notification daemon's names, which the quick settings' own are
-# checked against: its interface, its object and the shell's name.
-atomos-notifications = { workspace = true }
 # The label colours a provider's live item is given in the tests
 # (decision 0267).
 atomos-palette = { workspace = true }
 # The words the session's units start each component with, which the
 # command line's tree is held to.
 atomos-programs = { workspace = true }
-# The settings daemon's names and introspection (decision 0215), which the
-# quick settings' own are checked against and its fake is served from.
-atomos-settingsd = { workspace = true }
 # The signals and waits by which the tests end the programs they start
 # (decision 0200).
 atomos-syscall-process = { workspace = true }

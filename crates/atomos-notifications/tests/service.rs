@@ -3,23 +3,28 @@
 //! The daemon's interfaces as calls and what they send: the
 //! specification's, GLib's and the shell's, each method answered, each
 //! signal to whom it goes, every call that is not one answered with the
-//! bus's error, and the shell's interface answered to the shell alone.
+//! bus's error in the description's words, each object at its own path,
+//! and the shell's interface answered to the shell alone.
 
 mod common;
 
 use std::num::NonZeroU32;
 
 use atomos_dbus::message::{Flags, Kind, Message};
+use atomos_dbus::served;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::Recording;
 use atomos_namespace::ReverseDomainName;
 use atomos_notifications::caller::{Caller, Error};
 use atomos_notifications::record;
-use atomos_notifications::service::{
-    self, Answer, CAPABILITIES, FREEDESKTOP, FREEDESKTOP_PATH, GTK, GTK_PATH, INTERFACE, PATH,
-    SHELL,
+use atomos_notifications::service::{self, Answer, CAPABILITIES, Objects, Unanswered, Unmade};
+use atomos_notifications::store::Store;
+use atomos_notifications_interface::freedesktop::{
+    NAME as FREEDESKTOP, PATH as FREEDESKTOP_PATH, Urgency,
 };
-use atomos_notifications::store::{Store, Urgency};
+use atomos_notifications_interface::gtk::{NAME as GTK, PATH as GTK_PATH};
+use atomos_notifications_interface::shell::{NAME as INTERFACE, PATH, SHELL};
 
 use common::{TOKEN, carried};
 
@@ -32,12 +37,24 @@ fn incoming(
     sender: &str,
     body: Vec<Value>,
 ) -> Message {
-    let message = Message::method_call(path, member)
+    let message = unsent(path, interface, member, sender, body);
+    Message::read(&message.encode(NonZeroU32::MIN).expect("encoded")).expect("read back")
+}
+
+/// `member` of `interface` at `path` with `body`, from `sender`, as no bus
+/// handed it: without a serial, so that no answer can be made of it.
+fn unsent(
+    path: &str,
+    interface: ReverseDomainName,
+    member: &str,
+    sender: &str,
+    body: Vec<Value>,
+) -> Message {
+    Message::method_call(path, member)
         .and_then(|message| message.with_interface(interface))
         .and_then(|message| message.with_sender(sender))
         .and_then(|message| message.with_body(body))
-        .expect("a call");
-    Message::read(&message.encode(NonZeroU32::MIN).expect("encoded")).expect("read back")
+        .expect("a call")
 }
 
 /// The connection that owns the shell's name in these tests.
@@ -49,16 +66,34 @@ fn answered(store: &mut Store, message: &Message) -> Answer {
     answered_as(store, message, Ok(Caller::Host))
 }
 
-/// `message` answered, its sender told as `caller`, or as nobody and why.
-fn answered_as(store: &mut Store, message: &Message, caller: Result<Caller, Error>) -> Answer {
+/// The daemon's three objects, described.
+fn objects() -> Objects {
+    Objects::new().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// `message` answered with the shell's name owned by `shell`, its sender
+/// told as `caller`, or as nobody and why.
+fn answered_by(
+    store: &mut Store,
+    message: &Message,
+    shell: Option<&str>,
+    caller: Result<Caller, Error>,
+) -> Answer {
     service::answer(
+        &objects(),
         store,
         message,
-        Some(SHELL_OWNER),
+        shell,
         || caller,
         1_000,
         "0.1.0 (test)",
     )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// `message` answered, its sender told as `caller`, or as nobody and why.
+fn answered_as(store: &mut Store, message: &Message, caller: Result<Caller, Error>) -> Answer {
+    answered_by(store, message, Some(SHELL_OWNER), caller)
 }
 
 /// A message as a line: its kind, member or error, destination and body.
@@ -113,17 +148,22 @@ fn notify_call(
         FREEDESKTOP,
         "Notify",
         sender,
-        vec![
-            "Mail".into(),
-            replaces.into(),
-            "".into(),
-            "New mail".into(),
-            "<b>From</b> <a href='x'>Ada</a>".into(),
-            strings(actions),
-            dictionary(hints),
-            Value::Int32(-1),
-        ],
+        notify_arguments(replaces, actions, hints),
     )
+}
+
+/// The arguments of a `Notify` of the mail application's.
+fn notify_arguments(replaces: u32, actions: &[&str], hints: Vec<(&str, Value)>) -> Vec<Value> {
+    vec![
+        "Mail".into(),
+        replaces.into(),
+        "".into(),
+        "New mail".into(),
+        "<b>From</b> <a href='x'>Ada</a>".into(),
+        strings(actions),
+        dictionary(hints),
+        Value::Int32(-1),
+    ]
 }
 
 #[test]
@@ -801,13 +841,87 @@ fn a_call_that_is_none_or_has_wrong_arguments_is_refused() {
             "{}",
             line(&answer.messages[0])
         );
+        assert!(!answer.changed, "{member}");
     }
-    // A call with no interface is no method of the daemon's.
-    let bare = Message::method_call(PATH, "List")
-        .and_then(|message| message.with_sender(":1.5"))
-        .expect("a call");
-    let bare = Message::read(&bare.encode(NonZeroU32::MIN).expect("encoded")).expect("read");
-    assert_eq!(answered(&mut store, &bare).messages[0].kind(), Kind::Error);
+    // A method it does not describe is refused in the description's words,
+    // never in the caller's.
+    let unknown = answered(
+        &mut store,
+        &incoming(PATH, INTERFACE, "Nope", ":1.9", Vec::new()),
+    );
+    assert_eq!(
+        lines(&unknown),
+        [format!(
+            "error org.freedesktop.DBus.Error.UnknownMethod >:1.9 \
+             [String(\"the interface {INTERFACE} has no such method\")]"
+        )]
+    );
+    // A call with no interface is of the method of its name the object
+    // describes: the shell's `List`, refused to an app; one the object
+    // does not describe, refused as no method of the object's.
+    let bare = |member: &str| {
+        let bare = Message::method_call(PATH, member)
+            .and_then(|message| message.with_sender(":1.5"))
+            .expect("a call");
+        Message::read(&bare.encode(NonZeroU32::MIN).expect("encoded")).expect("read")
+    };
+    let listed = lines(&answered(&mut store, &bare("List")));
+    assert!(listed[0].contains("AccessDenied"), "{listed:?}");
+    assert_eq!(
+        lines(&answered(&mut store, &bare("Nope"))),
+        ["error org.freedesktop.DBus.Error.UnknownMethod >:1.5 \
+             [String(\"the object has no such method\")]"]
+    );
+}
+
+/// Verifies: REQ-BUS-163. Technique: partition -- a path above the
+/// objects, one beside them, and an object called by another's interface.
+/// Oracle: specification -- the D-Bus Specification's standard errors, and
+/// GDBus's answer to `Introspect` of a path nothing is served at.
+#[test]
+fn each_object_answers_at_its_own_path_and_the_paths_above_list_them() {
+    let mut store = Store::default();
+    let introspect = |path: &str| {
+        incoming(
+            path,
+            atomos_dbus::specified::INTROSPECTABLE,
+            "Introspect",
+            ":1.5",
+            Vec::new(),
+        )
+    };
+    let listed = answered(&mut store, &introspect("/org"));
+    assert_eq!(
+        listed.messages[0].body().expect("a body"),
+        [Value::from(atomos_dbus::description::document_of_children(
+            &["freedesktop", "gtk"]
+        ))]
+    );
+    let above = answered(&mut store, &introspect("/de/ts13/atomos"));
+    assert_eq!(
+        above.messages[0].body().expect("a body"),
+        [Value::from(atomos_dbus::description::document_of_children(
+            &["Notifications1"]
+        ))]
+    );
+    // Nothing is served at the root's side, and an object has none of the
+    // others' interfaces: the specification's method at the shell's object
+    // is no call of the specification's.
+    for (path, error) in [
+        ("/org/example", "UnknownObject"),
+        (PATH, "UnknownInterface"),
+    ] {
+        let refused = answered(
+            &mut store,
+            &incoming(path, FREEDESKTOP, "GetCapabilities", ":1.5", Vec::new()),
+        );
+        assert!(
+            lines(&refused)[0].contains(error),
+            "{path}: {:?}",
+            lines(&refused)
+        );
+    }
+    assert_eq!(store, Store::default());
 }
 
 #[test]
@@ -821,6 +935,193 @@ fn a_call_that_asks_no_reply_gets_none() {
         "{:?}",
         lines(&answer)
     );
+}
+
+/// Verifies: M22.12, every app notifies through the daemon: a call whose
+/// answer it cannot make is answered failed where its caller waits for an
+/// answer, what it changed announced after that reply, and its cause
+/// journalled once, the same defect repeated saying nothing more.
+/// Technique: breaker -- a call no answer can be made of, as a call the bus
+/// handed with no serial, met again and again, and a cause of another kind,
+/// once with what its call changed. Oracle: atomos-dbus's dispatcher, which
+/// answers an object that cannot answer `org.freedesktop.DBus.Error.Failed`
+/// and serves on; `Answer::messages`, the reply first; the coordinator's
+/// ruling of 2027-01-02 (desktopinterfaces-review.md decision 2), no caller
+/// filling the journal; desktopinterfaces-interdiff5.md finding 1.
+#[test]
+fn a_call_whose_answer_cannot_be_made_is_answered_failed_and_its_cause_journalled_once() {
+    let mut store = Store::default();
+    let capabilities = unsent(
+        FREEDESKTOP_PATH,
+        FREEDESKTOP,
+        "GetCapabilities",
+        ":1.5",
+        Vec::new(),
+    );
+    let failed = unmade(&mut store, &capabilities);
+    assert!(
+        failed.announced.is_empty(),
+        "nothing changed, nothing announced"
+    );
+    let error = failed.error.clone();
+    let mut unanswered = Unanswered::default();
+    let mut journal = Recording::default();
+    let answer = unanswered.settled(&capabilities, Err(failed), &mut journal);
+    assert!(answer.messages.is_empty(), "{:?}", lines(&answer));
+    assert!(answer.changed, "the record written again");
+    assert_eq!(journal.said(), ["notifications-call-not-answered"]);
+    // The same defect met answering a call the bus handed: its caller is
+    // answered Failed, and one that asks no reply gets none; neither is
+    // said again, however often it comes.
+    let sent = incoming(
+        FREEDESKTOP_PATH,
+        FREEDESKTOP,
+        "GetCapabilities",
+        ":1.5",
+        Vec::new(),
+    );
+    for _ in 0..3 {
+        let answer = unanswered.settled(&sent, Err(error.clone().into()), &mut journal);
+        let [failed] = answer.messages.as_slice() else {
+            panic!("one answer, not {:?}", lines(&answer));
+        };
+        assert_eq!(failed.kind(), Kind::Error);
+        assert_eq!(
+            failed.error_name().map(AsRef::as_ref),
+            Some("org.freedesktop.DBus.Error.Failed")
+        );
+        assert_eq!(failed.reply_serial(), Some(NonZeroU32::MIN));
+    }
+    let quiet = incoming(
+        FREEDESKTOP_PATH,
+        FREEDESKTOP,
+        "GetCapabilities",
+        ":1.5",
+        Vec::new(),
+    )
+    .with_flags(Flags::NO_REPLY_EXPECTED);
+    assert!(
+        unanswered
+            .settled(&quiet, Err(error.into()), &mut journal)
+            .messages
+            .is_empty()
+    );
+    assert_eq!(journal.said().len(), 1, "one cause, said once");
+    // A cause of another kind is said, once too.
+    let mistyped = served::Error::Mistyped {
+        interface: FREEDESKTOP,
+        property: "Capabilities",
+        signature: "as",
+    };
+    for _ in 0..2 {
+        let answer = unanswered.settled(&sent, Err(mistyped.clone().into()), &mut journal);
+        assert_eq!(answer.messages.len(), 1, "{:?}", lines(&answer));
+    }
+    assert_eq!(journal.said().len(), 2, "two causes, each said once");
+    // What the call changed is announced after its Failed reply, as
+    // signals follow a made answer's reply (`Answer::messages`): the reply
+    // first.
+    let announced = ["Added", "StateChanged"].map(|member| {
+        Message::signal(PATH, INTERFACE, member)
+            .and_then(|signal| signal.with_destination(SHELL_OWNER))
+            .expect("a signal")
+    });
+    let answer = unanswered.settled(
+        &sent,
+        Err(Unmade {
+            error: mistyped,
+            announced: announced.into(),
+        }),
+        &mut journal,
+    );
+    let [failed, announcements @ ..] = answer.messages.as_slice() else {
+        panic!("a reply and what changed, not {:?}", lines(&answer));
+    };
+    assert_eq!(failed.kind(), Kind::Error, "{:?}", lines(&answer));
+    assert_eq!(
+        failed.error_name().map(AsRef::as_ref),
+        Some("org.freedesktop.DBus.Error.Failed")
+    );
+    assert_eq!(
+        announcements.iter().map(line).collect::<Vec<_>>(),
+        ["signal Added >:1.9 []", "signal StateChanged >:1.9 []"]
+    );
+    assert!(answer.changed);
+    assert_eq!(journal.said().len(), 2, "a cause said before, not again");
+    // An answer made is sent as it is, and nothing said.
+    let made = unanswered.settled(&sent, Ok(Answer::default()), &mut journal);
+    assert!(made.messages.is_empty() && !made.changed);
+    assert_eq!(journal.said().len(), 2);
+    // The store a failed answer marked changed still answers the call it
+    // can answer (the daemon's loop serving on past the failure is
+    // main.rs's, which settles every answer and returns its messages).
+    assert_eq!(lines(&answered(&mut store, &sent)).len(), 1);
+}
+
+/// `call` answered on `store` where its answer cannot be made: why, and
+/// what it changed, announced.
+fn unmade(store: &mut Store, call: &Message) -> Unmade {
+    service::answer(
+        &objects(),
+        store,
+        call,
+        Some(SHELL_OWNER),
+        || Ok(Caller::Host),
+        1_000,
+        "0.1.0 (test)",
+    )
+    .expect_err("no answer is made of a call without its serial")
+}
+
+/// Verifies: M22.12, the shell shows what the daemon holds: what a call
+/// changed is announced -- to the shell, and to the app a notification
+/// closed is the app's -- though the call's own answer could not be made,
+/// so that a notification stored is shown and one dismissed goes. Technique:
+/// breaker -- a `Notify` and the shell's `Dismiss` of no serial, whose store
+/// changes before their answers fail; and a call at a path the daemon does
+/// not serve, which changes nothing. Oracle: the same calls answered as the
+/// bus hands them: the messages after their replies, and the store they
+/// leave (desktopinterfaces-review2.md finding 1).
+#[test]
+fn what_a_call_changed_is_announced_though_its_answer_cannot_be_made() {
+    let mut failing = Store::default();
+    let mut made = Store::default();
+    let mut unanswered = Unanswered::default();
+    let mut journal = Recording::default();
+    for (path, interface, member, sender, body) in [
+        (
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "Notify",
+            ":1.5",
+            notify_arguments(0, &[], Vec::new()),
+        ),
+        (PATH, INTERFACE, "Dismiss", SHELL_OWNER, vec![1_u32.into()]),
+    ] {
+        let call = unsent(path, interface, member, sender, body.clone());
+        let answer = unanswered.settled(&call, Err(unmade(&mut failing, &call)), &mut journal);
+        let answered = answered(&mut made, &incoming(path, interface, member, sender, body));
+        assert!(
+            !lines(&answered).is_empty(),
+            "{member}: {:?}",
+            lines(&answered)
+        );
+        assert_eq!(lines(&answer), lines(&answered)[1..], "{member}");
+        assert!(answer.changed, "{member}");
+        assert_eq!(failing, made, "{member}");
+    }
+    assert_eq!(
+        journal.said(),
+        ["notifications-call-not-answered"],
+        "said once"
+    );
+    // A call at a path no object is at changes nothing: nothing announced.
+    let nowhere = unmade(
+        &mut failing,
+        &unsent("/nowhere", FREEDESKTOP, "Notify", ":1.5", Vec::new()),
+    );
+    assert!(nowhere.announced.is_empty());
+    assert_eq!(failing, made);
 }
 
 /// Every method of the shell's interface, with arguments it takes.
@@ -844,7 +1145,9 @@ fn the_shell_s_interface_refuses_every_other_connection_and_changes_nothing() {
     let _ = answered(&mut store, &notify_call(":1.5", 0, actions, Vec::new()));
     let before = store.clone();
     // An app, the sender of the notification itself, and any connection
-    // while nobody owns the shell's name.
+    // while nobody owns the shell's name: each method refused them, and
+    // one the interface does not describe refused as none, by the
+    // description, which is public.
     for (sender, shell) in [
         (":1.5", Some(SHELL_OWNER)),
         (":1.6", Some(SHELL_OWNER)),
@@ -852,21 +1155,22 @@ fn the_shell_s_interface_refuses_every_other_connection_and_changes_nothing() {
     ] {
         for (member, body) in shell_calls() {
             let call = incoming(PATH, INTERFACE, member, sender, body);
-            let answer = service::answer(
-                &mut store,
-                &call,
-                shell,
-                || Ok(Caller::Host),
-                1_000,
-                "0.1.0 (test)",
-            );
+            let answer = answered_by(&mut store, &call, shell, Ok(Caller::Host));
             assert!(!answer.changed, "{member}");
+            let refusal = if member == "Nope" {
+                format!(
+                    "UnknownMethod >{sender} [String(\"the interface {INTERFACE} has no such \
+                     method\")]"
+                )
+            } else {
+                format!(
+                    "AccessDenied >{sender} [String(\"{member} of {INTERFACE} is answered to \
+                     the owner of {SHELL} alone\")]"
+                )
+            };
             assert_eq!(
                 lines(&answer),
-                [format!(
-                    "error org.freedesktop.DBus.Error.AccessDenied >{sender} \
-                     [String(\"{INTERFACE}.{member} is answered to the owner of {SHELL} alone\")]"
-                )],
+                [format!("error org.freedesktop.DBus.Error.{refusal}")],
                 "{member} from {sender}"
             );
             assert_eq!(store, before, "{member} from {sender}");
@@ -889,17 +1193,15 @@ fn the_shell_s_interface_refuses_every_other_connection_and_changes_nothing() {
 #[test]
 fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
     let mut store = Store::default();
-    let alone = service::answer(
+    let alone = answered_by(
         &mut store,
         &notify_call(":1.5", 0, &[], Vec::new()),
         None,
-        || Ok(Caller::Host),
-        1_000,
-        "0.1.0 (test)",
+        Ok(Caller::Host),
     );
     // The reply to the sender, and no signal of the shell's at all.
     assert_eq!(lines(&alone), ["method_return  >:1.5 [Uint32(1)]"]);
-    let closed = service::answer(
+    let closed = answered_by(
         &mut store,
         &incoming(
             FREEDESKTOP_PATH,
@@ -909,9 +1211,7 @@ fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
             vec![1_u32.into()],
         ),
         None,
-        || Ok(Caller::Host),
-        1_000,
-        "0.1.0 (test)",
+        Ok(Caller::Host),
     );
     assert_eq!(
         lines(&closed),
@@ -1162,7 +1462,8 @@ fn a_caller_whose_unit_is_app_x_cannot_post_as_app_y() {
             lines(&refused),
             [format!(
                 "error org.freedesktop.DBus.Error.AccessDenied >:1.7 \
-                 [String(\"{interface}.{member} may name the app its sender runs as, and no other\")]"
+                 [String(\"{member} of {interface} may name the app its sender runs as, and no \
+                 other\")]"
             )],
             "{named}"
         );
@@ -1175,7 +1476,7 @@ fn a_caller_whose_unit_is_app_x_cannot_post_as_app_y() {
                 lines(&untold),
                 [format!(
                     "error org.freedesktop.DBus.Error.AccessDenied >:1.7 \
-                     [String(\"{interface}.{member} is taken from a sender the bus and the \
+                     [String(\"{member} of {interface} is taken from a sender the bus and the \
                      kernel tell alone, and {said}\")]"
                 )],
                 "{named}"

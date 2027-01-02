@@ -18,8 +18,9 @@ use atomos_dbus::value::Value;
 use atomos_journal::message::settingsd::SETTINGSD_SERVING;
 use atomos_journal::notify::Told;
 use atomos_namespace::ReverseDomainName;
-use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
+use atomos_settingsd_interface::NAME;
+use atomos_settingsd_interface::power::{INTERFACE, PATH};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::bus::{Call, Service, answer};
 use atomos_testkit::logind::{Inhibitor, Logind};
@@ -33,7 +34,7 @@ use super::sound::{Graph, Sound};
 use super::{Journal, Outcome};
 
 /// The name the notification server owns, which its stand-in takes.
-const NOTIFICATIONS: ReverseDomainName = atomos_settingsd::notices::SERVER;
+const NOTIFICATIONS: ReverseDomainName = atomos_notifications_interface::freedesktop::NAME;
 
 /// The daemon's waits in a test: a fifth of a second shown, the sound
 /// server asked again after a twentieth and at most a tenth, its answer
@@ -438,9 +439,24 @@ impl Machine {
         member: &str,
         body: Vec<Value>,
     ) -> Result<Message, connection::Error> {
-        let call = Message::method_call(PATH, member)
-            .and_then(|call| call.with_interface(interface))
-            .and_then(|call| call.with_destination(NAME.word()))
+        self.call_at(PATH, Some(interface), member, body)
+    }
+
+    /// The daemon's `member` at `path`, of `interface` where the call names
+    /// one, called with `body` by the client.
+    pub(crate) fn call_at(
+        &mut self,
+        path: &str,
+        interface: Option<ReverseDomainName>,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Result<Message, connection::Error> {
+        let mut call = Message::method_call(path, member).expect("a call");
+        if let Some(interface) = interface {
+            call = call.with_interface(interface).expect("an interface");
+        }
+        let call = call
+            .with_destination(NAME.word())
             .and_then(|call| call.with_body(body))
             .expect("a call");
         self.client.call(&call, Timeout::Answer.duration())

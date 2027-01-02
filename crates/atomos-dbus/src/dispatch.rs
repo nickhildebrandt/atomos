@@ -839,28 +839,13 @@ fn handed(inner: &mut Inner, message: Message) -> Handed {
                 .served
                 .get(&path)
                 .map(|served| (Rc::clone(&served.object), Rc::clone(&served.implementation)));
-            let children = children(inner.served.keys(), &path);
+            let children = served::children(inner.served.keys().map(String::as_str), &path)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
             Handed::Call(message, served, children)
         }
     }
-}
-
-/// The names of the paths among `paths` one element below `path`, or of
-/// the elements below it that lead to them, each once, in order.
-fn children<'a>(paths: impl Iterator<Item = &'a String>, path: &str) -> Vec<String> {
-    let prefix = if path == "/" {
-        "/".to_owned()
-    } else {
-        format!("{path}/")
-    };
-    let mut names: Vec<String> = Vec::new();
-    for below in paths.filter_map(|served| served.strip_prefix(prefix.as_str())) {
-        let name = below.split('/').next().unwrap_or(below);
-        if !name.is_empty() && names.last().is_none_or(|last| last != name) {
-            names.push(name.to_owned());
-        }
-    }
-    names
 }
 
 /// `handed` carried out, the dispatcher `inner` not borrowed: an answer

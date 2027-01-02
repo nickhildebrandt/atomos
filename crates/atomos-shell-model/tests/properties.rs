@@ -8,20 +8,19 @@
 //! sends is read within its bounds or refused whole, and a count's time
 //! never runs backwards; the quick settings' grid holds every item shown
 //! once, in the menu's order, within its columns, the brightness slider
-//! asks back what the settings daemon shows without moving the panel, and
-//! the volume's icon rises with its level as a scroll moves it within its
-//! range; any file action's declaration is read within its bounds or
-//! refused, and what a menu offers of any actions for any selection keeps
-//! the menu's rule, whatever order the actions came in; what an app answers
-//! the shell's search with over any commands lists only those that run and
-//! match, and describes and runs exactly those; and the overview's search
-//! asks a provider within its own last results alone, and takes no answer
-//! of a text typed over; the overview's parts keep their order and
-//! gnome-shell's spaces at any size, and the dash draws the largest icons
-//! that fit.
+//! shows and asks back unchanged any percent the settings daemon
+//! publishes, and the volume's icon rises with its level as a scroll moves
+//! it within its range; any file action's declaration is read within its
+//! bounds or refused, and what a menu offers of any actions for any
+//! selection keeps the menu's rule, whatever order the actions came in;
+//! what an app answers the shell's search with over any commands lists only
+//! those that run and match, and describes and runs exactly those; and the
+//! overview's search asks a provider within its own last results alone,
+//! and takes no answer of a text typed over; the overview's parts keep
+//! their order and gnome-shell's spaces at any size, and the dash draws the
+//! largest icons that fit.
 
 use atomos_matching::{Candidate, Pattern};
-use atomos_settingsd::backlight::{Backlight, Kind, STEPS, Scale};
 use atomos_shell_model::calendar;
 use atomos_shell_model::commands::{self, Command};
 use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
@@ -299,38 +298,22 @@ proptest! {
     }
 
     #[test]
-    fn a_brightness_shown_is_asked_back_without_moving_the_panel(
-        kind in prop_oneof![Just(Kind::Firmware), Just(Kind::Platform), Just(Kind::Raw)],
-        scale in prop_oneof![Just(Scale::Linear), Just(Scale::NonLinear), Just(Scale::Unknown)],
-        max in 1_u32..200_000,
-        dragged in 0_u8..=100,
-        steps in 0_u32..(2 * STEPS),
-    ) {
+    fn a_brightness_shown_is_asked_back_without_moving_the_panel(shown in 0_u8..=100) {
         // Requirement: decision 0215, the slider written as the person
-        // drags and stepped by the daemon's twenty steps. Technique:
-        // property. Oracle: the settings daemon's own mapping
-        // (backlight.rs): the percent it publishes for the level a drag or
-        // a step reached, shown on the slider and asked back, is the same
-        // percent and takes the panel to the same level -- the slider
-        // drifts neither the value nor the light.
-        // A range with no step above its floor is no backlight: rejected,
-        // as prop_assume! rejects.
-        let Some(backlight) = Backlight::new("panel", kind, max, scale) else {
-            return Err(TestCaseError::reject("a range with no step above its floor"));
-        };
-        let mut reached = vec![backlight.level(dragged)];
-        let mut level = backlight.floor();
-        for _ in 0..steps {
-            level = backlight.step_up(level);
-            reached.push(level);
-        }
-        for level in reached {
-            let shown = backlight.percent(level);
-            let asked = quick_settings::written(f64::from(shown));
-            prop_assert_eq!(asked, shown);
-            prop_assert_eq!(quick_settings::percent(i32::from(shown)), Some(shown));
-            prop_assert_eq!(backlight.percent(backlight.level(asked)), shown);
-        }
+        // drags. Technique: property. Oracle: the interface's percent
+        // (decision 0215): any percent the daemon may publish is read as
+        // it was published, shown on the slider and asked back unchanged
+        // -- the slider drifts no value. That the daemon takes a percent
+        // asked back to the level it published it for is its own
+        // mapping's round trip, which its tests hold.
+        let read = atomos_settingsd_interface::percent(atomos_settingsd_interface::published(
+            Some(shown),
+        ));
+        prop_assert_eq!(read, Some(shown));
+        let mut slider = quick_settings::Slider::default();
+        slider.told(read);
+        prop_assert_eq!(slider.shown(), Some(shown));
+        prop_assert_eq!(quick_settings::written(f64::from(shown)), shown);
     }
 
     #[test]

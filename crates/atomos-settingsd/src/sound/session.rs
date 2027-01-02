@@ -27,7 +27,7 @@
 
 use std::time::Instant;
 
-use super::{Published, Snapshot, Write, apply};
+use super::{Snapshot, Write, apply, published};
 
 /// The name the client gives itself, as the daemon lists its clients.
 pub const NAME: &str = "atomos-settingsd";
@@ -96,10 +96,10 @@ impl Shown {
         {
             self.held.drain(..=seen);
         }
-        let before = Published::of(self.snapshot.as_ref());
+        let before = published(self.snapshot.as_ref());
         self.read = Some(read);
         self.shown();
-        Published::of(self.snapshot.as_ref()) != before
+        published(self.snapshot.as_ref()) != before
     }
 
     /// `writes` written at `now`, each taken into the state shown and held
@@ -140,19 +140,19 @@ impl Shown {
     /// Every change written before `before` let go, what the server said
     /// last shown in its place. Whether what is shown changed.
     pub fn settle(&mut self, before: Instant) -> bool {
-        let shown = Published::of(self.snapshot.as_ref());
+        let shown = published(self.snapshot.as_ref());
         self.held.retain(|held| held.written >= before);
         self.shown();
-        Published::of(self.snapshot.as_ref()) != shown
+        published(self.snapshot.as_ref()) != shown
     }
 
     /// A change refused by the server: every change held let go, its word
     /// shown again. Whether what is shown changed.
     pub fn refused(&mut self) -> bool {
-        let shown = Published::of(self.snapshot.as_ref());
+        let shown = published(self.snapshot.as_ref());
         self.held.clear();
         self.shown();
-        Published::of(self.snapshot.as_ref()) != shown
+        published(self.snapshot.as_ref()) != shown
     }
 
     /// What is shown made again: the state read, the changes held taken
@@ -184,5 +184,5 @@ fn replaces(newer: &Write, older: &Write) -> bool {
 fn shows(read: &Snapshot, write: &Write) -> bool {
     let mut taken = read.clone();
     apply(&mut taken, write);
-    Published::of(Some(&taken)) == Published::of(Some(read))
+    published(Some(&taken)) == published(Some(read))
 }

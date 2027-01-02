@@ -64,6 +64,16 @@
 //!   connection held. A component started anew starts it off, as GNOME's
 //!   Caffeine starts a session.
 //!
+//! Every name asked on the bus -- each owner's name, object, interface,
+//! property, method and signal -- is its interface crate's, never a copy
+//! (CONTRIBUTING §5d rule 4): `atomos-settingsd-interface`'s,
+//! `atomos-notifications-interface`'s and, of `org.gnome.SessionManager`,
+//! `atomos-session-manager-interface`'s name and object. The power menu's
+//! methods are gnome-session's own words, which that crate does not
+//! describe, until the shell asks the session manager's own
+//! `de.ts13.atomos.Session1`. The calls still go over GDBus until the
+//! shell is ported off GIO.
+//!
 //! A call refused or unanswered is said to the journal and changes nothing
 //! shown: what is shown is what the owners said.
 
@@ -71,11 +81,17 @@ mod imp;
 
 use std::cell::{Cell, RefCell};
 
+use atomos_dbus::description::Property;
+use atomos_dbus::served::PROPERTIES_CHANGED;
+use atomos_dbus::specified::PROPERTIES;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::numbers;
 use atomos_journal::Priority;
 use atomos_journal::message::shell::SHELL_KEEP_AWAKE_NOT_HELD;
+use atomos_notifications_interface::shell::{self as notifications, SHELL};
 use atomos_quantity_notation::Share;
+use atomos_session_manager_interface::gnome;
+use atomos_settingsd_interface::{self as settingsd, power, sound};
 use atomos_shell_model::quick_settings::{self, Action, Answer, Device, Direction, PowerMenu};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
@@ -87,47 +103,6 @@ pub const SETTINGS: &str = concat!(
     atomos_namespace::reverse_domain!("SystemSettings"),
     ".desktop"
 );
-
-/// The settings daemon's name (decision 0215), as its interface says: the
-/// shell depends on no daemon's crate (CONTRIBUTING §5), its names checked
-/// against the daemon's by the tests.
-pub const SETTINGS_DAEMON: atomos_namespace::ReverseDomainName =
-    atomos_namespace::name!("SettingsDaemon");
-
-/// The settings daemon's object of power.
-pub const POWER_PATH: &str = atomos_namespace::reverse_domain_path!("SettingsDaemon", "Power");
-
-/// The settings daemon's interface of power.
-pub const POWER_INTERFACE: atomos_namespace::ReverseDomainName =
-    atomos_namespace::name!("SettingsDaemon", "Power");
-
-/// The settings daemon's object of the sound.
-pub const SOUND_PATH: &str = atomos_namespace::reverse_domain_path!("SettingsDaemon", "Sound");
-
-/// The settings daemon's interface of the sound.
-pub const SOUND_INTERFACE: atomos_namespace::ReverseDomainName =
-    atomos_namespace::name!("SettingsDaemon", "Sound");
-
-/// The notification daemon's interface for the shell, which is its name as
-/// well.
-pub const NOTIFICATIONS: atomos_namespace::ReverseDomainName =
-    atomos_namespace::name!("Notifications1");
-
-/// The notification daemon's object.
-pub const NOTIFICATIONS_PATH: &str = atomos_namespace::reverse_domain_path!("Notifications1");
-
-/// The name the shell owns, whose owner alone the notification daemon
-/// answers.
-pub const SHELL: atomos_namespace::ReverseDomainName = atomos_namespace::name!("DesktopShell");
-
-/// The session manager's name, which is its interface's as well.
-pub const SESSION_MANAGER: &str = "org.gnome.SessionManager";
-
-/// The session manager's object.
-pub const SESSION_MANAGER_PATH: &str = "/org/gnome/SessionManager";
-
-/// The interface every object's properties are read and written by.
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 /// The settings daemon's Settings entry, where it is installed and D-Bus
 /// activatable: none otherwise, and the system row shows no Settings
@@ -243,19 +218,19 @@ impl QuickSettings {
         let mut signals = vec![
             self.properties_followed(
                 session,
-                (POWER_PATH, POWER_INTERFACE),
+                (power::PATH, power::INTERFACE),
                 Self::published_power,
             ),
             self.properties_followed(
                 session,
-                (SOUND_PATH, SOUND_INTERFACE),
+                (sound::PATH, sound::INTERFACE),
                 Self::published_sound,
             ),
             session.subscribe_to_signal(
-                Some(NOTIFICATIONS.word()),
-                Some(NOTIFICATIONS.word()),
-                Some("StateChanged"),
-                Some(NOTIFICATIONS_PATH),
+                Some(notifications::NAME.word()),
+                Some(notifications::NAME.word()),
+                Some(notifications::STATE_CHANGED.name()),
+                Some(notifications::PATH),
                 None,
                 gio::DBusSignalFlags::NONE,
                 glib::clone!(
@@ -268,19 +243,19 @@ impl QuickSettings {
         let watches = vec![
             self.watched(
                 session,
-                SETTINGS_DAEMON.word(),
+                settingsd::NAME.word(),
                 Self::read_settings_daemon,
                 Self::settings_daemon_gone,
             ),
             self.watched(
                 session,
-                NOTIFICATIONS.word(),
+                notifications::NAME.word(),
                 Self::ask_state,
                 Self::forget_do_not_disturb,
             ),
             self.watched(
                 session,
-                SESSION_MANAGER,
+                gnome::NAME.word(),
                 |model, _| {
                     model.manager_turned(true);
                     model.refresh();
@@ -330,9 +305,9 @@ impl QuickSettings {
         published: fn(&Self, &glib::VariantDict),
     ) -> gio::SignalSubscription {
         bus.subscribe_to_signal(
-            Some(SETTINGS_DAEMON.word()),
-            Some(PROPERTIES),
-            Some("PropertiesChanged"),
+            Some(settingsd::NAME.word()),
+            Some(PROPERTIES.word()),
+            Some(PROPERTIES_CHANGED),
             Some(path),
             Some(interface.word()),
             gio::DBusSignalFlags::NONE,
@@ -403,9 +378,9 @@ impl QuickSettings {
         glib::spawn_future_local(async move {
             let reply = bus
                 .call_future(
-                    Some(SESSION_MANAGER),
-                    SESSION_MANAGER_PATH,
-                    SESSION_MANAGER,
+                    Some(gnome::NAME.word()),
+                    gnome::PATH,
+                    gnome::NAME.word(),
                     question.method,
                     None,
                     None,
@@ -471,11 +446,11 @@ impl QuickSettings {
         glib::spawn_future_local(async move {
             let answer = session
                 .call_future(
-                    Some(SETTINGS_DAEMON.word()),
-                    POWER_PATH,
-                    PROPERTIES,
+                    Some(settingsd::NAME.word()),
+                    power::PATH,
+                    PROPERTIES.word(),
                     "Set",
-                    Some(&(POWER_INTERFACE.word(), "Brightness", value).to_variant()),
+                    Some(&(power::INTERFACE.word(), power::BRIGHTNESS.name(), value).to_variant()),
                     None,
                     gio::DBusCallFlags::NO_AUTO_START,
                     -1,
@@ -517,7 +492,7 @@ impl QuickSettings {
         self.shown_again();
         self.write_sound(
             &session,
-            format!("{}Volume", direction.word()),
+            sound_of(direction).volume(),
             i32::from(percent).to_variant(),
             "the settings daemon did not take the volume",
             move |model| {
@@ -544,7 +519,7 @@ impl QuickSettings {
         self.shown_again();
         self.write_sound(
             &session,
-            format!("{}Muted", direction.word()),
+            sound_of(direction).muted(),
             on.to_variant(),
             "the settings daemon did not take the muting",
             move |model| {
@@ -560,7 +535,7 @@ impl QuickSettings {
         if let Some(session) = self.imp().session.borrow().clone() {
             self.write_sound(
                 &session,
-                direction.word().to_owned(),
+                sound_of(direction).device(),
                 name.to_variant(),
                 "the settings daemon did not choose the device",
                 |_| {},
@@ -601,7 +576,7 @@ impl QuickSettings {
     fn write_sound(
         &self,
         bus: &gio::DBusConnection,
-        property: String,
+        property: &'static Property,
         value: glib::Variant,
         failed: &'static str,
         answered: impl FnOnce(&Self) + 'static,
@@ -610,11 +585,11 @@ impl QuickSettings {
         glib::spawn_future_local(async move {
             let answer = bus
                 .call_future(
-                    Some(SETTINGS_DAEMON.word()),
-                    SOUND_PATH,
-                    PROPERTIES,
+                    Some(settingsd::NAME.word()),
+                    sound::PATH,
+                    PROPERTIES.word(),
                     "Set",
-                    Some(&(SOUND_INTERFACE.word(), property, value).to_variant()),
+                    Some(&(sound::INTERFACE.word(), property.name(), value).to_variant()),
                     None,
                     gio::DBusCallFlags::NO_AUTO_START,
                     -1,
@@ -637,14 +612,18 @@ impl QuickSettings {
     /// announces the brightness reached, as it announces every change.
     pub fn step_brightness(&self, up: bool) {
         if let Some(session) = self.imp().session.borrow().clone() {
-            let method = if up { "StepUp" } else { "StepDown" };
+            let step = if up {
+                power::Step::Up
+            } else {
+                power::Step::Down
+            };
             self.asked(
                 &session,
                 (
-                    SETTINGS_DAEMON.word(),
-                    POWER_PATH,
-                    POWER_INTERFACE.word(),
-                    method,
+                    settingsd::NAME.word(),
+                    power::PATH,
+                    power::INTERFACE.word(),
+                    step.method().name(),
                 ),
                 None,
                 "the settings daemon did not step the brightness",
@@ -674,10 +653,10 @@ impl QuickSettings {
         glib::spawn_future_local(async move {
             let answer = call
                 .call_future(
-                    Some(NOTIFICATIONS.word()),
-                    NOTIFICATIONS_PATH,
-                    NOTIFICATIONS.word(),
-                    "SetDoNotDisturb",
+                    Some(notifications::NAME.word()),
+                    notifications::PATH,
+                    notifications::NAME.word(),
+                    notifications::SET_DO_NOT_DISTURB.name(),
                     Some(&(on,).to_variant()),
                     None,
                     gio::DBusCallFlags::NO_AUTO_START,
@@ -837,8 +816,13 @@ impl QuickSettings {
     fn read_power(&self, bus: &gio::DBusConnection) {
         self.asked(
             bus,
-            (SETTINGS_DAEMON.word(), POWER_PATH, PROPERTIES, "GetAll"),
-            Some((POWER_INTERFACE.word(),).to_variant()),
+            (
+                settingsd::NAME.word(),
+                power::PATH,
+                PROPERTIES.word(),
+                "GetAll",
+            ),
+            Some((power::INTERFACE.word(),).to_variant()),
             "the settings daemon's properties could not be read",
             |model, answer| {
                 // An answer of another shape publishes nothing.
@@ -854,16 +838,21 @@ impl QuickSettings {
     /// properties by name; one not named keeps its value.
     fn published_power(&self, changed: &glib::VariantDict) {
         let imp = self.imp();
-        if let Some(brightness) = changed.lookup::<i32>("Brightness").ok().flatten() {
+        let int_of = |property: &Property| changed.lookup::<i32>(property.name()).ok().flatten();
+        if let Some(brightness) = int_of(&power::BRIGHTNESS) {
             let mut slider = imp.slider.get();
             slider.told(quick_settings::percent(brightness));
             imp.slider.set(slider);
             self.shown_again();
         }
-        if let Some(battery) = changed.lookup::<i32>("Battery").ok().flatten() {
+        if let Some(battery) = int_of(&power::BATTERY) {
             self.set_battery(battery, imp.charging.get());
         }
-        if let Some(charging) = changed.lookup::<bool>("Charging").ok().flatten() {
+        if let Some(charging) = changed
+            .lookup::<bool>(power::CHARGING.name())
+            .ok()
+            .flatten()
+        {
             self.set_battery(imp.battery.get(), charging);
         }
     }
@@ -873,8 +862,13 @@ impl QuickSettings {
     fn read_sound(&self, bus: &gio::DBusConnection) {
         self.asked(
             bus,
-            (SETTINGS_DAEMON.word(), SOUND_PATH, PROPERTIES, "GetAll"),
-            Some((SOUND_INTERFACE.word(),).to_variant()),
+            (
+                settingsd::NAME.word(),
+                sound::PATH,
+                PROPERTIES.word(),
+                "GetAll",
+            ),
+            Some((sound::INTERFACE.word(),).to_variant()),
             "the settings daemon's sound could not be read",
             |model, answer| {
                 // An answer of another shape publishes nothing.
@@ -891,27 +885,31 @@ impl QuickSettings {
     /// interface's, keeps its value.
     fn published_sound(&self, changed: &glib::VariantDict) {
         let imp = self.imp();
-        let bool_of = |name: &str| changed.lookup::<bool>(name).ok().flatten();
+        let bool_of = |property: &Property| changed.lookup::<bool>(property.name()).ok().flatten();
         {
             let mut sound = imp.sound.borrow_mut();
             for direction in Direction::ALL {
-                let word = direction.word();
+                let described = sound_of(direction);
                 let stream = sound.stream_mut(direction);
                 if let Some(volume) = changed
-                    .lookup::<i32>(&format!("{word}Volume"))
+                    .lookup::<i32>(described.volume().name())
                     .ok()
                     .flatten()
                 {
                     stream.told_volume(volume);
                 }
-                if let Some(muted) = bool_of(&format!("{word}Muted")) {
+                if let Some(muted) = bool_of(described.muted()) {
                     stream.told_muted(muted);
                 }
-                if let Some(device) = changed.lookup::<String>(word).ok().flatten() {
+                if let Some(device) = changed
+                    .lookup::<String>(described.device().name())
+                    .ok()
+                    .flatten()
+                {
                     stream.told_device(&device);
                 }
                 if let Some(devices) = changed
-                    .lookup::<Vec<(String, String)>>(&format!("{word}s"))
+                    .lookup::<Vec<(String, String)>>(described.devices().name())
                     .ok()
                     .flatten()
                 {
@@ -923,10 +921,10 @@ impl QuickSettings {
                     );
                 }
             }
-            if let Some(headphones) = bool_of("OutputHeadphones") {
+            if let Some(headphones) = bool_of(&sound::OUTPUT_HEADPHONES) {
                 sound.headphones = headphones;
             }
-            if let Some(recording) = bool_of("Recording") {
+            if let Some(recording) = bool_of(&sound::RECORDING) {
                 sound.recording = recording;
             }
         }
@@ -998,10 +996,10 @@ impl QuickSettings {
         self.asked(
             bus,
             (
-                NOTIFICATIONS.word(),
-                NOTIFICATIONS_PATH,
-                NOTIFICATIONS.word(),
-                "State",
+                notifications::NAME.word(),
+                notifications::PATH,
+                notifications::NAME.word(),
+                notifications::STATE.name(),
             ),
             None,
             "the notification daemon's state could not be read",
@@ -1210,6 +1208,16 @@ impl QuickSettings {
 /// changed, its owner announces.
 const fn nothing_to_show(_model: &QuickSettings, _reply: &glib::Variant) {}
 
+/// The settings daemon's direction of the menu's `direction`, whose
+/// properties are its level, its muting, its default device and its
+/// devices.
+const fn sound_of(direction: Direction) -> sound::Direction {
+    match direction {
+        Direction::Output => sound::Direction::Output,
+        Direction::Input => sound::Direction::Input,
+    }
+}
+
 /// One of the session manager's questions whether an action may be taken.
 #[derive(Debug, Clone, Copy)]
 struct Question {
@@ -1245,33 +1253,5 @@ const QUESTIONS: [Question; 3] = [
 const fn session_call(
     method: &'static str,
 ) -> (&'static str, &'static str, &'static str, &'static str) {
-    (
-        SESSION_MANAGER,
-        SESSION_MANAGER_PATH,
-        SESSION_MANAGER,
-        method,
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{
-        NOTIFICATIONS, NOTIFICATIONS_PATH, POWER_INTERFACE, POWER_PATH, SETTINGS_DAEMON, SHELL,
-        SOUND_INTERFACE, SOUND_PATH,
-    };
-
-    #[test]
-    fn the_names_are_the_daemons_own() {
-        // Technique: oracle comparison. Oracle: the daemons' crates, which
-        // serve these names -- the shell holds its own copies, depending on
-        // no daemon (CONTRIBUTING §5).
-        assert_eq!(SETTINGS_DAEMON, atomos_settingsd::interface::NAME);
-        assert_eq!(POWER_PATH, atomos_settingsd::interface::PATH);
-        assert_eq!(POWER_INTERFACE, atomos_settingsd::interface::INTERFACE);
-        assert_eq!(SOUND_PATH, atomos_settingsd::sound::object::PATH);
-        assert_eq!(SOUND_INTERFACE, atomos_settingsd::sound::object::INTERFACE);
-        assert_eq!(NOTIFICATIONS, atomos_notifications::service::INTERFACE);
-        assert_eq!(NOTIFICATIONS_PATH, atomos_notifications::service::PATH);
-        assert_eq!(SHELL, atomos_notifications::service::SHELL);
-    }
+    (gnome::NAME.word(), gnome::PATH, gnome::NAME.word(), method)
 }

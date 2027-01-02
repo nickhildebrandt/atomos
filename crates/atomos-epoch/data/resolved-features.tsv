@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	0dc1845f1bffdb6d
+inputs	875cf2de8110495b
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -224,6 +224,7 @@ workspace	atomos-network-pppoe 0.1.0	-
 workspace	atomos-node 0.1.0	-
 workspace	atomos-node-health 0.1.0	-
 workspace	atomos-notifications 0.1.0	-
+workspace	atomos-notifications-interface 0.1.0	-
 workspace	atomos-ntp 0.1.0	-
 workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
@@ -323,9 +324,11 @@ workspace	atomos-semantics 0.1.0	-
 workspace	atomos-serving 0.1.0	-
 workspace	atomos-session-driver 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
+workspace	atomos-session-manager-interface 0.1.0	-
 workspace	atomos-setting-lines 0.1.0	-
 workspace	atomos-settings 0.1.0	-
 workspace	atomos-settingsd 0.1.0	-
+workspace	atomos-settingsd-interface 0.1.0	-
 workspace	atomos-setup 0.1.0	-
 workspace	atomos-shell 0.1.0	-
 workspace	atomos-shell-interface 0.1.0	-
@@ -943,6 +946,7 @@ workspace-tests	atomos-network-pppoe 0.1.0	-
 workspace-tests	atomos-node 0.1.0	-
 workspace-tests	atomos-node-health 0.1.0	-
 workspace-tests	atomos-notifications 0.1.0	-
+workspace-tests	atomos-notifications-interface 0.1.0	-
 workspace-tests	atomos-ntp 0.1.0	-
 workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
@@ -1042,9 +1046,11 @@ workspace-tests	atomos-semantics 0.1.0	-
 workspace-tests	atomos-serving 0.1.0	-
 workspace-tests	atomos-session-driver 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
+workspace-tests	atomos-session-manager-interface 0.1.0	-
 workspace-tests	atomos-setting-lines 0.1.0	-
 workspace-tests	atomos-settings 0.1.0	-
 workspace-tests	atomos-settingsd 0.1.0	-
+workspace-tests	atomos-settingsd-interface 0.1.0	-
 workspace-tests	atomos-setup 0.1.0	-
 workspace-tests	atomos-shell 0.1.0	-
 workspace-tests	atomos-shell-interface 0.1.0	-
@@ -1613,6 +1619,7 @@ release	atomos-network-plan 0.1.0	-
 release	atomos-network-pppoe 0.1.0	-
 release	atomos-node 0.1.0	-
 release	atomos-node-health 0.1.0	-
+release	atomos-notifications-interface 0.1.0	-
 release	atomos-ntp 0.1.0	-
 release	atomos-objects 0.1.0	-
 release	atomos-oci 0.1.0	-
@@ -1682,8 +1689,10 @@ release	atomos-security-documents 0.1.0	-
 release	atomos-serving 0.1.0	-
 release	atomos-session-driver 0.1.0	-
 release	atomos-session-manager 0.1.0	-
+release	atomos-session-manager-interface 0.1.0	-
 release	atomos-setting-lines 0.1.0	-
 release	atomos-settings 0.1.0	-
+release	atomos-settingsd-interface 0.1.0	-
 release	atomos-setup 0.1.0	-
 release	atomos-shell 0.1.0	-
 release	atomos-shell-interface 0.1.0	-

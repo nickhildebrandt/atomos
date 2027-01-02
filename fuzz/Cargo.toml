@@ -707,9 +707,14 @@ atomos-secret-patterns = { features = ["scan"], path = "../crates/atomos-secret-
 atomos-setting-lines = { path = "../crates/atomos-setting-lines" }
 atomos-settings = { path = "../crates/atomos-settings" }
 # The settings daemon's readers: a backlight's files, the power service's
-# reply, logind's inhibitor words and a call on the session bus
-# (`read_settings_daemon_inputs`, decision 0215).
+# reply, logind's signals and inhibitor words, and the sound server's
+# packets (`read_settings_daemon_inputs`, decision 0215).
 atomos-settingsd = { path = "../crates/atomos-settingsd" }
+# What the settings daemon publishes and is written, as its readers read
+# it: its objects' values and a sound's write (`read_settings_daemon`),
+# and the warning and the change the daemon's own readers are held to
+# (`read_settings_daemon_inputs`).
+atomos-settingsd-interface = { path = "../crates/atomos-settingsd-interface" }
 # A directory's entries as getdents64(2) writes them, a socket's address as
 # the kernel writes it, the events a read of a DRM device returns, a
 # plane's formats with their modifiers, fanotify(7)'s events, inotify(7)'s
@@ -865,6 +870,12 @@ atomos-shell-model = { path = "../crates/atomos-shell-model" }
 # The notification daemon's record on disk and the markup of a body
 # (`read_notification_record`).
 atomos-notifications = { path = "../crates/atomos-notifications" }
+# A notification's call and the shell's list and state, as the daemon and
+# the shell read them (`read_notifications`).
+atomos-notifications-interface = { path = "../crates/atomos-notifications-interface" }
+# GNOME's Inhibit and Session1's calls, answers and question, as the
+# session manager and those who ask it read them (`read_session_manager`).
+atomos-session-manager-interface = { path = "../crates/atomos-session-manager-interface" }
 # The table of places the Clocks and the Weather read, and a search for a
 # place (`read_places_table`).
 atomos-places = { path = "../crates/atomos-places" }
@@ -4354,3 +4365,15 @@ path = "targets/read_status_call.rs"
 [[bin]]
 name = "read_status_view"
 path = "targets/read_status_view.rs"
+
+[[bin]]
+name = "read_settings_daemon"
+path = "targets/read_settings_daemon.rs"
+
+[[bin]]
+name = "read_notifications"
+path = "targets/read_notifications.rs"
+
+[[bin]]
+name = "read_session_manager"
+path = "targets/read_session_manager.rs"

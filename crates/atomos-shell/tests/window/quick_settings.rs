@@ -1,41 +1,46 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The quick settings, as a person and a screen reader meet them, against
-//! fakes of their owners on the test's bus: the settings daemon (served
-//! from its own introspection, decision 0215), the notification daemon
-//! (which, as the real one, answers the owner of `de.ts13.atomos.DesktopShell`
-//! alone), and the session manager -- the testkit's, the one fake of
-//! `org.gnome.SessionManager`, which the shell asks for suspending and the
-//! session's end alike. Each fake records what it was asked.
+//! fakes of their owners on the test's bus: the settings daemon and the
+//! notification daemon, each served from its interface crate's description
+//! (`atomos-settingsd-interface`, `atomos-notifications-interface`) -- the
+//! notification daemon, as the real one, answering the owner of
+//! `de.ts13.atomos.DesktopShell` alone --, and the session manager -- the
+//! testkit's, the one fake of `org.gnome.SessionManager`, which the shell
+//! asks for suspending and the session's end alike. Each fake records what
+//! it was asked.
 //!
 //! Requirements: roadmap M22.12 (the quick settings: brightness, Do Not
 //! Disturb, the system row), decision 0215 (the settings daemon's
 //! interface), decision 0217 (each setting through its one owner), M22.94
 //! (the session's end through the session manager), M22.377 (suspending
 //! through it too, an answer it could not give shown greyed with why),
-//! decision 0238 (the Settings by D-Bus activation). The oracles are the interfaces'
-//! documentation -- `interface.rs`'s, `de.ts13.atomos.Notifications1`'s,
-//! gnome-session main's -- and gnome-shell main's
-//! `quickSettings.js`, `status/system.js`, `status/brightness.js` and
-//! `status/doNotDisturb.js`.
+//! decision 0238 (the Settings by D-Bus activation). The oracles are the
+//! interfaces' documentation -- `atomos-settingsd-interface`'s,
+//! `de.ts13.atomos.Notifications1`'s, gnome-session main's -- and
+//! gnome-shell main's `quickSettings.js`, `status/system.js`,
+//! `status/brightness.js` and `status/doNotDisturb.js`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_dbus::description::{Interface, Object};
+use atomos_dbus::served::PROPERTIES_CHANGED;
+use atomos_dbus::specified::PROPERTIES;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Ending, Services};
 use atomos_desktop_testkit::wait::waited;
 use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
 use atomos_journal::{Priority, Recording};
+use atomos_notifications_interface::shell::{self as notifications, SHELL};
+use atomos_session_manager_interface::gnome;
+use atomos_settingsd_interface::{self as settingsd, power, sound};
 use atomos_shell::application;
 use atomos_shell::panel::Panel;
 use atomos_shell::quick_menu_toggle::QuickMenuToggle;
-use atomos_shell::quick_settings::{
-    self, NOTIFICATIONS, NOTIFICATIONS_PATH, POWER_INTERFACE, POWER_PATH, QuickSettings,
-    SESSION_MANAGER, SESSION_MANAGER_PATH, SETTINGS_DAEMON, SHELL, SOUND_INTERFACE, SOUND_PATH,
-};
+use atomos_shell::quick_settings::{self, QuickSettings};
 use atomos_shell::quick_settings_menu::{
     self, DO_NOT_DISTURB, INPUT_DEVICE, KEEP_AWAKE, LOG_OUT, OUTPUT_DEVICE, POWER_OFF,
     QuickSettingsMenu, RESTART, SETTINGS, SUSPEND,
@@ -487,13 +492,13 @@ impl Sound {
 /// `PropertiesChanged` of the settings daemon's interface of power,
 /// `changed` its properties.
 fn properties_changed(connection: &gio::DBusConnection, changed: &[(&str, glib::Variant)]) {
-    announced(connection, (POWER_PATH, POWER_INTERFACE), changed);
+    announced(connection, (power::PATH, power::INTERFACE), changed);
 }
 
 /// `PropertiesChanged` of the settings daemon's interface of the sound,
 /// `changed` its properties.
 pub(crate) fn sound_changed(owner: &Owner, changed: &[(&str, glib::Variant)]) {
-    announced(&owner.connection, (SOUND_PATH, SOUND_INTERFACE), changed);
+    announced(&owner.connection, (sound::PATH, sound::INTERFACE), changed);
 }
 
 /// `PropertiesChanged` of `interface` at `path`, `changed` its properties.
@@ -515,18 +520,28 @@ fn announced(
         .emit_signal(
             None,
             path,
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
+            PROPERTIES.word(),
+            PROPERTIES_CHANGED,
             Some(&body),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// The `Introspect` document of the object of `interface` alone, as its
+/// daemon serves it: the fakes are served from it, so that a name or a
+/// signature the shell asks of none of the interface's is refused.
+fn document(interface: &'static Interface) -> String {
+    Object::new(&[interface])
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .document()
+        .to_owned()
 }
 
 /// The settings daemon's fake: its owner, its power and its sound.
 pub(crate) type SettingsDaemon = (Owner, Rc<RefCell<Power>>, Rc<RefCell<Sound>>);
 
 /// A fake settings daemon publishing `power` and `sound`, each object
-/// served from the daemon's own introspection; its brightness moves by
+/// served from the interface's description; its brightness moves by
 /// twenty steps of five, and each write of the sound is announced before
 /// it is answered, as the daemon's are.
 pub(crate) fn settings_daemon(power: Power, sound: Sound) -> SettingsDaemon {
@@ -536,11 +551,8 @@ pub(crate) fn settings_daemon(power: Power, sound: Sound) -> SettingsDaemon {
     let sound = Rc::new(RefCell::new(sound));
     let (heard, changed) = (sound.clone(), sound.clone());
     owner.serving(
-        SOUND_PATH,
-        (
-            atomos_settingsd::sound::object::INTROSPECTION,
-            SOUND_INTERFACE.word(),
-        ),
+        sound::PATH,
+        (&document(&sound::DESCRIBED), sound::INTERFACE.word()),
         |_, _, _, _| Err("org.freedesktop.DBus.Error.UnknownMethod"),
         move |property| heard.borrow().read(property),
         move |connection, property, value| {
@@ -551,18 +563,19 @@ pub(crate) fn settings_daemon(power: Power, sound: Sound) -> SettingsDaemon {
             let values: Vec<(&str, glib::Variant)> =
                 names.iter().map(|name| (*name, sound.read(name))).collect();
             drop(sound);
-            announced(connection, (SOUND_PATH, SOUND_INTERFACE), &values);
+            announced(connection, (sound::PATH, sound::INTERFACE), &values);
             true
         },
     );
     owner.serving(
-        POWER_PATH,
-        (
-            atomos_settingsd::interface::INTROSPECTION,
-            POWER_INTERFACE.word(),
-        ),
+        power::PATH,
+        (&document(&power::DESCRIBED), power::INTERFACE.word()),
         move |connection, _, method, _| {
-            let step = if method == "StepUp" { 5 } else { -5 };
+            let step = if method == power::STEP_UP.name() {
+                5
+            } else {
+                -5
+            };
             let reached = (stepped.borrow().brightness + step).clamp(0, 100);
             stepped.borrow_mut().brightness = reached;
             properties_changed(connection, &[("Brightness", reached.to_variant())]);
@@ -588,39 +601,27 @@ pub(crate) fn settings_daemon(power: Power, sound: Sound) -> SettingsDaemon {
             true
         },
     );
-    owner.named(SETTINGS_DAEMON.word());
+    owner.named(settingsd::NAME.word());
     (owner, held, sound)
 }
 
-/// The notification daemon's interface for the shell, the part the quick
-/// settings use.
-const NOTIFICATIONS_XML: &str = r#"<node>
-  <interface name="de.ts13.atomos.Notifications1">
-    <method name="State">
-      <arg type="b" direction="out"/>
-      <arg type="u" direction="out"/>
-    </method>
-    <method name="SetDoNotDisturb">
-      <arg type="b" direction="in"/>
-    </method>
-    <signal name="StateChanged">
-      <arg type="b"/>
-      <arg type="u"/>
-    </signal>
-  </interface>
-</node>"#;
-
-/// A fake notification daemon with Do Not Disturb `on`, which answers the
-/// owner of `de.ts13.atomos.DesktopShell` alone, as the real one, and refuses every
-/// asking while `refusing` holds.
+/// A fake notification daemon with Do Not Disturb `on`, served from the
+/// interface's description, which answers the owner of
+/// `de.ts13.atomos.DesktopShell` alone, as the real one, and refuses every
+/// asking while `refusing` holds. Of the interface's methods the quick
+/// settings ask `State` and `SetDoNotDisturb` alone; every other is
+/// answered as `State` is.
 pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<RefCell<bool>>) {
     let state = Rc::new(RefCell::new(on));
     let refusing = Rc::new(RefCell::new(false));
     let (held, refused) = (state.clone(), refusing.clone());
     let owner = Owner::served(
-        NOTIFICATIONS.word(),
-        NOTIFICATIONS_PATH,
-        (NOTIFICATIONS_XML, NOTIFICATIONS.word()),
+        notifications::NAME.word(),
+        notifications::PATH,
+        (
+            &document(&notifications::DESCRIBED),
+            notifications::NAME.word(),
+        ),
         move |connection, sender, method, parameters| {
             let shell = connection
                 .call_sync(
@@ -640,15 +641,15 @@ pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<Ref
             if shell.as_deref() != Some(sender) || *refused.borrow() {
                 return Err("org.freedesktop.DBus.Error.AccessDenied");
             }
-            if method == "SetDoNotDisturb" {
+            if method == notifications::SET_DO_NOT_DISTURB.name() {
                 let on = parameters.get::<(bool,)>().is_some_and(|(on,)| on);
                 *held.borrow_mut() = on;
                 connection
                     .emit_signal(
                         Some(sender),
-                        NOTIFICATIONS_PATH,
-                        NOTIFICATIONS.word(),
-                        "StateChanged",
+                        notifications::PATH,
+                        notifications::NAME.word(),
+                        notifications::STATE_CHANGED.name(),
                         Some(&(on, 0_u32).to_variant()),
                     )
                     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -669,9 +670,9 @@ fn state_changed(owner: &Owner, word: &glib::Variant) {
         .connection
         .emit_signal(
             bus().unique_name().as_deref(),
-            NOTIFICATIONS_PATH,
-            NOTIFICATIONS.word(),
-            "StateChanged",
+            notifications::PATH,
+            notifications::NAME.word(),
+            notifications::STATE_CHANGED.name(),
             Some(word),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1024,10 +1025,10 @@ fn the_brightness_is_the_settings_daemon_s() {
         .connection
         .emit_signal(
             None,
-            POWER_PATH,
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-            Some(&(POWER_INTERFACE.word(),).to_variant()),
+            power::PATH,
+            PROPERTIES.word(),
+            PROPERTIES_CHANGED,
+            Some(&(power::INTERFACE.word(),).to_variant()),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     properties_changed(
@@ -1895,9 +1896,9 @@ fn a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_question
         .leave()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let former = Owner::served(
-        SESSION_MANAGER,
-        SESSION_MANAGER_PATH,
-        (FORMER_SESSION_MANAGER_XML, SESSION_MANAGER),
+        gnome::NAME.word(),
+        gnome::PATH,
+        (FORMER_SESSION_MANAGER_XML, gnome::NAME.word()),
         |_, _, method, _| match method {
             "CanSuspend" => Err("org.gnome.SessionManager.GeneralError"),
             _ => Ok(Some((true,).to_variant())),

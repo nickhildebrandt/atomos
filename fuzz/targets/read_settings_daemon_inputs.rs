@@ -13,15 +13,15 @@
 //! - `2`: the rest as systemd's `Virtualization`, through
 //!   `logind::virtual_machine`: virtual for every word but the empty one
 //!   and `none`;
-//! - `3`: the rest as a message on a bus: through `interface::handled`,
-//!   every call answered or handed on and every answer written; through
-//!   `logind::told`, read as logind's signal, never a panic; and its first
-//!   value through `logind::held`, read as logind's list of inhibitors,
-//!   holding nothing back that names neither word; through the sound's
-//!   `object::handled`, every call answered or handed on as a change and
-//!   every answer written. Whom logind's name is held by, and whose word is
-//!   logind's, is atomos-dbus's follower's to say: `drive_name_follower`
-//!   drives it;
+//! - `3`: the rest as a message on a bus: through `logind::told`, read as
+//!   logind's signal, never a panic; and its first value through
+//!   `logind::held`, read as logind's list of inhibitors, holding nothing
+//!   back that names neither word. Whom logind's name is held by, and whose
+//!   word is logind's, is atomos-dbus's follower's to say:
+//!   `drive_name_follower` drives it. A call of the daemon's own objects is
+//!   answered by atomos-dbus's served form from the descriptions of
+//!   atomos-settingsd-interface, which `read_dbus_message` drives, and what
+//!   its readers read of them `read_settings_daemon`;
 //! - `4`: the rest as what the sound server sends: records of PipeWire's
 //!   messages and of the session's syncs, through one of
 //!   `atomos-pipewire`'s sound graphs as the daemon's session feeds it
@@ -39,19 +39,17 @@
 //!
 //! Checksums: none.
 
-use std::num::NonZeroU32;
-
 use atomos_dbus::message::Message;
 use atomos_pipewire::message;
 use atomos_pipewire::protocol::{Event, Interface};
 use atomos_pipewire::sound::channels::{MAX, Position};
-use atomos_pipewire::sound::{Ask, Defaults, Device, Direction, Graph, Sound as Snapshot};
+use atomos_pipewire::sound::{Ask, Defaults, Device, Graph, Sound as Snapshot};
 use atomos_settingsd::backlight::{self, Backlight, Kind, Scale};
-use atomos_settingsd::interface::{self, Handled, Published};
 use atomos_settingsd::logind;
-use atomos_settingsd::power::{Power, Warning};
-use atomos_settingsd::sound::{self, Change, object};
-use atomos_settingsd::state::Display;
+use atomos_settingsd::power::Power;
+use atomos_settingsd::sound;
+use atomos_settingsd_interface::power::Warning;
+use atomos_settingsd_interface::sound::{Change, Direction};
 
 /// The rest as a backlight's files.
 fn files(rest: &[u8]) {
@@ -148,29 +146,6 @@ fn call(rest: &[u8]) {
     let Ok(call) = Message::read(rest) else {
         return;
     };
-    let published = Published {
-        brightness: rest.first().map(|byte| byte % 101),
-        display: Display::On,
-        battery: rest.get(1).map(|byte| byte % 101),
-        charging: rest.get(2).is_some_and(|byte| byte % 2 == 0),
-        on_battery: rest.get(3).is_some_and(|byte| byte % 2 == 0),
-        warning: Warning::Low,
-    };
-    let handled =
-        interface::handled(&call, &published).expect("every call is answered or handed on");
-    if let Handled::Answer(answer) = handled {
-        answer
-            .encode(NonZeroU32::MIN)
-            .expect("every answer is written");
-    }
-    let sound = sound::Published::default();
-    if let object::Handled::Answer(answer) =
-        object::handled(&call, &sound).expect("every call is answered or handed on")
-    {
-        answer
-            .encode(NonZeroU32::MIN)
-            .expect("every answer is written");
-    }
     let _ = logind::told(&call, "/org/freedesktop/login1/session/c1");
     if let Some(first) = call.body().ok().and_then(<[_]>::first) {
         let (idle, sleep) = logind::held(first, u32::from(rest[0]));
@@ -238,7 +213,7 @@ fn graphed(rest: &[u8]) -> Snapshot {
 /// What the daemon publishes of `snapshot` has a level of 0 to 100, and
 /// the level `level` asked of its default output is refused or shown.
 fn held(snapshot: Snapshot, level: u8) {
-    let published = sound::Published::of(Some(&snapshot));
+    let published = sound::published(Some(&snapshot));
     for side in [&published.output, &published.input] {
         assert!(side.volume.is_none_or(|level| level <= 100), "{side:?}");
     }
@@ -249,7 +224,7 @@ fn held(snapshot: Snapshot, level: u8) {
             sound::apply(&mut after, write);
         }
         assert_eq!(
-            sound::Published::of(Some(&after)).output.volume,
+            sound::published(Some(&after)).output.volume,
             Some(level),
             "a level asked is the level shown"
         );

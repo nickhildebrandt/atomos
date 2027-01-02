@@ -4,11 +4,11 @@
 //! 2026-12-29): the session's one client of PipeWire for the desktop's
 //! parts that are no app -- the quick settings' sliders, and the volume keys
 //! once they are ported (02-mediakeys) -- served on the session bus as
-//! `de.ts13.atomos.SettingsDaemon.Sound` ([`object`]). The shell links no
-//! sound library and holds no socket of the sound server's: it reads and
-//! writes the volume here, as it reads and writes the brightness
-//! (decision 0215's shape: one reader of an owner's state in the session,
-//! the shell over the session bus).
+//! `de.ts13.atomos.SettingsDaemon.Sound` (`atomos_settingsd_interface::sound`,
+//! served by [`crate::program`]). The shell links no sound library and holds
+//! no socket of the sound server's: it reads and writes the volume there, as
+//! it reads and writes the brightness (decision 0215's shape: one reader of
+//! an owner's state in the session, the shell over the session bus).
 //!
 //! The sound server -- PipeWire, and WirePlumber, its session manager,
 //! which keeps the defaults and the person's volumes -- is the owner of
@@ -17,20 +17,33 @@
 //! Settings read too from 03-pipewirestream on); a change asked is written to it and shown at once, the next
 //! reading taking its word over ([`session`]).
 //!
+//! What the object publishes of each direction is its default device's:
+//! its level in percent of the norm, 0 to 100 -- the scale gnome-shell's
+//! slider moves on, on PipeWire's cube as pipewire-pulse writes it --, its
+//! muting, its name, and the devices to choose from; whether the default
+//! output is [`headphones`], and whether anything records ([`recording`]).
+//! A write is answered once it is written, its effect published before the
+//! answer and the server's own word after it. None of it is privileged
+//! (rulebook R22.35): it does what the person's own client of their own
+//! sound server may do, and the session bus is the person's alone.
+//!
 //! - [`Snapshot`]: what the server said, whole.
-//! - [`Published`]: what the object shows of it.
-//! - [`Change`] and [`requests`]: what a person asks, and what is written
-//!   for it -- gnome-shell's slider and icon (`js/ui/status/volume.js`).
+//! - [`published`]: what the object shows of it.
+//! - [`requests`]: what is written for a change a person asks
+//!   (`atomos_settingsd_interface::sound::Change`) -- gnome-shell's slider
+//!   and icon (`js/ui/status/volume.js`).
 //! - [`session`]: the changes held over the readings, without a socket.
 //! - [`connection`]: PipeWire's socket, in the daemon's one wait.
-//! - [`object`]: the object on the session bus.
 
 pub mod connection;
-pub mod object;
 pub mod session;
 
+use atomos_dbus::served::Failure;
 use atomos_pipewire::sound::channels::{percent, scaled};
 use atomos_pipewire::sound::{Change as Write, Device, Direction, Sound as Snapshot};
+use atomos_settingsd_interface::sound::{
+    self as interface, Change, NO_DEVICE, NO_SOUND_SERVER, Side, Sound, UNKNOWN_DEVICE,
+};
 
 /// The level a silent device is raised to as it is unmuted by its icon:
 /// gnome-shell's `UNMUTE_DEFAULT_VOLUME`, a quarter of the norm.
@@ -117,76 +130,46 @@ pub fn headphones(device: &Device) -> bool {
             .is_some_and(|port| port.contains("headphone"))
 }
 
-/// What the object shows of a direction: its default device.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Side {
-    /// The default device's level in percent ([`percent`]); none
-    /// where there is no default device, or no server.
-    pub volume: Option<u8>,
-    /// Whether the default device is muted.
-    pub muted: bool,
-    /// The default device's name; empty where there is none.
-    pub device: String,
-    /// The devices to choose from, each its name and its description, in the
-    /// server's order.
-    pub devices: Vec<(String, String)>,
+/// What the object publishes of `snapshot`: nothing known where there is
+/// none -- no server reached, or none read yet.
+#[must_use]
+pub fn published(snapshot: Option<&Snapshot>) -> Sound {
+    snapshot.map_or_else(Sound::default, |snapshot| Sound {
+        output: side(snapshot, Direction::Output),
+        input: side(snapshot, Direction::Input),
+        headphones: chosen(snapshot, Direction::Output).is_some_and(headphones),
+        recording: recording(snapshot),
+    })
 }
 
-impl Side {
-    /// The side of `direction` of what the server said.
-    fn of(snapshot: &Snapshot, direction: Direction) -> Self {
-        let chosen = chosen(snapshot, direction);
-        Self {
-            volume: chosen.map(|device| percent(&device.volumes)),
-            muted: chosen.is_some_and(|device| device.muted),
-            device: chosen.map_or_else(String::new, |device| device.name.clone()),
-            devices: devices(snapshot, direction)
-                .map(|device| (device.name.clone(), device.description.clone()))
-                .collect(),
-        }
+/// What the object shows of `direction` of what the server said: its
+/// default device's level in percent ([`percent`]), its muting and its
+/// name, and the devices to choose from, each its name and its
+/// description, in the server's order.
+fn side(snapshot: &Snapshot, direction: Direction) -> Side {
+    let chosen = chosen(snapshot, direction);
+    Side {
+        volume: chosen.map(|device| percent(&device.volumes)),
+        muted: chosen.is_some_and(|device| device.muted),
+        device: chosen.map_or_else(String::new, |device| device.name.clone()),
+        devices: devices(snapshot, direction)
+            .map(|device| (device.name.clone(), device.description.clone()))
+            .collect(),
     }
 }
 
-/// What the object publishes.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Published {
-    /// The output.
-    pub output: Side,
-    /// The input.
-    pub input: Side,
-    /// Whether the default output is headphones ([`headphones`]).
-    pub headphones: bool,
-    /// Whether an application records ([`recording`]).
-    pub recording: bool,
-}
-
-impl Published {
-    /// What is published of `snapshot`: nothing known where there is none
-    /// -- no server reached, or none read yet.
-    #[must_use]
-    pub fn of(snapshot: Option<&Snapshot>) -> Self {
-        snapshot.map_or_else(Self::default, |snapshot| Self {
-            output: Side::of(snapshot, Direction::Output),
-            input: Side::of(snapshot, Direction::Input),
-            headphones: chosen(snapshot, Direction::Output).is_some_and(headphones),
-            recording: recording(snapshot),
-        })
+/// The sound server's direction of the interface's `direction`: where a
+/// change asked of the object becomes what is written to the server.
+const fn server_s(direction: interface::Direction) -> Direction {
+    match direction {
+        interface::Direction::Output => Direction::Output,
+        interface::Direction::Input => Direction::Input,
     }
 }
 
-/// What a person asks of the sound.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Change {
-    /// The default device of the direction set to a level, in percent.
-    Volume(Direction, u8),
-    /// The default device of the direction muted, or not.
-    Muted(Direction, bool),
-    /// The device named chosen as the direction's default.
-    Device(Direction, String),
-}
-
-/// Why a change cannot be asked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// Why a change cannot be asked. Its text quotes nothing the caller
+/// wrote: it is the answer the caller is refused with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
     /// No sound server is reached, or it has said nothing yet.
     #[error("no sound server is reached")]
@@ -195,8 +178,22 @@ pub enum Refusal {
     #[error("there is no default device to change")]
     NoDevice,
     /// The device named is none the server lists for the direction.
-    #[error("the sound server lists no device {0:?} to choose")]
-    Unknown(String),
+    #[error("the sound server lists no device of that name to choose")]
+    Unknown,
+}
+
+impl Refusal {
+    /// The failure a write of the object is answered with: the interface's
+    /// error of the refusal, saying it.
+    #[must_use]
+    pub fn failure(self) -> Failure {
+        let name = match self {
+            Self::NoServer => NO_SOUND_SERVER,
+            Self::NoDevice => NO_DEVICE,
+            Self::Unknown => UNKNOWN_DEVICE,
+        };
+        Failure::new(name, self.to_string())
+    }
 }
 
 /// The requests that make `change` of what the server said, `snapshot`:
@@ -217,13 +214,14 @@ pub enum Refusal {
 pub fn requests(snapshot: &Snapshot, change: &Change) -> Result<Vec<Write>, Refusal> {
     let (direction, level_asked, muted) = match change {
         Change::Device(direction, name) => {
-            if devices(snapshot, *direction).all(|device| device.name != *name) {
-                return Err(Refusal::Unknown(name.clone()));
+            let direction = server_s(*direction);
+            if devices(snapshot, direction).all(|device| device.name != *name) {
+                return Err(Refusal::Unknown);
             }
-            return Ok(vec![Write::Default(*direction, name.clone())]);
+            return Ok(vec![Write::Default(direction, name.clone())]);
         }
-        Change::Volume(direction, percent) => (*direction, Some(*percent), *percent == 0),
-        Change::Muted(direction, muted) => (*direction, None, *muted),
+        Change::Volume(direction, percent) => (server_s(*direction), Some(*percent), *percent == 0),
+        Change::Muted(direction, muted) => (server_s(*direction), None, *muted),
     };
     let device = chosen(snapshot, direction).ok_or(Refusal::NoDevice)?;
     // The level asked, or, where a silent device is unmuted, the quarter.

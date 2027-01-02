@@ -30,6 +30,8 @@
 
 use std::fmt;
 
+use atomos_notifications_interface::freedesktop::Urgency;
+
 use crate::markup;
 
 /// The most notifications kept.
@@ -56,40 +58,6 @@ pub const NAME_BYTES: usize = 255;
 
 /// The most actions of one notification, the default one not counted.
 pub const ACTIONS: usize = 3;
-
-/// How urgent a notification is: the specification's `urgency` hint.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
-pub enum Urgency {
-    /// 0.
-    Low,
-    /// 1, where a sender says nothing.
-    #[default]
-    Normal,
-    /// 2: shown through Do Not Disturb.
-    Critical,
-}
-
-impl Urgency {
-    /// The urgency of the hint's byte; above 2 is critical.
-    #[must_use]
-    pub const fn of(byte: u8) -> Self {
-        match byte {
-            0 => Self::Low,
-            1 => Self::Normal,
-            _ => Self::Critical,
-        }
-    }
-
-    /// The hint's byte.
-    #[must_use]
-    pub const fn byte(self) -> u8 {
-        match self {
-            Self::Low => 0,
-            Self::Normal => 1,
-            Self::Critical => 2,
-        }
-    }
-}
 
 /// Why a notification closed: the specification's `NotificationClosed`
 /// reasons.
@@ -529,11 +497,12 @@ pub fn cut(text: &mut String, bytes: usize) {
 
 #[cfg(test)]
 mod tests {
+    use atomos_notifications_interface::freedesktop::Urgency;
     use proptest::prelude::*;
 
     use super::{
         ACTIONS, ActivationToken, BODY_BYTES, BODY_READ_BYTES, Change, KEPT, NAME_BYTES,
-        Notification, Origin, PER_APP, Reason, SUMMARY_BYTES, Store, Urgency, bound, cut,
+        Notification, Origin, PER_APP, Reason, SUMMARY_BYTES, Store, bound, cut,
     };
 
     /// A notification of `app` from `sender`.
@@ -569,23 +538,6 @@ mod tests {
                 _ => None,
             })
             .collect()
-    }
-
-    #[test]
-    fn urgency_is_the_hint_s_byte_and_above_two_is_critical() {
-        assert_eq!(
-            [0, 1, 2, 9].map(Urgency::of),
-            [
-                Urgency::Low,
-                Urgency::Normal,
-                Urgency::Critical,
-                Urgency::Critical
-            ]
-        );
-        assert_eq!(
-            [Urgency::Low, Urgency::Normal, Urgency::Critical].map(Urgency::byte),
-            [0, 1, 2]
-        );
     }
 
     #[test]

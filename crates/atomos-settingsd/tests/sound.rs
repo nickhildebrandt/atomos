@@ -12,8 +12,9 @@ mod common;
 
 use std::time::{Duration, Instant};
 
+use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
-use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
+use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
 use atomos_journal::message::settingsd::{
     SETTINGSD_SOUND_CHANGE_REFUSED, SETTINGSD_SOUND_SERVER_REACHED,
@@ -22,21 +23,20 @@ use atomos_journal::message::settingsd::{
 use atomos_namespace::ReverseDomainName;
 use atomos_pipewire::sound::channels::{NORM, Position};
 use atomos_pipewire::sound::{
-    Change as Write, Defaults, Device, Direction, Sound as Snapshot, Stream,
+    self as pipewire, Change as Write, Defaults, Device, Sound as Snapshot, Stream,
 };
-use atomos_settingsd::interface::NAME;
 use atomos_settingsd::sound::connection::Connection;
-use atomos_settingsd::sound::object::{self, Handled, INTERFACE, PATH};
 use atomos_settingsd::sound::session::Shown;
-use atomos_settingsd::sound::{
-    Change, Published, RAISED, Refusal, Side, apply, headphones, recording, requests,
+use atomos_settingsd::sound::{RAISED, Refusal, apply, headphones, published, recording, requests};
+use atomos_settingsd_interface::NAME;
+use atomos_settingsd_interface::sound::{
+    Change, DESCRIBED, Direction, INTERFACE, PATH, Side, Sound, get_all,
 };
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
 use common::machine::{Machine, PACE, SOUND, Setup, Sounding};
-use common::message::{broken, error_name, handed};
 use common::served::served_until_it;
 use common::sound::{self as played, Graph, Node};
 use common::{Journal, awaited};
@@ -101,9 +101,9 @@ fn each_direction_publishes_its_default_device_and_the_devices() {
     // Requirement: M22.12, the volume of the default output and input and
     // the devices to choose from. Technique: partition (a default listed,
     // one not listed, none). Oracle: decision 0241's Sound page.
-    let published = Published::of(Some(&laptop_sound()));
+    let seen = published(Some(&laptop_sound()));
     assert_eq!(
-        published.output,
+        seen.output,
         Side {
             volume: Some(50),
             muted: false,
@@ -115,26 +115,26 @@ fn each_direction_publishes_its_default_device_and_the_devices() {
         }
     );
     assert_eq!(
-        published.input.devices,
+        seen.input.devices,
         [("microphone".to_owned(), "microphone described".to_owned())]
     );
-    assert_eq!(published.input.volume, Some(80));
-    assert!(!published.headphones && !published.recording);
+    assert_eq!(seen.input.volume, Some(80));
+    assert!(!seen.headphones && !seen.recording);
     // A default the server does not list, or none: no device, no volume.
     let mut unlisted = laptop_sound();
     unlisted.defaults.output = Some("gone".to_owned());
     unlisted.defaults.input = None;
-    let published = Published::of(Some(&unlisted));
-    assert_eq!(published.output.volume, None);
-    assert_eq!(published.output.device, "");
-    assert_eq!(published.input.volume, None);
-    assert_eq!(Published::of(None), Published::default());
+    let seen = published(Some(&unlisted));
+    assert_eq!(seen.output.volume, None);
+    assert_eq!(seen.output.device, "");
+    assert_eq!(seen.input.volume, None);
+    assert_eq!(published(None), Sound::default());
     // A device without a channel has no volume to set: none to choose.
     let mut channelless = laptop_sound();
     channelless.outputs[0].volumes.clear();
-    let published = Published::of(Some(&channelless));
-    assert_eq!(published.output.volume, None);
-    assert_eq!(published.output.devices.len(), 1);
+    let seen = published(Some(&channelless));
+    assert_eq!(seen.output.volume, None);
+    assert_eq!(seen.output.devices.len(), 1);
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn a_level_of_nought_mutes_and_any_other_unmutes() {
     assert_eq!(
         requests(&snapshot, &Change::Volume(Direction::Output, 30)),
         Ok(vec![Write::Volume(
-            Direction::Output,
+            pipewire::Direction::Output,
             "speakers".to_owned(),
             vec![NORM * 30 / 100; 2]
         )])
@@ -157,7 +157,7 @@ fn a_level_of_nought_mutes_and_any_other_unmutes() {
     assert_eq!(speakers(&silent).volumes, [0, 0]);
     assert!(speakers(&silent).muted, "nought mutes");
     let raised = changed(&silent, &Change::Volume(Direction::Output, 40));
-    assert_eq!(Published::of(Some(&raised)).output.volume, Some(40));
+    assert_eq!(published(Some(&raised)).output.volume, Some(40));
     assert!(!speakers(&raised).muted, "a level unmutes");
     // The level it has, asked again: nothing to ask.
     assert_eq!(
@@ -170,7 +170,7 @@ fn a_level_of_nought_mutes_and_any_other_unmutes() {
     assert_eq!(
         requests(&muted, &Change::Volume(Direction::Output, 50)),
         Ok(vec![Write::Mute(
-            Direction::Output,
+            pipewire::Direction::Output,
             "speakers".to_owned(),
             false
         )])
@@ -190,7 +190,7 @@ fn the_icon_mutes_and_unmuting_a_silent_device_raises_it_to_a_quarter() {
     // Silent and muted: unmuted at a quarter.
     let silent = changed(&snapshot, &Change::Volume(Direction::Input, 0));
     let unmuted = changed(&silent, &Change::Muted(Direction::Input, false));
-    assert_eq!(Published::of(Some(&unmuted)).input.volume, Some(RAISED));
+    assert_eq!(published(Some(&unmuted)).input.volume, Some(RAISED));
     assert!(!unmuted.inputs[0].muted);
     // Muted asked of a muted device: nothing.
     assert_eq!(
@@ -210,20 +210,20 @@ fn a_device_is_chosen_only_where_the_server_offers_it() {
         &snapshot,
         &Change::Device(Direction::Output, "hdmi".to_owned()),
     );
-    assert_eq!(Published::of(Some(&hdmi)).output.device, "hdmi");
-    assert_eq!(Published::of(Some(&hdmi)).output.volume, Some(100));
+    assert_eq!(published(Some(&hdmi)).output.device, "hdmi");
+    assert_eq!(published(Some(&hdmi)).output.volume, Some(100));
     let microphone = changed(
         &snapshot,
         &Change::Device(Direction::Input, "microphone".to_owned()),
     );
-    assert_eq!(Published::of(Some(&microphone)).input.device, "microphone");
+    assert_eq!(published(Some(&microphone)).input.device, "microphone");
     for name in ["speakers", "gone"] {
         assert_eq!(
             requests(
                 &snapshot,
                 &Change::Device(Direction::Input, name.to_owned())
             ),
-            Err(Refusal::Unknown(name.to_owned()))
+            Err(Refusal::Unknown)
         );
     }
     let mut none = laptop_sound();
@@ -241,13 +241,16 @@ fn a_device_is_chosen_only_where_the_server_offers_it() {
     let mut after = snapshot.clone();
     apply(
         &mut after,
-        &Write::Mute(Direction::Output, "gone".to_owned(), true),
+        &Write::Mute(pipewire::Direction::Output, "gone".to_owned(), true),
     );
     apply(
         &mut after,
-        &Write::Volume(Direction::Input, "gone".to_owned(), vec![0, 0]),
+        &Write::Volume(pipewire::Direction::Input, "gone".to_owned(), vec![0, 0]),
     );
-    apply(&mut after, &Write::StreamMute(Direction::Input, 70, true));
+    apply(
+        &mut after,
+        &Write::StreamMute(pipewire::Direction::Input, 70, true),
+    );
     assert_eq!(after, snapshot);
 }
 
@@ -268,7 +271,7 @@ fn headphones_are_known_by_what_the_device_is_built_as_or_its_port() {
     assert!(headphones(&speakers));
     let mut snapshot = laptop_sound();
     snapshot.outputs[0].port = Some("[Out] Headphones1-headphone".to_owned());
-    assert!(Published::of(Some(&snapshot)).headphones);
+    assert!(published(Some(&snapshot)).headphones);
 }
 
 #[test]
@@ -281,10 +284,10 @@ fn any_recording_shows_the_input() {
     // `tests/sound_server.rs`).
     let mut snapshot = laptop_sound();
     assert!(!recording(&snapshot));
-    assert!(!Published::of(Some(&snapshot)).recording);
+    assert!(!published(Some(&snapshot)).recording);
     snapshot.recordings = vec![recorder()];
     assert!(recording(&snapshot));
-    assert!(Published::of(Some(&snapshot)).recording);
+    assert!(published(Some(&snapshot)).recording);
 }
 
 proptest! {
@@ -305,9 +308,9 @@ proptest! {
         snapshot.outputs[0].volumes = vec![left, right];
         snapshot.outputs[0].muted = muted;
         let after = changed(&snapshot, &Change::Volume(Direction::Output, level));
-        let published = Published::of(Some(&after));
-        prop_assert_eq!(published.output.volume, Some(level));
-        prop_assert_eq!(published.output.muted, level == 0);
+        let seen = published(Some(&after));
+        prop_assert_eq!(seen.output.volume, Some(level));
+        prop_assert_eq!(seen.output.muted, level == 0);
         prop_assert_eq!(
             requests(&after, &Change::Volume(Direction::Output, level)),
             Ok(Vec::new())
@@ -347,7 +350,7 @@ fn nothing_is_shown_before_a_reading_and_the_same_reading_changes_nothing() {
     let mut quieter = laptop_sound();
     quieter.outputs[0].volumes = vec![NORM / 4; 2];
     assert!(shown.read(quieter));
-    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(25));
+    assert_eq!(published(shown.snapshot()).output.volume, Some(25));
     // A reading that differs in nothing published shows nothing new.
     let mut described = laptop_sound();
     described.outputs[0].volumes = vec![NORM / 4; 2];
@@ -368,16 +371,16 @@ fn a_change_is_held_over_each_reading_until_one_shows_it() {
     let mut shown = shown(&laptop_sound());
     let writes = written_for(&shown, &Change::Volume(Direction::Output, 20));
     shown.change(&writes, now);
-    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(20));
+    assert_eq!(published(shown.snapshot()).output.volume, Some(20));
     assert_eq!(shown.held(), Some(now));
     // A reading from before the change, another device's change in it:
     // the change held over it.
     let mut before = laptop_sound();
     before.inputs[0].volumes = vec![NORM / 2; 2];
     assert!(shown.read(before.clone()));
-    let published = Published::of(shown.snapshot());
-    assert_eq!(published.output.volume, Some(20));
-    assert_eq!(published.input.volume, Some(50));
+    let seen = published(shown.snapshot());
+    assert_eq!(seen.output.volume, Some(20));
+    assert_eq!(seen.input.volume, Some(50));
     assert_eq!(shown.held(), Some(now));
     // The reading that shows it lets it go.
     let mut taken = before;
@@ -387,7 +390,7 @@ fn a_change_is_held_over_each_reading_until_one_shows_it() {
     // Nothing held, another client's change is shown as it comes.
     taken.outputs[0].volumes = vec![NORM / 2; 2];
     assert!(shown.read(taken));
-    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(50));
+    assert_eq!(published(shown.snapshot()).output.volume, Some(50));
     // Nothing asked: nothing held.
     shown.change(&[], now);
     assert_eq!(shown.held(), None);
@@ -412,8 +415,8 @@ fn a_change_asking_what_the_server_last_said_lets_no_other_change_go() {
     shown.change(&unmuted, now);
     let asked = (Some(RAISED), false);
     let seen = |shown: &Shown| {
-        let published = Published::of(shown.snapshot());
-        (published.output.volume, published.output.muted)
+        let seen = published(shown.snapshot());
+        (seen.output.volume, seen.output.muted)
     };
     assert_eq!(seen(&shown), asked);
     // A reading from before them, another device's change in it: half way,
@@ -457,8 +460,8 @@ fn a_muting_again_after_one_not_yet_taken_lets_no_other_change_go() {
     }
     let asked = (Some(RAISED), true);
     let seen = |shown: &Shown| {
-        let published = Published::of(shown.snapshot());
-        (published.output.volume, published.output.muted)
+        let seen = published(shown.snapshot());
+        (seen.output.volume, seen.output.muted)
     };
     assert_eq!(seen(&shown), asked);
     // The server took the first change only: nought, muted.
@@ -493,17 +496,17 @@ fn a_change_the_server_never_shows_is_let_go_at_its_bound() {
     let muted = written_for(&shown, &Change::Muted(Direction::Input, true));
     shown.change(&level, now);
     shown.change(&muted, later);
-    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(30));
-    assert!(Published::of(shown.snapshot()).input.muted);
+    assert_eq!(published(shown.snapshot()).output.volume, Some(30));
+    assert!(published(shown.snapshot()).input.muted);
     assert!(!shown.settle(now), "none written before the bound");
     assert_eq!(shown.held(), Some(now));
     // The first let go, its device the server's again; the second held.
     assert!(shown.settle(later), "the server's word shown");
-    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(50));
-    assert!(Published::of(shown.snapshot()).input.muted);
+    assert_eq!(published(shown.snapshot()).output.volume, Some(50));
+    assert!(published(shown.snapshot()).input.muted);
     assert_eq!(shown.held(), Some(later));
     assert!(shown.settle(later + PACE.answer));
-    assert!(!Published::of(shown.snapshot()).input.muted);
+    assert!(!published(shown.snapshot()).input.muted);
     assert_eq!(shown.held(), None);
     assert!(
         !shown.settle(later + PACE.answer * 2),
@@ -535,18 +538,18 @@ fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
         let dragged = written_for(&shown, &Change::Volume(Direction::Output, percent));
         shown.change(&dragged, last);
     }
-    let published = Published::of(shown.snapshot());
-    assert_eq!(published.output.volume, Some(90), "the newest step shown");
-    assert_eq!(published.input.volume, Some(40), "another direction held");
-    assert!(published.input.muted, "another kind held");
+    let seen = published(shown.snapshot());
+    assert_eq!(seen.output.volume, Some(90), "the newest step shown");
+    assert_eq!(seen.input.volume, Some(40), "another direction held");
+    assert!(seen.input.muted, "another kind held");
     assert_eq!(shown.held(), Some(now), "the input's, held longest");
     // The input's changes let go at their bound: what is held is the
     // newest step alone, not the first of two thousand.
     assert!(shown.settle(now + PACE.answer));
     assert_eq!(shown.held(), Some(last), "one step held, the newest");
-    let published = Published::of(shown.snapshot());
-    assert_eq!(published.output.volume, Some(90));
-    assert_eq!(published.input.volume, Some(80), "the server's again");
+    let seen = published(shown.snapshot());
+    assert_eq!(seen.output.volume, Some(90));
+    assert_eq!(seen.input.volume, Some(80), "the server's again");
     // A reading that shows the newest step lets nothing go: a step before
     // it asked the same, and the server may have taken that one alone. Its
     // bound lets it go, nothing shown changing.
@@ -554,10 +557,10 @@ fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
     taken.outputs[0].volumes = vec![NORM * 9 / 10; 2];
     assert!(!shown.read(taken), "shown already");
     assert_eq!(shown.held(), Some(last), "an earlier step asked the same");
-    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(90));
+    assert_eq!(published(shown.snapshot()).output.volume, Some(90));
     assert!(!shown.settle(last + PACE.answer), "nothing shown changes");
     assert_eq!(shown.held(), None);
-    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(90));
+    assert_eq!(published(shown.snapshot()).output.volume, Some(90));
 }
 
 #[test]
@@ -574,28 +577,14 @@ fn a_refused_change_lets_every_change_go_and_shows_the_server_s_word() {
     );
     shown.change(&muted, now);
     shown.change(&default, now);
-    let published = Published::of(shown.snapshot());
-    assert_eq!(published.output.device, "hdmi");
+    let seen = published(shown.snapshot());
+    assert_eq!(seen.output.device, "hdmi");
     assert!(shown.refused(), "the server's word again");
-    let published = Published::of(shown.snapshot());
-    assert!(!published.output.muted);
-    assert_eq!(published.output.device, "speakers");
+    let seen = published(shown.snapshot());
+    assert!(!seen.output.muted);
+    assert_eq!(seen.output.device, "speakers");
     assert_eq!(shown.held(), None);
     assert!(!shown.refused(), "nothing held: nothing changes");
-}
-
-/// The object's answer to `call`.
-fn answer(call: &Message, published: &Published) -> Message {
-    match object::handled(call, published).expect("handled") {
-        Handled::Answer(answer) => answer,
-        Handled::Change(change) => panic!("asked {change:?}"),
-    }
-}
-
-/// A call of the object's `member` of `interface` with `body`, as the
-/// daemon receives it.
-fn object_call(interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
-    handed(sent(interface, member, body))
 }
 
 /// A call of the object's `member` of `interface` with `body`, as a client
@@ -617,229 +606,27 @@ fn setting(property: &str, value: Value) -> Vec<Value> {
     ]
 }
 
-/// A write of `property` to `value`, as the daemon receives it.
-fn set(property: &str, value: Value) -> Message {
-    object_call(PROPERTIES, "Set", setting(property, value))
-}
-
-/// The properties a client writes.
-const WRITABLE: [&str; 6] = [
-    "OutputVolume",
-    "OutputMuted",
-    "Output",
-    "InputVolume",
-    "InputMuted",
-    "Input",
-];
-
 #[test]
-fn the_object_answers_its_properties_and_hands_on_each_write() {
-    // Requirement: M22.19, the interface on the session bus (Q-629).
-    // Technique: decision table over each method, property and value type.
-    // Oracle: the D-Bus Specification's properties interface, the
-    // introspection.
-    let published = Published::of(Some(&laptop_sound()));
-    let introspected = answer(
-        &object_call(INTROSPECTABLE, "Introspect", vec![]),
-        &published,
-    );
-    assert_eq!(
-        introspected.body().expect("a body"),
-        [Value::from(object::INTROSPECTION)]
-    );
-    // A call whose arguments do not read is refused.
-    let unread = answer(
-        &broken(&object_call(
-            PROPERTIES,
-            "Get",
-            vec![INTERFACE.word().into(), "OutputVolume".into()],
-        )),
-        &published,
-    );
-    assert_eq!(
-        error_name(&unread).as_deref(),
-        Some("org.freedesktop.DBus.Error.InvalidArgs")
-    );
-    // Every object answers a peer's ping, as the D-Bus Specification has
-    // it, and the machine's identity is not told.
-    let pinged = answer(&object_call(PEER, "Ping", vec![]), &published);
-    assert_eq!(pinged.kind(), Kind::MethodReturn);
-    let nothing: [Value; 0] = [];
-    assert_eq!(pinged.body().expect("a body"), nothing);
-    let identity = answer(&object_call(PEER, "GetMachineId", vec![]), &published);
-    assert_eq!(
-        error_name(&identity).as_deref(),
-        Some("org.freedesktop.DBus.Error.UnknownMethod")
-    );
-    let all = answer(
-        &object_call(PROPERTIES, "GetAll", vec![INTERFACE.word().into()]),
-        &published,
-    );
-    let all = all.body().expect("a body")[0]
-        .array()
-        .expect("a dictionary")
-        .clone();
-    assert_eq!(all.entries().count(), 10);
-    for (name, value) in published.properties().expect("made") {
-        assert_eq!(
-            all.entry(name).and_then(Value::variant),
-            Some(&value),
-            "{name}"
-        );
-        // Each also read alone.
-        let read = answer(
-            &object_call(
-                PROPERTIES,
-                "Get",
-                vec![INTERFACE.word().into(), name.into()],
-            ),
-            &published,
-        );
-        assert_eq!(read.body().expect("a body")[0].variant(), Some(&value));
-        // Each named in the introspection with its type and its access.
-        let access = if WRITABLE.contains(&name) {
-            "readwrite"
-        } else {
-            "read"
-        };
-        let declared = format!(
-            "name=\"{name}\" type=\"{}\" access=\"{access}\"",
-            value.type_of()
-        );
-        assert!(object::INTROSPECTION.contains(&declared), "{declared}");
-    }
-}
-
-#[test]
-fn each_write_is_handed_on_as_its_change_and_a_wrong_one_refused() {
-    // Requirement: M22.19, the writable properties. Technique: decision
-    // table over each property and value type. Oracle: the introspection's
-    // access and types, the D-Bus Specification's errors.
-    let published = Published::of(Some(&laptop_sound()));
-    // Every write handed on as its change.
-    let writes = [
-        (
-            "OutputVolume",
-            Value::Int32(30),
-            Change::Volume(Direction::Output, 30),
-        ),
-        (
-            "InputVolume",
-            Value::Int32(0),
-            Change::Volume(Direction::Input, 0),
-        ),
-        (
-            "OutputMuted",
-            true.into(),
-            Change::Muted(Direction::Output, true),
-        ),
-        (
-            "InputMuted",
-            false.into(),
-            Change::Muted(Direction::Input, false),
-        ),
-        (
-            "Output",
-            "hdmi".into(),
-            Change::Device(Direction::Output, "hdmi".to_owned()),
-        ),
-        (
-            "Input",
-            "mic".into(),
-            Change::Device(Direction::Input, "mic".to_owned()),
-        ),
-    ];
-    for (property, value, change) in writes {
-        match object::handled(&set(property, value), &published).expect("handled") {
-            Handled::Change(asked) => assert_eq!(asked, change),
-            Handled::Answer(answer) => panic!("{property} answered {answer:?}"),
-        }
-    }
-    // And every wrong one refused by its name.
-    let refusals = [
-        (set("OutputVolume", Value::Int32(101)), "InvalidArgs"),
-        (set("OutputVolume", Value::Int32(-1)), "InvalidArgs"),
-        (set("InputVolume", true.into()), "InvalidArgs"),
-        (set("OutputMuted", Value::Int32(1)), "InvalidArgs"),
-        (set("Input", Value::Int32(1)), "InvalidArgs"),
-        (set("Outputs", "x".into()), "PropertyReadOnly"),
-        (set("Recording", true.into()), "PropertyReadOnly"),
-        (set("Loudness", true.into()), "UnknownProperty"),
-        (
-            object_call(
-                PROPERTIES,
-                "Get",
-                vec![INTERFACE.word().into(), "Loudness".into()],
-            ),
-            "UnknownProperty",
-        ),
-        (
-            object_call(
-                PROPERTIES,
-                "Get",
-                vec!["org.example.Other".into(), "Output".into()],
-            ),
-            "UnknownInterface",
-        ),
-        (
-            object_call(PROPERTIES, "Get", vec![INTERFACE.word().into()]),
-            "InvalidArgs",
-        ),
-        (object_call(INTERFACE, "Louder", vec![]), "UnknownMethod"),
-    ];
-    for (asked, refused) in refusals {
-        let answer = answer(&asked, &published);
-        assert_eq!(
-            error_name(&answer).as_deref(),
-            Some(format!("org.freedesktop.DBus.Error.{refused}").as_str()),
-            "{asked:?}"
-        );
-    }
-}
-
-#[test]
-fn a_change_s_answer_names_why_it_was_refused() {
-    // Requirement: M22.19, a refusal the shell can tell apart. Technique:
-    // partition of the refusals. Oracle: the interface's error names.
-    let asked = set("OutputVolume", Value::Int32(10));
-    assert_eq!(
-        object::change_answer(&asked, Ok(())).expect("made").kind(),
-        Kind::MethodReturn
-    );
+fn a_change_s_refusal_names_why_and_quotes_nothing_asked() {
+    // Requirement: M22.19, a refusal the shell can tell apart; a refusal
+    // quotes nothing the caller wrote. Technique: partition of the
+    // refusals. Oracle: the interface's error names.
     for (refusal, name) in [
         (Refusal::NoServer, "NoSoundServer"),
         (Refusal::NoDevice, "NoDevice"),
-        (Refusal::Unknown("x".to_owned()), "UnknownDevice"),
+        (Refusal::Unknown, "UnknownDevice"),
     ] {
-        let answer = object::change_answer(&asked, Err(&refusal)).expect("made");
+        let failure = refusal.failure();
         assert_eq!(
-            error_name(&answer).as_deref(),
-            Some(format!("de.ts13.atomos.SettingsDaemon.Error.{name}").as_str())
+            failure.name().word(),
+            format!("de.ts13.atomos.SettingsDaemon.Error.{name}")
         );
+        assert_eq!(failure.text(), refusal.to_string());
     }
-}
-
-#[test]
-fn only_what_changed_is_announced() {
-    // Requirement: M22.19, every change announced by PropertiesChanged.
-    // Technique: partition (nothing, one property). Oracle: the D-Bus
-    // Specification's PropertiesChanged.
-    let before = Published::of(Some(&laptop_sound()));
-    assert!(object::changed(&before, &before).expect("made").is_none());
-    let mut now = before.clone();
-    now.recording = true;
-    let signal = object::changed(&before, &now)
-        .expect("made")
-        .expect("a change");
-    let body = signal.body().expect("a body");
-    assert_eq!(body[0], Value::from(INTERFACE.word()));
-    let changed = body[1].array().expect("a dictionary");
-    assert_eq!(changed.entries().count(), 1);
     assert_eq!(
-        changed.entry("Recording").and_then(Value::variant),
-        Some(&Value::Boolean(true))
+        Refusal::Unknown.to_string(),
+        "the sound server lists no device of that name to choose"
     );
-    assert!(object::of_object(&set("Output", "x".into())));
 }
 
 /// A machine whose sound server holds `graph`, its daemon serving and the
@@ -874,22 +661,225 @@ fn volume(machine: &mut Machine, name: &str) -> i32 {
     property(machine, name).int32().expect("an int32")
 }
 
-/// `property` written to `value` by the client: the error's name where it
-/// was refused.
-fn written(machine: &mut Machine, property: &str, value: Value) -> Result<(), String> {
-    match machine.client.call(
-        &sent(PROPERTIES, "Set", setting(property, value)),
-        Timeout::Answer.duration(),
-    ) {
+/// `call` made by the client: the error's name where it was refused.
+fn made(machine: &mut Machine, call: &Message) -> Result<(), String> {
+    match machine.client.call(call, Timeout::Answer.duration()) {
         Ok(_) => Ok(()),
         Err(atomos_dbus::connection::Error::Refused { name, .. }) => Err(name),
         Err(error) => panic!("{}", atomos_error::said(&error)),
     }
 }
 
+/// `property` written to `value` by the client, by hand: the error's name
+/// where it was refused.
+fn written(machine: &mut Machine, property: &str, value: Value) -> Result<(), String> {
+    made(machine, &sent(PROPERTIES, "Set", setting(property, value)))
+}
+
+/// `change` asked by the client by the interface's own call
+/// ([`Change::call`]): the error's name where it was refused.
+fn change_asked(machine: &mut Machine, change: &Change) -> Result<(), String> {
+    let call = change
+        .call()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    made(machine, &call)
+}
+
 /// The played server.
 fn server(machine: &Machine) -> &played::Sound {
     machine.sound.as_ref().expect("a sound server")
+}
+
+/// `member` of `interface` called with `body` at the object by the client:
+/// the error's name where it was refused.
+fn refused_as(
+    machine: &mut Machine,
+    interface: ReverseDomainName,
+    member: &str,
+    body: Vec<Value>,
+) -> Option<String> {
+    match machine
+        .client
+        .call(&sent(interface, member, body), Timeout::Answer.duration())
+    {
+        Ok(_) => None,
+        Err(atomos_dbus::connection::Error::Refused { name, .. }) => Some(name),
+        Err(error) => panic!("{}", atomos_error::said(&error)),
+    }
+}
+
+#[test]
+fn the_object_answers_its_properties_as_its_description_says() {
+    // Requirement: M22.19, the interface on the session bus (Q-629), served
+    // from its one description. Technique: decision table over each
+    // property. Oracle: the description's properties and types, and the
+    // D-Bus Specification's properties interface.
+    let mut machine = sounding(Graph::laptop());
+    // Asked by the interface's own call, read by its reader.
+    let call = get_all().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let all = machine
+        .client
+        .call(&call, Timeout::Answer.duration())
+        .expect("every property");
+    let read = Sound::read(&all).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        (
+            read.output.volume,
+            read.input.volume,
+            read.output.device.as_str()
+        ),
+        (Some(50), Some(80), "speakers")
+    );
+    let all = all.body().expect("a body")[0]
+        .array()
+        .expect("a dictionary")
+        .clone();
+    assert_eq!(all.entries().count(), DESCRIBED.properties().len());
+    for described in DESCRIBED.properties() {
+        let name = described.name();
+        let value = all
+            .entry(name)
+            .and_then(Value::variant)
+            .unwrap_or_else(|| panic!("{name} among every property"));
+        // Of its description's type, and the same read alone.
+        assert_eq!(value.type_of().to_string(), described.signature(), "{name}");
+        assert_eq!(&property(&mut machine, name), value, "{name}");
+    }
+}
+
+#[test]
+fn each_write_reaches_the_server_as_its_change_and_a_wrong_one_is_refused() {
+    // Requirement: M22.19, the writable properties. Technique: decision
+    // table over each property and value type. Oracle: the description's
+    // access and types, the D-Bus Specification's errors, and the requests
+    // the played server took.
+    let mut machine = sounding(Graph::laptop());
+    // Each asked by the interface's own call.
+    for change in [
+        Change::Volume(Direction::Output, 30),
+        Change::Volume(Direction::Input, 0),
+        Change::Muted(Direction::Output, true),
+        Change::Muted(Direction::Input, false),
+        Change::Device(Direction::Output, "speakers".to_owned()),
+        Change::Device(Direction::Input, "microphone".to_owned()),
+    ] {
+        assert_eq!(change_asked(&mut machine, &change), Ok(()), "{change:?}");
+    }
+    let thirty = NORM * 30 / 100;
+    let quarter = NORM * u32::from(RAISED) / 100;
+    let taken = [
+        format!("volume output speakers [{thirty}, {thirty}]"),
+        "volume input microphone [0, 0]".to_owned(),
+        "mute input microphone true".to_owned(),
+        "mute output speakers true".to_owned(),
+        format!("volume input microphone [{quarter}, {quarter}]"),
+        "mute input microphone false".to_owned(),
+        "default output speakers".to_owned(),
+        "default input microphone".to_owned(),
+    ];
+    awaited("every write taken in order", || {
+        server(&machine).changes() == taken
+    });
+    // And every wrong one refused by its name, nothing asked of the server.
+    let invalid = "org.freedesktop.DBus.Error.InvalidArgs";
+    for (property, value, error) in [
+        ("OutputVolume", Value::Int32(101), invalid),
+        ("OutputVolume", Value::Int32(-1), invalid),
+        ("InputVolume", true.into(), invalid),
+        ("OutputMuted", Value::Int32(1), invalid),
+        ("Input", Value::Int32(1), invalid),
+        (
+            "Outputs",
+            "x".into(),
+            "org.freedesktop.DBus.Error.PropertyReadOnly",
+        ),
+        (
+            "Recording",
+            true.into(),
+            "org.freedesktop.DBus.Error.PropertyReadOnly",
+        ),
+        (
+            "Loudness",
+            true.into(),
+            "org.freedesktop.DBus.Error.UnknownProperty",
+        ),
+    ] {
+        assert_eq!(
+            written(&mut machine, property, value),
+            Err(error.to_owned()),
+            "{property}"
+        );
+    }
+    for (interface, member, body, named) in [
+        (
+            PROPERTIES,
+            "Get",
+            vec![INTERFACE.word().into(), "Loudness".into()],
+            "UnknownProperty",
+        ),
+        (
+            PROPERTIES,
+            "Get",
+            vec!["org.example.Other".into(), "Output".into()],
+            "UnknownInterface",
+        ),
+        (
+            PROPERTIES,
+            "Get",
+            vec![INTERFACE.word().into()],
+            "InvalidArgs",
+        ),
+        (INTERFACE, "Louder", Vec::new(), "UnknownMethod"),
+    ] {
+        assert_eq!(
+            refused_as(&mut machine, interface, member, body),
+            Some(format!("org.freedesktop.DBus.Error.{named}")),
+            "{member}"
+        );
+    }
+    assert_eq!(server(&machine).changes(), taken);
+}
+
+#[test]
+fn only_what_changed_is_announced() {
+    // Requirement: M22.19, every change announced by PropertiesChanged.
+    // Technique: partition (one property changed by the server). Oracle:
+    // the D-Bus Specification's PropertiesChanged.
+    let mut machine = sounding(Graph::laptop());
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .path(PATH)
+        .and_then(|rule| rule.member("PropertiesChanged"))
+        .expect("a rule");
+    machine
+        .client
+        .add_match(&rule, Timeout::Answer.duration())
+        .expect("matched");
+    server(&machine).change(|graph| {
+        graph
+            .recordings
+            .push(Some("org.example.Recorder".to_owned()));
+    });
+    let signal = std::iter::from_fn(|| {
+        machine
+            .client
+            .receive(Timeout::Answer.duration())
+            .expect("the bus")
+    })
+    .find(|message| {
+        message
+            .member()
+            .is_some_and(|member| -> bool { &**member == "PropertiesChanged" })
+    })
+    .expect("the change announced");
+    let body = signal.body().expect("a body");
+    assert_eq!(body[0], Value::from(INTERFACE.word()));
+    let changed = body[1].array().expect("a dictionary");
+    assert_eq!(changed.entries().count(), 1);
+    assert_eq!(
+        changed.entry("Recording").and_then(Value::variant),
+        Some(&Value::Boolean(true))
+    );
 }
 
 #[test]
@@ -936,8 +926,9 @@ fn a_write_reaches_the_server_and_is_published_before_its_answer() {
     // Oracle: the requests the played server took, and the property read
     // right after the write's answer.
     let mut machine = sounding(Graph::laptop());
+    // Asked by the interface's own call.
     assert_eq!(
-        written(&mut machine, "OutputVolume", Value::Int32(30)),
+        change_asked(&mut machine, &Change::Volume(Direction::Output, 30)),
         Ok(())
     );
     assert_eq!(

@@ -46,8 +46,9 @@ use atomos_journal::notify::Told;
 use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_session_manager::ending::{ASKED_AT_MOST, DIALOG, DIALOG_PATH, SHELL};
-use atomos_session_manager::interface::{INHIBITOR, NAME, PATH};
+use atomos_session_manager::interface::INHIBITOR;
 use atomos_session_manager::program::{Error, Places, Service};
+use atomos_session_manager_interface::gnome::{NAME, PATH};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -172,8 +173,7 @@ impl atomos_journal::Journal for Telling {
 }
 
 /// An inhibition's interface, as a test calls it.
-pub(crate) const INHIBITION: ReverseDomainName =
-    ReverseDomainName::standard(Standard::Gnome, INHIBITOR);
+pub(crate) const INHIBITION: ReverseDomainName = INHIBITOR.name();
 
 /// What a played service answers a call.
 pub(crate) enum Reply {

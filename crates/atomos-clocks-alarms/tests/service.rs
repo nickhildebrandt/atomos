@@ -33,12 +33,14 @@ use atomos_clocks_model::record::{self, Value};
 use atomos_clocks_model::schedule::{ALARM_LIMIT, WAKE_LEAD};
 use atomos_clocks_model::timer::{self, Timer};
 use atomos_clocks_model::{SignedDuration, TimeZone, Timestamp};
+use atomos_dbus::description::Object;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{ran_for, until, until_within};
 use atomos_desktop_testkit::warnings;
 use atomos_journal::Priority;
 use atomos_journal::message::clocks_alarms::ALARMS_SERVICE_NOT_STARTED;
+use atomos_notifications_interface::freedesktop;
 use atomos_palette::Accent;
 use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED};
 use atomos_shell_model::provided::{Item, LIVE_ITEMS, Time};
@@ -1212,48 +1214,25 @@ struct Notifications(Rc<RefCell<Vec<Shown>>>);
 /// A notification shown: its summary, its body and its actions.
 type Shown = (String, String, Vec<String>);
 
-/// The notification server's interface, as much of it as is answered.
-const NOTIFICATIONS: &str = r#"<node>
-  <interface name="org.freedesktop.Notifications">
-    <method name="Notify">
-      <arg type="s" direction="in"/>
-      <arg type="u" direction="in"/>
-      <arg type="s" direction="in"/>
-      <arg type="s" direction="in"/>
-      <arg type="s" direction="in"/>
-      <arg type="as" direction="in"/>
-      <arg type="a{sv}" direction="in"/>
-      <arg type="i" direction="in"/>
-      <arg type="u" direction="out"/>
-    </method>
-    <method name="CloseNotification">
-      <arg type="u" direction="in"/>
-    </method>
-    <method name="GetCapabilities">
-      <arg type="as" direction="out"/>
-    </method>
-    <method name="GetServerInformation">
-      <arg type="s" direction="out"/>
-      <arg type="s" direction="out"/>
-      <arg type="s" direction="out"/>
-      <arg type="s" direction="out"/>
-    </method>
-  </interface>
-</node>"#;
-
 impl Notifications {
     /// The server, serving on `connection` and owning its name there until
     /// the guard returned is dropped.
     fn served(connection: &gio::DBusConnection) -> (Self, Served) {
         let notifications = Self::default();
-        let node = gio::DBusNodeInfo::for_xml(NOTIFICATIONS)
+        // The interface as its crate describes it, so that a call the
+        // service makes of none of its methods or signatures is refused.
+        let document = Object::new(&[&freedesktop::DESCRIBED])
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .document()
+            .to_owned();
+        let node = gio::DBusNodeInfo::for_xml(&document)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         let info = node
-            .lookup_interface("org.freedesktop.Notifications")
+            .lookup_interface(freedesktop::NAME.word())
             .unwrap_or_else(|| panic!("the interface"));
         let kept = notifications.clone();
         let registration = connection
-            .register_object("/org/freedesktop/Notifications", &info)
+            .register_object(freedesktop::PATH, &info)
             .method_call(move |_, _, _, _, method, parameters, invocation| {
                 let answer = match method {
                     "Notify" => {
@@ -1277,7 +1256,7 @@ impl Notifications {
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         let owner = gio::bus_own_name_on_connection(
             connection,
-            "org.freedesktop.Notifications",
+            freedesktop::NAME.word(),
             gio::BusNameOwnerFlags::NONE,
             |_, _| {},
             |_, _| {},

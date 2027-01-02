@@ -5,8 +5,9 @@
 //!
 //! Oracles: the D-Bus Specification (every object answers `Introspect` and
 //! `Peer.Ping`; an introspection is the format of its DTD, its children
-//! named), gnome-session's interface as GTK and the shell read it, and
-//! `sd_notify(3)`'s watchdog.
+//! named), the objects' descriptions -- the interface crate's three methods
+//! among them --, gnome-session's interface as GTK and the shell read it,
+//! and `sd_notify(3)`'s watchdog.
 
 mod common;
 
@@ -20,22 +21,25 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::address::Unnamed;
 use atomos_dbus::connection::{Connection, QUEUED_BYTES};
-use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::description::{Interface, Object};
+use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
 use atomos_journal::Recording;
 use atomos_journal::message::session_manager::SESSION_MANAGER_SERVING;
 use atomos_journal::notify::{RESTING, Told};
 use atomos_session_manager::ending::ASKED_AT_MOST;
-use atomos_session_manager::interface::{GENERAL_ERROR, INTERFACE, NAME, PATH};
+use atomos_session_manager::interface::{INHIBITOR, MANAGER};
 use atomos_session_manager::program::{Error, Places, Service};
+use atomos_session_manager_interface::gnome::{self, GENERAL_ERROR, NAME, PATH};
 use atomos_syscall::net::SendFlags;
 use atomos_testkit::bus::{Bus, Client, Configuration, Scripted};
 use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    Hold, INHIBITION, Journal, LOGOUT, SWITCH, Said, Session, awaited_let_go, refused, value,
+    Hold, INHIBITION, Journal, LOGOUT, SWITCH, Said, Session, awaited_let_go, refused,
+    refused_with, value,
 };
 
 /// The environment `pairs` give.
@@ -134,46 +138,85 @@ fn the_service_ends_when_its_session_bus_goes() {
     ));
 }
 
-/// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
+/// The document `Introspect` answers at `path`, asked by the app.
+fn introspected(session: &mut Session, path: &str) -> String {
+    let Value::String(text) = value(Session::call_at(
+        &mut session.app,
+        path,
+        specified::INTROSPECTABLE,
+        "Introspect",
+        Vec::new(),
+    )) else {
+        panic!("a string");
+    };
+    text
+}
+
+/// The object of `interface` alone, described.
+fn described(interface: &'static Interface) -> Object {
+    Object::new(&[interface]).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Verifies: R23.15, D-20261229-0227. Technique: example. Oracle: the
+/// objects' descriptions -- the interface crate's three methods
+/// (`gnome::DESCRIBED`) among the manager's, each as described -- and the
+/// D-Bus Specification's children of an object.
 #[test]
-fn the_objects_introspect_as_their_interfaces_with_each_inhibition_a_child() {
+fn the_objects_introspect_as_their_descriptions_with_each_inhibition_a_child() {
     let mut session = Session::serving(&Said::desktop());
     let cookie = session.inhibit("de.ts13.atomos.Files", "Copying", LOGOUT);
-    let introspected = |session: &mut Session, path: &str| {
-        let Value::String(text) = value(Session::call_at(
-            &mut session.app,
-            path,
-            specified::INTROSPECTABLE,
-            "Introspect",
-            Vec::new(),
-        )) else {
-            panic!("a string");
-        };
-        text
-    };
+    // Every method the interface crate describes is the manager's, with the
+    // same arguments.
+    for method in gnome::DESCRIBED.methods() {
+        assert_eq!(
+            MANAGER.method(method.name()),
+            Some(method),
+            "{}",
+            method.name()
+        );
+    }
+    let child = format!("Inhibitor{cookie}");
     let manager = introspected(&mut session, PATH);
+    assert_eq!(
+        manager,
+        described(&MANAGER).document_with(&[child.as_str()])
+    );
+    // The shapes the shell and GTK read, as the description writes them:
+    // the shipped `CanShutdown` answered `b` once, the shell read `u`.
     for part in [
         "<interface name=\"org.gnome.SessionManager\">",
-        "<method name=\"Inhibit\">",
         "<arg name=\"toplevel_xid\" type=\"u\" direction=\"in\"/>",
         "<signal name=\"InhibitorAdded\">",
         "<property name=\"InhibitedActions\" type=\"u\" access=\"read\"/>",
         "<method name=\"Suspend\"/>",
-        "<method name=\"CanSuspend\">\n      <arg name=\"availability\" type=\"u\" direction=\"out\"/>",
-        "<method name=\"CanShutdown\">\n      <arg name=\"availability\" type=\"u\" direction=\"out\"/>",
-        "<method name=\"CanReboot\">\n      <arg name=\"availability\" type=\"u\" direction=\"out\"/>",
-        &format!("<node name=\"Inhibitor{cookie}\"/>"),
+        "<method name=\"CanSuspend\">\n   <arg name=\"availability\" type=\"u\" direction=\"out\"/>",
+        "<method name=\"CanShutdown\">\n   <arg name=\"availability\" type=\"u\" direction=\"out\"/>",
+        "<method name=\"CanReboot\">\n   <arg name=\"availability\" type=\"u\" direction=\"out\"/>",
     ] {
         assert!(manager.contains(part), "{part} in {manager}");
     }
-    assert!(manager.starts_with("<node>\n") && manager.ends_with("</node>\n"));
-    let inhibitor = introspected(
-        &mut session,
-        &format!("/org/gnome/SessionManager/Inhibitor{cookie}"),
+    let path = format!("{PATH}/{child}");
+    assert_eq!(
+        introspected(&mut session, &path),
+        described(&INHIBITOR).document()
     );
-    assert!(
-        inhibitor.contains("<method name=\"GetAppId\">"),
-        "{inhibitor}"
+    // Given back: no child, and no object at its path.
+    session
+        .call("Uninhibit", vec![cookie.into()])
+        .expect("given back");
+    assert_eq!(
+        introspected(&mut session, PATH),
+        described(&MANAGER).document_with(&[])
+    );
+    assert_eq!(
+        refused(Session::call_at(
+            &mut session.app,
+            &path,
+            specified::INTROSPECTABLE,
+            "Introspect",
+            Vec::new()
+        )),
+        "org.freedesktop.DBus.Error.UnknownObject"
     );
 }
 
@@ -182,6 +225,32 @@ fn the_objects_introspect_as_their_interfaces_with_each_inhibition_a_child() {
 fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
     let mut session = Session::serving(&Said::desktop());
     Session::call_at(&mut session.app, PATH, specified::PEER, "Ping", Vec::new()).expect("pinged");
+    // The machine's identity kept, as the service kept it before its
+    // connection answered `Peer`.
+    assert_eq!(
+        refused(Session::call_at(
+            &mut session.app,
+            PATH,
+            specified::PEER,
+            "GetMachineId",
+            Vec::new()
+        )),
+        "org.freedesktop.DBus.Error.UnknownMethod"
+    );
+    // Refused in the description's words, never the caller's.
+    assert_eq!(
+        refused_with(Session::call_at(
+            &mut session.app,
+            PATH,
+            NAME,
+            "RegisterClient",
+            Vec::new()
+        )),
+        (
+            "org.freedesktop.DBus.Error.UnknownMethod".to_owned(),
+            "the interface org.gnome.SessionManager has no such method".to_owned()
+        )
+    );
     for (path, interface, member, error) in [
         (
             PATH,
@@ -226,13 +295,21 @@ fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
             "{member} at {path}"
         );
     }
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: specification --
+/// the D-Bus Specification's `Properties`: the one property described read,
+/// and a property, an interface or arguments the object has not refused.
+#[test]
+fn the_manager_s_property_is_read_and_what_it_has_not_refused() {
+    let mut session = Session::serving(&Said::desktop());
     let properties = specified::PROPERTIES;
     let all = value(Session::call_at(
         &mut session.app,
         PATH,
         properties,
         "GetAll",
-        vec![INTERFACE.into()],
+        vec![NAME.word().into()],
     ));
     assert_eq!(
         all.array()
@@ -243,7 +320,7 @@ fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
     );
     for (body, error) in [
         (
-            vec![Value::from(INTERFACE), "Renderer".into()],
+            vec![Value::from(NAME.word()), "Renderer".into()],
             "org.freedesktop.DBus.Error.UnknownProperty",
         ),
         (
@@ -277,6 +354,32 @@ fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
         )),
         "org.freedesktop.DBus.Error.UnknownInterface"
     );
+}
+
+/// Verifies: M3.418. Technique: example, a call that asks for no reply
+/// before one that asks for one. Oracle: specification -- the D-Bus
+/// Specification's `NO_REPLY_EXPECTED`: no reply comes of it, and the
+/// service, which takes its calls in order, has answered the next call
+/// after it.
+#[test]
+fn a_call_that_expects_no_reply_is_answered_with_none() {
+    let mut session = Session::serving(&Said::desktop());
+    let quiet = Message::method_call(PATH, "Introspect")
+        .and_then(|call| call.with_interface(specified::INTROSPECTABLE))
+        .and_then(|call| call.with_destination(NAME.word()))
+        .expect("a call")
+        .with_flags(Flags::NO_REPLY_EXPECTED);
+    let serial = session
+        .app
+        .send(&quiet, Timeout::Answer.duration())
+        .expect("sent");
+    assert_eq!(
+        value(session.call("IsInhibited", vec![Value::from(1_u32)])),
+        Value::Boolean(false)
+    );
+    while let Some(kept) = session.app.kept() {
+        assert_ne!(kept.reply_serial(), Some(serial), "{kept:?}");
+    }
 }
 
 /// Verifies: REQ-OBSERVE-392, R22.5. Technique: state-transition.

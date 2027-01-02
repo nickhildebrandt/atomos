@@ -88,17 +88,49 @@
 //! - The sound server not reached, hung or gone: said, and tried again as
 //!   [`crate::sound::connection`] says; meanwhile the sound is published as
 //!   not known.
+//!
+//! **Its objects on the session bus**, under the name
+//! `de.ts13.atomos.SettingsDaemon`, are served from their one description
+//! each (`atomos_settingsd_interface`, decision 0215) by atomos-dbus's
+//! served form ([`atomos_dbus::served`]): `Introspect`, `Get`, `GetAll` and
+//! `Set` answered from the description, and a call it does not describe
+//! refused by its standard error; `Peer` is the connection's own. Between
+//! the root and the objects, a path's `Introspect` lists what is below it;
+//! any other path is no object.
+//!
+//! - `de.ts13.atomos.SettingsDaemon.Power`: the panel's brightness, set and
+//!   stepped through logind and answered with the level the panel has now
+//!   ([`crate::backlight`]); what the idle policy made of the display; and
+//!   the battery's four -- its charge, whether it charges, whether the
+//!   machine runs on it (decision 0448) and its warning --, the shell's
+//!   battery indicator's source over the session bus, as every desktop
+//!   component speaks to another (Q-629): the daemon is the one reader of
+//!   the power service's state in the session, and the indicator shows
+//!   what the notices are made of.
+//! - `de.ts13.atomos.SettingsDaemon.Sound`: the sound server's volumes
+//!   ([`crate::sound`]).
+//!
+//! Every change is announced by `PropertiesChanged` with the new value,
+//! before the write or the step that made it is answered. Nothing of them
+//! is privileged (rulebook R22.35): they do nothing the person cannot do
+//! with logind or their own sound server directly, and the session bus is
+//! the person's alone.
 
 use std::ffi::OsString;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::address;
 use atomos_dbus::connection::Connection;
+use atomos_dbus::description::{self, Interface, Method, Object, Property};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::owner::{self, Followed};
+use atomos_dbus::served::{self, Answered, Failure, Implementation, Outcome};
+use atomos_dbus::specified::INVALID_ARGS;
+use atomos_dbus::value::Value;
 use atomos_directories::Directories;
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -113,6 +145,9 @@ use atomos_journal::message::settingsd::{
     SETTINGSD_VIRTUALISATION_UNKNOWN,
 };
 use atomos_journal::notify::Supervisor;
+use atomos_notifications_interface::freedesktop;
+use atomos_settingsd_interface as interface;
+use atomos_settingsd_interface::sound::Change;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
 use atomos_systemd_client::manager::{self, Instance};
@@ -123,13 +158,12 @@ use crate::backlight::{self, Backlight};
 use crate::bluetooth::{self, Hosted};
 use crate::idle::{Conditions, SHOWN_ON_MAINS, Timings};
 use crate::idling::{self, Heard, Idling};
-use crate::interface::{self, Handled, Published};
 use crate::journal::{idleness_unwatched, power_subscribed_again};
 use crate::logind::{self, Told};
 use crate::notices;
 use crate::power::{self, Power};
-use crate::sound::{self, connection::Connection as Sound, object};
-use crate::state::{Effect, State};
+use crate::sound::{self, connection::Connection as Sound};
+use crate::state::{Asked, Effect, State};
 
 /// How long a call on a bus is waited for.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -266,12 +300,12 @@ pub enum Error {
     /// A match rule could not be made.
     #[error("a match rule could not be made")]
     Rule(#[from] atomos_dbus::matching::Error),
-    /// An answer could not be made.
+    /// An object's description describes no object that may be served.
+    #[error("an object's description describes no object that may be served")]
+    Described(#[from] description::Error),
+    /// An answer or an announcement could not be made.
     #[error("an answer could not be made")]
-    Answer(#[from] interface::Error),
-    /// A notification could not be made.
-    #[error("a notification could not be made")]
-    Notice(#[from] notices::Error),
+    Answer(#[from] served::Error),
     /// The person has no graphical session.
     #[error("the person has no graphical session")]
     NoSession,
@@ -327,7 +361,10 @@ pub struct Daemon {
     /// The end of the panel's showing.
     showing: OwnedFd,
     state: State,
-    published: Published,
+    /// The objects served on the session bus.
+    objects: Rc<Objects>,
+    /// What the power's object publishes.
+    published: interface::power::Power,
     notified: [Option<u32>; 2],
     /// When systemd is next told the daemon is alive, where it watches.
     beat_at: Option<Instant>,
@@ -336,8 +373,21 @@ pub struct Daemon {
     /// The sound server, where the person has a runtime directory.
     sound: Option<Sound>,
     /// What the sound's object publishes.
-    sound_published: sound::Published,
+    sound_published: interface::sound::Sound,
 }
+
+/// The daemon's objects on the session bus, each of its one description,
+/// made once at the start.
+#[derive(Debug)]
+struct Objects {
+    /// `de.ts13.atomos.SettingsDaemon.Power`.
+    power: Object,
+    /// `de.ts13.atomos.SettingsDaemon.Sound`.
+    sound: Object,
+}
+
+/// The paths of the objects served.
+const SERVED: [&str; 2] = [interface::power::PATH, interface::sound::PATH];
 
 /// Which bus a call goes over.
 #[derive(Debug, Clone, Copy)]
@@ -360,6 +410,10 @@ impl Daemon {
         pace: Pace,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Self, Error> {
+        let objects = Rc::new(Objects {
+            power: Object::new(&[&interface::power::DESCRIBED])?,
+            sound: Object::new(&[&interface::sound::DESCRIBED])?,
+        });
         let mut system = Connection::open(&places.system_bus, ANSWER).map_err(system_bus)?;
         let session_path = session_of(&places.users, places.uid)?;
         for rule in logind::rules(&session_path)? {
@@ -369,6 +423,10 @@ impl Daemon {
         system.keep_only_from(logind.heeded());
         let conditions = conditions(&mut system, &session_path, places.uid, journal)?;
         let mut session = Connection::open(&places.session_bus, ANSWER).map_err(session_bus)?;
+        // `Peer.GetMachineId` refused as no method, as the daemon refused it
+        // before the connection answered `Peer`: what asks the person's
+        // settings has no need of the machine's identity (decision 0150).
+        session.keep_machine_identity();
         // DBUS_NAME_FLAG_DO_NOT_QUEUE: one daemon a session, never a second
         // waiting behind it.
         if session
@@ -418,12 +476,13 @@ impl Daemon {
             idling,
             showing,
             state,
+            objects,
             published,
             notified: [None, None],
             beat_at: None,
             bluetooth,
             sound,
-            sound_published: sound::Published::default(),
+            sound_published: interface::sound::Sound::default(),
         };
         if let Some(idling) = &mut daemon.idling {
             idling.ask(daemon.state.delays())?;
@@ -790,76 +849,105 @@ impl Daemon {
         Ok(())
     }
 
-    /// What came on the session bus: calls of the object.
+    /// What came on the session bus: calls of the objects, each answered
+    /// from its description; at a path between the root and the objects,
+    /// `Introspect` lists what is below it, and at any other, no object is
+    /// served.
     fn session_messages(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
+        let objects = Rc::clone(&self.objects);
         while let Some(call) = self.session.receive(Duration::ZERO).map_err(session_bus)? {
-            if object::of_object(&call) {
-                let answer = self.sound_call(&call, journal)?;
-                self.session.send(&answer, ANSWER).map_err(session_bus)?;
+            if call.kind() != Kind::MethodCall {
                 continue;
             }
-            // Answered with the level the panel has now.
-            if call.kind() == Kind::MethodCall {
-                self.read_level(journal)?;
-            }
-            let answer = match interface::handled(&call, &self.published)? {
-                Handled::Nothing => continue,
-                Handled::Answer(answer) => answer,
-                Handled::Brightness(asked) => {
-                    let wanted = self.state.backlight().and_then(|panel| {
-                        let level = read_level(&self.backlights, panel)?;
-                        Some((panel.name().to_owned(), self.state.asked(level, asked)?))
-                    });
-                    match wanted {
-                        None => interface::no_backlight(&call)?,
-                        Some((backlight, level)) => {
-                            match self.set_level(&backlight, level, journal)? {
-                                Ok(()) => {
-                                    let effects = self.state.level_set(level);
-                                    self.apply(effects, journal)?;
-                                    let percent = self.state.brightness().unwrap_or_default();
-                                    interface::brightness_answer(&call, Ok(percent))?
-                                }
-                                Err(error) => {
-                                    interface::brightness_answer(&call, Err(&said(&error)))?
-                                }
-                            }
-                        }
-                    }
+            let path = call.path().map_or("", |path| -> &str { path });
+            let reply = match path {
+                interface::power::PATH => {
+                    // Answered with the level the panel has now.
+                    self.read_level(journal)?;
+                    let mut serving = Brightness {
+                        daemon: &mut *self,
+                        journal: &mut *journal,
+                        failed: None,
+                    };
+                    let answered = served::answer(&objects.power, &[], &call, &mut serving);
+                    sent_after(serving.failed, answered)?
                 }
+                interface::sound::PATH => {
+                    let mut serving = Volumes {
+                        daemon: &mut *self,
+                        journal: &mut *journal,
+                        failed: None,
+                    };
+                    let answered = served::answer(&objects.sound, &[], &call, &mut serving);
+                    sent_after(serving.failed, answered)?
+                }
+                _ => served::answer_unserved(&served::children(SERVED, path), &call)?,
             };
-            self.session.send(&answer, ANSWER).map_err(session_bus)?;
+            // None to a call that asks for none.
+            reply.into_iter().try_for_each(|reply| {
+                self.session
+                    .send(&reply, ANSWER)
+                    .map(drop)
+                    .map_err(session_bus)
+            })?;
         }
         Ok(())
     }
 
-    /// The answer to `call` of the sound's object: a change asked of the
-    /// sound server, its effect published before the answer, so that the
-    /// caller hears the new value before its write's end.
-    fn sound_call(
+    /// The panel set to the brightness `asked` through logind, its effect
+    /// published: the refusal a call or a write is answered with where the
+    /// machine has no backlight or logind refused, and the daemon's own
+    /// failure, which ends it.
+    fn brightness(
         &mut self,
-        call: &Message,
+        asked: Asked,
         journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<Message, Error> {
-        match object::handled(call, &self.sound_published)? {
-            object::Handled::Answer(answer) => Ok(answer),
-            object::Handled::Change(change) => {
-                let asked = self
-                    .sound
-                    .as_mut()
-                    .map_or(Err(sound::Refusal::NoServer), |sound| {
-                        sound.ask(&change, Instant::now(), journal).map(drop)
-                    });
-                self.publish_sound()?;
-                Ok(object::change_answer(call, asked.as_ref().copied())?)
-            }
+    ) -> Result<Result<(), Failure>, Error> {
+        let wanted = self.state.backlight().and_then(|panel| {
+            let level = read_level(&self.backlights, panel)?;
+            Some((panel.name().to_owned(), self.state.asked(level, asked)?))
+        });
+        let Some((backlight, level)) = wanted else {
+            return Ok(Err(no_backlight()));
+        };
+        if let Err(error) = self.set_level(&backlight, level, journal)? {
+            return Ok(Err(Failure::new(interface::power::FAILED, said(&error))));
         }
+        let effects = self.state.level_set(level);
+        self.apply(effects, journal)?;
+        Ok(Ok(()))
+    }
+
+    /// `change` asked of the sound server, its effect published before the
+    /// write is answered, so that the caller hears the new value before its
+    /// write's end: the refusal the write is answered with, and the
+    /// daemon's own failure, which ends it.
+    fn sound_change(
+        &mut self,
+        change: &Change,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<Result<(), Failure>, Error> {
+        let asked = self
+            .sound
+            .as_mut()
+            .map_or(Err(sound::Refusal::NoServer), |sound| {
+                sound.ask(change, Instant::now(), journal).map(drop)
+            });
+        self.publish_sound()?;
+        Ok(asked.map_err(sound::Refusal::failure))
     }
 
     /// Publishes what changed of the sound, announcing it.
     fn publish_sound(&mut self) -> Result<(), Error> {
-        let now = sound::Published::of(self.sound.as_ref().and_then(Sound::snapshot));
-        if let Some(signal) = object::changed(&self.sound_published, &now)? {
+        let now = sound::published(self.sound.as_ref().and_then(Sound::snapshot));
+        let changed = now.changed_from(&self.sound_published);
+        if !changed.is_empty() {
+            let signal = served::changed(
+                interface::sound::PATH,
+                &interface::sound::DESCRIBED,
+                &changed,
+                &[],
+            )?;
             self.session.send(&signal, ANSWER).map_err(session_bus)?;
         }
         self.sound_published = now;
@@ -1035,15 +1123,16 @@ impl Daemon {
                 }
                 Effect::Notify(notice) => {
                     let slot = notice.slot() as usize;
-                    let call = notices::notify(notice, self.notified[slot].unwrap_or_default())?;
+                    let call =
+                        notices::notification(notice, self.notified[slot].unwrap_or_default())
+                            .call()?;
                     self.notified[slot] = self
                         .called(Bus::Session, &call, journal)
-                        .as_ref()
-                        .and_then(notices::id);
+                        .and_then(|answer| freedesktop::notified(&answer).ok());
                 }
                 Effect::Withdraw(slot) => {
                     if let Some(id) = self.notified[slot as usize].take() {
-                        let call = notices::close(id)?;
+                        let call = freedesktop::close(id)?;
                         self.called(Bus::Session, &call, journal);
                     }
                 }
@@ -1071,7 +1160,14 @@ impl Daemon {
     /// Publishes what changed, announcing it.
     fn publish(&mut self) -> Result<(), Error> {
         let now = published(&self.state);
-        if let Some(signal) = interface::changed(&self.published, &now)? {
+        let changed = now.changed_from(&self.published);
+        if !changed.is_empty() {
+            let signal = served::changed(
+                interface::power::PATH,
+                &interface::power::DESCRIBED,
+                &changed,
+                &[],
+            )?;
             self.session.send(&signal, ANSWER).map_err(session_bus)?;
         }
         self.published = now;
@@ -1130,10 +1226,10 @@ impl Daemon {
     }
 }
 
-/// What the interface publishes of `state`.
-fn published(state: &State) -> Published {
+/// What the power's object publishes of `state`.
+fn published(state: &State) -> interface::power::Power {
     let power = state.power();
-    Published {
+    interface::power::Power {
         brightness: state.brightness(),
         display: state.display(),
         battery: power.and_then(|power| power.percent),
@@ -1141,6 +1237,136 @@ fn published(state: &State) -> Published {
         on_battery: power.is_some_and(Power::on_battery),
         warning: state.warning(),
     }
+}
+
+/// The power's object served over the daemon: its properties what it
+/// published, its steps and its brightness written set through logind.
+struct Brightness<'a> {
+    daemon: &'a mut Daemon,
+    journal: &'a mut dyn atomos_journal::Journal,
+    /// The daemon's own failure met while it answered, which ends it.
+    failed: Option<Error>,
+}
+
+impl Brightness<'_> {
+    /// The brightness `asked` reached: the refusal it is answered with,
+    /// where it is refused.
+    fn reach(&mut self, asked: Asked) -> Result<(), Failure> {
+        let reached = self.daemon.brightness(asked, self.journal);
+        let failure = Failure::new(
+            interface::power::FAILED,
+            "the daemon failed while it set the brightness",
+        );
+        kept_apart(reached, failure, &mut self.failed)
+    }
+}
+
+impl Implementation for Brightness<'_> {
+    fn call(&mut self, _: &'static Interface, method: &'static Method, _: &Message) -> Outcome {
+        // The interface's methods are its two steps.
+        let asked = if *method == interface::power::STEP_UP {
+            Asked::Up
+        } else {
+            Asked::Down
+        };
+        match self.reach(asked) {
+            Ok(()) => {
+                let percent = self.daemon.state.brightness().unwrap_or_default();
+                Outcome::Returned(vec![i32::from(percent).into()])
+            }
+            Err(failure) => Outcome::Failed(failure),
+        }
+    }
+
+    fn property(&self, _: &'static Interface, property: &'static Property) -> Value {
+        // Every property of the description has its value in the record.
+        self.daemon
+            .published
+            .value(property)
+            .unwrap_or(Value::Int32(-1))
+    }
+
+    fn set(
+        &mut self,
+        _: &'static Interface,
+        _: &'static Property,
+        value: Value,
+    ) -> Result<(), Failure> {
+        // The brightness is the one property that may be written.
+        if self.daemon.published.brightness.is_none() {
+            return Err(no_backlight());
+        }
+        let percent = interface::power::asked_brightness(&value)
+            .ok_or_else(|| Failure::new(INVALID_ARGS, "a brightness is from 0 to 100"))?;
+        self.reach(Asked::Percent(percent))
+    }
+}
+
+/// The sound's object served over the daemon: its properties what it
+/// published, a write asked of the sound server.
+struct Volumes<'a> {
+    daemon: &'a mut Daemon,
+    journal: &'a mut dyn atomos_journal::Journal,
+    /// The daemon's own failure met while it answered, which ends it.
+    failed: Option<Error>,
+}
+
+impl Implementation for Volumes<'_> {
+    fn property(&self, _: &'static Interface, property: &'static Property) -> Value {
+        // Every property of the description has its value in the record.
+        self.daemon
+            .sound_published
+            .value(property)
+            .unwrap_or(Value::Int32(-1))
+    }
+
+    fn set(
+        &mut self,
+        _: &'static Interface,
+        property: &'static Property,
+        value: Value,
+    ) -> Result<(), Failure> {
+        let change = Change::of(property, &value)
+            .map_err(|unasked| Failure::new(INVALID_ARGS, atomos_error::said(&unasked)))?;
+        let asked = self.daemon.sound_change(&change, self.journal);
+        kept_apart(asked, sound::Refusal::NoServer.failure(), &mut self.failed)
+    }
+}
+
+/// What a call is answered with of `answered`, the daemon's answer or its
+/// own failure: the refusal or nothing the daemon answered, or `failure`
+/// where it failed, its own failure kept in `failed`, which ends it once
+/// the call is answered.
+fn kept_apart(
+    answered: Result<Result<(), Failure>, Error>,
+    failure: Failure,
+    failed: &mut Option<Error>,
+) -> Result<(), Failure> {
+    let asked = answered.as_ref().map_or(Err(failure), Clone::clone);
+    *failed = answered.err();
+    asked
+}
+
+/// The reply to send of `answered`, where the daemon did not fail while it
+/// answered (`failed`).
+fn sent_after(
+    failed: Option<Error>,
+    answered: Result<Answered, served::Error>,
+) -> Result<Option<Message>, Error> {
+    // The daemon's own failure first, which ends it.
+    failed.map_or(Ok(()), Err)?;
+    // Each change, a set's among them, is announced once, by the daemon's
+    // own publishing before the answer: the signal the answer gives is
+    // the same change, and is not sent again.
+    Ok(answered?.reply)
+}
+
+/// The refusal of a brightness asked of a machine without a backlight.
+fn no_backlight() -> Failure {
+    Failure::new(
+        interface::power::NO_BACKLIGHT,
+        "the machine has no backlight",
+    )
 }
 
 /// Arms `timer` to expire `after` from now.

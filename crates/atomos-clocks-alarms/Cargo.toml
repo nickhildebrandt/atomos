@@ -65,6 +65,9 @@ atomos-gstreamer = { workspace = true }
 atomos-journal = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
+# The Desktop Notifications Specification's name, whose owner the service
+# asks after before an alarm rings (§5d rule 4).
+atomos-notifications-interface = { workspace = true }
 # Its command line answered on its streams: its help and its version on
 # standard output, a refusal where the program says it
 # (atomos_output::invoked, §6b).
@@ -101,6 +104,10 @@ thiserror = { workspace = true }
 # program, its unit, its bus name -- held to the service's own (§11: the
 # Apache crates depend on none of the GPL's, so they write them again).
 atomos-config = { workspace = true }
+# The Desktop Notifications Specification's interface as its crate
+# describes it, the test's notification server's document written from it
+# (§5d rule 4).
+atomos-dbus = { workspace = true }
 # The harness of a GLib target, its private bus among it (decision 0104).
 atomos-desktop-testkit = { workspace = true }
 # The label colours the live items' tests give a timer and an alarm

@@ -7,8 +7,9 @@
 
 use std::time::Instant;
 
-use atomos_settingsd::sound::Published;
 use atomos_settingsd::sound::connection::Connection;
+use atomos_settingsd::sound::published;
+use atomos_settingsd_interface::sound::Sound;
 use atomos_syscall::event::PollFd;
 use atomos_syscall::time::Timespec;
 use atomos_testkit::own_time::Within;
@@ -25,12 +26,12 @@ pub(crate) fn served_until(
     journal: &mut Journal,
     what: &str,
     log: &dyn Fn() -> String,
-    done: impl Fn(&Published) -> bool,
-) -> Published {
+    done: impl Fn(&Sound) -> bool,
+) -> Sound {
     served_until_it(connection, journal, what, log, |connection| {
-        done(&Published::of(connection.snapshot()))
+        done(&published(connection.snapshot()))
     });
-    Published::of(connection.snapshot())
+    published(connection.snapshot())
 }
 
 /// `connection` served as [`served_until`] serves it, until it holds
@@ -52,10 +53,10 @@ pub(crate) fn served_until_it(
         if done(connection) {
             return;
         }
-        let published = Published::of(connection.snapshot());
+        let shown = published(connection.snapshot());
         assert!(
             !within.passed(),
-            "waited in vain for {what}: {published:?}\n{}\n{}",
+            "waited in vain for {what}: {shown:?}\n{}\n{}",
             journal.text(),
             log()
         );

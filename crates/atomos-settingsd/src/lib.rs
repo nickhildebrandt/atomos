@@ -17,11 +17,11 @@
 //! - [`state`]: what the daemon knows, and what each event makes it do.
 //! - [`logind`]: what it asks of logind and reads of it.
 //! - [`notices`]: its notifications.
-//! - [`interface`]: its object on the session bus.
 //! - [`idling`]: the compositor's count of the person's absence.
 //! - [`bluetooth`]: Bluetooth, hosted for Settings and the shell.
 //! - [`sound`]: the sound server's volumes, for the shell (decision 0241).
-//! - [`program`]: its connections and its loop.
+//! - [`program`]: its connections and its loop, and its objects on the
+//!   session bus, served from `atomos-settingsd-interface`'s descriptions.
 //! - [`command_line`]: its command line's tree, by which `main` reads its
 //!   words.
 
@@ -32,7 +32,6 @@ pub mod bluetooth;
 pub mod command_line;
 pub mod idle;
 pub mod idling;
-pub mod interface;
 mod journal;
 pub mod logind;
 pub mod notices;

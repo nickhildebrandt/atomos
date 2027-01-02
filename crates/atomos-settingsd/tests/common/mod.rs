@@ -15,7 +15,6 @@ pub(crate) mod bus;
 pub(crate) mod compositor;
 pub(crate) mod logind;
 pub(crate) mod machine;
-pub(crate) mod message;
 pub(crate) mod power;
 pub(crate) mod served;
 pub(crate) mod sound;
@@ -27,6 +26,30 @@ use std::time::{Duration, Instant};
 use atomos_journal::Recording;
 use atomos_settingsd::idle::Conditions;
 use atomos_testkit::timeout::Timeout;
+
+/// The int32 an answer carries.
+pub(crate) fn percent(
+    answer: Result<atomos_dbus::message::Message, atomos_dbus::connection::Error>,
+) -> i32 {
+    match answer
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .body()
+    {
+        Ok([atomos_dbus::value::Value::Int32(percent)]) => *percent,
+        other => panic!("an int32, not {other:?}"),
+    }
+}
+
+/// The name of the error a call was refused with.
+pub(crate) fn refused(
+    answer: Result<atomos_dbus::message::Message, atomos_dbus::connection::Error>,
+) -> String {
+    match answer {
+        Err(atomos_dbus::connection::Error::Refused { name, .. }) => name,
+        Err(error) => panic!("{}", atomos_error::said(&error)),
+        Ok(answer) => panic!("refused, not answered {answer:?}"),
+    }
+}
 
 /// An active, unlocked session on mains, nothing held back.
 pub(crate) fn plain() -> Conditions {

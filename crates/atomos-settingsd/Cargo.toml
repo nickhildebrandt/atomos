@@ -82,6 +82,9 @@ atomos-lookup = { workspace = true }
 # The power service's interface and socket, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The notification server's interface, described once: the daemon's notices
+# shown by its typed `Notify` and withdrawn by `CloseNotification`.
+atomos-notifications-interface = { workspace = true }
 # Its command line answered on its streams: its help and its version on
 # standard output, a refusal where the program says it
 # (atomos_output::invoked, §6b).
@@ -96,6 +99,10 @@ atomos-pipewire = { workspace = true }
 # The low battery's charge, written by the one writer of a share (§5d rule
 # 54).
 atomos-quantity-notation = { workspace = true }
+# Its own interface on the session bus, described once (decision 0215): its
+# name and its objects of power and of the sound, served from their
+# descriptions, and the records of what they publish.
+atomos-settingsd-interface = { workspace = true }
 # The kernel's wait, timer and the person the daemon runs as (decision
 # 0125).
 atomos-syscall = { workspace = true }

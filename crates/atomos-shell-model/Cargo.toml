@@ -65,9 +65,12 @@ atomos-error = { workspace = true }
 # longest the shell keeps (decision 0205 point 8): the service's interface
 # crate, never its program's library (§5d rule 4).
 atomos-search-interface = { workspace = true }
-# The settings daemon's backlight, the oracle of the brightness slider's
-# property: a percent shown is asked back without a drift.
-atomos-settingsd = { workspace = true }
+# The settings daemon's interface (decision 0215), the oracle of what the
+# model reads of it: the percent it publishes and the words of its sound's
+# properties -- its interface crate, never its program's library (§5d rule
+# 4); a dev-dependency alone, so that no app that links the model asks the
+# daemon's name.
+atomos-settingsd-interface = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

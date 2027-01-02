@@ -966,12 +966,17 @@ mod tests {
     #[test]
     fn a_published_percent_is_shown_and_minus_one_is_none() {
         // Requirement: decision 0215, -1 where the machine has no backlight
-        // or battery. Technique: boundary values. Oracle: interface.rs.
+        // or battery. Technique: boundary values. Oracle: the settings
+        // daemon's interface crate, which every reader of it reads by.
+        for published in [i32::MIN, -1, 0, 1, 99, 100, 101, i32::MAX] {
+            assert_eq!(
+                percent(published),
+                atomos_settingsd_interface::percent(published),
+                "{published}"
+            );
+        }
         assert_eq!(percent(-1), None);
-        assert_eq!(percent(0), Some(0));
         assert_eq!(percent(100), Some(100));
-        assert_eq!(percent(101), None);
-        assert_eq!(percent(i32::MIN), None);
     }
 
     #[test]
@@ -1378,8 +1383,9 @@ mod tests {
         );
         assert_eq!(
             Direction::ALL.map(Direction::word),
-            ["Output", "Input"],
-            "the daemon's properties' words"
+            atomos_settingsd_interface::sound::Direction::ALL
+                .map(atomos_settingsd_interface::sound::Direction::word),
+            "the daemon's properties' words, its interface crate's"
         );
         assert_eq!(
             Direction::ALL.map(Direction::item),

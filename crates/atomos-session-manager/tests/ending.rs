@@ -25,7 +25,7 @@ use atomos_journal::message::session_manager::{
     SESSION_END_NOT_CONFIRMED, SESSION_END_NOT_MADE, SESSION_SUSPEND_MADE,
     SESSION_SUSPEND_NOT_MADE,
 };
-use atomos_session_manager::interface::GENERAL_ERROR;
+use atomos_session_manager_interface::gnome::GENERAL_ERROR;
 use atomos_testkit::timeout::Timeout;
 
 use common::{

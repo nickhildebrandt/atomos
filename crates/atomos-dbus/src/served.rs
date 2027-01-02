@@ -272,13 +272,21 @@ pub enum Outcome {
 /// values.
 pub trait Implementation {
     /// `call`, of `method` of `interface`, its arguments of the types the
-    /// method takes -- the crate held them to it --, carried out.
+    /// method takes -- the crate held them to it --, carried out. An
+    /// object whose description has no method is never asked; one that has
+    /// and gives no answer of its own refuses every call as no method.
     fn call(
         &mut self,
         interface: &'static Interface,
         method: &'static Method,
         call: &Message,
-    ) -> Outcome;
+    ) -> Outcome {
+        let _ = (method, call);
+        Outcome::Failed(Failure {
+            name: UNKNOWN_METHOD,
+            text: Refusal::unknown_method(interface).text,
+        })
+    }
 
     /// The value now of `property` of `interface`, which may be read: of
     /// its type.
@@ -446,6 +454,30 @@ pub fn answer_unserved(
         ));
     }
     Refusal::unknown_object().answer(call).map(Some)
+}
+
+/// The names of the paths among `served` one element below `path`, or of
+/// the elements below it that lead to them, each once, in the order they
+/// first come: what a path's `Introspect` lists as the objects below it
+/// ([`answer`]'s and [`answer_unserved`]'s `children`).
+#[must_use]
+pub fn children<'a>(served: impl IntoIterator<Item = &'a str>, path: &str) -> Vec<&'a str> {
+    let prefix = if path == "/" {
+        "/".to_owned()
+    } else {
+        format!("{path}/")
+    };
+    let mut names: Vec<&'a str> = Vec::new();
+    for below in served
+        .into_iter()
+        .filter_map(|served| served.strip_prefix(prefix.as_str()))
+    {
+        let name = below.split('/').next().unwrap_or(below);
+        if !name.is_empty() && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
 }
 
 /// The answer to `call` where it is a call of [`PEER`], which every
@@ -753,7 +785,7 @@ mod tests {
 
     use super::{
         Error, Failure, Identity, Implementation, MACHINE_ID, Outcome, PROPERTIES_CHANGED, Refusal,
-        answer, answer_unserved, changed, machine_id, peer, the_machine_s_id,
+        answer, answer_unserved, changed, children, machine_id, peer, the_machine_s_id,
     };
     use crate::description::{Access, Argument, Interface, Method, Object, Property, Signal};
     use crate::message::{Flags, Kind, Message};
@@ -1290,6 +1322,45 @@ mod tests {
         }
         let told = received(Message::signal("/a", TEST, "Told").expect("a signal"));
         assert!(answer_unserved(&[], &told).expect("answered").is_none());
+    }
+
+    #[test]
+    fn a_path_lists_each_element_below_it_on_the_way_to_what_is_served_once() {
+        // Requirement: R18.2, a path's `Introspect` lists the objects below
+        // it. Technique: example over the root, a path between, a served
+        // path and one beside them. Oracle: the D-Bus Specification's
+        // introspection of a tree, as GDBus lists it.
+        let served = ["/org/a/One", "/org/a/Two", "/org/b", "/de/c"];
+        assert_eq!(children(served, "/"), ["org", "de"]);
+        assert_eq!(children(served, "/org"), ["a", "b"]);
+        assert_eq!(children(served, "/org/a"), ["One", "Two"]);
+        assert_eq!(children(served, "/org/b"), Vec::<&str>::new());
+        assert_eq!(children(served, "/or"), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn an_object_that_answers_no_method_of_its_own_refuses_it_as_none() {
+        // Requirement: R18.2. Technique: example. Oracle: the D-Bus
+        // Specification's UnknownMethod.
+        struct Silent;
+        impl Implementation for Silent {
+            fn property(&self, _: &'static Interface, _: &'static Property) -> Value {
+                Value::Boolean(true)
+            }
+        }
+        let asked = call(Some(TEST), "Ask", Vec::new());
+        let Outcome::Failed(failure) = Silent.call(&SECOND, &SECOND.methods()[0], &asked) else {
+            panic!("a call of an object without methods of its own is refused");
+        };
+        assert_eq!(failure.name(), UNKNOWN_METHOD);
+        assert_eq!(
+            failure.text(),
+            "the interface de.ts13.atomos.Test.Other has no such method"
+        );
+        assert!(matches!(
+            Silent.property(&SECOND, &SERVED.properties()[0]),
+            Value::Boolean(true)
+        ));
     }
 
     /// An ID of the machine's.

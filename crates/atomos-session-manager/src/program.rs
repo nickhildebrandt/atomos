@@ -80,13 +80,14 @@ use atomos_journal::message::session_manager::{
     SESSION_SUSPEND_NOT_MADE,
 };
 use atomos_journal::notify::{Supervisor, Watch};
+use atomos_session_manager_interface::{Flags, gnome};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
 use crate::caller;
 use crate::ending::{self, Answer, Course, End, Mode};
-use crate::inhibition::{Flags, Held, Inhibition, Limits};
-use crate::interface::{self, Handled};
+use crate::inhibition::{Held, Inhibition, Limits, logind_what};
+use crate::interface::{self, Handled, Objects};
 use crate::journal::{end_not_confirmed, end_not_made};
 use crate::logind::{self, Action};
 
@@ -157,6 +158,9 @@ pub enum Error {
     /// An answer could not be made.
     #[error("an answer could not be made")]
     Answer(#[from] interface::Error),
+    /// The objects' descriptions break a rule of their grammars.
+    #[error("the objects' descriptions cannot be served")]
+    Described(#[from] atomos_dbus::description::Error),
     /// Nothing names the session bus, or a bus's variable holds what is no
     /// text.
     #[error(transparent)]
@@ -221,6 +225,8 @@ pub struct Service {
     own: u32,
     /// Where the files that say where a caller runs are read.
     roots: atomos_peer::Roots,
+    /// The objects served, from their descriptions.
+    objects: Objects,
     held: Held,
     /// logind's inhibitors held for the inhibitions, by their cookies.
     forwarded: BTreeMap<u32, OwnedFd>,
@@ -247,8 +253,13 @@ impl Service {
         places: &Places,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Self, Error> {
+        let objects = Objects::new()?;
         let system = Connection::open(&places.system_bus, ANSWER).map_err(system_bus)?;
         let mut session = Connection::open(&places.session_bus, ANSWER).map_err(session_bus)?;
+        // `Peer.GetMachineId` refused as no method, as the service refused
+        // it before the connection answered `Peer`: apps reach it from
+        // sandboxes that hide the machine's identity (decision 0150).
+        session.keep_machine_identity();
         // Who leaves the bus, and the dialog's answers: heard before the
         // name is taken, so that no call comes before them.
         for rule in [owner::departures()?, dialog_rule()?] {
@@ -256,12 +267,12 @@ impl Service {
         }
         // DBUS_NAME_FLAG_DO_NOT_QUEUE: one session manager a session.
         if session
-            .request_name(interface::NAME, 4, ANSWER)
+            .request_name(gnome::NAME, 4, ANSWER)
             .map_err(session_bus)?
             != 1
         {
             return Err(Error::Taken {
-                name: interface::NAME.word(),
+                name: gnome::NAME.word(),
             });
         }
         journal.say(
@@ -269,7 +280,7 @@ impl Service {
             &SESSION_MANAGER_SERVING,
             format_args!(
                 "serving {} for the person {}: the apps' inhibitions forwarded to logind",
-                interface::NAME,
+                gnome::NAME,
                 places.uid
             ),
         );
@@ -279,6 +290,7 @@ impl Service {
             uid: places.uid,
             own: atomos_syscall::process::getuid().as_raw(),
             roots: places.roots.clone(),
+            objects,
             held: Held::new(Limits::SESSION),
             forwarded: BTreeMap::new(),
             asking: None,
@@ -375,13 +387,14 @@ impl Service {
         message: &Message,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
-        let handled = interface::handled(message, &self.held)?;
+        let handled = interface::handled(message, &self.held, &self.objects)?;
         if let Some(refusal) = self.refused(message, &handled, journal)? {
             self.session.send(&refusal, ANSWER).map_err(session_bus)?;
             return Ok(());
         }
         let answer = match handled {
             Handled::Nothing => return self.signal(message, journal),
+            Handled::Quiet => return Ok(()),
             Handled::Answer(answer) => answer,
             Handled::Inhibit(inhibition) => self.inhibit(message, inhibition, journal)?,
             Handled::Uninhibit { cookie, holder } => {
@@ -450,7 +463,7 @@ impl Service {
         inhibition: Inhibition,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Message, Error> {
-        let what = inhibition.flags.logind();
+        let what = logind_what(inhibition.flags);
         let who = named(&inhibition);
         let (reason, flags) = (inhibition.reason.clone(), inhibition.flags);
         let before = self.held.inhibited();
@@ -493,7 +506,7 @@ impl Service {
                 flags.bits()
             ),
         );
-        let signal = interface::inhibitor_signal("InhibitorAdded", cookie)?;
+        let signal = interface::inhibitor_signal(&interface::INHIBITOR_ADDED, cookie)?;
         self.session.send(&signal, ANSWER).map_err(session_bus)?;
         self.changed(before)?;
         Ok(interface::answered(call, vec![cookie.into()])?)
@@ -531,7 +544,7 @@ impl Service {
                 &SESSION_INHIBITION_RELEASED,
                 format_args!("inhibition {cookie} of {} let go", named(inhibition)),
             );
-            let signal = interface::inhibitor_signal("InhibitorRemoved", *cookie)?;
+            let signal = interface::inhibitor_signal(&interface::INHIBITOR_REMOVED, *cookie)?;
             self.session.send(&signal, ANSWER).map_err(session_bus)?;
         }
         self.changed(before)

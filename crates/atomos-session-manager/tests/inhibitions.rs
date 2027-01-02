@@ -14,12 +14,14 @@
 
 mod common;
 
+use atomos_dbus::message::{self, Message};
 use atomos_dbus::value::Value;
 use atomos_journal::message::session_manager::{
     SESSION_INHIBITION_HELD, SESSION_INHIBITION_NOT_FORWARDED, SESSION_INHIBITION_REFUSED,
     SESSION_INHIBITION_RELEASED,
 };
-use atomos_session_manager::interface::{GENERAL_ERROR, INTERFACE, PATH};
+use atomos_session_manager_interface::Flags;
+use atomos_session_manager_interface::gnome::{self, GENERAL_ERROR, NAME, PATH};
 use atomos_testkit::timeout::Timeout;
 
 use common::{
@@ -286,7 +288,7 @@ fn each_inhibition_is_an_object_the_shell_reads_and_its_coming_and_going_is_anno
             PATH,
             atomos_dbus::specified::PROPERTIES,
             "Get",
-            vec![INTERFACE.into(), "InhibitedActions".into()]
+            vec![NAME.word().into(), "InhibitedActions".into()]
         )),
         Value::Variant(Box::new((LOGOUT | SUSPEND).into()))
     );
@@ -362,4 +364,62 @@ fn an_app_that_names_no_identifier_is_named_by_its_connection_at_logind() {
             "block".into()
         ]]
     );
+}
+
+/// A call made by the interface crate, which every name in it is fixed
+/// for.
+fn made(call: Result<Message, message::Error>) -> Message {
+    call.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The service's answer to `call`, made by the interface crate, asked by
+/// the app.
+fn answer_to(session: &mut Session, call: Result<Message, message::Error>) -> Message {
+    session
+        .app
+        .call(&made(call), Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("answered: {}", atomos_error::said(&error)))
+}
+
+/// Whether the service answers that anything holds off `flags`, asked and
+/// read by the interface crate.
+fn inhibits(session: &mut Session, flags: Flags) -> bool {
+    gnome::inhibited(&answer_to(session, gnome::is_inhibited(flags)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Verifies: R23.15, D-20261229-0227. Technique: example. Oracle: the
+/// interface crate's description -- its calls, as Chromium's engine and
+/// GTK make them, are answered by the service as its readers read them.
+#[test]
+fn the_interface_crate_s_calls_are_answered_as_it_reads_them() {
+    let mut session = Session::serving(&Said::desktop());
+    let asked = gnome::Inhibit {
+        application: "org.chromium.Chromium".to_owned(),
+        toplevel: 0,
+        reason: "Playing audio".to_owned(),
+        flags: Flags::SUSPEND.union(Flags::IDLE),
+    };
+    let cookie = gnome::cookie(&answer_to(&mut session, asked.call()))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_ne!(cookie, 0);
+    assert!(inhibits(&mut session, Flags::IDLE));
+    assert!(!inhibits(&mut session, Flags::LOGOUT));
+    assert_eq!(
+        session.logind.calls("Inhibit"),
+        [vec![
+            Value::from("sleep:idle"),
+            "org.chromium.Chromium".into(),
+            "Playing audio".into(),
+            "block".into()
+        ]]
+    );
+    assert_eq!(
+        answer_to(&mut session, gnome::uninhibit(cookie))
+            .body()
+            .ok(),
+        Some(&[][..])
+    );
+    assert!(!inhibits(&mut session, Flags::IDLE));
+    awaited_let_go(&session.inhibitors, &[0], "the inhibition let go at logind");
 }

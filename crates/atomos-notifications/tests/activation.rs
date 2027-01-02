@@ -29,8 +29,9 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_notifications::caller::Caller;
-use atomos_notifications::service::{self, FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH};
+use atomos_notifications::service::{self, Objects};
 use atomos_notifications::store::Store;
+use atomos_notifications_interface::{freedesktop, shell};
 use atomos_wayland::access::{Access, ClientAccess};
 use atomos_wayland::harness::Harness;
 use atomos_wayland_protocols::WireString;
@@ -321,9 +322,10 @@ fn pump<const N: usize>(
 }
 
 /// The daemon's service answered in the test's own process, as the bus
-/// hands it the app's and the desktop shell's calls: each answered on one
-/// store, its messages as the bus carries them.
+/// hands it the app's and the desktop shell's calls: each answered by its
+/// objects on one store, its messages as the bus carries them.
 struct Served {
+    objects: Objects,
     store: Store,
 }
 
@@ -332,6 +334,8 @@ impl Served {
     /// default action, numbered from 1.
     fn holding(count: u32) -> Self {
         let mut daemon = Self {
+            objects: Objects::new()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
             store: Store::default(),
         };
         let strings = |items: &[&str]| -> Value {
@@ -343,8 +347,8 @@ impl Served {
             .into()
         };
         for _ in 0..count {
-            let notify = Message::method_call(FREEDESKTOP_PATH, "Notify")
-                .and_then(|call| call.with_interface(FREEDESKTOP))
+            let notify = Message::method_call(freedesktop::PATH, freedesktop::NOTIFY.name())
+                .and_then(|call| call.with_interface(freedesktop::NAME))
                 .and_then(|call| call.with_sender(APP))
                 .and_then(|call| {
                     call.with_body(vec![
@@ -370,6 +374,7 @@ impl Served {
     fn sent_for(&mut self, call: &Message) -> Vec<Message> {
         let call = carried(call);
         service::answer(
+            &self.objects,
             &mut self.store,
             &call,
             Some(SHELL),
@@ -377,6 +382,7 @@ impl Served {
             1_000,
             "0",
         )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .messages
         .iter()
         .map(carried)
@@ -386,8 +392,8 @@ impl Served {
     /// The desktop shell's `Invoke` of notification `id`'s default action
     /// with `token`: what the daemon sends.
     fn invoked(&mut self, id: u32, token: &str) -> Vec<Message> {
-        let invoke = Message::method_call(PATH, "Invoke")
-            .and_then(|call| call.with_interface(INTERFACE))
+        let invoke = Message::method_call(shell::PATH, shell::INVOKE.name())
+            .and_then(|call| call.with_interface(shell::NAME))
             .and_then(|call| call.with_sender(SHELL))
             .and_then(|call| call.with_body(vec![id.into(), "".into(), token.into()]))
             .expect("a call");

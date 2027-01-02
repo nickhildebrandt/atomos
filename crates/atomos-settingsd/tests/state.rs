@@ -7,8 +7,9 @@ mod common;
 
 use atomos_settingsd::backlight::{Backlight, Kind, Scale};
 use atomos_settingsd::idle::{Conditions, Phase, Timings};
-use atomos_settingsd::power::{Power, Saver, Warning};
-use atomos_settingsd::state::{Asked, Display, Effect, Notice, Slot, State};
+use atomos_settingsd::power::{Power, Saver};
+use atomos_settingsd::state::{Asked, Effect, Notice, Slot, State};
+use atomos_settingsd_interface::power::{Display, Warning};
 
 use common::plain;
 

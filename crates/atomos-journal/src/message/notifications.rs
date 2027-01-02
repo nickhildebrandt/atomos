@@ -2,8 +2,8 @@
 
 //! The messages of atomos-notifications, the atomos Desktop's notification
 //! daemon: its start and its end, its record of the notifications it
-//! holds, kept across a restart, and a notification it refused because it
-//! could not tell who asked.
+//! holds, kept across a restart, a call whose answer it could not make,
+//! and a notification it refused because it could not tell who asked.
 
 use super::declaration::messages;
 
@@ -119,6 +119,29 @@ messages! {
                       this one succeeded, and the record holds every \
                       notification the daemon holds again.",
         remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A call's answer could not be made: the caller is answered Failed and
+    /// the daemon serves on.
+    NOTIFICATIONS_CALL_NOT_ANSWERED = {
+        id: "notifications-call-not-answered",
+        message_id: 0x1a38_e137_2469_432d_9c93_3b60_da9f_ecb7,
+        kind: Operational,
+        category: Reliability,
+        title: "The notification daemon could not answer a call",
+        explanation: "The notification daemon could not make the answer of a \
+                      call -- a value of another type than its description \
+                      says, or an answer larger than a message may be -- for \
+                      the reason the entry says, with the call's member, \
+                      interface and sender. The caller was answered \
+                      org.freedesktop.DBus.Error.Failed, where it waited for \
+                      an answer, and the daemon serves on: every other call \
+                      is answered as before. Each kind of cause is said once \
+                      while the daemon runs: a call that meets it again is \
+                      answered failed as well, and not said again.",
+        remedy: "Report the entry as a defect of atomos: the daemon gives \
+                 only values of its description's types.",
         finding: None,
     };
 

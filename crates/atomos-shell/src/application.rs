@@ -567,7 +567,7 @@ pub fn listen_on(
 mod tests {
     use atomos_arguments::Invocation;
 
-    use super::{ended, invoked};
+    use super::{IDENTIFIER, ended, invoked};
     use crate::command_line::COMMAND_LINE;
 
     /// Verifies: REQ-ARG-16. Technique: boundary -- an invocation of no
@@ -592,5 +592,16 @@ mod tests {
         // the process's end.
         assert_eq!(ended(glib::ExitCode::SUCCESS), glib::ExitCode::SUCCESS);
         assert_eq!(ended(glib::ExitCode::FAILURE), glib::ExitCode::FAILURE);
+    }
+
+    /// Verifies: M22.12. Technique: example. Oracle: specification -- the
+    /// notification daemon's interface crate, whose Notifications1 answers
+    /// the owner of its `SHELL` alone, Do Not Disturb and the list among it
+    /// (until uiportinterfaces gives the name one home): a rename of either
+    /// leaves the shell refused `AccessDenied`.
+    #[test]
+    fn the_shell_s_name_is_the_one_the_notification_daemon_answers() {
+        assert_eq!(IDENTIFIER, atomos_notifications_interface::shell::SHELL);
+        assert_eq!(IDENTIFIER.word(), "de.ts13.atomos.DesktopShell");
     }
 }

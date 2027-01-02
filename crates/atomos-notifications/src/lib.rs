@@ -8,9 +8,10 @@
 //! It serves both interfaces apps send through -- the Desktop
 //! Notifications Specification's `org.freedesktop.Notifications` and GLib's
 //! `org.gtk.Notifications` -- and one of atomos's own that the shell reads
-//! and acts through, answered to the shell alone ([`service`]). A
-//! notification is of the app its sender runs as, told by the bus and the
-//! kernel ([`caller`]). What it
+//! and acts through, answered to the shell alone ([`service`]) -- each
+//! object served from its interface's one description, the crate
+//! atomos-notifications-interface's. A notification is of the app its
+//! sender runs as, told by the bus and the kernel ([`caller`]). What it
 //! holds is the [`store`], each body's markup reduced to what the desktop
 //! shows ([`markup`]), and kept on disk ([`record`]) within a second of a
 //! change and at most once a second ([`pacing`]).

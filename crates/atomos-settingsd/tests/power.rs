@@ -14,7 +14,8 @@ use atomos_power::machine::Degraded;
 use atomos_power::policy::{Hold, Policy, Refused};
 use atomos_power::profile::Profile;
 use atomos_power::supply::{Battery, Supply};
-use atomos_settingsd::power::{Malformed, Power, Saver, Warning};
+use atomos_settingsd::power::{Malformed, Power, Saver};
+use atomos_settingsd_interface::power::Warning;
 
 /// A supply on mains or not, with a battery at `percent` (none where it
 /// says none), charging or not.

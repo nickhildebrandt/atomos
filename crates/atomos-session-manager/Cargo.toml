@@ -44,6 +44,11 @@ atomos-output = { workspace = true }
 atomos-peer = { workspace = true }
 # The shell's name, of which the top bar's unit is named.
 atomos-programs = { workspace = true }
+# GNOME's name and object it serves, the three inhibition methods of
+# org.gnome.SessionManager Chromium's engine and GTK ask, described once
+# for it and its callers, their calls read, and an inhibition's flags
+# (§5d rule 4).
+atomos-session-manager-interface = { workspace = true }
 # The process's user, and the poll of its loop.
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).

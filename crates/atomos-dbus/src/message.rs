@@ -150,6 +150,30 @@ pub enum Error {
     Body(#[source] marshalling::Error),
 }
 
+/// Why a message is no answer of the values a client asked for
+/// ([`Message::returned`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unreturned {
+    /// The callee refused the call, by the error named, saying the text.
+    #[error("the call was refused with {name}: {text}")]
+    Refused {
+        /// The error's name.
+        name: String,
+        /// What it says.
+        text: String,
+    },
+    /// The message is no method's answer.
+    #[error("the message is no method's answer")]
+    NoAnswer,
+    /// The answer's body is not of the signature asked for, or does not
+    /// read.
+    #[error("the answer is not of the signature ({expected})")]
+    Body {
+        /// The signature asked for.
+        expected: String,
+    },
+}
+
 /// A message's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -744,6 +768,36 @@ impl Message {
         }
     }
 
+    /// Its body, where it is a method's answer of `signature`: what a
+    /// client reads of the answer to its call, whatever carried it. A
+    /// refusal is said by its name and text, as the callee wrote them.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreturned`] for a refusal, a message that is no answer, and a
+    /// body that is not of `signature` or does not read.
+    pub fn returned(&self, signature: &str) -> Result<&[Value], Unreturned> {
+        match self.kind {
+            Kind::MethodReturn => {}
+            Kind::Error => {
+                return Err(Unreturned::Refused {
+                    name: self
+                        .error_name()
+                        .map_or_else(String::new, ToString::to_string),
+                    text: self.error_text().unwrap_or_default().to_owned(),
+                });
+            }
+            Kind::MethodCall | Kind::Signal => return Err(Unreturned::NoAnswer),
+        }
+        let body = || Unreturned::Body {
+            expected: signature.to_owned(),
+        };
+        if self.signature.as_ref() != signature {
+            return Err(body());
+        }
+        self.body().map_err(|_| body())
+    }
+
     /// Its body held to its signature and its descriptors in full, as
     /// [`Message::body`] holds it, without a value made: of a message read,
     /// once, and the first arguments' places kept. What a bus checks before
@@ -1181,7 +1235,7 @@ mod tests {
 
     use atomos_namespace::ReverseDomainName;
 
-    use super::{Argument, Error, FIXED, Flags, Kind, LOCAL, Message, header_entry};
+    use super::{Argument, Error, FIXED, Flags, Kind, LOCAL, Message, Unreturned, header_entry};
     use crate::marshalling::{self, Endianness, Writer};
     use crate::names::{ErrorName, ObjectPath};
     use crate::signature::Signature;
@@ -1234,6 +1288,38 @@ mod tests {
     /// A call of every field and a body, read back from its bytes.
     fn round_trip(message: &Message) -> Message {
         Message::read(&message.encode(SERIAL).expect("written")).expect("read")
+    }
+
+    #[test]
+    fn a_client_reads_an_answer_of_its_signature_and_a_refusal_as_said() {
+        // Requirement: R18.2, every interface crate's client reads an
+        // answer once. Technique: decision table. Oracle: the D-Bus
+        // Specification's message kinds.
+        let call = round_trip(
+            &Message::method_call("/a", "Get")
+                .and_then(|call| call.with_sender(":1.4"))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        );
+        let answered = Message::method_return(&call)
+            .and_then(|answer| answer.with_body(vec![7_u32.into()]))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(answered.returned("u"), Ok(&[Value::Uint32(7)][..]));
+        assert_eq!(
+            answered.returned("s"),
+            Err(Unreturned::Body {
+                expected: "s".to_owned()
+            })
+        );
+        let refused = Message::error(&call, FAILED, "no")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            refused.returned("u"),
+            Err(Unreturned::Refused {
+                name: FAILED.word().to_owned(),
+                text: "no".to_owned()
+            })
+        );
+        assert_eq!(call.returned(""), Err(Unreturned::NoAnswer));
     }
 
     #[test]

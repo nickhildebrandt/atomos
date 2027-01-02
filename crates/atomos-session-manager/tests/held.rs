@@ -10,7 +10,8 @@
 //! what is held, a connection's leaving takes exactly its own, and the
 //! bounds refuse exactly where they are reached.
 
-use atomos_session_manager::inhibition::{Flags, Held, Inhibition, Limits, Refusal};
+use atomos_session_manager::inhibition::{Held, Inhibition, Limits, Refusal, logind_what};
+use atomos_session_manager_interface::Flags;
 use proptest::prelude::*;
 
 /// A step of a session.
@@ -140,7 +141,7 @@ proptest! {
             .filter(|(bit, _)| bits & bit != 0)
             .map(|(_, word)| word)
             .collect();
-        prop_assert_eq!(flags.logind(), (!expected.is_empty()).then(|| expected.join(":")));
+        prop_assert_eq!(logind_what(flags), (!expected.is_empty()).then(|| expected.join(":")));
     }
 }
 

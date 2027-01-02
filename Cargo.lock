@@ -999,6 +999,7 @@ dependencies = [
  "atomos-clocks-interface",
  "atomos-clocks-model",
  "atomos-config",
+ "atomos-dbus",
  "atomos-desktop-testkit",
  "atomos-directories",
  "atomos-error",
@@ -1006,6 +1007,7 @@ dependencies = [
  "atomos-gstreamer",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-notifications-interface",
  "atomos-output",
  "atomos-palette",
  "atomos-programs",
@@ -1610,6 +1612,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-catalogue",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-debian",
  "atomos-desktop-entry",
  "atomos-desktop-kit",
@@ -1621,10 +1624,12 @@ dependencies = [
  "atomos-journal",
  "atomos-layout",
  "atomos-namespace",
+ "atomos-notifications-interface",
  "atomos-palette",
  "atomos-png",
  "atomos-portal-interface",
  "atomos-quantity-notation",
+ "atomos-session-manager-interface",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4111,6 +4116,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-notifications-interface",
  "atomos-output",
  "atomos-peer",
  "atomos-syscall",
@@ -4124,6 +4130,18 @@ dependencies = [
  "tempfile",
  "thiserror",
  "wayland-client",
+]
+
+[[package]]
+name = "atomos-notifications-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -5781,12 +5799,25 @@ dependencies = [
  "atomos-output",
  "atomos-peer",
  "atomos-programs",
+ "atomos-session-manager-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-session-manager-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-testkit",
+ "proptest",
  "thiserror",
 ]
 
@@ -5831,11 +5862,13 @@ dependencies = [
  "atomos-json",
  "atomos-lookup",
  "atomos-namespace",
+ "atomos-notifications-interface",
  "atomos-output",
  "atomos-peer",
  "atomos-pipewire",
  "atomos-power",
  "atomos-quantity-notation",
+ "atomos-settingsd-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -5849,6 +5882,18 @@ dependencies = [
  "tempfile",
  "thiserror",
  "wayland-client",
+]
+
+[[package]]
+name = "atomos-settingsd-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -5892,13 +5937,14 @@ dependencies = [
  "atomos-journal",
  "atomos-matching",
  "atomos-namespace",
- "atomos-notifications",
+ "atomos-notifications-interface",
  "atomos-output",
  "atomos-palette",
  "atomos-peer",
  "atomos-programs",
  "atomos-quantity-notation",
- "atomos-settingsd",
+ "atomos-session-manager-interface",
+ "atomos-settingsd-interface",
  "atomos-shell-interface",
  "atomos-shell-model",
  "atomos-syscall",
@@ -5952,7 +5998,7 @@ dependencies = [
  "atomos-palette",
  "atomos-programs",
  "atomos-search-interface",
- "atomos-settingsd",
+ "atomos-settingsd-interface",
  "atomos-testkit",
  "jiff",
  "proptest",

@@ -25,7 +25,7 @@
 //! sessioncompose, so no notification server runs there): an alarm's
 //! notification offers the person the only Stop and Snooze there is while
 //! the Clocks are closed. Where no notification server owns
-//! [`NOTIFICATIONS`] on the bus as an alarm rings, the service opens the
+//! [`freedesktop::NAME`] on the bus as an alarm rings, the service opens the
 //! Clocks for it -- `Activate` of their `org.freedesktop.Application`,
 //! which the bus starts them for where they are not running -- whose
 //! ringing page has both. A timer's notification asks nothing of the
@@ -43,6 +43,7 @@ use atomos_journal::message::clocks_alarms::{
     ALARMS_CLOCKS_OPENED,
 };
 use atomos_journal::{Journal, Priority};
+use atomos_notifications_interface::freedesktop;
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
 use gio::prelude::*;
@@ -53,10 +54,6 @@ use crate::clocks::Clocks;
 use crate::engine::{self, Engine, Outside};
 use crate::live;
 use crate::wake::Waker;
-
-/// The name a notification server owns on the session bus (the freedesktop
-/// Desktop Notifications Specification).
-pub const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
 
 /// How long the service stays once nothing is pending or rings, in
 /// milliseconds: long enough that a client's next call finds it, short
@@ -234,7 +231,7 @@ impl Service {
                 "/org/freedesktop/DBus",
                 "org.freedesktop.DBus",
                 "NameHasOwner",
-                Some(&(NOTIFICATIONS,).to_variant()),
+                Some(&(freedesktop::NAME.word(),).to_variant()),
                 None,
                 gio::DBusCallFlags::NONE,
                 -1,
@@ -340,8 +337,9 @@ fn clocks_opened(connection: &gio::DBusConnection) {
         Priority::Info,
         &ALARMS_CLOCKS_OPENED,
         format_args!(
-            "no notification server answers for {NOTIFICATIONS}: the Clocks are opened for the \
-             ringing alarm"
+            "no notification server answers for {}: the Clocks are opened for the ringing \
+             alarm",
+            freedesktop::NAME
         ),
     );
     // As every launcher asks an app (decision 0239), with no token: no

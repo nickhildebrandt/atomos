@@ -652,6 +652,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`notifications-record-not-read`](#notifications-record-not-read) | `atomos-notifications` | The notification daemon could not read its record |
 | [`notifications-record-not-written`](#notifications-record-not-written) | `atomos-notifications` | The notification daemon could not write its record |
 | [`notifications-record-written-again`](#notifications-record-written-again) | `atomos-notifications` | The notification daemon writes its record again |
+| [`notifications-call-not-answered`](#notifications-call-not-answered) | `atomos-notifications` | The notification daemon could not answer a call |
 | [`notification-refused`](#notification-refused) | `atomos-notifications` | A notification was refused for its caller |
 | [`operations-ended`](#operations-ended) | `atomos-operations` | The person's operations service could not serve |
 | [`operations-stopping`](#operations-stopping) | `atomos-operations` | The operations service stops, as it was asked |
@@ -8916,6 +8917,18 @@ A write of the notification daemon's record had failed, as an entry of notificat
 ### What to do
 
 Nothing.
+
+## notifications-call-not-answered
+
+**The notification daemon could not answer a call.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1a38e1372469432d9c933b60da9fecb7`
+
+### What it says
+
+The notification daemon could not make the answer of a call -- a value of another type than its description says, or an answer larger than a message may be -- for the reason the entry says, with the call's member, interface and sender. The caller was answered org.freedesktop.DBus.Error.Failed, where it waited for an answer, and the daemon serves on: every other call is answered as before. Each kind of cause is said once while the daemon runs: a call that meets it again is answered failed as well, and not said again.
+
+### What to do
+
+Report the entry as a defect of atomos: the daemon gives only values of its description's types.
 
 ## notification-refused
 

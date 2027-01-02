@@ -44,6 +44,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::{self, Connection};
+use atomos_dbus::description;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::owner::{Followed, Heard};
 use atomos_directories::{Base, Directories};
@@ -57,8 +58,9 @@ use atomos_notifications::caller;
 use atomos_notifications::command_line::COMMAND_LINE;
 use atomos_notifications::pacing::{self, Pacer};
 use atomos_notifications::record;
-use atomos_notifications::service::{self, NAMES, SHELL};
+use atomos_notifications::service::{self, NAMES, Objects, Unanswered};
 use atomos_notifications::store::Store;
+use atomos_notifications_interface::shell::SHELL;
 use atomos_syscall_process::process::Signal;
 
 /// How long a call to the bus may take.
@@ -84,6 +86,10 @@ enum Error {
     /// The bus failed.
     #[error(transparent)]
     Bus(#[from] connection::Error),
+    /// Its objects' descriptions break a grammar of the D-Bus
+    /// Specification's.
+    #[error("its objects could not be described")]
+    Described(#[from] description::Error),
     /// One of its names has another owner.
     #[error("{0} has another owner on the session bus")]
     Taken(&'static str),
@@ -116,6 +122,8 @@ const PROCESSES: &str = "/proc";
 
 /// What the daemon holds while it serves.
 struct Daemon {
+    /// Its three objects, described.
+    objects: Objects,
     store: Store,
     /// The person's user, whose processes alone may notify.
     uid: u32,
@@ -126,6 +134,8 @@ struct Daemon {
     pacer: Pacer,
     /// Whether the last write failed, and was said.
     failing: bool,
+    /// The causes of answers it could not make, each said once.
+    unanswered: Unanswered,
 }
 
 impl Daemon {
@@ -134,7 +144,9 @@ impl Daemon {
     /// shell's interface answers and signals the new owner alone, and
     /// nobody while nobody owns it --; a call is answered, and a change it
     /// makes waits for its write -- a notification's sender asked of `bus`
-    /// first --; anything else is nothing to answer.
+    /// first --; anything else is nothing to answer. A call whose answer
+    /// could not be made is answered failed, its cause said once
+    /// ([`Unanswered::settled`]).
     fn answered(&mut self, message: &Message, bus: &mut Connection) -> Vec<Message> {
         if matches!(self.shell.heard(message), Heard::Owner(_))
             || message.kind() != Kind::MethodCall
@@ -146,7 +158,8 @@ impl Daemon {
             let sender = message.sender().map_or_default(ToString::to_string);
             caller::told(bus, &sender, uid, Path::new(PROCESSES), CALL)
         };
-        let answer = service::answer(
+        let answered = service::answer(
+            &self.objects,
             &mut self.store,
             message,
             self.shell.owner().map(AsRef::as_ref),
@@ -154,6 +167,9 @@ impl Daemon {
             now_us(),
             atomos_version::STATED,
         );
+        let answer = self
+            .unanswered
+            .settled(message, answered, &mut atomos_journal::Process);
         if answer.changed {
             self.pacer.changed(Instant::now());
         }
@@ -194,8 +210,8 @@ impl Daemon {
 }
 
 /// Serves until `SIGTERM` or `SIGINT`, which end the process with success,
-/// or why it cannot -- its bus gone among them; what waits to be written is
-/// written first.
+/// or why it cannot -- its bus gone, or a call it could not answer, among
+/// them; what waits to be written is written first.
 fn run() -> Result<Infallible, Error> {
     // Blocked and read from a descriptor before anything else: from here
     // the two are the loop's, however soon they come, and end it with
@@ -205,6 +221,7 @@ fn run() -> Result<Infallible, Error> {
     let directories = Directories::of_this_process();
     let state = directories.base(Base::State).map_err(Error::NoState)?;
     let path = record::path(state);
+    let objects = Objects::new()?;
     let store = record::load(&path).unwrap_or_else(|error| {
         atomos_journal::say(
             Priority::Warning,
@@ -217,6 +234,9 @@ fn run() -> Result<Infallible, Error> {
         Store::default()
     });
     let mut bus = Connection::open(&address, CALL)?;
+    // `Peer.GetMachineId` refused as no method: apps notify from sandboxes
+    // that hide the machine's identity (decision 0150; roadmap M22.3).
+    bus.keep_machine_identity();
     for name in NAMES {
         if bus.request_name(name, DO_NOT_QUEUE, CALL)? != PRIMARY {
             return Err(Error::Taken(name.word()));
@@ -241,12 +261,14 @@ fn run() -> Result<Infallible, Error> {
         ),
     );
     let mut daemon = Daemon {
+        objects,
         store,
         uid: atomos_syscall::process::getuid().as_raw(),
         path,
         shell,
         pacer: Pacer::default(),
         failing: false,
+        unanswered: Unanswered::default(),
     };
     let served = serve(&mut bus, &mut event_loop, &mut daemon);
     // However the loop ended, what a caller was told is kept: the last
@@ -290,7 +312,7 @@ fn serve(
             for reply in daemon.answered(&message, bus) {
                 bus.send(&reply, CALL)?;
             }
-            Ok::<_, connection::Error>(true)
+            Ok::<_, Error>(true)
         });
         // A signal ends the run after the turn that follows it, what came
         // before it answered; a bus that fails ends it at once.
@@ -301,7 +323,7 @@ fn serve(
                 return None;
             }
             Err(error) => {
-                failed = Err(error.into());
+                failed = Err(error);
                 stop.stop();
                 return None;
             }
