@@ -45,7 +45,7 @@ use crate::offline::Offline;
 use crate::places::Places;
 use crate::server::{self, Daemon};
 use crate::session::Systemd as Sessions;
-use crate::{caller, journal, store_key, verify};
+use crate::{authentication, caller, journal, store_key, verify};
 
 /// The accounts.
 const PASSWD: &str = "/etc/passwd";
@@ -200,7 +200,10 @@ fn daemon(
     let hush = server::Hush::default();
     let daemon = Arc::new(Daemon {
         passwd: PathBuf::from(PASSWD),
-        confdir: None,
+        transactions: Box::new(authentication::Service {
+            confdir: None,
+            within: ANSWER_WITHIN,
+        }),
         throttle: Mutex::new(throttle),
         list,
         sessions: Box::new(Sessions {
@@ -220,7 +223,6 @@ fn daemon(
             roots: Roots::machine(),
             within: STEP_WITHIN,
         }),
-        answer_within: ANSWER_WITHIN,
         step_within: STEP_WITHIN,
         silent_within: SILENT_WITHIN,
         identify: Box::new(move |stream, people, greeter| {

@@ -1014,7 +1014,7 @@ fn reached(place: &Path) -> Result<OwnedFd, Errno> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::os::unix::net::UnixStream;
     use std::path::{Path, PathBuf};
@@ -1047,7 +1047,7 @@ mod tests {
     /// does, every opening a wrong password made, none healed until the
     /// test says.
     #[derive(Default)]
-    struct StandIn {
+    pub(crate) struct StandIn {
         opened: AtomicUsize,
         counting: bool,
         failures: AtomicU32,

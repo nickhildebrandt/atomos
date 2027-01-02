@@ -20,11 +20,12 @@
 //! person's own wait first (`offline`). The interface is Varlink,
 //! `de.ts13.atomos.Login` (`protocol`).
 //!
-//! A library beside the program so that the fuzz target reads calls as the
-//! daemon does, and a test can serve the daemon on a socket and a bus of
-//! its own with a PAM stack of its own. The program is `main.rs`: its
-//! command line's tree (`command_line`), by which it reads its words, and
-//! what each command does (`program`) are here.
+//! A library beside the program so that a fuzz target reads calls as the
+//! daemon does (`read_login_call`) and drives its decisions without a
+//! socket (`drive_login`, `server::Conversation`), and a test can serve the
+//! daemon on a socket and a bus of its own with a PAM stack of its own. The
+//! program is `main.rs`: its command line's tree (`command_line`), by which
+//! it reads its words, and what each command does (`program`) are here.
 
 #![forbid(unsafe_code)]
 

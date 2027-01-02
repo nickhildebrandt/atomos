@@ -19,7 +19,10 @@
 //! connection left (`NameOwnerChanged` to nobody) -- an app's end or crash.
 //! An inhibition logind refuses -- polkit's verdict -- is still held for
 //! the session's end and said in the journal: the session asks before it
-//! ends whatever logind holds.
+//! ends whatever logind holds. What each message does to the inhibitions,
+//! and what is sent for it, is [`crate::holding`]'s: the loop hands it
+//! every message, logind behind the system bus, and sends what it gives
+//! back.
 //!
 //! **The session's end** ([`crate::ending`]): where the person is asked,
 //! the shell's end-session dialog is opened at the shell's unique name, the
@@ -75,9 +78,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::session_manager::{
     SESSION_ACTION_CALLER_REFUSED, SESSION_ACTION_WORD_UNKNOWN, SESSION_END_ALLOWANCE_UNKNOWN,
     SESSION_END_ASKED, SESSION_END_CONFIRMED, SESSION_END_DIALOG_NOT_CLOSED, SESSION_END_MADE,
-    SESSION_INHIBITION_HELD, SESSION_INHIBITION_NOT_FORWARDED, SESSION_INHIBITION_REFUSED,
-    SESSION_INHIBITION_RELEASED, SESSION_MANAGER_SERVING, SESSION_SUSPEND_MADE,
-    SESSION_SUSPEND_NOT_MADE,
+    SESSION_MANAGER_SERVING, SESSION_SUSPEND_MADE, SESSION_SUSPEND_NOT_MADE,
 };
 use atomos_journal::notify::{Supervisor, Watch};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -85,7 +86,8 @@ use atomos_syscall::time::Timespec;
 
 use crate::caller;
 use crate::ending::{self, Answer, Course, End, Mode};
-use crate::inhibition::{Flags, Held, Inhibition, Limits};
+use crate::holding::{self, Heard, Holding, Rest};
+use crate::inhibition::{Flags, Limits};
 use crate::interface::{self, Handled};
 use crate::journal::{end_not_confirmed, end_not_made};
 use crate::logind::{self, Action};
@@ -221,9 +223,8 @@ pub struct Service {
     own: u32,
     /// Where the files that say where a caller runs are read.
     roots: atomos_peer::Roots,
-    held: Held,
-    /// logind's inhibitors held for the inhibitions, by their cookies.
-    forwarded: BTreeMap<u32, OwnedFd>,
+    /// The inhibitions held, and logind's inhibitors held for them.
+    holding: Holding<OwnedFd>,
     asking: Option<Asking>,
     /// How long the person is asked at most.
     asked_at_most: Duration,
@@ -279,8 +280,7 @@ impl Service {
             uid: places.uid,
             own: atomos_syscall::process::getuid().as_raw(),
             roots: places.roots.clone(),
-            held: Held::new(Limits::SESSION),
-            forwarded: BTreeMap::new(),
+            holding: Holding::new(Limits::SESSION),
             asking: None,
             asked_at_most: places.asked_at_most,
             watched: None,
@@ -375,33 +375,41 @@ impl Service {
         message: &Message,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
-        let handled = interface::handled(message, &self.held)?;
+        let handled = interface::handled(message, self.holding.held())?;
         if let Some(refusal) = self.refused(message, &handled, journal)? {
             self.session.send(&refusal, ANSWER).map_err(session_bus)?;
             return Ok(());
         }
-        let answer = match handled {
-            Handled::Nothing => return self.signal(message, journal),
-            Handled::Answer(answer) => answer,
-            Handled::Inhibit(inhibition) => self.inhibit(message, inhibition, journal)?,
-            Handled::Uninhibit { cookie, holder } => {
-                let before = self.held.inhibited();
-                match self.held.give_back(cookie, &holder) {
-                    Ok(inhibition) => {
-                        self.released(&[(cookie, inhibition)], before, journal)?;
-                        interface::answered(message, Vec::new())?
+        let rest =
+            match self
+                .holding
+                .heard(message, handled, &mut SystemBus(&mut self.system), journal)?
+            {
+                Heard::Inhibitions { sent, left } => {
+                    for sent in &sent {
+                        self.session.send(sent, ANSWER).map_err(session_bus)?;
                     }
-                    Err(refusal) => interface::refusal(message, &refusal.to_string())?,
+                    if let Some(name) = left {
+                        self.left(&name, journal);
+                    }
+                    return Ok(());
                 }
+                Heard::Rest(rest) => rest,
+            };
+        let answer = match rest {
+            Rest::Signal => {
+                self.signal(message, journal);
+                return Ok(());
             }
-            Handled::End(end, mode) => self.end(message, end, mode, journal)?,
-            Handled::Can(action) => match self.can(action, journal) {
+            Rest::Answer(answer) => answer,
+            Rest::End(end, mode) => self.end(message, end, mode, journal)?,
+            Rest::Can(action) => match self.can(action, journal) {
                 Ok(availability) => {
                     interface::answered(message, vec![availability.number().into()])?
                 }
                 Err(failure) => interface::forwarded(message, &failure, "logind did not answer")?,
             },
-            Handled::Suspend => match self.suspend(journal) {
+            Rest::Suspend => match self.suspend(journal) {
                 Ok(()) => interface::answered(message, Vec::new())?,
                 Err(failure) => interface::forwarded(message, &failure, "logind did not answer")?,
             },
@@ -442,123 +450,10 @@ impl Service {
         Ok(Some(interface::denied(call, &text)?))
     }
 
-    /// Holds `inhibition`, asked by `call`, forwarded to logind; its
-    /// answer, the cookie or the refusal.
-    fn inhibit(
-        &mut self,
-        call: &Message,
-        inhibition: Inhibition,
-        journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<Message, Error> {
-        let what = inhibition.flags.logind();
-        let who = named(&inhibition);
-        let (reason, flags) = (inhibition.reason.clone(), inhibition.flags);
-        let before = self.held.inhibited();
-        let cookie = match self.held.hold(inhibition) {
-            Ok(cookie) => cookie,
-            Err(refusal) => {
-                journal.say(
-                    Priority::Warning,
-                    &SESSION_INHIBITION_REFUSED,
-                    format_args!("an inhibition of {who} refused: {refusal}"),
-                );
-                return Ok(interface::refusal(call, &refusal.to_string())?);
-            }
-        };
-        let forwarded = match what {
-            Some(what) => match self.forward(&what, &who, &reason) {
-                Ok(descriptor) => {
-                    self.forwarded.insert(cookie, descriptor);
-                    format!("held at logind as {what}")
-                }
-                Err(error) => {
-                    journal.say(
-                        Priority::Warning,
-                        &SESSION_INHIBITION_NOT_FORWARDED,
-                        format_args!(
-                            "logind holds no {what} for {who}, the session's end is asked still: {}",
-                            said(&error)
-                        ),
-                    );
-                    "held by the session alone, logind refused".to_owned()
-                }
-            },
-            None => "held by the session alone".to_owned(),
-        };
-        journal.say(
-            Priority::Info,
-            &SESSION_INHIBITION_HELD,
-            format_args!(
-                "inhibition {cookie} of {who} ({:#x}, {reason:?}): {forwarded}",
-                flags.bits()
-            ),
-        );
-        let signal = interface::inhibitor_signal("InhibitorAdded", cookie)?;
-        self.session.send(&signal, ANSWER).map_err(session_bus)?;
-        self.changed(before)?;
-        Ok(interface::answered(call, vec![cookie.into()])?)
-    }
-
-    /// logind's `block` inhibitor of `what` for `who`, saying `why`: its
-    /// descriptor.
-    fn forward(&mut self, what: &str, who: &str, why: &str) -> Result<OwnedFd, connection::Error> {
-        let mut answer = self
-            .system
-            .call(&logind::inhibit(what, who, why)?, ANSWER)?;
-        let mut descriptors = answer.take_fds();
-        match answer.body()?.first().and_then(Value::unix_fd) {
-            Some(0) if descriptors.len() == 1 => descriptors
-                .pop()
-                .ok_or(connection::Error::Unexpected { method: "Inhibit" }),
-            _ => Err(connection::Error::Unexpected { method: "Inhibit" }),
-        }
-    }
-
-    /// Lets go at logind of the inhibitions `gone`, which the session let go
-    /// of, and says so on the bus: each one's removal, and what the session
-    /// holds off where it changed from `before`.
-    fn released(
-        &mut self,
-        gone: &[(u32, Inhibition)],
-        before: Flags,
-        journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<(), Error> {
-        for (cookie, inhibition) in gone {
-            // The descriptor closed: logind lets go of its inhibitor.
-            self.forwarded.remove(cookie);
-            journal.say(
-                Priority::Info,
-                &SESSION_INHIBITION_RELEASED,
-                format_args!("inhibition {cookie} of {} let go", named(inhibition)),
-            );
-            let signal = interface::inhibitor_signal("InhibitorRemoved", *cookie)?;
-            self.session.send(&signal, ANSWER).map_err(session_bus)?;
-        }
-        self.changed(before)
-    }
-
-    /// `PropertiesChanged` sent where what the session holds off changed
-    /// from `before`.
-    fn changed(&mut self, before: Flags) -> Result<(), Error> {
-        let now = self.held.inhibited();
-        if now != before {
-            let changed = interface::actions_changed(now)?;
-            self.session.send(&changed, ANSWER).map_err(session_bus)?;
-        }
-        Ok(())
-    }
-
-    /// What is no call on the session bus: a connection that left, the
-    /// dialog's answer, or an answer that came after its call gave up
-    /// waiting, which tells nothing.
-    fn signal(
-        &mut self,
-        signal: &Message,
-        journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<(), Error> {
-        if let Some(name) = owner::left(signal) {
-            return self.left(name.as_ref(), journal);
-        }
+    /// What is no call on the session bus, nor the word that a connection
+    /// left: the dialog's answer, or an answer that came after its call
+    /// gave up waiting, which tells nothing.
+    fn signal(&mut self, signal: &Message, journal: &mut dyn atomos_journal::Journal) {
         let sender = signal.sender().map(ToString::to_string);
         let member = signal.member().map_or_default(ToString::to_string);
         let from_the_shell = self
@@ -573,21 +468,14 @@ impl Service {
         {
             self.answered(&asking, answer, journal);
         }
-        Ok(())
     }
 
-    /// `peer`, a unique name of the bus, left it: what it held let go, and
-    /// the dialog's asking ended where it was the shell that asked.
-    fn left(&mut self, peer: &str, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
-        let before = self.held.inhibited();
-        let gone = self.held.left(peer);
-        if !gone.is_empty() {
-            self.released(&gone, before, journal)?;
-        }
+    /// `peer`, a unique name of the bus, left it, what it held let go
+    /// already: the dialog's asking ended where it was the shell that asked.
+    fn left(&mut self, peer: &str, journal: &mut dyn atomos_journal::Journal) {
         if let Some(asking) = self.asking.take_if(|asking| asking.shell == peer) {
             self.answered(&asking, Answer::Kept, journal);
         }
-        Ok(())
     }
 
     /// The person's answer in the dialog: the end confirmed, or the
@@ -665,7 +553,7 @@ impl Service {
                 &format!("the person is being asked about the {}", asking.end.word()),
             )?);
         }
-        match ending::course(mode, self.held.holding(Flags::LOGOUT)) {
+        match ending::course(mode, self.holding.held().holding(Flags::LOGOUT)) {
             Course::Now => Ok(match self.ended(end, Priority::Warning, journal) {
                 Ok(()) => interface::answered(call, Vec::new())?,
                 Err(why) => interface::refusal(call, &said(&why))?,
@@ -687,7 +575,7 @@ impl Service {
     ) -> Result<Result<(), Unmade>, Error> {
         let names: Vec<String> = busy
             .iter()
-            .filter_map(|cookie| self.held.get(*cookie))
+            .filter_map(|cookie| self.holding.held().get(*cookie))
             .map(|held| held.application.clone())
             .collect();
         let Some(shell) = self
@@ -899,13 +787,23 @@ impl Service {
     }
 }
 
-/// Who holds `inhibition`, as logind and the journal name it: the app's
-/// identifier, or its connection's unique name where it gave none.
-fn named(inhibition: &Inhibition) -> String {
-    if inhibition.application.is_empty() {
-        inhibition.holder.clone()
-    } else {
-        inhibition.application.clone()
+/// logind behind the system bus, as the inhibitions ask it.
+struct SystemBus<'bus>(&'bus mut Connection);
+
+impl holding::Logind for SystemBus<'_> {
+    type Inhibitor = OwnedFd;
+
+    /// logind's `block` inhibitor of `what` for `who`, saying `why`: its
+    /// descriptor.
+    fn inhibit(&mut self, what: &str, who: &str, why: &str) -> Result<OwnedFd, connection::Error> {
+        let mut answer = self.0.call(&logind::inhibit(what, who, why)?, ANSWER)?;
+        let mut descriptors = answer.take_fds();
+        match answer.body()?.first().and_then(Value::unix_fd) {
+            Some(0) if descriptors.len() == 1 => descriptors
+                .pop()
+                .ok_or(connection::Error::Unexpected { method: "Inhibit" }),
+            _ => Err(connection::Error::Unexpected { method: "Inhibit" }),
+        }
     }
 }
 

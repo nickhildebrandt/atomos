@@ -494,8 +494,15 @@ atomos-plugin-registries = { path = "../crates/atomos-plugin-registries" }
 # `read_microcode_table`, roadmap M8.45).
 atomos-kernel-firmware = { path = "../crates/atomos-kernel-firmware" }
 # A call to the login daemon, as the greeter and a lock screen send it
-# (`read_login_call`).
+# (`read_login_call`), and the daemon's decisions driven by any sequence of
+# calls from any caller (`drive_login`).
 atomos-login = { path = "../crates/atomos-login" }
+# PAM's statuses a transaction of the login daemon's stand-in ends with
+# (`drive_login`).
+atomos-pam = { path = "../crates/atomos-pam" }
+# The session manager's objects driven by the session bus's callers, the
+# inhibitions it holds within their bounds (`drive_session_manager`).
+atomos-session-manager = { path = "../crates/atomos-session-manager" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
 # The record of observed reach, the trace's rows of what a program was seen
 # to reach, read by the one reader the profiles' compiler and SELinux's
@@ -1381,6 +1388,14 @@ path = "targets/read_login_call.rs"
 [[bin]]
 name = "read_login_reply"
 path = "targets/read_login_reply.rs"
+
+[[bin]]
+name = "drive_login"
+path = "targets/drive_login.rs"
+
+[[bin]]
+name = "drive_session_manager"
+path = "targets/drive_session_manager.rs"
 
 [[bin]]
 name = "read_password_blocklist"

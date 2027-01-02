@@ -22,6 +22,7 @@ use atomos_cryptography::tpm::Lockout;
 use atomos_journal::detail::Detail;
 use atomos_journal::{Detailed, Recorded, Recording, Sending};
 use atomos_json::Value;
+use atomos_login::authentication::Service;
 use atomos_login::caller::Caller;
 use atomos_login::offline::{OFFLINE, Offline};
 use atomos_login::places::Places;
@@ -405,7 +406,10 @@ impl Bed {
         let (sender, heard) = mpsc::channel::<Recorded>();
         let daemon = Arc::new(Daemon {
             passwd: root.join("passwd"),
-            confdir: Some(pam),
+            transactions: Box::new(Service {
+                confdir: Some(pam),
+                within: made.answer_within,
+            }),
             throttle: Mutex::new(Throttle::open(&attempts, NOW).0),
             list: Blocklist::common().expect("the common list reads"),
             sessions: Box::new(Shared(Arc::clone(&started))),
@@ -416,7 +420,6 @@ impl Bed {
                 Box::new(Sealer(Arc::clone(&sealed))),
             ),
             stores: Box::new(Stores(Arc::clone(&handed))),
-            answer_within: made.answer_within,
             step_within: made.step_within,
             silent_within: made.silent_within,
             identify: Box::new(move |stream, _, _| {

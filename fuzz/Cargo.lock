@@ -1629,6 +1629,7 @@ dependencies = [
  "atomos-oscal",
  "atomos-packet",
  "atomos-paint",
+ "atomos-pam",
  "atomos-password-policy",
  "atomos-patterns",
  "atomos-pdf-font",
@@ -1698,6 +1699,7 @@ dependencies = [
  "atomos-secret-service",
  "atomos-security-documents",
  "atomos-selinux-policy",
+ "atomos-session-manager",
  "atomos-setting-lines",
  "atomos-settings",
  "atomos-settingsd",
@@ -4057,6 +4059,24 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-session-manager"
+version = "0.1.0"
+dependencies = [
+ "atomos-arguments",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-output",
+ "atomos-peer",
+ "atomos-programs",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
  "thiserror",
 ]
 

@@ -23,6 +23,7 @@ use atomos_greeter::window::{Journal, Window};
 use atomos_greeter_model::conversation::Finish;
 use atomos_journal::{Recorded, Recording};
 use atomos_json::{Value, json};
+use atomos_login::authentication::Service;
 use atomos_login::caller::Caller;
 use atomos_login::offline::{OFFLINE, Offline};
 use atomos_login::places::Places;
@@ -640,7 +641,10 @@ impl Daemon {
         let started = Arc::new(Started::default());
         let daemon = Arc::new(Served {
             passwd: root.join("passwd"),
-            confdir: Some(pam),
+            transactions: Box::new(Service {
+                confdir: Some(pam),
+                within: Timeout::Answer.duration(),
+            }),
             throttle: Mutex::new(Throttle::open(&root.join("attempts"), NOW).0),
             list: Blocklist::common()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
@@ -652,7 +656,6 @@ impl Daemon {
                 Box::new(Sealer::default()),
             ),
             stores: Box::new(Stores),
-            answer_within: Timeout::Answer.duration(),
             step_within: Timeout::Answer.duration(),
             silent_within: Timeout::Answer.duration(),
             identify: Box::new(|_, _, _| Caller::Greeter),

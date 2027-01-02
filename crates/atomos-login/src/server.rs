@@ -15,6 +15,17 @@
 //! to PAM in its normal form, and every attempt is counted against its
 //! account by the one throttle, whoever makes it (decision 0270): the way
 //! a person came to the machine changes nothing of either.
+//!
+//! What is decided is decided by a core without a socket
+//! ([`Conversation`]): a call and the second it came in, the reply out,
+//! over the parts the daemon decides with ([`Parts`]) -- PAM's
+//! transactions, the throttle, the list of compromised passwords, the
+//! store keys and their TPM, the stores, systemd's sessions, the
+//! journal. A test and the fuzz target `drive_login` stand in for PAM,
+//! the TPM, the stores, systemd and the journal, and decide with the
+//! daemon's own throttle, list and store keys. A connection moves bytes
+//! alone: its frames read, each call handed to its conversation, each
+//! reply written back.
 
 use std::io::Write as _;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -47,7 +58,7 @@ use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_syscall::net::{Shutdown, shutdown};
 use atomos_varlink::framer::SecretFramer;
 
-use crate::authentication::{self, Authentication, Event, Outcome};
+use crate::authentication::{self, Event, Outcome, Transaction, Transactions};
 use crate::caller::{self, Caller};
 use crate::offline::{self, SHARE};
 use crate::people::{self, Account};
@@ -187,9 +198,9 @@ pub type Identify = dyn Fn(&UnixStream, &[Account], Option<u32>) -> Caller + Sen
 pub struct Daemon {
     /// The accounts file, `/etc/passwd`, read at each connection.
     pub passwd: PathBuf,
-    /// The PAM stacks' directory: `None` for `/etc/pam.d`, a test's
-    /// otherwise.
-    pub confdir: Option<PathBuf>,
+    /// How an authentication is begun: PAM's transactions
+    /// ([`authentication::Service`]), but in a test.
+    pub transactions: Box<dyn Transactions>,
     /// Every account's failed attempts.
     pub throttle: Mutex<Throttle>,
     /// The list of compromised passwords a password that was right is
@@ -197,15 +208,13 @@ pub struct Daemon {
     pub list: Blocklist<'static>,
     /// What starts a session.
     pub sessions: Box<dyn Sessions + Send + Sync>,
-    /// The time now, in seconds since the epoch.
+    /// The time now, in seconds since the epoch: read once for each call.
     pub clock: fn() -> u64,
     /// Every person's store key, opened and sealed in the authentication
     /// that took their password (decision 0316 point 4).
     pub store_keys: Keys,
     /// How a person's store key reaches their store.
     pub stores: Box<dyn store_key::Hand>,
-    /// How long a person's answer is waited for.
-    pub answer_within: Duration,
     /// How long PAM's next step is waited for.
     pub step_within: Duration,
     /// How long a connection may say nothing while an authentication is
@@ -227,10 +236,23 @@ pub struct Daemon {
 impl Daemon {
     /// Says `entry` in the daemon's journal.
     fn record(&self, entry: &Entry<'_>) {
-        self.journal
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .record(entry);
+        self.parts().record(entry);
+    }
+
+    /// The parts every conversation of the daemon decides with.
+    #[must_use]
+    pub fn parts(&self) -> Parts<'_> {
+        Parts {
+            transactions: self.transactions.as_ref(),
+            throttle: &self.throttle,
+            list: &self.list,
+            sessions: self.sessions.as_ref(),
+            store_keys: &self.store_keys,
+            stores: self.stores.as_ref(),
+            step_within: self.step_within,
+            running: &self.running,
+            journal: &self.journal,
+        }
     }
 }
 
@@ -239,7 +261,56 @@ impl std::fmt::Debug for Daemon {
         formatter
             .debug_struct("Daemon")
             .field("passwd", &self.passwd)
-            .field("confdir", &self.confdir)
+            .field("transactions", &self.transactions)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What every conversation of the daemon decides with, shared by all of
+/// them: how a transaction is begun and how many run, every account's
+/// failed attempts, the list of compromised passwords, the persons' store
+/// keys and their stores, what starts a session, and where what is
+/// decided is said. The daemon's own ([`Daemon::parts`]), or a test's and
+/// a fuzz target's, each part of which may stand in for the machine's.
+#[derive(Clone, Copy)]
+pub struct Parts<'daemon> {
+    /// How an authentication is begun.
+    pub transactions: &'daemon dyn Transactions,
+    /// Every account's failed attempts.
+    pub throttle: &'daemon Mutex<Throttle>,
+    /// The list of compromised passwords.
+    pub list: &'daemon Blocklist<'static>,
+    /// What starts a session.
+    pub sessions: &'daemon (dyn Sessions + Send + Sync),
+    /// Every person's store key.
+    pub store_keys: &'daemon Keys,
+    /// How a person's store key reaches their store.
+    pub stores: &'daemon dyn store_key::Hand,
+    /// How long a transaction's next step is waited for.
+    pub step_within: Duration,
+    /// The transactions running now, at most
+    /// [`authentication::MOST_RUNNING`].
+    pub running: &'daemon Arc<Places>,
+    /// Where what is decided is said.
+    pub journal: &'daemon Mutex<Box<dyn Journal + Send>>,
+}
+
+impl Parts<'_> {
+    /// Says `entry` in the journal.
+    fn record(&self, entry: &Entry<'_>) {
+        self.journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .record(entry);
+    }
+}
+
+impl std::fmt::Debug for Parts<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Parts")
+            .field("transactions", &self.transactions)
+            .field("store_keys", &self.store_keys)
             .finish_non_exhaustive()
     }
 }
@@ -465,11 +536,10 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
     let _ = std::thread::Builder::new()
         .name("connection".to_owned())
         .spawn(move || {
+            let daemon: &Daemon = serving.holder();
             Connection {
-                daemon: serving.holder(),
-                caller,
-                people,
-                state: State::Idle,
+                daemon,
+                conversation: Conversation::new(daemon.parts(), caller, people),
             }
             .serve(&stream.0);
             // Its place is given back before its end is told: a client
@@ -507,7 +577,7 @@ enum State {
     /// Under way, for the account.
     Asking {
         /// The transaction.
-        authentication: Authentication,
+        authentication: Box<dyn Transaction>,
         /// The account.
         account: String,
         /// How the prompt the next answer is for asks.
@@ -552,12 +622,63 @@ struct Asked {
     confirming: bool,
 }
 
-/// One connection, served.
-struct Connection<'daemon> {
-    daemon: &'daemon Daemon,
+/// Where a conversation's authentication is, by name: what a test and a
+/// fuzz target read of it, and whether its connection is held to its
+/// silence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// None under way.
+    Idle,
+    /// Under way: a prompt of PAM's waits for its answer.
+    Asking,
+    /// The greeter's person is authenticated: their session may start.
+    Authenticated,
+    /// The password before the person's current one is asked for
+    /// ([`PREVIOUS`], or [`NOT_KNOWN`] once it was left empty).
+    Previous,
+}
+
+/// The daemon's decisions for one caller, as a core without a socket: a
+/// call in, at the second it came, and the reply out, each decision said
+/// in the journal of its [`Parts`] -- who is authenticated, when a session
+/// may start, when the password before is asked for, when a guess at it
+/// may reach the TPM and when a store key is set aside. The connection
+/// ([`answer`]) moves the calls' bytes to it and the replies' back; the
+/// tests and the fuzz target `drive_login` drive this same code, with
+/// stand-ins for the parts.
+///
+/// A conversation is its caller's, judged once as its connection was
+/// accepted, and answers one call at a time: a call is answered whole --
+/// an answer's failure counted, and taken back or kept -- before the next
+/// is read, so that between two calls no failure is pending.
+pub struct Conversation<'daemon> {
+    /// What it decides with.
+    parts: Parts<'daemon>,
+    /// Who calls.
     caller: Caller,
+    /// The persons of the machine, as they were when it began.
     people: Vec<Account>,
+    /// Where its authentication is.
     state: State,
+}
+
+impl std::fmt::Debug for Conversation<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Conversation")
+            .field("caller", &self.caller)
+            .field("phase", &self.phase())
+            .finish_non_exhaustive()
+    }
+}
+
+/// One connection, served: its bytes moved to its conversation and back.
+struct Connection<'daemon> {
+    /// The daemon: the clock each call is answered at, and how long a
+    /// connection may be silent.
+    daemon: &'daemon Daemon,
+    /// What it decides.
+    conversation: Conversation<'daemon>,
 }
 
 impl Connection<'_> {
@@ -581,7 +702,7 @@ impl Connection<'_> {
         let mut frames = framer();
         let mut writer = Uninterrupted::new(stream, silence);
         loop {
-            let under_way = !matches!(self.state, State::Idle);
+            let under_way = self.conversation.phase() != Phase::Idle;
             reader.set_deadline(under_way.then(|| Instant::now() + silence));
             // An end, a silence past the timeout, an error and a frame too
             // long all end the connection.
@@ -592,7 +713,7 @@ impl Connection<'_> {
                 Err(Unreadable::Malformed) => break,
                 Err(Unreadable::Refused(failure)) => Some(Reply::Varlink(failure.into_reply())),
                 Ok(Call { method, oneway }) => {
-                    let reply = self.answer(method);
+                    let reply = self.conversation.answer(method, (self.daemon.clock)());
                     (!oneway).then_some(reply)
                 }
             };
@@ -608,10 +729,65 @@ impl Connection<'_> {
             }
         }
     }
+}
+
+impl<'daemon> Conversation<'daemon> {
+    /// A conversation of `caller`'s, deciding with `parts`, for whom
+    /// `people` are the persons of the machine: nothing under way.
+    #[must_use]
+    pub const fn new(parts: Parts<'daemon>, caller: Caller, people: Vec<Account>) -> Self {
+        Self {
+            parts,
+            caller,
+            people,
+            state: State::Idle,
+        }
+    }
+
+    /// Where its authentication is.
+    #[must_use]
+    pub const fn phase(&self) -> Phase {
+        match self.state {
+            State::Idle => Phase::Idle,
+            State::Asking { .. } => Phase::Asking,
+            State::Authenticated { .. } => Phase::Authenticated,
+            State::Previous(_) => Phase::Previous,
+        }
+    }
+
+    /// The reply to `method`, called at `now`, in seconds since the epoch:
+    /// the second every decision of the call is made at -- the throttle's
+    /// count and wait, a try at the TPM weighed and charged to its person's
+    /// line (`crate::offline`), and a store key set aside.
+    pub fn answer(&mut self, method: Method, now: u64) -> Reply {
+        match method {
+            Method::Service(reply) => Reply::Varlink(reply),
+            Method::ListPeople => match self.caller {
+                Caller::Greeter => Reply::People(
+                    self.people
+                        .iter()
+                        .map(|account| account.person.clone())
+                        .collect(),
+                ),
+                Caller::Session { .. } | Caller::Root | Caller::Other => {
+                    Reply::Error(Error::NotPermitted)
+                }
+            },
+            Method::Begin { account } => self.begin(account, now),
+            Method::Answer { answer } => self.answered(answer, now),
+            Method::Cancel => match std::mem::replace(&mut self.state, State::Idle) {
+                State::Idle => Reply::Error(Error::NotAuthenticating),
+                State::Asking { .. } | State::Authenticated { .. } | State::Previous(_) => {
+                    Reply::Done
+                }
+            },
+            Method::StartSession => self.start(),
+        }
+    }
 
     /// The throttle, held.
-    fn throttle(&self) -> std::sync::MutexGuard<'_, Throttle> {
-        self.daemon
+    fn throttle(&self) -> std::sync::MutexGuard<'daemon, Throttle> {
+        self.parts
             .throttle
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -658,10 +834,10 @@ impl Connection<'_> {
     }
 
     /// Records `text`, an instance of `message` at its priority, about
-    /// `account` in the daemon's journal, from the line that calls it: with the account, the caller
-    /// and the failures in a row the throttle holds for the account now as
-    /// its fields, and `more` beside them -- what a reader counts an
-    /// account's attempts by.
+    /// `account` in the daemon's journal, from the line that calls it: with
+    /// the account, the caller and the failures in a row the throttle holds
+    /// for the account now as its fields, and `more` beside them -- what a
+    /// reader counts an account's attempts by.
     #[track_caller]
     fn record(
         &self,
@@ -676,7 +852,7 @@ impl Connection<'_> {
             Field::new(FAILURES, &self.throttle().failures(account)),
         ];
         fields.extend(more.iter().cloned());
-        self.daemon
+        self.parts
             .record(&Entry::new(priority, message, text).with(&fields));
     }
 
@@ -685,36 +861,11 @@ impl Connection<'_> {
         self.caller.who()
     }
 
-    /// The reply to a call.
-    fn answer(&mut self, method: Method) -> Reply {
-        match method {
-            Method::Service(reply) => Reply::Varlink(reply),
-            Method::ListPeople => match self.caller {
-                Caller::Greeter => Reply::People(
-                    self.people
-                        .iter()
-                        .map(|account| account.person.clone())
-                        .collect(),
-                ),
-                Caller::Session { .. } | Caller::Root | Caller::Other => {
-                    Reply::Error(Error::NotPermitted)
-                }
-            },
-            Method::Begin { account } => self.begin(account),
-            Method::Answer { answer } => self.answered(answer),
-            Method::Cancel => match std::mem::replace(&mut self.state, State::Idle) {
-                State::Idle => Reply::Error(Error::NotAuthenticating),
-                State::Asking { .. } | State::Authenticated { .. } | State::Previous(_) => {
-                    Reply::Done
-                }
-            },
-            Method::StartSession => self.start(),
-        }
-    }
-
-    /// `Begin`: the account checked against the caller, the throttle
-    /// asked, the transaction begun -- one under way before given up.
-    fn begin(&mut self, account: Option<String>) -> Reply {
+    /// `Begin`, at `now`: the account checked against the caller, the
+    /// throttle asked, the transaction begun where fewer than
+    /// [`authentication::MOST_RUNNING`] run -- one under way before given
+    /// up.
+    fn begin(&mut self, account: Option<String>, now: u64) -> Reply {
         let account = match (&self.caller, account) {
             (Caller::Greeter | Caller::Root, Some(account)) => account,
             (Caller::Session { account }, None) => account.clone(),
@@ -729,19 +880,13 @@ impl Connection<'_> {
             return Reply::Error(Error::NoSuchPerson { account });
         }
         self.state = State::Idle;
-        let now = (self.daemon.clock)();
         let waits = self.throttle().waits(&account, now);
         if let Some(seconds) = waits {
             return self.locked_out(&account, seconds);
         }
-        let begun = Authentication::begin(
-            &account,
-            self.caller.account(),
-            self.daemon.confdir.clone(),
-            self.daemon.answer_within,
-            &self.daemon.running,
-        );
-        let Some(authentication) = begun else {
+        // A place among those running, held by the transaction until its
+        // end, however long after the conversation gives it up.
+        let Some(place) = Held::among(self.parts.running, authentication::MOST_RUNNING) else {
             let text = format!(
                 "{} asked to authenticate {account}: {} transactions run already",
                 self.who(),
@@ -755,7 +900,11 @@ impl Connection<'_> {
             );
             return Reply::Error(Error::Unavailable);
         };
-        self.after(authentication, account, Following::Begin)
+        let authentication = self
+            .parts
+            .transactions
+            .begin(&account, self.caller.account(), place);
+        self.after(authentication, account, Following::Begin, now)
     }
 
     /// The account's next attempt waits `seconds`: said, and the caller
@@ -774,10 +923,11 @@ impl Connection<'_> {
         Reply::Error(Error::LockedOut { seconds })
     }
 
-    /// `Answer`: the answer in its normal form, its failure counted
-    /// against the account, the answer handed to the transaction, and its
-    /// next step. Refused for the throttle, the transaction is given up.
-    fn answered(&mut self, answer: SecretString) -> Reply {
+    /// `Answer`, at `now`: the answer in its normal form, its failure
+    /// counted against the account, the answer handed to the transaction,
+    /// and its next step. Refused for the throttle, the transaction is
+    /// given up.
+    fn answered(&mut self, answer: SecretString, now: u64) -> Reply {
         let (authentication, account, prompt, secrets) =
             match std::mem::replace(&mut self.state, State::Idle) {
                 State::Asking {
@@ -786,7 +936,7 @@ impl Connection<'_> {
                     prompt,
                     secrets,
                 } => (authentication, account, prompt, secrets),
-                State::Previous(asked) => return self.previous(&answer, asked),
+                State::Previous(asked) => return self.previous(&answer, asked, now),
                 State::Idle | State::Authenticated { .. } => {
                     return Reply::Error(Error::NotAuthenticating);
                 }
@@ -794,7 +944,6 @@ impl Connection<'_> {
         let normal = normalisation::normalised(answer.expose_secret());
         drop(answer);
         let secrets = kept(secrets, prompt, &normal);
-        let now = (self.daemon.clock)();
         if let Err(refused) = self.counted(&account, now) {
             return refused;
         }
@@ -802,7 +951,7 @@ impl Connection<'_> {
             self.settle(&account, false);
             return Reply::Error(Error::Unavailable);
         }
-        self.after(authentication, account, Following::Answer { secrets })
+        self.after(authentication, account, Following::Answer { secrets }, now)
     }
 
     /// The transaction's next step, as the reply. Where it `follows` an
@@ -815,11 +964,12 @@ impl Connection<'_> {
     /// -- given up there, the guess was still made.
     fn after(
         &mut self,
-        authentication: Authentication,
+        authentication: Box<dyn Transaction>,
         account: String,
         follows: Following,
+        now: u64,
     ) -> Reply {
-        let next = authentication.next(self.daemon.step_within);
+        let next = authentication.next(self.parts.step_within);
         let settled = match &next {
             Ok(Event::Ended {
                 outcome: Outcome::Authenticated,
@@ -860,12 +1010,14 @@ impl Connection<'_> {
                     prompt: Some(prompt),
                 })
             }
-            Ok(Event::Ended { notes, outcome }) => self.ended(account, notes, outcome, &secrets),
+            Ok(Event::Ended { notes, outcome }) => {
+                self.ended(account, notes, outcome, &secrets, now)
+            }
             Err(silent) => {
                 let text = format!(
                     "{} asked to authenticate {account}: {}",
                     self.who(),
-                    authentication::silent_said(silent, self.daemon.step_within)
+                    authentication::silent_said(silent, self.parts.step_within)
                 );
                 self.record(
                     (Priority::Warning, &LOGIN_STEP_MISSING),
@@ -878,15 +1030,17 @@ impl Connection<'_> {
         }
     }
 
-    /// The transaction ended: said, and the greeter's person authenticated
-    /// where it succeeded -- told, where a password it was given is on the
-    /// list of compromised passwords, that it is to be changed.
+    /// The transaction ended at `now`: said, and the greeter's person
+    /// authenticated where it succeeded -- told, where a password it was
+    /// given is on the list of compromised passwords, that it is to be
+    /// changed.
     fn ended(
         &mut self,
         account: String,
         mut notes: Vec<Note>,
         outcome: Outcome,
         secrets: &[SecretString],
+        now: u64,
     ) -> Reply {
         let text = format!(
             "{} asked to authenticate {account}: {}",
@@ -908,7 +1062,7 @@ impl Connection<'_> {
             Outcome::Authenticated => {
                 if secrets
                     .iter()
-                    .any(|secret| Policy::compromised(secret.expose_secret(), &self.daemon.list))
+                    .any(|secret| Policy::compromised(secret.expose_secret(), self.parts.list))
                 {
                     let text = format!(
                         "the password of {account} is on the list of compromised passwords: \
@@ -927,7 +1081,7 @@ impl Connection<'_> {
                 }
                 match self.caller {
                     Caller::Greeter | Caller::Session { .. } => {
-                        self.unwrapped(account, notes, secrets)
+                        self.unwrapped(account, notes, secrets, now)
                     }
                     Caller::Root | Caller::Other => Reply::Step(Step {
                         notes,
@@ -955,7 +1109,7 @@ impl Connection<'_> {
                 return Reply::Error(Error::NotAuthenticated);
             }
         };
-        match self.daemon.sessions.start(&account) {
+        match self.parts.sessions.start(&account) {
             Ok(()) => {
                 self.record(
                     (Priority::Notice, &LOGIN_SESSION_STARTED),
@@ -982,7 +1136,7 @@ impl Connection<'_> {
     }
 }
 
-impl Connection<'_> {
+impl Conversation<'_> {
     /// The person's store key opened with the password that was right --
     /// the one answer to a secret prompt, in its normal form -- or made at
     /// their first login (decision 0316 point 4), and handed to their store
@@ -992,8 +1146,15 @@ impl Connection<'_> {
     /// before the TPM sees it (`crate::offline`); held, the person is let
     /// in with their store shut and told when it opens. A transaction that
     /// took no secret answer, or more than one, opens nothing: which was
-    /// the password is not known.
-    fn unwrapped(&mut self, account: String, notes: Vec<Note>, secrets: &[SecretString]) -> Reply {
+    /// the password is not known. The try is weighed and charged, and
+    /// anything set aside is set aside, at `now`.
+    fn unwrapped(
+        &mut self,
+        account: String,
+        notes: Vec<Note>,
+        secrets: &[SecretString],
+        now: u64,
+    ) -> Reply {
         let (Some(uid), [password]) = (self.uid(&account), secrets) else {
             let text = format!(
                 "the store key of {account} is not opened: its transaction took {} secret \
@@ -1003,8 +1164,7 @@ impl Connection<'_> {
             self.store_key_not_opened(Priority::Warning, &text, &account);
             return self.opened(account, None, notes);
         };
-        let now = (self.daemon.clock)();
-        let opened = self.daemon.store_keys.opened(uid, &account, password, now);
+        let opened = self.parts.store_keys.opened(uid, &account, password, now);
         self.unsettled();
         match opened {
             Ok(Opened::Key(key)) => self.opened(account, Some((uid, key)), notes),
@@ -1018,7 +1178,7 @@ impl Connection<'_> {
                 };
                 // Asked only where the answer can be tried: held, the
                 // person is let in, their store shut until a later sign-in.
-                match self.daemon.store_keys.held(&asked.account, now) {
+                match self.parts.store_keys.held(&asked.account, now) {
                     Ok(None) => self.ask_previous(asked, Vec::new()),
                     Ok(Some(held)) => self.held(asked, &held, Tried::Before),
                     Err(error) => self.not_opened(asked.account, asked.notes, &error),
@@ -1043,7 +1203,7 @@ impl Connection<'_> {
     /// said as a sign-in's verdict that could not be kept is: given back
     /// while the daemon runs, charged again after a restart.
     fn unsettled(&self) {
-        for (account, unkept) in self.daemon.store_keys.unsettled() {
+        for (account, unkept) in self.parts.store_keys.unsettled() {
             self.attempt_not_settled(
                 &format!(
                     "a try at the TPM of {account}'s was given back, and its line could not \
@@ -1087,10 +1247,9 @@ impl Connection<'_> {
     /// when they are asked again ([`stays_locked`]): a password the sign-in
     /// accepted lets the person in (REQ-VAULT-356), only the store waits.
     /// Cancelled, nothing is changed, and the person is asked again at
-    /// their next login.
-    fn previous(&mut self, answer: &SecretString, mut asked: Asked) -> Reply {
+    /// their next login. Each decision is made at `now`.
+    fn previous(&mut self, answer: &SecretString, mut asked: Asked, now: u64) -> Reply {
         let previous = normalisation::normalised(answer.expose_secret());
-        let now = (self.daemon.clock)();
         if previous.expose_secret().is_empty() {
             if !asked.confirming {
                 asked.confirming = true;
@@ -1099,7 +1258,7 @@ impl Connection<'_> {
             return self.forgotten(asked, now);
         }
         asked.confirming = false;
-        let resealed = self.daemon.store_keys.resealed(
+        let resealed = self.parts.store_keys.resealed(
             asked.uid,
             &asked.account,
             &previous,
@@ -1220,7 +1379,7 @@ impl Connection<'_> {
             mut notes,
             ..
         } = asked;
-        match self.daemon.store_keys.forgotten(uid, &current, now) {
+        match self.parts.store_keys.forgotten(uid, &current, now) {
             Ok((key, aside)) => {
                 // Which file was set aside is the person's, and no entry
                 // names it (CONTRIBUTING §12d): whether one was.
@@ -1289,7 +1448,7 @@ impl Connection<'_> {
     /// `key` handed to the store of `account`'s person, `uid`, and said:
     /// whether it reached it.
     fn hand(&self, account: &str, uid: u32, key: &Key) -> bool {
-        match self.daemon.stores.hand(uid, key) {
+        match self.parts.stores.hand(uid, key) {
             Ok(()) => {
                 self.record(
                     (Priority::Notice, &LOGIN_STORE_KEY_HANDED),
@@ -1384,21 +1543,40 @@ fn kept(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::os::unix::net::UnixStream;
     use std::path::Path;
+    use std::sync::{Arc, Mutex, PoisonError};
+    use std::time::Duration;
 
-    use atomos_journal::message::login::{LOGIN_CONNECTION_NOT_ANSWERED, PASSED_OVER};
-    use atomos_journal::{Priority, Recording};
+    use atomos_journal::message::login::{
+        LOGIN_AUTHENTICATED, LOGIN_CONNECTION_NOT_ANSWERED, LOGIN_OFFLINE_TRY_WAITS,
+        LOGIN_SESSION_STARTED, LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_PREVIOUS_WRONG,
+        LOGIN_STORE_KEY_SET_ASIDE, PASSED_OVER,
+    };
+    use atomos_journal::{Journal, Priority, Recording};
+    use atomos_pam::Status;
+    use atomos_password_policy::blocklist::Blocklist;
+    use atomos_password_policy::throttle::{FIRST_WAIT, FREE, Throttle};
     use atomos_peer::Roots;
-    use atomos_secret::SecretString;
+    use atomos_secret::{Key, SecretString};
 
     use super::{
-        HUSHED_FOR, Hush, Shut, accounts, framer, identified, kept, opens_later, passed_over,
+        Conversation, HUSHED_FOR, Hush, NOT_KNOWN, PREVIOUS, PREVIOUS_WRONG, Parts, Phase,
+        SET_ASIDE, Shut, accounts, framer, identified, kept, opens_later, passed_over,
         stays_locked,
     };
+    use crate::authentication::{Event, Outcome, Silent, Transaction, Transactions};
     use crate::caller::Caller;
+    use crate::offline::{OFFLINE, Offline};
     use crate::people::Account;
-    use crate::protocol::{Person, PromptStyle};
+    use crate::places::{Held, Places};
+    use crate::protocol::{
+        Error, Method, Note, NoteKind, Person, Prompt, PromptStyle, Reply, Step,
+    };
+    use crate::session::Sessions;
+    use crate::store_key::tests::StandIn;
+    use crate::store_key::{Hand, Keys, Unhanded};
 
     /// Verifies: REQ-LOGIN-177. Technique: state transition, the
     /// connection dropped while a second descriptor of it stays open, as a
@@ -1716,5 +1894,630 @@ mod tests {
         assert_eq!(people.len(), 1);
         assert_eq!(greeter, Some(990));
         assert_eq!(accounts(&directory.path().join("none")), (Vec::new(), None));
+    }
+
+    /// The steps PAM's stand-in takes, one each time the conversation waits
+    /// for one, in the order the test lays them; a transaction with none
+    /// left is gone.
+    type Script = Arc<Mutex<VecDeque<Result<Event, Silent>>>>;
+
+    /// PAM's transactions, standing in: each takes its steps from the
+    /// script, and holds its place among those running while it is.
+    #[derive(Debug, Default)]
+    struct Scripted(Script);
+
+    /// One of [`Scripted`]'s transactions.
+    struct Played {
+        /// Its steps.
+        script: Script,
+        /// Its place among those running, given back as it goes.
+        _place: Held<Arc<Places>>,
+    }
+
+    impl Transactions for Scripted {
+        fn begin(
+            &self,
+            _account: &str,
+            _asker: &str,
+            place: Held<Arc<Places>>,
+        ) -> Box<dyn Transaction> {
+            Box::new(Played {
+                script: Arc::clone(&self.0),
+                _place: place,
+            })
+        }
+    }
+
+    impl Transaction for Played {
+        fn next(&self, _within: Duration) -> Result<Event, Silent> {
+            self.script
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front()
+                .unwrap_or(Err(Silent::Gone))
+        }
+
+        fn answer(&self, _answer: SecretString) -> bool {
+            true
+        }
+    }
+
+    /// systemd, standing in: the accounts whose sessions were started.
+    #[derive(Debug, Default)]
+    struct Started(Mutex<Vec<String>>);
+
+    impl Sessions for Started {
+        fn start(&self, account: &str) -> Result<(), atomos_systemd_client::Error> {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(account.to_owned());
+            Ok(())
+        }
+    }
+
+    /// The persons' stores, standing in: the user ids handed a key.
+    #[derive(Debug, Default)]
+    struct Handed(Mutex<Vec<u32>>);
+
+    impl Hand for Handed {
+        fn hand(&self, uid: u32, _key: &Key) -> Result<(), Unhanded> {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(uid);
+            Ok(())
+        }
+    }
+
+    /// A journal the test reads while a conversation says into it.
+    #[derive(Debug, Clone, Default)]
+    struct Heard(Arc<Mutex<Recording>>);
+
+    impl Journal for Heard {
+        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .record(entry);
+        }
+    }
+
+    /// The parts a conversation of these tests decides with, each a
+    /// stand-in but the throttle, the list and the store keys -- the line
+    /// of tries at the TPM among them --, which keep their files in a
+    /// directory of the test's own.
+    struct Bench {
+        directory: tempfile::TempDir,
+        script: Script,
+        transactions: Scripted,
+        throttle: Mutex<Throttle>,
+        list: Blocklist<'static>,
+        started: Started,
+        keys: Keys,
+        handed: Handed,
+        running: Arc<Places>,
+        heard: Heard,
+        journal: Mutex<Box<dyn Journal + Send>>,
+    }
+
+    /// The second every call of these tests is made at.
+    const NOW: u64 = 1_767_000_000;
+
+    /// The persons: alice, 1000, and bob, 1001.
+    fn persons() -> Vec<Account> {
+        ["alice", "bob"]
+            .into_iter()
+            .zip(1000..)
+            .map(|(account, uid)| Account {
+                person: Person {
+                    account: account.to_owned(),
+                    name: account.to_owned(),
+                },
+                uid,
+            })
+            .collect()
+    }
+
+    impl Bench {
+        fn new() -> Self {
+            let directory = tempfile::tempdir().expect("a directory");
+            let script = Script::default();
+            let heard = Heard::default();
+            Self {
+                throttle: Mutex::new(Throttle::open(&directory.path().join("attempts"), NOW).0),
+                keys: Keys::new(
+                    directory.path().join("persons"),
+                    Offline::open(&directory.path().join(OFFLINE), NOW).0,
+                    Box::new(StandIn::default()),
+                ),
+                directory,
+                transactions: Scripted(Arc::clone(&script)),
+                script,
+                list: Blocklist::common().expect("the common list reads"),
+                started: Started::default(),
+                handed: Handed::default(),
+                running: Arc::new(Places::new()),
+                journal: Mutex::new(Box::new(heard.clone())),
+                heard,
+            }
+        }
+
+        fn parts(&self) -> Parts<'_> {
+            Parts {
+                transactions: &self.transactions,
+                throttle: &self.throttle,
+                list: &self.list,
+                sessions: &self.started,
+                store_keys: &self.keys,
+                stores: &self.handed,
+                step_within: Duration::ZERO,
+                running: &self.running,
+                journal: &self.journal,
+            }
+        }
+
+        /// A conversation of `caller`'s.
+        fn conversation(&self, caller: Caller) -> Conversation<'_> {
+            Conversation::new(self.parts(), caller, persons())
+        }
+
+        /// PAM's next steps, in order.
+        fn plays(&self, steps: impl IntoIterator<Item = Event>) {
+            self.script
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend(steps.into_iter().map(Ok));
+        }
+
+        /// The failures in a row the throttle holds for `account`.
+        fn failures(&self, account: &str) -> u32 {
+            self.throttle
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .failures(account)
+        }
+
+        /// The tries at the TPM in a row `account`'s line holds, as its
+        /// file says them (`crate::offline`).
+        fn tries(&self, account: &str) -> u32 {
+            Throttle::open_with_ledger(&self.directory.path().join(OFFLINE), NOW)
+                .0
+                .failures(account)
+        }
+
+        /// The names of the messages said, in order.
+        fn said(&self) -> Vec<&'static str> {
+            self.heard
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .said()
+        }
+
+        /// The files set aside among the persons' records.
+        fn set_aside(&self) -> usize {
+            std::fs::read_dir(self.directory.path().join("persons")).map_or(0, |entries| {
+                entries
+                    .filter(|entry| {
+                        entry.as_ref().is_ok_and(|entry| {
+                            entry.file_name().to_string_lossy().contains(".locked-")
+                        })
+                    })
+                    .count()
+            })
+        }
+    }
+
+    /// PAM's stand-in asks for a password.
+    fn asked() -> Event {
+        Event::Asked {
+            notes: Vec::new(),
+            prompt: Prompt {
+                style: PromptStyle::Secret,
+                text: "Password: ".to_owned(),
+            },
+        }
+    }
+
+    /// PAM's stand-in ends as `outcome`.
+    fn ended(outcome: Outcome) -> Event {
+        Event::Ended {
+            notes: Vec::new(),
+            outcome,
+        }
+    }
+
+    /// An answer.
+    fn answer(text: &str) -> Method {
+        Method::Answer {
+            answer: SecretString::from(text),
+        }
+    }
+
+    /// A `Begin` for `account`, or for the caller's own person.
+    fn begin(account: Option<&str>) -> Method {
+        Method::Begin {
+            account: account.map(str::to_owned),
+        }
+    }
+
+    /// The step asking `prompt`, a secret one, after `notes`.
+    fn asking(notes: Vec<Note>, prompt: &str) -> Reply {
+        Reply::Step(Step {
+            notes,
+            prompt: Some(Prompt {
+                style: PromptStyle::Secret,
+                text: prompt.to_owned(),
+            }),
+        })
+    }
+
+    /// The step that tells the person they are in, after `notes`.
+    fn done(notes: Vec<Note>) -> Reply {
+        Reply::Step(Step {
+            notes,
+            prompt: None,
+        })
+    }
+
+    /// Verifies: REQ-LOGIN-38, REQ-LOGIN-39. Technique: state transition,
+    /// every call in the state `Idle`. Oracle: `docs/desktop/login.md`'s
+    /// calls and errors.
+    ///
+    /// A conversation with nothing under way answers what needs none --
+    /// the persons to the greeter alone -- and refuses what needs one; a
+    /// lock screen begins for its own person alone, root for any, and a
+    /// caller of no kind for none: each refusal leaves it idle and begins
+    /// no transaction.
+    #[test]
+    fn an_idle_conversation_refuses_what_needs_an_authentication() {
+        let bench = Bench::new();
+        let mut greeter = bench.conversation(Caller::Greeter);
+        assert_eq!(greeter.phase(), Phase::Idle);
+        assert_eq!(
+            greeter.answer(Method::ListPeople, NOW),
+            Reply::People(
+                persons()
+                    .into_iter()
+                    .map(|account| account.person)
+                    .collect()
+            )
+        );
+        for (method, refusal) in [
+            (answer("right"), Error::NotAuthenticating),
+            (Method::Cancel, Error::NotAuthenticating),
+            (Method::StartSession, Error::NotAuthenticated),
+            (begin(None), Error::NotPermitted),
+            (
+                begin(Some("carol")),
+                Error::NoSuchPerson {
+                    account: "carol".to_owned(),
+                },
+            ),
+        ] {
+            assert_eq!(greeter.answer(method, NOW), Reply::Error(refusal));
+            assert_eq!(greeter.phase(), Phase::Idle);
+        }
+        let mut lock = bench.conversation(Caller::Session {
+            account: "alice".to_owned(),
+        });
+        let mut root = bench.conversation(Caller::Root);
+        let mut stranger = bench.conversation(Caller::Other);
+        for conversation in [&mut lock, &mut root, &mut stranger] {
+            assert_eq!(
+                conversation.answer(Method::ListPeople, NOW),
+                Reply::Error(Error::NotPermitted)
+            );
+            assert_eq!(
+                conversation.answer(Method::StartSession, NOW),
+                Reply::Error(Error::NotPermitted)
+            );
+        }
+        for (conversation, accounts) in [
+            (&mut lock, [Some("bob"), Some("carol")]),
+            (&mut root, [None, None]),
+            (&mut stranger, [Some("alice"), None]),
+        ] {
+            for account in accounts {
+                assert_eq!(
+                    conversation.answer(begin(account), NOW),
+                    Reply::Error(Error::NotPermitted)
+                );
+                assert_eq!(conversation.phase(), Phase::Idle);
+            }
+        }
+        assert_eq!(bench.running.taken(), 0, "no transaction begun");
+        assert_eq!(bench.said(), Vec::<&str>::new());
+    }
+
+    /// Verifies: REQ-LOGIN-51. Technique: error guessing, the core and its
+    /// parts printed for a debugger while PAM asks and an answer was
+    /// handed on. Oracle: C-SECRET-1 -- nothing that holds a secret is
+    /// printed.
+    ///
+    /// A conversation names its caller and its phase, its parts the seam
+    /// and the store keys, and neither the answer typed.
+    #[test]
+    fn a_conversation_printed_names_its_caller_and_phase_and_no_answer() {
+        let bench = Bench::new();
+        let mut greeter = bench.conversation(Caller::Greeter);
+        bench.plays([asked(), asked()]);
+        greeter.answer(begin(Some("alice")), NOW);
+        greeter.answer(answer("typed in secret"), NOW);
+        let conversation = format!("{greeter:?}");
+        assert!(
+            conversation.starts_with("Conversation")
+                && conversation.contains("Greeter")
+                && conversation.contains("Asking"),
+            "{conversation}"
+        );
+        let parts = format!("{:?}", bench.parts());
+        assert!(
+            parts.starts_with("Parts") && parts.contains("store_keys"),
+            "{parts}"
+        );
+        for printed in [conversation, parts] {
+            assert!(!printed.contains("typed in secret"), "{printed}");
+        }
+    }
+
+    /// Verifies: REQ-LOGIN-14, REQ-LOGIN-40, REQ-LOGIN-46. Technique: state
+    /// transition, every call in the state `Asking`. Oracle:
+    /// `docs/desktop/login.md`'s calls and errors.
+    ///
+    /// While PAM asks, an answer is counted against its account before PAM
+    /// judges it and stays counted where PAM asks again; no session starts,
+    /// and a cancel ends the transaction, its guess spent.
+    #[test]
+    fn an_asking_conversation_counts_each_answer_and_starts_no_session() {
+        let bench = Bench::new();
+        let mut greeter = bench.conversation(Caller::Greeter);
+        bench.plays([asked(), asked()]);
+        assert_eq!(
+            greeter.answer(begin(Some("alice")), NOW),
+            asking(Vec::new(), "Password: ")
+        );
+        assert_eq!(greeter.phase(), Phase::Asking);
+        assert_eq!(bench.running.taken(), 1);
+        assert_eq!(
+            greeter.answer(Method::StartSession, NOW),
+            Reply::Error(Error::NotAuthenticated)
+        );
+        assert_eq!(greeter.phase(), Phase::Asking, "left as it was");
+        assert_eq!(
+            greeter.answer(answer("one"), NOW),
+            asking(Vec::new(), "Password: ")
+        );
+        assert_eq!(
+            bench.failures("alice"),
+            1,
+            "counted, and kept while PAM asks"
+        );
+        assert_eq!(greeter.answer(Method::Cancel, NOW), Reply::Done);
+        assert_eq!(greeter.phase(), Phase::Idle);
+        assert_eq!(bench.failures("alice"), 1, "a cancel spends the guess");
+        assert_eq!(bench.running.taken(), 0, "the transaction gone with it");
+        assert_eq!(
+            *bench
+                .started
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            Vec::<String>::new()
+        );
+    }
+
+    /// Verifies: REQ-LOGIN-40, REQ-LOGIN-39, REQ-SECRETS-79. Technique:
+    /// state transition, every call in the state `Authenticated`. Oracle:
+    /// `docs/desktop/login.md`'s calls and errors.
+    ///
+    /// The greeter's person authenticated: their run of failures ended,
+    /// their store key handed to their store, and their session started
+    /// once; a lock screen's person and root's are told they are right and
+    /// start nothing.
+    #[test]
+    fn an_authenticated_greeter_starts_that_persons_session_once() {
+        let bench = Bench::new();
+        let mut greeter = bench.conversation(Caller::Greeter);
+        bench.plays([asked(), ended(Outcome::Guessed(Status::AUTH_ERR))]);
+        greeter.answer(begin(Some("alice")), NOW);
+        assert_eq!(
+            greeter.answer(answer("wrong"), NOW),
+            Reply::Error(Error::AuthenticationFailed { notes: Vec::new() })
+        );
+        assert_eq!(bench.failures("alice"), 1);
+        bench.plays([asked(), ended(Outcome::Authenticated)]);
+        greeter.answer(begin(Some("alice")), NOW);
+        assert_eq!(greeter.answer(answer("right"), NOW), done(Vec::new()));
+        assert_eq!(greeter.phase(), Phase::Authenticated);
+        assert_eq!(bench.failures("alice"), 0, "the run ended");
+        assert_eq!(
+            *bench
+                .handed
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            [1000]
+        );
+        assert_eq!(greeter.answer(Method::StartSession, NOW), Reply::Done);
+        assert_eq!(
+            *bench
+                .started
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            ["alice"]
+        );
+        assert_eq!(greeter.phase(), Phase::Idle);
+        assert_eq!(
+            greeter.answer(Method::StartSession, NOW),
+            Reply::Error(Error::NotAuthenticated),
+            "once"
+        );
+        // A lock screen's person and root's: right, and nothing to start.
+        for caller in [
+            Caller::Session {
+                account: "bob".to_owned(),
+            },
+            Caller::Root,
+        ] {
+            let mut conversation = bench.conversation(caller);
+            bench.plays([asked(), ended(Outcome::Authenticated)]);
+            conversation.answer(begin(Some("bob")), NOW);
+            assert_eq!(conversation.answer(answer("right"), NOW), done(Vec::new()));
+            assert_eq!(conversation.phase(), Phase::Idle);
+        }
+        assert_eq!(
+            *bench
+                .started
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            ["alice"]
+        );
+        assert_eq!(
+            *bench
+                .handed
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            [1000, 1001],
+            "the lock screen's person's key handed, root's never"
+        );
+        assert!(bench.said().contains(&LOGIN_SESSION_STARTED.id));
+        assert!(bench.said().contains(&LOGIN_AUTHENTICATED.id));
+    }
+
+    /// Verifies: REQ-SECRETS-80, REQ-SECRETS-81, REQ-VAULT-356. Technique:
+    /// state transition, every call in the state `Previous`. Oracle:
+    /// `docs/desktop/login.md`, the texts [`PREVIOUS`], [`NOT_KNOWN`] and
+    /// [`SET_ASIDE`], and `crate::offline`'s line of tries.
+    ///
+    /// A password changed elsewhere opens nothing: the person is asked for
+    /// the one before, and no session starts while they are; left empty
+    /// once, they are asked to confirm it, and nothing is set aside; left
+    /// empty again, their record is set aside and a new one made. Every
+    /// password tried at their record -- the one the sign-in took and each
+    /// one before -- is charged to the person's own line of tries at the
+    /// TPM, never to the sign-in's: a wrong one before stays charged and is
+    /// asked again, nothing changed; typed, the one before opens their
+    /// record, sealed anew, and is given back.
+    #[test]
+    fn a_password_changed_elsewhere_asks_the_one_before_and_sets_nothing_aside_unconfirmed() {
+        let bench = Bench::new();
+        let mut greeter = bench.conversation(Caller::Greeter);
+        let sign_in = |greeter: &mut Conversation<'_>, password: &str| {
+            bench.plays([asked(), ended(Outcome::Authenticated)]);
+            greeter.answer(begin(Some("alice")), NOW);
+            greeter.answer(answer(password), NOW)
+        };
+        assert_eq!(sign_in(&mut greeter, "before"), done(Vec::new()));
+        assert_eq!(sign_in(&mut greeter, "now"), asking(Vec::new(), PREVIOUS));
+        assert_eq!(greeter.phase(), Phase::Previous);
+        assert_eq!(bench.tries("alice"), 1, "the password the sign-in took");
+        assert_eq!(bench.failures("alice"), 0, "the sign-in's run ended");
+        assert_eq!(
+            greeter.answer(Method::StartSession, NOW),
+            Reply::Error(Error::NotAuthenticated)
+        );
+        assert_eq!(greeter.phase(), Phase::Previous);
+        assert_eq!(
+            greeter.answer(answer(""), NOW),
+            asking(Vec::new(), NOT_KNOWN)
+        );
+        assert_eq!(bench.set_aside(), 0, "not yet confirmed");
+        assert_eq!(bench.tries("alice"), 1, "an empty answer is no guess");
+        // A wrong one before: charged, nothing changed, asked again.
+        assert_eq!(
+            greeter.answer(answer("never"), NOW),
+            asking(
+                vec![Note {
+                    kind: NoteKind::Error,
+                    text: PREVIOUS_WRONG.to_owned(),
+                }],
+                PREVIOUS
+            )
+        );
+        assert_eq!(bench.tries("alice"), 2, "a wrong guess stays charged");
+        assert_eq!(bench.failures("alice"), 0, "and never to the sign-in's");
+        assert_eq!(bench.set_aside(), 0);
+        assert!(bench.said().contains(&LOGIN_STORE_KEY_PREVIOUS_WRONG.id));
+        // Typed, the one before: opened, sealed anew, given back.
+        assert_eq!(greeter.answer(answer("before"), NOW), done(Vec::new()));
+        assert_eq!(greeter.phase(), Phase::Authenticated);
+        assert_eq!(bench.tries("alice"), 2, "given back, the wrong ones kept");
+        assert_eq!(bench.failures("alice"), 0);
+        assert_eq!(greeter.answer(Method::Cancel, NOW), Reply::Done);
+        // Changed again, and not known: confirmed, set aside.
+        assert_eq!(sign_in(&mut greeter, "again"), asking(Vec::new(), PREVIOUS));
+        assert_eq!(
+            greeter.answer(answer(""), NOW),
+            asking(Vec::new(), NOT_KNOWN)
+        );
+        assert_eq!(
+            greeter.answer(answer(""), NOW),
+            done(vec![Note {
+                kind: NoteKind::Information,
+                text: SET_ASIDE.to_owned(),
+            }])
+        );
+        assert_eq!(bench.set_aside(), 1);
+        assert_eq!(greeter.phase(), Phase::Authenticated);
+        assert!(bench.said().contains(&LOGIN_STORE_KEY_SET_ASIDE.id));
+        assert!(bench.said().contains(&LOGIN_STORE_KEY_HANDED.id));
+    }
+
+    /// Verifies: REQ-VAULT-356, REQ-SECRETS-79. Technique: state
+    /// transition, boundary (the person's fifth try at the TPM, and the one
+    /// after it). Oracle: D-20261230-0240-6 as `crate::offline` lays it --
+    /// each try charged to the person's own line, five free, then 30 s --
+    /// and the text [`stays_locked`].
+    ///
+    /// Once the person's own line holds five tries at the TPM, a password
+    /// before -- even the right one -- is not tried and not charged: the
+    /// person is let in, their store shut and nothing handed to it, and
+    /// told when they are asked again.
+    #[test]
+    fn a_guess_past_the_persons_free_tries_is_held_and_the_person_let_in_locked() {
+        let bench = Bench::new();
+        let mut greeter = bench.conversation(Caller::Greeter);
+        for password in ["before", "now"] {
+            bench.plays([asked(), ended(Outcome::Authenticated)]);
+            greeter.answer(begin(Some("alice")), NOW);
+            greeter.answer(answer(password), NOW);
+        }
+        assert_eq!(greeter.phase(), Phase::Previous);
+        let wrong = asking(
+            vec![Note {
+                kind: NoteKind::Error,
+                text: PREVIOUS_WRONG.to_owned(),
+            }],
+            PREVIOUS,
+        );
+        for guess in ["one", "two", "three", "four"] {
+            assert_eq!(greeter.answer(answer(guess), NOW), wrong);
+        }
+        assert_eq!(bench.tries("alice"), FREE);
+        assert_eq!(
+            greeter.answer(answer("before"), NOW),
+            done(vec![Note {
+                kind: NoteKind::Error,
+                text: stays_locked(FIRST_WAIT),
+            }])
+        );
+        assert_eq!(greeter.phase(), Phase::Authenticated, "let in");
+        assert_eq!(bench.tries("alice"), FREE, "not tried, not charged");
+        assert_eq!(bench.failures("alice"), 0);
+        assert_eq!(
+            *bench
+                .handed
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            [1000],
+            "handed at the first sign-in alone"
+        );
+        assert!(bench.said().contains(&LOGIN_OFFLINE_TRY_WAITS.id));
     }
 }

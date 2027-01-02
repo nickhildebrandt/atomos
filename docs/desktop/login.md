@@ -767,6 +767,17 @@ oldest first, a rise it did not charge entered as nobody's and forgiven
 in its turn; a person's try held while five of theirs stand there --
 within one start until the place of attempts outlives it (M22.16, M6.44).
 
+Built (2027-01-01, roadmap M22.850): the daemon's decisions as a core
+without a socket (`atomos_login::server::Conversation`: a call and the
+second it came in, the reply out, over the daemon's shared parts, PAM
+behind a seam of its own), which a connection feeds its calls' bytes;
+and the afl target `drive_login`, which plays any sequence of calls
+from the greeter, two lock screens, root's `verify` and a stranger at
+once, PAM, the TPM, the stores and systemd standing in as its input
+says, and holds after every call who may begin, who may start a
+session and for whom, the throttle's count, a record set aside, the
+machine's offline tries and the key's one store.
+
 Waiting, each its own block:
 
 1. **The wiring** into the desktop module, once the desktop session's

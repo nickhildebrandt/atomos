@@ -78,6 +78,8 @@ crates/atomos-pam/src/raw/ffi.rs:err	Linux-PAM's status names (PAM_BUF_ERR and i
 crates/atomos-pam/src/raw/ffi.rs:buf	Linux-PAM's PAM_BUF_ERR, as _pam_types.h fixes it (bindgen's translation, decision 0261)
 crates/atomos-pam/tests/transaction.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-login/src/authentication.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
+crates/atomos-login/src/server.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
+fuzz/targets/drive_login.rs:err	Linux-PAM's status names (PAM_AUTH_ERR, PAM_SYSTEM_ERR and their kin), as _pam_types.h fixes them
 crates/atomos-syscall/src/raw/net.rs:msg	struct msghdr's fields (msg_iov, msg_control, msg_flags and the like) and the MSG_* flags, as libc and recvmsg(2) name them
 crates/atomos-netlink/src/lib.rs:msg	netlink's extended acknowledgement's attributes (NLMSGERR_ATTR_MSG and the like), as linux/netlink.h and linux-raw-sys name them
 crates/atomos-netlink/src/nftables/mod.rs:msg	nf_tables' message types (NFT_MSG_GETTABLE and the like), as libc and linux/netfilter/nf_tables.h name them

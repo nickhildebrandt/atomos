@@ -20,7 +20,9 @@
 //!
 //! A transaction given up runs on until its module returns: a client that
 //! begins anew while a module still blocks leaves a thread behind. At most
-//! [`MOST_RUNNING`] run at once; a further one is not begun.
+//! [`MOST_RUNNING`] run at once; the daemon begins no further one
+//! (`crate::server::Conversation`), and each holds its place until its
+//! thread ends.
 //!
 //! A helper a module starts -- `unix_chkpwd`, a program of `pam_exec`'s --
 //! inherits the thread's signal mask, the daemon's, in which `SIGTERM` and
@@ -173,7 +175,59 @@ impl Bridge {
     }
 }
 
-/// An authentication under way, from the side that talks to it.
+/// How the daemon begins an authentication: PAM's transactions of its
+/// service ([`Service`]), or a test's and a fuzz target's stand-in, which answer each
+/// step as they are told -- so that the daemon's decisions
+/// (`crate::server::Conversation`) are reached without a PAM stack.
+pub trait Transactions: std::fmt::Debug + Send + Sync {
+    /// Begins authenticating `account` for `asker` -- the account of the
+    /// caller that asks --, holding `place` among the transactions running
+    /// for as long as it runs: given back when it ends, not when the
+    /// conversation gives it up.
+    fn begin(&self, account: &str, asker: &str, place: Held<Arc<Places>>) -> Box<dyn Transaction>;
+}
+
+/// An authentication under way, from the side that talks to it: its steps
+/// waited for, and the answers to its prompts handed to it.
+pub trait Transaction {
+    /// The next step, waited for at most `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Silent`]: none came in time, or the transaction is gone.
+    fn next(&self, within: Duration) -> Result<Event, Silent>;
+
+    /// Hands the transaction the answer to its prompt; `false` where it
+    /// no longer waits for one.
+    #[must_use]
+    fn answer(&self, answer: SecretString) -> bool;
+}
+
+/// PAM's service [`SERVICE`], whose transactions each run on a thread of
+/// their own ([`Authentication`]): its stack read from `/etc/pam.d`, or
+/// from `confdir` where one is given (a test's); each prompt's answer
+/// waited for at most `within`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Service {
+    /// The stacks' directory: `None` for `/etc/pam.d`, a test's otherwise.
+    pub confdir: Option<PathBuf>,
+    /// How long a person's answer is waited for.
+    pub within: Duration,
+}
+
+impl Transactions for Service {
+    fn begin(&self, account: &str, asker: &str, place: Held<Arc<Places>>) -> Box<dyn Transaction> {
+        Box::new(Authentication::begin(
+            account,
+            asker,
+            self.confdir.clone(),
+            self.within,
+            place,
+        ))
+    }
+}
+
+/// A PAM transaction under way, on its thread.
 #[derive(Debug)]
 pub struct Authentication {
     /// Where the answers go; dropped, it abandons the conversation.
@@ -196,20 +250,16 @@ impl Authentication {
     /// caller that asks, which the modules see as `PAM_RUSER` and
     /// `pam_unix` writes in its line of each failure --, the stack read
     /// from `/etc/pam.d` or from `confdir` where one is given (a test's);
-    /// each prompt's answer waited for at most `within`. Counted among
-    /// `running` while its thread runs; `None`, and not begun, where
-    /// [`MOST_RUNNING`] do already.
+    /// each prompt's answer waited for at most `within`. Its thread holds
+    /// `place` among the transactions running until it ends.
     #[must_use]
     pub fn begin(
         account: &str,
         asker: &str,
         confdir: Option<PathBuf>,
         within: Duration,
-        running: &Arc<Places>,
-    ) -> Option<Self> {
-        // A place among those running, given back when the thread ends -- or,
-        // never made, with the closure that owned it.
-        let place = Held::among(running, MOST_RUNNING)?;
+        place: Held<Arc<Places>>,
+    ) -> Self {
         let (answers, answered) = std::sync::mpsc::sync_channel(1);
         let (events, stepped) = std::sync::mpsc::channel();
         let (account, asker) = (account.to_owned(), asker.to_owned());
@@ -227,18 +277,15 @@ impl Authentication {
         // A thread that could not be made leaves the steps' channel closed:
         // the first wait says the transaction is gone, which fails closed.
         drop(spawned);
-        Some(Self {
+        Self {
             answers,
             events: stepped,
-        })
+        }
     }
+}
 
-    /// The next step, waited for at most `within`.
-    ///
-    /// # Errors
-    ///
-    /// [`Silent`]: none came in time, or the transaction is gone.
-    pub fn next(&self, within: Duration) -> Result<Event, Silent> {
+impl Transaction for Authentication {
+    fn next(&self, within: Duration) -> Result<Event, Silent> {
         self.events
             .recv_timeout(within)
             .map_err(|error| match error {
@@ -247,10 +294,7 @@ impl Authentication {
             })
     }
 
-    /// Hands the transaction the answer to its prompt; `false` where it
-    /// no longer waits for one.
-    #[must_use]
-    pub fn answer(&self, answer: SecretString) -> bool {
+    fn answer(&self, answer: SecretString) -> bool {
         self.answers.try_send(answer).is_ok()
     }
 }
@@ -347,7 +391,8 @@ mod tests {
     use atomos_secret::SecretString;
 
     use super::{
-        Authentication, Bridge, Event, Outcome, SERVICE, Silent, said, same_account, silent_said,
+        Authentication, Bridge, Event, Outcome, SERVICE, Silent, Transaction as _, said,
+        same_account, silent_said,
     };
     use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
 

@@ -199,7 +199,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-machine-record | yes | yes | yes | yes |
 | atomos-project-store | yes | yes | yes | yes |
 | atomos-login | yes | yes | yes | yes |
-| atomos-pam | yes | yes | yes | no -- it parses nothing: Linux-PAM's messages reach the caller's conversation as they came, and the login daemon's PAM exchange is held by `atomos-login`'s tests |
+| atomos-pam | yes | yes | yes | yes |
 | atomos-password-policy | yes | yes | yes | yes |
 | atomos-modulekit | yes | yes | yes | yes |
 | atomos-modules | yes | yes | yes | yes |
@@ -332,7 +332,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-network-pppoe | yes | yes | yes | yes |
 | atomos-secret-service | yes | yes | yes | yes |
 | atomos-publicsuffix | no -- one reader and two questions, held through its public interface by the tests of `tests/` against Debian's list | yes | yes | yes |
-| atomos-session-manager | yes | yes | yes | no -- it parses nothing itself: the bus's messages are atomos-dbus's, fuzzed there, and what a call carries is taken by its type alone, each partition held by its interface tests |
+| atomos-session-manager | yes | yes | yes | yes |
 | atomos-tui | yes | yes | yes | yes |
 | atomos-update | yes | yes | yes | yes |
 | atomos-update-interface | yes | no -- a name, a version and a digest, held by its unit tests; the updater's and the rollout's tests hold them as each reads a manifest and a plan | yes | yes |

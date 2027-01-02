@@ -23,11 +23,17 @@
 //! the session has no phases -- the session's programs are units of the
 //! system manager, which starts and stops them.
 //!
-//! A library for what else links it: the program's own `main` and the
-//! tests in `tests/`.
+//! A library for what else links it: the program's own `main`, the tests
+//! in `tests/`, and the afl target `drive_session_manager`, which hands
+//! what its callers send to [`interface::handled`] and to
+//! [`holding::Holding::heard`] -- the service's own handling of the
+//! inhibitions, logind standing in -- and holds the inhibitions of
+//! [`inhibition::Held`] to their bounds after each.
 //!
 //! - [`caller`]: who may ask the machine's suspend, power-off or restart.
 //! - [`inhibition`]: the inhibitions held, their bounds and cookies.
+//! - [`holding`]: what each message does to the inhibitions, without a
+//!   socket, and what the service sends for it.
 //! - [`ending`]: the session's end, and when the person is asked.
 //! - [`logind`]: what it asks of logind.
 //! - [`interface`]: its objects on the session bus.
@@ -40,6 +46,7 @@
 pub mod caller;
 pub mod command_line;
 pub mod ending;
+pub mod holding;
 pub mod inhibition;
 pub mod interface;
 mod journal;
