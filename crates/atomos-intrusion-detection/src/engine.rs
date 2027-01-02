@@ -138,6 +138,19 @@ impl Counters {
     }
 }
 
+/// How a packet handed on came.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Carried {
+    /// Whole, in one frame.
+    Whole,
+    /// A fragment of a datagram, in one frame, read no further than its
+    /// network layer: handed on as it came, before it is joined, and
+    /// followed in no flow.
+    Fragment,
+    /// A datagram joined from its fragments, which no frame carried whole.
+    Joined,
+}
+
 /// A packet the path has followed, as it is handed on.
 #[derive(Debug, Clone, Copy)]
 pub struct Observed<'a> {
@@ -145,10 +158,9 @@ pub struct Observed<'a> {
     pub network: NetworkId,
     /// The packet: a frame read, or a datagram joined from its fragments.
     pub packet: &'a Packet<'a>,
-    /// Whether it is a datagram joined from its fragments, which no frame
-    /// carried whole.
-    pub joined: bool,
-    /// Its flow, where it has one.
+    /// How it came.
+    pub carried: Carried,
+    /// Its flow, where it has one: never a fragment's.
     pub flow: Option<Followed>,
 }
 
@@ -210,7 +222,8 @@ impl Engine {
 
     /// [`Engine::frame`], each packet followed -- the frame's own, or the
     /// datagram its fragment completed, a fragment inside that joined in
-    /// turn -- handed to `visit` with its flow.
+    /// turn -- handed to `visit` with its flow; a fragment's frame handed
+    /// to it too, as it came, before the datagram it completes.
     pub fn observe(
         &mut self,
         network: NetworkId,
@@ -232,10 +245,16 @@ impl Engine {
             Family::V6 => self.counters.ipv6 += 1,
         }
         if ip.fragment.is_none() {
-            self.follow(network, &packet, false, now, &mut visit);
+            self.follow(network, &packet, Carried::Whole, now, &mut visit);
             return;
         }
         self.counters.fragments += 1;
+        visit(Observed {
+            network,
+            packet: &packet,
+            carried: Carried::Fragment,
+            flow: None,
+        });
         let policy = self.policy(network, ip.destination);
         // A fragment header after an atomic one in the same packet, which
         // Linux refuses as it refuses one inside a joined datagram.
@@ -254,14 +273,13 @@ impl Engine {
         }
     }
 
-    /// `packet`, read on `network` at `now` -- `joined` where it is a datagram
-    /// joined from its fragments -- counted, followed in its flow and handed
-    /// to `visit`.
+    /// `packet`, read on `network` at `now` and `carried` so, counted,
+    /// followed in its flow and handed to `visit`.
     fn follow(
         &mut self,
         network: NetworkId,
         packet: &Packet<'_>,
-        joined: bool,
+        carried: Carried,
         now: Moment,
         visit: &mut impl FnMut(Observed<'_>),
     ) {
@@ -271,7 +289,7 @@ impl Engine {
         visit(Observed {
             network,
             packet,
-            joined,
+            carried,
             flow,
         });
     }
@@ -323,7 +341,7 @@ impl Engine {
                     transport,
                     events,
                 };
-                self.follow(network, &whole, true, now, visit);
+                self.follow(network, &whole, Carried::Joined, now, visit);
                 return;
             };
             self.counters.fragments += 1;

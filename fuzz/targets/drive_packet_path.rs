@@ -19,10 +19,11 @@
 //! its counts adding up (every flow made is active, expired, pruned or
 //! evicted), the defragmenter's bytes -- an inner fragment's among them --
 //! within its bound, the engine's counts of frames equal to the frames
-//! handed, no packet followed that is a fragment, no frame making more
-//! joins than the layers of fragmentation joined, and the discards the
-//! records say went unsaid never more than were counted. After the last
-//! record, a clock a second on says every one. Never a panic.
+//! handed, a fragment handed on only as it came and never followed, every
+//! other packet no fragment, no frame making more joins than the layers of
+//! fragmentation joined, and the discards the records say went unsaid never
+//! more than were counted. After the last record, a clock a second on says
+//! every one. Never a panic.
 //!
 //! The frames are anyone's on a served network. Its seed holds a query,
 //! three overlapping IPv4 fragments, an IPv6 datagram of two and a clock
@@ -35,7 +36,7 @@
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_intrusion_detection::defragment::UnsaidDiscards;
-use atomos_intrusion_detection::engine::{Engine, Limits, Observed};
+use atomos_intrusion_detection::engine::{Carried, Engine, Limits, Observed};
 use atomos_intrusion_detection::network::{Network, NetworkId, Networks};
 use atomos_intrusion_detection::policy::Policy;
 use atomos_intrusion_detection::{Moment, SECOND};
@@ -124,7 +125,9 @@ fn exercise(prepared: &(Networks, Limits), data: &[u8]) {
     let mut handed = 0_u64;
     let mut unsaid = 0_u64;
     let whole = |observed: Observed<'_>| {
-        assert!(observed.packet.ip.is_none_or(|ip| ip.fragment.is_none()));
+        let fragment = observed.packet.ip.is_some_and(|ip| ip.fragment.is_some());
+        assert_eq!(fragment, observed.carried == Carried::Fragment);
+        assert!(!fragment || observed.flow.is_none());
     };
     let mut rest = data;
     while let Some((&kind, tail)) = rest.split_first() {

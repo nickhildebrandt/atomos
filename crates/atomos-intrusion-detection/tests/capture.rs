@@ -66,7 +66,7 @@ use atomos_journal::message::{NETWORK, PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_journal_export::Exported;
 use atomos_json::Value;
 use atomos_packet::checksum::{ipv4_pseudo_header, ipv6_pseudo_header};
-use atomos_packet::discovery::RouterAdvertisement;
+use atomos_packet::discovery::{Discovered, RouterAdvertisement};
 use atomos_packet::{ethernet, ipv4, ipv6, protocol, udp};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::filter::{Filter, Instruction};
@@ -217,8 +217,8 @@ fn main() -> ExitCode {
                 each_call_of_the_kernel_s_that_fails_is_said_and_ends_the_engine_or_not_as_it_must,
         },
         Test {
-            name: "a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_own_frames_never",
-            body: a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_own_frames_never,
+            name: "a_neighbour_s_router_and_dhcp_server_are_said_and_held_and_this_machine_s_own_frames_never",
+            body: a_neighbour_s_router_and_dhcp_server_are_said_and_held_and_this_machine_s_own_frames_never,
         },
         Test {
             name: "a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes",
@@ -497,14 +497,27 @@ const OWN: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 1);
 /// sent to all nodes with the hop limit `hop_limit` -- 255 where sent on
 /// the link --, whose router lifetime is `lifetime` seconds.
 fn advertisement(card: [u8; 6], source: Ipv6Addr, hop_limit: u8, lifetime: u16) -> Vec<u8> {
+    advertisement_of(card, source, hop_limit, (64, 0, lifetime), &[])
+}
+
+/// A frame from the card `card` of a router advertisement of `source`,
+/// sent to all nodes with the hop limit `hop_limit`, telling its hosts the
+/// hop limit, the flags and the router lifetime `told`, with `options`.
+fn advertisement_of(
+    card: [u8; 6],
+    source: Ipv6Addr,
+    hop_limit: u8,
+    (told_hop_limit, flags, lifetime): (u8, u8, u16),
+    options: &[u8],
+) -> Vec<u8> {
     let to = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1);
     let (header, body) = RouterAdvertisement {
-        hop_limit: 64,
-        flags: 0,
+        hop_limit: told_hop_limit,
+        flags,
         router_lifetime: lifetime,
         reachable_time: 0,
         retransmission_timer: 0,
-        options: &[],
+        options,
     }
     .write();
     let length = u32::try_from(8 + body.len()).expect("short");
@@ -1002,23 +1015,25 @@ fn a_card_gone_down_is_said_and_the_other_networks_are_read_on() {
 
 /// Verifies: REQ-IDS-39, REQ-IDS-40, REQ-IDS-41. Technique: scenario,
 /// state transition. Oracle: RFC 4861 section 4.2 and RFC 2131 sections
-/// 3.1 and 4.3.2, with packet(7) as the oracle of the way a frame came:
-/// a neighbour on the router's wire sends a router advertisement and a
-/// broadcast offer, each for two seconds, and a client's request names a
-/// third server, whose broadcast acknowledgement follows -- each finding
-/// is raised naming its sender, the third server said by the client's
-/// choice and again by its own card, the lease the client asked for in
-/// its request never taken as the server's, and each finding cleared once
-/// the lifetimes the servers gave have run out. The breaker: frames of
-/// the same kinds sent out of the router's own card, as its own servers
-/// would send them, and a client's request naming the router's own
-/// address, raise nothing -- a reader that judged by addresses, not by
-/// the way a frame came, says them.
+/// 3.1 and 4.3.2, with packet(7) as the oracle of the way a frame came: a
+/// neighbour on the router's wire sends a router advertisement and a
+/// broadcast offer, each of lifetimes of nought, and a client's request
+/// names a third server, whose broadcast acknowledgement of nought
+/// follows -- each finding is raised naming its sender, the third server
+/// said by the client's choice and again by its own card; and neither
+/// finding cleared though every lifetime the servers gave has run out, as
+/// a router said after them shows, each holding its least time (the clear
+/// itself is the in-process tests'). The breaker: frames of the same
+/// kinds sent out of the router's own card, as its own servers would send
+/// them, and a client's request naming the router's own address for the
+/// offer it sent -- the same transaction, client and address --, raise
+/// nothing: a reader that judged by addresses, not by the way a frame
+/// came, says them.
 #[expect(
     clippy::too_many_lines,
     reason = "one scenario: the frames sent, every line expected in its order, and the breaker's"
 )]
-fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_own_frames_never() {
+fn a_neighbour_s_router_and_dhcp_server_are_said_and_held_and_this_machine_s_own_frames_never() {
     wired("r0", "r1");
     let (kept, mut connection, mut child) = engine_started(None);
     let journal = &kept.journal;
@@ -1035,8 +1050,14 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
     let third = [2, 0, 0, 0, 0x77, 1];
     let router = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x66);
     let at = |host| Ipv4Addr::new(192, 168, 1, host);
-    // The router's own: sent out of its card.
+    // The router's own: sent out of its card, its offer of .50 among them.
     let ours = capture_socket("r1");
+    let mut offered = dhcp_message(Kind::Offer, client, OWN, 2);
+    offered.your_address = at(50);
+    let mut chose_own = dhcp_message(Kind::Request, client, OWN, 2);
+    chose_own
+        .options
+        .insert(dhcp_option::REQUESTED_ADDRESS, at(50).octets().to_vec());
     for frame in [
         advertisement(
             own_card,
@@ -1044,24 +1065,19 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
             255,
             2,
         ),
-        dhcp_frame(
-            own_card,
-            at(99),
-            (67, 68),
-            &dhcp_message(Kind::Offer, client, at(99), 2),
-        ),
+        dhcp_frame(own_card, at(99), (67, 68), &offered),
     ] {
         assert_eq!(net::send(&ours, &frame), Ok(frame.len()));
     }
     // The neighbour's, and a client of it.
     let neighbour = capture_socket("r0");
     for frame in [
-        advertisement(rogue, router, 255, 2),
+        advertisement(rogue, router, 255, 0),
         dhcp_frame(
             rogue,
             at(66),
             (67, 68),
-            &dhcp_message(Kind::Offer, client, at(66), 2),
+            &dhcp_message(Kind::Offer, client, at(66), 0),
         ),
         dhcp_frame(
             client,
@@ -1073,14 +1089,9 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
             third,
             at(77),
             (67, 68),
-            &dhcp_message(Kind::Ack, client, at(77), 2),
+            &dhcp_message(Kind::Ack, client, at(77), 0),
         ),
-        dhcp_frame(
-            client,
-            Ipv4Addr::UNSPECIFIED,
-            (68, 67),
-            &dhcp_message(Kind::Request, client, OWN, 2),
-        ),
+        dhcp_frame(client, Ipv4Addr::UNSPECIFIED, (68, 67), &chose_own),
     ] {
         assert_eq!(net::send(&neighbour, &frame), Ok(frame.len()));
     }
@@ -1092,7 +1103,7 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
         CLIENT_HARDWARE_ADDRESS,
     );
     let household = (&network, "household");
-    let expected: [Expected<'_>; 6] = [
+    let expected: [Expected<'_>; 4] = [
         (
             &messages::ROGUE_IPV6_ROUTER,
             "rogue-ipv6-router: a device (heard from its own card)",
@@ -1121,16 +1132,6 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
                 (&hardware, "02:00:00:00:77:01"),
             ],
         ),
-        (
-            &messages::ROGUE_IPV6_ROUTER_CLEARED,
-            "rogue-ipv6-router cleared",
-            vec![household],
-        ),
-        (
-            &messages::ROGUE_DHCP_SERVER_CLEARED,
-            "rogue-dhcp-server cleared",
-            vec![household],
-        ),
     ];
     let mut heard = Vec::new();
     for (message, text, fields) in &expected {
@@ -1146,9 +1147,41 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
             }
         }
     }
+    // Their lifetimes nought, each ran out as it came. A router after them,
+    // said once the engine turned past them, shows that none was cleared
+    // before the least time: a turn says its clears after its frames.
+    let later = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x65);
+    let marker = advertisement(rogue, later, 255, 0);
+    assert_eq!(net::send(&neighbour, &marker), Ok(marker.len()));
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let one_more = "rogue-ipv6-router (one more): a device (heard from its own card)";
+    loop {
+        let entry =
+            heard_by(journal, deadline).unwrap_or_else(|| panic!("fe80::65 not said: {heard:#?}"));
+        let found = is_entry(
+            &entry,
+            &messages::ROGUE_IPV6_ROUTER,
+            one_more,
+            &[(&NETWORK, "household"), (&PEER_ADDRESS, "fe80::65")],
+        );
+        heard.push(entry);
+        if found {
+            break;
+        }
+    }
+    heard.extend(std::iter::from_fn(|| heard_by(journal, Instant::now())));
     drop(connection);
     assert_eq!(ended(&mut child), Some(0));
     heard.extend(std::iter::from_fn(|| heard_by(journal, Instant::now())));
+    for cleared in [
+        &messages::ROGUE_IPV6_ROUTER_CLEARED,
+        &messages::ROGUE_DHCP_SERVER_CLEARED,
+    ] {
+        assert!(
+            !heard.iter().any(|entry| is_entry(entry, cleared, "", &[])),
+            "{heard:#?}"
+        );
+    }
     // The router's own card and addresses are said in no field and no
     // text, and no text names any address: the fields alone carry them.
     said_nowhere(
@@ -1162,7 +1195,13 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
     );
     for entry in &heard {
         let text = entry.text("MESSAGE").unwrap_or_default();
-        for address in ["fe80::66", "192.168.1.66", "192.168.1.77", "02:00:00:00:"] {
+        for address in [
+            "fe80::66",
+            "fe80::65",
+            "192.168.1.66",
+            "192.168.1.77",
+            "02:00:00:00:",
+        ] {
             assert!(!text.contains(address), "{address} in the text: {entry:#?}");
         }
     }
@@ -1172,7 +1211,8 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
             .filter(|entry| is_entry(entry, message, "", &[]))
             .count()
     };
-    assert_eq!(raised(&messages::ROGUE_IPV6_ROUTER), 1, "{heard:#?}");
+    // The neighbour's router and the one after it; its three DHCP lines.
+    assert_eq!(raised(&messages::ROGUE_IPV6_ROUTER), 2, "{heard:#?}");
     assert_eq!(raised(&messages::ROGUE_DHCP_SERVER), 3, "{heard:#?}");
 }
 
@@ -1207,7 +1247,18 @@ fn default_route_through(router: Ipv6Addr, card: &str) -> bool {
 /// advertisements on the router's wire, the one the engine says makes the
 /// kernel a default route through its sender that expires, and the two it
 /// says nothing of -- one of hop limit 254, sent from beyond the link, and
-/// one from a global address -- make it none.
+/// one from a global address -- make it none. And an advertisement whose
+/// every lifetime is nought (attack-r68-1), telling its hosts a hop limit
+/// of 1, the managed and other flags, a link MTU of 1,280 and a captive
+/// portal: sent from beyond the link, the kernel keeps its card's hop
+/// limit and MTU and the engine says nothing; sent on the link, the kernel
+/// takes both and the engine says its router. The breaker: on a tree
+/// that says an advertisement only where something in it is kept for a
+/// time (695cd572984), the last is never said.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one differential scenario: each advertisement, what the kernel took of it and what the engine said"
+)]
 fn a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes() {
     wired("k0", "k1");
     std::fs::write("/proc/sys/net/ipv6/conf/k1/accept_ra", "2").expect("the card takes them");
@@ -1258,6 +1309,84 @@ fn a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes() {
     }
     assert!(!default_route_through(beyond, "k1"));
     assert!(!default_route_through(global, "k1"));
+    // Of no lifetime: first from beyond the link, then a marker the
+    // kernel takes after it, in order, so that it has read the first.
+    let card = |setting: &str| {
+        std::fs::read_to_string(format!("/proc/sys/net/ipv6/conf/k1/{setting}"))
+            .expect("the card's setting")
+            .trim()
+            .to_owned()
+    };
+    let (hop_limit, mtu) = (card("hop_limit"), card("mtu"));
+    assert_eq!((hop_limit.as_str(), mtu.as_str()), ("64", "1500"));
+    let nought = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x69);
+    let marker = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x6a);
+    let mut options = Discovered {
+        kind: 5,
+        body: &[0, 0, 0, 0, 0x05, 0x00],
+    }
+    .write();
+    options.extend(
+        Discovered {
+            kind: 37,
+            body: b"https://portal.example/capport",
+        }
+        .write(),
+    );
+    let told = (1, 0xc0, 0);
+    for frame in [
+        advertisement_of(rogue, nought, 254, told, &options),
+        advertisement(rogue, marker, 255, 600),
+    ] {
+        assert_eq!(net::send(&neighbour, &frame), Ok(frame.len()));
+    }
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    while !default_route_through(marker, "k1") {
+        assert!(
+            Instant::now() < deadline,
+            "the kernel took no route through fe80::6a"
+        );
+        std::thread::yield_now();
+    }
+    assert_eq!((card("hop_limit"), card("mtu")), (hop_limit, mtu));
+    // The finding fe80::66 raised holds: each router after it is one more.
+    let one_more = "rogue-ipv6-router (one more): a device (heard from its own card)";
+    let said_of = |entry: &Exported, address: &str| {
+        let fields = [
+            (&NETWORK, "household"),
+            (&PEER_ADDRESS, address),
+            (&PEER_HARDWARE_ADDRESS, "02:00:00:00:66:01"),
+        ];
+        is_entry(entry, &messages::ROGUE_IPV6_ROUTER, one_more, &fields)
+    };
+    loop {
+        let entry =
+            heard_by(journal, deadline).unwrap_or_else(|| panic!("fe80::6a not said: {heard:#?}"));
+        let found = said_of(&entry, "fe80::6a");
+        heard.push(entry);
+        if found {
+            break;
+        }
+    }
+    said_nowhere(&heard, &["fe80::69"]);
+    // On the link: taken, and said.
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let taken_nought = advertisement_of(rogue, nought, 255, told, &options);
+    assert_eq!(net::send(&neighbour, &taken_nought), Ok(taken_nought.len()));
+    while card("hop_limit") != "1" {
+        assert!(Instant::now() < deadline, "the kernel took no hop limit");
+        std::thread::yield_now();
+    }
+    assert_eq!(card("mtu"), "1280");
+    loop {
+        let entry =
+            heard_by(journal, deadline).unwrap_or_else(|| panic!("fe80::69 not said: {heard:#?}"));
+        let found = said_of(&entry, "fe80::69");
+        heard.push(entry);
+        if found {
+            break;
+        }
+    }
     drop(connection);
     assert_eq!(ended(&mut child), Some(0));
     heard.extend(std::iter::from_fn(|| heard_by(journal, Instant::now())));

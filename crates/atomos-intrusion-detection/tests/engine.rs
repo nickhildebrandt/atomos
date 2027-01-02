@@ -7,7 +7,7 @@
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_intrusion_detection::decode::Transport;
 use atomos_intrusion_detection::defragment::{DefragmentLimits, UnsaidDiscards};
-use atomos_intrusion_detection::engine::{Engine, Limits};
+use atomos_intrusion_detection::engine::{Carried, Engine, Limits};
 use atomos_intrusion_detection::event::DecodeEvent;
 use atomos_intrusion_detection::flow::{FlowLimits, Timeouts};
 use atomos_intrusion_detection::network::{Network, NetworkId, Networks};
@@ -111,6 +111,9 @@ fn followed(engine: &mut Engine, network: NetworkId, frames: &[Vec<u8>]) -> Vec<
             None,
             Moment(place * SECOND / 1000),
             |observed| {
+                if observed.carried == Carried::Fragment {
+                    return;
+                }
                 assert!(observed.flow.is_some(), "followed in a flow");
                 if let Transport::Udp(udp) = observed.packet.transport {
                     data.push(udp.payload.to_vec());
@@ -249,6 +252,44 @@ fn fragments_are_joined_by_their_destination_s_policy_and_followed_as_their_data
     assert_eq!(counters.event(DecodeEvent::Ipv4FragmentOverlap), 2);
     assert_eq!(engine.defragmenter().counters().datagrams, 0);
     assert_eq!(engine.flows().len(), 2);
+}
+
+/// Verifies: REQ-IDS-16, REQ-IDS-39. Technique: scenario. Oracle:
+/// specification (RFC 791 section 2.3: a fragment carries its datagram's
+/// header; the first, at offset nought, its transport's header): each
+/// fragment's frame is handed on as it came, before it is joined, read no
+/// further than its network layer and in no flow -- so that a reader of
+/// the first fragment's ports judges it unjoined --, and the datagram the
+/// last completes is handed on joined, in its flow; a whole frame comes
+/// whole.
+#[test]
+fn a_fragment_is_handed_on_as_it_came_and_its_datagram_once_joined() {
+    let (mut engine, household) = household_engine();
+    let mut seen = Vec::new();
+    let mut whole = udp(4);
+    whole.extend_from_slice(b"ping");
+    let frames = [overlapping(LAST), vec![ipv4(DEFAULT, 1, 0, false, &whole)]].concat();
+    for frame in &frames {
+        engine.observe(household, frame, None, Moment(0), |observed| {
+            let ip = observed.packet.ip.expect("an IP packet");
+            seen.push((
+                observed.carried,
+                ip.fragment.map(|fragment| fragment.offset),
+                observed.packet.transport == Transport::None,
+                observed.flow.is_some(),
+            ));
+        });
+    }
+    assert_eq!(
+        seen,
+        [
+            (Carried::Fragment, Some(0), true, false),
+            (Carried::Fragment, Some(8), true, false),
+            (Carried::Fragment, Some(16), true, false),
+            (Carried::Joined, None, false, true),
+            (Carried::Whole, None, false, true),
+        ]
+    );
 }
 
 /// Verifies: REQ-IDS-16, REQ-IDS-17. Technique: boundary. Oracle:
@@ -711,7 +752,9 @@ fn payloads(engine: &mut Engine, network: NetworkId, frames: &[Vec<u8>]) -> Vec<
             None,
             Moment(place * SECOND / 1000),
             |observed| {
-                followed.extend(observed.packet.ip.map(|ip| ip.payload.to_vec()));
+                if observed.carried != Carried::Fragment {
+                    followed.extend(observed.packet.ip.map(|ip| ip.payload.to_vec()));
+                }
             },
         );
     }

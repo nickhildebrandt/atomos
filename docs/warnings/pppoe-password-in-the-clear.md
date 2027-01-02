@@ -28,9 +28,15 @@ a building's network, a provider's access network a device on it reaches,
 a cable to a modem anybody can unplug -- that may be a device that only asks
 for PAP and keeps what it is sent. With PAP the password itself crosses the
 line, and whoever reads it logs in as this machine's account wherever the
-provider takes it. With CHAP only an answer to a random challenge does, and
-the password stays with the machine. The provider's own PAP leaves the
-password readable to everything between the line and its concentrator.
+provider takes it. With CHAP the password is not sent: the machine answers
+the concentrator's challenge with MD5 over its identifier, the password and
+the challenge (RFC 1994 sections 2.1 and 4.1). That answer protects the
+password only as far as it cannot be guessed: the device that answered the
+PADI first is the authenticator under CHAP too, picks the challenge and
+receives the answer, and can try candidate passwords against it offline
+(RFC 1994 section 2.3 asks a secret as unguessable as a well-chosen
+password for that reason). The provider's own PAP leaves the password
+readable to everything between the line and its concentrator.
 
 `pap` is written, and so it is a weakening the file chose
 ([decision 0100](../decisions/0100-no-implicit-choices.md)), held until

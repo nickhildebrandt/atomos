@@ -24,15 +24,23 @@
 //! kernel's tag, an IPv4 first fragment with a source route, an IPv6
 //! fragment behind hop-by-hop and destination options, a router
 //! advertisement, another server's DHCP offer and a client's request
-//! naming another server.
+//! naming another server; and the ways round the link's watch closes
+//! (linkcontrolplane2): a DHCP offer's first fragment, an acknowledgement
+//! from another port than a server's, and a router advertisement whose
+//! every lifetime is nought beside a NAT64 prefix and a captive portal.
 //!
 //! A server of the link a frame says (roadmap M5.285) is read off it too,
 //! by the way it came -- the input's first byte's fourth bit says a frame
-//! this machine sent -- with 192.168.1.1 this machine's own address: a
-//! frame it sent is never one, a DHCP server's address is IPv4's, a
-//! router's IPv6's and its lifetime never nought; a DHCP message is read
-//! by `atomos-dhcp`'s codec and a router advertisement by `atomos-packet`,
-//! so this target is theirs too as the engine reaches them.
+//! this machine sent -- with 192.168.1.1 this machine's own address, a
+//! partner at 02:00:00:00:00:02 with 192.168.1.2, and no offer of this
+//! machine's seen: a frame it sent is never one, and an offer only one it
+//! sent; a DHCP server's address is IPv4's, a router's IPv6's with a
+//! lifetime said; a server heard in fragments is a first IPv4 fragment's
+//! whose transport was never read, one heard from the partner's card that
+//! card's, and one a client chose by this machine's own identifier that
+//! identifier's. A DHCP message is read by `atomos-dhcp`'s codec and a
+//! router advertisement and its options' lifetimes by `atomos-packet`, so
+//! this target is theirs too as the engine reaches them.
 //!
 //! Checksums: IPv4's header checksum is read and an event said where it
 //! does not add up; the frame is read on either way, as a target reads
@@ -48,8 +56,9 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use atomos_intrusion_detection::decode::link::{self, Direction, Lifetime, Role};
+use atomos_intrusion_detection::decode::link::{self, Direction, Evidence, Judged, Lifetime, Role};
 use atomos_intrusion_detection::decode::{Family, MOST_TAGS, Transport, read};
+use atomos_intrusion_detection::network::Partner;
 use atomos_syscall::net::packet::Tag;
 
 /// Whether `inner` lies within `outer`.
@@ -142,14 +151,39 @@ fn exercise(data: &[u8]) {
     } else {
         Direction::Arrived
     };
-    if let Some(server) = link::server(&packet, direction, &[Ipv4Addr::new(192, 168, 1, 1)]) {
+    let own = Ipv4Addr::new(192, 168, 1, 1);
+    let partner = Partner {
+        card: [2, 0, 0, 0, 0, 2],
+        addresses: vec![Ipv4Addr::new(192, 168, 1, 2)],
+    };
+    let judged = Judged {
+        own: &[own],
+        partners: std::slice::from_ref(&partner),
+        offered: &|_| false,
+    };
+    if link::offer(&packet, direction).is_some() {
+        assert_eq!(direction, Direction::Sent);
+    }
+    if let Some(server) = link::server(&packet, direction, &judged) {
         assert_eq!(direction, Direction::Arrived);
         match server.role {
             Role::DhcpServer => assert!(matches!(server.address, IpAddr::V4(_))),
             Role::Ipv6Router => {
                 assert!(matches!(server.address, IpAddr::V6(_)));
-                assert_ne!(server.lifetime, Lifetime::Seconds(0));
+                assert_ne!(server.lifetime, Lifetime::Unsaid);
             }
+        }
+        match server.evidence {
+            Evidence::Fragmented(card) => {
+                let fragment = packet.ip.and_then(|ip| ip.fragment);
+                assert!(fragment.is_some_and(|fragment| fragment.offset == 0));
+                assert_eq!(packet.transport, Transport::None);
+                assert_eq!(card, packet.source);
+            }
+            Evidence::Partner(card) => assert_eq!(card, partner.card),
+            Evidence::Unoffered(_) => assert_eq!(server.address, IpAddr::V4(own)),
+            Evidence::Sent(card) => assert_eq!(card, packet.source),
+            Evidence::Named(_) => assert_ne!(server.address, IpAddr::V4(own)),
         }
     }
     assert!(packet.tags.ids().len() <= MOST_TAGS);
