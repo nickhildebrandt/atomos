@@ -62,16 +62,16 @@
 //!    Shell's, by any edge -- normal, build or development --, and a crate
 //!    of the Shell's on one of atomos's only where it is a shared part
 //!    (rule 4; D-20261230-0011-4 amends D-20261223-0532), by any edge, or
-//!    one of atomos's test parts ([`TEST_PARTS`]), by a development edge
-//!    alone: a development dependency is linked into the crate's tests,
-//!    benchmarks and examples alone, none of which an image ships, and a
-//!    test binary is conveyed to nobody (the coordinator's ruling
-//!    D-20261230-0340). A program of the Shell links only code whose
-//!    licence has an alternative GPL-2.0-only can take in ([`joins_shell`],
-//!    the table's column): Apache-2.0 joins no GPL before version 3, so a
-//!    crate under `MIT OR Apache-2.0` is taken under MIT. `deny.toml`
-//!    excepts the Shell's crates from its list for GPL-2.0-only alone, by
-//!    name, and nothing else.
+//!    one of atomos's test parts, `atomos-test-harness` and
+//!    `atomos-testkit`, by a development edge alone: a development
+//!    dependency is linked into the crate's tests, benchmarks and examples
+//!    alone, none of which an image ships, and a test binary is conveyed to
+//!    nobody (the coordinator's ruling D-20261230-0340). A program of the
+//!    Shell links only code whose licence has an alternative GPL-2.0-only
+//!    can take in ([`Licence::joins_gpl2`], the table's column): Apache-2.0
+//!    joins no GPL before version 3, so a crate under `MIT OR Apache-2.0`
+//!    is taken under MIT. `deny.toml` excepts the Shell's crates from its
+//!    list for GPL-2.0-only alone, by name, and nothing else.
 
 use std::collections::{BTreeMap, BTreeSet};
 
