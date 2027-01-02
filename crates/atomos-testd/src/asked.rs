@@ -78,6 +78,9 @@ pub(crate) enum Command {
     /// `full`: each place the machine writes to filled until a write is
     /// refused, held a moment, and emptied -- a disturbance (Q-265).
     Full,
+    /// `crash`: every service of the machine's own killed as a crash kills
+    /// it, at once -- a disturbance (roadmap M0.78).
+    Crash,
     /// `air off`, `air on`: the access points the machine's own daemon
     /// stands for, taken off the air and put back -- a disturbance of a
     /// machine that joins a WLAN.
@@ -306,6 +309,7 @@ pub(crate) fn answered(
         | Command::Back(_)
         | Command::Lease(_)
         | Command::Full
+        | Command::Crash
         | Command::Aired(_)
         | Command::Way(_)
         | Command::Unrule(..)
@@ -347,27 +351,33 @@ fn of_a_network(word: &str, rest: &str) -> Option<Command> {
     }
 }
 
+/// What a line of one word, `word`, asks for, if anything.
+fn alone(word: &str) -> Option<Command> {
+    match word {
+        "ask" => Some(Command::Round),
+        "break" => Some(Command::Breaking),
+        "reboot" => Some(Command::Reboot),
+        atomos_test_world::answer::ALONE => Some(Command::Alone),
+        "quorum" => Some(Command::Quorum),
+        "full" => Some(Command::Full),
+        "crash" => Some(Command::Crash),
+        "tracked" => Some(Command::ReadOut(ReadOut::Tracked)),
+        "memory" => Some(Command::ReadOut(ReadOut::Memory)),
+        "network" => Some(Command::ReadOut(ReadOut::Network)),
+        crate::routes::ROUTES => Some(Command::ReadOut(ReadOut::Routes)),
+        "mark" => Some(Command::Step(StepCommand::Mark)),
+        "sample" => Some(Command::Sample),
+        "endured" => Some(Command::Endured),
+        _ => None,
+    }
+}
+
 /// What `line` asks for, if anything: a word, and an id after it where the
 /// word takes one.
 pub(crate) fn command(line: &str) -> Option<Command> {
     let line = line.trim_end_matches('\r');
     match line.split_once(' ') {
-        None => match line {
-            "ask" => Some(Command::Round),
-            "break" => Some(Command::Breaking),
-            "reboot" => Some(Command::Reboot),
-            atomos_test_world::answer::ALONE => Some(Command::Alone),
-            "quorum" => Some(Command::Quorum),
-            "full" => Some(Command::Full),
-            "tracked" => Some(Command::ReadOut(ReadOut::Tracked)),
-            "memory" => Some(Command::ReadOut(ReadOut::Memory)),
-            "network" => Some(Command::ReadOut(ReadOut::Network)),
-            crate::routes::ROUTES => Some(Command::ReadOut(ReadOut::Routes)),
-            "mark" => Some(Command::Step(StepCommand::Mark)),
-            "sample" => Some(Command::Sample),
-            "endured" => Some(Command::Endured),
-            _ => None,
-        },
+        None => alone(line),
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
         Some((word @ ("unrule" | "unroute" | "rule" | "up-first" | "lost"), rest)) => {
             of_a_network(word, rest)
@@ -886,6 +896,7 @@ mod tests {
                 Some(Command::Aired(false)),
                 Some(Command::Aired(true)),
                 Some(Command::Full),
+                Some(Command::Crash),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::Unrule(
                     "storage".to_owned(),
@@ -1073,6 +1084,7 @@ mod tests {
             "woken a/b 600",
             "woken .. 600",
             "woken atomos-node-health.service 600 now",
+            "crash now",
             "sample now",
             "endured all",
             "at external",

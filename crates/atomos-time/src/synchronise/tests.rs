@@ -92,6 +92,7 @@ pub(super) fn context(directory: &Path) -> Context {
         suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
         key_exchange: 1,
         saved: directory.join("clock"),
+        granted: directory.join("granted"),
     }
 }
 

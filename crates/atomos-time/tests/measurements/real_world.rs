@@ -69,6 +69,7 @@ fn the_recommended_time_servers_answer_the_time_service_s_own_client() {
         status: directory.path().join("status"),
         socket: directory.path().join("steer"),
         saved: directory.path().join("clock"),
+        granted: directory.path().join("granted"),
         ..machine
     };
     let configuration = Configuration {
