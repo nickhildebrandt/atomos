@@ -19,7 +19,7 @@ use crate::{
     accessibility_bus, alone, answer, asked, attacks, breaking, claim, confinement, credentials,
     devices, dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures, full, horizon,
     ingress, io_uring, journal, manager, mapping, measured, memory, network_state, nts,
-    opened_beneath, opening, page, page_asked, probe, profiles, provider, quorum, radios,
+    opened_beneath, opening, page, page_asked, pam_asks, probe, profiles, provider, quorum, radios,
     read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager, settling,
     signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units,
     unsynchronised, usurped, warned, way, woken, write_execute, written,
@@ -708,6 +708,13 @@ fn asked_of_the_machine(
         ["hand-journal"] => crate::handed::hand_verb(&mut std::io::stdout().lock()),
         ["journal-says"] => journal::says_verb(&journal::SaysAsked::of(invocation)?),
         ["read-journal"] => journal::read_verb(&invocation.operand::<String>(0)?),
+        // One PAM transaction of the machine's own, authentication and the
+        // account, the password on standard input: the test of PAM's
+        // fallback (roadmap M4.353).
+        ["pam-asks"] => exited(
+            "pam-asks",
+            pam_asks::asked(&pam_asks::Asked::of(invocation)?),
+        ),
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         ["confinement"] => exited("confinement", confinement::asked(one(invocation, 0)?)),

@@ -173,13 +173,17 @@ pub fn tested(shipped: &[u8], fitting: &TestFitting<'_>) -> Result<Vec<u8>, Erro
 /// The libraries `testd` is linked against, each with Debian's package of
 /// it (its `tests/linked.rs` holds the program to them): the C library, the
 /// GCC runtime the C library depends on, OpenSSL's, which systemd depends
-/// on, and libzstd, which OpenSSL's depends on and `testd` unpacks what a
-/// prober is handed with (`atomos_test_handed`) -- what every image
-/// keeps, as every image keeps systemd.
-pub const LINKS: [(&str, &str); 5] = [
+/// on, libzstd, which OpenSSL's depends on and `testd` unpacks what a
+/// prober is handed with (`atomos_test_handed`), and Linux-PAM's, which
+/// systemd depends on too and `testd` asks PAM by (`pam-asks`, decision
+/// 0039 as amended 2027-01-01) -- what every image laid from Debian's
+/// packages keeps, as it keeps systemd. Linux-PAM's goes with PAM
+/// (pamexit1 to pamexit3).
+pub const LINKS: [(&str, &str); 6] = [
     ("libc.so.6", "libc6"),
     ("libcrypto.so.3", "libssl3t64"),
     ("libgcc_s.so.1", "libgcc-s1"),
+    ("libpam.so.0", "libpam0g"),
     ("libssl.so.3", "libssl3t64"),
     ("libzstd.so.1", "libzstd1"),
 ];
@@ -584,6 +588,7 @@ mod tests {
             super::lacking(&kept(&[
                 "libc6",
                 "libgcc-s1",
+                "libpam0g",
                 "libssl3t64",
                 "libzstd1",
                 "dpkg"
@@ -591,8 +596,14 @@ mod tests {
             []
         );
         assert_eq!(
-            super::lacking(&kept(&["libc6", "libgcc-s1", "libssl3t64"])),
+            super::lacking(&kept(&["libc6", "libgcc-s1", "libpam0g", "libssl3t64"])),
             [("libzstd.so.1", "libzstd1")]
+        );
+        // An image without Linux-PAM -- a base line's -- is no test image's
+        // while the test daemon links it.
+        assert_eq!(
+            super::lacking(&kept(&["libc6", "libgcc-s1", "libssl3t64", "libzstd1"])),
+            [("libpam.so.0", "libpam0g")]
         );
         assert_eq!(super::lacking(&kept(&[])), super::LINKS);
     }

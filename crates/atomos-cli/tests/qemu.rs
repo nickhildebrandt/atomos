@@ -2876,6 +2876,11 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
 #[path = "qemu/sampled.rs"]
 mod sampled;
 
+// PAM's fallback on a server and a desktop: a service without a stack of
+// its own refused and said (REQ-LOGIN-192).
+#[path = "qemu/unstacked.rs"]
+mod unstacked;
+
 // --- the manual --------------------------------------------------------------
 
 #[test]

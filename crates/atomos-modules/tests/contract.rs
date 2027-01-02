@@ -1400,3 +1400,41 @@ fn the_programs_beside_the_command_line_are_the_modules_and_the_init_and_the_tes
     // Each once: no two modules run one program.
     assert_eq!(registry.programs().len() + 3, beside.len());
 }
+
+/// Requirement: no shipped image carries the test daemon, nor so the one
+/// program beside the login daemon that links Linux-PAM (decision 0039 as
+/// amended 2027-01-01; REQ-TESTIMAGE-1, the test's layer apart from the
+/// image): no module can run it -- a program enters an image's root only
+/// as one its modules run (`programs_laid`) or as the Desktop's -- and the
+/// Desktop's programs, every application chosen, hold it neither.
+/// Technique: partition -- every module's programs, whatever a
+/// configuration asks, and the Desktop's. Oracle: every module's own
+/// [`atomos_modulekit::module::Module::programs`] and the table of
+/// programs.
+#[test]
+fn no_shipped_image_s_root_takes_the_test_daemon() {
+    let registry = atomos_modules::registry().expect("the modules");
+    let testd = atomos_programs::TESTD.name;
+    let run: Vec<&str> = registry
+        .programs()
+        .into_iter()
+        .map(|program| program.name)
+        .collect();
+    assert!(!run.contains(&testd), "{run:?}");
+    let desktop: Vec<&str> = atomos_programs::desktop()
+        .into_iter()
+        .map(|program| program.name)
+        .collect();
+    assert!(!desktop.contains(&testd), "{desktop:?}");
+    assert!(
+        !atomos_programs::every_image()
+            .iter()
+            .any(|program| program.name == testd)
+    );
+    // The login daemon, the other program that links it, is one a module
+    // runs: the program of a shipped image that asks PAM.
+    assert!(
+        desktop.contains(&atomos_programs::LOGIN.name)
+            || run.contains(&atomos_programs::LOGIN.name)
+    );
+}

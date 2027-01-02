@@ -496,8 +496,8 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     (
         "C-CRATES-2",
         "a crate that links the login daemon's binding of Linux-PAM, which its row permits",
-        "atomos-keyring depends on atomos-pam (a normal dependency), whose library \
-         atomos-login alone links, whatever a row permits",
+        "atomos-keyring depends on atomos-pam (a normal dependency), whose library only \
+         atomos-login and atomos-testd link, whatever a row permits",
     ),
     (
         "C-CRATES-2",

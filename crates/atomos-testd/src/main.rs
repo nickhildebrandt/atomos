@@ -126,6 +126,7 @@ mod opened_beneath;
 mod opening;
 mod page;
 mod page_asked;
+mod pam_asks;
 mod pods;
 mod pool_services;
 mod probe;

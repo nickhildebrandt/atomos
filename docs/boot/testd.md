@@ -81,7 +81,12 @@ itself, in a namespace, under socat or systemd-run, or by a claim's script
 `flood-announcements`, `service-manager`, `confinement`, `xdp-stopped`,
 `mark-unsynchronised`), the attackers (`hold-threads`, `fill-memory`), the
 test's devices (`air`, `attach-ppp`), the cost of reading the system
-(`read-cost`) and which of its files are in memory (`resident-pages`). The commands not yet declared word by word -- `ask-page`,
+(`read-cost`), which of its files are in memory (`resident-pages`) and
+one PAM transaction of the machine's own (`pam-asks`: authentication with
+the password its standard input gives, then the account, each status said
+in Linux-PAM's names, which the QEMU test of PAM's fallback reads, roadmap
+M4.353 -- the one part of the daemon that links Linux-PAM, decision 0039
+as amended 2027-01-01). The commands not yet declared word by word -- `ask-page`,
 `ask-from-vlan`, `card-returned`, `carry`, `grant-device`, `held-back`,
 `io-uring`, `load-profiles`, `manager-out-of-reach`, `manager-reached`,
 `mapping`, `opened-beneath`, `confinement-within`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `hold-accessibility-bus`, `uncarry`, `unlink`, `vxlan`,
