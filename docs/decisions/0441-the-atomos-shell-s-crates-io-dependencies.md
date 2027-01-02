@@ -7,7 +7,8 @@ do without. One that std or a crate already in the lock does goes."),
 written by the Shell's block K1, which applied the ruling's rule crate by
 crate; what it recommends beyond the rule (Decision 3) is the
 coordinator's to take or leave · **Stands beside:** D-20261223-0532
-(the Shell GPL-2.0-only, linking no crate of atomos), D-20261223-0659 (its
+(the Shell GPL-2.0-only), as D-20261230-0011-4 amends it (the Shell links
+atomos's shared parts, offered under MIT beside Apache-2.0), D-20261223-0659 (its
 `unsafe` gathered in its own sys crate), D-20261227-1953 (the foreign Rust
 libraries a shipped program links: harfrust, jiff, libc, memchr, serde and
 skrifa stay, the rest goes), the coordinator's ruling 5 of 2026-12-29
@@ -121,3 +122,25 @@ the CIE L* lightness the theme is chosen by, about 240 lines with their
 tests. No crate of the Shell declares `xterm-color`; its row left
 `ci/dependencies.tsv` and the lock, and nine of the ten crates of
 Decision 2 stay.
+
+## Amended 2026-12-30: the Shell links atomos's shared parts
+
+(The owner's answer to dr11-1, D-20261230-0011 (a), -2 and -4; the
+coordinator's -3; carried by 00-sharedlicence, written by the Shell's lead
+at the line's move onto it.) The Shell builds on atomos's own parts like
+every other program -- atomos-syscall, atomos-syscall-process and any other
+it needs --, and a licence is never again a reason to build a thing twice.
+A part the Shell links is offered under MIT beside Apache-2.0, its every
+file's origin read first (CONTRIBUTING §11, "A shared part offered under
+MIT as well"); the `deps` stage holds it permissive in its whole graph
+(REQ-DEP-286). So the Context's "it can link none of atomos's own crates"
+and Decision 4's "any edge between a crate of the Shell and one of atomos"
+no longer hold: the boundary refuses an edge from a crate of atomos's to
+one of the Shell's, and from the Shell to a crate of atomos's that is not a
+shared part. Of Decision 2's crates, `nix` goes with the Shell's own
+system-call layer (D-20261230-0011), `rand` before atomos-syscall-process's
+`random::fill`, `unicode-width` before atomos-terminal-text's columns; the
+Shell's crates that copy an atomos part -- `atomos-aosh-tempfile`,
+`atomos-aosh-wgetopt`, `atomos-aosh-widecharwidth` -- and its version line
+written beside atomos-version go in the blocks that carry them (03-aoshu1,
+03-aoshm8 and 03-aoshi1).
