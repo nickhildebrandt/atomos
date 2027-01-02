@@ -66,7 +66,7 @@ fn the_service_runs_as_a_user_of_the_moment_under_the_baseline_on_the_local_netw
         ("ProtectSystem", "strict"),
         ("ProtectHome", "yes"),
         ("PrivateTmp", "disconnected"),
-        ("TemporaryFileSystem", "/dev/shm:mode=1777"),
+        ("TemporaryFileSystem", "/dev/shm:mode=1777,noexec"),
         ("ProtectProc", "invisible"),
         ("ProcSubset", "pid"),
         ("ProtectKernelTunables", "yes"),
@@ -91,8 +91,9 @@ fn the_service_runs_as_a_user_of_the_moment_under_the_baseline_on_the_local_netw
     }
     // What holds `MemoryDenyWriteExecute=yes` (archreview-r163 R163-3), each
     // a list said twice: System V's shared memory refused after the calls
-    // allowed, and nothing it may write executable -- the machine's shared
-    // memory below `/dev`, the temporary directories, its state.
+    // allowed, and nothing it may write executable -- below `/dev`, where
+    // its shared memory is a file system of its own, mounted `noexec` as
+    // well, the temporary directories, its state.
     for (directive, wanted) in [
         (
             "SystemCallFilter",
