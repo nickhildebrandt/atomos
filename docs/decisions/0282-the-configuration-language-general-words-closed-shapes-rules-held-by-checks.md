@@ -12,7 +12,10 @@ the YAML by Q-270) · **Rows:** M3.176-M3.180, M3.183, M3.1 amended, M3.292 (the
 **Paragraphs:** §5b, §5d, §6a, §11b, §11c, §14b · **Amended by:**
 [0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
 (L5: a person's own language, region and keyboards decided; `timezones`
-may hold `automatic`)
+may hold `automatic`),
+[0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+(2027-01-02, L5: the machine's keyboard layout and time zone kept in the
+machine record as selections)
 
 ## Context
 
@@ -436,7 +439,7 @@ The homes of a key, by what it describes:
 | **site** | an entry of the project's `sites` | Facts of a place: its clock until M3.180 moves it (L5), its country, position, rooms, headcount, cluster |
 | **entry** | an entry of the project's `machines` | Where an image stands and how many there are: its name, file, site, room, instances |
 | **image** | an image file, `<name>.atomos.yaml` | What one build is and does |
-| **installation** | the installed machine's settings (`atomos install --settings`, atomos-settings' `Settings`) | What differs between the devices installed from one image and only the device in front of the installer knows: its name where it is a single machine, its wiring, its disks, and (L5) its language, keyboard, region and time zone |
+| **installation** | the installed machine's settings (`atomos install --settings`, atomos-settings' `Settings`) | What differs between the devices installed from one image and only the device in front of the installer knows: its name where it is a single machine, its wiring, its disks, and (L5) its language and region; its keyboard layout and time zone are its selections in the machine record (amended 2027-01-02 by 0410 point 12) |
 | **runtime** | records of registered kinds (S-DATA-2), changed through the management API and kept in the ledger | People, groups and their membership in roles, devices atomos does not build, and (Q-491, M9.43) the administrators' signed acts |
 
 The first four are YAML and are the reader's own types (`Project`,
@@ -634,9 +637,21 @@ image file. Built with this amendment.
 - **The choice is the installed machine's:** the installer offers each
   list, and the value chosen -- one language, one region, one keyboard
   layout, one time zone -- is an installation fact beside the machine's
-  wiring and disks, kept across every update (atomos-settings' `Settings`,
-  which holds none today). The machine's `LANG` is the chosen language,
-  its `LC_*` the chosen region.
+  wiring and disks, kept across every update (atomos-settings'
+  `Settings`, which holds none today). The machine's `LANG` is the
+  chosen language, its `LC_*` the chosen region. **Amended 2027-01-02 by
+  [0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)**
+  (point 12; the owner, 2026-12-27 22:53 and 2026-12-28 03:05,
+  D-20261227-2253-14 and D-20261228-0305-9): the keyboard layout and the
+  time zone chosen are kept in the machine record (M7.61) as the
+  machine's selections, not in atomos-settings' `Settings`, and may be
+  changed later at the machine by an administrator within the offer,
+  unless the project locks them (0410 points 5 and 12); the project
+  presets or locks each with `presets.machine` and `locked.machine`. The
+  language and the region stay the installation's facts as above, and
+  the table of homes says so. The old reason, kept: 20:23 named the four
+  lists and the machine's choice among them, and nothing yet changed a
+  machine's choice after its installation.
 - **One list in the image:** the build writes the project's four lists
   into one generated file under `/usr`, read by one reader that the
   installer, the greeter, Settings, the input methods and the kiosk call;

@@ -28,6 +28,29 @@ chosen in the Settings and switched with Super+Space, the login screen
 taking the chosen person's last ([decision 0413](../decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md) point 4;
 built by its own block, not by this module).
 
+**The machine's layout, a machine setting** ([decision
+0410](../decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+point 12, amended 2027-01-02; the owner's D-20261227-2253-14 and
+D-20261228-0305-9; decided, not built yet). The machine's layout becomes
+one of its two machine settings. The project's `keyboards` is its offer,
+and the project presets it with `presets.machine` or fixes it with
+`locked.machine` (03-yamlchoices, 03-presetsyaml). Where the offer holds
+more than one layout and nothing locks it, the machine's layout may be
+selected: at installation, or later at the machine by an administrator
+with the command line's `preference set` on the keyboard's name at the
+machine's level (05-preferencenoun); the selections' one writer
+(04-selectionsservice) writes the selection into the machine record on
+the ESP. There it is kept over every restart, update and fallback, and
+atomos-init projects it into `/etc` at every start. The layout in force
+is shown with its source: the project's preset, the only layout offered,
+the selection with who made it, when and through what, or the lock "Set
+by" its holder; a selection the image no longer offers, or one under a
+lock, is kept unread and said as a warning. Until those blocks land, the
+machine's layout is this module's `keyboard`, as above; systemd's
+`localectl set-keymap` is refused already, by Debian's policy of the
+system bus for localed's setters (`systemd-localed-read-only.conf`), and
+stays refused (D-20261231-0818-2).
+
 ```yaml refused keyboard
 # gw01.atomos.yaml
 keyboard: de,us

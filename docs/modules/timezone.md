@@ -36,6 +36,32 @@ fixed zone); and `UTC` for a machine without a desktop session. The
 automatic zone is built by its own block (04-zoneautomatic); this module
 writes a fixed zone.
 
+**The zone, a machine setting** ([decision
+0410](../decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+point 12, amended 2027-01-02; the owner's D-20261227-2253-14 and
+D-20261228-0305-9; decided, not built yet). The zone becomes one of the
+machine's two machine settings. The project's `timezones` is its offer,
+and the project presets it with `presets.machine` or fixes it with
+`locked.machine` (03-yamlchoices, 03-presetsyaml). Where the offer holds
+more than one zone and nothing locks it, the machine's zone may be
+selected: at installation, or later at the machine by an administrator
+with the command line's `preference set` on the zone's name at the
+machine's level (05-preferencenoun); the selections' one writer
+(04-selectionsservice) writes the selection into the machine record on
+the ESP. There it is kept over every restart, update and fallback, and
+atomos-init projects it into `/etc/localtime` at every start. The zone
+in force is shown with its source: the project's preset, the only zone
+offered, the selection with who made it, when and through what, or the
+lock "Set by" its holder; a selection the image no longer offers, or one
+under a lock, is kept unread and said as a warning. A selection of
+`automatic` is kept as such; the zone it then follows is observed state,
+applied by the same writer and never kept in the record. systemd's
+timedated stays and reads the link, and `timedatectl set-timezone` is to
+refuse with its own "Read-only file system" (D-20261231-0818-2). Until
+those blocks land, the zone is its site's `timezone`, as above, and
+`timedatectl set-timezone` run as root still moves the link until the
+next start, which lays the image's link again.
+
 The check step looks at the **shape** of the name only. Whether the zone exists
 is decided at build time, against the image's own zone directory, because that
 is the only list that matters.
@@ -71,7 +97,7 @@ rather than administered never runs.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `system:timezone/link` | L1 | `/etc/localtime` is a link whose target ends with the zone | That the link says it |
-| `system:timezone/live` | L3 | `date '+%z %Z'` as the machine sees it, against the same with `TZ=<zone>` | Every program on the machine reads this zone. The C library is asked rather than `timedatectl`: that answers over D-Bus, which is not installed, and would report what a daemon was told rather than what programs read. Comparing the two answers is right in every season and needs no table of abbreviations |
+| `system:timezone/live` | L3 | `date '+%z %Z'` as the machine sees it, against the same with `TZ=<zone>` | Every program on the machine reads this zone. The C library is asked rather than `timedatectl`: that asks systemd-timedated over D-Bus, a second program's reading of the link, and would report what a daemon read rather than what programs read. Comparing the two answers is right in every season and needs no table of abbreviations |
 
 The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1: the
 link is the absolute path the C library follows, the default is UTC and

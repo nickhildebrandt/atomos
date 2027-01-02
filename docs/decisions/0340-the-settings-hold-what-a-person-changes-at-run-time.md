@@ -3,9 +3,11 @@
 **Date:** 2026-12-24 · **Status:** amended 2026-12-27 by 0413 (point 3's
 Region & Language row and point 1's "the language and region": a
 person's own, the machine's for everything else, changed by the person
-in the Settings, D-20261227-2253-6), and 2026-12-28 by 0410 (point 6:
+in the Settings, D-20261227-2253-6), 2026-12-28 by 0410 (point 6:
 the project may preset or lock the lock's delay within its bound, as
-every setting of a person, D-20261227-1526-26); amended 2026-12-24 and 2026-12-26 by the owner
+every setting of a person, D-20261227-1526-26), and 2027-01-02 by 0410
+(point 1: the machine's keyboard layout and time zone changed at the
+machine by an administrator, D-20261227-2253-14); amended 2026-12-24 and 2026-12-26 by the owner
 (D-20261224-1421-2, D-20261226-1638: the Appearance page; no accessibility
 page); accepted 2026-12-24 by the owner
 (voice, call with QA, about 05:50: D-20261224-0550 and D-20261224-0550-3;
@@ -28,7 +30,8 @@ M12.51 · rulebook R1.5, R1.6, R22.61 · D-20261223-0251-3 ·
 **Amended by:** [0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
 (the language, region and formats the person's; point 7's layouts carried);
 [0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
-(point 6: the lock's delay preset or locked by the project); the owner's decisions of 2026-12-24
+(point 6: the lock's delay preset or locked by the project; 2027-01-02,
+point 1: the machine's two machine settings); the owner's decisions of 2026-12-24
 (D-20261224-1421-2: light or dark stays, chosen on the background
 picture's page) and of 2026-12-26 (D-20261226-1638: nothing of
 accessibility is built)
@@ -378,3 +381,29 @@ turn it off. A locked delay is shown on its page and not changed. Point
 4's picture stays as it is until the owner answers 0410's question 1; if
 he answers yes, a person chooses their own picture, and it travels with
 the settings synchronisation.
+
+## Amended 2027-01-02 by 0410: the machine's keyboard layout and time zone, selected at the machine
+
+[Decision 0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+point 12 (the owner, 2026-12-27 22:53 and 2026-12-28 03:05,
+D-20261227-2253-14 and D-20261228-0305-9: at the machine "only
+keyboards, time zones", kept over restart and update) changes point 1's
+"the date, time and zone" and the amendment of 2026-12-27's "the date,
+time and zone stay the project's and the machine's": the time zone and
+the machine's keyboard layout -- the console's, the login screen's at
+its start and that of persons who chose none -- are machine settings,
+each among the values the image offers. Where the project does not lock
+one and offers more than one value, an administrator selects it at the
+machine: with `atomos preference set`, and on the Date & Time and
+Keyboard pages once they are built on the desktop's own interface
+library (the Settings' port, roadmap M22.544 to M22.548), after
+authenticating as an administrator; a person who is none sees them and
+their source. A locked one is shown "Set by" its holder and not changed.
+The date and the time themselves stay shown and never changed: there is
+no manual time. A person's own layouts stay the person's (point 7, 0413
+point 4).
+
+The old reason, kept: on 2026-12-24 the owner's words, as this record
+renders them, were "changing the date and time ... cannot be changed in
+the Settings, only seen", and the zone and the machine's layout were
+then the configuration's alone, changed with a new version.

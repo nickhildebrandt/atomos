@@ -1356,7 +1356,7 @@ impl Owner<'_> {
 /// Whether this machine's own idea of local time is that zone's.
 ///
 /// Asked of the C library rather than of a daemon: `timedatectl` answers over
-/// D-Bus, which is not installed here, and its answer is what it was *told*
+/// D-Bus from `systemd-timedated`, and its answer is that daemon's reading
 /// rather than what every program on the machine reads.
 ///
 /// The time is asked for twice — once as the machine sees it, once with the

@@ -7,14 +7,18 @@ slice with rows M22.75 to M22.78, Sound and Displays next; amended by
 [decision 0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md)
 for Sound, Users, the clock's synchronisation and the layouts' names; amended
 2026-12-24 by [decision 0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md):
-the pages are 0340's list, the keyboard layouts the person's); in the owner's register D-20261220-2252 (the owner, 2026-12-20 22:52) · roadmap
+the pages are 0340's list, the keyboard layouts the person's; amended
+2027-01-02 by [decision 0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md) point 12: the time zone and the machine's
+keyboard layout selected at the machine by an administrator); in the owner's register D-20261220-2252 (the owner, 2026-12-20 22:52) · roadmap
 M22.18, M22.20, M22.75, M22.76, M22.77, M22.78, M22.124, M22.125,
 M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.md`](../desktop/ports/settings.md) ·
 **Amended by:** [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
 [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
 [0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md),
 the owner's answers D-20261225-0414-6 and D-20261225-0425-2 (2026-12-25:
-HDR is out altogether, so the Displays page has no HDR setting); [0302](0302-what-a-machine-says-of-itself.md) (proposed: About in two parts)
+HDR is out altogether, so the Displays page has no HDR setting); [0302](0302-what-a-machine-says-of-itself.md) (proposed: About in two parts);
+[0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+(2027-01-02, point 12: the machine's keyboard layout and time zone)
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -80,13 +84,24 @@ configuration, own them.
 
 Three facts of atomos shape the port:
 
-- **Each setting has one owner** (one way, no relocation). The power mode
-  is the atomos power service's, `de.ts13.atomos.Power` on Varlink (decision
-  0202); the networks are the atomos Network Manager's, which shows the
-  networks the system configuration declares and, as decided for its
-  first form, changes none of them; the time zone and the keyboard layouts
-  are the system configuration's, set when an image is built and changed
-  with a new version of it; there is no manual time.
+- **Each setting has one owner** (one way, no relocation). The power
+  mode is the atomos power service's, `de.ts13.atomos.Power` on Varlink
+  (decision 0202); the networks are the atomos Network Manager's, which
+  shows the networks the system configuration declares and, as decided
+  for its first form, changes none of them; the time zone and the
+  keyboard layouts are the system configuration's, set when an image is
+  built and changed with a new version of it; there is no manual time.
+  *(Amended 2027-01-02 by [decision
+  0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+  point 12 (the owner, D-20261227-2253-14 and D-20261228-0305-9): the
+  time zone and the machine's keyboard layout are machine settings, each
+  among the values the image offers; where the project does not lock
+  one, an administrator selects it at the machine through their one
+  writer, whose clients are `atomos preference` and, where they are
+  built, the Date & Time and Keyboard pages, the page changing nothing
+  itself; a locked one is shown "Set by" its holder. timedated and
+  localed stay and are read, their setters to refuse
+  (D-20261231-0818-2). There is still no manual time.)*
 - **One protocol a layer.** System services speak Varlink, the desktop
   speaks D-Bus; a desktop program that needs a system service speaks that
   service's own protocol. Interfaces of other projects the machine runs --
@@ -232,6 +247,10 @@ Three facts of atomos shape the port:
   system configuration's. *(Amended 2026-12-24 by 0340: the person's
   own keyboard layouts are the person's, as GNOME keeps its input
   sources; the configuration's layout stays shown as the machine's.)*
+  *(Amended 2027-01-02 by 0410 point 12: the time zone and the machine's
+  layout are machine settings, shown with their source and, where not
+  locked, selected by an administrator through their one writer, never
+  by a file the page writes.)*
 - A new page is a model function, its owner's interface and a row in this
   table; the page widget, the search and the sidebar need nothing new.
 - The Settings are an app of every desktop session (M22.124): in the

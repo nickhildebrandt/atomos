@@ -17,10 +17,15 @@ made the one way a bond's card is judged, the wait for a bond's cards
 withdrawn, 2026-12-27 (the coordinator's ruling of 2026-12-25 on the two
 blocks); the router hardware's measurement waiting for stage 3; M5.50 not
 built; amended 2026-12-24 (D-20261224-1421): every unit that holds a
-protection kept on while the machine runs, [below](#kept-on-while-the-machine-runs-2026-12-24) ·
+protection kept on while the machine runs, [below](#kept-on-while-the-machine-runs-2026-12-24),
+and 2027-01-02 by 0410 (that rule amended for the machine's keyboard
+layout and time zone alone, at the end of that section) ·
 **Amends:** roadmap M5.28 (its XDP part moved to M5.49) · **Amended by:**
 the owner's decisions of 2026-12-24 (D-20261224-0010, -0014, -0016,
--0205; transitionrecords: the official Clang compiles the XDP programs) ·
+-0205; transitionrecords: the official Clang compiles the XDP programs),
+[0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+(2027-01-02, point 12: D-20261224-1421 amended for the machine's
+keyboard layout and time zone alone) ·
 **Research:**
 atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 `research/gateway-security.md` §1;
@@ -1021,6 +1026,30 @@ holds for every protection, the XDP program first:
   names the drop-in `10-atomos-kept-on.conf` among the unit's files and as
   its `Docs:`, and `systemctl cat` shows its header, which says why, where
   a protection is changed, and the Manual's section that explains it.
+
+**Amended 2027-01-02** by [decision
+0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+point 12 (the owner's words of 2026-12-27 22:53 and 2026-12-28 03:05 --
+the keyboard and the time zone set by command at the machine, on a
+server as on a desktop, "only keyboards, time zones", kept over every
+restart and update (`nick-antworten-20261227-2255.md`,
+`nick-antworten-20261228-0305.md`) -- registered as D-20261227-2253-14,
+which the coordinator named the carrier of the study localsettings' C1,
+and D-20261228-0305-9; the coordinator's D-20261231-0818-2: `atomos
+preference set` is the one command that changes a machine's time zone
+and keyboard; the block 03-selectionsrecord). D-20261224-1421's rule --
+nobody changes a running machine's state by hand; what changes is
+changed in the project, tested, then rolled out -- stands for every
+protection and everything else, and is amended for the machine's
+keyboard layout and time zone alone: an administrator selects either at
+the machine, among the values the image offers and where the project
+does not lock it, by `atomos preference set` through their one writer,
+and the selection is kept in the machine record and said with its
+source. Neither is a protection, neither changes a rule, and neither is
+a stop or a lift of anything `held` derives. The old reason, kept: on
+2026-12-24 the owner named no state of a running machine a person may
+change, and the zone and the layout were the configuration's, changed
+with a new version.
 
 ## Alternatives
 

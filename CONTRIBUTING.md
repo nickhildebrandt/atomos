@@ -16813,11 +16813,19 @@ to decide, and is added here:
 | "A virtual machine's disk repairs small damage by itself at start and logs it" | 07:00, D-20261223-0700 |
 | A restart restores the network's plan after a change by hand, which needs an administrator's rights and is allowed; nothing watches in between to restore it, and whether watching is worth it is being evaluated | 06:59, D-20261223-0659-5 |
 
-What a person starts is no act of the machine's: whoever types
-`fsck -a` has agreed to its repairs (07:00, D-20261223-0700). Nor is a
-service's restart after it failed, which its unit plans, a repair of a
-departure: the service is planned to run, and the restart is part of
-that plan, as the device admission's is (06:24, D-20261223-0624).
+What a person starts is no act of the machine's: whoever types `fsck -a`
+has agreed to its repairs (07:00, D-20261223-0700). Nor is a service's
+restart after it failed, which its unit plans, a repair of a departure:
+the service is planned to run, and the restart is part of that plan, as
+the device admission's is (06:24, D-20261223-0624). Nor is atomos-init's
+projection of a machine's selections (its keyboard layout and time zone,
+[decision
+0410](docs/decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+point 12, amended 2027-01-02; built with 04-selectionsservice, not yet):
+it is to read the machine record at every start, as it reads the
+machine's ID, write what it resolves into `/etc`, and restore nothing,
+the selection an administrator recorded being that machine's plan for
+the two settings.
 
 **One self-repair stands that was never decided:** before the ESP is
 mounted, PID 1 forgets the names a power cut left on it in the middle

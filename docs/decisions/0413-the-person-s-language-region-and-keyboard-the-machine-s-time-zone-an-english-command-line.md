@@ -1,23 +1,26 @@
 # 0413 -- The person's language, region and keyboard; the machine's time zone, automatic or fixed; an English command line
 
-**Date:** 2026-12-27 · **Status:** accepted 2026-12-27: the time zone
-the owner's (dictated, 15:55, D-20261227-1555-3), the automatic zone's
-source the coordinator's by the owner's earlier words (16:27,
-D-20261227-1627-4), the command line English throughout the owner's
-(voice, 19:36, D-20261227-1936-3, which replaces the study's translated
-command line); who holds the language, the region and the keyboard
-(points 1, 2 and 4) are the study languagestudy's and this record's, on
-the owner's delegation of 15:26 ("you would have to settle that too"),
-with no register row of their own yet; the command line's means (point
-6: English messages alone, the person's formats kept) the coordinator's
-(2026-12-27 21:18, R89-11, and his note to this record's review round of
-the same night for a window started from a terminal); the languages the
-owner's (written, 20:16, D-20261227-2016); the language of mails the
-coordinator's (2026-12-27 20:28, no register row); the study's two
-questions answered by the owner (dictated, 22:53): a person changes their
-own language, the project may preset or lock it (D-20261227-2253-6, point
-2), and the zone borders from OpenStreetMap may ship if that is the
-technically best way (D-20261227-2253-7, point 5) · **Amends:**
+**Date:** 2026-12-27 · **Status:** amended 2027-01-02 by 0410 (points 4
+and 5: the machine's keyboard layout and time zone selected at the
+machine, the followed zone applied by their one writer); accepted
+2026-12-27: the time zone the owner's (dictated, 15:55,
+D-20261227-1555-3), the automatic zone's source the coordinator's by the
+owner's earlier words (16:27, D-20261227-1627-4), the command line
+English throughout the owner's (voice, 19:36, D-20261227-1936-3, which
+replaces the study's translated command line); who holds the language,
+the region and the keyboard (points 1, 2 and 4) are the study
+languagestudy's and this record's, on the owner's delegation of 15:26
+("you would have to settle that too"), with no register row of their own
+yet; the command line's means (point 6: English messages alone, the
+person's formats kept) the coordinator's (2026-12-27 21:18, R89-11, and
+his note to this record's review round of the same night for a window
+started from a terminal); the languages the owner's (written, 20:16,
+D-20261227-2016); the language of mails the coordinator's (2026-12-27
+20:28, no register row); the study's two questions answered by the owner
+(dictated, 22:53): a person changes their own language, the project may
+preset or lock it (D-20261227-2253-6, point 2), and the zone borders
+from OpenStreetMap may ship if that is the technically best way
+(D-20261227-2253-7, point 5) · **Amends:**
 [0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md)
 (point 3's Region & Language row and point 1's "the language and region"),
 [0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
@@ -31,7 +34,10 @@ confirmed with a dated line each; [0302](0302-what-a-machine-says-of-itself.md)'
 "in English for the command line" confirmed; Q-055, Q-088, Q-421 read
 with it · **Answers:** cl6-1; 0282 L5's open question · **Rows:**
 M3.321 (this record); the carriers' rows are their blocks' ·
-**Paragraphs:** §1, §6, §11b
+**Paragraphs:** §1, §6, §11b · **Amended by:**
+[0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+(2027-01-02, point 12: points 4 and 5, the machine's two machine
+settings)
 
 ## Context
 
@@ -128,14 +134,23 @@ translation files for the friction they caused its contributors (MCP
    command line speak the command line's English (point 6).
 
 4. **Keyboard layouts.** A person's layouts are the desktop's `Person`
-   setting `keyboard.layouts` (it travels; presettable and lockable by the
-   image file), chosen in the Settings among the project's `keyboards`,
-   switched with Super+Space, in every window the terminal's included. The
-   machine keeps one layout for the console, the early prompts, the login
-   screen's start and persons who chose none (Q-088 for the
-   configuration's `keyboard`). The login screen takes, for the person
-   chosen, the layout that person last used on this machine, kept by the
-   login daemon from that person's own session.
+   setting `keyboard.layouts` (it travels; presettable and lockable by
+   the image file), chosen in the Settings among the project's
+   `keyboards`, switched with Super+Space, in every window the
+   terminal's included. The machine keeps one layout for the console,
+   the early prompts, the login screen's start and persons who chose
+   none (Q-088 for the configuration's `keyboard`). The login screen
+   takes, for the person chosen, the layout that person last used on
+   this machine, kept by the login daemon from that person's own
+   session. *(Amended 2027-01-02 by
+   [0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+   point 12, the owner's D-20261227-2253-14 and D-20261228-0305-9: the
+   machine's layout is a machine setting among the project's
+   `keyboards`, which the project presets or fixes with
+   `presets.machine` and `locked.machine`; where it is not locked, an
+   administrator may select it at installation or later at the machine,
+   and the selection, kept in the machine record, is in force. Q-088
+   stands: the machine holds one layout.)*
 
 5. **The time zone** is the machine's, one per machine; no person has their
    own. Its value is `automatic` or a zone of the IANA database, offered by
@@ -173,12 +188,25 @@ translation files for the friction they caused its contributors (MCP
    - `UTC` for a machine without a desktop session.
 
    A value against the recommendation is advised, never refused; on a
-   machine on UTC a schedule written in local time runs in UTC, and people
-   read its times in UTC. The time zone is never taken from DHCP (RFC
-   4833: rarely sent, and off by default in every system that reads it).
-   The zone is shown and never changed in the Settings (0340): Date & Time
-   says "automatic", with its state, or "set by the project"; the person's
-   grant to follow the place is a privacy grant, on Privacy & Security.
+   machine on UTC a schedule written in local time runs in UTC, and
+   people read its times in UTC. The time zone is never taken from DHCP
+   (RFC 4833: rarely sent, and off by default in every system that reads
+   it). The zone is shown and never changed in the Settings (0340): Date
+   & Time says "automatic", with its state, or "set by the project"; the
+   person's grant to follow the place is a privacy grant, on Privacy &
+   Security. *(Amended 2027-01-02 by
+   [0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+   point 12, the owner's D-20261227-2253-14 and D-20261228-0305-9, and
+   the coordinator's D-20261231-0818-2: the zone -- `automatic` or an
+   IANA name -- is a machine setting the project presets or fixes; where
+   it is not locked, an administrator may select it at installation or
+   later at the machine with `atomos preference set` and, once built, on
+   Date & Time, and the selection, kept in the machine record, is in
+   force; a person who is no administrator sees the zone and its source.
+   The zone `automatic` follows is observed state, never written to the
+   record, and is set through the selections' one writer under the
+   authority's grant of that one call, not through timedated, whose
+   setter is to refuse (D-20261231-0818-2).)*
 
 6. **The command line is English, throughout** (the owner,
    D-20261227-1936-3). Commands and options, `--help`, prompts, messages,

@@ -8,8 +8,13 @@ amended 2026-12-28 by 0409 (read as the status tools' rule); amended
 D-20261229-2331, the command line's tree, with D-20261229-2312-7 and
 D-20261229-2312-8, each told to the owner, who may object): the program
 clause of `atomos status`, its help's one source, and the table's rows for
-the networks and the fleet · **Amended by:**
-[0409](0409-what-a-window-can-do-a-command-can-do.md) (point 14) · **Cites:**
+the networks and the fleet; points 7 and 14 and the acts at a machine
+amended 2027-01-02 by 0410 (the machine's keyboard layout and time zone
+selected at the machine) · **Amended by:**
+[0409](0409-what-a-window-can-do-a-command-can-do.md) (point 14),
+[0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+(2027-01-02, point 12: points 7 and 14, and the acts at a machine) ·
+**Cites:**
 [0299](0299-atomos-core-commands-atomos-s-own-command-line-commands-in-rust.md), the commands list of the study corecommands (`lshardware`,
 `lsnetwork`, `atomos logs`, the Resource Monitor CLI; written by its own
 block, not yet in this tree) · **Amends:**
@@ -72,7 +77,12 @@ so, and the decision below is the end state:
 7. 03:43 (D-20261223-0343): the doctor is a part of `atomos status`; the
    zfs and zpool commands stay on the image; the pools are a category of
    status. Changing the system is possible only through atomos's own
-   command line.
+   command line. *(Amended 2027-01-02 by [0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+   point 12, the owner's D-20261227-2253-14 and D-20261228-0305-9: of the
+   system at a machine, its keyboard layout and time zone are changed
+   there, by an administrator, with `atomos preference set`, the one
+   command for them; systemd's `timedatectl set-timezone` and `localectl
+   set-keymap` refuse, D-20261231-0818-2.)*
 8. 03:46 (D-20261223-0346): a disk is replaced by atomos's own command,
    usable at the machine. Its procedure is the study diskreplace's, put to
    the owner for his signature (his order of 05:21).
@@ -99,13 +109,22 @@ so, and the decision below is the end state:
     reads them in Grafana, a single machine through the atomos tools
     (`atomos status`). One source, two places to read it.
 14. 04:44 (D-20261223-0444): atomos's own tools get their own command
-    lines, read-only, as systemd's and Kubernetes' do; nothing on a machine
-    is changed by them. *(Amended 2026-12-28 by [decision 0409](0409-what-a-window-can-do-a-command-can-do.md),
-    the owner's D-20261227-1526-25: this is the status tools' rule, the
-    standard's family B3. A command for an app's function acts, with the
-    window's authority and no more, as the signed-in person
-    (D-20261227-1627); a change to what a project declares stays the
-    workstation `atomos`'s signed act.)*
+    lines, read-only, as systemd's and Kubernetes' do; nothing on a
+    machine is changed by them. *(Amended 2026-12-28 by [decision
+    0409](0409-what-a-window-can-do-a-command-can-do.md), the owner's
+    D-20261227-1526-25: this is the status tools' rule, the standard's
+    family B3. A command for an app's function acts, with the window's
+    authority and no more, as the signed-in person (D-20261227-1627); a
+    change to what a project declares stays the workstation `atomos`'s
+    signed act.)* *(Amended 2027-01-02 by
+    [0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+    point 12, D-20261223-0444 with it, for the machine's keyboard layout
+    and time zone alone (the owner, 2026-12-27 22:53 and 2026-12-28
+    03:05, D-20261227-2253-14 and D-20261228-0305-9): `atomos preference
+    set` and `reset` change the machine's keyboard layout and time zone
+    at the machine, by an administrator, within what the image offers
+    and the project leaves unlocked, and keep the change in the machine
+    record.)*
 15. The named exceptions to point 12: 04:23 itself, 04:28
     (D-20261223-0428), 05:21 (D-20261223-0521), 06:59 (D-20261223-0659-5)
     and 07:00 (D-20261223-0700); the table below.
@@ -159,7 +178,10 @@ the configuration is, naming the decision that took it
     `trace`, `preference`, `network`, `completion`, `update`, `self` --
     and of acts only those at the machine the owner names: the disk
     replacement (D-20261223-0346), which waits for its signed procedure;
-    an administrator's update from a file (D-20261229-2358-4); and a
+    an administrator's update from a file (D-20261229-2358-4); an
+    administrator's selection of the machine's keyboard layout and time
+    zone, `atomos preference set` and `reset` on them (D-20261227-2253-14
+    and D-20261228-0305-9; 0410 point 12, amended 2027-01-02); and a
     person's acts through the services the person's windows use
     (D-20261227-1526-25, D-20261227-1627). Everything else it offers there
     is read-only (D-20261223-0444).

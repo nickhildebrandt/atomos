@@ -197,10 +197,12 @@ own way and in no other (Q-356, the owner, 2026-12-12):
 (points 2 and 4; the owner, D-20261227-1526-26 and D-20261228-0305-9): a
 person's own data -- documents and preferences -- is a kind beside the
 three, changed by the person alone and never read by the project, which
-reaches preferences only by presets and locks; and a machine's selections
-of its keyboard layout and time zone change at run time within the
-bounds the configuration sets. Their rules' text follows with their
-carriers, 03-presetsyaml and 03-selectionsrecord.
+reaches preferences only by presets and locks; and a machine's
+selections of its keyboard layout and time zone change at run time
+within the bounds the configuration sets. The selections' text is
+S-DATA-7's and the paragraph on what a device makes or keeps for itself,
+below (amended 2027-01-02 by 0410's point 12); a person's own data's
+follows with its carrier, 03-presetsyaml.
 
 **The criterion.** A change is configuration exactly when it changes an
 artefact or a rule (Q-356): an image, or what any class of device may do.
@@ -226,9 +228,15 @@ already tested needs no rebuild.
   changes configuration ([the API standard](../api/standard.md), API-001).
 - **S-DATA-6. Observed state is reported and measured, never set**: neither a file
   nor an API writes it.
-- **S-DATA-7. A device's command line creates no persistent state outside
-  configuration and runtime data** (Q-354): a group made on a device is
-  refused, and the same group made through the API is allowed.
+- **S-DATA-7. A device's command line creates no persistent state
+  outside configuration and runtime data** (Q-354), except what a device
+  makes or keeps for itself (the paragraph below): a group made on a
+  device is refused, and the same group made through the API is allowed;
+  a machine's keyboard layout selected on it is kept. **Amended
+  2027-01-02** by [decision
+  0410](../decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+  point 12 (the owner, D-20261227-2253-14 and D-20261228-0305-9): the
+  exception for a machine's selections; before, the rule had none.
 
 **Client PCs** (Q-357, Q-486, Q-487). An ordinary client PC, which serves
 nothing, is runtime data: enrolled centrally through the management API
@@ -238,13 +246,22 @@ atomos Identity's directory, beside its people and groups (Q-486), and every
 project that provides has Identity; a project that only makes images has
 no directory (reconciliation R-40).
 
-**Outside the three kinds: what a device makes for itself** (Q-128,
-[decision 0033](../decisions/0033-the-runtime-vault.md)). Its SSH host key
-is made on the device at its first start and kept there, in its device
-vault: it is no configuration, which says only which unit may keep what
--- the table the build writes -- no runtime data and no observed state.
-The boundary of local actions above is about what a command on a device
-makes; a device vault holds only what that table lets a unit keep.
+**Outside the three kinds: what a device makes or keeps for itself**
+(Q-128, [decision 0033](../decisions/0033-the-runtime-vault.md); amended
+2027-01-02 by [decision
+0410](../decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+point 12). Its SSH host key is made on the device at its first start and
+kept there, in its device vault; a machine's selections -- its keyboard
+layout and its time zone -- are chosen by an administrator at the
+machine within the bounds its configuration sets, and kept in its
+machine record. Neither is configuration, which says only which unit may
+keep what -- the table the build writes -- and which settings a machine
+may select and among what -- the `Machine` declarations, their offer, a
+preset or a lock --, neither is runtime data, and neither is observed
+state. The boundary of local actions above is about what a command on a
+device makes; a device vault holds only what that table lets a unit
+keep, and of what a machine selects its machine record keeps only the
+selections of its `Machine` settings, each within its bound.
 
 ## Words
 
@@ -1533,7 +1550,7 @@ Each row names the rules it holds by their identifiers.
 | S-DATA-2 | The schema's types: no block has a key for one, and `client_groups`, by which a firewall or a resolver once named devices, is refused at its line with the owner's reason (`schema::removed`, `tests/spellings.rs`). Not yet: people, whom `users` holds until M3.35 leaves it to accounts that are not persons. Client PCs, and every device atomos does not build, as runtime data -- not yet: Identity's directory of devices (M6.10, M6.11), its enrolment through the management API (M9.17) |
 | S-DATA-4 | The administrator list's type: a right is one of its five words, and nothing else grants one (decision 0096). A person's, through a role: M3.34's `roles`, and Identity's assignments (M6.10) |
 | S-DATA-5, S-DATA-6 | Not yet: the management API and its register of kinds (M9.17, M5.108), whose contract is [the API standard](../api/standard.md) (API-001, API-002) |
-| S-DATA-7 | Not yet: the command line on a device (M9.14), the same command tree, where a verb that would make such state is refused ([the CLI standard](../cli/standard.md), CLI-092). What a device makes for itself, outside the three kinds, is kept on it: the keyring ([decision 0033](../decisions/0033-the-runtime-vault.md)): the device vault's file on the device's own pool, made there at its first start, its key derived on the device from the vault its image carries, and an entry kept only for a unit the build's table names (`atomos-keyring`'s `device_vault` and `keep`, and their tests). Not yet: a key of each device's own -- a class's devices derive one from the one vault their image carries until the installer makes each device's (rule 4, below) |
+| S-DATA-7 | Not yet: the command line on a device (M9.14), the same command tree, where a verb that would make such state is refused ([the CLI standard](../cli/standard.md), CLI-092). What a device makes for itself, outside the three kinds, is kept on it: the keyring ([decision 0033](../decisions/0033-the-runtime-vault.md)): the device vault's file on the device's own pool, made there at its first start, its key derived on the device from the vault its image carries, and an entry kept only for a unit the build's table names (`atomos-keyring`'s `device_vault` and `keep`, and their tests). Not yet: a key of each device's own -- a class's devices derive one from the one vault their image carries until the installer makes each device's (rule 4, below). What a machine keeps for itself: its selections, one entry a `Machine` setting in its machine record, the setting one of a closed type and its texts bounded (`atomos_machine_record::entry::Setting` and `Selection`, and their tests); not yet: their one writer, its refusal of a value outside the offer or under a lock, and atomos-init's projection (04-selectionsservice) |
 | S-WORD-1, S-BLOCK-2 | Review: a word's sense is not a program's to judge |
 | S-WORD-2 | Review |
 | S-WORD-3 | The glossary as data, [`glossary.yaml`](glossary.yaml), each row with its source, read by `atomos-config`'s test `tests/glossary.rs`, which generates the glossary above. Not yet: every key and value of the schema's walk resolved to a row or a catalogue (M3.179) |

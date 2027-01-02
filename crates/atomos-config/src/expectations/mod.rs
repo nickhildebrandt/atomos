@@ -1333,9 +1333,9 @@ pub enum Check {
     /// The machine's own idea of local time is this zone's.
     ///
     /// Asked of the C library rather than of a daemon: `timedatectl` answers
-    /// over D-Bus, which this project does not install, and the answer would be
-    /// what `systemd-timedated` was told rather than what every program on the
-    /// machine actually reads. The daemon answers this by asking for the time
+    /// over D-Bus from `systemd-timedated`, and the answer would be that
+    /// daemon's reading rather than what every program on the machine
+    /// actually reads. atomos-testd answers this by asking for the time
     /// twice — once as the machine sees it, once with the zone named — and
     /// comparing, which is correct in every season and needs no table of zone
     /// abbreviations.

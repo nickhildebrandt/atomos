@@ -19,9 +19,12 @@
 //!
 //! Three sides read it and they do not know each other: the installer writes
 //! it, `atomos build` reads it for a machine whose wiring is known in advance
-//! (a virtual machine's, `Q-052`), and the target reads it at every boot. A format
-//! read in several places belongs in exactly one, or two parsers drift and the
-//! difference is a machine that does not come up (§5, `Q-054`).
+//! (a virtual machine's, `Q-052`), and atomos Setup reads it on the machine,
+//! from its ESP, to install it there. No start of an installed machine reads
+//! it yet: atomos-init's rendering of the network plan from it waits for
+//! roadmap M8.2. A format read in several places belongs in exactly one, or
+//! two parsers drift and the difference is a machine that does not come up
+//! (§5, `Q-054`).
 //!
 //! It depends on none of the build's crates -- not the configuration's
 //! schema, not the engine -- only on the leaves it needs: the YAML reader the

@@ -1,8 +1,9 @@
 # 0410 -- One configuration interface: every option declared once with who decides it, fixed as a rule, preset or locked in the YAML, no service
 
-**Date:** 2026-12-28 · **Status:** amended 2026-12-30 by its first
-carrier, 01-prefsdefinitions (points 1 and 3 as built: the section at
-the end); accepted 2026-12-28 for what the owner
+**Date:** 2026-12-28 · **Status:** amended 2027-01-02 by 03-selectionsrecord
+(a machine's selections, point 12: the last section), and 2026-12-30 by
+its first carrier, 01-prefsdefinitions (points 1 and 3 as built: the
+section before it); accepted 2026-12-28 for what the owner
 decided: every setting of atomos's programs and of the desktop can be
 set in the atomos YAML, as a preset or locked, by one configuration
 system, and a person's settings are synchronised by a service of their
@@ -23,7 +24,23 @@ departures and one question are put to the owner (the end) ·
 **Amends:**
 [0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md)
 (point 6: the project may preset or lock the lock's delay within its
-bound; point 4's picture if the owner answers question 1 yes),
+bound; point 4's picture if the owner answers question 1 yes; 2027-01-02,
+point 1: the machine's keyboard layout and time zone changed at the
+machine),
+[0217](0217-atomos-system-settings-and-its-page-to-service-map.md)
+(2027-01-02: the time zone and the machine's keyboard layout no longer
+changed only with a new version),
+[0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
+(2027-01-02, L5: the machine's keyboard and zone kept in the machine
+record as selections, not in atomos-settings' `Settings`),
+[0302](0302-what-a-machine-says-of-itself.md) (2027-01-02, points 7 and
+14 and the acts at a machine: `atomos preference set` on the machine's
+two keys, D-20261223-0444 amended for them alone),
+[0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+(2027-01-02, points 4 and 5: the machine's layout and zone selections,
+the followed zone applied by their one writer),
+[0086](0086-xdp-and-the-dhcp-limit.md) (2027-01-02: D-20261224-1421's
+rule amended for the machine's keyboard layout and time zone alone),
 [0398](0398-a-person-s-preferences-one-typed-file-per-program-written-whole-and-watched-no-service.md) (the
 library serves services too; the desktop's settings named by rulebook
 words, GNOME's names in the portal's table; the person's file holds what
@@ -31,15 +48,21 @@ the person set, presets never written into it; its writers; a picture an
 object), the
 rulebook's S-PRINCIPLE-2 and its three kinds of data
 ([rules.md](../schema/rules.md#the-principles); the owner's Q-331 and
-Q-356, read with Q-354's S-DATA-7) · **Supersedes in part:**
+Q-356, read with Q-354's S-DATA-7; 2027-01-02: S-DATA-7 and what a device
+makes or keeps for itself), CONTRIBUTING §11e (2027-01-02: the projection
+of the selections restores nothing) · **Supersedes in part:**
 [0367](0367-the-settings-a-program-is-handed.md) (its line form, for the
 settings of atomos's programs and services: D-20261229-1744) · **Reads:**
 0082 (no compatibility before 1.0), 0100 and Q-518 (no implicit
 choices), 0413, the study languagestudy's record, laid with its own
 block (the person's language and keyboard as settings of this kind) ·
-**Paragraphs:** §5, §5d rule 14, §13a · **Amended by:** the owner,
-2026-12-29 22:01 (point 1's `travels`, without a default), and what
-01-prefsdefinitions built (points 1 and 3; the section of 2026-12-30)
+**Paragraphs:** §5, §5d rule 14, §11e, §13a · **Amended by:** the
+owner, 2026-12-29 22:01 (point 1's `travels`, without a default), what
+01-prefsdefinitions built (points 1 and 3; the section of 2026-12-30),
+and the owner's words of 2026-12-27 22:53 and 2026-12-28 03:05
+(D-20261227-2253-14, D-20261228-0305-9) with the coordinator's
+D-20261231-0818 and D-20261231-0818-2 (point 12, a machine's selections;
+the section of 2027-01-02)
 
 ## Context
 
@@ -356,3 +379,113 @@ section is in force:
 - **Not built in part 1:** the risk class and `counted` (point 10) are no
   part of the declaration yet; they come with the schema registry
   (record 0320) and the synchronisation.
+
+## Amended 2027-01-02 by 03-selectionsrecord: point 12, a machine's selections
+
+The owner, 2026-12-27 22:53 (D-20261227-2253-14: "a person's and a
+machine's local settings lie on top of the image, can be seen as such,
+and stay across every update"; in the same answer, not in the row, the
+keyboard and the time zone set by command on a server as on a desktop,
+and the project able to block any: `nick-antworten-20261227-2255.md`),
+and 2026-12-28 03:05 (D-20261228-0305-9; at the machine itself "only
+keyboards, time zones", a clause the row does not carry:
+`nick-antworten-20261228-0305.md`); the coordinator's rulings of
+2026-12-31 08:18 on the study localsettings' questions 2 and 3
+(D-20261231-0818, D-20261231-0818-2). The study localsettings
+(`~/tcc/offload-logs/localsettings-report.md` §4) designed it; points 1
+to 5 above hold its level, its home, its resolution and its YAML, and
+this point holds the rest. Each record and rule this record's
+**Amends** field names for 2027-01-02 is amended by it for these two
+settings alone, by a dated amendment of its own.
+
+12. **A machine's selections.**
+    - **Which.** The machine's keyboard layout and its time zone are its
+      two `Machine` settings, each bounded by the image's offer: the
+      project's `keyboards` and `timezones`
+      ([0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
+      L5; `timezones` may hold `automatic`, 0413 point 5); point 1's
+      closed list. The machine's language and region stay the
+      installation's (0282 L5, 0413 point 3), no machine setting.
+    - **What is kept.** A selection is recorded only by an explicit act
+      -- the installer's question where it asked, or an administrator's
+      act at the machine -- with its value, its actor, its time and its
+      client; a reset removes it, and the machine follows the project
+      again. An unattended installation records none. A selection equal
+      to the preset is kept, since it was chosen. An update merges and
+      rewrites nothing: each version resolves the same record against
+      its own offer, preset and lock (point 3), so that a selection a
+      version no longer honours is in force again once a later one
+      offers it or takes the lock away, which is said.
+    - **Where.** In the machine record on the ESP (roadmap M7.61,
+      [0304](0304-the-boot-side-heals-itself.md) as built: one entry a
+      setting, `atomos_machine_record::entry::Selection`), outside both
+      slots, so over every update and fallback; never in the project's
+      files, never in `SETTINGS.YML`, never synchronised, not signed by
+      the project. At run time its one writer (point 2;
+      04-selectionsservice) hands the entry to the ESP's one writer
+      (M7.63) and applies it only once it is written. Before the vault
+      opens a selection is read from the newest copy whose checksum
+      holds -- the keyboard's is needed for the vault's prompt --, after
+      it by the tag and the anchor, and a difference between the two is
+      said, never projected again.
+    - **At every start** atomos-init projects the resolved values into
+      `/etc` -- the zone's link, the console's and XKB's layout -- as it
+      reads the machine's ID, and restores nothing (CONTRIBUTING §11e):
+      what an administrator selected is the machine's plan for these two
+      settings.
+    - **The one command.** At the machine a selection is set and reset
+      by `atomos preference set` and `reset` on the setting's name at
+      the machine's level (CLI-176; its carrier 05-preferencenoun),
+      through the one writer, by an administrator; the Settings' Date &
+      Time and Keyboard pages are its clients where they are built.
+      systemd's timedated and localed stay (D-20261227-1327-2) and read
+      the projection, which is read-only to them, and their setters
+      refuse; atomos builds no service of its own in their place
+      (D-20261231-0818-2). `timedatectl set-timezone` refuses with
+      systemd's own "Read-only file system" once the projection is laid
+      read-only (04-selectionsservice); until then it changes the zone
+      until the next start. `localectl set-keymap` is refused already,
+      before it reaches any file, by Debian's policy of the system bus
+      (`systemd-localed-read-only.conf`, in the bus-policy goldens of
+      `atomos-modules`, root included), whose answer is the bus's access
+      denied, not "Read-only file system" (found 2027-01-02); the
+      command's help names each refusal as it is measured.
+    - **The automatic zone.** Selecting `automatic` is a selection like
+      any other; the zone it then follows is observed state, applied
+      through the one writer and never written to the record
+      (04-zoneautomatic).
+    - **Shown** with its source -- point 3's "the selection", its actor,
+      its time and its client --, by `atomos status` and the fleet's
+      view, each with the line of the YAML that would make it the
+      project's (`presets.machine.keyboard: ch`); a selection not in
+      force, as a warning.
+    - **Never selections:** rules, artefacts, identities, trust or
+      rights -- a host name, an address, a firewall's opening, a
+      service, an administrator. A local exception to a rule is a class
+      of the project's YAML or the machine's own entry there, never made
+      at the machine (D-20261231-0818; Q-487).
+
+    Point 4's "a machine's selections change at run time within the
+    bounds the configuration set, and only they" is this point's; a
+    selection is no configuration, runtime data or observed state, but
+    what a device keeps for itself (the rulebook's S-DATA-7, amended
+    with this point).
+
+**Alternatives** (added): a general local layer for every setting of a
+machine (every machine untested and unattested in its own way; the prior
+art's values left behind by a removed policy, locks held only by a
+window, and two channels overwriting each other); a persistent or merged
+`/etc` (OSTree's and Flatcar's files frozen over updates); the offer's
+written order as the preset (S-SHAPE-4); an offer of one as the only
+lock (it cannot fix the machine's layout while persons choose theirs); a
+copy of timedated's and localed's interfaces (D-20261227-1327-2;
+localsettings' question 3 (b), not taken, D-20261231-0818-2); a watcher
+carrying systemd's writes into the record (a watcher between two
+programs, and applied before kept); a kept place on the pool as the home
+(absent without a pool, locked before the vault); systemd's credentials
+(first start only); a change from afar through the management API
+(API-001: the YAML's lock is a fleet's means, a single machine's change
+is made at it).
+
+**Words** (point 11, added): *machine setting* and *offer of a setting*,
+each in the manual's terminology beside *selection*.
