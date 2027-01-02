@@ -14,9 +14,10 @@
 //! store of unsaved work ([`crate::drafts`]), whole or not at all, readable
 //! by their owner alone (#44), off the main thread (#94).
 
+mod counted;
 mod imp;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -27,15 +28,18 @@ use atomos_text_editor_model::position::Position;
 use atomos_text_editor_model::session::{
     Language as SessionLanguage, Position as SessionPosition, Selection,
 };
-use atomos_text_editor_model::weight::{self, Weight};
+use atomos_text_editor_model::weight::{self, Place, Weight, Wrapped, Wrapping};
 use atomos_text_editor_model::{arguments::Target, editing, encoding, title};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
+use self::counted::{converted, read_whole, within};
 use crate::consent::Consent;
 use crate::messages::{self, filled, translated};
 use crate::worker::{Examined, Kind};
+
+pub use self::counted::stopped;
 
 /// A document of this many characters or more is large, and shown in the
 /// large-file mode ([`LargeFileMode::Large`]): 10 MiB of text, counted in
@@ -54,8 +58,13 @@ pub const LARGE: u64 = 10 * 1024 * 1024;
 /// 10,000 answers in 6.7 ms.
 pub const LONG_LINE: u64 = 5_000;
 
-/// A file of more bytes than this is refused before it is read, with an
-/// error naming its size ([`refusal`]): 400 MB.
+/// The most bytes of text a read hands a document (the desktop's rule
+/// R12.7): 400 MB. They are counted as they are read -- a file's, standard
+/// input's and those of a location whose file system tells no size alike,
+/// never taken from a file's size --, and past them the read is stopped
+/// and refused with what it had read ([`stopped`]), the text left as it
+/// was; a file whose size is known to be larger is refused before a byte
+/// of it is read ([`refusal`]).
 /// Measurement 0202: read in under a minute (125 to 156 ms a mebibyte) and
 /// held in under 4 GiB in either shape measured, lines of 80 characters
 /// (3.7 bytes resident a byte read) and of 28 (8.6) -- read into a
@@ -68,13 +77,20 @@ pub const LARGEST: u64 = 400_000_000;
 /// Why a document is shown in the large-file mode: its syntax and its
 /// matching brackets not highlighted, and its page saying why, until a
 /// person asks for the highlighting anyway (upstream's `IS_LARGE_FILE`,
-/// which knew only a file's size).
+/// which knew only a file's size) -- but where its lines are wrapped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LargeFileMode {
     /// The text has [`LARGE`] characters or more.
     Large,
     /// A line of the text has more than [`LONG_LINE`] characters.
     LongLine,
+    /// A line of the text read has more than the model's bound on a line
+    /// shown ([`weight::LINE_BOUND`]), its longest this many characters:
+    /// the text is shown with its lines wrapped at the bound, read-only
+    /// (the desktop's rule R12.7), and not highlighted, for the breaks cut
+    /// its syntax where they fall. The mode lasts until the text is read
+    /// again.
+    Wrapped(u64),
 }
 
 /// The error a file of `size` bytes is refused with before it is read,
@@ -400,10 +416,22 @@ impl Document {
     /// Whether an edit now is a person's while the document holds its edits
     /// ([`Self::holds_edits`]), or on a file they may not write: the
     /// document stops it, and what they may do with a file they may not
-    /// write is said over the text (a copy saved elsewhere is theirs).
+    /// write is said over the text (a copy saved elsewhere is theirs). Any
+    /// edit of a wrapped text but a read's is stopped, the program's own
+    /// too: its breaks stand where the read put them, and a save takes
+    /// them out there ([`Self::is_wrapped`]).
     fn is_locked(&self) -> bool {
-        self.imp().user_action.get()
-            && (self.holds_edits() || self.read_only() || self.shows_codes())
+        (self.is_wrapped() && !self.loading())
+            || (self.imp().user_action.get()
+                && (self.holds_edits() || self.read_only() || self.shows_codes()))
+    }
+
+    /// Whether the text is shown with its lines wrapped, a line of it read
+    /// longer than the model's bound ([`weight::LINE_BOUND`]): read-only,
+    /// and saved as it was read (the desktop's rule R12.7).
+    #[must_use]
+    pub fn is_wrapped(&self) -> bool {
+        self.imp().wrapped.borrow().is_some()
     }
 
     /// When the draft the text was last read from was last changed, where
@@ -476,17 +504,32 @@ impl Document {
             .unwrap_or(0)
     }
 
-    /// The position of the cursor, counted from one.
+    /// The position of the cursor in the text as it was read, counted from
+    /// one ([`Self::read_place`]).
     #[must_use]
     pub fn cursor(&self) -> Position {
-        let iter = self.iter_at_mark(&self.get_insert());
+        let place = self.read_place(&self.iter_at_mark(&self.get_insert()));
+        let counted = |index: u64| u32::try_from(index).unwrap_or(u32::MAX).saturating_add(1);
         Position {
-            line: u32::try_from(iter.line()).unwrap_or(0).saturating_add(1),
-            column: Some(
-                u32::try_from(iter.line_offset())
-                    .unwrap_or(0)
-                    .saturating_add(1),
-            ),
+            line: counted(place.line),
+            column: Some(counted(place.column)),
+        }
+    }
+
+    /// Where `iter` stands in the text as it was read, its line and its
+    /// character counted from zero (the desktop's rule R12.7): in a text
+    /// shown wrapped, its line less the breaks before it and its column
+    /// with the characters of its line before its breaks
+    /// ([`Wrapped::read_place`]); else where it stands shown.
+    #[must_use]
+    pub fn read_place(&self, iter: &gtk::TextIter) -> Place {
+        let shown = Place {
+            line: u64::try_from(iter.line()).unwrap_or(0),
+            column: u64::try_from(iter.line_offset()).unwrap_or(0),
+        };
+        match self.imp().wrapped.borrow().as_ref() {
+            Some(wrapped) => wrapped.read_place(u64::try_from(iter.offset()).unwrap_or(0), shown),
+            None => shown,
         }
     }
 
@@ -494,10 +537,34 @@ impl Document {
     /// to a position, its column counted on screen as the position label
     /// shows it (tabs at the document's tab width), and its line's first
     /// character that is not a space where the column is not given
-    /// (upstream's start-up placing); to the end.
+    /// (upstream's start-up placing); to the end. In a text shown wrapped,
+    /// the position is one in the text as it was read, its column counted
+    /// in characters ([`Wrapped::shown_place`]).
     pub fn place_cursor_at(&self, target: Target) {
+        // In a text shown wrapped the position is the text read's, its
+        // column a count of characters: a column on screen is none where a
+        // line is shown in parts (the desktop's rule R12.7).
+        let shown = match target {
+            Target::At(position) => self.imp().wrapped.borrow().as_ref().map(|wrapped| {
+                wrapped.shown_place(Place {
+                    line: u64::from(position.line_index()),
+                    column: u64::from(position.column_index().unwrap_or(0)),
+                })
+            }),
+            Target::End => None,
+        };
         let iter = match target {
             Target::End => self.end_iter(),
+            Target::At(position) if let Some(shown) = shown => {
+                let mut iter = self.nearest(
+                    i32::try_from(shown.line).unwrap_or(i32::MAX),
+                    i32::try_from(shown.column).unwrap_or(i32::MAX),
+                );
+                if position.column_index().is_none() {
+                    while !iter.ends_line() && iter.char().is_whitespace() && iter.forward_char() {}
+                }
+                iter
+            }
             Target::At(position) => {
                 let line = i32::try_from(position.line_index()).unwrap_or(i32::MAX);
                 let mut iter = self.iter_at_line(line).unwrap_or_else(|| self.end_iter());
@@ -643,9 +710,16 @@ impl Document {
     /// Sets the document's language as a person chose it: `None` is plain
     /// text, a choice of its own that no guess overrides. A document in the
     /// large-file mode leaves it: the person asks for the language and what
-    /// it costs, as the banner's button asks.
+    /// it costs, as the banner's button asks. A wrapped text
+    /// ([`LargeFileMode::Wrapped`]) keeps its mode, and the language is
+    /// set aside for it, remembered by the session and given once a read
+    /// finds no line past the bound.
     pub fn choose_language(&self, language: Option<&sourceview5::Language>) {
         self.imp().language_chosen.set(true);
+        if self.is_wrapped() {
+            self.imp().withheld_language.replace(language.cloned());
+            return;
+        }
         self.set_large_file_mode(None);
         self.imp().withheld_language.take();
         self.set_language(language);
@@ -694,8 +768,12 @@ impl Document {
     /// highlighted anyway: the language set aside is set again, and the
     /// syntax highlighted where there is one. The matching brackets are the
     /// page's to highlight, as its settings say. The next read weighs the
-    /// text again.
+    /// text again. A wrapped text stays in its mode, which its page offers
+    /// no way out of ([`LargeFileMode::Wrapped`]).
     pub fn leave_large_file_mode(&self) {
+        if self.is_wrapped() {
+            return;
+        }
         self.set_large_file_mode(None);
         let language = self.imp().withheld_language.take();
         self.set_language(language.or_else(|| self.language()).as_ref());
@@ -706,18 +784,22 @@ impl Document {
     /// of the text the read moved in, counted as it was moved
     /// ([`Self::moved_in`]), or where it moved nothing, the text's as it
     /// stands ([`Self::weight`]) -- and gives it `language`: in the
-    /// large-file mode where it has [`LARGE`] characters or more, or a line
-    /// of more than [`LONG_LINE`]. In the mode `language` is
-    /// set aside rather than given -- a document without a language before
-    /// the read is never given one, so that no context engine is made for
-    /// its text --, for GtkSourceView's context engine analyses the text of
-    /// a buffer with a language whether its syntax is highlighted or not --
-    /// the 0202's long lines cost as much with the highlighting off --, and
-    /// its matching brackets are not highlighted; out of it, the language
-    /// is given.
+    /// large-file mode where it is wrapped ([`LargeFileMode::Wrapped`]), has
+    /// [`LARGE`] characters or more, or a line of more than [`LONG_LINE`].
+    /// In the mode `language` is set aside rather than given -- a document
+    /// without a language before the read is never given one, so that no
+    /// context engine is made for its text --, for GtkSourceView's context
+    /// engine analyses the text of a buffer with a language whether its
+    /// syntax is highlighted or not -- the 0202's long lines cost as much
+    /// with the highlighting off --, and its matching brackets are not
+    /// highlighted; out of it, the language is given.
     fn weigh(&self, weight: Weight, language: Option<sourceview5::Language>) {
         let imp = self.imp();
-        let mode = mode_of(weight);
+        let wrapped = imp.wrapped.borrow().as_ref().map(Wrapped::longest);
+        let mode = wrapped.map_or_else(
+            || mode_of(weight),
+            |longest| Some(LargeFileMode::Wrapped(longest)),
+        );
         if mode.is_some() {
             imp.withheld_language.replace(language);
             self.set_language(None::<&sourceview5::Language>);
@@ -1044,8 +1126,12 @@ impl Document {
             return Err(refused(Refusal::Administrator));
         }
         let info = asked(file, QUERIED).await?;
-        // Refused before a byte is read: its size is all that is known of
-        // what reading and holding it would cost (measurement 0202).
+        // Refused before a byte is read where its size is told larger than
+        // the largest a read hands a document (measurement 0202): the early
+        // answer. What is read is counted all the same as it is read --
+        // a file grows, a file system may tell no size, and the loader
+        // unpacks (`Self::loaded_by`, `read_whole`; the desktop's rule
+        // R12.7).
         let size = info.as_ref().map_or(0, |info| {
             info.attribute_uint64(gio::FILE_ATTRIBUTE_STANDARD_SIZE)
         });
@@ -1089,7 +1175,7 @@ impl Document {
                     .await?
             }
             Way::Shown => Moved {
-                weight: self.read_shown(&file.load_contents_future().await?.0).await,
+                weight: self.read_shown(&read_whole(file).await?).await?,
                 fallback: None,
             },
         };
@@ -1113,8 +1199,10 @@ impl Document {
     /// cannot be told in its Rust binding (its candidates are not bound).
     /// The bytes are converted on GIO's threads, their steps dispatched at
     /// [`READ_PRIORITY`] ([`converted`]), and the text moved into the
-    /// document as a loader's is ([`Self::moved_in`]). Where the encoding
-    /// was found, not chosen, and does not read every byte, or the file ends
+    /// document as a loader's is ([`Self::moved_in`]); the bytes are
+    /// counted against [`LARGEST`] as they are read ([`read_whole`]), and
+    /// the text they convert to as it is converted. Where the encoding was
+    /// found, not chosen, and does not read every byte, or the file ends
     /// inside a character, the file is read as the choice `found` names
     /// says ([`encoding::after`]): in ISO 8859-1, which reads every byte and
     /// writes it back as it was, the last resort; or with its bytes shown as
@@ -1122,24 +1210,29 @@ impl Document {
     /// ([`Self::reading`]). A set chosen that cannot read the file is
     /// the read's error, which a read again does not mend ([`retriable`]),
     /// and leaves the text as it was. A NUL the encoding writes is shown as
-    /// its code, as the loader shows it ([`encoding::nul_escaped`]). What it
-    /// moved in.
+    /// its code, as the loader shows it ([`encoding::nul_escaped`]). What
+    /// ISO 8859-1 or the codes grow the text to is counted before it is
+    /// built, and past [`LARGEST`] refused unbuilt. What it moved in.
     async fn read_converted(
         &self,
         file: &gio::File,
         charset: &str,
         found: Option<(encoding::Step, encoding::Choice)>,
     ) -> Result<Moved, glib::Error> {
-        let (bytes, _) = file.load_bytes_future().await?;
+        let bytes = read_whole(file).await?;
         let weight = match (converted(&bytes, charset).await, found) {
             // GLib's conversion into UTF-8 writes UTF-8 alone: read without
             // a second check, which could not fail.
             (Ok(text), found) => {
                 let weight = self
                     .set_converted(&String::from_utf8_lossy(&text), charset)
-                    .await;
+                    .await?;
                 self.set_reading(found.map(|(step, _)| (step, charset.to_owned())));
                 weight
+            }
+            // A text past the largest is refused, not read another way.
+            (Err(error), _) if error.matches(sourceview5::FileLoaderError::TooBig) => {
+                return Err(error);
             }
             (
                 Err(_),
@@ -1151,13 +1244,14 @@ impl Document {
                     },
                 )),
             ) => {
+                encoding::latin1_length(&bytes, LARGEST).map_err(stopped)?;
                 let weight = self
                     .set_converted(&encoding::latin1(&bytes), last.charset)
-                    .await;
+                    .await?;
                 self.set_reading(Some((step, last.charset.to_owned())));
                 weight
             }
-            (Err(_), Some(_)) => self.read_shown(&bytes).await,
+            (Err(_), Some(_)) => self.read_shown(&bytes).await?,
             (Err(error), None) => return Err(error),
         };
         Ok(Moved {
@@ -1167,15 +1261,21 @@ impl Document {
     }
 
     /// Moves `text`, converted from `charset`, into the document, a NUL in
-    /// it shown as its code; its weight.
-    async fn set_converted(&self, text: &str, charset: &str) -> Weight {
+    /// it shown as its code; its weight. What the codes grow the text to is
+    /// counted before it is built: past [`LARGEST`] it is refused unbuilt.
+    ///
+    /// # Errors
+    ///
+    /// [`stopped`]'s, past [`LARGEST`]; [`Self::set_read_text`]'s.
+    async fn set_converted(&self, text: &str, charset: &str) -> Result<Weight, glib::Error> {
+        encoding::nul_escaped_length(text, LARGEST).map_err(stopped)?;
         let shown = encoding::nul_escaped(text);
-        let weight = self.set_read_text(shown.as_deref().unwrap_or(text)).await;
+        let weight = self.set_read_text(shown.as_deref().unwrap_or(text)).await?;
         self.found_charset(charset, false);
         if shown.is_some() {
             self.fell_back();
         }
-        weight
+        Ok(weight)
     }
 
     /// The step of the reading order that chose the encoding the file was
@@ -1202,16 +1302,22 @@ impl Document {
 
     /// Moves `bytes` into the document as UTF-8, each byte that is no UTF-8
     /// and each NUL shown as its code ([`encoding::escaped`]): what no
-    /// encoding tried reads; its weight.
-    async fn read_shown(&self, bytes: &[u8]) -> Weight {
-        let weight = self.set_read_text(&encoding::escaped(bytes)).await;
+    /// encoding tried reads; its weight. What the codes grow the text to is
+    /// counted before it is built: past [`LARGEST`] it is refused unbuilt.
+    ///
+    /// # Errors
+    ///
+    /// [`stopped`]'s, past [`LARGEST`]; [`Self::set_read_text`]'s.
+    async fn read_shown(&self, bytes: &[u8]) -> Result<Weight, glib::Error> {
+        encoding::escaped_length(bytes, LARGEST).map_err(stopped)?;
+        let weight = self.set_read_text(&encoding::escaped(bytes)).await?;
         self.found_charset(encoding::UTF_8.charset, false);
         self.set_reading(Some((
             encoding::Step::Codes,
             encoding::UTF_8.charset.to_owned(),
         )));
         self.fell_back();
-        weight
+        Ok(weight)
     }
 
     /// Keeps a conversion fallback as the read's failure, which the page
@@ -1228,8 +1334,16 @@ impl Document {
 
     /// Moves `text`, read whole, into the document ([`Self::moved_in`]),
     /// its line ends found by its first and the last one implicit where the
-    /// buffer keeps it so; its weight, counted as it was moved.
-    async fn set_read_text(&self, text: &str) -> Weight {
+    /// buffer keeps it so; its weight, counted as it was moved. A text
+    /// longer than what a read hands a document ([`LARGEST`]) -- bytes that
+    /// ISO 8859-1 or their codes made longer than they were read -- is
+    /// refused, the document's text as it was.
+    ///
+    /// # Errors
+    ///
+    /// [`stopped`]'s, where `text` has more than [`LARGEST`] bytes.
+    async fn set_read_text(&self, text: &str) -> Result<Weight, glib::Error> {
+        within(u64::try_from(text.len()).unwrap_or(u64::MAX))?;
         let newline = newline_of(text);
         let mut rest = if self.enables_implicit_trailing_newline() {
             text.strip_suffix(newline.text()).unwrap_or(text)
@@ -1244,7 +1358,7 @@ impl Document {
             })
             .await;
         self.set_newline_type(newline);
-        weight
+        Ok(weight)
     }
 
     /// Reads `text`, the document's draft, through a `GtkSourceFile` of its
@@ -1307,19 +1421,44 @@ impl Document {
     /// progress shown as the document's, and moves the text read into the
     /// document once the read has ended ([`Self::moved_in`]): a read that
     /// fails, or whose loader is cancelled, leaves the document's text as it
-    /// was. A conversion
-    /// fallback read every character, those of no encoding as escapes: its
-    /// text is moved in, and its error kept ([`Moved`]).
-    /// GtkSourceView tells the progress, and drops its callbacks, on the
-    /// main thread, where the guard of the document lets it be used. The
-    /// loader's steps run at [`READ_PRIORITY`].
+    /// was. A conversion fallback read every character, those of no
+    /// encoding as escapes: its text is moved in, and its error kept
+    /// ([`Moved`]). GtkSourceView tells the progress, and drops its
+    /// callbacks, on the main thread, where the guard of the document lets
+    /// it be used. The loader's steps run at [`READ_PRIORITY`].
+    ///
+    /// What the loader writes is counted as it writes it, in bytes of text
+    /// -- whatever it reads: a file, a stream, a file system that tells no
+    /// size, a file it unpacks --, and once it passes [`LARGEST`] the
+    /// loader is cancelled and the read refused ([`stopped`]), the
+    /// document's text as it was: what is counted is what the document
+    /// would be handed, not what the loader's progress tells of its source.
     async fn loaded_by(
         &self,
         loader: &sourceview5::FileLoader,
         scratch: &sourceview5::Buffer,
     ) -> Result<Moved, glib::Error> {
         let document = glib::thread_guard::ThreadGuard::new(self.clone());
-        let read = gio::GioFuture::new(loader, move |loader, cancellable, send| {
+        let read = Rc::new(Cell::new(0_u64));
+        // The read's cancellable, once it has begun.
+        let reading: Rc<RefCell<Option<gio::Cancellable>>> = Rc::default();
+        let counting = scratch.connect_insert_text({
+            let read = Rc::clone(&read);
+            let reading = Rc::clone(&reading);
+            move |_, _, text| {
+                let total = read
+                    .get()
+                    .saturating_add(u64::try_from(text.len()).unwrap_or(u64::MAX));
+                read.set(total);
+                if total > LARGEST
+                    && let Some(reading) = reading.borrow().as_ref()
+                {
+                    reading.cancel();
+                }
+            }
+        });
+        let answer = gio::GioFuture::new(loader, move |loader, cancellable, send| {
+            *reading.borrow_mut() = Some(cancellable.clone());
             loader.load_async_with_callback(
                 glib::Priority::from(READ_PRIORITY),
                 Some(cancellable),
@@ -1328,7 +1467,9 @@ impl Document {
             );
         })
         .await;
-        let fallback = match read {
+        scratch.disconnect(counting);
+        within(read.get())?;
+        let fallback = match answer {
             Ok(()) => None,
             Err(error) if error.matches(sourceview5::FileLoaderError::ConversionFallback) => {
                 Some(error)
@@ -1381,16 +1522,21 @@ impl Document {
     /// and their weight returned for the read's caller to weigh the text by
     /// ([`Self::weigh`]): no walk over the text's lines of its own, which
     /// held the main loop once for as long as the lines were many
-    /// (measurement 0483).
+    /// (measurement 0483). A line longer than the model's bound on a line
+    /// shown is broken as it is moved, every [`weight::LINE_BOUND`]
+    /// characters ([`Wrapping`]), and where the breaks stand kept for the
+    /// save ([`Self::is_wrapped`]; the desktop's rule R12.7).
     async fn moved_in(&self, mut next: impl FnMut() -> Option<String>) -> Weight {
         self.begin_irreversible_action();
         let (mut start, mut end) = self.bounds();
         self.delete(&mut start, &mut end);
+        self.imp().wrapped.take();
         let mut weight = Weight::default();
+        let mut wrapping = Wrapping::default();
         let mut slice = next();
         while let Some(text) = slice {
             weight.add(&text);
-            self.insert(&mut self.end_iter(), &text);
+            self.insert(&mut self.end_iter(), &wrapping.wrap(&text));
             slice = next();
             if slice.is_some() {
                 glib::timeout_future_with_priority(
@@ -1401,6 +1547,7 @@ impl Document {
             }
         }
         self.end_irreversible_action();
+        self.imp().wrapped.replace(wrapping.ended(weight));
         self.set_modified(false);
         let start = self.start_iter();
         self.select_quietly(&start, &start);
@@ -1555,14 +1702,14 @@ impl Document {
             | (Saving::Automatically, Ok(Elsewhere::Gone) | Err(_)) => true,
             (_, Ok(Elsewhere::Unchanged)) | (Saving::ByHand, Ok(Elsewhere::Gone) | Err(_)) => false,
         };
-        // A text whose read failed is written as it stands: its edits are
-        // locked (`Self::is_locked`). A save that writes makes the text as
-        // the settings ask once the file is known to be the one it read: a
-        // save refused edits nothing. By hand every line is trimmed and the
-        // byte order mark put or taken; by itself every line is trimmed but
-        // those the cursor and the selection occupy, which a person may be
-        // typing on.
-        if !refused && elsewhere.is_ok() && !failed {
+        // A text whose read failed, and a wrapped one, is written as it
+        // stands: its edits are locked (`Self::is_locked`). A save that
+        // writes makes the text as the settings ask once the file is known
+        // to be the one it read: a save refused edits nothing. By hand every
+        // line is trimmed and the byte order mark put or taken; by itself
+        // every line is trimmed but those the cursor and the selection
+        // occupy, which a person may be typing on.
+        if !refused && elsewhere.is_ok() && !failed && !self.is_wrapped() {
             match saving {
                 Saving::ByHand => {
                     if self.trim_trailing_whitespace() {
@@ -1756,9 +1903,64 @@ impl Document {
 
     /// Writes the text to `target` with GtkSourceView's saver, which marks
     /// the text unchanged and the document's file `target` on success:
-    /// `target`, once it is written.
+    /// `target`, once it is written. A wrapped text is written as it was
+    /// read, from a copy without its breaks ([`Self::unwrapped`]), and
+    /// marked unchanged once written, as the saver marks the buffer it
+    /// writes (the desktop's rule R12.7).
     async fn write_to(&self, target: &gio::File) -> Result<gio::File, glib::Error> {
-        let saver = sourceview5::FileSaver::with_target(self, &self.imp().source, target);
+        let unwrapped = self.unwrapped().await;
+        let written = self.saved_from(unwrapped.as_ref(), target).await;
+        if written.is_ok() && unwrapped.is_some() {
+            self.set_modified(false);
+        }
+        written
+    }
+
+    /// A copy of a wrapped text as it was read, without the breaks it is
+    /// shown with, in a buffer no view shows ([`Self::scratch`]), moved in
+    /// a [`SLICE`] a step at [`READ_PRIORITY`], as a read's text is, a line
+    /// end of two characters never parted; `None` where the text is not
+    /// wrapped.
+    async fn unwrapped(&self) -> Option<sourceview5::Buffer> {
+        let wrapped = self.imp().wrapped.borrow().clone()?;
+        let copy = self.scratch();
+        let mut start = self.start_iter();
+        while !start.is_end() {
+            let mut end = start;
+            end.forward_chars(i32::try_from(SLICE).unwrap_or(i32::MAX));
+            // A line end of two characters is copied whole: parted, the
+            // copy would end a line at each (`Self::loaded_by`).
+            let mut before = end;
+            if end.char() == '\n' && before.backward_char() && before.char() == '\r' {
+                end.forward_char();
+            }
+            let slice = self.text(&start, &end, true);
+            let from = u64::try_from(start.offset()).unwrap_or(0);
+            copy.insert(&mut copy.end_iter(), &wrapped.unwrapped(&slice, from));
+            start = end;
+            if !start.is_end() {
+                glib::timeout_future_with_priority(
+                    glib::Priority::from(READ_PRIORITY),
+                    std::time::Duration::ZERO,
+                )
+                .await;
+            }
+        }
+        Some(copy)
+    }
+
+    /// Writes `buffer`, else the document's own text, to `target` with
+    /// GtkSourceView's saver ([`Self::write_to`]).
+    async fn saved_from(
+        &self,
+        buffer: Option<&sourceview5::Buffer>,
+        target: &gio::File,
+    ) -> Result<gio::File, glib::Error> {
+        let saver = sourceview5::FileSaver::with_target(
+            buffer.unwrap_or(self.upcast_ref()),
+            &self.imp().source,
+            target,
+        );
         saver.set_encoding(Some(&self.encoding()));
         saver.set_newline_type(self.newline_type());
         // Whether another program changed the file was asked before, of a
@@ -1884,12 +2086,40 @@ impl Document {
         }
     }
 
+    /// The selection of a wrapped text as it was read, without the breaks
+    /// it is shown with, where the text is wrapped and some is selected:
+    /// what a copy of it takes (the desktop's rule R12.7).
+    #[must_use]
+    pub fn selected_as_read(&self) -> Option<String> {
+        let wrapped = self.imp().wrapped.borrow();
+        let wrapped = wrapped.as_ref()?;
+        let (start, end) = self.selection_bounds()?;
+        let text = self.text(&start, &end, true);
+        let from = u64::try_from(start.offset()).unwrap_or(0);
+        Some(wrapped.unwrapped(&text, from).into_owned())
+    }
+
+    /// The text as it was read: the buffer's text, a wrapped text's without
+    /// the breaks it is shown with (the desktop's rule R12.7) -- what the
+    /// properties count.
+    #[must_use]
+    pub fn text_as_read(&self) -> String {
+        let (start, end) = self.bounds();
+        let text = self.text(&start, &end, true);
+        match &*self.imp().wrapped.borrow() {
+            Some(wrapped) => wrapped.unwrapped(&text, 0).into_owned(),
+            None => text.into(),
+        }
+    }
+
     /// The text as GtkSourceView's saver writes it: every line ended with
     /// the document's line end, and one at the end where the buffer keeps
-    /// it implicit.
+    /// it implicit. A wrapped text's breaks are no line ends: it is the text
+    /// as it was read (the desktop's rule R12.7).
     #[must_use]
     pub fn saved_text(&self) -> String {
         let newline = self.newline_type().text();
+        let wrapped = self.imp().wrapped.borrow();
         let mut text = String::new();
         let mut line = self.start_iter();
         loop {
@@ -1901,7 +2131,13 @@ impl Document {
             if !line.forward_line() {
                 break;
             }
-            text.push_str(newline);
+            let at = u64::try_from(end.offset()).unwrap_or(0);
+            if !wrapped
+                .as_ref()
+                .is_some_and(|wrapped| wrapped.breaks_at(at))
+            {
+                text.push_str(newline);
+            }
         }
         if self.enables_implicit_trailing_newline() {
             text.push_str(newline);
@@ -2293,31 +2529,6 @@ fn slice_end(text: &str) -> usize {
     } else {
         end
     }
-}
-
-/// `bytes` converted from `charset` into UTF-8 by GIO's converter, on
-/// GIO's threads, the steps of their copy dispatched at [`READ_PRIORITY`]
-/// ([`Document::read_converted`]).
-///
-/// # Errors
-///
-/// GIO's: the set not known; a byte that is no character of it, invalid
-/// data; the bytes ending inside a character, partial input -- each a
-/// conversion, unlike `glib::convert`, which leaves such a tail out
-/// without a word where its count of bytes read is asked.
-async fn converted(bytes: &glib::Bytes, charset: &str) -> Result<glib::Bytes, glib::Error> {
-    let priority = glib::Priority::from(READ_PRIORITY);
-    let converter = gio::CharsetConverter::new("UTF-8", charset)?;
-    let read = gio::MemoryInputStream::from_bytes(bytes);
-    let decoded = gio::ConverterInputStream::new(&read, &converter);
-    let text = gio::MemoryOutputStream::new_resizable();
-    text.splice_future(
-        &decoded,
-        gio::OutputStreamSpliceFlags::CLOSE_SOURCE | gio::OutputStreamSpliceFlags::CLOSE_TARGET,
-        priority,
-    )
-    .await?;
-    Ok(text.steal_as_bytes())
 }
 
 /// The line end `text` ends its first line with, else the line feed.
@@ -2750,233 +2961,4 @@ pub(crate) async fn private_directory(directory: &Path) -> Result<(), glib::Erro
 }
 
 #[cfg(test)]
-mod tests {
-    mod stamps {
-        use super::super::{identity_in, stamp_of};
-
-        /// A file's description as GIO gives it of a local file, of
-        /// `inode`, where given.
-        fn described(etag: Option<&str>, inode: Option<u64>) -> gio::FileInfo {
-            let info = gio::FileInfo::new();
-            if let Some(etag) = etag {
-                info.set_attribute_string(gio::FILE_ATTRIBUTE_ETAG_VALUE, etag);
-            }
-            info.set_attribute_uint64(gio::FILE_ATTRIBUTE_STANDARD_SIZE, 42);
-            if let Some(inode) = inode {
-                info.set_attribute_uint32(gio::FILE_ATTRIBUTE_UNIX_DEVICE, 2049);
-                info.set_attribute_uint64(gio::FILE_ATTRIBUTE_UNIX_INODE, inode);
-            }
-            info
-        }
-
-        /// Verifies: roadmap M22.737, a file another program put in the
-        /// place of a document's is told changed, whatever time and size it
-        /// was given. Technique: equivalence partitioning -- the same file,
-        /// another inode, a file system that tells no inode, and one that
-        /// tells no entity tag. Oracle: specification -- the stamps differ
-        /// where the files do, and none is made without a tag.
-        #[test]
-        fn a_stamp_tells_another_file_of_the_same_time_and_size() {
-            let first = stamp_of(&described(Some("1765000000:0"), Some(131)));
-            assert_eq!(first.as_deref(), Some("1765000000:0 42 2049:131"));
-            assert_eq!(stamp_of(&described(Some("1765000000:0"), Some(131))), first);
-            assert_ne!(stamp_of(&described(Some("1765000000:0"), Some(132))), first);
-            assert_eq!(
-                stamp_of(&described(Some("\"5f3a\""), None)).as_deref(),
-                Some("\"5f3a\" 42")
-            );
-            assert_eq!(stamp_of(&described(None, Some(131))), None);
-        }
-
-        /// Verifies: M22.833. Technique: partition over the stamps
-        /// `stamp_of` writes -- with an inode, without, of no tag -- and
-        /// forms no stamp takes. Oracle: specification (`stamp_of`'s form:
-        /// tag, size, then device and inode).
-        ///
-        /// A stamp names the identity a renamed file is sought by where
-        /// it holds one (clarity round 57, V57-4).
-        #[test]
-        fn a_stamp_names_its_identity_where_it_holds_one() {
-            let local = stamp_of(&described(Some("1765000000:0"), Some(131)));
-            assert_eq!(local.as_deref().and_then(identity_in), Some("2049:131"));
-            let remote = stamp_of(&described(Some("\"5f3a\""), None));
-            assert_eq!(remote.as_deref().and_then(identity_in), None);
-            for unstamped in [
-                "",
-                "2049:131",
-                " 42 2049:131",
-                "tag 4x2 2049:131",
-                "tag 42 2049",
-                "tag 42 :131",
-                "tag 42 2049:",
-                "tag 42 20a9:131",
-            ] {
-                assert_eq!(identity_in(unstamped), None, "{unstamped:?}");
-            }
-        }
-    }
-
-    mod asking {
-        use super::super::{Elsewhere, STAMPED, asked, elsewhere, stamp_of};
-
-        /// `result`'s value, the test failing with its error said whole.
-        fn surely<T, E: std::error::Error>(result: Result<T, E>) -> T {
-            result.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        }
-
-        /// An error of GIO's of `kind`.
-        fn failed(kind: gio::IOErrorEnum) -> glib::Error {
-            glib::Error::new(kind, "failed")
-        }
-
-        /// Verifies: review of editorsaveguard, finding 1 -- a file whose
-        /// file system cannot be asked of it is read without a stamp, and
-        /// saved as one unchanged; a file of a stamp asked so is changed.
-        /// Technique: a file of a scheme GIO has no backend for, whose
-        /// asking answers `NotSupported`, as the read meets it. Oracle:
-        /// specification -- the asking answers no description, not an
-        /// error, and the answer is compared with the stamp kept.
-        #[test]
-        fn a_file_system_that_cannot_be_asked_answers_no_stamp() {
-            let file = gio::File::for_uri("atomos-nowhere:///notes.txt");
-            let answer = glib::MainContext::new().block_on(asked(&file, STAMPED));
-            assert!(matches!(answer, Ok(None)), "the asking answered {answer:?}");
-            let now = answer.map(|info| info.as_ref().and_then(stamp_of));
-            assert!(matches!(
-                elsewhere(None, now.clone()),
-                Ok(Elsewhere::Unchanged)
-            ));
-            assert!(matches!(
-                elsewhere(Some("1765000000:0 42 2049:131"), now),
-                Ok(Elsewhere::Changed)
-            ));
-        }
-
-        /// Verifies: roadmap M22.737, what another program did to a file
-        /// from the stamp kept of it and the file asked now. Technique:
-        /// decision table over the stamp kept (one, none) and the answer
-        /// (the same stamp, another, none, not there, another error).
-        /// Oracle: specification of `Document::save`.
-        #[test]
-        fn a_file_is_unchanged_changed_or_gone_as_its_stamps_say() {
-            let kept = Some("1765000000:0 42 2049:131");
-            let same = || Ok(kept.map(str::to_owned));
-            assert!(matches!(elsewhere(kept, same()), Ok(Elsewhere::Unchanged)));
-            assert!(matches!(
-                elsewhere(kept, Ok(Some("1765000001:0 42 2049:131".to_owned()))),
-                Ok(Elsewhere::Changed)
-            ));
-            assert!(matches!(elsewhere(None, same()), Ok(Elsewhere::Changed)));
-            assert!(matches!(
-                elsewhere(kept, Err(failed(gio::IOErrorEnum::NotFound))),
-                Ok(Elsewhere::Gone)
-            ));
-            assert!(matches!(
-                elsewhere(None, Err(failed(gio::IOErrorEnum::NotFound))),
-                Ok(Elsewhere::Unchanged)
-            ));
-            let refused = elsewhere(kept, Err(failed(gio::IOErrorEnum::PermissionDenied)));
-            assert!(
-                refused
-                    .as_ref()
-                    .is_err_and(|error| error.matches(gio::IOErrorEnum::PermissionDenied)),
-                "{refused:?}"
-            );
-        }
-
-        /// A local file is asked with its identity, and one not there is
-        /// said so, which the save reads as gone. Technique: a file made and
-        /// asked, then removed and asked. Oracle: GIO's local backend.
-        #[test]
-        fn a_local_file_is_asked_with_its_inode_and_one_not_there_is_not_found() {
-            let scratch = surely(tempfile::tempdir());
-            let path = scratch.path().join("notes.txt");
-            surely(std::fs::write(&path, b"text\n"));
-            let file = gio::File::for_path(&path);
-            let context = glib::MainContext::new();
-            let info = surely(context.block_on(asked(&file, STAMPED)));
-            let stamp = info.as_ref().and_then(stamp_of);
-            // The entity tag, the size, and the device and inode.
-            let parts = stamp.as_deref().map(|stamp| stamp.split(' ').count());
-            assert_eq!(parts, Some(3), "{stamp:?}");
-            assert_eq!(context.block_on(super::super::stamp(&file)), stamp);
-            surely(std::fs::remove_file(&path));
-            let gone = context.block_on(asked(&file, STAMPED));
-            assert!(
-                gone.as_ref()
-                    .is_err_and(|error| error.matches(gio::IOErrorEnum::NotFound)),
-                "{gone:?}"
-            );
-            assert_eq!(context.block_on(super::super::stamp(&file)), None);
-        }
-    }
-
-    mod refusals {
-        use super::super::{Refusal, io_error, refused};
-
-        /// Bytes that are not text of a file no type is known for are said so
-        /// in the port's words.
-        #[test]
-        fn a_file_of_no_known_type_is_refused_as_of_an_unknown_type() {
-            let error = refused(Refusal::NotText(None));
-            assert!(error.matches(gio::IOErrorEnum::InvalidData));
-            assert_eq!(error.message(), "This file is not text (unknown type)");
-        }
-
-        /// Verifies: M22.833. Technique: decision-table over the refusal (a
-        /// zero byte, an archive) and the file's type (text, a type under
-        /// text, another, none). Oracle: specification -- a zero byte in a
-        /// file of a text type says what it holds; every other refusal
-        /// names the type (clarity round 79, SV79-7).
-        #[test]
-        fn a_zero_byte_in_a_text_is_said_as_such_and_every_other_by_its_type() {
-            for kind in ["text/plain", "text/x-csrc"] {
-                let error = refused(Refusal::ZeroByte(Some(kind)));
-                assert!(error.matches(gio::IOErrorEnum::InvalidData), "{kind}");
-                assert!(
-                    error.message().starts_with("This file holds a zero byte"),
-                    "{kind}: {}",
-                    error.message()
-                );
-                assert!(
-                    refused(Refusal::NotText(Some(kind)))
-                        .message()
-                        .starts_with("This file is not text ("),
-                    "{kind}"
-                );
-            }
-            let picture = refused(Refusal::ZeroByte(Some("image/png")));
-            assert_eq!(
-                picture.message(),
-                format!(
-                    "This file is not text ({})",
-                    gio::content_type_get_description("image/png")
-                )
-            );
-            assert_eq!(
-                refused(Refusal::ZeroByte(None)).message(),
-                "This file is not text (unknown type)"
-            );
-        }
-
-        /// A look at a file that fails is the GIO error a read gives: a file
-        /// gone as not found, which a read takes as new; any other failure as
-        /// failed; each with the file's path and the system's words.
-        #[test]
-        fn a_look_that_fails_is_the_error_a_read_gives() {
-            let gone = io_error(
-                "/gone.txt",
-                &std::io::Error::from(std::io::ErrorKind::NotFound),
-            );
-            assert!(gone.matches(gio::IOErrorEnum::NotFound));
-            assert!(
-                gone.message()
-                    .starts_with("\u{201c}/gone.txt\u{201d} could not be read: "),
-                "{}",
-                gone.message()
-            );
-            let looped = io_error("/loop.txt", &std::io::Error::from_raw_os_error(40));
-            assert!(looped.matches(gio::IOErrorEnum::Failed));
-        }
-    }
-}
+mod tests;

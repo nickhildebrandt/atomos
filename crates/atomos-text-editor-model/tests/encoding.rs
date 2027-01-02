@@ -10,8 +10,8 @@ use std::cell::Cell;
 
 use atomos_text_editor_model::encoding::{
     Choice, HEAD, ISO_8859_1, OFFERED, Reading, Region, Sniffed, Step, UTF_8, UTF_16, UTF_32,
-    Utf8Check, WINDOWS_1252, after, escaped, find, holds, latin1, legacy, nul_escaped, reading,
-    sniff, unencodable, unencodable_in,
+    Utf8Check, WINDOWS_1252, after, escaped, escaped_length, find, holds, latin1, latin1_length,
+    legacy, nul_escaped, nul_escaped_length, reading, sniff, unencodable, unencodable_in,
 };
 use proptest::prelude::*;
 
@@ -264,6 +264,29 @@ fn a_byte_that_is_no_utf8_is_shown_as_its_code() {
     assert_eq!(nul_escaped("ab"), None);
 }
 
+/// Verifies: R12.7. Technique: boundary. Oracle: specification.
+///
+/// What a shown, a last-resort or a NUL-escaped text grows to is counted
+/// before it is built, to a bound: a text of the bound's length is
+/// counted whole, and one a byte longer is refused with the count that
+/// first passed the bound -- the width of the byte that passed it added,
+/// three for a code, two for a Latin-1 letter past ASCII.
+#[test]
+fn a_grown_text_is_counted_to_its_bound_before_it_is_built() {
+    let codes = b"a\xff\0b";
+    let length = u64::try_from(escaped(codes).len()).unwrap_or(u64::MAX);
+    assert_eq!(length, 8);
+    assert_eq!(escaped_length(codes, length), Ok(length));
+    assert_eq!(escaped_length(codes, length - 1), Err(length));
+    assert_eq!(escaped_length(codes, 1), Err(4));
+    let letters = b"caf\xe9";
+    assert_eq!(latin1_length(letters, 5), Ok(5));
+    assert_eq!(latin1_length(letters, 4), Err(5));
+    assert_eq!(nul_escaped_length("a\0", 4), Ok(4));
+    assert_eq!(nul_escaped_length("a\0", 3), Err(4));
+    assert_eq!(nul_escaped_length("ab", 2), Ok(2));
+}
+
 /// A character cut between two parts is UTF-8 once its rest comes; a
 /// sequence a byte breaks is not, whatever follows. Oracle: the euro sign's
 /// UTF-8, E2 82 AC, and 0xE9, which begins a three-byte sequence a space
@@ -404,5 +427,38 @@ proptest! {
     #[test]
     fn utf8_is_shown_unchanged(text in ".{0,32}") {
         prop_assert_eq!(escaped(text.as_bytes()), text.replace('\0', "\\00"));
+    }
+
+    /// Verifies: R12.7. Technique: property. Oracle: the texts built.
+    ///
+    /// The length a shown, a last-resort or a NUL-escaped text is counted
+    /// to before it is built is the length of the text built, and any
+    /// bound below it refuses it with a count past the bound by at most
+    /// the widest byte's three.
+    #[test]
+    fn a_grown_text_is_counted_as_long_as_it_is_built(
+        bytes in prop::collection::vec(any::<u8>(), 0..64),
+        below in any::<prop::sample::Index>(),
+    ) {
+        let text = String::from_utf8_lossy(&bytes);
+        let cases = [
+            (escaped_length(&bytes, u64::MAX), escaped(&bytes).len(), escaped_length as fn(&[u8], u64) -> Result<u64, u64>, bytes.as_slice()),
+            (latin1_length(&bytes, u64::MAX), latin1(&bytes).len(), latin1_length, bytes.as_slice()),
+            (
+                nul_escaped_length(&text, u64::MAX),
+                nul_escaped(&text).map_or(text.len(), |shown| shown.len()),
+                |input: &[u8], most| nul_escaped_length(std::str::from_utf8(input).unwrap_or_default(), most),
+                text.as_bytes(),
+            ),
+        ];
+        for (counted, built, count, input) in cases {
+            let built = u64::try_from(built).unwrap_or(u64::MAX);
+            prop_assert_eq!(counted, Ok(built));
+            if built > 0 {
+                let most = u64::try_from(below.index(usize::try_from(built).unwrap_or(usize::MAX))).unwrap_or(0);
+                let refused = count(input, most);
+                prop_assert!(matches!(refused, Err(past) if past > most && past <= most + 3), "{refused:?} at {most}");
+            }
+        }
     }
 }
