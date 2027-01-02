@@ -126,7 +126,7 @@ mod electric_values {
         env::{
             EnvMode, EnvVar, EnvVarFlags, FISH_BIN_DIR, FISH_CACHE_DIR, FISH_CONFIG_DIR,
             FISH_DATADIR_VAR, FISH_HELPDIR_VAR, FISH_MANDIR_VAR, FISH_SYSCONFDIR_VAR,
-            FISH_TERMINAL_COLOR_THEME_VAR, FISH_USER_DATA_DIR,
+            FISH_TERMINAL_COLOUR_THEME_VAR, FISH_USER_DATA_DIR,
         },
         history::{History, history_id_from_var},
         kill::kill_entries,
@@ -165,7 +165,7 @@ mod electric_values {
         var(L!("fish_kill_signal"), Computed(GET_FISH_KILL_SIGNAL)),
         var(L!("fish_killring"), Computed(GET_FISH_KILLRING)),
         var(L!("fish_pid"), Regular),
-        var(FISH_TERMINAL_COLOR_THEME_VAR, Regular),
+        var(FISH_TERMINAL_COLOUR_THEME_VAR, Regular),
         var(L!("history"), Computed(GET_HISTORY)),
         var(L!("hostname"), Regular),
         var(L!("pipestatus"), Computed(GET_PIPESTATUS)),

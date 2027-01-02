@@ -21,7 +21,7 @@ use rand::rngs::SmallRng;
 use crate::common::BUILD_DIR;
 use crate::env::{EnvMode, EnvStack, EnvVar, EnvVarFlags, Environment};
 use crate::locale::set_libc_locales;
-use crate::parser::{CancelBehavior, Parser};
+use crate::parser::{CancelBehaviour, Parser};
 use crate::prelude::*;
 use crate::proc::proc_init;
 use crate::signal::signal_set_handlers;
@@ -147,7 +147,7 @@ impl TestParser {
     /// A parser of a new environment, no directory changed.
     pub(crate) fn new() -> TestParser {
         TestParser {
-            parser: Parser::new(EnvStack::new(), CancelBehavior::default()),
+            parser: Parser::new(EnvStack::new(), CancelBehaviour::default()),
             pushed_dirs: Vec::new(),
         }
     }

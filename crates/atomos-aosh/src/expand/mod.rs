@@ -43,7 +43,7 @@ use crate::{
     path::path_apply_working_directory,
     prelude::*,
     wildcard::{WildcardResult, wildcard_expand_string, wildcard_has_internal},
-    wutil::{normalize_path, wcstoi, wcstoi_partial},
+    wutil::{normalise_path, wcstoi, wcstoi_partial},
 };
 
 /// What expansion does with a command substitution: the parser's execution
@@ -1300,7 +1300,7 @@ fn expand_home_directory(input: &mut WString, vars: &dyn Environment) {
     }
 
     if let Some(home) = home {
-        input.replace_range(..tail_index, &normalize_path(&home, true));
+        input.replace_range(..tail_index, &normalise_path(&home, true));
     }
 }
 

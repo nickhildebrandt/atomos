@@ -857,11 +857,11 @@ pub struct IoStreams<'a> {
     // Indicates whether stdout and stderr are specifically piped.
     // If this is set, then the is_redirected flags must also be set.
     pub out_is_piped: bool,
-    pub err_is_piped: bool,
+    pub error_is_piped: bool,
 
     // Indicates whether stdout and stderr are at all redirected (e.g. to a file or piped).
     pub out_is_redirected: bool,
-    pub err_is_redirected: bool,
+    pub error_is_redirected: bool,
 
     // Actual IO redirections. This is only used by the source builtin.
     pub io_chain: &'a IoChain,
@@ -884,9 +884,9 @@ impl<'a> IoStreams<'a> {
             stdin_file: None,
             stdin_is_directly_redirected: false,
             out_is_piped: false,
-            err_is_piped: false,
+            error_is_piped: false,
             out_is_redirected: false,
-            err_is_redirected: false,
+            error_is_redirected: false,
             io_chain,
             job_group: None,
         }

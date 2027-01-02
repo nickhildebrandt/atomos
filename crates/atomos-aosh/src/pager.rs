@@ -113,7 +113,7 @@ pub(crate) struct Pager {
     available_term_height: usize,
     /// The selected completion; it may lie beyond the list, as the column
     /// the selection moved in is remembered.
-    pub(crate) selected_completion_idx: Option<usize>,
+    pub(crate) selected_completion_index: Option<usize>,
     /// The first row to show, so that the selection is visible.
     suggested_row_start: usize,
     /// Fully disclosed means that we show all completions.
@@ -364,7 +364,7 @@ impl Pager {
         if self.completion_infos.is_empty() {
             return None;
         }
-        let result = self.selected_completion_idx;
+        let result = self.selected_completion_index;
         if result == Some(0) {
             return result;
         }
@@ -673,7 +673,7 @@ impl Pager {
         raw_completions: &[Completion],
         enable_refilter: bool,
     ) {
-        self.selected_completion_idx = None;
+        self.selected_completion_index = None;
         self.unfiltered_completion_infos = process_completions_into_infos(raw_completions);
         if *self.prefix == "-" {
             join_completions(&mut self.unfiltered_completion_infos);
@@ -716,7 +716,7 @@ impl Pager {
         if self.completion_infos.is_empty() {
             return false;
         }
-        let new_selection = match self.selected_completion_idx {
+        let new_selection = match self.selected_completion_index {
             None => match self.first_selection(direction) {
                 Some(first) => Some(first),
                 None => return false,
@@ -729,7 +729,7 @@ impl Pager {
                 new_selection
             }
         };
-        self.selected_completion_idx = new_selection;
+        self.selected_completion_index = new_selection;
         self.scroll_to_selection(direction, rendering);
         true
     }
@@ -842,7 +842,7 @@ impl Pager {
     /// across a new search.
     #[must_use]
     pub(crate) fn selected_completion_index(&self) -> Option<usize> {
-        self.selected_completion_idx
+        self.selected_completion_index
     }
 
     /// Selects the completion at `new_index`, one past the last as the last;
@@ -857,7 +857,7 @@ impl Pager {
         if count == 0 {
             return;
         }
-        self.selected_completion_idx = new_index.map(|new_index| new_index.min(count - 1));
+        self.selected_completion_index = new_index.map(|new_index| new_index.min(count - 1));
     }
 
     /// The row of the selection drawn in `rendering`, which the reader
@@ -898,7 +898,7 @@ impl Pager {
         if rows == 0 {
             return None;
         }
-        self.selected_completion_idx.map(|index| index % rows)
+        self.selected_completion_index.map(|index| index % rows)
     }
 
     /// Draws the completions at the terminal's size, in the fewest rows of
@@ -978,7 +978,7 @@ impl Pager {
         self.completion_infos.clear();
         self.prefix = Cow::Borrowed(L!(""));
         self.highlight_prefix = false;
-        self.selected_completion_idx = None;
+        self.selected_completion_index = None;
         self.fully_disclosed = false;
         self.search_field_shown = false;
         self.extra_progress_text.clear();
@@ -1010,7 +1010,7 @@ impl Pager {
     /// as when the search filtered out every completion.
     #[must_use]
     pub(crate) fn is_navigating_contents(&self) -> bool {
-        self.selected_completion_idx.is_some()
+        self.selected_completion_index.is_some()
     }
 
     /// Discloses all rows.
@@ -2008,7 +2008,7 @@ mod tests {
             super::resize(&mut pager, 31, 24);
             assert!(pager.rendering_needs_update(&rendering));
             pager.update_rendering(&mut rendering);
-            pager.selected_completion_idx = Some(3);
+            pager.selected_completion_index = Some(3);
             assert!(pager.rendering_needs_update(&rendering));
             pager.update_rendering(&mut rendering);
             pager.clear();
@@ -2112,7 +2112,7 @@ mod tests {
                 let rendering = pager.render();
                 let changed = pager.select_next_completion_in_direction(motion, &rendering);
                 assert_eq!(changed, expected.is_some(), "{motion:?}");
-                assert_eq!(pager.selected_completion_idx, expected, "{motion:?}");
+                assert_eq!(pager.selected_completion_index, expected, "{motion:?}");
                 assert_eq!(pager.is_navigating_contents(), expected.is_some());
             }
             let mut empty = Pager::default();
@@ -2127,16 +2127,20 @@ mod tests {
             test_init();
             let mut pager = pager_of(&alike(3), 80, 24);
             let rendering = pager.render();
-            pager.selected_completion_idx = Some(2);
+            pager.selected_completion_index = Some(2);
             for (motion, expected) in [(Next, 0), (Prev, 2), (Prev, 1), (Next, 2)] {
                 assert!(pager.select_next_completion_in_direction(motion, &rendering));
-                assert_eq!(pager.selected_completion_idx, Some(expected), "{motion:?}");
+                assert_eq!(
+                    pager.selected_completion_index,
+                    Some(expected),
+                    "{motion:?}"
+                );
             }
             assert!(pager.select_next_completion_in_direction(Deselect, &rendering));
             assert_eq!(pager.selected_completion_index(), None);
             let mut single = pager_of(&alike(1), 80, 24);
             let rendering = single.render();
-            single.selected_completion_idx = Some(0);
+            single.selected_completion_index = Some(0);
             assert!(!single.select_next_completion_in_direction(Next, &rendering));
         }
 
@@ -2184,7 +2188,7 @@ mod tests {
                 (Some(3), 4, 1, Some(2)),
                 (Some(5), 2, 2, Some(1)),
             ] {
-                pager.selected_completion_idx = selected;
+                pager.selected_completion_index = selected;
                 assert_eq!(
                     pager.visual_selected_completion_index(rows, cols),
                     shown,
@@ -2201,7 +2205,7 @@ mod tests {
             let _serial = serial();
             test_init();
             let mut pager = pager_of(&alike(5), 80, 24);
-            pager.selected_completion_idx = Some(2);
+            pager.selected_completion_index = Some(2);
             let blank = PageRendering::default();
             assert!(!pager.select_next_completion_in_direction(SelectionMotion::South, &blank));
             assert_eq!(pager.get_selected_row(&blank), None);
@@ -2218,7 +2222,7 @@ mod tests {
                 ..rendering
             };
             assert!(pager.select_next_completion_in_direction(SelectionMotion::South, &rendering));
-            assert_eq!(pager.selected_completion_idx, Some(3));
+            assert_eq!(pager.selected_completion_index, Some(3));
         }
 
         /// Verifies: REQ-SHELL-139. Technique: state-transition. Oracle: specification.
@@ -2229,14 +2233,14 @@ mod tests {
             test_init();
             let mut pager = pager_of(&alike(40), 21, 24);
             let mut rendering = pager.render();
-            pager.selected_completion_idx = Some(10);
+            pager.selected_completion_index = Some(10);
             pager.update_rendering(&mut rendering);
             assert!(pager.select_next_completion_in_direction(South, &rendering));
             assert!(pager.fully_disclosed);
             assert_eq!(pager.suggested_row_start, 0);
             pager.update_rendering(&mut rendering);
             assert_eq!(drawn(&rendering)[23], "rows 1 to 23 of 40");
-            pager.selected_completion_idx = Some(22);
+            pager.selected_completion_index = Some(22);
             pager.update_rendering(&mut rendering);
             assert!(pager.select_next_completion_in_direction(South, &rendering));
             assert_eq!(pager.suggested_row_start, 1);
@@ -2245,8 +2249,8 @@ mod tests {
             assert!(pager.select_next_completion_in_direction(Prev, &rendering));
             pager.update_rendering(&mut rendering);
             assert!(pager.select_next_completion_in_direction(North, &rendering));
-            assert_eq!(pager.selected_completion_idx, Some(21));
-            pager.selected_completion_idx = Some(0);
+            assert_eq!(pager.selected_completion_index, Some(21));
+            pager.selected_completion_index = Some(0);
             pager.update_rendering(&mut rendering);
             assert!(pager.select_next_completion_in_direction(Prev, &rendering));
             assert_eq!(pager.suggested_row_start, 17);
@@ -2264,7 +2268,7 @@ mod tests {
             test_init();
             let mut pager = Pager::default();
             pager.set_selected_completion_index(Some(0));
-            assert_eq!(pager.selected_completion_idx, None);
+            assert_eq!(pager.selected_completion_index, None);
             let mut pager = pager_of(&alike(3), 21, 24);
             pager.set_selected_completion_index(Some(3));
             assert_eq!(pager.selected_completion_index(), Some(2));
@@ -2391,7 +2395,7 @@ mod tests {
             pager.set_prefix(Cow::Borrowed(L!("x")), true);
             pager.set_search_field_shown(true);
             pager.set_fully_disclosed();
-            pager.selected_completion_idx = Some(0);
+            pager.selected_completion_index = Some(0);
             pager.extra_progress_text = L!("more").to_owned();
             pager.clear();
             assert!(pager.is_empty());

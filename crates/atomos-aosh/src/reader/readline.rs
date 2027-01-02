@@ -51,7 +51,7 @@ use crate::{
     function,
     history::{PersistenceMode, in_private_mode},
     input::{
-        BackgroundColorQuery, CharEvent, CharInputStyle, CursorPositionQuery,
+        BackgroundColourQuery, CharEvent, CharInputStyle, CursorPositionQuery,
         CursorPositionQueryReason, ImplicitEvent, InputEventQueuer as _, InputEventQueuerExt as _,
         KeyInputEvent, QueryResponse, QueryResultEvent, ReadlineCmd, RecurrentQuery, TerminalQuery,
         stop_query,
@@ -140,7 +140,7 @@ impl Reader<'_> {
                     cursor_position: Some(CursorPositionQuery::new(
                         CursorPositionQueryReason::NewPrompt,
                     )),
-                    background_color: Some(BackgroundColorQuery::default()),
+                    background_colour: Some(BackgroundColourQuery::default()),
                 });
             }
             // Enable tty protocols while we read input.
@@ -455,7 +455,7 @@ impl Reader<'_> {
     /// theme or window height.
     fn handle_implicit_event(&mut self, implicit_event: &ImplicitEvent) {
         use ImplicitEvent::{
-            CheckExit, Eof, FocusIn, FocusOut, MouseLeft, NewColorTheme, NewWindowHeight,
+            CheckExit, Eof, FocusIn, FocusOut, MouseLeft, NewColourTheme, NewWindowHeight,
         };
         match implicit_event {
             Eof => signal_safe_reader_set_exit_signal(libc::SIGHUP),
@@ -472,9 +472,9 @@ impl Reader<'_> {
                 flog!(reader, "Mouse left click", position);
                 self.mouse_left_click(*position);
             }
-            NewColorTheme => {
+            NewColourTheme => {
                 self.query(RecurrentQuery {
-                    background_color: Some(BackgroundColorQuery::default()),
+                    background_colour: Some(BackgroundColourQuery::default()),
                     ..Default::default()
                 });
             }
@@ -495,7 +495,7 @@ impl Reader<'_> {
     /// stops it.
     fn handle_query_result(&mut self, query_result: QueryResultEvent) {
         use CursorPositionQueryReason::{NewPrompt, WindowHeightChange};
-        use QueryResponse::{BackgroundColor, CursorPosition, PrimaryDeviceAttribute};
+        use QueryResponse::{BackgroundColour, CursorPosition, PrimaryDeviceAttribute};
         use QueryResultEvent::{Interrupted, Response, Timeout};
 
         let query = self.blocking_query_mut();
@@ -506,10 +506,10 @@ impl Reader<'_> {
             ),
             (
                 Some(TerminalQuery::Recurrent(RecurrentQuery {
-                    background_color: Some(colour_query),
+                    background_colour: Some(colour_query),
                     ..
                 })),
-                Response(BackgroundColor(background_colour)),
+                Response(BackgroundColour(background_colour)),
             ) => {
                 colour_query.result = Some(background_colour);
                 return;
@@ -544,10 +544,10 @@ impl Reader<'_> {
                     });
                     self.screen.set_position_in_viewport(whence, y);
                 }
-                if let Some(background_colour_query) = query.background_color
+                if let Some(background_colour_query) = query.background_colour
                     && let Some(background_colour) = &background_colour_query.result
                 {
-                    self.parser.set_color_theme(Some(background_colour));
+                    self.parser.set_colour_theme(Some(background_colour));
                 }
                 self.blocking_query_mut()
             }
@@ -606,7 +606,7 @@ impl Reader<'_> {
         // If the user hits return while navigating the pager, it only clears the pager.
         if self.is_navigating_pager_contents() {
             let search_field = &self.data.pager.search_field_line;
-            if self.history_pager.is_some() && self.pager.selected_completion_idx.is_none() {
+            if self.history_pager.is_some() && self.pager.selected_completion_index.is_none() {
                 let range = 0..self.command_line.len();
                 let offset_from_end = search_field.len() - search_field.position();
                 let mut cursor = self.command_line.position();
@@ -813,7 +813,7 @@ pub(super) fn command_ends_paging(c: ReadlineCmd, focused_on_search_field: bool)
         | rl::TransposeWords
         | rl::UpcaseWord
         | rl::DowncaseWord
-        | rl::CapitalizeWord
+        | rl::CapitaliseWord
         | rl::BeginningOfBuffer
         | rl::EndOfBuffer
         | rl::Undo
@@ -1425,7 +1425,7 @@ mod tests {
             with_reader("ec^", |reader| {
                 let completions = [crate::complete::Completion::from_completion("ho".into())];
                 reader.pager.set_completions(&completions, true);
-                reader.pager.selected_completion_idx = Some(0);
+                reader.pager.selected_completion_index = Some(0);
                 reader
                     .pager
                     .search_field_line
@@ -1712,7 +1712,7 @@ mod tests {
                     ImplicitEvent::FocusIn,
                     ImplicitEvent::FocusOut,
                     ImplicitEvent::MouseLeft(ViewportPosition { x: 0, y: 0 }),
-                    ImplicitEvent::NewColorTheme,
+                    ImplicitEvent::NewColourTheme,
                     ImplicitEvent::NewWindowHeight,
                 ] {
                     _ = reader.handle_char_event(Some(CharEvent::Implicit(event)));
@@ -1728,7 +1728,7 @@ mod tests {
         use super::with_quiet_reader;
         use crate::env::Environment as _;
         use crate::input::{
-            BackgroundColorQuery, CursorPositionQuery, CursorPositionQueryReason, QueryResponse,
+            BackgroundColourQuery, CursorPositionQuery, CursorPositionQueryReason, QueryResponse,
             QueryResultEvent, RecurrentQuery, TerminalQuery,
         };
         use crate::io::IoChain;
@@ -1741,7 +1741,7 @@ mod tests {
         /// background colour.
         fn both_queries(reason: CursorPositionQueryReason) -> TerminalQuery {
             TerminalQuery::Recurrent(RecurrentQuery {
-                background_color: Some(BackgroundColorQuery::default()),
+                background_colour: Some(BackgroundColourQuery::default()),
                 cursor_position: Some(CursorPositionQuery::new(reason)),
             })
         }
@@ -1764,10 +1764,10 @@ mod tests {
                 assert!(reader.input_data.blocking_query.is_none());
                 reader.input_data.blocking_query =
                     Some(both_queries(CursorPositionQueryReason::NewPrompt));
-                reader.handle_query_result(response(QueryResponse::BackgroundColor(white())));
+                reader.handle_query_result(response(QueryResponse::BackgroundColour(white())));
                 reader.handle_query_result(response(QueryResponse::CursorPosition(position)));
                 let answered = Some(TerminalQuery::Recurrent(RecurrentQuery {
-                    background_color: Some(BackgroundColorQuery {
+                    background_colour: Some(BackgroundColourQuery {
                         result: Some(white()),
                     }),
                     cursor_position: Some(CursorPositionQuery {
@@ -1794,7 +1794,7 @@ mod tests {
                 reader.handle_query_result(QueryResultEvent::Interrupted);
                 assert!(reader.input_data.blocking_query.is_none());
                 reader.input_data.blocking_query = Some(TerminalQuery::Recurrent(RecurrentQuery {
-                    background_color: Some(BackgroundColorQuery::default()),
+                    background_colour: Some(BackgroundColourQuery::default()),
                     cursor_position: None,
                 }));
                 reader.handle_query_result(response(QueryResponse::CursorPosition(position)));

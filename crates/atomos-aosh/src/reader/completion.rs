@@ -12,7 +12,7 @@ use super::{CompletionAction, EditableLineTag, PREFIX_MAX_LEN, Reader};
 use crate::{
     complete::{
         CompleteFlags, Completion, CompletionList, CompletionRequestOptions, ReplacementScope,
-        SuffixType, WantsEscaping, WantsSuffix, WillReplaceToken, complete, sort_and_prioritize,
+        SuffixType, WantsEscaping, WantsSuffix, WillReplaceToken, complete, sort_and_prioritise,
     },
     editable_line::Edit,
     expand::{self, ExpandFlags, ExpandResultCode, expand_one, expand_string},
@@ -541,7 +541,7 @@ impl Reader<'_> {
         token_range.end = std::cmp::min(token_range.end, el.text().len());
 
         // Munge our completions.
-        sort_and_prioritize(&mut comp, complete_options);
+        sort_and_prioritise(&mut comp, complete_options);
 
         let el = &self.command_line;
         // Record our cycle_command_line.

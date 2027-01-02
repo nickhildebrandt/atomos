@@ -771,7 +771,7 @@ impl Reader<'_> {
 
             // We always change the case; this decides whether we go uppercase (true) or
             // lowercase (false).
-            let make_uppercase = if command == ReadlineCmd::CapitalizeWord {
+            let make_uppercase = if command == ReadlineCmd::CapitaliseWord {
                 !capitalised_first && chr.is_alphanumeric()
             } else {
                 command == ReadlineCmd::UpcaseWord
@@ -1876,7 +1876,7 @@ mod tests {
                 ("^ab cd", &[ReadlineCmd::UpcaseWord], "AB ^cd"),
                 ("a^bc de", &[ReadlineCmd::UpcaseWord], "aBC ^de"),
                 ("^AB cd", &[ReadlineCmd::DowncaseWord], "ab ^cd"),
-                ("^hELLO x", &[ReadlineCmd::CapitalizeWord], "Hello ^x"),
+                ("^hELLO x", &[ReadlineCmd::CapitaliseWord], "Hello ^x"),
             ]);
         }
 

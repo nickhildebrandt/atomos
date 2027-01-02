@@ -37,8 +37,8 @@ impl FdEventSignaller {
             perror("eventfd");
             exit_without_destructors(1);
         }
-        use crate::fds::heightenize_fd;
-        let Ok(fd) = heightenize_fd(unsafe { OwnedFd::from_raw_fd(fd) }, true) else {
+        use crate::fds::heightenise_fd;
+        let Ok(fd) = heightenise_fd(unsafe { OwnedFd::from_raw_fd(fd) }, true) else {
             perror("eventfd");
             exit_without_destructors(1);
         };

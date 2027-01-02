@@ -355,8 +355,8 @@ impl ReaderData {
                 let (elt, _el) = self.active_edit_line();
                 self.update_buff_pos(elt, Some(new_pos));
             }
-            CharOffset::Pager(index) if self.pager.selected_completion_idx != Some(index) => {
-                self.pager.selected_completion_idx = Some(index);
+            CharOffset::Pager(index) if self.pager.selected_completion_index != Some(index) => {
+                self.pager.selected_completion_index = Some(index);
                 self.pager_selection_changed();
             }
             CharOffset::Pager(_) | CharOffset::None => {}

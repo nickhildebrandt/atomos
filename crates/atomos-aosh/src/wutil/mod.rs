@@ -156,7 +156,7 @@ pub fn wrealpath(pathname: &wstr) -> io::Result<WString> {
 /// 1. Collapse multiple /s into a single /, except maybe at the beginning.
 /// 2. .. goes up a level.
 /// 3. Remove /./ in the middle.
-pub fn normalize_path(path: &wstr, allow_leading_double_slashes: bool) -> WString {
+pub fn normalise_path(path: &wstr, allow_leading_double_slashes: bool) -> WString {
     // Count the leading slashes.
     let sep = '/';
     let mut leading_slashes: usize = 0;
@@ -452,7 +452,7 @@ pub fn wstr_offset_in(cursor: &wstr, base: &wstr) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{
-        normalize_path, unescape_bytes_and_write_to_fd, wbasename, wdirname, wstr_offset_in,
+        normalise_path, unescape_bytes_and_write_to_fd, wbasename, wdirname, wstr_offset_in,
     };
     use crate::{prelude::*, tests::prelude::*};
     use atomos_aosh_widestring::bytes2wcstring;
@@ -581,7 +581,7 @@ mod tests {
     #[test]
     fn test_normalize_path() {
         fn norm_path(path: &wstr) -> WString {
-            normalize_path(path, true)
+            normalise_path(path, true)
         }
         assert_eq!(norm_path(L!("")), ".");
         assert_eq!(norm_path(L!("..")), "..");

@@ -340,7 +340,7 @@ pub type VarTable = HashMap<WString, EnvVar>;
 
 /// The variable the Shell states the terminal's colour theme in, `light`
 /// or `dark` as the terminal answers (`doc_src/cmds/fish_config.rst`).
-pub const FISH_TERMINAL_COLOR_THEME_VAR: &wstr = L!("fish_terminal_color_theme");
+pub const FISH_TERMINAL_COLOUR_THEME_VAR: &wstr = L!("fish_terminal_color_theme");
 
 #[cfg(test)]
 mod tests {

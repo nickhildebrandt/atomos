@@ -71,7 +71,7 @@ pub(crate) enum ImplicitEvent {
     /// Mouse left click.
     MouseLeft(ViewportPosition),
     /// Terminal colour theme change (light/dark mode).
-    NewColorTheme,
+    NewColourTheme,
     /// Window height changed.
     NewWindowHeight,
 }
@@ -82,7 +82,7 @@ pub(crate) enum QueryResponse {
     /// The answer to the primary device attribute query (DA1), which ends every query.
     PrimaryDeviceAttribute,
     /// The terminal's background colour (OSC 11).
-    BackgroundColor(BackgroundColour),
+    BackgroundColour(BackgroundColour),
     /// The cursor's position (CPR).
     CursorPosition(ViewportPosition),
 }
@@ -447,7 +447,7 @@ impl InputData {
 
 /// The background colour query: its answer, once there.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) struct BackgroundColorQuery {
+pub(crate) struct BackgroundColourQuery {
     /// The colour the terminal answered.
     pub(crate) result: Option<BackgroundColour>,
 }
@@ -484,7 +484,7 @@ impl CursorPositionQuery {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct RecurrentQuery {
     /// The background colour, if asked for.
-    pub(crate) background_color: Option<BackgroundColorQuery>,
+    pub(crate) background_colour: Option<BackgroundColourQuery>,
     /// The cursor position, if asked for.
     pub(crate) cursor_position: Option<CursorPositionQuery>,
 }

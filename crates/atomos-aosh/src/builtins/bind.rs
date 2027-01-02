@@ -14,7 +14,7 @@ use crate::{
     builtins::Error,
     common::valid_var_name,
     error_format, error_text,
-    highlight::{colorize, highlight_and_colorize, highlight_shell},
+    highlight::{colourise, highlight_and_colourise, highlight_shell},
     input::{Binding, BindingSet, KeyNameStyle, bindings, input_function_get_names},
     key::{
         self, KEY_NAMES, Key, MAX_FUNCTION_KEY, Modifiers, char_to_symbol, function_key, parse_keys,
@@ -208,7 +208,7 @@ impl BuiltinBind {
         for bind in &results {
             let out = command_line(seq, user, bind);
             if self.opts.colour.enabled(streams) {
-                streams.out.append(&bytes2wcstring(&highlight_and_colorize(
+                streams.out.append(&bytes2wcstring(&highlight_and_colourise(
                     &out,
                     &mut parser.context(),
                 )));
@@ -265,7 +265,7 @@ impl BuiltinBind {
                 } else {
                     let mut colours = Vec::new();
                     highlight_shell(&header, &mut colours, &mut parser.context(), false, None);
-                    let coloured = colorize(&header, &colours, parser.vars());
+                    let coloured = colourise(&header, &colours, parser.vars());
                     streams.out.append(&bytes2wcstring(&coloured));
                 }
                 current_file = Some(file);

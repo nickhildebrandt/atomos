@@ -1016,7 +1016,7 @@ fn current_buffer(
         let cursor_pos = transient.len();
         return Ok((transient, cursor_pos));
     }
-    if parser.interactive_initialized || is_interactive_session() {
+    if parser.interactive_initialised || is_interactive_session() {
         return Ok((state.text, state.cursor_pos));
     }
     // There is no command line because we are not interactive.
@@ -1088,7 +1088,7 @@ mod tests {
         let _serial = serial();
         test_init();
         let parser = &mut TestParser::new();
-        parser.interactive_initialized = line.interactive;
+        parser.interactive_initialised = line.interactive;
         parser.libdata_mut().is_repaint = line.repainting;
         commandline_set_buffer(
             parser,

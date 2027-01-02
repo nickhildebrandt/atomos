@@ -747,7 +747,7 @@ fn unique_completions_retaining_order(completions: &mut Vec<Completion>) {
 
 /// Sorts and removes any duplicate completions in the completion list, then puts them in priority
 /// order.
-pub fn sort_and_prioritize(completions: &mut Vec<Completion>, flags: CompletionRequestOptions) {
+pub fn sort_and_prioritise(completions: &mut Vec<Completion>, flags: CompletionRequestOptions) {
     // Find the best rank.
     let Some(best_rank) = completions.iter().map(Completion::rank).min() else {
         return;
@@ -1138,7 +1138,7 @@ mod tests {
         SuffixType, WantsEscaping, WantsSuffix, WillReplaceToken, compare_completions_by_tilde,
         complete_add, complete_add_wrapper, complete_get_wrap_targets, complete_invalidate_path,
         complete_load, complete_print, complete_remove, complete_remove_all,
-        complete_remove_wrapper, complete_wrap_map, sort_and_prioritize,
+        complete_remove_wrapper, complete_wrap_map, sort_and_prioritise,
     };
     use crate::prelude::*;
     use crate::tests::prelude::*;
@@ -1176,14 +1176,14 @@ mod tests {
             candidate("foobar", ContainType::Prefix, CaseSensitivity::Smart),
             candidate("foo", ContainType::Exact, CaseSensitivity::Sensitive),
         ];
-        sort_and_prioritize(&mut completions, CompletionRequestOptions::Completion);
+        sort_and_prioritise(&mut completions, CompletionRequestOptions::Completion);
         assert_eq!(texts(&completions), ["foo", "foobar"]);
 
         let mut completions = vec![
             candidate("xfoo", ContainType::Substr, CaseSensitivity::Sensitive),
             candidate("FOObar", ContainType::Prefix, CaseSensitivity::Insensitive),
         ];
-        sort_and_prioritize(&mut completions, CompletionRequestOptions::Completion);
+        sort_and_prioritise(&mut completions, CompletionRequestOptions::Completion);
         assert_eq!(texts(&completions), ["FOObar"]);
 
         let mut from_separator = candidate("bar", ContainType::Prefix, CaseSensitivity::Sensitive);
@@ -1192,11 +1192,11 @@ mod tests {
             from_separator,
             candidate("fbr", ContainType::Subseq, CaseSensitivity::Insensitive),
         ];
-        sort_and_prioritize(&mut completions, CompletionRequestOptions::Completion);
+        sort_and_prioritise(&mut completions, CompletionRequestOptions::Completion);
         assert_eq!(texts(&completions), ["fbr"]);
 
         let mut completions = Vec::new();
-        sort_and_prioritize(&mut completions, CompletionRequestOptions::Completion);
+        sort_and_prioritise(&mut completions, CompletionRequestOptions::Completion);
         assert_eq!(completions, [] as [Completion; 0]);
     }
 
@@ -1211,7 +1211,7 @@ mod tests {
             prefix("file1"),
             prefix("file5"),
         ];
-        sort_and_prioritize(&mut completions, CompletionRequestOptions::Completion);
+        sort_and_prioritise(&mut completions, CompletionRequestOptions::Completion);
         assert_eq!(texts(&completions), ["file1", "file5", "file12"]);
     }
 
@@ -1226,7 +1226,7 @@ mod tests {
         };
         let sorted = |text| candidate(text, ContainType::Prefix, CaseSensitivity::Sensitive);
         let mut completions = vec![sorted("d"), kept("b"), sorted("c"), kept("a")];
-        sort_and_prioritize(&mut completions, CompletionRequestOptions::Completion);
+        sort_and_prioritise(&mut completions, CompletionRequestOptions::Completion);
         assert_eq!(texts(&completions), ["b", "a", "c", "d"]);
     }
 
@@ -1242,11 +1242,11 @@ mod tests {
             candidate("delta", ContainType::Prefix, CaseSensitivity::Sensitive),
         ];
         let mut suggestions = candidates.clone();
-        sort_and_prioritize(&mut suggestions, CompletionRequestOptions::Autosuggestion);
+        sort_and_prioritise(&mut suggestions, CompletionRequestOptions::Autosuggestion);
         assert_eq!(texts(&suggestions), ["delta", "beta~", "gamma", "alpha"]);
         // A person's Tab sorts them naturally alone.
         let mut completions = candidates;
-        sort_and_prioritize(&mut completions, CompletionRequestOptions::Completion);
+        sort_and_prioritise(&mut completions, CompletionRequestOptions::Completion);
         assert_eq!(texts(&completions), ["alpha", "beta~", "delta", "gamma"]);
         // An empty candidate, the token already whole, is no backup file.
         let prefix = |text| candidate(text, ContainType::Prefix, CaseSensitivity::Sensitive);

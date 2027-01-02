@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use super::{Block, BlockType, CancelBehavior, EvalRes, Parser};
+use super::{Block, BlockType, CancelBehaviour, EvalRes, Parser};
 use crate::{
     ast::{self, Node},
     builtins::STATUS_ILLEGAL_CMD,
@@ -188,7 +188,7 @@ impl Parser {
         // cause fish to exit.
         let sig = signal_check_cancel();
         if sig != 0 {
-            if self.cancel_behaviour == CancelBehavior::Clear && self.block_list.is_empty() {
+            if self.cancel_behaviour == CancelBehaviour::Clear && self.block_list.is_empty() {
                 signal_clear_cancel();
             } else {
                 return EvalRes::new(ProcStatus::from_signal(RawSignal::new(sig)));

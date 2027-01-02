@@ -23,7 +23,7 @@ use std::sync::atomic::AtomicU32;
 use std::time::SystemTime;
 
 use atomos_aosh_common::write_loop;
-use atomos_aosh_fallback::{fish_wcswidth_canonicalizing, fish_wcwidth};
+use atomos_aosh_fallback::{fish_wcswidth_canonicalising, fish_wcwidth};
 use atomos_aosh_widestring::{char_offset, wcs2bytes};
 use libc::{STDERR_FILENO, STDOUT_FILENO};
 use nix::sys::termios;
@@ -32,7 +32,7 @@ use crate::common::{get_omitted_newline_str, shell_modes};
 use crate::env::Environment;
 use crate::flog::{flog, flogf};
 use crate::global_safety::RelaxedAtomicBool;
-use crate::highlight::{HighlightColorResolver, HighlightRole, HighlightSpec};
+use crate::highlight::{HighlightColourResolver, HighlightRole, HighlightSpec};
 use crate::key::ViewportPosition;
 use crate::pager::{PAGER_MIN_HEIGHT, PageRendering, Pager};
 use crate::prelude::*;
@@ -1066,7 +1066,7 @@ impl Screen {
         let prompt_last_line_width = left_prompt_layout.last_line_width;
         let mut redraw = Redraw {
             vars,
-            colour_resolver: HighlightColorResolver::new(),
+            colour_resolver: HighlightColourResolver::new(),
             screen_width,
             right_prompt,
             right_prompt_width,
@@ -1448,7 +1448,7 @@ struct Redraw<'a> {
     /// The variables the colours are resolved in.
     vars: &'a dyn Environment,
     /// The resolver of the colours, caching for one update.
-    colour_resolver: HighlightColorResolver,
+    colour_resolver: HighlightColourResolver,
     /// The screen's width.
     screen_width: usize,
     /// The right prompt.
@@ -1651,7 +1651,7 @@ pub(crate) fn wcwidth_rendered(character: char) -> Option<usize> {
 
 /// The width of `text` as shown, for the pager's columns.
 pub(crate) fn wcswidth_rendered(text: &wstr) -> usize {
-    fish_wcswidth_canonicalizing(text, rendered_character).unwrap_or_default()
+    fish_wcswidth_canonicalising(text, rendered_character).unwrap_or_default()
 }
 
 #[cfg(test)]

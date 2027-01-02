@@ -25,7 +25,7 @@ use crate::{
     common::get_program_name,
     env::EnvStack,
     error_format, error_text,
-    highlight::{HighlightRole, HighlightSpec, colorize, highlight_shell},
+    highlight::{HighlightRole, HighlightSpec, colourise, highlight_shell},
     operation_context::OperationContext,
     parse_constants::{ParseTokenType, ParseTreeFlags, SourceRange},
     parse_util::{SPACES_PER_INDENT, apply_indents, compute_indents},
@@ -1199,7 +1199,7 @@ fn indent_one(
         Output::PlainText => wcs2bytes(&lay_out(streams, options, source)),
         Output::Ansi => {
             let laid_out = lay_out(streams, options, source);
-            colorize(&laid_out, &highlighted(&laid_out), EnvStack::globals())
+            colourise(&laid_out, &highlighted(&laid_out), EnvStack::globals())
         }
         Output::Html => {
             let laid_out = lay_out(streams, options, source);

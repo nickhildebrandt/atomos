@@ -13,7 +13,7 @@ use crate::{
     common::{reformat_for_screen, valid_func_name},
     error_format, error_text, event,
     function::{self, FunctionProperties},
-    highlight::highlight_and_colorize,
+    highlight::highlight_and_colourise,
     parse_util::{apply_indents, compute_indents},
     parser_keywords::parser_keywords_is_reserved,
     termsize::termsize_last,
@@ -426,7 +426,7 @@ fn print_definitions(
         first = false;
         let definition = definition(&props, arg, opts.no_metadata);
         if opts.colour.enabled(streams) {
-            streams.out.append(&bytes2wcstring(&highlight_and_colorize(
+            streams.out.append(&bytes2wcstring(&highlight_and_colourise(
                 &definition,
                 &mut parser.context(),
             )));

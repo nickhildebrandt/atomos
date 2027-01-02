@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
 use crate::env_universal_common::default_vars_path;
-use crate::fds::heightenize_fd;
+use crate::fds::heightenise_fd;
 use crate::prelude::*;
 use crate::universal_notifier::UniversalNotifier;
 use crate::wutil::{wbasename, wdirname};
@@ -33,7 +33,7 @@ impl InotifyNotifier {
         let dirname = wdirname(path);
         let basename = wbasename(path);
         let inotify = Inotify::init(InitFlags::IN_CLOEXEC | InitFlags::IN_NONBLOCK).ok()?;
-        let inotify = heightenize_fd(OwnedFd::from(inotify), true).ok()?;
+        let inotify = heightenise_fd(OwnedFd::from(inotify), true).ok()?;
         // SAFETY: We pass a valid inotify fd.
         let inotify = unsafe { Inotify::from_owned_fd(inotify) };
         inotify

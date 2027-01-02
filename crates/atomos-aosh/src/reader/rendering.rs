@@ -24,7 +24,9 @@ use crate::{
     prelude::*,
     terminal::{
         Outputter,
-        TerminalCommand::{QueryBackgroundColor, QueryCursorPosition, QueryPrimaryDeviceAttribute},
+        TerminalCommand::{
+            QueryBackgroundColour, QueryCursorPosition, QueryPrimaryDeviceAttribute,
+        },
     },
     termsize::termsize_last,
     text_face::parse_text_face,
@@ -67,8 +69,8 @@ impl Reader<'_> {
         {
             let mut out = Outputter::stdoutput().borrow_mut();
             out.begin_buffering();
-            if query_state.background_color.is_some() {
-                out.write_command(QueryBackgroundColor);
+            if query_state.background_colour.is_some() {
+                out.write_command(QueryBackgroundColour);
             }
             if query_state.cursor_position.is_some() {
                 out.write_command(QueryCursorPosition);
@@ -342,7 +344,7 @@ mod tests {
     use super::{FLASH_DURATION, reader_save_screen_state};
     use crate::env::EnvMode;
     use crate::highlight::{HighlightRole, HighlightSpec};
-    use crate::input::{BackgroundColorQuery, RecurrentQuery};
+    use crate::input::{BackgroundColourQuery, RecurrentQuery};
     use crate::parse_constants::SourceRange;
     use crate::parser::ParserEnvSetMode;
     use crate::prelude::*;
@@ -542,7 +544,7 @@ mod tests {
     fn recurrent_query_is_not_sent_where_queries_are_off() {
         with_painted_reader("^", |reader| {
             let colour = || RecurrentQuery {
-                background_color: Some(BackgroundColorQuery::default()),
+                background_colour: Some(BackgroundColourQuery::default()),
                 cursor_position: None,
             };
             reader.query(colour());
