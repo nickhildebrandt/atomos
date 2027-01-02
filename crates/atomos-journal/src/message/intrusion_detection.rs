@@ -201,18 +201,22 @@ messages! {
                       address. ATOMOS_NETWORK names the network, \
                       ATOMOS_SOCKET the router's socket it was seen on, \
                       ATOMOS_PEER_ADDRESS and ATOMOS_PEER_HARDWARE_ADDRESS \
-                      the device. It is said for each new device, and the \
-                      finding lasts until the longest lifetime the devices' \
-                      advertisements gave runs out. Past sixteen devices on \
-                      one network it says that the finding is crowded, once \
-                      each time it fills, and counts the rest. It is said \
-                      only on a network this machine serves, never on one it \
-                      joins, as an uplink. An advertisement sent \
-                      to one client alone never reaches this machine's port, \
-                      so its silence proves nothing; nor is one whose every \
-                      lifetime is nought said, though a host still takes its \
-                      hop limit, link MTU and its flags that send it to ask \
-                      DHCPv6.",
+                      the device. An advertisement whose every lifetime is \
+                      nought is said too: a host still takes its hop limit, \
+                      link MTU, captive portal and its flags that send it to \
+                      ask DHCPv6. It is said for each new device, and a \
+                      device heard again, or come back after its time \
+                      passed while the finding held, is counted, not said \
+                      again; the finding lasts until the longest lifetime \
+                      the devices' advertisements gave runs out, and an \
+                      hour after each one's last advertisement at the \
+                      least, whatever lifetime it gave. Past sixteen \
+                      devices on one network it says that the finding is \
+                      crowded, once each time it fills, and counts the \
+                      rest. It is said only on a network this machine \
+                      serves, never on one it joins, as an uplink. An \
+                      advertisement sent to one client alone never reaches \
+                      this machine's port, so its silence proves nothing.",
         remedy: "Find the device by its hardware address on the switch or \
                  access point behind the named socket, and switch on RA \
                  guard (RFC 6105) and DHCPv6-Shield (RFC 7610) on its \
@@ -231,11 +235,13 @@ messages! {
         title: "No device advertises itself as an IPv6 router on a network this machine serves",
         explanation: "The router advertisements said earlier for the network \
                       ATOMOS_NETWORK names have run out: the longest lifetime \
-                      any of them gave its clients has passed without a new \
-                      one. It says that no advertisement reached this \
-                      machine's port since, not that the switch stops them; \
-                      where more devices than the sixteen said were counted, \
-                      it says so, and those may advertise still.",
+                      any of them gave its clients has passed, and an hour \
+                      since each device's last advertisement, and it says \
+                      how often they were heard again meanwhile. It says \
+                      that no advertisement reached this machine's port \
+                      since, not that the switch stops them; where more \
+                      devices than the sixteen said were counted, it says \
+                      so, and those may advertise still.",
         remedy: "Nothing, where RA guard was switched on at the switch. \
                  Where nothing was changed, the device stopped of itself, and \
                  is said again when it advertises once more.",
@@ -255,28 +261,49 @@ messages! {
                       address, router and resolver from whichever DHCP server \
                       answers first. The intrusion detection engine read a \
                       DHCP server's message from a device that is not this \
-                      machine, by the way the frame came, never by an \
-                      address; or a client's broadcast request that chose a \
-                      server whose identifier is none of this machine's -- a \
-                      server that answers by unicast alone, found without \
-                      asking. ATOMOS_NETWORK names the network, ATOMOS_SOCKET \
-                      the router's socket it was seen on, \
-                      ATOMOS_PEER_ADDRESS the server's identifier, and \
-                      ATOMOS_PEER_HARDWARE_ADDRESS the device that sent it or \
-                      ATOMOS_CLIENT_HARDWARE_ADDRESS the client that chose \
-                      it. It is said for each new server, and again when a \
-                      server a client chose is heard from its own card; past \
-                      sixteen servers on one network it says that the \
-                      finding is crowded, once each time it fills, and counts \
-                      the rest, a server heard from its own card taking the \
-                      place of one a client's choice alone found. It is said \
-                      only on a network this machine serves, never on one it \
-                      joins, as an uplink, and never of this machine's \
-                      partner in a router pair, whose card the call names. \
-                      The finding \
-                      lasts until the longest lease the servers gave runs out \
-                      -- for as long as the engine runs where no message of a \
-                      server that reached this machine named a lease.",
+                      machine, by the way the frame came, never by an address \
+                      -- known by its kind from whatever port, or by the \
+                      ports of the first fragment of a datagram it sent in \
+                      fragments --; or a client's broadcast request that \
+                      chose a server whose identifier is none of this \
+                      machine's -- a server that answers by unicast alone, \
+                      found without asking --, or this machine's own for an \
+                      offer this machine was not seen to make, a server \
+                      answering in its name: the offers this machine sent are \
+                      read off its own capture, and its DHCP server's own \
+                      record of them is not asked, so that an offer the \
+                      capture lost is said so too. ATOMOS_NETWORK names the \
+                      network, ATOMOS_SOCKET the router's socket it was seen \
+                      on, ATOMOS_PEER_ADDRESS the server's identifier -- the \
+                      source address of a message that names none or of a \
+                      fragment, this machine's own where a server answers in \
+                      its name --, and ATOMOS_PEER_HARDWARE_ADDRESS the \
+                      device that sent it or ATOMOS_CLIENT_HARDWARE_ADDRESS \
+                      the client that chose it. It is said for each new \
+                      server, and again when a server a client chose is heard \
+                      from its own card; a server heard again, or come back \
+                      after its time passed while the finding held, is \
+                      counted, not said again; past sixteen servers on one \
+                      network it says that the finding is crowded, once each \
+                      time it fills, and counts the rest, a server heard from \
+                      its own card taking the place of one a client's choice \
+                      alone found, which then holds the finding for as long \
+                      as the engine runs. It is said only on a network this \
+                      machine serves, never on one it joins, as an uplink, \
+                      and never of this machine's partner in a router pair as \
+                      the call names it, its card and its addresses; the \
+                      partner's card saying another address is a server of \
+                      its own. The finding lasts until the longest lease the \
+                      servers gave runs out, and an hour after each one's \
+                      last message at the least -- for as long as the engine \
+                      runs where no message of a server that reached this \
+                      machine named a lease. The answers a switch carries to \
+                      one client alone, which no request names their server \
+                      in, never reach this machine's port: a Rapid Commit \
+                      acknowledgement without the broadcast flag, the \
+                      acknowledgement of a client rebinding, or rebooting \
+                      without the broadcast flag, all of a renewal, and a \
+                      refusal a server sends to the client's card.",
         remedy: "Find the device on the switch or access point behind the \
                  named socket, and switch on DHCP snooping with ARP \
                  inspection on its ports, the router's port alone trusted -- \
@@ -296,14 +323,12 @@ messages! {
         title: "No DHCP server but this machine is seen on a network this machine serves",
         explanation: "The DHCP servers said earlier for the network \
                       ATOMOS_NETWORK names have run out: the longest lease \
-                      any of them gave has passed without a new message. It \
-                      says that none reached this machine's port since, not \
-                      that the switch stops them; where more servers than \
-                      the sixteen said were counted, it says so, and those \
-                      may serve still. It also ends where the one server a \
-                      client's choice alone had found is this machine's \
-                      partner's, once the partner's own frames say its \
-                      address, which ATOMOS_PEER_ADDRESS then names.",
+                      any of them gave has passed, and an hour since each \
+                      one's last message, and it says how often they were \
+                      heard again meanwhile. It says that none reached this \
+                      machine's port since, not that the switch stops them; \
+                      where more servers than the sixteen said were counted, \
+                      it says so, and those may serve still.",
         remedy: "Nothing, where DHCP snooping was switched on at the switch. \
                  Where nothing was changed, the server stopped of itself, and \
                  is said again when it answers once more.",

@@ -219,9 +219,14 @@ VLAN 7, or the provider's equipment ignores them.
   runs on the image (roadmap M5.269), says what its port hears of such a
   server, `rogue-ipv6-router` and
   `rogue-dhcp-server`, with the network, the router's socket and the
-  sender's addresses, and blocks nothing; a router advertisement sent to
-  one client alone and a DHCPv6 server's answers never reach its port, and
-  only the switch's guards stop them.
+  sender's addresses, holds each at least an hour after the sender's last
+  frame, whatever lifetime it wrote, and blocks nothing. What goes to one
+  client alone never reaches its port, and only the switch's guards stop
+  it: a router advertisement sent to one client, a DHCPv6 server's
+  answers, and a DHCPv4 server's answers that no client's request names
+  it in -- a Rapid Commit acknowledgement without the broadcast flag, the
+  acknowledgement of a client rebinding, or rebooting without the
+  broadcast flag, a renewal, and a refusal sent to the client's card.
 
 ## Specifications
 

@@ -136,32 +136,55 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   the router and the resolver of every client that keeps IPv6 on -- Windows, \
                   macOS, phones, printers -- and takes their names and their traffic. DHCP \
                   snooping alone does nothing against it: it guards DHCPv4.\n\nThis machine says \
-                  what its port hears of such a server, at run time, from its intrusion \
-                  detection engine's capture, once the engine runs on the image (roadmap \
-                  M5.269): a router advertisement (`rogue-ipv6-router`) or a DHCPv4 server that \
-                  is not this machine (`rogue-dhcp-server`), naming the network, this machine's \
-                  socket, the sender's address and hardware address -- or the client that chose \
-                  it -- and what to switch on, and `rogue-ipv6-router-cleared` and \
-                  `rogue-dhcp-server-cleared` once the lifetimes the sender gave ran out (roadmap \
-                  M5.285). It blocks nothing and answers nothing: the switch's ports are not its \
-                  to hold. What never reaches its port it cannot say: a router advertisement sent \
-                  to one client by unicast, and a DHCPv6 server's answers, which go to the client \
-                  that asked. Nor does it say a router advertisement whose every lifetime is \
-                  nought: it gives no route, prefix or resolver for a time and has no end to \
-                  clear a finding by, yet a host that keeps IPv6 on still takes its hop limit, \
-                  its link MTU and its managed and other flags, which send the host to ask a \
-                  DHCPv6 server (RFC 4861 section 6.3.4) -- a device can lower every client's hop \
-                  limit or push them to a DHCPv6 server of its own so, unsaid. Only the switch's \
-                  guards stop those.\n\nNor does it see a device that sends from the hardware \
-                  address of this machine's partner, the other router of its pair: it takes a \
-                  frame from that card for the partner's, whatever sends it, learns the IPv4 \
-                  address it comes from as the partner's own and lets go of a finding of that \
-                  address -- so a neighbour that forges the partner's card address is not said, \
-                  and can end a finding that was. The engine trusts that address alone until the \
-                  partner is held to what the configuration names (roadmap M5.285).\n\nIt is \
-                  operational, not held: it is about the wiring, which no line of the \
-                  configuration states, and there is nothing to acknowledge (D-20261229-2137-4, \
-                  the coordinator's ruling of 2026-12-29 on Q-446; decision 0154, Q-617).",
+                  what its port hears of such a server, at run time, from its intrusion detection \
+                  engine's capture, once the engine runs on the image (roadmap M5.269): a router \
+                  advertisement a host takes, whatever its lifetimes (`rogue-ipv6-router`), or a \
+                  DHCPv4 server that is not this machine (`rogue-dhcp-server`) -- by its answer of \
+                  whatever port, by the first fragment of an answer it sent in fragments, or by a \
+                  client's broadcast request that names it, or that names this machine for an \
+                  offer this machine was not seen to send (read off its own capture, its DHCP \
+                  server's own record not asked) --, naming the network, this machine's socket, \
+                  the sender's address and hardware address -- or the client that chose it -- and \
+                  what to switch on; and `rogue-ipv6-router-cleared` and \
+                  `rogue-dhcp-server-cleared` once the lifetimes the senders gave ran out and an \
+                  hour has passed since each one's last frame, so that a sender cannot end its \
+                  finding by the lifetimes it writes (roadmap M5.285). A sender heard again, or \
+                  come back after its time while the finding holds, is counted, never said again. \
+                  It blocks nothing and answers nothing: the switch's ports are not its to \
+                  hold.\n\nWhat never reaches its port it cannot say, as a switch carries a frame \
+                  to one address to that address's port alone:\n\n- a router advertisement sent to \
+                  one client by unicast, and a DHCPv6 server's answers, which go to the client \
+                  that asked;\n- a DHCPv4 server's acknowledgement of a Rapid Commit exchange, \
+                  which follows the client's discovery without a request between (RFC 4039 section \
+                  3.1), sent by unicast while the client's broadcast flag is clear (RFC 2131 \
+                  section 4.1). atomos's own client asks for Rapid Commit on the project's own \
+                  networks and clears the flag for its first two discoveries, so its devices are \
+                  among those such a server takes unseen;\n- its acknowledgement of a client that \
+                  rebinds, or reboots into its address without the broadcast flag: that client \
+                  broadcasts its request without naming a server (RFC 2131 section 4.3.6), and the \
+                  answer goes by unicast -- to the address a rebinding client holds, whatever its \
+                  flag, and to a rebooting one's card (section 4.1);\n- everything of a renewal, \
+                  whose request goes to the server by unicast (RFC 2131 section 4.4.5);\n- a \
+                  refusal of a client without the broadcast flag, where the server sends it to the \
+                  client's card: RFC 2131 sends it to the broadcast address (section 4.1) and \
+                  names no card, and Kea 2.6 sends it to the client's.\n\nWhat it does hear of \
+                  these is what goes to every card: an offer, an acknowledgement or a refusal to a \
+                  client that holds no address yet and set the broadcast flag, and a refusal a \
+                  server sends so. Nor does it tell apart a server that answers by unicast in this \
+                  machine's name for an offer this machine made: the client's request repeats that \
+                  offer. Only the switch's guards stop the rest.\n\nIts partner, the other router \
+                  of its pair, is what the configuration names: its card and its addresses there, \
+                  its own and the pair's virtual one. A frame from that card is the partner's only \
+                  where it says one of those addresses, and a client's choice of one is no rogue; \
+                  the card saying any other address is said as a server of its own, and no frame \
+                  teaches the engine an address or ends a finding. So a neighbour that forges the \
+                  partner's card address is said wherever it answers in another name than the \
+                  partner's; one that forges the card and a partner's address together is the \
+                  partner to the engine, as it is to the switch, and only the switch's DHCP \
+                  snooping, which trusts the partner's port alone, stops it.\n\nIt is operational, \
+                  not held: it is about the wiring, which no line of the configuration states, and \
+                  there is nothing to acknowledge (D-20261229-2137-4, the coordinator's ruling of \
+                  2026-12-29 on Q-446; decision 0154, Q-617).",
         remedy: "On the switch or access point each named network runs over, with this machine's \
                  port the one trusted port:\n\n- **DHCP snooping**, with **dynamic ARP \
                  inspection** against its bindings: a DHCPv4 answer from any other port is \
@@ -1550,12 +1573,18 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   network, a provider's access network a device on it reaches, a cable to a modem \
                   anybody can unplug -- that may be a device that only asks for PAP and keeps what \
                   it is sent. With PAP the password itself crosses the line, and whoever reads it \
-                  logs in as this machine's account wherever the provider takes it. With CHAP only \
-                  an answer to a random challenge does, and the password stays with the machine. \
-                  The provider's own PAP leaves the password readable to everything between the \
-                  line and its concentrator.\n\n`pap` is written, and so it is a weakening the \
-                  file chose ([decision 0100](../decisions/0100-no-implicit-choices.md)), held \
-                  until the configuration says why.",
+                  logs in as this machine's account wherever the provider takes it. With CHAP the \
+                  password is not sent: the machine answers the concentrator's challenge with MD5 \
+                  over its identifier, the password and the challenge (RFC 1994 sections 2.1 and \
+                  4.1). That answer protects the password only as far as it cannot be guessed: the \
+                  device that answered the PADI first is the authenticator under CHAP too, picks \
+                  the challenge and receives the answer, and can try candidate passwords against \
+                  it offline (RFC 1994 section 2.3 asks a secret as unguessable as a well-chosen \
+                  password for that reason). The provider's own PAP leaves the password readable \
+                  to everything between the line and its concentrator.\n\n`pap` is written, and so \
+                  it is a weakening the file chose ([decision \
+                  0100](../decisions/0100-no-implicit-choices.md)), held until the configuration \
+                  says why.",
         remedy: "Leave `authentication` out: nearly every provider's concentrator takes CHAP. \
                  Where the provider's takes PAP alone -- its documentation says so, or the session \
                  never comes up and its provider confirms PAP is all it takes -- acknowledge the \

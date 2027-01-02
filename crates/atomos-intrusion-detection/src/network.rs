@@ -15,9 +15,11 @@
 //! It says whether this machine serves it -- its DHCP server and its
 //! router -- or joins it, as an uplink is joined: only on a network it
 //! serves is another server a rogue, as on an uplink the provider's server
-//! is the one the machine asks. And it names the cards of this machine's
-//! partners there, the other member of a router pair, whose DHCP server
-//! is the project's own (decision 0128).
+//! is the one the machine asks. And it names this machine's partners
+//! there, the other member of a router pair, whose DHCP server is the
+//! project's own (decision 0128): each by its card and its IPv4 addresses
+//! there -- its own and the pair's virtual one --, as the configuration
+//! gives them, never as a frame says ([`Partner`]).
 //!
 //! A network also says how its hosts join overlapping fragments and
 //! segments: a [`Policy`] per prefix of its destinations, the longest
@@ -30,6 +32,19 @@ use atomos_ip_address::Prefix;
 use atomos_packet::ethernet;
 
 use crate::policy::Policy;
+
+/// A partner of this machine on a network it serves, the other member of
+/// its router pair (decision 0128), as the configuration names it: a
+/// frame is its only where it comes from its card and says one of its
+/// addresses; no frame adds to them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Partner {
+    /// Its card's hardware address.
+    pub card: ethernet::Address,
+    /// Its IPv4 addresses on the network: its own and the pair's virtual
+    /// one, which its DHCP server may name itself by.
+    pub addresses: Vec<Ipv4Addr>,
+}
 
 /// A network's number in its [`Networks`]: what a flow is keyed by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -44,7 +59,7 @@ pub struct Network {
     socket: String,
     own: Vec<Ipv4Addr>,
     serves: bool,
-    partners: Vec<ethernet::Address>,
+    partners: Vec<Partner>,
 }
 
 impl Network {
@@ -74,10 +89,10 @@ impl Network {
         self
     }
 
-    /// The network served by this machine, `partners` the cards of the
-    /// other members of its router pair there, none where it has none.
+    /// The network served by this machine, `partners` the other members
+    /// of its router pair there, none where it has none.
     #[must_use]
-    pub fn serving(mut self, partners: Vec<ethernet::Address>) -> Self {
+    pub fn serving(mut self, partners: Vec<Partner>) -> Self {
         self.serves = true;
         self.partners = partners;
         self
@@ -89,9 +104,9 @@ impl Network {
         self.serves
     }
 
-    /// The cards of this machine's partners on it.
+    /// This machine's partners on it.
     #[must_use]
-    pub fn partners(&self) -> &[ethernet::Address] {
+    pub fn partners(&self) -> &[Partner] {
         &self.partners
     }
 
@@ -217,7 +232,7 @@ mod tests {
 
     use atomos_ip_address::Prefix;
 
-    use super::{Network, NetworkId, Networks, TooManyNetworks};
+    use super::{Network, NetworkId, Networks, Partner, TooManyNetworks};
     use crate::policy::Policy;
 
     fn prefix(text: &str) -> Prefix {
@@ -258,8 +273,11 @@ mod tests {
         );
         // Joined, as an uplink is, until served; served with its partners.
         assert!(!on.serves());
-        let partner = [0x02, 0, 0, 0, 0, 0x02];
-        let served = on.serving(vec![partner]);
+        let partner = Partner {
+            card: [0x02, 0, 0, 0, 0, 0x02],
+            addresses: vec!["192.168.1.2".parse().expect("an address")],
+        };
+        let served = on.serving(vec![partner.clone()]);
         assert!(served.serves());
         assert_eq!(served.partners(), [partner]);
     }

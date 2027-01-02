@@ -38,9 +38,111 @@ pub const RECURSIVE_DNS_SERVERS: u8 = 25;
 /// An option's type: a DNS search list (RFC 8106 section 5.2).
 pub const DNS_SEARCH_LIST: u8 = 31;
 
+/// An option's type: an encrypted DNS resolver (RFC 9463 section 6.1).
+pub const ENCRYPTED_DNS: u8 = 144;
+
+/// An option's type: a NAT64 prefix (RFC 8781 section 4).
+pub const PREF64: u8 = 38;
+
 /// A lifetime of all ones: for ever (RFC 4861 section 4.6.2, RFC 4191
-/// section 2.3, RFC 8106 section 5.1).
+/// section 2.3, RFC 8106 section 5.1, RFC 9463 section 6.1).
 pub const INFINITE: u32 = u32::MAX;
+
+/// What an option of a type keeps in a host that takes it, for how long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kept {
+    /// Something for the seconds its body's four bytes at this place say,
+    /// all ones for ever.
+    Seconds(usize),
+    /// A NAT64 prefix for eight seconds times the thirteen high bits of
+    /// its body's first two bytes, where its length is two units and its
+    /// prefix length code one of the six RFC 8781 gives; a host ignores
+    /// any other (sections 4 and 4.1).
+    ScaledSeconds,
+    /// Nothing for a time: its format, in its RFC, has no lifetime.
+    Nothing,
+    /// Perhaps something for a time, by a text this project does not hold
+    /// -- or by none, an experiment's (RFC 3692) --: not read, so it gives
+    /// no lifetime, and the reason stands here rather than nothing.
+    Unread,
+}
+
+/// Every option type IANA's registry "IPv6 Neighbor Discovery Option
+/// Formats" assigns (as read in 2026), in its order: what it keeps in a
+/// host, and the RFC of its format.
+pub const OPTIONS: [(u8, Kept, &str); 46] = [
+    (1, Kept::Nothing, "RFC 4861 section 4.6.1"),
+    (2, Kept::Nothing, "RFC 4861 section 4.6.1"),
+    (
+        PREFIX_INFORMATION,
+        Kept::Seconds(2),
+        "RFC 4861 section 4.6.2",
+    ),
+    (4, Kept::Nothing, "RFC 4861 section 4.6.3"),
+    (5, Kept::Nothing, "RFC 4861 section 4.6.4"),
+    (6, Kept::Unread, "RFC 2491"),
+    (7, Kept::Unread, "RFC 6275"),
+    (8, Kept::Unread, "RFC 6275"),
+    (9, Kept::Unread, "RFC 3122"),
+    (10, Kept::Unread, "RFC 3122"),
+    (11, Kept::Unread, "RFC 3971"),
+    (12, Kept::Unread, "RFC 3971"),
+    (13, Kept::Unread, "RFC 3971"),
+    (14, Kept::Unread, "RFC 3971"),
+    (15, Kept::Unread, "RFC 3971"),
+    (16, Kept::Unread, "RFC 3971"),
+    (17, Kept::Unread, "RFC 5568"),
+    (18, Kept::Unread, "RFC 4068"),
+    (19, Kept::Unread, "RFC 5568"),
+    (20, Kept::Unread, "RFC 5568"),
+    (21, Kept::Unread, "RFC 8801"),
+    (23, Kept::Unread, "RFC 4140"),
+    (ROUTE_INFORMATION, Kept::Seconds(2), "RFC 4191 section 2.3"),
+    (
+        RECURSIVE_DNS_SERVERS,
+        Kept::Seconds(2),
+        "RFC 8106 section 5.1",
+    ),
+    (26, Kept::Unread, "RFC 5175"),
+    (27, Kept::Unread, "RFC 5269"),
+    (28, Kept::Unread, "RFC 5269"),
+    (29, Kept::Unread, "RFC 5271"),
+    (30, Kept::Unread, "RFC 5271"),
+    (DNS_SEARCH_LIST, Kept::Seconds(2), "RFC 8106 section 5.2"),
+    (32, Kept::Unread, "RFC 6496"),
+    (33, Kept::Unread, "RFC 6775"),
+    (34, Kept::Unread, "RFC 6775"),
+    (35, Kept::Unread, "RFC 6775"),
+    (36, Kept::Unread, "RFC 7400"),
+    (37, Kept::Nothing, "RFC 8910 section 2.3"),
+    (PREF64, Kept::ScaledSeconds, "RFC 8781 section 4"),
+    (39, Kept::Unread, "RFC 8928"),
+    (40, Kept::Unread, "RFC 8928"),
+    (41, Kept::Unread, "RFC 9176"),
+    (42, Kept::Nothing, "RFC 9685 section 10"),
+    (138, Kept::Unread, "RFC 4065"),
+    (139, Kept::Unread, "RFC 4065"),
+    (ENCRYPTED_DNS, Kept::Seconds(2), "RFC 9463 section 6.1"),
+    (253, Kept::Unread, "RFC 4727"),
+    (254, Kept::Unread, "RFC 4727"),
+];
+
+/// What an option of type `kind` keeps in a host: [`OPTIONS`]' row, none
+/// for a type the registry does not assign.
+#[must_use]
+pub fn kept(kind: u8) -> Option<Kept> {
+    OPTIONS
+        .iter()
+        .find(|(assigned, _, _)| *assigned == kind)
+        .map(|(_, kept, _)| *kept)
+}
+
+/// A NAT64 prefix option's body: two bytes of lifetime and length code,
+/// and the prefix's highest 96 bits (RFC 8781 section 4, a length of two).
+const PREF64_BODY: usize = 14;
+
+/// The highest prefix length code RFC 8781 section 4 gives (5: 32 bits).
+const PREF64_CODES: u16 = 5;
 
 /// A router advertisement as read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,22 +269,24 @@ pub struct Discovered<'a> {
 
 impl Discovered<'_> {
     /// How long, in seconds, what it tells a host is kept, where its type
-    /// has a lifetime and its body holds it: a prefix's valid lifetime, a
-    /// route's, a recursive DNS server's or a search list's; [`INFINITE`]
-    /// for ever.
+    /// has a lifetime by [`OPTIONS`] and its body holds it as a host takes
+    /// it; [`INFINITE`] for ever.
     #[must_use]
     pub fn lifetime(&self) -> Option<u32> {
-        // Each body past the type and length: a prefix's length and flags
-        // before its valid lifetime; a route's prefix length and flags
-        // before its lifetime; two reserved bytes before a DNS option's.
-        let at = match self.kind {
-            PREFIX_INFORMATION | ROUTE_INFORMATION | RECURSIVE_DNS_SERVERS | DNS_SEARCH_LIST => 2,
-            _ => return None,
-        };
-        self.body
-            .get(at..)?
-            .first_chunk::<4>()
-            .map(|bytes| u32::from_be_bytes(*bytes))
+        match kept(self.kind)? {
+            Kept::Seconds(at) => self
+                .body
+                .get(at..)?
+                .first_chunk::<4>()
+                .map(|bytes| u32::from_be_bytes(*bytes)),
+            Kept::ScaledSeconds => {
+                let [high, low] = *self.body.first_chunk::<2>()?;
+                let field = u16::from_be_bytes([high, low]);
+                (self.body.len() == PREF64_BODY && field & 0b111 <= PREF64_CODES)
+                    .then(|| u32::from(field >> 3) * 8)
+            }
+            Kept::Nothing | Kept::Unread => None,
+        }
     }
 
     /// The option's bytes as a message carries them: its type, its length

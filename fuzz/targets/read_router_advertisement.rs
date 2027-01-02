@@ -8,7 +8,8 @@
 //! `ICMPv6` message read as a router advertisement (RFC 4861 section 4.2)
 //! by `atomos-packet`, the one reader of a packet's headers and of
 //! Neighbor Discovery's advertisement (decision 0440), its options read
-//! one by one (section 4.6) and each lifetime as its RFC places it.
+//! one by one (section 4.6) and each lifetime as its RFC places it, by
+//! the one table of every option type (`discovery::OPTIONS`).
 //! Anybody on the network may send one; the reading ends in an
 //! advertisement or an error.
 //!
@@ -18,14 +19,21 @@
 //! where every option reads and is no shorter than the router lifetime or
 //! any option's.
 //!
-//! Its seed is an advertisement with a prefix, recursive DNS servers, a
-//! search list and an MTU.
+//! An option gives a lifetime only where the table says it keeps
+//! something for a time: never a type the table does not hold, nor one
+//! it says keeps nothing or is unread; a NAT64 prefix's is a multiple of
+//! eight seconds below 65,536.
+//!
+//! Its seeds are an advertisement with a prefix, recursive DNS servers, a
+//! search list and an MTU, and one with a NAT64 prefix, an encrypted
+//! resolver and a captive portal.
 //!
 //! Checksums: the `ICMPv6` checksum, over IPv6's pseudo-header, which the
 //! engine judges before it takes a message as an advertisement; the
 //! reader behind it called directly, `read`, the checksum a field read and
 //! written as it is.
 
+use atomos_packet::discovery::Kept;
 use atomos_packet::{discovery, icmp};
 
 /// One run: the bytes as an `ICMPv6` message.
@@ -54,7 +62,17 @@ fn exercise(data: &[u8]) {
                 let body = option.body.as_ptr_range();
                 assert!(options.start <= body.start && body.end <= options.end);
                 read += 2 + option.body.len();
-                longest = option.lifetime().map_or(longest, |of| longest.max(of));
+                let lifetime = option.lifetime();
+                match discovery::kept(option.kind) {
+                    Some(Kept::Seconds(_)) => {}
+                    Some(Kept::ScaledSeconds) => {
+                        assert!(
+                            lifetime.is_none_or(|seconds| seconds % 8 == 0 && seconds < 65_536)
+                        );
+                    }
+                    Some(Kept::Nothing | Kept::Unread) | None => assert_eq!(lifetime, None),
+                }
+                longest = lifetime.map_or(longest, |of| longest.max(of));
             }
             Err(_) => refused += 1,
         }

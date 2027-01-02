@@ -7,7 +7,7 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use atomos_packet::checksum::{Sum, ipv4_pseudo_header, ipv6_pseudo_header};
-use atomos_packet::discovery::{self, Discovered, Malformed, RouterAdvertisement};
+use atomos_packet::discovery::{self, Discovered, Kept, Malformed, RouterAdvertisement};
 use atomos_packet::ethernet::{self, Frame, Tag};
 use atomos_packet::{icmp, ipv4, ipv6, protocol, tcp, udp};
 use proptest::prelude::*;
@@ -959,6 +959,113 @@ fn what_no_router_advertisement_can_be_is_refused_and_said() {
         "the option at byte 0 of the options runs past the message"
     );
     assert_eq!(discovery::FIXED, 8);
+}
+
+/// Verifies: REQ-NET-853. Technique: partition, boundary. Oracle: IANA's
+/// registry "IPv6 Neighbor Discovery Option Formats" (its assigned types:
+/// 1 to 21, 23 to 42, 138, 139, 144, 253 and 254) and each option's RFC
+/// as this project holds it: RFC 8781 sections 4 and 4.1 (a NAT64
+/// prefix's lifetime in units of eight seconds, the option ignored at
+/// another length or a prefix length code past 5), RFC 9463 section 6.1
+/// (an encrypted resolver's lifetime past its two bytes of priority), RFC
+/// 8910 section 2.3 and RFC 9685 section 10 (a captive portal's address
+/// and an uptime keep nothing for a time).
+#[test]
+fn every_assigned_option_type_says_what_it_keeps_and_a_type_not_assigned_keeps_nothing() {
+    let assigned: Vec<u8> = discovery::OPTIONS
+        .iter()
+        .map(|(kind, _, _)| *kind)
+        .collect();
+    let registry: Vec<u8> = (1..=21)
+        .chain(23..=42)
+        .chain([138, 139, 144, 253, 254])
+        .collect();
+    assert_eq!(assigned, registry);
+    for (kind, kept, rfc) in discovery::OPTIONS {
+        assert_eq!(discovery::kept(kind), Some(kept), "{kind}");
+        assert!(rfc.starts_with("RFC "), "{kind}: {rfc}");
+    }
+    for unassigned in [0, 22, 43, 137, 140, 143, 145, 252, 255] {
+        assert_eq!(discovery::kept(unassigned), None, "{unassigned}");
+        let option = Discovered {
+            kind: unassigned,
+            body: &[0xff; 30],
+        };
+        assert_eq!(option.lifetime(), None, "{unassigned}");
+    }
+    // A NAT64 prefix: 8191 units of eight seconds, the longest.
+    let prefix = |field: u16, length: usize| {
+        let mut body = field.to_be_bytes().to_vec();
+        body.resize(length, 0x64);
+        body
+    };
+    let lifetime = |body: &[u8]| {
+        Discovered {
+            kind: discovery::PREF64,
+            body,
+        }
+        .lifetime()
+    };
+    assert_eq!(lifetime(&prefix(0xfff8, 14)), Some(65_528));
+    assert_eq!(lifetime(&prefix((225 << 3) | 5, 14)), Some(1_800));
+    assert_eq!(lifetime(&prefix(0, 14)), Some(0));
+    // A prefix length code past 5, or a length other than two units:
+    // ignored by a host, so no lifetime.
+    assert_eq!(lifetime(&prefix((225 << 3) | 6, 14)), None);
+    assert_eq!(lifetime(&prefix(225 << 3, 22)), None);
+    assert_eq!(lifetime(&prefix(225 << 3, 6)), None);
+    assert_eq!(lifetime(&[0x07]), None);
+    // An encrypted resolver's, past its priority; for ever.
+    let resolver = |lifetime: u32| {
+        Discovered {
+            kind: discovery::ENCRYPTED_DNS,
+            body: &[&[0, 1][..], &lifetime.to_be_bytes(), &[0; 8]].concat(),
+        }
+        .lifetime()
+    };
+    assert_eq!(resolver(3_600), Some(3_600));
+    assert_eq!(resolver(discovery::INFINITE), Some(discovery::INFINITE));
+    // A captive portal and an uptime keep nothing for a time; an option
+    // whose text the project lacks gives none either, said as unread.
+    for kind in [37, 42, 5] {
+        assert_eq!(discovery::kept(kind), Some(Kept::Nothing), "{kind}");
+        let option = Discovered {
+            kind,
+            body: &[0xff; 14],
+        };
+        assert_eq!(option.lifetime(), None, "{kind}");
+    }
+    for kind in [8, 21, 34, 35, 41] {
+        assert_eq!(discovery::kept(kind), Some(Kept::Unread), "{kind}");
+        let option = Discovered {
+            kind,
+            body: &[0xff; 30],
+        };
+        assert_eq!(option.lifetime(), None, "{kind}");
+    }
+    // The longest of an advertisement counts each of them.
+    let options = [
+        Discovered {
+            kind: discovery::PREF64,
+            body: &prefix(8_191 << 3, 14),
+        }
+        .write(),
+        Discovered {
+            kind: 21,
+            body: &[0xff; 30],
+        }
+        .write(),
+    ]
+    .concat();
+    let advertised = RouterAdvertisement {
+        hop_limit: 64,
+        flags: 0,
+        router_lifetime: 0,
+        reachable_time: 0,
+        retransmission_timer: 0,
+        options: &options,
+    };
+    assert_eq!(advertised.longest_lifetime(), Some(65_528));
 }
 
 proptest! {

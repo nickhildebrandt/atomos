@@ -12,11 +12,13 @@
 //! fragments' timeouts are counted in seconds, so that each second the idle
 //! ones are given up and the kernel's counts of each socket taken.
 //!
-//! Every frame followed is also judged for a server of the link that is
+//! Every frame followed -- a fragment as it came, never the datagram its
+//! fragments joined -- is also judged for a server of the link that is
 //! not this machine ([`crate::servers`]): a new one is said on the journal
 //! at once, as `rogue-ipv6-router` or `rogue-dhcp-server` of its network,
-//! and a finding whose servers' lifetimes have all run out is said cleared
-//! at the second it is found so.
+//! and a finding whose servers' times have all passed is said cleared at
+//! the second it is found so -- never one that let a server go for room
+//! ([`crate::servers`], "Bounded").
 //!
 //! What the engine says goes to its journal: a datagram socket connected to
 //! journald that its unit hands it beside the connection -- systemd
@@ -72,7 +74,7 @@ use super::reader::{Handed, Reader};
 use super::slot::{CONNECTION, place, place_journal};
 use crate::Moment;
 use crate::decode::link::{Evidence, Role};
-use crate::engine::{Engine, Limits};
+use crate::engine::{Carried, Engine, Limits};
 use crate::network::{NetworkId, Networks};
 use crate::servers::{Change, MOST_SERVERS, Servers};
 
@@ -452,10 +454,11 @@ impl Serving {
         let mut changes = Vec::new();
         let read = self.reader.turn(FRAMES_A_TURN, |frame| {
             engine.observe(frame.network, frame.bytes, frame.tag, now, |observed| {
-                // A datagram joined from fragments is no server's word: a
-                // host drops a fragmented router advertisement (RFC 6980),
-                // and a client reading by packet socket joins no fragment.
-                if !observed.joined {
+                // A datagram joined from fragments is judged by its first
+                // fragment, as it came: a host drops a fragmented router
+                // advertisement (RFC 6980), and a fragmented DHCP answer
+                // is judged by its ports alone.
+                if observed.carried != Carried::Joined {
                     changes.extend(servers.observe(
                         observed.network,
                         observed.packet,
@@ -483,18 +486,22 @@ impl Serving {
     }
 }
 
-/// How a finding ended, `what` its servers gave: as a partner's address
-/// a client's choice alone had found (`partner`), or by every lifetime run
-/// out, `unkept` frames of servers past the sixteen it kept counted, whose
-/// servers may serve still. Neither the network nor an address is named:
-/// the record's fields carry them (coretech-r107 E-3).
-fn ended(what: &str, unkept: u64, partner: bool) -> String {
-    match (partner, unkept) {
-        (true, _) => "the server a client chose is this machine's partner's".to_owned(),
-        (false, 0) => format!("every {what} seen on the network has run out"),
-        (false, unkept) => format!(
-            "every {what} of the sixteen kept has run out; {unkept} frames of servers past \
-             them were counted, not said, and those servers may serve still"
+/// How a finding ended, `what` its servers gave: by every server's time
+/// passed, `unkept` frames of servers past the sixteen it kept counted,
+/// whose servers may serve still, and `again` frames of its kept servers
+/// counted. Neither the network nor an address is named: the record's
+/// fields carry them (coretech-r107 E-3).
+fn ended(what: &str, unkept: u64, again: u64) -> String {
+    let heard = match again {
+        0 => String::new(),
+        1 => " (their frames heard once more, counted, not said)".to_owned(),
+        again => format!(" (their frames heard {again} times more, counted, not said)"),
+    };
+    match unkept {
+        0 => format!("every {what} seen on the network has run out{heard}"),
+        unkept => format!(
+            "every {what} of the sixteen kept has run out{heard}; {unkept} frames of servers \
+             past them were counted, not said, and those servers may serve still"
         ),
     }
 }
@@ -530,18 +537,28 @@ fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::J
         } => {
             let (network, socket) = named(networks, network);
             let address = server.address.to_string();
-            let (seen, field, hardware) = match server.evidence {
-                Evidence::Sent(hardware) => (
-                    "heard from its own card",
-                    PEER_HARDWARE_ADDRESS,
-                    HardwareAddress(hardware).to_string(),
-                ),
-                Evidence::Named(client) => (
-                    "chosen by a client's broadcast request",
-                    CLIENT_HARDWARE_ADDRESS,
-                    HardwareAddress(client).to_string(),
-                ),
+            let seen = match server.evidence {
+                Evidence::Sent(_) => "heard from its own card",
+                Evidence::Named(_) => "chosen by a client's broadcast request",
+                Evidence::Unoffered(_) => {
+                    "chosen by a client's broadcast request by this machine's own identifier, for \
+                     an offer this machine was not seen to make -- its DHCP server's own record \
+                     of its offers not asked"
+                }
+                Evidence::Fragmented(_) => {
+                    "heard from its own card in a fragmented datagram, read by its ports unjoined"
+                }
+                Evidence::Partner(_) => {
+                    "heard from the card of this machine's partner, with an address the \
+                     configuration does not give the partner"
+                }
             };
+            let field = if server.evidence.heard() {
+                PEER_HARDWARE_ADDRESS
+            } else {
+                CLIENT_HARDWARE_ADDRESS
+            };
+            let hardware = HardwareAddress(server.evidence.hardware()).to_string();
             let (what, remedy) = match role {
                 Role::Ipv6Router => (
                     "advertises itself as an IPv6 router",
@@ -590,25 +607,19 @@ fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::J
             network,
             role,
             unkept,
-            partner,
+            again,
         } => {
             let (network, _) = named(networks, network);
             let (message, what) = match role {
                 Role::Ipv6Router => (&ROGUE_IPV6_ROUTER_CLEARED, "router advertisement"),
                 Role::DhcpServer => (&ROGUE_DHCP_SERVER_CLEARED, "DHCP server's lease"),
             };
-            let ended = ended(what, unkept, partner.is_some());
+            let ended = ended(what, unkept, again);
             let text = format!(
                 "atomos-intrusion-detection: {finding} cleared: {ended}",
                 finding = role.finding(),
             );
-            let partner = partner.map(|partner| partner.to_string());
-            let mut fields = vec![Field::new(NETWORK, &Personal(network.as_str()))];
-            fields.extend(
-                partner
-                    .as_deref()
-                    .map(|partner| Field::new(PEER_ADDRESS, &Personal(partner))),
-            );
+            let fields = [Field::new(NETWORK, &Personal(network.as_str()))];
             journal.record(&Entry::new(Priority::Notice, message, &text).with(&fields));
         }
     }
@@ -634,13 +645,13 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_varlink::connection::{Connection, Descriptors};
 
-    use super::{LONGEST_CALL, Serving, say, waited_out};
+    use super::{LONGEST_CALL, Serving, ended, say, waited_out};
     use crate::capture::reader::{Handed, Reader};
     use crate::decode::link::tests::{BROADCAST, CLIENT, OWN, ROGUE, ROGUE_ADDRESS, answer, dhcp};
     use crate::decode::link::{Evidence, Role};
     use crate::engine::{Engine, Limits};
     use crate::network::{Network, NetworkId, Networks};
-    use crate::servers::{Change, Kept, Servers, Until};
+    use crate::servers::{Change, Kept, LEAST, Servers, Until};
 
     /// Verifies: REQ-IDS-19. Technique: boundary. Oracle: specification.
     /// Counts no other than those last answered are not answered again:
@@ -673,14 +684,15 @@ mod tests {
 
     /// Verifies: REQ-IDS-39, REQ-IDS-40, REQ-IDS-41. Technique: scenario.
     /// Oracle: RFC 2131 section 3.3 (a lease of nought seconds has run out
-    /// as it is given): a turn reads every frame its sockets hold, follows
-    /// each, takes it in by the findings of its network and says each
-    /// change -- a rogue's offer of such a lease is said raised and, its
-    /// lease run out, cleared in the one turn --; the same offer in two
-    /// fragments, which the engine joins, is no server's word (RFC 6980,
-    /// and a client reading by packet socket joins none) and says nothing.
+    /// as it is given), RFC 791 section 2.3 (a first fragment carries the
+    /// UDP header) and RFC 6980: a turn reads every frame its sockets hold,
+    /// follows each, takes it in by the findings of its network and says
+    /// each change -- a rogue's offer of such a lease is said raised, and
+    /// held for [`LEAST`] all the same --; the same offer in two fragments
+    /// from another address is said by its first fragment's ports, unjoined,
+    /// and the datagram the engine joins of them says nothing more.
     #[test]
-    fn a_turn_says_each_server_its_frames_bring_and_each_finding_run_out() {
+    fn a_turn_says_each_server_its_frames_bring_and_a_fragmented_answer_by_its_first_fragment() {
         let (ours, theirs) = UnixDatagram::pair().expect("a pair");
         ours.set_nonblocking(true).expect("not waiting");
         let mut networks = Networks::new();
@@ -725,12 +737,13 @@ mod tests {
             serving.turn(&mut connection, &mut journal),
             ControlFlow::Continue(())
         );
-        assert_eq!(
-            journal.said(),
-            [ROGUE_DHCP_SERVER.id, ROGUE_DHCP_SERVER_CLEARED.id]
-        );
+        assert_eq!(journal.said(), [ROGUE_DHCP_SERVER.id]);
+        let kept = serving.servers.kept(NetworkId(0), Role::DhcpServer);
+        assert_eq!(kept.len(), 1);
+        assert!(!kept[0].ran_out(crate::Moment(LEAST - 1)));
         let datagram = offer.get(14 + 20..).expect("its datagram");
         let (head, tail) = datagram.split_at(16);
+        let sender = Ipv4Addr::new(192, 168, 1, 67);
         let part = |fragment: u16, data: &[u8]| {
             let packet = ipv4::Header {
                 version: ipv4::VERSION,
@@ -742,7 +755,7 @@ mod tests {
                 time_to_live: 64,
                 protocol: protocol::UDP,
                 checksum: 0,
-                source: ROGUE_ADDRESS,
+                source: sender,
                 destination: Ipv4Addr::BROADCAST,
             }
             .sealed(&[])
@@ -758,8 +771,14 @@ mod tests {
             serving.turn(&mut connection, &mut journal),
             ControlFlow::Continue(())
         );
-        assert_eq!(journal.entries.len(), 2);
+        assert_eq!(journal.said(), [ROGUE_DHCP_SERVER.id, ROGUE_DHCP_SERVER.id]);
+        let said = &journal.entries[1].text;
+        assert!(said.contains("in a fragmented datagram"), "{said}");
         assert_eq!(serving.engine.counters().joined, 1);
+        assert_eq!(
+            serving.servers.kept(NetworkId(0), Role::DhcpServer)[1].evidence,
+            Evidence::Fragmented(ROGUE)
+        );
     }
 
     /// Verifies: REQ-IDS-19. Technique: partition. Oracle: specification.
@@ -774,18 +793,18 @@ mod tests {
 
     /// Verifies: REQ-IDS-41. Technique: partition. Oracle: the
     /// coordinator's ruling of 2026-12-29 21:37 (rulings-1229-2145.md
-    /// item 6): each finding says the network, the router's socket it was
-    /// seen on, the server's address and hardware -- or the client that
-    /// chose it --, and what to switch on at the switch; a finding
-    /// crowded past the servers it keeps says so once, with its network
-    /// and socket; its end says the network, that the servers past the
-    /// sixteen may serve still where any was counted, and the partner's
-    /// address where it ended as a partner's; each by its catalogue
-    /// message.
+    /// item 6) and the brief linkcontrolplane2: each finding says the
+    /// network, the router's socket it was seen on, the server's address
+    /// and hardware -- or the client that chose it --, how it was seen of
+    /// the five ways, and what to switch on at the switch; a finding
+    /// crowded past the servers it keeps says so once, with its network and
+    /// socket; its end says the network, how often its servers were heard
+    /// again, and that the servers past the sixteen may serve still where
+    /// any was counted; each by its catalogue message.
     #[test]
     #[expect(
         clippy::too_many_lines,
-        reason = "a table of eight changes and the line and fields each says"
+        reason = "a table of eleven changes and the line and fields each says"
     )]
     fn a_server_is_said_with_its_network_socket_sender_and_remedy_and_its_end_with_its_network() {
         let mut networks = Networks::new();
@@ -800,46 +819,31 @@ mod tests {
             .expect("added");
         let router = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0xff, 0xfe00, 0x6601);
         let mut journal = Recording::default();
+        let raised = |role, address, evidence| Change::Raised {
+            network: lan,
+            role,
+            server: Kept {
+                address,
+                evidence,
+                until: Until::Unsaid,
+                least: crate::Moment(LEAST),
+            },
+            first: matches!(evidence, Evidence::Sent(_)),
+        };
+        let cleared = |network, role, unkept, again| Change::Cleared {
+            network,
+            role,
+            unkept,
+            again,
+        };
+        let rogue = IpAddr::V4(ROGUE_ADDRESS);
         for change in [
-            Change::Raised {
-                network: lan,
-                role: Role::Ipv6Router,
-                server: Kept {
-                    address: IpAddr::V6(router),
-                    evidence: Evidence::Sent(ROGUE),
-                    until: Until::Unsaid,
-                },
-                first: true,
-            },
-            Change::Raised {
-                network: lan,
-                role: Role::DhcpServer,
-                server: Kept {
-                    address: IpAddr::V4(ROGUE_ADDRESS),
-                    evidence: Evidence::Named(CLIENT),
-                    until: Until::Unsaid,
-                },
-                first: false,
-            },
-            Change::Cleared {
-                network: lan,
-                role: Role::Ipv6Router,
-                unkept: 0,
-                partner: None,
-            },
-            Change::Cleared {
-                network: lan,
-                role: Role::DhcpServer,
-                unkept: 3,
-                partner: None,
-            },
+            raised(Role::Ipv6Router, IpAddr::V6(router), Evidence::Sent(ROGUE)),
+            raised(Role::DhcpServer, rogue, Evidence::Named(CLIENT)),
+            cleared(lan, Role::Ipv6Router, 0, 0),
+            cleared(lan, Role::DhcpServer, 3, 0),
             // A network the engine was never told of is said by no name.
-            Change::Cleared {
-                network: NetworkId(9),
-                role: Role::DhcpServer,
-                unkept: 0,
-                partner: None,
-            },
+            cleared(NetworkId(9), Role::DhcpServer, 0, 0),
             Change::Crowded {
                 network: lan,
                 role: Role::Ipv6Router,
@@ -848,12 +852,14 @@ mod tests {
                 network: lan,
                 role: Role::DhcpServer,
             },
-            Change::Cleared {
-                network: lan,
-                role: Role::DhcpServer,
-                unkept: 0,
-                partner: Some(IpAddr::V4(ROGUE_ADDRESS)),
-            },
+            cleared(lan, Role::DhcpServer, 2, 5),
+            raised(
+                Role::DhcpServer,
+                IpAddr::V4(OWN),
+                Evidence::Unoffered(CLIENT),
+            ),
+            raised(Role::DhcpServer, rogue, Evidence::Fragmented(ROGUE)),
+            raised(Role::DhcpServer, rogue, Evidence::Partner(ROGUE)),
         ] {
             say(&change, &networks, &mut journal);
         }
@@ -868,6 +874,9 @@ mod tests {
                 ROGUE_IPV6_ROUTER.id,
                 ROGUE_DHCP_SERVER.id,
                 ROGUE_DHCP_SERVER_CLEARED.id,
+                ROGUE_DHCP_SERVER.id,
+                ROGUE_DHCP_SERVER.id,
+                ROGUE_DHCP_SERVER.id,
             ]
         );
         let field = |entry: usize| {
@@ -942,15 +951,52 @@ mod tests {
         );
         assert_eq!(
             journal.entries[7].text,
-            "atomos-intrusion-detection: rogue-dhcp-server cleared: the server a client chose \
-             is this machine's partner's"
+            "atomos-intrusion-detection: rogue-dhcp-server cleared: every DHCP server's lease \
+             of the sixteen kept has run out (their frames heard 5 times more, counted, not \
+             said); 2 frames of servers past them were counted, not said, and those servers \
+             may serve still"
         );
         assert_eq!(
-            field(7),
+            ended("router advertisement", 0, 1),
+            "every router advertisement seen on the network has run out (their frames heard \
+             once more, counted, not said)"
+        );
+        assert!(
+            journal.entries[8].text.contains(
+                "a device (chosen by a client's broadcast request by this machine's own \
+                 identifier, for an offer this machine was not seen to make -- its DHCP server's \
+                 own record of its offers not asked) serves"
+            ),
+            "{}",
+            journal.entries[8].text
+        );
+        assert_eq!(
+            field(8)[2..],
             [
-                "ATOMOS_NETWORK=household",
-                "ATOMOS_PEER_ADDRESS=192.168.1.66"
+                "ATOMOS_PEER_ADDRESS=192.168.1.1",
+                "ATOMOS_CLIENT_HARDWARE_ADDRESS=02:00:00:00:10:01"
             ]
         );
+        assert!(
+            journal.entries[9]
+                .text
+                .contains("a device (heard from its own card in a fragmented datagram, read by its ports unjoined) serves"),
+            "{}",
+            journal.entries[9].text
+        );
+        assert!(
+            journal.entries[10].text.contains(
+                "a device (heard from the card of this machine's partner, with an address the \
+                 configuration does not give the partner) serves"
+            ),
+            "{}",
+            journal.entries[10].text
+        );
+        for entry in [9, 10] {
+            assert_eq!(
+                field(entry)[3],
+                "ATOMOS_PEER_HARDWARE_ADDRESS=02:00:00:00:66:01"
+            );
+        }
     }
 }

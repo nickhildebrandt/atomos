@@ -26,17 +26,26 @@ type Overlap (
 # chose this machine's DHCP server or another's. Whether this machine
 # serves the network -- its DHCP server and router -- or joins it, as an
 # uplink: only where it serves is another server of the link said; and
-# there the cards of its partners, the other member of a router pair
-# ("02:00:00:00:00:02"), whose servers are the project's own; none on a
-# network it joins.
+# there its partners, the other member of a router pair, whose servers are
+# the project's own; none on a network it joins.
 type Network (
   name: string,
   home: []string,
   socket: string,
   own: []string,
   serves: bool,
-  partners: []string,
+  partners: []Partner,
   overlaps: []Overlap
+)
+
+# A partner of this machine on a network it serves, as the configuration
+# names it: its card ("02:00:00:00:00:02") and its IPv4 addresses there,
+# its own and the pair's virtual one, at least one. A frame is the
+# partner's only where it comes from that card and says one of these
+# addresses; no frame adds one.
+type Partner (
+  card: string,
+  addresses: []string
 )
 
 # What the capture has read of a network's socket, and what the kernel

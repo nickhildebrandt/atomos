@@ -11,12 +11,12 @@
 //! connection, and is read strictly all the same: a parameter the method
 //! does not take, a network named twice or without a home prefix, a prefix
 //! that does not read, a socket not named, an own address that is not
-//! IPv4's, whether this machine serves it not said, a partner's card that
-//! does not read or one on a network it does not serve, a policy of
-//! another word, or descriptors of another count than the networks refuse
-//! it. Every network the reconciler serves
-//! has prefixes of its own; one without would make `HOME_NET` empty, a
-//! rule's `$HOME_NET` match nothing and `$EXTERNAL_NET` everything.
+//! IPv4's, whether this machine serves it not said, a partner whose card
+//! does not read, with no IPv4 address or one that is not IPv4's, or one on
+//! a network it does not serve, a policy of another word, or descriptors of
+//! another count than the networks refuse it. Every network the reconciler
+//! serves has prefixes of its own; one without would make `HOME_NET` empty,
+//! a rule's `$HOME_NET` match nothing and `$EXTERNAL_NET` everything.
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
@@ -27,7 +27,7 @@ use atomos_json::{Map, Value, json};
 use atomos_varlink::message::{Call, Reply};
 use atomos_varlink::service::{Failure, Interface};
 
-use crate::network::{Network, Networks};
+use crate::network::{Network, Networks, Partner};
 use crate::policy::Policy;
 
 /// The interface: its name, atomos's own (decision 0319), and its
@@ -85,6 +85,27 @@ fn hardware(text: &str) -> Option<[u8; 6]> {
     parts.next().is_none().then_some(address)
 }
 
+/// One partner of a network, read: its card and its IPv4 addresses
+/// there, at least one, and nothing else.
+fn partner(value: &Value) -> Option<Partner> {
+    let fields = value.as_object()?;
+    if fields
+        .keys()
+        .any(|key| !["card", "addresses"].contains(&key.as_str()))
+    {
+        return None;
+    }
+    let card = fields.get("card")?.as_str().and_then(hardware)?;
+    let addresses = fields
+        .get("addresses")?
+        .as_array()
+        .filter(|addresses| !addresses.is_empty())?
+        .iter()
+        .map(|value| value.as_str()?.parse::<Ipv4Addr>().ok())
+        .collect::<Option<Vec<_>>>()?;
+    Some(Partner { card, addresses })
+}
+
 /// One network of the call, read.
 fn network(value: &Value) -> Result<Network, Failure> {
     let Some(fields) = value.as_object() else {
@@ -139,12 +160,7 @@ fn network(value: &Value) -> Result<Network, Failure> {
         .filter(|partners| serves || partners.is_empty())
         .ok_or_else(|| invalid("partners"))?
         .iter()
-        .map(|value| {
-            value
-                .as_str()
-                .and_then(hardware)
-                .ok_or_else(|| invalid("partners"))
-        })
+        .map(|value| partner(value).ok_or_else(|| invalid("partners")))
         .collect::<Result<Vec<_>, _>>()?;
     let mut read = Network::new(name, home).on(socket, own);
     if serves {
@@ -182,9 +198,10 @@ fn network(value: &Value) -> Result<Network, Failure> {
 /// without `more`, or one-way --; `InvalidParameter` for a call that
 /// asks an upgrade, a parameter not taken, a network that does not read,
 /// has no home prefix, names no socket or an own address that is not
-/// IPv4's, does not say whether this machine serves it, names a partner's
-/// card that does not read or one where it does not serve, or is named twice, none or more than
-/// [`MOST_NETWORKS`], or descriptors of another count than the networks.
+/// IPv4's, does not say whether this machine serves it, names a partner
+/// that does not read or one where it does not serve, or is named twice,
+/// none or more than [`MOST_NETWORKS`], or descriptors of another count
+/// than the networks.
 pub fn read_capture(call: &Call, handed: usize) -> Result<Networks, Failure> {
     if call.method != CAPTURE {
         return Err(Failure::MethodNotFound(call.method.clone()));
@@ -243,7 +260,17 @@ pub fn capture_call(networks: &[Network]) -> Call {
             let partners: Vec<Value> = network
                 .partners()
                 .iter()
-                .map(|card| Value::String(HardwareAddress(*card).to_string()))
+                .map(|partner| {
+                    let addresses: Vec<Value> = partner
+                        .addresses
+                        .iter()
+                        .map(|address| Value::String(address.to_string()))
+                        .collect();
+                    json!({
+                        "card": HardwareAddress(partner.card).to_string(),
+                        "addresses": addresses,
+                    })
+                })
                 .collect();
             json!({
                 "name": network.name(),
@@ -322,7 +349,7 @@ mod tests {
     use atomos_varlink::service::Failure;
 
     use super::{Counts, REFUSED, capture_call, counts, invalid, read_capture, refused};
-    use crate::network::{Network, NetworkId};
+    use crate::network::{Network, NetworkId, Partner};
     use crate::policy::Policy;
 
     /// The household's network, its home one prefix, on the router's
@@ -453,22 +480,30 @@ mod tests {
 
     /// Verifies: REQ-IDS-41. Technique: partition, boundary. Oracle: the
     /// coordinator's decision of 2026-12-30 22:51 on the review (finding
-    /// 3, (a)): a network says whether this machine serves it, and where
-    /// it does the cards of its partners, each six bytes of two
-    /// hexadecimal digits apart by colons; each reads back as written, and
-    /// a network that leaves either out, or names a card otherwise, is
+    /// 3, (a)) and the brief linkcontrolplane2's item 1 (a partner is who
+    /// the configuration names): a network says whether this machine
+    /// serves it, and where it does its partners, each by its card, six
+    /// bytes of two hexadecimal digits apart by colons, and its IPv4
+    /// addresses there, at least one; each reads back as written, and a
+    /// network that leaves either out, or names a partner otherwise, is
     /// refused by it.
     #[test]
-    fn a_network_says_whether_it_is_served_and_its_partners_cards() {
-        let partner = [0x02, 0, 0, 0, 0xab, 0x02];
-        let served = household().serving(vec![partner]);
+    fn a_network_says_whether_it_is_served_and_its_partners_cards_and_addresses() {
+        let partner = Partner {
+            card: [0x02, 0, 0, 0, 0xab, 0x02],
+            addresses: vec![
+                "192.168.1.2".parse().expect("an address"),
+                "192.168.1.254".parse().expect("an address"),
+            ],
+        };
+        let served = household().serving(vec![partner.clone()]);
         let read = read_capture(&capture_call(std::slice::from_ref(&served)), 1).expect("read");
         let network = read.get(NetworkId(0)).expect("the network");
         assert!(network.serves());
-        assert_eq!(network.partners(), [partner]);
+        assert_eq!(network.partners(), std::slice::from_ref(&partner));
         assert_eq!(
             capture_call(std::slice::from_ref(&served)).parameters["networks"][0]["partners"],
-            json!(["02:00:00:00:ab:02"])
+            json!([{ "card": "02:00:00:00:ab:02", "addresses": ["192.168.1.2", "192.168.1.254"] }])
         );
         let joined = read_capture(&capture_call(&[household()]), 1).expect("read");
         assert!(!joined.get(NetworkId(0)).expect("the network").serves());
@@ -480,6 +515,11 @@ mod tests {
                 .remove(field);
             assert_eq!(read_capture(&call, 1), Err(invalid(field)), "{field}");
         }
+        let read_with = |written: Value| {
+            let mut call = capture_call(std::slice::from_ref(&served));
+            call.parameters["networks"][0]["partners"] = json!([written]);
+            read_capture(&call, 1)
+        };
         for card in [
             "02:00:00:00:ab",
             "02:00:00:00:ab:02:07",
@@ -489,17 +529,31 @@ mod tests {
             "02-00-00-00-ab-02",
             "",
         ] {
-            let mut call = capture_call(std::slice::from_ref(&served));
-            call.parameters["networks"][0]["partners"] = json!([card]);
-            assert_eq!(read_capture(&call, 1), Err(invalid("partners")), "{card}");
+            let written = json!({ "card": card, "addresses": ["192.168.1.2"] });
+            assert_eq!(read_with(written), Err(invalid("partners")), "{card}");
         }
-        let mut call = capture_call(std::slice::from_ref(&served));
-        call.parameters["networks"][0]["partners"] = json!([7]);
-        assert_eq!(read_capture(&call, 1), Err(invalid("partners")));
-        let mut call = capture_call(std::slice::from_ref(&served));
-        call.parameters["networks"][0]["partners"] = json!(["02:00:00:00:AB:02"]);
+        for written in [
+            json!("02:00:00:00:ab:02"),
+            json!(7),
+            json!({ "card": 7, "addresses": ["192.168.1.2"] }),
+            json!({ "addresses": ["192.168.1.2"] }),
+            json!({ "card": "02:00:00:00:ab:02" }),
+            json!({ "card": "02:00:00:00:ab:02", "addresses": [] }),
+            json!({ "card": "02:00:00:00:ab:02", "addresses": "192.168.1.2" }),
+            json!({ "card": "02:00:00:00:ab:02", "addresses": ["2001:db8::2"] }),
+            json!({ "card": "02:00:00:00:ab:02", "addresses": [2] }),
+            json!({ "card": "02:00:00:00:ab:02", "addresses": ["192.168.1.2"], "vrid": 7 }),
+        ] {
+            assert_eq!(
+                read_with(written.clone()),
+                Err(invalid("partners")),
+                "{written:?}"
+            );
+        }
+        let upper =
+            json!({ "card": "02:00:00:00:AB:02", "addresses": ["192.168.1.2", "192.168.1.254"] });
         assert_eq!(
-            read_capture(&call, 1)
+            read_with(upper)
                 .expect("read")
                 .get(NetworkId(0))
                 .map(Network::partners),
@@ -558,7 +612,10 @@ mod tests {
             ),
             // A partner of a network this machine joins.
             (
-                changed("partners", json!(["02:00:00:00:00:02"])),
+                changed(
+                    "partners",
+                    json!([{ "card": "02:00:00:00:00:02", "addresses": ["192.168.1.2"] }]),
+                ),
                 invalid("partners"),
             ),
             (

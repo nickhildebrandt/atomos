@@ -134,9 +134,10 @@ fn clients_isolated_on_a_wire(config: &Config) -> Option<Warning> {
 /// intrusion detection sees of it is said at run time once the engine runs
 /// on the image (`rogue-ipv6-router`, `rogue-dhcp-server`, roadmap M5.285
 /// and M5.269), what never reaches its port -- a unicast advertisement, a
-/// `DHCPv6` answer -- only the switch's guards stop. An operational
-/// finding, about the wiring the configuration cannot describe, never
-/// acknowledged.
+/// `DHCPv6` answer, a `DHCPv4` answer by unicast that no client's request
+/// names its server in (RFC 4039 section 3.1, RFC 2131 sections 4.3.6 and
+/// 4.4.5) -- only the switch's guards stop. An operational finding, about
+/// the wiring the configuration cannot describe, never acknowledged.
 fn control_plane_at_the_switch(config: &Config) -> Option<Warning> {
     let wires: Vec<String> = config
         .networks
@@ -165,10 +166,11 @@ fn control_plane_at_the_switch(config: &Config) -> Option<Warning> {
              server of {it} are vacant, and a device that advertises itself as either becomes \
              the router and resolver of every client keeping IPv6 on -- which DHCP snooping \
              alone does not stop. Once its intrusion detection runs (M5.269), this machine \
-             says a rogue router advertisement or DHCPv4 server its port hears; a unicast \
-             advertisement and a DHCPv6 answer never reach it, and an advertisement whose every \
-             lifetime is nought it does not say, though a host still takes its hop limit, link \
-             MTU and the flags that send it to a DHCPv6 server{}",
+             says a rogue router advertisement or DHCPv4 server its port hears; what the switch \
+             carries to one client alone never reaches it -- a unicast advertisement, a DHCPv6 \
+             answer, and a DHCPv4 answer no client's request names its server in: a Rapid \
+             Commit acknowledgement by unicast, one by unicast to a client rebooting, \
+             rebinding or renewing, and a refusal sent to the client's card{}",
             wires.join(", "),
             opens(config, &warnings::CONTROL_PLANE_AT_THE_SWITCH, None),
         ),
@@ -2100,8 +2102,10 @@ mod tests {
             "DHCP snooping with dynamic ARP inspection",
             "RA guard (RFC 6105)",
             "DHCPv6-Shield (RFC 7610)",
-            "a unicast advertisement and a DHCPv6 answer never reach it",
-            "an advertisement whose every lifetime is nought it does not say",
+            "what the switch carries to one client alone never reaches it",
+            "a unicast advertisement, a DHCPv6 answer, and a DHCPv4 answer no client's request \
+             names its server in: a Rapid Commit acknowledgement by unicast, one by unicast to a \
+             client rebooting, rebinding or renewing, and a refusal sent to the client's card",
             "it opens the protection matrix's cells C11 guests / ADM, C11 guests / NFT, C11 lan \
              / ADM, C11 lan / NFT",
         ] {
