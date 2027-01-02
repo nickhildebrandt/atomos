@@ -149,10 +149,9 @@ The **findings** come last, all of them together, after the summary, each
 by its identifier. [How atomos speaks](how-atomos-speaks.md) explains
 what a note, a warning and an error ask of you, and how a warning about
 the configuration holds the command until it is mended or acknowledged.
-Where a finding is one of several of its kind -- one for each pool,
-network, account or port -- its acknowledgement names its subject too.
-`atomos build` says the same findings and the image's own, and the build
-record keeps them.
+Where the finding's page names a subject, its acknowledgement names its
+`subject` too. `atomos build` says the same findings and the image's own,
+and the build record keeps them.
 
 Among the findings are the parts of the file that the language accepts
 and that nothing builds yet. The machine lacks what such a part says, and a

@@ -10156,13 +10156,13 @@ stands.)*
   acknowledged** (the owner's rule 3.1, 2026-10-25, made whole by decision
   0154): `validate`, `build` and, for the hardware, the installer stop at
   it, naming the acknowledgement that lets it build. An acknowledgement
-  names the identifier, the `subject` where the entry raises more than one
-  -- one for each pool, network, account or port -- and a reason, which is
-  required. The risk analysis decides only whether a finding exists and
-  how it is worded, never that one stops holding. A hard error can never be
-  acknowledged (Q-225), nor an operational finding: an event of operation
-  is closed by the signed word of one administrator who holds `full`, in
-  its own record, not by an acknowledgement ([decision
+  names the identifier, the `subject` where the entry's page names a
+  subject, and a reason, which is required. The risk analysis decides only
+  whether a finding exists and how it is worded, never that one stops
+  holding. A hard error can never be acknowledged (Q-225), nor an
+  operational finding: an event of operation is closed by the signed word of
+  one administrator who holds `full`, in its own record, not by an
+  acknowledgement ([decision
   0418](docs/decisions/0418-every-act-on-its-actor-s-permission-alone.md)).
 - A warning without an entry, or an entry no code raises, is a defect.
 - **A running machine judges itself by entries of the same catalogue**

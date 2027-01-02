@@ -945,32 +945,44 @@ acknowledge:
 - **S-ACK-3. The risk analysis decides whether a finding exists, never
   whether it holds** (Q-338). The same setting is harmless on one machine
   and matters on another, by the services it runs, the networks it serves,
-  how it is reached, who may log in and the data it holds; how physically
-  a machine is protected is no fact of it, as no field says it
+  how it is reached, who may log in and the data it holds; how physically a
+  machine is protected is no fact of it, as no field says it
   ([decision 0080](../decisions/0080-physical-access-and-the-pin.md),
   amended 2026-12-30: `physical_access` went with the start PIN,
-  D-20261230-0026). The analysis (M5.16) gives each machine a
-  level -- low, elevated, high, critical, never a number that would claim a
-  precision nobody has -- from three factors, each said with its reason:
-  how it is reached (a service the internet reaches weighs two, WireGuard
-  alone one), whether it carries other machines' traffic (a network it
-  serves, a route through it), and whether it keeps data (a database, a
-  pool); `atomos validate` shows it as its own section. Redundancy and a
-  backup are findings only where it requires them: a pool without a mirror
+  D-20261230-0026). The analysis (M5.16) gives each machine a level -- low,
+  elevated, high, critical, never a number that would claim a precision
+  nobody has -- from three factors, each said with its reason: how it is
+  reached (a service the internet reaches weighs two, WireGuard alone one),
+  whether it carries other machines' traffic (a network it serves, a route
+  through it), and whether it keeps data (a database, a pool);
+  `atomos validate` shows it as its own section. Redundancy and a backup are
+  findings only where it requires them: a pool without a mirror on a machine
+  others depend on (Q-337), data no hub of the site pulls; a test of an
+  application's behaviour only where the machine is rated elevated (said
+  `medium`) or above -- a service of the project's own that no test of the
+  machine's asks anything of (`application-without-tests`, decision 0277
+  §9). A single power feed and a single switch are findings of the place
+  whose machines share them -- a room, or a site's machines that name no
+  room -- one for each place, naming every machine others depend on there,
+  where the project's scale makes it severe (Q-613, Q-617):
+  `single-power-feed` and `single-switch`, each resting on a fact of the
+  building, the machine or the wiring that is assumed one where it is not
+  written (D5) -- a place's `power_feeds`, a machine's `power_supplies`,
+  read together, and a bond's `switches`; a network whose socket is bound at
+  installation has switches nobody can know before, and holds no build.
   Every written weakening is a finding on every machine. The analysis also
   gives every held finding its severity -- low, medium, high or critical,
   from its own impact, the machine's exposure and the project's scale --
-  which changes neither its kind nor whether it holds, and one root cause
-  is one finding (decision 0154, amended 2026-12-23; roadmap M4.83;
+  which changes neither its kind nor whether it holds, and one root cause is
+  one finding (decision 0154, amended 2026-12-23; roadmap M4.83;
   [severity](../warnings/README.md#severity)).
 - **S-ACK-4. An acknowledgement answers one finding**: its identifier and,
-  where the entry raises more than one -- one for each pool, network,
-  account or port --, its `subject`, which is required there and refused
-  elsewhere; and the `digest` of the facts it answers, as the refusal of
-  the finding says it to copy, which every finding of the configuration
-  requires and one of the hardware refuses: changed facts are a finding
-  the acknowledgement does not answer. Written with `expires`, it answers
-  until that day. Acknowledged, it is said as acknowledged, with its
+  where the entry's page names a subject, its `subject`, which is required
+  there and refused elsewhere; and the `digest` of the facts it answers, as
+  the refusal of the finding says it to copy, which every finding of the
+  configuration requires and one of the hardware refuses: changed facts are
+  a finding the acknowledgement does not answer. Written with `expires`, it
+  answers until that day. Acknowledged, it is said as acknowledged, with its
   reason, at every build
   ([acknowledging a finding](../warnings/README.md#acknowledging-a-finding)).
 - **S-ACK-5. What cannot work is an error and never acknowledgeable**;
@@ -986,24 +998,6 @@ acknowledge:
   project's `acknowledge` answers a finding raised at a line of the
   project's file, for every machine of it, and an image file what its
   build raises.
-  on a machine others depend on (Q-337), data no hub of the site pulls; a
-  test of an application's behaviour only where the machine is rated
-  elevated (said `medium`) or above -- a service of the project's own that
-  no test of the machine's asks anything of (`application-without-tests`,
-  decision 0277 §9). A single power feed and a single switch are findings
-  of the place whose machines share them -- a room, or a site's machines
-  that name no room -- one for each place, naming every machine others
-  depend on there, where the project's scale makes it severe (Q-613,
-  Q-617): `single-power-feed` and `single-switch`, each resting on a fact
-  of the building, the machine or the wiring that is assumed one where it
-  is not written (D5) -- a place's `power_feeds`, a machine's
-  `power_supplies`, read together, and a bond's `switches`; a network
-  whose socket is bound at installation has switches nobody can know
-  before, and holds no build. Every written weakening is a finding on
-  every machine.
-  the entry raises more than one -- one for each pool, network, account,
-  port or service --, its `subject`, which is required there and refused
-  elsewhere.
 
 ## Derived, and said
 
