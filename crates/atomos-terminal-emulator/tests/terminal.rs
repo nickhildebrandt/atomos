@@ -11,9 +11,10 @@ use atomos_terminal_emulator::cell::DEFAULT_FOREGROUND;
 use atomos_terminal_emulator::colour::Rgb;
 use atomos_terminal_emulator::modes::EcmaMode;
 use atomos_terminal_emulator::row::Row;
+use atomos_terminal_emulator::shown::ShownCell;
 use atomos_terminal_emulator::terminal::{ALTERNATE, Changes, NORMAL, Terminal};
 
-use common::{cursor, fed, replies, standard};
+use common::{cursor, every_row, fed, replies, standard};
 
 /// Verifies: REQ-TERMINAL-4. Technique: state transition. Oracle: VTE
 /// 0.80.1's vte.cc (`insert_char` calling `apply_bidi_attributes` with
@@ -52,11 +53,12 @@ fn back(terminal: &Terminal, row: i64, col: i64) -> Option<u32> {
     terminal.cell(row, col).map(|cell| cell.attr.back())
 }
 
-/// The characters of the cell at `row` and `col`, empty if not written.
-fn cell_text(terminal: &Terminal, row: i64, col: i64) -> String {
+/// The characters of the cell at `row` and `column` as its row is shown,
+/// empty if not written.
+fn cell_text(terminal: &Terminal, row: u16, column: usize) -> String {
     terminal
-        .cell(row, col)
-        .map_or_else(String::new, |cell| terminal.cell_text(cell))
+        .shown_row(row)
+        .map_or_else(String::new, |shown| shown.cell_text(column).to_owned())
 }
 
 /// Verifies: REQ-TERMINAL-1. Technique: partition. Oracle: VTE 0.80.1's
@@ -290,18 +292,23 @@ fn fewer_rows_of_history_drop_the_oldest() {
 /// written ends and the screen is drawn again; set as it is, nothing).
 #[test]
 fn hyperlinks_turned_off_end_the_one_written() {
+    let linked = |terminal: &Terminal, column| {
+        terminal
+            .shown_row(0)
+            .and_then(|row| row.cell(column).and_then(ShownCell::hyperlink))
+            .is_some()
+    };
     let mut terminal = standard();
     terminal.set_allow_hyperlink(true);
-    terminal.feed(b"\x1b]8;;https://example.org/\x1b\\");
-    assert_ne!(terminal.defaults().hyperlink, 0);
+    terminal.feed(b"\x1b]8;;https://example.org/\x1b\\a");
+    assert!(linked(&terminal, 0));
     terminal.take_damage();
     terminal.set_allow_hyperlink(true);
-    assert!(!terminal.take_damage().all);
+    assert!(terminal.take_damage().is_empty());
     terminal.set_allow_hyperlink(false);
-    assert_eq!(terminal.defaults().hyperlink, 0);
-    assert!(terminal.take_damage().all);
-    terminal.feed(b"\x1b]8;;https://example.org/\x1b\\");
-    assert_eq!(terminal.defaults().hyperlink, 0);
+    assert!(every_row(&terminal.take_damage()));
+    terminal.feed(b"b\x1b]8;;https://example.org/\x1b\\c");
+    assert!(!linked(&terminal, 1) && !linked(&terminal, 2));
 }
 
 /// Verifies: REQ-TERMINAL-4. Technique: state transition. Oracle: VTE
@@ -318,15 +325,15 @@ fn the_views_colours_are_set_and_unset() {
     terminal.take_damage();
     terminal.set_colour(1, Some(red));
     assert_eq!(terminal.palette().colour(1), Some(red));
-    assert!(terminal.take_damage().all);
+    assert!(every_row(&terminal.take_damage()));
     terminal.set_colour(1, Some(red));
-    assert!(!terminal.take_damage().all);
+    assert!(terminal.take_damage().is_empty());
     terminal.set_colour(1, None);
     assert_eq!(terminal.palette().colour(1), None);
-    assert!(terminal.take_damage().all);
+    assert!(every_row(&terminal.take_damage()));
     terminal.set_colours(Some(red), None, &[]);
     assert_eq!(terminal.palette().colour(DEFAULT_FOREGROUND), Some(red));
-    assert!(terminal.take_damage().all);
+    assert!(every_row(&terminal.take_damage()));
 }
 
 /// Verifies: REQ-TERMINAL-4. Technique: state transition. Oracle: VTE
@@ -397,7 +404,7 @@ fn a_resize_fits_the_alternate_screen_and_a_same_size_draws_again() {
     terminal.take_damage();
     terminal.take_changes();
     terminal.resize(40, 10);
-    assert!(terminal.take_damage().all);
+    assert!(every_row(&terminal.take_damage()));
     assert!(terminal.take_changes().contents);
     assert_eq!(terminal.text(0), "alt");
 }

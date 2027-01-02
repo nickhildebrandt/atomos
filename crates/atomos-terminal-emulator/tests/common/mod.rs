@@ -11,7 +11,14 @@
 
 pub(crate) mod sequences;
 
+use atomos_terminal_emulator::colour::Rgb;
+use atomos_terminal_emulator::shown::Damage;
 use atomos_terminal_emulator::terminal::Terminal;
+
+/// The colour of 16 bits a component.
+pub(crate) const fn rgb(red: u16, green: u16, blue: u16) -> Rgb {
+    Rgb { red, green, blue }
+}
 
 /// A new terminal of 80 columns and 24 rows, keeping 100 rows of history.
 pub(crate) fn standard() -> Terminal {
@@ -30,6 +37,11 @@ pub(crate) fn replies(input: &[u8]) -> Vec<u8> {
     let mut terminal = standard();
     terminal.feed(input);
     terminal.take_replies()
+}
+
+/// Whether `damage` draws every row of its screen anew.
+pub(crate) fn every_row(damage: &Damage) -> bool {
+    damage.count() == usize::from(damage.height())
 }
 
 /// The cursor's row from the screen's top and its column.

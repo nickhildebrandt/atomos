@@ -36,7 +36,7 @@ use crate::termprops::{self, Change, Id, Kind, MAX_STRING_CHARACTERS, Registry, 
 
 /// The longest URI of a hyperlink, in bytes (VTE's
 /// `VTE_HYPERLINK_URI_LENGTH_MAX`, the length Internet Explorer took).
-const HYPERLINK_URI_LENGTH_MAX: usize = 2083;
+pub(crate) const HYPERLINK_URI_LENGTH_MAX: usize = 2083;
 
 /// The longest id of a hyperlink, in bytes (VTE's
 /// `VTE_HYPERLINK_ID_LENGTH_MAX`).
@@ -216,7 +216,11 @@ impl Palette {
 
 /// VTE's default colour of `index`, with the default foreground and
 /// background given (the loop of VTE's `set_colors`).
-fn default_colour(index: u32, foreground: Option<Rgb>, background: Option<Rgb>) -> Option<Rgb> {
+pub(super) fn default_colour(
+    index: u32,
+    foreground: Option<Rgb>,
+    background: Option<Rgb>,
+) -> Option<Rgb> {
     let grey = |value: u16| Rgb {
         red: value,
         green: value,
@@ -592,11 +596,12 @@ impl State {
     }
 
     /// Redraws what the colour of `index` paints: the cursor for the
-    /// cursor's colours, else everything (VTE's realised `set_color`).
+    /// cursor's colours, told as a change of its look, since the cursor is
+    /// no part of a shown row; else every row (VTE's realised
+    /// `set_color`, which draws the cursor's row again).
     fn invalidate_colour(&mut self, index: u32) {
         if index == CURSOR_BACKGROUND || index == CURSOR_FOREGROUND {
-            let row = self.screen().cursor.row;
-            self.invalidate_rows(row, row);
+            self.changes.cursor = true;
         } else {
             self.invalidate_all();
         }
@@ -893,5 +898,65 @@ impl State {
         if self.properties.store.reset(id) {
             self.changes.properties = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::terminal::Terminal;
+
+    /// A terminal of 80 columns and 24 rows that keeps hyperlinks.
+    fn hyperlinked() -> Terminal {
+        let mut terminal = Terminal::new(80, 24, 100);
+        terminal.set_allow_hyperlink(true);
+        terminal
+    }
+
+    /// The hyperlink, `id;uri`, as the pool keeps it, of the cell at `row`
+    /// and `col`; empty for none. The pool's index is the crate's own, so
+    /// the test that reads the ids OSC 8 makes stands here.
+    fn hyperlink_at(terminal: &Terminal, row: i64, col: i64) -> String {
+        let index = terminal
+            .cell(row, col)
+            .map_or(0, |cell| cell.attr.hyperlink);
+        terminal.screen().ring.hyperlink(index).to_owned()
+    }
+
+    /// Verifies: REQ-TERMINAL-4. Technique: partition, boundary. Oracle: VTE
+    /// 0.80.1's vteseq.cc (`set_current_hyperlink`: off unless allowed; an id
+    /// of up to 250 bytes, else one made `:n`; a URI of 1 to 2083 bytes, its
+    /// `;` kept; an empty one ends the link) and ring.cc's pool.
+    #[test]
+    fn osc_8_sets_hyperlinks_within_vtes_bounds() {
+        let mut terminal = Terminal::new(80, 24, 100);
+        terminal.feed(b"\x1b]8;;http://a\x1b\\x");
+        assert_eq!(hyperlink_at(&terminal, 0, 0), "");
+        let mut terminal = hyperlinked();
+        terminal.feed(b"\x1b]8;;http://a\x1b\\x\x1b]8;;\x1b\\y\x1b]8;;http://b;c\x07z");
+        assert_eq!(hyperlink_at(&terminal, 0, 0), ":0;http://a");
+        assert_eq!(hyperlink_at(&terminal, 0, 1), "");
+        assert_eq!(hyperlink_at(&terminal, 0, 2), ":2;http://b;c");
+        assert_eq!(
+            terminal.defaults().hyperlink,
+            terminal.cell(0, 2).map_or(0, |cell| cell.attr.hyperlink)
+        );
+        let id = "i".repeat(250);
+        terminal.feed(format!("\r\n\x1b]8;x=1:id={id}:id=no;http://c\x07a").as_bytes());
+        assert_eq!(hyperlink_at(&terminal, 1, 0), format!("{id};http://c"));
+        terminal.feed(format!("\x1b]8;id={id}i;http://c\x07b").as_bytes());
+        assert_eq!(hyperlink_at(&terminal, 1, 1), ":3;http://c");
+        terminal.feed(b"\x1b]8;id=;http://d\x07c");
+        assert_eq!(hyperlink_at(&terminal, 1, 2), ":4;http://d");
+        let longest = format!("http://{}", "u".repeat(2083 - 7));
+        terminal.feed(format!("\r\n\x1b]8;id=l;{longest}\x07a").as_bytes());
+        assert_eq!(hyperlink_at(&terminal, 2, 0), format!("l;{longest}"));
+        terminal.feed(format!("\x1b]8;id=l;{longest}u\x07b").as_bytes());
+        assert_eq!(hyperlink_at(&terminal, 2, 1), "");
+        assert_eq!(terminal.defaults().hyperlink, 0);
+        // No URI token at all leaves the hyperlink, the id made used up.
+        terminal.feed(b"\x1b]8;;http://e\x07\x1b]8;\x07c\x1b]8\x07d\x1b]8;;http://f\x07e");
+        assert_eq!(hyperlink_at(&terminal, 2, 2), ":5;http://e");
+        assert_eq!(hyperlink_at(&terminal, 2, 3), ":5;http://e");
+        assert_eq!(hyperlink_at(&terminal, 2, 4), ":7;http://f");
     }
 }

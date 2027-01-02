@@ -213,10 +213,6 @@ impl ShellIntegration {
 /// kept as two halves so that the cell needs no alignment beyond four
 /// bytes and stays VTE's 20.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "the packed fields keep their layout behind methods; the hyperlink's index is a plain value"
-)]
 pub struct Attributes {
     /// The packed flags and small values.
     bits: u32,
@@ -225,8 +221,9 @@ pub struct Attributes {
     /// The colour triple's high half.
     colours_high: u32,
     /// The hyperlink the cell belongs to, an index into the screen's
-    /// table; 0 for none.
-    pub hyperlink: u32,
+    /// table; 0 for none. The crate's own: a shown cell names its
+    /// hyperlink by a [`crate::shown::HyperlinkId`].
+    pub(crate) hyperlink: u32,
 }
 
 impl Default for Attributes {
@@ -460,10 +457,17 @@ impl Attributes {
 
 /// A cell (VTE's `VteCell`): its character, or a cluster's index
 /// ([`crate::cluster`]), and its attributes. 20 bytes.
+///
+/// Its value means something only to its terminal, and stays the crate's:
+/// a cell as a view draws it is a [`crate::shown::ShownCell`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "the value, a character or an index into the terminal's clusters, is the crate's own; the attributes keep their layout behind methods"
+)]
 pub struct Cell {
     /// The character, 0 for none, or a cluster's index.
-    pub c: u32,
+    pub(crate) c: u32,
     /// The attributes.
     pub attr: Attributes,
 }

@@ -12,7 +12,11 @@
 //! last column; no row holds more cells than the screen has columns; the
 //! replies grow by no more than a bound of each byte fed; every reply is
 //! 7-bit ASCII, so that no title the program set past ASCII is ever in
-//! one (an ASCII title may match a reply by chance, `rgb:` or `VTE(`).
+//! one (an ASCII title may match a reply by chance, `rgb:` or `VTE(`); and
+//! a view that draws only what each piece's damage names, after moving its
+//! rows by the damage's scroll, holds every row as the terminal shows it,
+//! each row and the cursor read back from the one encoding as they were
+//! written (REQ-TERMINAL-14 to REQ-TERMINAL-16).
 //! Its seeds are the sequences of VTE's
 //! tests and of the handlers' own: OSC 8 hyperlinks at their bounds, OSC
 //! colours set and asked, OSC 666 terminal properties, DECRQSS of each
@@ -22,12 +26,35 @@
 //!
 //! Checksums: none.
 
+use atomos_terminal_emulator::shown::{self, Shown, ShownRow};
 use atomos_terminal_emulator::terminal::Terminal;
 
 /// The most bytes of replies one byte fed may bring: a report of a
 /// rectangle's or the screen's state is the longest VTE writes for the
 /// fewest bytes asked.
 const REPLY_BYTES_PER_BYTE: usize = 64;
+
+/// The rows of `terminal`'s screen as shown.
+fn screen(terminal: &Terminal) -> Vec<ShownRow> {
+    let height = u16::try_from(terminal.rows()).unwrap_or(u16::MAX);
+    (0..height)
+        .map(|row| terminal.shown_row(row).unwrap_or_default())
+        .collect()
+}
+
+/// Draws `terminal`'s damage on `view`: its rows moved up by the scroll,
+/// the rows it names taken anew.
+fn draw(terminal: &mut Terminal, view: &mut Vec<ShownRow>) {
+    let damage = terminal.take_damage();
+    view.resize(usize::from(damage.height()), ShownRow::default());
+    let scrolled = usize::from(damage.scrolled()).min(view.len());
+    view.rotate_left(scrolled);
+    for row in damage.rows() {
+        if let Some(held) = view.get_mut(usize::from(row)) {
+            *held = terminal.shown_row(row).unwrap_or_default();
+        }
+    }
+}
 
 /// One run.
 fn exercise(data: &[u8]) {
@@ -43,8 +70,12 @@ fn exercise(data: &[u8]) {
     }
     let (first, second) = input.split_at(usize::from(*split).min(input.len()));
     let mut replies = Vec::new();
+    let mut view = screen(&terminal);
+    let _ = terminal.take_damage();
     for piece in [first, second] {
         terminal.feed(piece);
+        draw(&mut terminal, &mut view);
+        assert_eq!(view, screen(&terminal));
         let answered = terminal.take_replies();
         assert!(
             answered.len()
@@ -53,6 +84,19 @@ fn exercise(data: &[u8]) {
         replies.extend(answered);
     }
     terminal.feed_end();
+    draw(&mut terminal, &mut view);
+    let shown_screen = screen(&terminal);
+    assert_eq!(view, shown_screen);
+    for row in shown_screen {
+        let mut bytes = Vec::new();
+        let row = Shown::Row(row);
+        shown::write(&row, &mut bytes);
+        assert_eq!(shown::read(&bytes), Ok((row, bytes.len())));
+    }
+    let shown_cursor = Shown::Cursor(terminal.shown_cursor());
+    let mut bytes = Vec::new();
+    shown::write(&shown_cursor, &mut bytes);
+    assert_eq!(shown::read(&bytes), Ok((shown_cursor, bytes.len())));
     let cursor = terminal.cursor();
     assert!((0..=terminal.columns()).contains(&cursor.col));
     assert!((0..terminal.rows()).contains(&cursor.row));
@@ -69,7 +113,6 @@ fn exercise(data: &[u8]) {
         assert!(!replies.windows(title.len()).any(|window| window == title));
     }
     let _ = terminal.take_events();
-    let _ = terminal.take_damage();
     let _ = terminal.take_property_changes();
 }
 

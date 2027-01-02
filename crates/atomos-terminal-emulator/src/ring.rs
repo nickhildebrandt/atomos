@@ -27,6 +27,7 @@ use std::collections::{BTreeSet, VecDeque};
 use atomos_lookup::Lookup;
 
 use crate::row::Row;
+use crate::shown::HyperlinkId;
 
 /// The most hyperlinks a screen's pool holds at once (VTE's
 /// `VTE_HYPERLINK_COUNT_MAX`).
@@ -64,6 +65,12 @@ pub struct Ring {
     /// The pool: each hyperlink's `id;uri`, by index; index 0 is no
     /// hyperlink, and an empty text a free index.
     hyperlinks: Vec<String>,
+    /// The serial number each index of the pool was last given with, so
+    /// that a hyperlink shown keeps an id no other hyperlink gets
+    /// ([`crate::shown::HyperlinkId`]); 0 for index 0.
+    hyperlink_serials: Vec<u64>,
+    /// The serial number last given; 0 before the first.
+    hyperlink_serial: u64,
     /// The index of each hyperlink of the pool.
     hyperlink_indices: Lookup<String, u32>,
     /// The highest index in use; 0 when none is.
@@ -97,6 +104,8 @@ impl Ring {
             rows: VecDeque::new(),
             visible_rows: 0,
             hyperlinks: vec![String::new()],
+            hyperlink_serials: vec![0],
+            hyperlink_serial: 0,
             hyperlink_indices: Lookup::new(),
             hyperlink_highest_used: 0,
             hyperlink_current: 0,
@@ -310,7 +319,7 @@ impl Ring {
 
     /// The hyperlink of index `index`, its `id;uri`; empty for none.
     #[must_use]
-    pub fn hyperlink(&self, index: u32) -> &str {
+    pub(crate) fn hyperlink(&self, index: u32) -> &str {
         usize::try_from(index)
             .ok()
             .and_then(|index| self.hyperlinks.get(index))
@@ -403,12 +412,16 @@ impl Ring {
             self.hyperlink_gc();
         }
         let index = if let Some(index) = self.hyperlink_free.pop_first() {
-            if let Some(link) = usize::try_from(index)
-                .ok()
-                .and_then(|slot| self.hyperlinks.get_mut(slot))
-            {
+            let serial = self.next_hyperlink_serial();
+            // A free index is one of the pool's, so its slots are found.
+            let slot = usize::try_from(index).unwrap_or(usize::MAX);
+            if let Some(link) = self.hyperlinks.get_mut(slot) {
                 link.push_str(hyperlink);
             }
+            self.hyperlink_serials
+                .get_mut(slot..=slot)
+                .unwrap_or_default()
+                .fill(serial);
             self.hyperlink_highest_used = self.hyperlink_highest_used.max(index);
             index
         } else {
@@ -417,6 +430,8 @@ impl Ring {
             }
             self.hyperlink_highest_used += 1;
             self.hyperlinks.push(hyperlink.to_owned());
+            let serial = self.next_hyperlink_serial();
+            self.hyperlink_serials.push(serial);
             self.hyperlink_highest_used
         };
         self.hyperlink_given += 1;
@@ -430,14 +445,37 @@ impl Ring {
     /// every writable cell; here the pool is collected only once the
     /// hyperlinks given since the last collection reach the cells it swept,
     /// or on VTE's period ([`Ring::hyperlink_maybe_gc`]).
-    pub fn hyperlink_index(&mut self, hyperlink: &str) -> u32 {
+    pub(crate) fn hyperlink_index(&mut self, hyperlink: &str) -> u32 {
         self.hyperlink_current = 0;
         self.hyperlink_current = self.hyperlink_index_of(hyperlink);
         self.hyperlink_current
     }
 
+    /// The serial number the hyperlink of index `index` was given with;
+    /// `None` for no hyperlink or a free index.
+    pub(crate) fn hyperlink_serial(&self, index: u32) -> Option<u64> {
+        let slot = usize::try_from(index).ok()?;
+        if self.hyperlinks.get(slot).is_none_or(String::is_empty) {
+            return None;
+        }
+        self.hyperlink_serials.get(slot).copied()
+    }
+
+    /// The next serial number: from 1 up to the most an id of a shown
+    /// hyperlink holds, then from 1 again (after 2^43 hyperlinks given,
+    /// each of more than a byte read).
+    fn next_hyperlink_serial(&mut self) -> u64 {
+        let most = u64::MAX >> HyperlinkId::SERIAL_SHIFT;
+        self.hyperlink_serial = if self.hyperlink_serial >= most {
+            1
+        } else {
+            self.hyperlink_serial + 1
+        };
+        self.hyperlink_serial
+    }
+
     /// Marks the hyperlink of index `index` as hovered, which keeps it.
-    pub fn set_hyperlink_hover(&mut self, index: u32) {
+    pub(crate) fn set_hyperlink_hover(&mut self, index: u32) {
         self.hyperlink_hover = index;
     }
 }
@@ -447,6 +485,7 @@ mod tests {
     use super::{HYPERLINK_COUNT_MAX, HYPERLINK_GC_PERIOD, Ring};
     use crate::cell::Cell;
     use crate::row::Row;
+    use crate::shown::HyperlinkId;
 
     /// Verifies: REQ-TERMINAL-4. Technique: state-transition. Oracle: VTE
     /// 0.80.1's ring.cc.
@@ -551,6 +590,22 @@ mod tests {
         ring.set_hyperlink_hover(50);
         assert_eq!(ring.hyperlink_index("4;https://example.edu/"), 1);
         assert_eq!(ring.hyperlink(1), "4;https://example.edu/");
+    }
+
+    /// Verifies: REQ-TERMINAL-14. Technique: boundary. Oracle: specification
+    /// -- serial numbers go from 1 up to the most a shown hyperlink's id
+    /// holds, then from 1 again; no hyperlink and a free index have none.
+    #[test]
+    fn serial_numbers_go_round_at_the_most_an_id_holds() {
+        let most = u64::MAX >> HyperlinkId::SERIAL_SHIFT;
+        let mut ring = Ring::new(10);
+        assert_eq!(ring.hyperlink_serial(0), None);
+        ring.hyperlink_serial = most - 1;
+        let first = ring.hyperlink_index("a;https://example.org/");
+        assert_eq!(ring.hyperlink_serial(first), Some(most));
+        let second = ring.hyperlink_index("b;https://example.org/");
+        assert_eq!(ring.hyperlink_serial(second), Some(1));
+        assert_eq!(ring.hyperlink_serial(99), None);
     }
 
     /// Verifies: REQ-TERMINAL-2. Technique: boundary. Oracle: specification
