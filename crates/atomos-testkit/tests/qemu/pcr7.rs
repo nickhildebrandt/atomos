@@ -28,8 +28,8 @@ use std::path::Path;
 use atomos_attestation::event_log::prediction::{Change, Components, Database};
 use atomos_attestation::event_log::replay::Verified;
 use atomos_attestation::event_log::{Log, variable};
-use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_image::signature_list::{self, List, Signature, X509};
+use atomos_initramfs::{Content as Entry, Initramfs};
 use atomos_qemu::machine;
 use atomos_qemu::variables::{AUTHENTICATED_KEYS, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE};
 use atomos_testkit::qemu::{

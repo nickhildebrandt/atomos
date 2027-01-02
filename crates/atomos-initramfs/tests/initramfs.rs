@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_image::initramfs::{Content, Error, Initramfs};
+use atomos_initramfs::{Content, Error, Initramfs};
 
 /// One entry as an independent reader sees it.
 #[derive(Debug, PartialEq, Eq)]

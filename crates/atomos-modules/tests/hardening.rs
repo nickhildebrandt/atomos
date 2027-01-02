@@ -2057,7 +2057,7 @@ fn systemd_scores_a_unit_of_each_class_as_the_derivation_does() {
 )]
 fn a_measured_image_of_every_example_machine_keeps_each_unit_s_mount_namespace_as_it_is() {
     use atomos_engine::{deliver, measured};
-    use atomos_image::initramfs::Content;
+    use atomos_initramfs::Content;
     use atomos_modulekit::rootfs::Entry;
 
     let (mut namespaced, mut opened) = (0, 0);

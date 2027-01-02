@@ -24,6 +24,9 @@ kind = "own"
 atomos-syscall = { workspace = true }
 # The error numbers the kernel answers, and the stand-in answers as it.
 atomos-syscall-process = { workspace = true }
+# Each variable's name and vendor, named once for efivarfs and atomos's own
+# stub alike.
+atomos-uefi-identifiers = { workspace = true }
 # The attributes, a set of UEFI's bits.
 bitflags = { workspace = true }
 thiserror = { workspace = true }

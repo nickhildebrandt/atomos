@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_image::initramfs::{Content as Entry, Initramfs};
+use atomos_initramfs::{Content as Entry, Initramfs};
 use atomos_qemu::machine::{self, Bus};
 use atomos_testkit::qemu::{
     Machine, Machines, beside, booted_from, declared, described, plain, probe_data, workspace,
@@ -449,7 +449,7 @@ fn atomos_s_entry() -> atomos_image::load_option::LoadOption {
 /// entry there, and it not started -- it says so and stops, as it stops
 /// where the installation failed.
 fn beside_guest() -> String {
-    let vendor = atomos_uefi_variables::Vendor::GLOBAL.word();
+    let vendor = atomos_uefi_identifiers::Vendor::GLOBAL.word();
     let tail = atomos_s_tail().len();
     format!(
         r#"#!/bin/busybox sh
@@ -603,7 +603,7 @@ fn started_by_its_entry(
     // order: as unsigned sixteen-bit numbers, the attributes' two, then its.
     let number = probe
         .get("entry")
-        .and_then(|name| atomos_uefi_variables::Name::boot_entry_number(name))
+        .and_then(|name| atomos_uefi_identifiers::Name::boot_entry_number(name))
         .unwrap_or_else(|| panic!("no entry holds atomos's bytes:\n{said}"));
     let order = probe.get("order").copied().unwrap_or_default();
     // Two numbers of the attributes, then the entries, first to last.
@@ -667,7 +667,7 @@ fn named_as_the_firmware_names_the_disk(pieces: &probe_data::Pieces, number: u16
     for (name, entry) in &entries {
         eprintln!("{name}: {entry}, optional data {:02x?}", entry.optional);
     }
-    let name = atomos_uefi_variables::Name::boot_entry(number);
+    let name = atomos_uefi_identifiers::Name::boot_entry(number);
     let ours = entries.get(name.as_str()).unwrap_or_else(|| {
         let sent: Vec<&str> = pieces.every().map(|(piece, _)| piece).collect();
         panic!("{name} was not handed over, the probe sent {sent:?}:\n{said}")

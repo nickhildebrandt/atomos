@@ -14,7 +14,8 @@ use std::borrow::Cow;
 use std::path::Path;
 
 use atomos_error::said;
-use atomos_uefi_variables::{Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::Variables;
 
 use super::{Answer, value};
 
@@ -96,7 +97,7 @@ fn named(firmware: &Path) -> String {
 mod tests {
     use std::path::Path;
 
-    use atomos_uefi_variables::Variable;
+    use atomos_uefi_identifiers::Variable;
 
     use super::{Answer, requested};
 

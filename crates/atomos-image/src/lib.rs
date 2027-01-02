@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The encoders an image is made of: squashfs, the initramfs and the UKI, and
+//! The encoders an image is made of: squashfs and the UKI -- the initramfs
+//! by its one writer, `atomos-initramfs` -- and
 //! for a disk the GPT, the sparse raw file every hypervisor imports
 //! ([`raw`]) and the descriptor VMware reads it through ([`vmdk`]), the one
 //! reader of a PE image's headers the UKI and its signature are read through
-//! ([`pe`]), what the UKI will measure into PCR 11 ([`pcr`]) and the counter
+//! ([`atomos_pe`]), what the UKI will measure into PCR 11 ([`pcr`]) and the counter
 //! the TPM keeps a machine's minimum version in ([`floor`]) -- and the one
 //! reader, [`read`], that finds the UKI again in whatever a build or the
 //! installer wrote, by the one model of systemd-boot's menu,
@@ -30,6 +31,11 @@
 
 #![forbid(unsafe_code)]
 
+// The one reader of a PE image's headers, a crate of its own without the
+// standard library, which atomos's own stub reads the UKI by too: named
+// here as this crate's modules named it.
+use atomos_pe as pe;
+
 pub mod admission;
 pub mod authenticode;
 pub mod boot_entries;
@@ -38,14 +44,12 @@ pub mod disk;
 pub mod entries;
 pub mod floor;
 pub mod gpt;
-pub mod initramfs;
 pub mod installer;
 pub mod ipe;
 pub mod load_option;
 pub mod medium;
 pub mod overlay;
 pub mod pcr;
-pub mod pe;
 pub mod qcow2;
 pub mod raw;
 pub mod read;

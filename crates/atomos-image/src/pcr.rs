@@ -14,10 +14,12 @@
 //! key signed, or one changed by a byte, opens nothing (decision 0065).
 //!
 //! **What the stub measures** (systemd 257's `linuxx64.efi.stub`, the one
-//! the build takes from Debian, and the only one it signs for): every
-//! section of the image it knows and that is not empty loaded, in its own
-//! order -- the name with its terminating nought, then the section as it is
-//! loaded -- each extended into PCR 11, which starts as noughts:
+//! the build takes from Debian, and the only one it signs for, and atomos's
+//! own stub alike): every section of the image it knows and that is not
+//! empty loaded, in its own order -- the name with its terminating nought,
+//! then the section as it is loaded -- each extended into PCR 11, which
+//! starts as noughts, by the one model both read
+//! ([`atomos_pe::uki::measured`]):
 //!
 //! ```text
 //! PCR11 = SHA256(PCR11 || SHA256(".linux\0")), then SHA256(PCR11 || SHA256(kernel)), ...
@@ -57,8 +59,8 @@ use std::collections::BTreeMap;
 use atomos_cryptography::digest::{Standard, standard};
 use atomos_cryptography::tpm_policy::pcrsig::{Measured, MeasuredPolicy};
 use atomos_cryptography::tpm_policy::{self, Pcr};
+use atomos_initramfs::{Content, Initramfs};
 
-use crate::initramfs::{Content, Initramfs};
 use crate::uki;
 
 /// The PCR the stub measures the image into, and the signed policy binds:
@@ -83,15 +85,6 @@ pub const SECURE_BOOT_PCR: u8 = Pcr::SECURE_BOOT.index();
 /// The systemd whose stub's measurements this follows: its `UnifiedSection`
 /// list and order, which another release may change (258 adds `.efifw`).
 pub const STUB_RELEASE: u32 = 257;
-
-/// The sections systemd 257's stub measures, in the order it measures them:
-/// its own `UnifiedSection`, with `.pcrsig` left out -- the signature cannot
-/// be part of what it signs. A section the image does not carry, or carries
-/// empty loaded, is passed over, as the stub passes it over.
-const MEASURED: [&str; 13] = [
-    ".linux", ".osrel", ".cmdline", ".initrd", ".ucode", ".splash", ".dtb", ".uname", ".sbat",
-    ".pcrpkey", ".profile", ".dtbauto", ".hwids",
-];
 
 /// The stub's section that names it, `#### LoaderInfo: systemd-stub <version>
 /// ####`.
@@ -132,6 +125,26 @@ pub enum Error {
     /// `.pcrsig` could not be written: what the one JSON writer said.
     #[error("pcr: .pcrsig could not be written")]
     Written(#[source] atomos_json::Error),
+}
+
+impl From<crate::pe::uki::Error> for Error {
+    /// What the one model of a UKI's sections refused, as this module says
+    /// it: a profile the image does not carry as the image's, a section
+    /// padded as its own.
+    fn from(error: crate::pe::uki::Error) -> Self {
+        match error {
+            crate::pe::uki::Error::NoProfile(missing) => Self::Uki(missing.into()),
+            crate::pe::uki::Error::Padded {
+                word,
+                loaded,
+                stored,
+            } => Self::Padded {
+                word,
+                loaded,
+                stored,
+            },
+        }
+    }
 }
 
 /// `pcr` of the SHA-256 bank extended with `digest`: SHA-256 of the old
@@ -219,7 +232,8 @@ pub const SETUP_PROFILE: u32 = 1;
 /// 257's, and [`Error::Padded`] for a measured section larger loaded than
 /// stored.
 pub fn measured(image: &[u8], profile: u32) -> Result<[u8; 32], Error> {
-    let magic = uki::located(image, MAGIC, profile)?;
+    let sections = crate::pe::read(image).map_err(uki::unreadable)?.sections;
+    let magic = crate::pe::uki::located(&sections, MAGIC, profile).map_err(uki::Error::from)?;
     let version = magic.and_then(|magic| stub_version(magic.stored));
     if !version.is_some_and(of_the_release) {
         return Err(Error::Stub {
@@ -230,37 +244,18 @@ pub fn measured(image: &[u8], profile: u32) -> Result<[u8; 32], Error> {
             },
         });
     }
+    let measurements = crate::pe::uki::measured(&sections, profile)?;
     let mut pcr = [0u8; 32];
-    for word in MEASURED {
-        // Empty loaded is not there: the stub's `PE_SECTION_VECTOR_IS_SET`.
-        let Some(section) =
-            uki::located(image, word, profile)?.filter(|section| section.loaded != 0)
-        else {
-            continue;
-        };
-        if usize::try_from(section.loaded).ok() != Some(section.stored.len()) {
-            return Err(Error::Padded {
-                word,
-                loaded: section.loaded,
-                stored: section.stored.len(),
-            });
+    for measurement in measurements {
+        for measured in [measurement.named.as_bytes(), measurement.data] {
+            pcr = extend(
+                &pcr,
+                &atomos_cryptography::digest::standard(
+                    atomos_cryptography::digest::Standard::TcgPcClientEvent,
+                    measured,
+                ),
+            );
         }
-        let mut named = word.as_bytes().to_vec();
-        named.push(0);
-        pcr = extend(
-            &pcr,
-            &atomos_cryptography::digest::standard(
-                atomos_cryptography::digest::Standard::TcgPcClientEvent,
-                &named,
-            ),
-        );
-        pcr = extend(
-            &pcr,
-            &atomos_cryptography::digest::standard(
-                atomos_cryptography::digest::Standard::TcgPcClientEvent,
-                section.stored,
-            ),
-        );
     }
     Ok(pcr)
 }
@@ -418,8 +413,8 @@ pub fn written(signed: &[Signed]) -> Result<Vec<u8>, Error> {
 ///
 /// # Errors
 ///
-/// [`crate::initramfs::Error`] where the archive cannot be written.
-pub fn laid(public: Vec<u8>) -> Result<Vec<u8>, crate::initramfs::Error> {
+/// [`atomos_initramfs::Error`] where the archive cannot be written.
+pub fn laid(public: Vec<u8>) -> Result<Vec<u8>, atomos_initramfs::Error> {
     let mut archive = Initramfs::new();
     archive.add(
         atomos_image_names::READY_POLICY_KEY,
@@ -476,9 +471,40 @@ mod tests {
     use atomos_cryptography::digest::{Standard, standard};
 
     use super::{
-        KERNEL_BOOT_PCR, KERNEL_CONFIG_PCR, POOLS_READY_PATH, Phase, READY_PATH, SECURE_BOOT_PCR,
-        Signed, after, extend, of_the_release, policy, ready_path, stub_version, written,
+        Error, KERNEL_BOOT_PCR, KERNEL_CONFIG_PCR, POOLS_READY_PATH, Phase, READY_PATH,
+        SECURE_BOOT_PCR, Signed, after, extend, of_the_release, policy, ready_path, stub_version,
+        written,
     };
+
+    /// Verifies: REQ-BOOT-273. Technique: partition -- each refusal of the
+    /// one model. Oracle: this module's errors -- a profile the image does
+    /// not carry is the image's, a padded section this module's own.
+    #[test]
+    fn the_model_s_refusals_are_said_as_this_module_says_them() {
+        let missing = atomos_pe::uki::NoProfile {
+            asked: 3,
+            carried: 2,
+        };
+        assert!(matches!(
+            Error::from(atomos_pe::uki::Error::NoProfile(missing)),
+            Error::Uki(crate::uki::Error::NoProfile {
+                asked: 3,
+                carried: 2
+            })
+        ));
+        assert!(matches!(
+            Error::from(atomos_pe::uki::Error::Padded {
+                word: ".linux",
+                loaded: 9,
+                stored: 4
+            }),
+            Error::Padded {
+                word: ".linux",
+                loaded: 9,
+                stored: 4
+            }
+        ));
+    }
 
     #[test]
     fn the_ready_phase_s_path_is_headed_by_the_pools_word_where_the_barrier_measures_it() {
@@ -696,7 +722,7 @@ mod tests {
         // the archive of any key's from the end, byte for byte as it was
         // laid; an initramfs that does not end with one -- none, one
         // followed by more, one changed -- whole.
-        use crate::initramfs::{Content, Initramfs};
+        use atomos_initramfs::{Content, Initramfs};
         let mut archive = Initramfs::new();
         archive
             .add("init", 0o755, Content::File(b"the init".to_vec()))

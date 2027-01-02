@@ -14,7 +14,8 @@
 //! somebody chose the next start, and it is left to them -- kept open, and
 //! spent through what made it ([`atomos_uefi_variables::Held`]).
 
-use atomos_uefi_variables::{Attributes, Held, Value, Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::{Attributes, Held, Value, Variables};
 
 /// Why the next start was not held to Setup, or not given back.
 #[derive(Debug, thiserror::Error)]
@@ -66,7 +67,8 @@ impl Armed {
 
 #[cfg(test)]
 mod tests {
-    use atomos_uefi_variables::{StandIn, Variable};
+    use atomos_uefi_identifiers::Variable;
+    use atomos_uefi_variables::StandIn;
 
     use super::Armed;
 

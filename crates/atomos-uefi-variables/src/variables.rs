@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use atomos_syscall::fs::InodeFlags;
+use atomos_uefi_identifiers::{Name, Variable, Vendor};
 
-use crate::naming::{Name, Variable, Vendor};
 use crate::value::{APPEND_WRITE, Attributes, Value, written};
 
 /// The most a variable's read takes: by far more than any firmware keeps of
@@ -481,10 +481,11 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::fmt::Write as _;
 
+    use atomos_uefi_identifiers::{Name, Variable, Vendor};
     use proptest::prelude::*;
 
     use super::{Doing, Error, Variables};
-    use crate::{Attributes, Name, StandIn, Value, Variable, Vendor};
+    use crate::{Attributes, StandIn, Value};
 
     /// A test's directory and the stand-in for efivarfs in it.
     fn stand_in() -> (tempfile::TempDir, StandIn) {

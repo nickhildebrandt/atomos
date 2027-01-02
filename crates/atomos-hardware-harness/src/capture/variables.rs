@@ -35,7 +35,8 @@
 
 use std::collections::BTreeMap;
 
-use atomos_uefi_variables::{EFIVARS, Name, Value, Variable, Variables, Vendor};
+use atomos_uefi_identifiers::{Name, Variable, Vendor};
+use atomos_uefi_variables::{EFIVARS, Value, Variables};
 
 use super::Captured;
 use super::archive::Archive;
@@ -293,7 +294,8 @@ pub fn captured(machine: &Machine, check: &Check) -> Captured {
 
 #[cfg(test)]
 mod tests {
-    use atomos_uefi_variables::{Attributes, EFIVARS, Vendor};
+    use atomos_uefi_identifiers::Vendor;
+    use atomos_uefi_variables::{Attributes, EFIVARS};
 
     use super::{Read, captured, lock, read_as, request, state};
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
@@ -490,11 +492,11 @@ mod tests {
                 (format!("db-{SECURITY}"), database.clone()),
                 (format!("MokListRT-{GLOBAL}"), with(b"not read")),
                 (
-                    atomos_uefi_variables::Variable::MEMORY_OVERWRITE_REQUEST.file_name(),
+                    atomos_uefi_identifiers::Variable::MEMORY_OVERWRITE_REQUEST.file_name(),
                     with(&[0x11]),
                 ),
                 (
-                    atomos_uefi_variables::Variable::MEMORY_OVERWRITE_REQUEST_LOCK.file_name(),
+                    atomos_uefi_identifiers::Variable::MEMORY_OVERWRITE_REQUEST_LOCK.file_name(),
                     with(&[0]),
                 ),
             ],

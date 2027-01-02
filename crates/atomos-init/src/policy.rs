@@ -30,14 +30,16 @@
 //! the image does not carry -- a boot entry's initrd, which systemd's stub
 //! takes from release 261 on (REQ-BOOT-255).
 //!
-//! Where the stub lays them and where systemd and the device signer read
-//! them are the interface's ([`atomos_init_interface::policy`]).
+//! Where the stub lays them is `atomos_image_names::policy`'s, and where
+//! systemd and the device signer read them the interface's
+//! ([`atomos_init_interface::policy`]).
 //!
 //! [decision 0065]: ../../../docs/decisions/0065-the-signed-pcr-policy.md
 
 use std::path::{Path, PathBuf};
 
-use atomos_init_interface::policy::{FILES, TO};
+use atomos_image_names::policy::FILES;
+use atomos_init_interface::policy::TO;
 
 /// Where the build lays the `ready` phase's key in the initramfs.
 pub const READY_FROM: &str = atomos_image_names::READY_POLICY_KEY;
@@ -174,7 +176,8 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
-    use atomos_init_interface::policy::{FILES, TO};
+    use atomos_image_names::policy::FILES;
+    use atomos_init_interface::policy::TO;
 
     use super::{Error, Handed, READY_FROM, READY_KEY, hand};
 

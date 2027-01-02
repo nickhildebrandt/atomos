@@ -17,7 +17,7 @@
 use std::path::Path;
 
 use atomos_image::entries::{self, Kind, Version};
-use atomos_image::initramfs::Initramfs;
+use atomos_initramfs::Initramfs;
 use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 

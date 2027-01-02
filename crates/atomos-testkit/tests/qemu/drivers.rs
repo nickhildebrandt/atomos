@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Xz;
-use atomos_image::initramfs::{Content as Entry, Initramfs};
+use atomos_initramfs::{Content as Entry, Initramfs};
 use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::modinfo::{self, Modinfo};
 use atomos_kernel_modules::soft::{self, Softdep};

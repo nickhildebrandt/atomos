@@ -234,7 +234,7 @@ const LOADER_VARIABLES: Guid = Guid::new(
 /// the trial.
 fn trial_firmware(at: &Path) -> Firmware {
     use atomos_hardware_harness::claims::rollback::TRIAL_ID;
-    use atomos_uefi_variables::Variable;
+    use atomos_uefi_identifiers::Variable;
     with_secure_boot_off(at).changed(at, "trial-named.vars.fd", |store| {
         store
             .set(

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "squashfs, initramfs and UKI encoders"
+description = "squashfs and UKI encoders"
 
 [package.metadata.atomos]
 domain = "build"
@@ -59,12 +59,20 @@ atomos-image-names = { workspace = true }
 # set up with: atomos-init's (§5, as atomos-pools reads a partition table by
 # PID 1's reader).
 atomos-init = { workspace = true }
+# The archive the `ready` key is laid in, written by the one writer of the
+# newc archive the kernel unpacks.
+atomos-initramfs = { workspace = true }
 # `.pcrsig` written as systemd-measure writes it, in the one type the
 # machine reads it by, by the one JSON writer (decision 0007).
 atomos-json = { workspace = true }
 # The name the system goes by, which atomos's entry in the firmware's boot
 # menu is called (decision 0429).
 atomos-namespace = { workspace = true }
+# A PE image's headers read, and a UKI's sections by profile with what
+# the stub measures of them: the one reader and the one model, shared with
+# atomos's own stub, so that the PCR 11 predicted here is the one it
+# measures.
+atomos-pe = { workspace = true }
 # The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
 # roadmap M3.403): an admission file and the first line a disk's format is
 # told by; and, in the tests, the workspace's one seeded stream, which the
@@ -89,8 +97,8 @@ atomos-syscall = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
-# The vendors' GUIDs as efivarfs writes them, the stored ones held to them.
-atomos-uefi-variables = { workspace = true }
+# The vendors' GUIDs, each named once, the stored ones held to them.
+atomos-uefi-identifiers = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

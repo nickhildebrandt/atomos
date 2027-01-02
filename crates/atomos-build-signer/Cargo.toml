@@ -27,6 +27,9 @@ atomos-error = { workspace = true }
 # What a UKI's Authenticode signs and the PCR policy a value makes: the
 # image format's, built here from the fields a request carries.
 atomos-image = { workspace = true }
+# The archive the `ready` key is laid in, written by the one writer of the
+# newc archive the kernel unpacks.
+atomos-initramfs = { workspace = true }
 # The db key's certificate made by the Secure Boot signer's profile, as
 # every certificate of atomos's is (decision 0346).
 atomos-pki = { workspace = true }

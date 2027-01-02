@@ -73,7 +73,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_quantity_notation::{Memory, Notation, Rounding, Stored};
 use atomos_syscall_process::bounded;
-use atomos_uefi_variables::{Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::Variables;
 use serde::Serialize;
 
 use crate::capability::Capability;
@@ -1099,7 +1100,7 @@ pub(crate) mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
 
-    use atomos_uefi_variables::Variable;
+    use atomos_uefi_identifiers::Variable;
     use proptest::prelude::*;
 
     use super::{Disk, Inventory, KernelSme, MemoryEncryption, SecureBoot, Unread};

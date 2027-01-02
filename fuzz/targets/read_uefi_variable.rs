@@ -11,7 +11,8 @@
 //!
 //! Checksums: none.
 
-use atomos_uefi_variables::{Name, Value};
+use atomos_uefi_identifiers::Name;
+use atomos_uefi_variables::Value;
 
 /// One run: the input read as a variable's file, and as its name.
 fn exercise(data: &[u8]) {
