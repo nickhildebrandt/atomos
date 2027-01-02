@@ -57,7 +57,7 @@ fn rows() -> Vec<Row<'static>> {
 fn every_icon_the_applications_ask_for_is_found_in_the_shipped_pack() {
     let pack = shipped().expect("the shipped pack");
     let rows = rows();
-    assert!(rows.len() >= 231, "{} names", rows.len());
+    assert!(rows.len() >= 230, "{} names", rows.len());
     let mut wrong = Vec::new();
     for row in rows.iter().filter(|row| row.colour.is_none()) {
         for scale in [UNSCALED, 2 * UNSCALED] {

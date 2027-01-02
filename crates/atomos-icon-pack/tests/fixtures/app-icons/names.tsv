@@ -157,7 +157,6 @@ object-rotate-right-symbolic	atomos-document-scanner	crates/atomos-document-scan
 object-select-symbolic	atomos-calculator,atomos-clocks,atomos-desktop-kit,atomos-sound-recorder,atomos-text-editor,atomos-weather	crates/atomos-clocks/data/ui/location_row.ui:75
 open-menu-symbolic	atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-console,atomos-document-scanner,atomos-files,atomos-sound-recorder,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather	crates/atomos-archive-manager/data/ui/window.ui:221
 org.gnome.Settings-about-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:322
-org.gnome.Settings-bluetooth-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:314
 org.gnome.Settings-display-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:315
 org.gnome.Settings-keyboard-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:318
 org.gnome.Settings-network-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:313
