@@ -119,7 +119,7 @@ fn panel() -> String {
 
 /// The drop-in that takes GTK 4's switch out of the panel's unit: the
 /// breaker's session, whose list lacks it for the panel.
-fn breaker() -> String {
+fn panel_breaker() -> String {
     format!("/run/systemd/system/{}.d/50-accessibility.conf", panel())
 }
 
@@ -493,7 +493,7 @@ pub(crate) fn no_program_of_the_session_asks_her_program_for_an_accessibility_bu
 
     // The breakers. The panel's unit without `GTK_A11Y=none`, started again
     // while the name is held, asks for the bus.
-    let (panel, breaker) = (panel(), breaker());
+    let (panel, breaker) = (panel(), panel_breaker());
     as_root(
         port,
         root,
