@@ -175,6 +175,7 @@ fn engine_built(profile: &ColorProfile) -> u64 {
 /// 441,670 entries of `A2B0` -- ten MiB, inside the bound of a profile's
 /// bytes, which the engine read once an entry, terabytes of copying -- is
 /// refused at its count, byte 128, before the engine reads a byte of it.
+/// Escape: ESC-129.
 #[test]
 fn a_table_naming_one_large_lut_for_every_entry_is_refused_at_its_count() {
     let lut = mft1(119);
@@ -204,7 +205,7 @@ fn a_table_naming_one_large_lut_for_every_entry_is_refused_at_its_count() {
 /// Verifies: REQ-COLOUR-12. Technique: partition. Oracle: specification
 /// (a tag table names each tag once, ISO 15076-1 7.3): a table that names
 /// `A2B0` twice is refused at its second entry, naming the tag, where the
-/// engine read the table twice; once, it reads.
+/// engine read the table twice; once, it reads. Escape: ESC-129.
 #[test]
 fn a_table_naming_a_signature_twice_is_refused_at_its_second_entry() {
     let lut = mft1(2);
@@ -235,7 +236,7 @@ fn a_table_naming_a_signature_twice_is_refused_at_its_second_entry() {
 /// `mft1` shared by the three intents from the device and the three into
 /// it -- the engine builds its values for each -- is read where the six
 /// builds are within the values a profile's bytes may build, and refused
-/// at the entry past them; the one that passed reads alone.
+/// at the entry past them; the one that passed reads alone. Escape: ESC-129.
 #[test]
 fn one_table_shared_by_every_intent_is_read_within_the_values_and_refused_past_them() {
     let lut = mft1(33);
