@@ -326,16 +326,38 @@ unsafe extern "efiapi" fn locate_device_path(
     // SAFETY: UE-2 -- the caller's path: the vendor node whole.
     let node = unsafe { std::slice::from_raw_parts(at, 20) };
     assert_eq!(&node[..4], [4, 3, 20, 0]);
-    if !fake(|fake| fake.registered) {
+    // The handle that has the path: one registered before the stub, or
+    // the last that installed it and has not uninstalled it.
+    let found = fake(|fake| {
+        if fake.registered {
+            return Some(Handle(ptr::dangling_mut()));
+        }
+        let standing = |handle: usize| {
+            let on = |list: &[(usize, Guid, usize)]| {
+                list.iter()
+                    .filter(|(at, protocol, _)| *at == handle && *protocol == LOAD_FILE2)
+                    .count()
+            };
+            on(&fake.installed) > on(&fake.uninstalled)
+        };
+        fake.installed
+            .iter()
+            .rev()
+            .find(|(handle, protocol, interface)| {
+                *protocol == DEVICE_PATH && *interface == at as usize && standing(*handle)
+            })
+            .map(|(handle, _, _)| Handle(*handle as *mut c_void))
+    });
+    let Some(found) = found else {
         return NOT_FOUND;
-    }
+    };
     // SAFETY: UE-2 -- within the caller's path, over its vendor node, to the end,
     // as a firmware does where a handle's path is the whole of it.
     let end = unsafe { at.add(20) };
     // SAFETY: UE-2 -- the caller's output.
     unsafe { path.write(end) };
     // SAFETY: UE-2 -- the caller's output.
-    unsafe { device.write(Handle(ptr::dangling_mut())) };
+    unsafe { device.write(found) };
     SUCCESS
 }
 
@@ -919,6 +941,8 @@ fn the_initrd_is_served_through_load_file2_and_taken_back() {
     assert_eq!(status, INVALID_PARAMETER);
     let tables = tables();
     let registered = tables.register_initrd(&mut file).expect("registered");
+    // The initrd the kernel would load is the one on its handle.
+    assert_eq!(tables.initrd_handle(), Some(registered.handle()));
     // A second registration while the first stands: the path refused.
     let mut again = InitrdFile::of(&initrd);
     assert_eq!(
@@ -926,6 +950,7 @@ fn the_initrd_is_served_through_load_file2_and_taken_back() {
         Some(ALREADY_STARTED)
     );
     drop(registered);
+    assert_eq!(tables.initrd_handle(), None, "taken back, none registered");
     fake(|fake| {
         let installed: Vec<Guid> = fake.installed.iter().map(|(_, guid, _)| *guid).collect();
         assert_eq!(installed, [DEVICE_PATH, LOAD_FILE2]);
