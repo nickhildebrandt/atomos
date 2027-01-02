@@ -175,7 +175,10 @@ pub fn member(
     let directory = device.join(class).join(name);
     std::fs::create_dir_all(&directory)?;
     let parent = steps.last().map_or("devices", |step| step.name);
-    linked(&format!("../../../{parent}"), &directory.join("device"))?;
+    // From `<device>/<class>/<name>` up past the device; counted, as a
+    // climb written out reads as one of this crate's own directory.
+    let back = format!("{}{parent}", "../".repeat(3));
+    linked(&back, &directory.join("device"))?;
     let below: Vec<&str> = steps.iter().map(|step| step.name).collect();
     entered(
         sys,
