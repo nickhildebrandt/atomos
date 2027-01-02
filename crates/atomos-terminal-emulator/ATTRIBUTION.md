@@ -74,12 +74,16 @@ headers, each line with the files that carry it:
         (parser-seq.py)
     Copyright © 2018, 2020 Christian Persch
         (modes.py)
+    Copyright © 2018–2019 Egmont Koblinger
+        (bidi.cc, bidi.hh, ringview.cc, ringview.hh)
     Copyright © 2021, 2022, 2023 Christian Persch
         (termprops.hh)
     Copyright © 2022 Christian Persch
         (uuid.cc)
     Copyright © 2022, 2023 Christian Persch
         (uuid.hh)
+    Copyright © 2023 Christian Hergert
+        (bidiarrays.hh)
     Copyright © 2023 Christian Persch
         (color-parser.cc, color.hh)
     Copyright © 2024 Tau Gärtli
@@ -300,9 +304,10 @@ and scripts, and the history's file, its compression and its cipher --
 each unit of VTE's `src/` with its reason under [Not taken](#not-taken).
 Left to the rest of the port's second part: the compression of the
 history's blocks and their bound in bytes, the reflow of rows on a resize
-(`Ring::rewrap`), the bidirectional text (`bidi.cc`, `ringview.cc`), the
-selection and search (`regex.cc`) with the writing out of the rows' text
-(`Ring::write_contents`).
+(`Ring::rewrap`), the selection and search (`regex.cc`) with the writing
+out of the rows' text (`Ring::write_contents`). The bidirectional layout
+of the rows a view shows (`bidi.cc`, `ringview.cc`) is roadmap M22.722's,
+on atomos-text's one algorithm in fribidi's place.
 
 Each line of `## Files` below says what its file changed against VTE's
 and why, by the numbers of the departures the port's page lists
@@ -461,6 +466,9 @@ beyond them VTE's names are written in Rust's case (`DECSLRM_OR_SCOSC` as
 `m_` and `_vte_` are dropped, and many of the crate's items name in their
 documentation the item of VTE they translate.
 
+- `vte:src/bidi.hh` `BidiRow::vis_get_shaped_char` -> `src/bidi.rs` `BidiRow::vis_form`
+- `vte:src/bidi.hh` `BidiRunner` -> `src/bidi.rs` `Paragraph`
+- `vte:src/bidi.hh` `vte_bidi_get_mirror_char` -> `src/bidi.rs` `mirror`
 - `vte:src/cell.hh` `VteCell` -> `src/cell.rs` `Cell`
 - `vte:src/cell.hh` `VteCellAttr` -> `src/cell.rs` `Attributes`
 - `vte:src/vteunistr.cc` `VTE_UNISTR_START` -> `src/cluster.rs` `CLUSTER_START`
@@ -474,6 +482,8 @@ documentation the item of VTE they translate.
 - `vte:src/parser.hh` `vte_seq_t` -> `src/parser/mod.rs` `Sequence`
 - `vte:src/parser-string.hh` `vte_seq_string_t` -> `src/parser/string.rs` `ControlString`
 - `vte:src/parser-glue.hh` `StringTokeniser` -> `src/parser/tokeniser.rs` `Tokeniser`
+- `vte:src/ringview.hh` `RingView::get_bidirow` -> `src/ringview.rs` `RingView::row`
+- `vte:src/vtedefines.hh` `VTE_RINGVIEW_PARAGRAPH_LENGTH_MAX` -> `src/ringview.rs` `PARAGRAPH_LENGTH_MAX`
 - `vte:src/vterowdata.hh` `VteRowData` -> `src/row.rs` `Row`
 - `vte:src/vtestream-file.h` `VteFileStream` -> `src/stream.rs` `Stream`
 - `vte:src/tabstops.hh` `Tabstops::get_next` -> `src/tabstops.rs` `Tabstops::next`
@@ -494,9 +504,6 @@ What of VTE's `src/` the crate did not take, a unit each, and why
 (CONTRIBUTING §5d rule 47; the units are `ci/adopted/vte.units`).
 
 - `vte:src/app/` -- VTE's test application, a GTK window around the widget; the emulator has no window
-- `vte:src/bidi.cc` -- the bidirectional reordering of rows (with fribidi) for the view; the second part of the port (B3)
-- `vte:src/bidi.hh` -- the declarations of bidi.cc; the second part of the port (B3)
-- `vte:src/bidiarrays.hh` -- the bidirectional algorithm's arrays for the view; BiDi comes with the second part of the port (B3)
 - `vte:src/box-drawing.hh` -- the bitmaps the view draws box-drawing characters from; the emulator draws nothing
 - `vte:src/buffer.h` -- GLib's byte array under another name; the crate holds its bytes in Rust's own types
 - `vte:src/cairo-glue.hh` -- C++ glue for cairo, which the view draws with; no drawing here
@@ -568,8 +575,6 @@ What of VTE's `src/` the crate did not take, a unit each, and why
 - `vte:src/refptr.hh` -- reference-counted GObject pointers; no GObject here
 - `vte:src/regex.cc` -- regular expressions for search and matching; the second part of the port (B3)
 - `vte:src/regex.hh` -- the declarations of regex.cc; the second part of the port (B3)
-- `vte:src/ringview.cc` -- the rows the view shows, reordered for BiDi; the second part of the port (B3)
-- `vte:src/ringview.hh` -- the declarations of ringview.cc; the second part of the port (B3)
 - `vte:src/scheduler.cc` -- the widget's frame scheduler; no widget here
 - `vte:src/scheduler.h` -- the declarations of scheduler.cc; no widget here
 - `vte:src/slowcat.c` -- a program that writes a file slowly, for VTE's developers; not a part of the library
@@ -634,6 +639,9 @@ What of VTE's `src/` the crate did not take, a unit each, and why
 Each file of `src/` against the files of VTE it follows, what changed and
 why; the files of VTE are hashed in `ci/adopted/vte.sha256`.
 
+- `vte:src/bidi.cc` -> `src/bidi.rs` -- the bidirectional layout of a row translated from C++ into Rust, the paragraph resolved by unicode-bidi on `atomos_text::bidirectional::Properties` in fribidi's place, each visual cell given its letter's joining form by `atomos_text::joining` in place of an Arabic presentation form, the letters of every script joined in an explicit row, the joining types read in logical order and a letter an override sets against its script's direction given no form, and a fragment first in a row shown as a cell of its own: one algorithm on the one source the user interface runs it on (decision 0397, REQ-TEXT-3; departure 57), no table of presentation forms of the emulator's own and every joining script joined (departures 58 and 60), Mongolian and Phags-pa joined as their text runs (departure 59), and no input panics (REQ-TERMINAL-2; departure 63 of the port's page)
+- `vte:src/bidi.hh` -> `src/bidi.rs` -- `BidiRow` translated from C++ into Rust, its four arrays one of visual cells and one of logical columns, empty for the trivial mapping: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
+- `vte:src/bidiarrays.hh` -> `src/bidi.rs` -- the growing arrays of characters and indices fribidi is handed, as Rust's own vectors of the paragraph's text and its cells: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
 - `vte:src/attr.hh` -> `src/cell.rs` -- the attributes' bits translated from C++ into Rust, as constants and methods: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
 - `vte:src/cell.hh` -> `src/cell.rs` -- the cell translated from C++ into Rust, packed into VTE's 20 bytes as VTE packs it: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333), its cells as small as VTE's
 - `vte:src/color-triple.hh` -> `src/cell.rs` -- the three colours of a cell translated from C++ into Rust, packed as VTE packs them: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
@@ -667,6 +675,9 @@ why; the files of VTE are hashed in `ci/adopted/vte.sha256`.
 - `vte:src/ring.cc` -> `src/ring.rs` -- the ring translated from C++ into Rust but its rewrap and its writing out (`rewrap`, `write_contents`), its history's streams in memory, the writable part shrunk back on a resize, its oldest rows frozen, a known hyperlink found by a hash map that shares the pool's one copy of its text, the pool collected once enough bytes of new hyperlinks were read, a hyperlink's text no longer used dropped without wiping, its memory given back, each index given with a serial number, the last attributes' hyperlink read back without making it the current one, a history no freezing wrote read as no row, a hyperlink of the history asked for giving its `id;uri` alone, the rows a taller screen takes in thawed at once, and a lowered bound's dropped rows let go of at once: the history is kept in no file and the rewrap is the port's second part (departures 3 and 5), time is bounded per byte (REQ-TERMINAL-2; departure 4), no other process reads the daemon's memory (departure 6), what a terminal holds is bounded (REQ-TERMINAL-21; departures 6 and 52), the hyperlink being written stays held (departure 42), no input panics (departure 43), a question gives no index (departure 44), the screen's rows are read without changing the ring (departure 46), memory is freed when the bound is lowered (departure 47), and a shown hyperlink's id is never given to another (departure 50 of the port's page); not-forwarded: the port is not offered back to VTE, as this record's head says
 - `vte:src/ring.hh` -> `src/ring.rs` -- its declarations translated from C++ into Rust, a row's record and an attribute change written in a fixed byte order, little-endian: the history is read back by this crate alone, the same on every machine (departure 3 of the port's page)
 - `vte:src/vtedefines.hh` -> `src/ring.rs` -- the definitions `VTE_HYPERLINK_COUNT_MAX`, `VTE_HYPERLINK_IDX_TARGET_IN_STREAM`, `VTE_HYPERLINK_ID_LENGTH_MAX`, `VTE_HYPERLINK_URI_LENGTH_MAX` and `VTE_HYPERLINK_TOTAL_LENGTH_MAX` alone, as Rust constants and functions: each definition of the file is taken by the crate's file that uses it
+- `vte:src/ringview.cc` -> `src/ringview.rs` -- the rows a view shows and their context translated from C++ into Rust, the rows read where the ring holds them instead of copied, laid out anew at each update instead of kept with a mark of being out of date: the view decides when it draws, and one path lays out (departure 62 of the port's page)
+- `vte:src/ringview.hh` -> `src/ringview.rs` -- `RingView`'s declarations translated from C++ into Rust, without its pause and its settings of BiDi and shaping, both always on: GNOME's terminals leave them on (departure 61 of the port's page)
+- `vte:src/vtedefines.hh` -> `src/ringview.rs` -- the definitions `VTE_RINGVIEW_PARAGRAPH_LENGTH_MAX` alone, as Rust constants and functions: each definition of the file is taken by the crate's file that uses it
 - `vte:src/vterowdata.cc` -> `src/row.rs` -- a row of cells translated from C++ into Rust: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
 - `vte:src/vterowdata.hh` -> `src/row.rs` -- its declarations translated from C++ into Rust: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
 - `vte:src/vtestream-base.h` -> `src/stream.rs` -- the stream's interface translated from C++ into Rust as the methods of its one kind of stream, with no class: the history has one kind of stream, kept in memory
@@ -677,6 +688,7 @@ why; the files of VTE are hashed in `ci/adopted/vte.sha256`.
 - own -> `src/shown/mod.rs` -- the row as shown, its cells, styles and hyperlinks' ids (departure 50 of the port's page)
 - `vte:src/tabstops.hh` -> `src/tabstops.rs` -- the tab stops translated from C++ into Rust, a narrowed screen's stops ended at its width and a tab width of 0 setting no stops: every search the emulator makes ends at a margin, no stale stop is found after widening, and no input divides by zero (departures 32 and 33 of the port's page)
 - `vte:src/vtedefines.hh` -> `src/tabstops.rs` -- the definitions `VTE_TAB_WIDTH` alone, as Rust constants and functions: each definition of the file is taken by the crate's file that uses it
+- `vte:src/vte.cc` -> `src/terminal/bidi.rs` -- the ring view set up for the rows drawn and the arrow keys swapped under `VTE_BIDI_SWAP_ARROW_KEYS`, translated from C++ into Rust, both always on where VTE has `enable-bidi` to turn them off: GNOME's terminals leave it on (departure 61 of the port's page)
 - `vte:src/vteseq.cc` -> `src/terminal/cursor.rs` -- the handlers that move the cursor and set tab stops, and the C0 controls, translated from C++ into Rust, the bell queued as one event in place of a bell rate-limited by a timer: the emulator has no timers, and the view rings and limits the bell (departure 17 of the port's page)
 - `vte:src/vteseq.cc` -> `src/terminal/dispatch.rs` -- the dispatch of each command to its handler, generated once in the order of `parser-seq.py` from it and the file's comments, every command VTE compiles out kept as an empty arm with VTE's comment: one dispatch for every command of the table, which the tests and the fuzz target reach (departure 8 of the port's page)
 - `vte:src/vteseq.cc` -> `src/terminal/edit.rs` -- the handlers that insert, delete, erase, scroll and repeat, and DEC's rectangles, translated from C++ into Rust, DECFRA's fill refusing marks of no width alone and read as UTF-8 alone, and `copy_rect` taking a cell that claims no column as one column and copying the cells past a row's end empty: no table of the workspace tells category Mc, the emulator reads no PC-TERM data syntax (departures 14 and 15), and time is bounded per byte with no read past a row (REQ-TERMINAL-2; departure 16 of the port's page)

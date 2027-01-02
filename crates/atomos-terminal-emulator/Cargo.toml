@@ -37,6 +37,10 @@ atomos-lookup = { workspace = true }
 # Unicode Character Database, which the programs inside the terminal are
 # measured by too (archreview R26-9; the study rustterminal, section 8).
 atomos-terminal-text = { workspace = true }
+# The bidirectional algorithm a shown row is laid out by, and the joining
+# forms of its letters: the one source, on the tree's one version of
+# Unicode (decision 0397, REQ-TEXT-3).
+atomos-text = { workspace = true }
 # A termprop of type URI, and the working directory and file (OSC 7, OSC 6),
 # read by the one RFC 3986 reader (VTE: g_uri_parse).
 atomos-uri = { workspace = true }
