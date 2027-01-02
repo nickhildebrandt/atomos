@@ -761,6 +761,44 @@ messages! {
         finding: None,
     };
 
+    /// The steerer started, and read what was granted this boot before it
+    /// -- nothing, or what a steerer before it kept.
+    CLOCK_GRANTS_HELD = {
+        id: "clock-grants-held",
+        message_id: 0x2300_c6bf_cdb7_4e03_a4e3_183f_6f54_1239,
+        kind: Information,
+        category: Build,
+        title: "The steerer read what was granted this boot",
+        explanation: "The time service's steerer started and read its record \
+                      of what it granted this boot, kept under /run before \
+                      each grant takes effect (decision 0207): nothing yet, \
+                      at the boot's first start, or -- started again after a \
+                      crash -- the clock set or raised, which stays granted, \
+                      so that no step or raise is made twice in a boot.",
+        remedy: "Nothing. A start again is the unit's restart after a \
+                 failure; the failure before it is in the journal.",
+        finding: None,
+    };
+
+    /// The steerer could not read or keep its record of what it granted
+    /// this boot.
+    CLOCK_GRANTS_UNKEPT = {
+        id: "clock-grants-unkept",
+        message_id: 0xdcec_55eb_de29_4fc8_a25a_02ef_1a04_0dc6,
+        kind: Operational,
+        category: Reliability,
+        title: "The steerer's record of its grants could not be kept",
+        explanation: "The time service's steerer could not write its record \
+                      of what it granted this boot, so it grants no step, \
+                      raise or synchronised clock until it can; or the record \
+                      could not be read whole, so every grant of the boot is \
+                      taken as made -- a crash must be no way to a second \
+                      one (decision 0207).",
+        remedy: "See whether /run/atomos-time-steer is there and writable by the \
+                 steerer's account. The clock is set again at the next boot.",
+        finding: None,
+    };
+
     /// The steerer kept the time in the TPM as the latest the machine
     /// vouches for.
     TIME_VOUCHED = {

@@ -41,6 +41,7 @@
 //!
 //! On the virtual clock the prober asks the world's time a line at a time,
 //! and `atomos test` answers it; that line is held here too ([`clock`]).
+//! So is the line of a machine's services crashed, and which ([`crash`]).
 //!
 //! ## The daemon's answers
 //!
@@ -123,6 +124,7 @@ pub mod answer;
 pub mod clock;
 pub mod console;
 pub mod coverage;
+pub mod crash;
 pub mod early;
 pub mod endurance;
 pub mod patience;

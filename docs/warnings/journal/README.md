@@ -969,6 +969,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-service-away`](#time-service-away) | `atomos-time` | The time service's socket is away, and is waited for |
 | [`time-service-back`](#time-service-back) | `atomos-time` | The time service's socket is back |
 | [`clock-floor-held`](#clock-floor-held) | `atomos-time` | The clock's floor was taken |
+| [`clock-grants-held`](#clock-grants-held) | `atomos-time` | The steerer read what was granted this boot |
+| [`clock-grants-unkept`](#clock-grants-unkept) | `atomos-time` | The steerer's record of its grants could not be kept |
 | [`time-vouched`](#time-vouched) | `atomos-time` | The time was kept as the latest the machine vouches for |
 | [`vouched-time-failed`](#vouched-time-failed) | `atomos-time` | The latest time the machine vouches for could not be read or kept |
 | [`vouched-time-forgotten`](#vouched-time-forgotten) | `atomos-time` | The latest time the machine vouches for was forgotten |
@@ -12741,6 +12743,30 @@ The time service's steerer started and took the floor no step or raise of the cl
 ### What to do
 
 Nothing. Where the floor lies ahead of the true time -- an operator's fault set the clock ahead and it was kept -- every step to the true time is refused: as root, `atomos-time vouched forget`, and the machine started again.
+
+## clock-grants-held
+
+**The steerer read what was granted this boot.** · Said by `atomos-time` · Kind: [information](../../findings.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=2300c6bfcdb74e03a4e3183f6f541239`
+
+### What it says
+
+The time service's steerer started and read its record of what it granted this boot, kept under /run before each grant takes effect (decision 0207): nothing yet, at the boot's first start, or -- started again after a crash -- the clock set or raised, which stays granted, so that no step or raise is made twice in a boot.
+
+### What to do
+
+Nothing. A start again is the unit's restart after a failure; the failure before it is in the journal.
+
+## clock-grants-unkept
+
+**The steerer's record of its grants could not be kept.** · Said by `atomos-time` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=dcec55ebde294fc8a25a02ef1a040dc6`
+
+### What it says
+
+The time service's steerer could not write its record of what it granted this boot, so it grants no step, raise or synchronised clock until it can; or the record could not be read whole, so every grant of the boot is taken as made -- a crash must be no way to a second one (decision 0207).
+
+### What to do
+
+See whether /run/atomos-time-steer is there and writable by the steerer's account. The clock is set again at the next boot.
 
 ## time-vouched
 

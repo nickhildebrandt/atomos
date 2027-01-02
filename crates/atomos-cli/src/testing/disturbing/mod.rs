@@ -38,6 +38,7 @@ use crate::command_line::arguments::LeftOut;
 
 pub(crate) use self::settling::{FirstRound, SETTLING, settled};
 
+mod crashing;
 mod no_way_out;
 mod settling;
 
@@ -98,6 +99,12 @@ pub(crate) enum Disturbance {
     /// refused, held a moment and emptied (Q-265): what it is to come back
     /// from once a place it writes to was full.
     Disk,
+    /// Every system service of its own killed as a crash kills it, one
+    /// right after another (roadmap M0.78): each in a layer's slice, by the
+    /// kernel (`crash` on its daemon's line): what it is to come back from
+    /// once its services crashed, as each unit's `Restart=` brings it back.
+    /// In the long run, after its hours, and as a test's step.
+    Crash,
     /// The reset button: started again at once, nothing shut down -- a
     /// machine that lost its power for a moment.
     Reset,
@@ -122,7 +129,7 @@ impl Disturbance {
     /// Every disturbance, in the order they are done: what the world does to
     /// the machine before what is done to the machine itself, whose boot
     /// asks once more whether it came back from them.
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::Time,
         Self::Degraded(Impairment::DELAY),
         Self::Degraded(Impairment::LOSS),
@@ -134,6 +141,7 @@ impl Disturbance {
         Self::Routes,
         Self::Dns,
         Self::Disk,
+        Self::Crash,
         Self::Member,
         Self::Alone,
         Self::Reset,
@@ -141,30 +149,39 @@ impl Disturbance {
     ];
 
     /// Those a run does: every one there is anything to do for, given what
-    /// of the world the machine depends on, and that it was not told to
-    /// leave out.
+    /// of the world the machine depends on, of itself ([`Self::of_this_run`]),
+    /// and that it was not told to leave out.
     pub(crate) fn chosen(left_out: &[LeftOut], world: World) -> Vec<Self> {
         if left_out.contains(&LeftOut::Disturbing) {
             return Vec::new();
         }
         Self::ALL
             .into_iter()
-            .filter(|disturbance| disturbance.applies(world))
+            .filter(|disturbance| disturbance.applies(world) && disturbance.of_this_run(world))
             .filter(|disturbance| !left_out.contains(&disturbance.left_out_by()))
             .collect()
+    }
+
+    /// Whether a run does it of itself on a machine that depends on
+    /// `world`: every one that applies, but the fault the long run injects
+    /// (roadmap M0.78) -- its services crashed -- only where the machine
+    /// lives the long run. A test's step does each where it applies.
+    fn of_this_run(self, world: World) -> bool {
+        self != Self::Crash || world.long_run
     }
 
     /// Of `chosen`, those a run does, and those it leaves out: in a coverage
     /// run, `measuring`, each that starts the machine again -- the reset
     /// button, a reboot -- which ends every process without the exit its
     /// runtime writes its coverage at, and takes what was written with the
-    /// memory it lies in (the coordinator's ruling of 2026-12-25): a
-    /// coverage run measures the whole of what the claims ran, or nothing
-    /// of a service. In any other run, none.
+    /// memory it lies in (the coordinator's ruling of 2026-12-25), and its
+    /// services crashed, each killed without that exit as much: a coverage
+    /// run measures the whole of what the claims ran, or nothing of a
+    /// service. In any other run, none.
     pub(crate) fn measurable(chosen: Vec<Self>, measuring: bool) -> (Vec<Self>, Vec<Self>) {
-        chosen
-            .into_iter()
-            .partition(|disturbance| !measuring || !disturbance.restarts())
+        chosen.into_iter().partition(|disturbance| {
+            !measuring || !(disturbance.restarts() || *disturbance == Self::Crash)
+        })
     }
 
     /// Whether it starts the machine again: the one answer to it, which a
@@ -194,7 +211,7 @@ impl Disturbance {
             // Only where the long run is asked for, by its own word: no
             // clock asks for it.
             Self::Time => world.long_run,
-            Self::Cables | Self::Disk | Self::Reset | Self::Reboot => true,
+            Self::Cables | Self::Disk | Self::Crash | Self::Reset | Self::Reboot => true,
             // Only where it is on a wire: a machine of no wire has no link
             // to degrade, and a WLAN's air runs through no switch (M3.187).
             Self::Degraded(_) => world.wired,
@@ -228,6 +245,7 @@ impl Disturbance {
             Self::Routes => LeftOut::Routes,
             Self::Dns => LeftOut::Dns,
             Self::Disk => LeftOut::Disk,
+            Self::Crash => LeftOut::Crash,
             Self::Reset => LeftOut::Reset,
             Self::Reboot => LeftOut::Reboot,
             Self::Member => LeftOut::Member,
@@ -272,6 +290,7 @@ impl Disturbance {
             Self::Disk => {
                 "Fill its writable layer and each pool, empty them, and ask every claim again"
             }
+            Self::Crash => "Crash every service of its own, and ask every claim again",
             Self::Reset => "Press its reset button, and ask every claim again",
             Self::Reboot => "Reboot it, and ask every claim again",
             Self::Member => {
@@ -298,6 +317,7 @@ impl Disturbance {
             Self::Routes => "its leases answered with hostile routes".to_owned(),
             Self::Dns => "the world's resolvers gone".to_owned(),
             Self::Disk => "its writable layer and each pool filled and emptied".to_owned(),
+            Self::Crash => "every service of its own crashed".to_owned(),
             Self::Reset => "its reset button pressed".to_owned(),
             Self::Reboot => "rebooted".to_owned(),
             Self::Member => "a member of its cluster gone".to_owned(),
@@ -812,6 +832,7 @@ fn once(
             took = Some(filled(image, from, &held.every)?);
             image.tell("ask")?;
         }
+        Disturbance::Crash => took = Some(crashing::crashed(image)?),
         // Each started again in place -- QEMU, told a machine ends when it
         // reboots, ends it at a reset too -- and told so again after: a
         // machine that reboots when nobody asked it to still ends its test.

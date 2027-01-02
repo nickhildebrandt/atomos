@@ -66,6 +66,7 @@ fn context(directory: &std::path::Path) -> Context {
         suffixes: std::path::PathBuf::from(atomos_publicsuffix::LIST),
         key_exchange: atomos_ntp::key_exchange::PORT,
         saved: directory.join("clock"),
+        granted: directory.join("granted"),
     }
 }
 
@@ -913,6 +914,81 @@ fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
     }
 }
 
+/// Verifies: REQ-TIME-28, REQ-TIME-32. Technique: scenario, fault-injection
+/// -- a steerer that stepped the clock ends as a crash ends it, and one
+/// started again in the same boot is asked a second step. Oracle:
+/// specification (decision 0207, amended 2026-12-29): what it granted is
+/// read back from its mark, and the forged second step is refused.
+#[test]
+fn a_steerer_started_again_after_a_crash_refuses_a_second_step() {
+    let directory = workspace();
+    let context = context(directory.path());
+    let configuration = Configuration {
+        servers: Vec::new(),
+        hypervisor: None,
+        epoch: 1_700_000_000,
+        names_over_tls: None,
+    };
+    std::fs::write(&context.configuration, configuration.written()).expect("written");
+    // Each start: the socket bound afresh, a step queued, the listener
+    // shut so that the steerer takes what is queued and ends.
+    let started = |run: &str| {
+        let bound = directory.path().join(run);
+        std::fs::create_dir(&bound).expect("a directory");
+        let (listener, opened) = listening(&bound);
+        let context = Context {
+            socket: bound.join("steer"),
+            ..context.clone()
+        };
+        let client = connected(&opened);
+        send(&client, &Request::Step(2 * NANOSECONDS).written()).expect("sent");
+        atomos_syscall::net::shutdown(&client, atomos_syscall::net::Shutdown::Write)
+            .expect("the caller's end");
+        atomos_syscall::net::shutdown(&listener, atomos_syscall::net::Shutdown::Both)
+            .expect("shut");
+        let mut journal = Recording::default();
+        let model = Model {
+            wall: 1_800_000_000 * NANOSECONDS,
+            changes: Vec::new(),
+        };
+        assert_eq!(
+            program::steer_handed(
+                &context,
+                Ok(listener),
+                (model, Box::new(Record::default())),
+                &mut journal,
+            ),
+            ExitCode::FAILURE,
+            "{run}: ended as its listener was shut"
+        );
+        let mut reply = [0_u8; 32];
+        let (put, _) = recv(&client, &mut reply, RecvFlags::DONTWAIT).expect("answered");
+        (Reply::read(&reply[..put]).expect("a reply"), journal)
+    };
+    let held = |journal: &Recording| {
+        journal
+            .of(&atomos_journal::message::time::CLOCK_GRANTS_HELD)
+            .first()
+            .map_or_else(String::new, |said| said.text.clone())
+    };
+    let (first, journal) = started("first");
+    assert!(matches!(first, Reply::Applied(_)), "{first:?} {journal:?}");
+    assert!(
+        held(&journal).contains("nothing granted this boot yet"),
+        "{journal:?}"
+    );
+    let (again, journal) = started("again");
+    assert_eq!(again, Reply::Refused(Refusal::AlreadySet), "{journal:?}");
+    assert!(
+        held(&journal).contains("started again this boot"),
+        "{journal:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&context.granted).expect("the mark"),
+        "set yes\nraised none\n"
+    );
+}
+
 /// Verifies: REQ-TIME-190. Technique: fault-injection. Oracle: specification.
 #[test]
 fn the_owner_of_a_socket_that_is_not_there_cannot_be_named() {
@@ -963,6 +1039,10 @@ fn the_machine_s_places_are_those_its_units_name() {
         Some("/run/atomos-time/de.ts13.atomos.Time")
     );
     assert_eq!(context.socket.to_str(), Some("/run/atomos-time/steer"));
+    assert_eq!(
+        context.granted.to_str(),
+        Some("/run/atomos-time-steer/granted")
+    );
     assert_eq!(context.resolvers.to_str(), Some("/etc/resolv.conf"));
     // systemd-timesyncd's file, as systemd names it.
     assert_eq!(
@@ -1028,7 +1108,11 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
     // The floor taken as it starts, and then no connection.
     assert_eq!(
         journal.said(),
-        ["clock-floor-held", "time-service-ended"],
+        [
+            "clock-grants-held",
+            "clock-floor-held",
+            "time-service-ended"
+        ],
         "{journal:?}"
     );
     assert_eq!(
@@ -1066,6 +1150,8 @@ fn steered_with(
     let (listener, opened) = listening(directory.path());
     let mut context = context.clone();
     context.socket = directory.path().join("steer");
+    // Each start the boot's first: a mark of its own.
+    context.granted = directory.path().join("granted");
     let shut = listener.try_clone().expect("a second descriptor");
     let model = Model {
         wall: 1_800_000_000 * NANOSECONDS,
@@ -1124,6 +1210,7 @@ fn the_steerer_takes_the_floor_the_tpm_s_record_holds_as_it_starts() {
             vouched,
             true,
             vec![
+                "clock-grants-held",
                 "clock-floor-held",
                 "clock-step-refused",
                 "time-service-ended",
@@ -1133,7 +1220,12 @@ fn the_steerer_takes_the_floor_the_tpm_s_record_holds_as_it_starts() {
             Record::holding(None),
             image,
             false,
-            vec!["clock-floor-held", "clock-stepped", "time-service-ended"],
+            vec![
+                "clock-grants-held",
+                "clock-floor-held",
+                "clock-stepped",
+                "time-service-ended",
+            ],
         ),
         (
             Record::missing(),
@@ -1141,6 +1233,7 @@ fn the_steerer_takes_the_floor_the_tpm_s_record_holds_as_it_starts() {
             false,
             vec![
                 "vouched-time-failed",
+                "clock-grants-held",
                 "clock-floor-held",
                 "clock-stepped",
                 "time-service-ended",

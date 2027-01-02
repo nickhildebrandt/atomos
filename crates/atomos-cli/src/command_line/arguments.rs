@@ -2144,7 +2144,7 @@ pub struct TestArguments {
     /// (Q-187) -- `breaking`, the image booted again to break each claim and
     /// ask it, mend it and ask it again (Q-239); `disturbing`, all of it, or
     /// one of `time`, `delay`, `loss`, `cables`, `provider`, `air`, `uplink`,
-    /// `dhcp`, `dns`, `disk`, `member`, `alone`, `reset` and `reboot` -- or
+    /// `dhcp`, `dns`, `disk`, `crash`, `member`, `alone`, `reset` and `reboot` -- or
     /// claims, which neither machine asks: one by its id (`tests:nightly-check`), or every claim
     /// whose id begins so where it ends in `:` or `/` (`time:nts_audited/`).
     /// Given again for each.
@@ -2707,6 +2707,8 @@ pub enum LeftOut {
     Dns,
     /// Its writable layer and each pool full (Q-265).
     Disk,
+    /// Every service of its own crashed (roadmap M0.78).
+    Crash,
     /// Its reset button.
     Reset,
     /// A clean reboot.
@@ -2723,7 +2725,7 @@ pub enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 17] = [
+const DISTURBANCES: [(&str, LeftOut); 18] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("time", LeftOut::Time),
@@ -2737,6 +2739,7 @@ const DISTURBANCES: [(&str, LeftOut); 17] = [
     ("routes", LeftOut::Routes),
     ("dns", LeftOut::Dns),
     ("disk", LeftOut::Disk),
+    ("crash", LeftOut::Crash),
     ("reset", LeftOut::Reset),
     ("reboot", LeftOut::Reboot),
     ("member", LeftOut::Member),
