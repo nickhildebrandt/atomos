@@ -181,6 +181,31 @@ pub(crate) fn split_of(port: u16, root: &Path) -> Split {
     }
 }
 
+/// Where the split's times come from, said once, of the machine reached
+/// through `port` as root by `root`'s key: the firmware's own table of its
+/// times, where it has one (ACPI's FPDT, which systemd prefers); the
+/// variables the loader and the stub left; and why systemd's own split is
+/// not asked for -- the jobs that keep it from finishing the boot.
+pub(crate) fn the_firmware_s_records(port: u16, root: &Path) {
+    let listed = |command: &str, kept: fn(&str) -> bool| {
+        as_root(port, root, command)
+            .split_whitespace()
+            .filter(|name| kept(name))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    println!(
+        "  the firmware's ACPI tables, where a firmware performance table would be: {}\n  the \
+         loader's and the stub's variables: {}\n  the jobs systemd has left, which keep it from \
+         finishing the boot:\n{}",
+        listed("ls /sys/firmware/acpi/tables", |_| true),
+        listed("ls /sys/firmware/efi/efivars", |name| {
+            name.starts_with("Loader") || name.starts_with("Stub")
+        }),
+        as_root(port, root, "systemctl list-jobs --no-pager")
+    );
+}
+
 /// What the kernel's line `kvm-clock: using sched offset of <n> cycles` in
 /// `said` -- a machine's console -- says: how long before the kernel's
 /// clock began KVM made the virtual machine. KVM's clock for the guest

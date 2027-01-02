@@ -864,7 +864,12 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_by_her_before_her_session
             );
             assert!(rules.contains(&format!("d {path} ")), "{path} in {rules}");
         }
-        assert!(unit.contains(&format!("\nWants={places}\n")), "{unit}");
+        assert!(
+            unit.lines()
+                .filter_map(|line| line.strip_prefix("Wants="))
+                .any(|wanted| wanted.split_whitespace().any(|one| one == places)),
+            "{unit}"
+        );
         assert!(!unit.contains(&format!("Requires={places}")), "{unit}");
         assert!(
             unit.lines()

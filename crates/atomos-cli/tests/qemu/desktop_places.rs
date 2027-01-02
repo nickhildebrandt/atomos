@@ -9,7 +9,9 @@ use crate::acceptance;
 /// `said` without the starts of her places unit the shell's test failed on
 /// purpose (`desktop_shell::her_unit_refuses_what_is_not_hers`), whose own
 /// assertions read each -- exactly as many as it fails, so that any other
-/// failure of that unit is one that failed to start.
+/// failure of that unit is one that failed to start --, and without the
+/// panel's starts the shell's tests fail on purpose
+/// (`desktop_bar_first::but_the_panel_failed_on_purpose`).
 pub(crate) fn but_her_places_failed_on_purpose(said: &str) -> String {
     let failed = format!(
         "systemd[1]: Failed to start {} - ",
@@ -43,8 +45,10 @@ pub(crate) fn but_her_places_failed_on_purpose(said: &str) -> String {
                     })
             })
     };
-    said.lines()
+    let said = said
+        .lines()
         .filter(|line| !line.contains(&failed) && !shortened(line))
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n");
+    acceptance::desktop_bar_first::but_the_panel_failed_on_purpose(&said)
 }
