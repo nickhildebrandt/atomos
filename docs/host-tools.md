@@ -34,7 +34,7 @@ The stages are named as `cargo xtask stage list` names them, or by a group: `all
 | `libadwaita-1-dev` | Debian 13's | workspace, effect, package, measurements, bench | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
 | `libgtksourceview-5-dev` | Debian 13's | workspace, effect, package, measurements, bench | GtkSourceView, the Calculator's display (decision 0104) |
 | `libvte-2.91-gtk4-dev` | Debian 13's | workspace, effect, package, measurements, bench | VTE, the Console's terminal (roadmap M22.24) |
-| `libpam0g-dev` | Debian 13's | compile, deps | Linux-PAM, which atomos-pam links for the login daemon alone, the one program that authenticates through it (DQ-12, decision 0039), and whose headers atomos-pam's binding is generated from again in the deps stage (decision 0261) |
+| `libpam0g-dev` | Debian 13's | compile, deps | Linux-PAM, which atomos-pam links for the login daemon, the one shipped program that authenticates through it (DQ-12, decision 0039), and for the test daemon's `pam-asks` on test images (decision 0039 as amended 2027-01-01), and whose headers atomos-pam's binding is generated from again in the deps stage (decision 0261) |
 | `libmpfr-dev` | Debian 13's | workspace, effect, package, measurements, bench | MPFR, the Calculator's floating-point numbers (decision 0131) |
 | `libmpc-dev` | Debian 13's | workspace, effect, package, measurements, bench | MPC, the Calculator's complex numbers (decision 0131) |
 | `libgmp-dev` | Debian 13's | workspace, effect, package, measurements, bench | GMP, the Calculator's integers and fractions (decision 0131) |
