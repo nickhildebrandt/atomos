@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A machine's journal as the shipper reads it: journald's own files in
-//! its directory -- `/var/log/journal/<machine ID>` where the journal is
-//! kept on a pool, `/run/log/journal/<machine ID>` where it is in memory --
-//! read by the journal's one reader of the format, an entry at a time,
-//! from where the [`Cursor`] says the receiver has them to.
+//! A machine's journal read whole: journald's own files in its directory
+//! -- `/var/log/journal/<machine ID>` where the journal is kept on a pool,
+//! `/run/log/journal/<machine ID>` where it is in memory -- read by the
+//! journal's one reader of the format, an entry at a time, each entry's
+//! fields unpacked where journald compressed them ([`file`](mod@file)).
+//! Two ways read it, over the same files in the same order:
+//!
+//! - [`walk`]: from a place -- the journal's head or tail, a boot, an
+//!   instant, an entry's [`walk::Position`] -- forward or backward, every
+//!   entry with its position; a damaged file ends its own walk, said, and
+//!   no other's. What a reader keeps of the entries is its own to choose.
+//! - [`Directory`]: the shipper's (atomos-node), from where the
+//!   [`Cursor`] says the receiver has them to, in batches.
 //!
 //! **The journal is the buffer.** Nothing is copied aside while the
 //! receiver is away: the entries wait in journald's files, and are read
@@ -21,6 +29,7 @@
 
 pub mod cursor;
 pub mod file;
+pub mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt as _;
@@ -161,9 +170,9 @@ enum Look {
 
 /// The journal's files in one directory, as they were last looked at.
 #[derive(Debug)]
-pub struct Journal {
-    /// The directory.
-    directory: PathBuf,
+pub struct Directory {
+    /// Where it is.
+    path: PathBuf,
     /// Each file the journal knows of, by its identity, and its fate.
     fates: BTreeMap<FileId, Fate>,
     /// What the last look leaves the next batch to judge.
@@ -212,12 +221,12 @@ pub fn journal_file(name: &str) -> bool {
     name.ends_with(".journal") || name.ends_with(".journal~")
 }
 
-impl Journal {
+impl Directory {
     /// The journal in `directory`, nothing looked at yet.
     #[must_use]
     pub fn of(directory: &Path) -> Self {
         Self {
-            directory: directory.to_path_buf(),
+            path: directory.to_path_buf(),
             fates: BTreeMap::new(),
             look: Look::Nothing,
         }
@@ -235,47 +244,24 @@ impl Journal {
     pub fn looked_at(&mut self) -> Vec<String> {
         let mut said = Vec::new();
         let mut look = Look::Whole;
-        let mut names: Vec<String> = match std::fs::read_dir(&self.directory) {
-            Ok(listing) => listing
-                .filter_map(Result::ok)
-                .filter_map(|entry| entry.file_name().into_string().ok())
-                .filter(|name| journal_file(name))
-                .collect(),
+        let mut present = match opened(&self.path) {
+            Ok((present, unopened)) => {
+                for (name, error) in unopened {
+                    look = Look::Nothing;
+                    said.push(format!("{name}: {}", atomos_error::said(&error)));
+                }
+                present
+            }
             Err(error) => {
                 look = Look::Nothing;
                 said.push(format!(
                     "the journal's directory {} cannot be read: {}",
-                    self.directory.display(),
+                    self.path.display(),
                     atomos_error::said(&error)
                 ));
-                Vec::new()
+                BTreeMap::new()
             }
         };
-        // Each file judged alone; sorted so that what is said comes in one
-        // order (§5d rule 41).
-        names.sort();
-        let mut present = BTreeMap::new();
-        for name in names {
-            let path = self.directory.join(&name);
-            match std::fs::File::open(&path)
-                .map_err(atomos_journal::reader::Error::Unread)
-                .and_then(file::File::open)
-            {
-                Ok(mut opened) => {
-                    // A file put aside as damaged, `*.journal~`, is written
-                    // no more, whatever its header says: journald renamed
-                    // it without closing it.
-                    if name.ends_with('~') {
-                        opened.put_away();
-                    }
-                    present.insert(opened.id(), Open { name, file: opened });
-                }
-                Err(error) => {
-                    look = Look::Nothing;
-                    said.push(format!("{name}: {}", atomos_error::said(&error)));
-                }
-            }
-        }
         let mut fates = BTreeMap::new();
         for (id, fate) in std::mem::take(&mut self.fates) {
             let after = match present.remove(&id) {
@@ -300,10 +286,10 @@ impl Journal {
     }
 
     /// A cursor past every entry of the files as they were last looked at
-    /// ([`Journal::looked_at`]): a reader that starts from it is handed only
-    /// what journald writes from then on -- entries it adds to those files,
-    /// and every entry of a file it makes -- without one entry read to get
-    /// there.
+    /// ([`Directory::looked_at`]): a reader that starts from it is handed
+    /// only what journald writes from then on -- entries it adds to those
+    /// files, and every entry of a file it makes -- without one entry read
+    /// to get there.
     #[must_use]
     pub fn end(&self) -> Cursor {
         let mut cursor = Cursor::default();
@@ -340,7 +326,7 @@ impl Journal {
         self.after_within(cursor, bound, shipped, &mut || {})
     }
 
-    /// [`Journal::after`], the batch also bound to `bound`'s bytes read and
+    /// [`Directory::after`], the batch also bound to `bound`'s bytes read and
     /// unpacked -- for every entry read, those `shipped` passes over too,
     /// the first always taken, however large -- so that one batch costs no
     /// more than one request carries, whoever wrote what it reads; `alive`
@@ -476,7 +462,7 @@ impl Journal {
 
     /// When the first entry of the file `id` after the cursor was received,
     /// and its number, where its header counts one and `reading` may read
-    /// more. An entry that cannot be had is [`Journal::unreadable`].
+    /// more. An entry that cannot be had is [`Directory::unreadable`].
     fn head(
         open: &mut Open,
         id: FileId,
@@ -507,12 +493,11 @@ impl Journal {
     fn unreadable(
         open: &Open,
         id: FileId,
-        (index, error): (u64, &atomos_journal::reader::Error),
+        (index, error): (u64, &crate::reader::Error),
         batch: &mut Batch,
         reading: &mut Reading,
     ) -> bool {
-        let waited =
-            open.file.written() || matches!(error, atomos_journal::reader::Error::Unread(_));
+        let waited = open.file.written() || matches!(error, crate::reader::Error::Unread(_));
         batch.said.push(format!(
             "{}, entry {index}: {}, {}",
             open.name,
@@ -529,6 +514,50 @@ impl Journal {
         }
         waited
     }
+}
+
+/// What one look at a directory finds: the files opened, by their
+/// identities, and those that could not be, by their names, with why.
+type Listed = (BTreeMap<FileId, Open>, Vec<(String, crate::reader::Error)>);
+
+/// The journal's files in `directory` as one look finds them, the one
+/// listing both ways of reading the journal open: each of journald's files
+/// opened, by its identity -- one listed under two names as journald
+/// renamed it, once, under the later name -- and each that could not be,
+/// by its name, with why.
+///
+/// # Errors
+///
+/// Where the directory cannot be listed.
+fn opened(directory: &Path) -> Result<Listed, std::io::Error> {
+    let mut names: Vec<String> = std::fs::read_dir(directory)?
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| journal_file(name))
+        .collect();
+    // Each file judged alone; sorted so that what is said comes in one
+    // order (§5d rule 41).
+    names.sort();
+    let mut present = BTreeMap::new();
+    let mut unopened = Vec::new();
+    for name in names {
+        match std::fs::File::open(directory.join(&name))
+            .map_err(crate::reader::Error::Unread)
+            .and_then(file::File::open)
+        {
+            Ok(mut opened) => {
+                // A file put aside as damaged, `*.journal~`, is written no
+                // more, whatever its header says: journald renamed it
+                // without closing it.
+                if name.ends_with('~') {
+                    opened.put_away();
+                }
+                present.insert(opened.id(), Open { name, file: opened });
+            }
+            Err(error) => unopened.push((name, error)),
+        }
+    }
+    Ok((present, unopened))
 }
 
 /// How many entries a batch has read, and may.
@@ -549,173 +578,30 @@ pub(crate) mod tests {
     use self::forging::{
         ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE, entries, id, items, put, received_at,
     };
-    use super::{Batch, Bound, Cursor, Entry, Journal, PASSED_OVER, journal_file};
+    use super::{Batch, Bound, Cursor, Directory, Entry, PASSED_OVER, journal_file};
 
-    /// journald's files changed where a test needs them changed, as nobody
-    /// but a test -- or whoever was root -- would: the journal's tests' own
-    /// reading of the format, apart from the reader's, so that a mistake in
-    /// one is not the other's too.
+    /// journald's files changed where a test needs them changed
+    /// ([`atomos_testkit::journal_files::forging`]), a file's identity as
+    /// the journal names it.
     pub(crate) mod forging {
-        use crate::journal::file::FileId;
+        use crate::directory::file::FileId;
 
-        pub(in crate::journal) use atomos_testkit::journal_files::{
+        pub(in crate::directory) use atomos_testkit::journal_files::forging::{
+            appended, compact, counting, data, entries, items, naming, number, point, put,
+            received_at,
+        };
+        pub(in crate::directory) use atomos_testkit::journal_files::{
             ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE,
         };
 
-        /// `at` as an index into a file in memory.
-        fn index(at: u64) -> usize {
-            usize::try_from(at).expect("an offset in memory")
-        }
-
-        /// The little-endian number of eight bytes at `at`.
-        pub(crate) fn number(bytes: &[u8], at: u64) -> u64 {
-            let at = index(at);
-            u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
-        }
-
-        /// `value` written as eight little-endian bytes at `at`.
-        pub(crate) fn put(bytes: &mut [u8], at: u64, value: u64) {
-            let at = index(at);
-            bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
-        }
-
-        /// `value` written as four little-endian bytes at `at`.
-        pub(crate) fn put32(bytes: &mut [u8], at: u64, value: u32) {
-            let at = index(at);
-            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
-        }
-
-        /// Whether the file's offsets in entries and arrays are of 32 bits.
-        pub(crate) fn compact(bytes: &[u8]) -> bool {
-            bytes[12] & 16 != 0
-        }
-
         /// The file's identity.
         pub(crate) fn id(bytes: &[u8]) -> FileId {
-            FileId(bytes[24..40].try_into().expect("sixteen bytes"))
-        }
-
-        /// The offsets of the file's entries, in the order it holds them:
-        /// every object from the header to the tail walked, as journald
-        /// appended them.
-        pub(crate) fn entries(bytes: &[u8]) -> Vec<u64> {
-            let tail = number(bytes, 136);
-            let mut at = number(bytes, 88);
-            let mut found = Vec::new();
-            while at <= tail {
-                if bytes[index(at)] == 3 {
-                    found.push(at);
-                }
-                at += (number(bytes, at + 8) + 7) & !7;
-            }
-            found
-        }
-
-        /// Where the entry at `entry` keeps the offset of its item `item`,
-        /// and how many bytes it is.
-        fn item_at(bytes: &[u8], entry: u64, item: u64) -> (u64, bool) {
-            if compact(bytes) {
-                (entry + 64 + 4 * item, true)
-            } else {
-                (entry + 64 + 16 * item, false)
-            }
-        }
-
-        /// The offsets of the data objects of the entry at `entry`.
-        pub(crate) fn items(bytes: &[u8], entry: u64) -> Vec<u64> {
-            let size = number(bytes, entry + 8);
-            let count = (size - 64) / if compact(bytes) { 4 } else { 16 };
-            (0..count)
-                .map(|item| match item_at(bytes, entry, item) {
-                    (at, true) => number(bytes, at) & 0xffff_ffff,
-                    (at, false) => number(bytes, at),
-                })
-                .collect()
-        }
-
-        /// The item `item` of the entry at `entry` pointed at `offset`.
-        pub(crate) fn point(bytes: &mut [u8], entry: u64, item: u64, offset: u64) {
-            match item_at(bytes, entry, item) {
-                (at, true) => put32(bytes, at, u32::try_from(offset).expect("32 bits")),
-                (at, false) => put(bytes, at, offset),
-            }
-        }
-
-        /// `object` put at the end of the file, at a multiple of eight, and
-        /// where it is: beyond the tail, where only an offset that names it
-        /// reaches it.
-        pub(crate) fn appended(bytes: &mut Vec<u8>, object: &[u8]) -> u64 {
-            bytes.resize(bytes.len().next_multiple_of(8), 0);
-            let at = bytes.len() as u64;
-            bytes.extend_from_slice(object);
-            bytes.resize(bytes.len().next_multiple_of(8), 0);
-            at
-        }
-
-        /// The file's first entry made anew, naming the data objects at
-        /// `items`, in that order: its object copied with those items, put
-        /// at the end of the file, and the first entry array's first item
-        /// pointed at it.
-        pub(crate) fn naming(bytes: &mut Vec<u8>, items: &[u64]) {
-            let first = entries(bytes)[0];
-            let start = index(first);
-            let mut object = bytes[start..start + 64].to_vec();
-            for item in items {
-                if compact(bytes) {
-                    object.extend_from_slice(&u32::try_from(*item).expect("32 bits").to_le_bytes());
-                } else {
-                    object.extend_from_slice(&item.to_le_bytes());
-                    object.extend_from_slice(&[0u8; 8]);
-                }
-            }
-            let size = object.len() as u64;
-            put(&mut object, 8, size);
-            let at = appended(bytes, &object);
-            let array = number(bytes, 176) + 24;
-            if compact(bytes) {
-                put32(bytes, array, u32::try_from(at).expect("32 bits"));
-            } else {
-                put(bytes, array, at);
-            }
-        }
-
-        /// A data object of the file `bytes` holding `payload`, compressed
-        /// as `flags` say.
-        pub(crate) fn data(bytes: &[u8], flags: u8, payload: &[u8]) -> Vec<u8> {
-            let start = if compact(bytes) { 72 } else { 64 };
-            let mut object = vec![0u8; start];
-            object[0] = 1;
-            object[1] = flags;
-            object.extend_from_slice(payload);
-            let size = object.len() as u64;
-            put(&mut object, 8, size);
-            object
-        }
-
-        /// The file as its header was when it counted `count` of its
-        /// entries: journald writes an entry and links it, then counts it.
-        pub(crate) fn counting(bytes: &[u8], count: u64) -> Vec<u8> {
-            let mut earlier = bytes.to_vec();
-            put(&mut earlier, 152, count);
-            let tail_array = number(bytes, 256) >> 32;
-            put32(
-                &mut earlier,
-                260,
-                u32::try_from(tail_array.min(count)).expect("32 bits"),
-            );
-            earlier
-        }
-
-        /// The file with its entry `entry` received at `realtime`.
-        pub(crate) fn received_at(bytes: &[u8], entry: usize, realtime: u64) -> Vec<u8> {
-            let mut changed = bytes.to_vec();
-            put(&mut changed, entries(bytes)[entry] + 24, realtime);
-            changed
+            FileId(atomos_testkit::journal_files::forging::id(bytes))
         }
     }
 
     /// A journal's directory holding `files`.
-    fn directory(files: &[(&str, &[u8])]) -> tempfile::TempDir {
+    pub(in crate::directory) fn directory(files: &[(&str, &[u8])]) -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory");
         for (name, bytes) in files {
             std::fs::write(directory.path().join(name), bytes).expect("written");
@@ -724,8 +610,8 @@ pub(crate) mod tests {
     }
 
     /// The journal in `directory`, looked at, nothing said of it.
-    fn looked_at(directory: &Path) -> Journal {
-        let mut journal = Journal::of(directory);
+    fn looked_at(directory: &Path) -> Directory {
+        let mut journal = Directory::of(directory);
         assert_eq!(journal.looked_at(), Vec::<String>::new());
         journal
     }
@@ -793,7 +679,7 @@ pub(crate) mod tests {
     fn a_directory_that_cannot_be_read_is_said_and_holds_no_file() {
         let directory = tempfile::tempdir().expect("a directory");
         let missing = directory.path().join("absent");
-        let mut journal = Journal::of(&missing);
+        let mut journal = Directory::of(&missing);
         assert_eq!(
             journal.looked_at(),
             [format!(
@@ -816,7 +702,7 @@ pub(crate) mod tests {
         // A name that is no text is no name journald gives.
         let odd = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"\xff.journal");
         std::fs::write(directory.path().join(odd), ARCHIVED).expect("written");
-        let mut journal = Journal::of(directory.path());
+        let mut journal = Directory::of(directory.path());
         assert_eq!(
             journal.looked_at(),
             [
@@ -1170,26 +1056,17 @@ pub(crate) mod tests {
     fn only_a_data_object_has_a_payload() {
         // The format's reader, which the shipper reads fields through: an
         // entry object holds the offsets of its fields, and no payload.
-        let header =
-            atomos_journal::file::Header::read(ARCHIVED, ARCHIVED.len() as u64).expect("a header");
+        let header = crate::file::Header::read(ARCHIVED, ARCHIVED.len() as u64).expect("a header");
         let first = entries(ARCHIVED)[0];
         let at = usize::try_from(first).expect("an offset");
         let entry = header
-            .object(
-                first,
-                &ARCHIVED[at..],
-                Some(atomos_journal::file::Kind::Entry),
-            )
+            .object(first, &ARCHIVED[at..], Some(crate::file::Kind::Entry))
             .expect("an entry object");
         assert_eq!(entry.payload(), b"");
         let data = items(ARCHIVED, first)[0];
         let at = usize::try_from(data).expect("an offset");
         let field = header
-            .object(
-                data,
-                &ARCHIVED[at..],
-                Some(atomos_journal::file::Kind::Data),
-            )
+            .object(data, &ARCHIVED[at..], Some(crate::file::Kind::Data))
             .expect("a data object");
         assert_ne!(field.payload(), b"");
     }
@@ -1202,7 +1079,7 @@ pub(crate) mod tests {
         let mut bytes = ARCHIVED.to_vec();
         let mut large = b"MESSAGE=".to_vec();
         large.resize(
-            usize::try_from(atomos_journal::reader::LARGEST).expect("a size"),
+            usize::try_from(crate::reader::LARGEST).expect("a size"),
             b'a',
         );
         let packed = atomos_archive_encoder::zstd_frame(atomos_archive_methods::Zstd(0), &large)
@@ -1242,16 +1119,12 @@ pub(crate) mod tests {
         let mut journal = looked_at(directory.path());
         let batch = journal.after_within(
             &Cursor::default(),
-            bound(100, atomos_journal::reader::LARGEST),
+            bound(100, crate::reader::LARGEST),
             &|_| true,
             &mut || {},
         );
         assert_eq!(batch.entries.len(), 1);
-        assert!(
-            batch.spent > atomos_journal::reader::LARGEST,
-            "{}",
-            batch.spent
-        );
+        assert!(batch.spent > crate::reader::LARGEST, "{}", batch.spent);
         assert!(batch.more);
     }
 
@@ -1334,7 +1207,7 @@ pub(crate) mod tests {
     mod fates {
         use std::path::Path;
 
-        use super::super::{Fate, Journal, Look, Loss, Open, file};
+        use super::super::{Directory, Fate, Look, Loss, Open, file};
         use super::forging::{ACTIVE, ARCHIVED, id};
         use super::{Cursor, directory, every, looked_at};
 
@@ -1343,7 +1216,7 @@ pub(crate) mod tests {
             let path = directory.join(name);
             std::fs::write(&path, ARCHIVED).expect("written");
             let file = std::fs::File::open(&path)
-                .map_err(atomos_journal::reader::Error::Unread)
+                .map_err(crate::reader::Error::Unread)
                 .and_then(file::File::open)
                 .expect("opened");
             Open {
@@ -1517,7 +1390,7 @@ pub(crate) mod tests {
         #[test]
         fn a_journal_nothing_looked_at_knows_no_file_and_judges_no_miss() {
             let directory = directory(&[("system.journal", ACTIVE)]);
-            let mut journal = Journal::of(directory.path());
+            let mut journal = Directory::of(directory.path());
             let mut cursor = Cursor::default();
             cursor.set(id(ARCHIVED), 3);
             let batch = journal.after(&cursor, 100, &every);

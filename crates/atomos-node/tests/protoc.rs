@@ -30,7 +30,7 @@ mod common;
 use std::io::Write as _;
 use std::process::Stdio;
 
-use atomos_node::journal::file::File;
+use atomos_journal::directory::file::File;
 use atomos_node::otlp::metrics::{
     self, Data, DataPoint, HistogramDataPoint, Metric, Number, Resource,
 };

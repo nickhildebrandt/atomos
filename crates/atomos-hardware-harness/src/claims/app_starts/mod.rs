@@ -95,7 +95,7 @@ use std::time::Duration;
 use atomos_frametrace::suites::{
     FirstPresented, PHASE_EVENTS, PHASE_PROBES, Phases, launched_since, lost, ms, phases,
 };
-use atomos_node::journal::file::Entry;
+use atomos_journal::directory::file::Entry;
 use atomos_statistics::{Level, QuantileSequence, Sample};
 
 use super::gpu;
@@ -1358,7 +1358,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_frametrace::suites::{FirstPresented, phases};
-    use atomos_node::journal::file::Entry;
+    use atomos_journal::directory::file::Entry;
 
     use super::{
         Ending, Instances, Journal, KPROBE_EVENTS, Kernel, Presentations, Reading, Recording,

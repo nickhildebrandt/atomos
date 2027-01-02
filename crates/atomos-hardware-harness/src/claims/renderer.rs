@@ -23,9 +23,9 @@
 //!
 //! The claim reads the entries each running compositor wrote to the
 //! journal in this boot, by its process id and the boot's id, with the
-//! journal's one reader of its format -- the shipper's,
-//! `atomos_node::journal`, through [`crate::journal_reader`] -- and judges
-//! them alone ([`judged`]):
+//! journal's one reader of a directory -- the shipper's,
+//! `atomos_journal::directory`, through [`crate::journal_reader`] -- and
+//! judges them alone ([`judged`]):
 //!
 //! - any line of Mesa's about a shader cache fails it: the disabling did
 //!   not reach the compositor;
@@ -44,9 +44,9 @@
 
 use std::collections::BTreeMap;
 
+use atomos_journal::directory::file::Entry;
 use atomos_journal::identity;
 use atomos_journal::message::compositor::{Drawing, NODE};
-use atomos_node::journal::file::Entry;
 
 use crate::command::Settings;
 use crate::journal_reader::{BATCH, BATCHES, Error, Journals};
@@ -319,10 +319,10 @@ fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Re
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::directory::file::File;
     use atomos_journal::message::compositor::{
         COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_SERVING,
     };
-    use atomos_node::journal::file::File;
     use proptest::prelude::*;
 
     use super::{NODE, Read, Said, in_software, judged, read, record, run};

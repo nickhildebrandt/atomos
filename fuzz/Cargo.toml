@@ -464,10 +464,12 @@ atomos-status = { path = "../crates/atomos-status" }
 # The runtime catalogue's entries a view's items name, which a view read
 # back looks up (`read_status_view`).
 atomos-catalogue = { path = "../crates/atomos-catalogue" }
-# A journal file's header as the format reads it, which the shipper's reader
-# must refuse exactly where it does, and the shared reader's lookups by its
-# hash tables (`read_journal_entries`).
-atomos-journal = { path = "../crates/atomos-journal" }
+# A journal file's header as the format reads it, which the reader of a
+# directory must refuse exactly where it does, the shared reader's lookups
+# by its hash tables, and a file's entries as the reader of a directory
+# reads them, its fields unpacked (`read_journal_entries`, the feature
+# `directory`); and the shipper's cursor (`read_shipper_state`).
+atomos-journal = { features = ["directory"], path = "../crates/atomos-journal" }
 # systemd's Journal Export Format in both its forms, and a native datagram,
 # read by the format's one reader (`read_journal_export`).
 atomos-journal-export = { path = "../crates/atomos-journal-export" }
@@ -594,11 +596,10 @@ atomos-lease-names = { path = "../crates/atomos-lease-names" }
 atomos-lease-names-definition = { path = "../crates/atomos-lease-names-definition" }
 # OpenTelemetry's logs and metrics as the agent writes them and a receiver's
 # answer as it reads it (`read_otlp_request`, `read_otlp_metrics`,
-# `read_otlp_answer`), a journal file's entries as it reads them
-# (`read_journal_entries`), its settings and cursor (`read_shipper_state`),
-# the observer of isolation's settings (`read_isolation_settings`), the
-# observer of overlaps' (`read_overlap_settings`), and the calls on the
-# status interface's socket (`read_status_call`, decision 0302).
+# `read_otlp_answer`), its settings (`read_shipper_state`), the observer of
+# isolation's settings (`read_isolation_settings`), the observer of
+# overlaps' (`read_overlap_settings`), and the calls on the status
+# interface's socket (`read_status_call`, decision 0302).
 atomos-node = { path = "../crates/atomos-node" }
 # A provider's replies to io.systemd.Metrics as atomos-node reads them
 # (`read_metrics_record`).

@@ -596,7 +596,7 @@ fn journal_held(port: u16, key: &Path) -> BTreeMap<String, bool> {
             &format!("cat {directory}/{name}"),
             Timeout::Scenario,
         );
-        let mut file = atomos_node::journal::file::File::open(read.as_slice())
+        let mut file = atomos_journal::directory::file::File::open(read.as_slice())
             .unwrap_or_else(|why| panic!("{name} is no journal: {why}"));
         for index in 0..file.entries() {
             // The last, where journald was writing it as it was read.

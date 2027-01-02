@@ -35,8 +35,8 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atomos_journal::directory::file::Entry;
 use atomos_json::{Map, Value as Json};
-use atomos_node::journal::file::Entry;
 use atomos_node::otlp::Value;
 use atomos_node::records;
 use atomos_node::security::{PREFIX, TABLE, UNIT};

@@ -11,12 +11,12 @@ use std::time::Duration;
 use atomos_encoding::recording::{Chosen, ROWS};
 use atomos_frametrace::marker::Marker;
 use atomos_frametrace::scene::{PERIOD_US, Scene};
+use atomos_journal::directory::file::Entry;
 use atomos_journal::message::camera::{
     CAMERA_CAPTURE_FAILED, CAMERA_FAILED, CAMERA_FRAME_PATH, CAMERA_FRAMES_COUNTED,
     CAMERA_PORTAL_ABSENT, CAMERA_VIDEO_ENCODER_CHOSEN, CAMERA_VIDEO_ENCODER_FAILED,
     CAMERA_WINDOW_STATE, Counted, said_frames, said_window_state, state,
 };
-use atomos_node::journal::file::Entry;
 use atomos_syscall::uinput::{KEY_ENTER, KEY_P, KEY_R, KEY_T};
 use atomos_syscall_process::Errno;
 

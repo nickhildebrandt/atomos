@@ -66,13 +66,13 @@
 //! guesses by.
 
 use atomos_catalogue::journal::MessageId;
+use atomos_journal::directory::file::Entry;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::login::{
     ACCOUNT, LOGIN_AUTHENTICATED_ID, LOGIN_FAILED_CLOSED_ID, LOGIN_GUESS_FAILED_ID,
     LOGIN_REFUSED_ID, STATUS,
 };
 
-use crate::journal::file::Entry;
 use crate::otlp::Value;
 
 /// The version of OCSF's schema the events are classed by, as an event
@@ -381,6 +381,7 @@ pub fn attributes(entry: &Entry, time_unix_nano: u64, uid: &str) -> Vec<(String,
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::directory::file::Entry;
     use proptest::collection::vec;
     use proptest::prelude::{Just, Strategy, any, prop_oneof, proptest};
 
@@ -388,7 +389,6 @@ mod tests {
         AUTHENTICATION, LOGIN, LOGIND, SESSION_START, SESSION_STOP, Status, TABLE, attributes,
         identity, mapping, selected, severity,
     };
-    use crate::journal::file::Entry;
     use crate::otlp::Value;
 
     fn entry(fields: &[(&str, &str)]) -> Entry {

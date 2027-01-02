@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The shipper's reader of journald's files held to journalctl's, the
-//! oracle: journals the image's journald writes here -- Debian's, pinned
-//! and laid over the machine's (decision 0077), run as root of a user
-//! namespace with `/run`, `/etc/systemd` and `/var/log` its own --
-//! compact and with offsets of 64 bits, fields compressed with Zstandard,
-//! XZ and LZ4, a file put away and the one it wrote last, and the fixtures
-//! journald sealed before its sealing was switched off. Every entry
+//! The reader of journald's files held to journalctl's, the oracle:
+//! journals the image's journald writes here -- Debian's, pinned and laid
+//! over the machine's (decision 0077), run as root of a user namespace
+//! with `/run`, `/etc/systemd` and `/var/log` its own -- compact and with
+//! offsets of 64 bits, fields compressed with Zstandard, XZ and LZ4, a
+//! file put away and the one it wrote last, and the fixtures journald
+//! sealed before its sealing was switched off. Every entry
 //! `File::entry` reads is held to `journalctl --file -o export` field for
-//! field, and the order `Journal::after` ships a directory's entries in to
-//! `journalctl --directory`'s. journalctl is never run by the product;
-//! this test asks it.
+//! field, and the order `Directory::after` ships a directory's entries in,
+//! and `Walk` walks them in either way, to `journalctl --directory`'s.
+//! journalctl is never run by the product; this test asks it.
 
 use std::path::{Path, PathBuf};
 
+use atomos_journal::directory::Directory;
+use atomos_journal::directory::cursor::Cursor;
+use atomos_journal::directory::file::Entry;
+use atomos_journal::directory::file::File;
+use atomos_journal::directory::walk::{Direction, Place, Walk};
 use atomos_journal::file::{COMPRESSIONS, Header, Kind, padded};
 use atomos_journal_export::Exported;
-use atomos_node::journal::Journal;
-use atomos_node::journal::cursor::Cursor;
-use atomos_node::journal::file::Entry;
-use atomos_node::journal::file::File;
 use atomos_testkit::journal_files;
 use atomos_testkit::timeout::Timeout;
 
@@ -55,6 +56,31 @@ fn compressed(path: &Path, compression: &str) -> usize {
         offset += padded(object.size());
     }
     count
+}
+
+/// The journal in `directory` walked from its head in `theirs`,
+/// journalctl's order -- each entry by its sequence, in hexadecimal, and
+/// its number -- and from its tail in that order reversed.
+fn walked_in_order(directory: &Path, theirs: &[(Vec<u8>, u64)]) {
+    for (place, direction) in [
+        (Place::Head, Direction::Forward),
+        (Place::Tail, Direction::Backward),
+    ] {
+        let mut walked: Vec<(Vec<u8>, u64)> = Walk::of(directory, place, direction)
+            .expect("listed")
+            .map(|walked| {
+                let entry = walked.expect("walked").entry;
+                (
+                    atomos_hexadecimal::encode(entry.sequence).into_bytes(),
+                    entry.seqnum,
+                )
+            })
+            .collect();
+        if direction == Direction::Backward {
+            walked.reverse();
+        }
+        assert_eq!(walked, theirs, "{} {direction:?}", directory.display());
+    }
 }
 
 /// A journal journald wrote in `directory` as `asked` says: its files, the
@@ -343,7 +369,7 @@ fn every_entry_journald_writes_reads_as_journalctl_exports_it() {
                 )
             })
             .collect();
-        let mut shipper = Journal::of(journal);
+        let mut shipper = Directory::of(journal);
         assert_eq!(shipper.looked_at(), Vec::<String>::new());
         let batch = shipper.after(&Cursor::default(), 10_000, &|_| true);
         let ours: Vec<(Vec<u8>, u64)> = batch
@@ -357,6 +383,7 @@ fn every_entry_journald_writes_reads_as_journalctl_exports_it() {
             })
             .collect();
         assert_eq!(ours, theirs, "{}", journal.display());
+        walked_in_order(journal, &theirs);
         // Nothing said but each entry with a field nothing here unpacks:
         // LZ4's, read without it.
         let unread = batch

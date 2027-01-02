@@ -75,12 +75,21 @@
 //! The journal's files are read by one reader of their format,
 //! [`file`](mod@file), held to the checks systemd makes before it trusts a
 //! byte, and through it by the [`reader`], which reads a file where it lies
-//! -- one journald may still be writing -- an object at a time: the shipper
-//! of a machine's journal its entries, the time service's retention each
-//! file's first entry and the few entries holding one field, found through
-//! the file's hash table. What `journalctl --output=export` writes is read
-//! by the one reader of the Journal Export Format, a leaf of its own that
-//! the CI's driver reaches too: atomos-journal-export.
+//! -- one journald may still be writing -- an object at a time: the time
+//! service's retention each file's first entry and the few entries holding
+//! one field, found through the file's hash table. A whole journal -- the
+//! files of one directory, each entry with its fields unpacked where
+//! journald compressed them -- is read through it by `directory`, behind
+//! the feature of that name, the one part that calls the decompressors
+//! (libzstd, liblzma): the shipper of a machine's journal, the hardware
+//! harness and every later reader of entries turn it on. A build that
+//! leaves the feature off compiles no decoder at all; the workspace's and
+//! the release's builds unify it on for every program, and there a program
+//! that only says lines links neither library because nothing it runs
+//! calls the decoder, as its `tests/linked.rs` measures (REQ-OBSERVE-404).
+//! What `journalctl --output=export` writes is read by the one reader of
+//! the Journal Export Format, a leaf of its own that the CI's driver
+//! reaches too: atomos-journal-export.
 //!
 //! The room the journal's dataset keeps on a pool is reckoned once,
 //! [`room::reservation`]: the configuration's claims and the program that
@@ -90,6 +99,8 @@
 
 pub mod desktop;
 pub mod detail;
+#[cfg(feature = "directory")]
+pub mod directory;
 pub mod ending;
 pub mod entry;
 pub mod event;

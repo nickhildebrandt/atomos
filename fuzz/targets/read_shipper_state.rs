@@ -7,7 +7,7 @@
 //!
 //! Checksums: none.
 
-use atomos_node::journal::cursor::Cursor;
+use atomos_journal::directory::cursor::Cursor;
 use atomos_node::settings::Settings;
 
 /// One run: the bytes as text, read as each file.

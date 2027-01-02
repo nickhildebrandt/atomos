@@ -102,10 +102,10 @@ use std::time::{Duration, Instant};
 use atomos_directories::user::{self, Directory};
 use atomos_frametrace::frames::{self, Output};
 use atomos_frametrace::trace;
+use atomos_journal::directory::file::Entry;
 use atomos_journal::message::camera::{
     Counted, Heard, MESSAGES, heard_frames, heard_window_state, state,
 };
-use atomos_node::journal::file::Entry;
 use atomos_statistics::{Level, Sample};
 use atomos_syscall::fs::{self, AtFlags, Mode, OFlags, ResolveFlags};
 use atomos_syscall::uinput::{KEY_ENTER, KEY_P, KEY_R, KEY_T};

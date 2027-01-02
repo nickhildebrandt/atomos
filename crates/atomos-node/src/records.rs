@@ -22,7 +22,8 @@
 //! ID, as the conventions name it for a machine that is no container's. The
 //! scope is the shipper and its version.
 
-use crate::journal::file::Entry;
+use atomos_journal::directory::file::Entry;
+
 use crate::otlp::{Record, Request, Scope, Value, severity_of_priority};
 
 /// The field journald keeps the message in.
@@ -133,8 +134,9 @@ pub fn request(machine: &Machine, entries: &[Entry]) -> Request {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::directory::file::Entry;
+
     use super::{Machine, UID, record, request};
-    use crate::journal::file::Entry;
     use crate::otlp::{Severity, Value};
 
     fn entry(fields: &[(&str, &[u8])]) -> Entry {

@@ -2090,6 +2090,8 @@ not the decision tables or the mutants.
 | crates/atomos-journal/ | major | [0095](../decisions/0095-journal-verification-in-rust.md); [0200](../decisions/0200-the-ci-in-rust.md) | a journal line's priority, readiness, and the journal's file format |
 | crates/atomos-journal/src/desktop.rs | major | CONTRIBUTING §6a; [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | the one function of each message several programs say alike, the apps' shared messages; a fault misnames or loses an entry, visible in the journal |
 | crates/atomos-journal/src/detail.rs | major | [0352](../decisions/0352-one-switch-for-a-machine-s-diagnostic-detail.md) | whether a program says its debug entries, read once from the environment systemd hands it; a fault says detail nobody raised or hides what was raised, visible in the record |
+| crates/atomos-journal/src/directory/ | critical | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md); M7.5; REQ-OBSERVE-51 | reads journald's own files on the machine, for the shipper and every reader of whole entries (M24.54); a misread is said and the entry is read again; it implements critical requirements |
+| crates/atomos-journal/src/directory/cursor.rs | critical | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md); M7.5 | decides which entries the receiver holds, so an error silently leaves entries out of the record kept off the machine |
 | crates/atomos-journal/src/ending.rs | major | [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | the programs known to end before journald reads their last datagram, by unit and identifier; a program missing lets a `journal-not` hold over its line that lost its unit |
 | crates/atomos-journal/src/entry.rs | major | [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md); M0.127 | one entry as a program says it, its priority, message, fields and place in the source; a fault misnames an entry, visible in the journal |
 | crates/atomos-journal/src/event.rs | major | REQ-OBSERVE-376; REQ-OBSERVE-377; REQ-OBSERVE-378; REQ-OBSERVE-379 | the build side's events and spans, said to whoever listens on the thread; a fault loses a build's lines or sends them to another test's capture, visibly |
@@ -2499,8 +2501,6 @@ not the decision tables or the mutants.
 | crates/atomos-node/src/buffer.rs | major | M7.2; [0324](../decisions/0324-io-systemd-metrics-the-one-way-metrics-are-read.md) | keeps the readings the receiver has not taken, within its bound; what the bound drops is said once and counted |
 | crates/atomos-node/src/command_line.rs | major | D-20261223-0659-4; REQ-ARG-17 | the command line's tree, which its words are read by before anything starts; a start line it misreads is refused, visibly |
 | crates/atomos-node/src/isolation/ | major | Q-492; M5.74 | observes the networks kept apart for a device that reaches the machine past its provider; a failure leaves a leak unsaid, the provider's isolation and the build's warning as they are, never acting on the network |
-| crates/atomos-node/src/journal/ | critical | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md); M7.5; REQ-OBSERVE-51 | reads journald's own files on the machine; a misread is said and the entry is read again; it implements critical requirements |
-| crates/atomos-node/src/journal/cursor.rs | critical | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md); M7.5 | decides which entries the receiver holds, so an error silently leaves entries out of the record kept off the machine |
 | crates/atomos-node/src/kubelet.rs | major | [0148](../decisions/0148-k3s-the-cluster-of-a-site.md); [0152](../decisions/0152-layer-isolation.md); REQ-BOOT-225 | what the kubelet reserves from the pods for the base and for k3s, the most tasks one pod holds and the most pods it runs; a wrong figure starves the base or k3s, evicts pods, or lets one pod take the others' tasks |
 | crates/atomos-node/src/lib.rs | major | Q-366 | declares the modules the program, its fuzz targets and its tests link |
 | crates/atomos-node/src/main.rs | major | Q-366 | dispatches the one command; a failure is a unit down |
@@ -3549,7 +3549,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/http.rs | minor | [0336](../decisions/0336-one-reader-of-http-heads.md); CONTRIBUTING §7 | the harness's one HTTP/1.1 server on the loopback, of which every server of a test's is a configuration |
 | crates/atomos-testkit/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |
 | crates/atomos-testkit/src/printer_raster.rs | minor | CONTRIBUTING §7 | a printer's reading of raster in a test's process |
-| crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
+| crates/atomos-testkit/src/journal_files/ | minor | CONTRIBUTING §7 | journald's own files for the tests, and the tests' own changes to them |
 | crates/atomos-testkit/src/kernel_user.rs | major | CONTRIBUTING §7; R22.64 | a test run again as a kernel user of its own, one at a time, for what the kernel counts per user, and descriptors it holds in flight |
 | crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |
 | crates/atomos-testkit/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |

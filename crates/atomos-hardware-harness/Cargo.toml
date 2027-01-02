@@ -106,9 +106,16 @@ atomos-hexadecimal = { workspace = true }
 atomos-image = { workspace = true }
 # Each record said to the machine's journal as an entry of the one
 # standard (decision 0256): its catalogue's message, its fields, journald's
-# native protocol written by its one writer; and the compositor's entry
-# that it took a device known by its catalogue's message and fields.
-atomos-journal = { workspace = true }
+# native protocol written by its one writer; the compositor's entry that it
+# took a device known by its catalogue's message and fields; and the
+# journal's files read by its one reader of a directory, the shipper's
+# (`directory`, decision 0095): the compositor's lines of how it draws, for
+# the `renderer` claim, and whether it serves DMA-BUF buffers, for
+# `dmabuf`, and its word that it took a device the harness made, before
+# the device is played (decision 0263). It links Debian's liblzma and
+# libzstd, which journald's compressed fields need, as every machine
+# running Debian 13 has them (decision 0263).
+atomos-journal = { features = ["directory"], workspace = true }
 atomos-json = { workspace = true }
 # The desktop's one order of names (decision 0205), which the shell's dock
 # orders every app by (D-20261224-1450-2): the claims that open apps find
@@ -124,14 +131,6 @@ atomos-mounts = { workspace = true }
 # wpa_supplicant's names, each held to its namespace as the program is
 # compiled (decision 0319).
 atomos-namespace = { workspace = true }
-# The journal's files, read by the one reader of their format, the
-# shipper's (decision 0095): the compositor's lines of how it draws, for
-# the `renderer` claim, and whether it serves DMA-BUF buffers, for
-# `dmabuf`, and its word that it took a device the harness
-# made, before the device is played (decision 0263). It links Debian's
-# liblzma and libzstd, which journald's compressed fields need, as every
-# machine running Debian 13 has them (decision 0263).
-atomos-node = { workspace = true }
 # The one vocabulary of outcomes a person reads (docs/cli/standard.md,
 # "Outcomes"): a claim's verdict said in a record's evidence in its word.
 # And its command line answered on its streams: `--help` and `--version`

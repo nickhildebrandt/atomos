@@ -3,11 +3,10 @@
 //! How far the journal is shipped: for each file journald wrote, by the
 //! identity it gave the file (`file_id`), how many of its entries the
 //! receiver acknowledged. Kept in a file of its own for each receiver --
-//! the journal's, and the security receiver's beside it
-//! ([`crate::selection::Selection::cursor`]) -- its content replaced whole
-//! once the receiver said yes, so that a cut at any instant leaves the last
-//! cursor or the one before -- an entry is shipped again at worst, never
-//! left out.
+//! the journal's, and the security receiver's beside it (atomos-node's
+//! `Selection::cursor`) -- its content replaced whole once the receiver
+//! said yes, so that a cut at any instant leaves the last cursor or the one
+//! before -- an entry is shipped again at worst, never left out.
 //!
 //! ```text
 //! 3f0c...e1 1834

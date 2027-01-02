@@ -71,8 +71,8 @@ use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::run::Invalidity;
 use atomos_frametrace::suites::{FirstPresented, first_presented};
 use atomos_frametrace::trace;
+use atomos_journal::directory::file::Entry;
 use atomos_journal::message::compositor::{says_overview_late, says_window_first_presented};
-use atomos_node::journal::file::Entry;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall::uinput::{
     KEY_A, KEY_E, KEY_ENTER, KEY_F, KEY_H, KEY_I, KEY_L, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_R,
@@ -1351,8 +1351,8 @@ mod tests {
 
     mod read {
         use atomos_frametrace::scene::{PERIOD_US, Scene};
+        use atomos_journal::directory::file::Entry;
         use atomos_journal::message::compositor::COMPOSITOR_OVERVIEW_LATE;
-        use atomos_node::journal::file::Entry;
 
         use crate::claims::at_once::{
             AWAITED_USEC, CHARACTERS, COMPONENT, ENTERED, OPENED, TYPED_HELD, Untimed, entered_of,

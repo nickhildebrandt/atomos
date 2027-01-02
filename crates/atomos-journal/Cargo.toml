@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "An entry for the journal: its priority, the catalogue's entry it is an instance of, its fields and its place, said by journald's native protocol and limited by its line, or by the build side to whoever listens, with the spans of its work; the one function of each message several programs say alike (`desktop`, the apps' shared messages); the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out"
+description = "An entry for the journal: its priority, the catalogue's entry it is an instance of, its fields and its place, said by journald's native protocol and limited by its line, or by the build side to whoever listens, with the spans of its work; the one function of each message several programs say alike (`desktop`, the apps' shared messages); the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out; and, behind its feature `directory`, a whole journal: the files of one directory read together, each entry with its fields unpacked, walked from a place either way or shipped from a cursor kept per file"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,6 +15,17 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A field journald compressed -- with Zstandard, its default, or with XZ --
+# unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd
+# and liblzma (decision 0039): only with the feature `directory`, so that a
+# build that leaves it off compiles no decoder. Where a build unifies it on,
+# a program that only says lines still links neither library, as nothing
+# it runs calls the decoder: measured by its `tests/linked.rs`
+# (REQ-OBSERVE-404).
+atomos-archive-decoder = { features = ["xz", "zstd"], optional = true, workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { optional = true, workspace = true }
 # The one catalogue (decision 0154; decision 0256 §2, amended 2026-12-29):
 # every message a program says is an entry of it, which carries its
 # `MESSAGE_ID`, and systemd's catalogue is written by its one writer. A
@@ -26,8 +37,9 @@ atomos-catalogue = { workspace = true }
 # `per_connection` ends an instance by (CONTRIBUTING §6).
 atomos-error = { workspace = true }
 # A span's trace and span identities as lower-case hexadecimal, as W3C
-# Trace Context writes them (decision 0053, 0352); and a file's identity and
-# an entry's sequence and boot, as journalctl prints them, in the reader's
+# Trace Context writes them (decision 0053, 0352); a file's identity in the
+# shipper's cursor (`directory::cursor`); and a file's identity and an
+# entry's sequence and boot, as journalctl prints them, in the reader's
 # tests.
 atomos-hexadecimal = { workspace = true }
 # atomos's own programs, from the one table derived from the workspace's
@@ -37,11 +49,23 @@ atomos-programs = { workspace = true }
 # The notification socket's datagram with descriptors beside it (SCM_RIGHTS),
 # and the descriptors systemd handed in, taken.
 atomos-syscall = { workspace = true }
+# The shipper's cursor kept in its state directory by the one replacement
+# of a file's content (`directory::cursor`, CONTRIBUTING.md §5d rule 52):
+# only with the feature `directory`.
+atomos-syscall-process = { optional = true, workspace = true }
 # Where a journal file is not as its format says, as an error of the
 # crate's own (§5d rule 22).
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Fields compressed as journald compresses them, with XZ and Zstandard, by
+# the one encoder (C-TECHNOLOGIES-1), in the tests of the directory's
+# reader.
+atomos-archive-encoder = { features = ["xz", "zstd"], workspace = true }
+# The tests' own crate with its reader of a whole journal, so that the
+# tests of `directory` build and run with the crate's own (`cargo test -p
+# atomos-journal`).
+atomos-journal = { features = ["directory"], workspace = true }
 # A native datagram an entry is said in, read back by the one reader of
 # its framing, the Journal Export Format's, in the entry's tests; and
 # journalctl's export of what journald took, in its oracles' (roadmap
@@ -55,12 +79,28 @@ atomos-secret = { workspace = true }
 # started by the oracle, has to come up.
 atomos-testkit = { workspace = true }
 # The reader held to any input and to every truncation of a file, and what
-# an entry says and what a line is let say, held for every input (§7).
+# an entry says and what a line is let say, held for every input; and a
+# directory's walk backward held to its walk forward, reversed, over any of
+# the fixtures moved in time (`directory::walk`, §7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the socket the notification tests are told on, and a journal file
-# cut short after it was opened.
+# 0052): the socket the notification tests are told on, a journal file cut
+# short after it was opened, and the directories of journal files the
+# tests of `directory` and its walk read.
 tempfile = { workspace = true }
+
+[features]
+# A whole journal read: the files of one directory, each entry's fields
+# unpacked (`directory`), by libzstd and liblzma through the one bounded
+# decoder. A build without it compiles no decoder; the workspace's and the
+# release's builds unify it on, and a program that only says lines links
+# neither library there as nothing it runs calls them, which its
+# `tests/linked.rs` measures (REQ-OBSERVE-404).
+directory = [
+    "dep:atomos-archive-decoder",
+    "dep:atomos-archive-methods",
+    "dep:atomos-syscall-process",
+]
 
 [lints]
 workspace = true

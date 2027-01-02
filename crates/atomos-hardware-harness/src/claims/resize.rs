@@ -1446,8 +1446,8 @@ pub(crate) mod tests {
     use atomos_frametrace::marker::{Input, Marker};
     use atomos_frametrace::scene::{PERIOD_US, Scene as Recorded};
     use atomos_frametrace::trace;
+    use atomos_journal::directory::file::File;
     use atomos_namespace::{ReverseDomainName, Standard};
-    use atomos_node::journal::file::File;
     use atomos_syscall::uinput::{
         KEY_2, KEY_ENTER, KEY_HOME, KEY_LEFT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT,
         KEY_RIGHT, KEY_W,

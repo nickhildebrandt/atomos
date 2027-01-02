@@ -65,16 +65,28 @@ pub mod incompatible {
         COMPRESSED_XZ | COMPRESSED_LZ4 | KEYED_HASH | COMPRESSED_ZSTD | COMPACT;
 }
 
-/// An object's compression flags (`OBJECT_COMPRESSED_*`), and the
-/// incompatible flag of the header each needs.
+/// An object's compression flags (`OBJECT_COMPRESSED_*`), each named once:
+/// the header's check, the lookups and the unpacking of a field read the
+/// same byte by these names.
+pub mod compression {
+    /// Its payload compressed with XZ.
+    pub const XZ: u8 = 1 << 0;
+    /// With LZ4.
+    pub const LZ4: u8 = 1 << 1;
+    /// With Zstandard.
+    pub const ZSTD: u8 = 1 << 2;
+}
+
+/// An object's compression flags ([`compression`]), and the incompatible
+/// flag of the header each needs.
 pub const COMPRESSIONS: [(u8, u32, &str); 3] = [
-    (1 << 0, incompatible::COMPRESSED_XZ, "XZ"),
-    (1 << 1, incompatible::COMPRESSED_LZ4, "LZ4"),
-    (1 << 2, incompatible::COMPRESSED_ZSTD, "ZSTD"),
+    (compression::XZ, incompatible::COMPRESSED_XZ, "XZ"),
+    (compression::LZ4, incompatible::COMPRESSED_LZ4, "LZ4"),
+    (compression::ZSTD, incompatible::COMPRESSED_ZSTD, "ZSTD"),
 ];
 
 /// Every compression flag of an object (`_OBJECT_COMPRESSED_MASK`).
-pub const COMPRESSED: u8 = 0b111;
+pub const COMPRESSED: u8 = compression::XZ | compression::LZ4 | compression::ZSTD;
 
 /// A file's state, as its header says it (`STATE_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

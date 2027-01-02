@@ -11,8 +11,9 @@
 //! through it (`atomos-node`).
 
 use atomos_journal::file::{
-    Broken, HEADER, Header, Kind, OBJECT_HEADER, Object, State, Unreadable, at, compatible, data,
-    entry, entry_array, field, incompatible, object_size, padded, tag,
+    Broken, COMPRESSED, COMPRESSIONS, HEADER, Header, Kind, OBJECT_HEADER, Object, State,
+    Unreadable, at, compatible, compression, data, entry, entry_array, field, incompatible,
+    object_size, padded, tag,
 };
 
 /// The arena of a forged file: room for every object a test places.
@@ -99,6 +100,37 @@ fn entry_of(items: &[u64]) -> Vec<u8> {
         put(&mut bytes, 64 + 16 * index, *item);
     }
     bytes
+}
+
+/// Verifies: REQ-OBSERVE-24.
+///
+/// An object's compression flags are systemd's (`OBJECT_COMPRESSED_XZ`
+/// 1, `_LZ4` 2, `_ZSTD` 4, `_OBJECT_COMPRESSED_MASK` 7), named once: the
+/// table the header is checked by and the mask every lookup and unpacking
+/// reads are those names, each paired with the header's flag systemd
+/// pairs it with. Technique: partition, one row per compression. Oracle:
+/// systemd 257.13's `journal-def.h`.
+#[test]
+fn each_compression_of_an_object_is_systemd_s_flag_and_needs_its_header_s() {
+    assert_eq!(
+        [compression::XZ, compression::LZ4, compression::ZSTD],
+        [1, 2, 4]
+    );
+    assert_eq!(COMPRESSED, 0b111);
+    assert_eq!(
+        COMPRESSIONS,
+        [
+            (compression::XZ, incompatible::COMPRESSED_XZ, "XZ"),
+            (compression::LZ4, incompatible::COMPRESSED_LZ4, "LZ4"),
+            (compression::ZSTD, incompatible::COMPRESSED_ZSTD, "ZSTD"),
+        ]
+    );
+    assert_eq!(
+        COMPRESSIONS
+            .iter()
+            .fold(0, |mask, (flag, _, _)| mask | flag),
+        COMPRESSED
+    );
 }
 
 #[test]

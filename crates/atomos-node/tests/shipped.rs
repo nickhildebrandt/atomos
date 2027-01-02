@@ -13,7 +13,7 @@ use atomos_cryptography::tls;
 use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_http::coding::Coding;
 use atomos_http_agent::policy::NODE;
-use atomos_node::journal::file::{Entry, File};
+use atomos_journal::directory::file::{Entry, File};
 use atomos_node::otlp::{self, Value};
 use atomos_node::program::{CURSOR, Https, LARGEST_REQUEST, Round, Shipper};
 use atomos_node::records::{self, Machine, UID};

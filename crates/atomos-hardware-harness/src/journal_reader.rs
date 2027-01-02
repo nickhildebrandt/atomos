@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The machine's journal in this boot, read with the journal's one reader
-//! of its format -- the shipper's, `atomos_node::journal` -- from both
+//! of a directory -- `atomos_journal::directory`, the shipper's -- from both
 //! places journald keeps it: what the compositors said
 //! ([`crate::claims::renderer`]), and the devices a compositor took
 //! ([`crate::injection`]) -- and, for a claim that reads a component's
@@ -27,9 +27,9 @@ use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use atomos_node::journal::Journal;
-use atomos_node::journal::cursor::Cursor;
-use atomos_node::journal::file::Entry;
+use atomos_journal::directory::Directory;
+use atomos_journal::directory::cursor::Cursor;
+use atomos_journal::directory::file::Entry;
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::malformed::Unreadable;
@@ -62,7 +62,7 @@ pub const BATCH: usize = 1024;
 
 /// The most batches read of one directory at a time: a bound on a journal
 /// journald writes faster than it is read, far above any machine's whole
-/// journal (each batch reads up to [`atomos_node::journal::PASSED_OVER`]
+/// journal (each batch reads up to [`atomos_journal::directory::PASSED_OVER`]
 /// times [`BATCH`] entries).
 pub const BATCHES: usize = 4096;
 
@@ -112,7 +112,7 @@ pub struct Waited {
 pub struct Journals {
     boot: [u8; 16],
     since_us: u64,
-    directories: Vec<(String, PathBuf, Journal, Cursor)>,
+    directories: Vec<(String, PathBuf, Directory, Cursor)>,
     unread: BTreeSet<String>,
 }
 
@@ -146,11 +146,11 @@ impl Journals {
                     .map(|journals| format!("{journals}/{machine_id}.{RECORD}")),
             );
         }
-        let directories: Vec<(String, PathBuf, Journal, Cursor)> = kept
+        let directories: Vec<(String, PathBuf, Directory, Cursor)> = kept
             .into_iter()
             .filter_map(|directory| {
                 let path = machine.path(&directory);
-                let journal = Journal::of(&path);
+                let journal = Directory::of(&path);
                 path.is_dir()
                     .then(|| (directory, path, journal, Cursor::default()))
             })
@@ -378,7 +378,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    use atomos_node::journal::file::{Entry, File};
+    use atomos_journal::directory::file::{Entry, File};
     use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
     use atomos_syscall::malformed::Unreadable;
     use atomos_syscall_process::Errno;

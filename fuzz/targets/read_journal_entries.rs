@@ -17,9 +17,9 @@
 //! Checksums: the CRC32s and the integrity check of an xz-compressed data
 //! object's stream.
 
+use atomos_journal::directory::file::{ENTRY_LARGEST, Entry, File, Received};
 use atomos_journal::file::Header;
 use atomos_journal::reader::{LARGEST, Reader};
-use atomos_node::journal::file::{ENTRY_LARGEST, Entry, File, Received};
 
 /// The most entries of one input read: a file may count any number.
 const ENTRIES: u64 = 256;

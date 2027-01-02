@@ -42,8 +42,8 @@ use std::time::Duration;
 use atomos_desktop_entry::entry::{self, Entry as DesktopEntry, Flag};
 use atomos_desktop_entry::keyfile::Locale;
 use atomos_frametrace::suites::{FirstPresented, first_presented};
+use atomos_journal::directory::file::Entry;
 use atomos_journal::message::compositor::says_window_first_presented;
-use atomos_node::journal::file::Entry;
 use atomos_syscall::time::{self, ClockId};
 use atomos_syscall::uinput::{
     KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_ENTER, KEY_ESCAPE, KEY_F, KEY_G, KEY_H, KEY_I, KEY_J,
@@ -683,7 +683,7 @@ mod tests {
 
     use atomos_desktop_entry::keyfile::Locale;
     use atomos_frametrace::suites::FirstPresented;
-    use atomos_node::journal::file::Entry;
+    use atomos_journal::directory::file::Entry;
     use atomos_session_driver::input::keyboard_description;
     use atomos_syscall::uinput::{KEY_ENTER, KEY_ESCAPE, KEY_LEFT_META};
     use atomos_syscall_process::Errno;

@@ -14,9 +14,6 @@
 //!   carries, found in the kernel's addresses without privilege, and said
 //!   as the journal catalogue's `tunnel-overlap` and
 //!   `tunnel-overlap-cleared` (attack-r7-1).
-//! - [`journal`]: the machine's journal read from journald's own files by
-//!   the journal's one reader of the format, an entry at a time from a
-//!   cursor kept per file, so that the journal is the buffer.
 //! - [`otlp`]: OpenTelemetry's logs and metrics as OTLP/HTTP carries them,
 //!   in protocol buffers -- a request written, and a request and an answer
 //!   read, each reader pure and fuzzed (§7).
@@ -33,7 +30,10 @@
 //!   writes.
 //! - [`command_line`]: its command line's tree, by which it reads its
 //!   words, and the role they name.
-//! - [`program`]: `atomos-node ship-journal`, the rounds that ship it.
+//! - [`program`]: `atomos-node ship-journal`, the rounds that ship it:
+//!   the machine's journal read from journald's own files by the journal's
+//!   one reader of a directory (`atomos_journal::directory`), an entry at
+//!   a time from a cursor kept per file, so that the journal is the buffer.
 //! - [`cluster`]: what a member of a site's cluster does before k3s
 //!   starts on it -- the cluster's authorities laid down, and how it joins
 //!   (decision 0148).
@@ -66,7 +66,6 @@ pub mod buffer;
 pub mod cluster;
 pub mod command_line;
 pub mod isolation;
-pub mod journal;
 pub mod kubelet;
 pub mod otlp;
 pub mod overlap;

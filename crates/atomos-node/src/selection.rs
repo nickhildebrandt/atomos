@@ -31,8 +31,7 @@
 //! it is drawn on the side of the person.
 
 use atomos_accounts::person;
-
-use crate::journal::file::Entry;
+use atomos_journal::directory::file::Entry;
 
 /// What a shipper sends its receiver: each of the project's receivers is
 /// sent by a shipper of its own, its own unit with its own settings and
@@ -154,8 +153,9 @@ pub fn priority(entry: &Entry) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::directory::file::Entry;
+
     use super::{Selection, personal, priority, shipped};
-    use crate::journal::file::Entry;
 
     fn entry(fields: &[(&str, &str)]) -> Entry {
         Entry {

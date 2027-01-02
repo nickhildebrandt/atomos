@@ -37,7 +37,7 @@
 //! opening that failed, or that started and never ended in the journal,
 //! fails the claim.
 
-use atomos_node::journal::file::Entry;
+use atomos_journal::directory::file::Entry;
 use atomos_uefi_identifiers::Variable;
 use atomos_uefi_variables::{EFIVARS, Value, Variables};
 
@@ -408,7 +408,7 @@ pub fn judged(
 
 #[cfg(test)]
 mod tests {
-    use atomos_node::journal::file::Entry;
+    use atomos_journal::directory::file::Entry;
 
     use super::{
         DONE, Error, FAILED, Kind, Line, MEASUREMENTS, Measured, OPENINGS, PCR_CHANGED, STARTED,

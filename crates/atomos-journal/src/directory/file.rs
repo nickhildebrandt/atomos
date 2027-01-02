@@ -2,12 +2,12 @@
 
 //! One journal file, read an entry at a time where it lies -- one journald
 //! may still be writing -- by the journal's one reader of the format
-//! ([`atomos_journal::reader`]): the header read as the file is opened,
+//! ([`crate::reader`]): the header read as the file is opened,
 //! which the journal does again at every look, each object read at its
 //! offset and held to every check systemd makes before it trusts a byte;
 //! and here, an entry's fields taken from its data objects, unpacked where
-//! journald compressed them, which the shared reader leaves to the one
-//! program that ships every field.
+//! journald compressed them, which the shared reader leaves to the readers
+//! of whole entries, behind this module's feature.
 //!
 //! Nothing is read that the header does not count: an entry is followed
 //! only once the header says it is there (`n_entries`), which journald
@@ -36,10 +36,10 @@ use std::io::Read as _;
 
 use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
 use atomos_archive_methods::{Xz, Zstd};
-use atomos_journal::file::{
-    Broken, COMPRESSED, Header, Kind, OBJECT_HEADER, Object, State, at, entry,
-};
-use atomos_journal::reader::{Error, LARGEST, Reader, SMALL, Source};
+
+use crate::file::compression::{LZ4, XZ, ZSTD};
+use crate::file::{Broken, COMPRESSED, Header, Kind, OBJECT_HEADER, Object, State, at, entry};
+use crate::reader::{Error, LARGEST, Reader, SMALL, Source, Stamp};
 
 /// The most bytes the fields of one entry are read to: the data objects
 /// read and, where compressed, what they unpack to, and what is said of a
@@ -50,13 +50,6 @@ use atomos_journal::reader::{Error, LARGEST, Reader, SMALL, Source};
 /// each item is charged at least its object's header, [`OBJECT_HEADER`]
 /// bytes, which is read of it whatever it holds.
 pub const ENTRY_LARGEST: u64 = 4 * LARGEST;
-
-/// An object's compression flags (`OBJECT_COMPRESSED_*`).
-const XZ: u8 = 1 << 0;
-const LZ4: u8 = 1 << 1;
-/// Zstandard's flag: the program's tests pack the fields of a round at its
-/// largest with it, to measure what unpacking holds.
-pub(crate) const ZSTD: u8 = 1 << 2;
 
 /// Why one field of an entry could not be read, where the entry is read
 /// without it: said in [`Entry::unread`].
@@ -486,6 +479,40 @@ impl<S: Source> File<S> {
         })
     }
 
+    /// Where entry `index` lies in time and in journald's numbering, and
+    /// the boot it was written in, read from the entry object alone, none
+    /// of its fields.
+    ///
+    /// # Errors
+    ///
+    /// As [`File::entry`], but for its fields.
+    pub fn stamp(&mut self, index: u64) -> Result<Stamp, Error> {
+        let offset = self.reader.entry_offset(index)?;
+        self.reader.stamp(offset)
+    }
+
+    /// Where the entry at `offset` lies, as [`File::stamp`] says it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unread`], [`Error::Broken`] or [`Error::Oversized`] where
+    /// no entry object can be had there.
+    pub fn stamp_at(&self, offset: u64) -> Result<Stamp, Error> {
+        self.reader.stamp(offset)
+    }
+
+    /// The offsets of the entries holding exactly the field `field`,
+    /// `NAME=value`, in the order the file holds them, found through its
+    /// hash table ([`Reader::holding`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::holding`]: [`Error::Unkeyed`] for a file whose hash
+    /// tables are not keyed by its identity.
+    pub fn holding(&self, field: &[u8]) -> Result<Vec<u64>, Error> {
+        self.reader.holding(field)
+    }
+
     /// The offset and the bytes of entry `index`'s object, of those the
     /// header counts.
     fn entry_object(&mut self, index: u64) -> Result<(u64, Vec<u8>), Error> {
@@ -575,8 +602,6 @@ mod tests {
 
     use atomos_archive_encoder::{Encoder, Encoding, zstd_frame};
     use atomos_archive_methods::{Xz, Zstd};
-    use atomos_journal::file::OBJECT_HEADER;
-    use atomos_journal::reader::{Reader, Source, Stamp};
     use proptest::prelude::{any, prop_assert, proptest};
 
     use super::super::tests::forging::{
@@ -584,6 +609,8 @@ mod tests {
         naming, number, point, put,
     };
     use super::{ENTRY_LARGEST, Entry, Error, File, LARGEST, LZ4, SMALL, Selected, XZ, ZSTD};
+    use crate::file::OBJECT_HEADER;
+    use crate::reader::{Reader, Source, Stamp};
 
     /// The sequence journald numbered the archived, active and restarted
     /// files' entries in; the wide and unsealed files' is another.

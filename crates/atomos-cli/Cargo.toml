@@ -484,6 +484,10 @@ atomos-init-interface = { workspace = true }
 # The initramfs written as the newc archive the kernel unpacks, by its
 # one writer.
 atomos-initramfs = { workspace = true }
+# A booted machine's journal files read by the journal's one reader of a
+# directory (`directory`), each entry's fields unpacked: what a machine
+# that ships its journal held, in the acceptance tests.
+atomos-journal = { features = ["directory"], workspace = true }
 # What journalctl exports of a machine and the journal QEMU keeps of one,
 # read by the one reader of the Journal Export Format (roadmap M7.114).
 atomos-journal-export = { workspace = true }

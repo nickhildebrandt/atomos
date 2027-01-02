@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	aabc1e97ab2552df
+inputs	196d199676e5a95e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -179,7 +179,7 @@ workspace	atomos-ip-address 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
 workspace	atomos-jbig2 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
-workspace	atomos-journal 0.1.0	-
+workspace	atomos-journal 0.1.0	directory
 workspace	atomos-journal-export 0.1.0	-
 workspace	atomos-jpeg 0.1.0	-
 workspace	atomos-jpeg2000 0.1.0	-
@@ -883,7 +883,7 @@ workspace-tests	atomos-ip-address 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
 workspace-tests	atomos-jbig2 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
-workspace-tests	atomos-journal 0.1.0	-
+workspace-tests	atomos-journal 0.1.0	directory
 workspace-tests	atomos-journal-export 0.1.0	-
 workspace-tests	atomos-jpeg 0.1.0	-
 workspace-tests	atomos-jpeg2000 0.1.0	-
@@ -1549,7 +1549,7 @@ release	atomos-interface-name 0.1.0	-
 release	atomos-intrusion-rules 0.1.0	-
 release	atomos-ip-address 0.1.0	-
 release	atomos-jinja 0.1.0	-
-release	atomos-journal 0.1.0	-
+release	atomos-journal 0.1.0	directory
 release	atomos-journal-export 0.1.0	-
 release	atomos-jpeg 0.1.0	-
 release	atomos-json 0.1.0	-
@@ -2052,7 +2052,7 @@ atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-interface-name 0.1.0	-
 atomos-cli	atomos-ip-address 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
-atomos-cli	atomos-journal 0.1.0	-
+atomos-cli	atomos-journal 0.1.0	directory
 atomos-cli	atomos-json 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
 atomos-cli	atomos-kernel-firmware 0.1.0	-
@@ -2325,7 +2325,7 @@ atomos-manual-build	atomos-interface-name 0.1.0	-
 atomos-manual-build	atomos-intrusion-rules 0.1.0	-
 atomos-manual-build	atomos-ip-address 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
-atomos-manual-build	atomos-journal 0.1.0	-
+atomos-manual-build	atomos-journal 0.1.0	directory
 atomos-manual-build	atomos-jpeg 0.1.0	-
 atomos-manual-build	atomos-json 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-

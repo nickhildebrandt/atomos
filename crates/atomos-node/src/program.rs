@@ -17,17 +17,17 @@
 //! - its state directory, which keeps the cursor ([`Selection::cursor`]).
 //!
 //! Each round looks at the journal's directory again, reads up to
-//! [`MOST`] entries after the cursor ([`Journal::after`]), leaves out what
-//! the selection keeps from its receiver ([`Selection::admits`]), sends the
-//! rest as one request of OpenTelemetry's logs, and keeps the cursor once
-//! the receiver took them ([`shipping`]). A round that found nothing waits
-//! until journald writes again ([`Watch`]), and then [`LINGER`], so that a
-//! burst of lines goes as one request -- or [`LOOK`] at the most, after
-//! which it looks all the same. A receiver that does not take a
-//! batch is asked again after the backoff, and the entries wait in the
-//! journal meanwhile: nothing is lost while it is away, unless journald
-//! removes a file before its entries were shipped, which is said, at
-//! error, with how many.
+//! [`MOST`] entries after the cursor ([`directory::Directory::after`]),
+//! leaves out what the selection keeps from its receiver
+//! ([`Selection::admits`]), sends the rest as one request of
+//! OpenTelemetry's logs, and keeps the cursor once the receiver took them
+//! ([`shipping`]). A round that found nothing waits until journald writes
+//! again ([`Watch`]), and then [`LINGER`], so that a burst of lines goes as
+//! one request -- or [`LOOK`] at the most, after which it looks all the
+//! same. A receiver that does not take a batch is asked again after the
+//! backoff, and the entries wait in the journal meanwhile: nothing is lost
+//! while it is away, unless journald removes a file before its entries
+//! were shipped, which is said, at error, with how many.
 //!
 //! It tells systemd it is ready after its first round (`READY=1`), and
 //! keeps systemd's watch ([`atomos_journal::notify::Watch`]): alive within
@@ -45,13 +45,13 @@ use atomos_cryptography::tls;
 use atomos_cryptography::tls::revocation::Checked;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::directory::cursor::Cursor;
+use atomos_journal::directory::file::ENTRY_LARGEST;
+use atomos_journal::directory::{self, Bound};
 use atomos_journal::notify::{self, Supervisor, Systemd};
 use atomos_journal::reader::LARGEST;
 use atomos_syscall_process::kept::Directory;
 
-use crate::journal::cursor::Cursor;
-use crate::journal::file::ENTRY_LARGEST;
-use crate::journal::{Bound, Journal};
 use crate::records::{self, Machine};
 use crate::selection::Selection;
 use crate::settings::{self, RENEWED_WITHIN, Settings};
@@ -281,7 +281,7 @@ pub struct Shipper<R> {
     /// The machine the entries come from.
     pub machine: Machine,
     /// The journal's directory, looked at every round.
-    pub journal: Journal,
+    pub journal: directory::Directory,
     /// What is shipped of each file.
     pub cursor: Cursor,
     /// The state directory the cursor is kept in, as its selection's
@@ -413,7 +413,7 @@ impl<R: Receiver> Shipper<R> {
         Self {
             receiver,
             machine,
-            journal: Journal::of(directory),
+            journal: directory::Directory::of(directory),
             cursor,
             kept,
             selection,
@@ -549,7 +549,7 @@ impl<R: Receiver> Shipper<R> {
         &mut self,
         out: &mut dyn atomos_journal::Journal,
         outcome: Outcome,
-        batch: crate::journal::Batch,
+        batch: directory::Batch,
         full: bool,
         size: usize,
         draw: f64,
@@ -1083,6 +1083,7 @@ mod tests {
     use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_journal::Priority;
     use atomos_journal::file::OBJECT_HEADER;
+    use atomos_journal::file::compression::ZSTD;
     use atomos_journal::notify::{self, ALIVE, RESTING, Told};
     use atomos_journal::reader::SMALL;
     use atomos_pki::authority::{Issued, Root};
@@ -1095,7 +1096,6 @@ mod tests {
         LARGEST_REQUEST, LOOK, MEMORY, MOST, Pace, Receiver, Round, Shipper, Started, Woken, idle,
         serve, ship, shipper, started, waited, watched,
     };
-    use crate::journal::file::ZSTD;
     use crate::otlp;
     use crate::records::Machine;
     use crate::selection::Selection;
@@ -1519,7 +1519,7 @@ mod tests {
         // batch holds them all; their request, records about the fields,
         // is larger, and is halved.
         shipper.budget = u64::MAX;
-        let mut file = crate::journal::file::File::open(ARCHIVED).expect("a journal");
+        let mut file = atomos_journal::directory::file::File::open(ARCHIVED).expect("a journal");
         shipper.largest = (0..8)
             .map(|index| file.entry(index).expect("an entry").size())
             .sum();
@@ -2364,7 +2364,7 @@ mod tests {
     /// besides, none unread: appended to `bytes`, the archived file -- or
     /// the wide one, for the small fields.
     fn charged_to(bytes: &mut Vec<u8>, kind: &str, (fields, share): (u64, u64)) -> Vec<u64> {
-        use crate::journal::tests::forging::{appended, data};
+        use atomos_testkit::journal_files::forging::{appended, data};
         // The data objects of the archived file, which is compact: their
         // payload after 72 bytes.
         let (each, object) = match kind {
@@ -2424,7 +2424,7 @@ mod tests {
             // first entries were received at the same moment.
             bytes[24] = file;
             let items = charged_to(&mut bytes, kind, fields);
-            crate::journal::tests::forging::naming(&mut bytes, &items);
+            atomos_testkit::journal_files::forging::naming(&mut bytes, &items);
             std::fs::write(journal.path().join(format!("system@{file}.journal")), bytes)
                 .expect("written");
         }
