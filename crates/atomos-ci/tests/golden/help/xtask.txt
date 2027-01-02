@@ -50,6 +50,7 @@ Commands:
   machine                     A machine under test, asked over SSH
   manual                      The atomos Manual, in manual/
   oracle                      The Debian programs the oracle tests ask, pinned
+  picture-corpus              The picture library's corpus, pinned file by file
   protocol                    The Wayland protocols' code, checked in
   release                     A release built once and signed as that build
   run                         A run of the CI, its record under target/ci
@@ -105,6 +106,8 @@ Commands:
                               their headers
   corpus                      Fetch every file the corpus table pins into a
                               store
+  picture-corpus              Fetch every file the picture corpus table pins
+                              into a store
   coverage-gaps               Write the coverage gaps list from what is
                               measured
   derived                     Write every derived file again from the tree, or
@@ -177,6 +180,25 @@ Fetches every file the corpus table pins into a store, each kept only where it
 is that file: the one store of the pinned corpora a host keeps, corpora in
 atomos's own directory of the user's cache, where --into names no other
 directory.
+
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask build picture-corpus <==
+Usage: cargo xtask build picture-corpus [OPTION]...
+Fetch every file the picture corpus table pins into a store
+
+Fetches every file the picture library's corpus table pins into a store, each
+kept only where it is that file: picture-corpus beneath the target directory,
+where --into names no other directory.
 
       --into=DIRECTORY        make what it makes in DIRECTORY (each command's
                               help says where it is not named)
@@ -2505,6 +2527,38 @@ Pin the packages the oracle tests ask
 Pins the packages ci/oracles/packages names, and what they need, from Debian's
 archive as it is now: written to ci/oracles/packages.lock.
 
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask picture-corpus <==
+Usage: cargo xtask picture-corpus [OPTION]... COMMAND [ARGUMENT]...
+The picture library's corpus, pinned file by file
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Pin every file of the picture corpus's sources by
+                              its SHA-256
+
+==> cargo xtask picture-corpus update <==
+Usage: cargo xtask picture-corpus update [OPTION]...
+Pin every file of the picture corpus's sources by its SHA-256
+
+Writes the picture library's corpus table again from its sources table and the
+files named one by one -- every source listed at its pinned version, every file
+fetched for its SHA-256 -- to crates/atomos-picture-lab/data/corpus.tsv, where
+--output names no other file (roadmap M22.685).
+
+Mandatory arguments to long options are mandatory for short options too.
+  -o, --output=PATH           write the file to PATH
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit

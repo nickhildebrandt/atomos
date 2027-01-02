@@ -3658,6 +3658,7 @@ dependencies = [
  "atomos-output",
  "atomos-palette",
  "atomos-pdf-lab",
+ "atomos-picture-lab",
  "atomos-png",
  "atomos-programs",
  "atomos-quantity-notation",
@@ -4657,6 +4658,28 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-picture-lab"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-archive-encoder",
+ "atomos-archive-methods",
+ "atomos-cargo",
+ "atomos-corpora",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-oci",
+ "atomos-pdf-lab",
+ "atomos-statistics",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-tsv",
  "proptest",
  "tempfile",
  "thiserror",

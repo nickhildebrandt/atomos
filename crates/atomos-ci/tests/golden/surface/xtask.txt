@@ -10,6 +10,9 @@ cargo xtask build binding  exits 0 1 3
 cargo xtask build corpus  exits 0 1 3
     --into=DIRECTORY (path)
 
+cargo xtask build picture-corpus  exits 0 1 3
+    --into=DIRECTORY (path)
+
 cargo xtask build coverage-gaps  exits 0 1 2 3 4 129 130 143
     -n, --dry-run
     --strict
@@ -477,6 +480,11 @@ cargo xtask manual update  exits 0 1 3
 cargo xtask oracle
 
 cargo xtask oracle update  exits 0 1 3
+
+cargo xtask picture-corpus
+
+cargo xtask picture-corpus update  exits 0 1 3
+    -o, --output=PATH (path)
 
 cargo xtask protocol
 

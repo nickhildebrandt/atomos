@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `cargo xtask corpus update`, `build corpus` and `build seeds`: the PDF
-//! engine's corpus (decision 0254 section 8, roadmap M22.193). `corpus
-//! update` writes the corpus table from the sources table, every source
-//! listed at its pinned version and every file fetched for its digest;
-//! `build corpus` fetches every file the table pins into the store, each
-//! kept only where it is that file; `build seeds` writes the files the
-//! table makes seeds into the corpus of the fuzz target that reads a whole
-//! file. Both keep the files in the one store of the pinned corpora a host
-//! keeps (`atomos_corpora::store`, decision 0442) where they are not told
-//! otherwise, which `cargo xtask setup corpora` lays the files the
-//! parse-level gate reads into before the gate runs ([`crate::corpora`]).
+//! engine's corpus (decision 0254 section 8, roadmap M22.193), by the tasks
+//! every corpus lab has ([`crate::lab`]). `corpus update` writes the corpus
+//! table from the sources table, every source listed at its pinned version
+//! and every file fetched for its digest; `build corpus` fetches every file
+//! the table pins into the store, each kept only where it is that file;
+//! `build seeds` writes the files the table makes seeds into the corpus of
+//! the fuzz target that reads a whole file. Both keep the files in the one
+//! store of the pinned corpora a host keeps (`atomos_corpora::store`,
+//! decision 0442) where they are not told otherwise, which `cargo xtask
+//! setup corpora` lays the files the parse-level gate reads into before the
+//! gate runs ([`crate::corpora`]).
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use atomos_corpora::store::{self, Pinned, Store};
+use atomos_corpora::store::{Pinned, Store};
 use atomos_cryptography::tls::revocation::Checked;
 use atomos_oci::fetch::{Scheduler, Settings};
 use atomos_output::Output;
@@ -23,25 +24,26 @@ use atomos_pdf_lab::manifest::{self, Entry, Gate, Manifest};
 use atomos_pdf_lab::survey::{self, Hosts};
 
 use crate::PdfLabTask;
+use crate::lab::{self, Surveyed, filled, filled_all, surveyed};
 
 /// The corpus table, beneath the workspace.
 pub(crate) const CORPUS: &str = "crates/atomos-pdf-lab/data/corpus.tsv";
 
-/// What the tasks read and where they reach: the three tables, the
-/// scheduler every file is fetched through and the hosts the survey asks
-/// -- the lab's own in a run, a test's own in a test.
-pub(crate) struct Lab {
+/// The PDF lab's three tables.
+pub(crate) struct Tables {
     /// The terms table.
     pub(crate) terms: String,
     /// The sources table.
     pub(crate) sources: String,
     /// The corpus table.
     pub(crate) corpus: String,
-    /// The workspace's one fetch scheduler.
-    pub(crate) scheduler: Scheduler,
-    /// The hosts the survey asks.
-    pub(crate) hosts: Hosts,
 }
+
+/// The PDF lab: its tables, and where they reach.
+pub(crate) type Lab = lab::Lab<Tables>;
+
+/// Why a task on the PDF corpus failed.
+pub(crate) type Error = lab::Error<manifest::Error, survey::Error>;
 
 impl Lab {
     /// The tables the lab carries, fetched from where they are published,
@@ -49,74 +51,86 @@ impl Lab {
     /// revocation source, made once in its `main`.
     pub(crate) fn pinned(checked: Checked) -> Self {
         Self {
-            terms: manifest::TERMS.to_owned(),
-            sources: manifest::SOURCES.to_owned(),
-            corpus: manifest::CORPUS.to_owned(),
+            tables: Tables {
+                terms: manifest::TERMS.to_owned(),
+                sources: manifest::SOURCES.to_owned(),
+                corpus: manifest::CORPUS.to_owned(),
+            },
             scheduler: Scheduler::new(Settings::default(), checked),
             hosts: Hosts::published(),
         }
     }
+}
 
-    /// The terms and sources tables, read.
-    fn sources(&self) -> Result<Manifest, Error> {
-        Ok(Manifest::read_sources(&self.terms, &self.sources)?)
-    }
-
+impl Tables {
     /// The three tables, read.
-    fn manifest(&self) -> Result<Manifest, Error> {
-        Ok(Manifest::read(&self.terms, &self.sources, &self.corpus)?)
+    fn manifest(&self) -> Result<Manifest, manifest::Error> {
+        Manifest::read(&self.terms, &self.sources, &self.corpus)
     }
 }
 
-/// Why a task on the corpus failed.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The tables do not read.
-    #[error("the corpus's tables")]
-    Manifest(#[from] manifest::Error),
-    /// A source could not be listed.
-    #[error("the survey")]
-    Survey(#[from] survey::Error),
-    /// The table the survey made does not read with the sources: it is
-    /// not written.
-    #[error("the corpus table the survey made, which is not written")]
-    Unread(#[source] manifest::Error),
-    /// The seeds a former table made could not be listed or removed: the
-    /// set is not written.
-    #[error("the seeds in {} could not be replaced", path.display())]
-    Replace {
-        /// The directory, or the file that could not be removed.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file could not be written.
-    #[error("{} could not be written", path.display())]
-    Write {
-        /// Its path.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Where this user's cache is, nothing says, and no store is named.
-    #[error(
-        "neither XDG_CACHE_HOME nor HOME says where this user's cache is, and no store is named"
-    )]
-    Homeless,
-    /// Files could not be had: every one, each said with why.
-    #[error("{} of the corpus's files could not be had: {}", .0.len(), .0.join("; "))]
-    Unfilled(Vec<String>),
-}
+impl lab::Tables for Tables {
+    type Unread = manifest::Error;
+    type Unlisted = survey::Error;
 
-/// Each of `failed` said as [`Error::Unfilled`] names it: every error of
-/// the store names its file, or the place it is kept.
-fn unfilled<'a>(failed: impl IntoIterator<Item = &'a (String, store::Error)>) -> Vec<String> {
-    failed
-        .into_iter()
-        .map(|(_, error)| atomos_error::said(error))
-        .collect()
+    fn survey(&self, scheduler: &Scheduler, hosts: &Hosts, laid: &Path) -> Result<Surveyed, Error> {
+        let sources =
+            Manifest::read_sources(&self.terms, &self.sources).map_err(lab::Error::Manifest)?;
+        let mut said = Vec::new();
+        let (former, unread) = sources.rows_reading(&self.corpus);
+        if unread > 0 {
+            said.push(format!(
+                "{unread} rows of the former table do not read with the sources: their files are asked again"
+            ));
+        }
+        let store = Store::at(laid);
+        let surveyed = survey::survey(
+            &sources,
+            scheduler,
+            hosts,
+            &survey::Kept::of(&former, &store),
+        )
+        .map_err(lab::Error::Survey)?;
+        said.push(format!(
+            "{} files taken over as the former table pinned them, from the store at {}",
+            surveyed.kept,
+            laid.display()
+        ));
+        for (path, why) in &surveyed.damaged {
+            said.push(format!(
+                "asked again, as its laid file is not the table's: {path}: {why}"
+            ));
+        }
+        for (url, why) in &surveyed.unfetched {
+            said.push(format!("left out, as it could not be had: {url}: {why}"));
+        }
+        for (path, why) in &surveyed.refused {
+            said.push(format!(
+                "left out, as the table cannot hold it: {path}: {why}"
+            ));
+        }
+        for (source, count) in &surveyed.repeated {
+            said.push(format!("{source}: {count} files given already, held once"));
+        }
+        Ok(Surveyed {
+            table: survey::written(&surveyed.entries),
+            files: surveyed.entries.len(),
+            said,
+        })
+    }
+
+    fn reads(&self, table: &str) -> Result<(), manifest::Error> {
+        Manifest::read(&self.terms, &self.sources, table).map(drop)
+    }
+
+    fn pinned(&self) -> Result<Vec<Pinned>, manifest::Error> {
+        Ok(self
+            .manifest()?
+            .entries()
+            .iter()
+            .map(Entry::pinned)
+            .collect())
+    }
 }
 
 /// `what` done with the corpus of `lab`: a table written into the
@@ -129,104 +143,23 @@ pub(crate) fn task(
     (workspace, cache): (&Path, Option<&Path>),
     output: &Output,
 ) -> Result<(), Error> {
-    let store = |named: &Option<PathBuf>| {
-        named
-            .clone()
-            .or_else(|| cache.map(|cache| cache.join(atomos_suites::STORE)))
-            .ok_or(Error::Homeless)
-    };
     match what {
         PdfLabTask::Survey { into } => surveyed(
             lab,
             (
                 &into.clone().unwrap_or_else(|| workspace.join(CORPUS)),
-                &store(&None)?,
+                &lab::store(None, cache)?,
             ),
             output,
         ),
-        PdfLabTask::Fill { into } => filled_all(lab, &store(into)?, output),
-        PdfLabTask::Seeds { store: named } => seeds(lab, workspace, &store(named)?, output),
+        PdfLabTask::Fill { into } => filled_all(lab, &lab::store(into.as_deref(), cache)?, output),
+        PdfLabTask::Seeds { store } => seeds(
+            lab,
+            workspace,
+            &lab::store(store.as_deref(), cache)?,
+            output,
+        ),
     }
-}
-
-/// The corpus table made again from `lab`'s sources and written to `into`
-/// once it reads with them, every row of `lab`'s table whose file the
-/// store at `laid` holds taken over as it stands where the survey keeps
-/// one ([`survey::Kept`]): the rows of the former table that do not read
-/// with the sources, how many files were taken over, each laid file that
-/// is not the table's, each file that could not be had or that the table
-/// cannot hold, and each source's files given already, said.
-fn surveyed(lab: &Lab, (into, laid): (&Path, &Path), output: &Output) -> Result<(), Error> {
-    let sources = lab.sources()?;
-    let (former, unread) = sources.rows_reading(&lab.corpus);
-    if unread > 0 {
-        output.note(&format!(
-            "{unread} rows of the former table do not read with the sources: their files are asked again"
-        ));
-    }
-    let store = Store::at(laid);
-    let surveyed = survey::survey(
-        &sources,
-        &lab.scheduler,
-        &lab.hosts,
-        &survey::Kept::of(&former, &store),
-    )?;
-    output.note(&format!(
-        "{} files taken over as the former table pinned them, from the store at {}",
-        surveyed.kept,
-        laid.display()
-    ));
-    for (path, why) in &surveyed.damaged {
-        output.note(&format!(
-            "asked again, as its laid file is not the table's: {path}: {why}"
-        ));
-    }
-    for (url, why) in &surveyed.unfetched {
-        output.note(&format!("left out, as it could not be had: {url}: {why}"));
-    }
-    for (path, why) in &surveyed.refused {
-        output.note(&format!(
-            "left out, as the table cannot hold it: {path}: {why}"
-        ));
-    }
-    for (source, count) in &surveyed.repeated {
-        output.note(&format!("{source}: {count} files given already, held once"));
-    }
-    let table = survey::written(&surveyed.entries);
-    Manifest::read(&lab.terms, &lab.sources, &table).map_err(Error::Unread)?;
-    std::fs::write(into, &table).map_err(|source| Error::Write {
-        path: into.to_owned(),
-        source,
-    })?;
-    output.note(&format!(
-        "{} pins {} files",
-        into.display(),
-        surveyed.entries.len()
-    ));
-    Ok(())
-}
-
-/// `files` fetched into `store` through `lab`'s scheduler, what was there
-/// and what was fetched said.
-fn filled(lab: &Lab, store: &Store, files: &[&Entry], output: &Output) -> Result<(), Error> {
-    let pinned: Vec<Pinned> = files.iter().map(|entry| entry.pinned()).collect();
-    let filled = store.fill(&pinned, &lab.scheduler, &|_| ());
-    output.note(&format!(
-        "{} files there already, {} fetched",
-        filled.present, filled.fetched
-    ));
-    if filled.failed.is_empty() {
-        Ok(())
-    } else {
-        Err(Error::Unfilled(unfilled(&filled.failed)))
-    }
-}
-
-/// Every file `lab`'s corpus table pins fetched into the store at `into`.
-fn filled_all(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
-    let manifest = lab.manifest()?;
-    let files: Vec<&Entry> = manifest.entries().iter().collect();
-    filled(lab, &Store::at(into), &files, output)
 }
 
 /// Every seed `lab`'s corpus table names fetched into the store at
@@ -236,15 +169,16 @@ fn filled_all(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
 /// makes a seed is removed, so that every seed committed is a row's file.
 /// Every seed is read before anything there is touched.
 fn seeds(lab: &Lab, workspace: &Path, store: &Path, output: &Output) -> Result<(), Error> {
-    let manifest = lab.manifest()?;
+    let manifest = lab.tables.manifest().map_err(Error::Manifest)?;
     let files: Vec<&Entry> = manifest.used_by(Gate::Seed).collect();
+    let pinned: Vec<Pinned> = files.iter().map(|entry| entry.pinned()).collect();
     let store = Store::at(store);
-    filled(lab, &store, &files, output)?;
+    filled(lab, &store, &pinned, output)?;
     let mut read = BTreeMap::new();
-    for entry in files {
+    for (entry, pinned) in files.iter().zip(&pinned) {
         // Filled a moment ago, and held to its digest again as it is read.
         let bytes = store
-            .read(&entry.pinned())
+            .read(pinned)
             .map_err(|error| Error::Unfilled(vec![atomos_error::said(&error)]))?;
         read.insert(entry.seed_name(), bytes);
     }
@@ -284,7 +218,7 @@ pub(crate) mod tests {
     use atomos_pdf_lab::survey::Hosts;
     use atomos_testkit::hosted::{Fault, Hosted};
 
-    use super::{Error, Lab, task};
+    use super::{Error, Lab, Tables, task};
     use crate::PdfLabTask;
 
     /// The terms of the tests' tables.
@@ -306,13 +240,15 @@ pub(crate) mod tests {
     /// custom manifest ([`hayro`]) -- with `corpus` as its corpus table.
     fn lab(host: &Hosted, archive: &str, corpus: &str) -> Lab {
         Lab {
-            terms: TERMS.to_owned(),
-            sources: format!(
-                "one\topen\tv1\thttps://e.org/one\tarchive {}\tparse\tx\n\
-                 two\topen\tv2\thttps://github.com/o/hayro\thayro custom\tparse\tx\n",
-                host.url(archive)
-            ),
-            corpus: corpus.to_owned(),
+            tables: Tables {
+                terms: TERMS.to_owned(),
+                sources: format!(
+                    "one\topen\tv1\thttps://e.org/one\tarchive {}\tparse\tx\n\
+                     two\topen\tv2\thttps://github.com/o/hayro\thayro custom\tparse\tx\n",
+                    host.url(archive)
+                ),
+                corpus: corpus.to_owned(),
+            },
             scheduler: asking_once(),
             hosts: Hosts {
                 codeload: host.url("/codeload"),
@@ -638,7 +574,7 @@ pub(crate) mod tests {
     #[test]
     fn a_run_uses_the_pinned_tables() {
         let pinned = Lab::pinned(Checked::Not(Unchecked::TestAuthority));
-        assert_eq!(pinned.sources, atomos_pdf_lab::manifest::SOURCES);
+        assert_eq!(pinned.tables.sources, atomos_pdf_lab::manifest::SOURCES);
         assert_eq!(pinned.hosts, Hosts::published());
     }
 }
