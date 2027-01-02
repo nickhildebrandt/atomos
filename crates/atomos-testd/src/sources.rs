@@ -99,7 +99,7 @@ fn recorded(record: &Path, place: &str) -> Result<Vec<Laid>, Answer> {
     let text = match std::fs::read_to_string(record) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(Answer::Elsewhere(UNHANDED));
+            return Err(Answer::elsewhere(UNHANDED));
         }
         Err(error) => {
             return Err(Answer::Unjudged(format!(
@@ -639,7 +639,7 @@ mod tests {
         ] {
             assert_eq!(
                 answer(kind, &motd, &none),
-                Answer::Elsewhere(UNHANDED),
+                Answer::elsewhere(UNHANDED),
                 "{kind}"
             );
         }
@@ -788,7 +788,7 @@ mod tests {
         // machine's to answer.
         assert_eq!(
             super::about("file-matches-source", &["/etc/motd", "./motd"]),
-            Some(Answer::Elsewhere(UNHANDED))
+            Some(Answer::elsewhere(UNHANDED))
         );
     }
 }
