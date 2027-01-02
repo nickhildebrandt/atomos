@@ -229,11 +229,16 @@ fn a_coverage_run_leaves_out_each_disturbance_that_starts_the_machine_again_and_
     // run, each said by the word that leaves it out, and nothing else.
     let every = Disturbance::ALL.to_vec();
     // A start alone starts it again as much (decision 0148, amended
-    // 2026-12-27).
+    // 2026-12-27); its services crashed end theirs as much (M0.78).
     let (done, left) = Disturbance::measurable(every.clone(), true);
     assert_eq!(
         left,
-        [Disturbance::Alone, Disturbance::Reset, Disturbance::Reboot]
+        [
+            Disturbance::Crash,
+            Disturbance::Alone,
+            Disturbance::Reset,
+            Disturbance::Reboot
+        ]
     );
     assert_eq!(
         done,
@@ -247,7 +252,7 @@ fn a_coverage_run_leaves_out_each_disturbance_that_starts_the_machine_again_and_
         left.iter()
             .map(|disturbance| disturbance.word())
             .collect::<Vec<_>>(),
-        ["alone", "reset", "reboot"]
+        ["crash", "alone", "reset", "reboot"]
     );
     assert_eq!(
         Disturbance::measurable(every.clone(), false),
@@ -586,6 +591,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
             Disturbance::Routes,
             Disturbance::Dns,
             Disturbance::Disk,
+            Disturbance::Crash,
             Disturbance::Member,
             Disturbance::Alone,
             Disturbance::Reset,
@@ -611,6 +617,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
             Disturbance::Provider,
             Disturbance::Dns,
             Disturbance::Disk,
+            Disturbance::Crash,
             Disturbance::Member,
             Disturbance::Alone,
             Disturbance::Reboot

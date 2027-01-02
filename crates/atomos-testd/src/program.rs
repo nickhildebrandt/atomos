@@ -16,13 +16,13 @@ use atomos_testd::command_line::{self, Hexadecimal, Parsed};
 
 use crate::answer::Asking;
 use crate::{
-    accessibility_bus, alone, answer, asked, attacks, breaking, claim, confinement, credentials,
-    devices, dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures, full, horizon,
-    ingress, io_uring, journal, manager, mapping, measured, memory, network_state, nts,
-    opened_beneath, opening, page, page_asked, pam_asks, probe, profiles, provider, quorum, radios,
-    read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager, settling,
-    signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units,
-    unsynchronised, usurped, warned, way, woken, write_execute, written,
+    accessibility_bus, alone, answer, asked, attacks, breaking, claim, confinement, crashing,
+    credentials, devices, dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures,
+    full, horizon, ingress, io_uring, journal, manager, mapping, measured, memory, network_state,
+    nts, opened_beneath, opening, page, page_asked, pam_asks, probe, profiles, provider, quorum,
+    radios, read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager,
+    settling, signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable,
+    units, unsynchronised, usurped, warned, way, woken, write_execute, written,
 };
 
 /// Where the build puts the claims.
@@ -219,6 +219,7 @@ fn verify(path: &str) -> ExitCode {
         journal: JOURNAL,
         restart: RESTART,
         reboot: REBOOT,
+        groups: std::path::Path::new(crashing::GROUPS),
         nmcli: crate::routes::NETWORK_MANAGER,
         alone: &alone::MACHINE,
         transcript: &transcript,
@@ -265,6 +266,9 @@ struct Line<'a> {
     restart: &'a dyn Fn(&str) -> Result<(), String>,
     /// What reboots the machine, a program and its arguments.
     reboot: &'a [&'a str],
+    /// Where the machine's control groups are, whose services a crash
+    /// kills.
+    groups: &'a std::path::Path,
     /// The program NetworkManager is asked through.
     nmcli: &'a str,
     /// What marks a start alone, and reads a unit's state and start.
@@ -389,6 +393,10 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         ),
         // Each place it writes to full, and emptied again (Q-265).
         asked::Command::Full => full::fill_each(line.transcript),
+        // Every service of its own crashing at once (roadmap M0.78).
+        asked::Command::Crash => line
+            .transcript
+            .say(&crashing::said(crashing::crashed(line.groups))),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address, line.transcript),
         // A rule of a network that is no way out taken away alone, and its
@@ -1564,6 +1572,7 @@ pub(crate) mod tests {
             journal: "/nonexistent/journalctl",
             restart: &restart,
             reboot: &["/nonexistent/systemctl", "reboot"],
+            groups: std::path::Path::new("/nonexistent/cgroup"),
             nmcli: "/nonexistent/nmcli",
             alone: &NOWHERE_ALONE,
             transcript: &crate::transcript::Transcript::default(),
@@ -1637,6 +1646,7 @@ pub(crate) mod tests {
             journal: "/nonexistent/journalctl",
             restart: &unasked,
             reboot: &reboots,
+            groups: std::path::Path::new("/nonexistent/cgroup"),
             nmcli: "/nonexistent/nmcli",
             alone: &marks,
             transcript: &crate::transcript::Transcript::default(),
@@ -1686,6 +1696,7 @@ pub(crate) mod tests {
             crate::asked::Command::Aired(true),
             crate::asked::Command::Way(std::net::Ipv4Addr::LOCALHOST),
             crate::asked::Command::Woken("atomos-none.service".to_owned(), 1),
+            crate::asked::Command::Crash,
             crate::asked::Command::ReadOut(crate::asked::ReadOut::Tracked),
         ] {
             super::on_the_line(command, &mut line);
@@ -1776,6 +1787,7 @@ pub(crate) mod tests {
             journal: "/nonexistent/journalctl",
             restart: &unasked,
             reboot: &["/nonexistent/systemctl", "reboot"],
+            groups: std::path::Path::new("/nonexistent/cgroup"),
             nmcli: nmcli.to_str().expect("a path in UTF-8"),
             alone: &NOWHERE_ALONE,
             transcript: &transcript,

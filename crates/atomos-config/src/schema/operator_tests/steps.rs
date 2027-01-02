@@ -37,9 +37,9 @@ use crate::schema::units::{Duration, Program, Size};
 /// --leave-out` names them by (the manual's "How a machine is tested", "Disturbing the
 /// machine"): each the act
 /// the run does to every machine, and the rounds after it.
-pub const DISTURBANCES: [&str; 15] = [
+pub const DISTURBANCES: [&str; 16] = [
     "time", "delay", "loss", "cables", "provider", "air", "uplink", "dhcp", "routes", "dns",
-    "disk", "member", "alone", "reset", "reboot",
+    "disk", "crash", "member", "alone", "reset", "reboot",
 ];
 
 /// The methods a request asks with that change nothing on the server (RFC

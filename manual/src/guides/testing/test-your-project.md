@@ -105,7 +105,8 @@ project's own files that ran -- the files your machine's `files:` entries
 copy from the project, each by its path in the project. Measured or not,
 the run passes or fails as without it: how much ran holds nothing back. A
 coverage run leaves out the disturbances that start your machine again,
-`alone`, `reset` and `reboot`, as each would lose what ran before it, and
+`alone`, `reset` and `reboot`, and `crash`, which kills its services, as each
+would lose what ran before it, and
 says so: run once more without `--coverage` for their claims.
 
 The image the run boots tells each service where its runtime writes what

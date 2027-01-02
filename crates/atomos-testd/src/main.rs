@@ -89,6 +89,7 @@ mod claim;
 mod confinement;
 mod counters;
 mod coverage;
+mod crashing;
 mod credentials;
 mod desktop;
 mod devices;
