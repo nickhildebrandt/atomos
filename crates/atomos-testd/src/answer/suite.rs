@@ -78,8 +78,10 @@ pub(super) fn about(id: &str, kind: &str, fields: &[&str]) -> Option<Answer> {
 }
 
 /// The suite `argv` run, `run` running it, and its report at `report` read:
-/// the claim `id`'s answer and its cases.
-fn suite(
+/// the claim `id`'s answer and its cases. Seen by the answers' tests beside
+/// this module's, which alone may close a directory to ask it
+/// (ci/owners.tsv, `std::fs::set_permissions`).
+pub(super) fn suite(
     id: &str,
     report: &Path,
     argv: &[&str],
@@ -576,10 +578,11 @@ mod tests {
         // with its cause (§5d rule 39). Technique: partition over the
         // file-system errors between the place and the report -- a place
         // below a file, a place the run makes a directory, a report no one
-        // may read, a directory none may remove from -- and a claim with no
-        // command. Oracle: the claim's specification (docs/boot/testd.md,
+        // may read (a directory none may remove from: `answer::tests`) --
+        // and a claim with no command. Oracle: the claim's specification (docs/boot/testd.md,
         // `command-reports`) and POSIX's errors for each.
-        use std::os::unix::fs::PermissionsExt as _;
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
 
         let directory = tempfile::tempdir().expect("a directory");
         let failed = |came: Suite| match came.answer {
@@ -632,34 +635,24 @@ mod tests {
             writing(&linked, None, true)(argv)
         }));
         assert!(why.contains("is no file, as a suite writes one"), "{why}");
-        // A report nobody may read, and a place none may remove from --
-        // where the test runs without the privilege that reads and removes
-        // whatever it likes, as the gates run it.
+        // A report nobody may read -- where the test runs without the
+        // privilege that reads whatever it likes, as the gates run it: the
+        // suite writes it so. A place none may remove from is asked by the
+        // answers' tests (`answer::tests`), which may close a directory.
         let unreadable = directory.path().join("unreadable.tap");
-        let why = failed(suite("tests:suite", &unreadable, &["pytest"], |argv| {
-            let ran = writing(&unreadable, Some("TAP version 14\n1..0\n"), true)(argv);
-            std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000))
-                .expect("its mode");
-            ran
+        let why = failed(suite("tests:suite", &unreadable, &["pytest"], |_| {
+            let mut report = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o000)
+                .open(&unreadable)
+                .expect("a report none may read");
+            report
+                .write_all(b"TAP version 14\n1..0\n")
+                .expect("written");
+            output_of(&["/bin/sh", "-c", "exit 0"])
         }));
         assert!(why.contains("could not be read"), "{why}");
-        let closed = directory.path().join("closed");
-        std::fs::create_dir(&closed).expect("a directory");
-        std::fs::write(closed.join("r.tap"), "left").expect("a report left");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500))
-            .expect("its mode");
-        let why = failed(suite(
-            "tests:suite",
-            &closed.join("r.tap"),
-            &["pytest"],
-            |_| panic!("never run"),
-        ));
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
-            .expect("its mode again");
-        assert!(
-            why.contains("could not be removed before the suite ran"),
-            "{why}"
-        );
         // A claim with no command to run.
         assert_eq!(
             super::about("tests:suite", "command-reports", &["/var/tmp/r.tap"]),
@@ -727,9 +720,12 @@ mod tests {
         assert_eq!(
             read,
             [
+                // The claim's own failure is of its suite's: failed
+                // otherwise than a breaker plants (M3.226).
                 evidenced(Line {
                     reason: "1 of 3 cases failed, the first b: expected 200".to_owned(),
                     took: Some(900),
+                    outcome: Some(atomos_test_world::answer::Outcome::Otherwise),
                     ..Line::new(Speaker::Machine, Verdict::Failed, "area:facet", "field:1")
                 }),
                 // A case that passed says its raw answer, the report's word.
@@ -759,10 +755,9 @@ mod tests {
             cases: Vec::new(),
         }));
         assert!(held.holds());
-        assert_eq!(held.word(), "ok");
         assert_eq!(
-            held.detail(),
-            "1 cases in its tap report: 1 passed, 0 skipped"
+            (held.word(), held.detail()),
+            ("ok", "1 cases in its tap report: 1 passed, 0 skipped")
         );
         // A suite that held says its own answer as its raw answer, as a
         // measurement is said.

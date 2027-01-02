@@ -2815,3 +2815,40 @@ fn an_error_of_the_system_fails_a_claim_as_it_turned_the_asker_away() {
         assert_eq!(failed(kind), Answer::Failed("why".to_owned()), "{kind:?}");
     }
 }
+
+#[test]
+fn a_suite_s_report_left_where_none_may_remove_it_fails_the_claim() {
+    // Requirement: every input read or refused (decision 0277 §5), said
+    // with its cause (§5d rule 39). Technique: error guessing -- a report
+    // left in a directory none may remove from, where the test runs without
+    // the privilege that removes whatever it likes, as the gates run it.
+    // Oracle: the claim's specification (docs/boot/testd.md,
+    // `command-reports`) and POSIX's EACCES for an unlink there.
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let directory = tempfile::tempdir().expect("a directory");
+    let closed = directory.path().join("closed");
+    std::fs::create_dir(&closed).expect("a directory");
+    std::fs::write(closed.join("r.tap"), "left").expect("a report left");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made"
+    )]
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("its mode");
+    let came = super::suite::suite("tests:suite", &closed.join("r.tap"), &["pytest"], |_| {
+        panic!("never run")
+    });
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens the directory it closed again"
+    )]
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
+        .expect("its mode again");
+    let Answer::Failed(why) = came.answer else {
+        panic!("{:?}", came.answer);
+    };
+    assert!(
+        why.contains("could not be removed before the suite ran"),
+        "{why}"
+    );
+}

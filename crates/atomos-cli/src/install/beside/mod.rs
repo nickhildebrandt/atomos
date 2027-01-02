@@ -2387,7 +2387,22 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_pool_the_test_world_and_a_disk_without_a_table_or_room_or_its_backup_are_refused() {
+    fn a_machine_of_the_test_world_alone_is_installed_onto_no_disk() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (world, settings) = laptop(
+            directory.path(),
+            "target: test_world\nusers:\n  - name: nick\n    service: false\n",
+        );
+        let disk = directory.path().join("disk.raw");
+        let alone = refusal(assigned(&world, &settings), &disk);
+        assert!(
+            alone.contains("laptop is of the test world alone, and installed onto no disk"),
+            "{alone}"
+        );
+    }
+
+    #[test]
+    fn a_pool_a_disk_without_a_table_or_room_and_a_table_without_its_backup_are_refused() {
         let directory = tempfile::tempdir().expect("a directory");
         let (place, settings) = laptop(
             directory.path(),
@@ -2401,16 +2416,6 @@ pub(crate) mod tests {
         assert!(
             pool.starts_with("the configuration declares the pool data"),
             "{pool}"
-        );
-        // A machine of the test world alone, never delivered (0277 §5).
-        let (world, settings) = laptop(
-            directory.path(),
-            "target: test_world\nusers:\n  - name: nick\n    service: false\n",
-        );
-        let alone = refused(assigned(&world, &settings));
-        assert!(
-            alone.contains("laptop is of the test world alone, and installed onto no disk"),
-            "{alone}"
         );
         let (place, settings) = laptop(
             directory.path(),
