@@ -11,7 +11,7 @@ use atomos_testd::values::Listened;
 
 use super::dhcp::Runner;
 use super::ports::Reached;
-use super::{ECHO, Prober, run};
+use super::{ECHO, Prober, itself, run};
 use crate::answer::{Answer, Unran, output_within, value};
 
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
@@ -257,31 +257,21 @@ fn answered_for(
     }
 }
 
-/// What a client sends the machine it reaches ([`reached_apart`]): a line,
-/// whose bytes the machine's kernel is to acknowledge, whatever the service
-/// makes of them.
-const SENT: &str = "atomos-reached\r\n";
-
-/// How long a client in the prober's namespace keeps a neighbour's answer
-/// against a later one, in hundredths of a second: Linux's `locktime`.
-const LOCKTIME: &str = "/proc/sys/net/ipv4/neigh/wire/locktime";
-
 impl Prober {
     /// Whether a client on the wire the prober stands on in `network`
     /// reaches the machine at its address there on `port` (`tcp/<port>`)
-    /// and has what it sends acknowledged (Q-492, the coordinator's decision
-    /// of 2026-12-22) -- asked as a client asks that takes the latest answer
-    /// to its question for a neighbour, as Windows and macOS do, where Linux
-    /// keeps the first for `locktime`: the namespace's `locktime` 0 for the
-    /// while, the neighbour forgotten, asked for, and a moment longer waited
-    /// than any proxy's answer waits (`proxy_delay`, 0.8 s), so that a later
-    /// answer stands. Then a connection, a line sent, and the kernel's count
-    /// of the bytes the machine acknowledged read while it lasts (`ss`'s
-    /// `bytes_acked`): a provider that answered for the machine would take
-    /// the client's packets one way through itself, the machine's answers
-    /// coming back past it, and its tracking would drop what the client
-    /// sends after the handshake -- which a scan, seeing the handshake
-    /// answered, never tells. Each step run by `runner`.
+    /// and has what it sends acknowledged by the machine (Q-492, the
+    /// coordinator's decision of 2026-12-22): this daemon again in the
+    /// side's namespace, as `reach-apart` ([`super::reaching`]) -- a client
+    /// by way of every hardware address that answers for the machine's
+    /// address, since a client takes one of them, Linux the first and
+    /// Windows and macOS the latest. A provider that answered for the
+    /// machine would take the client's packets one way through itself, the
+    /// machine's answers coming back past it, and its tracking would drop
+    /// what the client sends after the handshake -- which a scan, seeing
+    /// the handshake answered, never tells. Every neighbour `reach-apart`
+    /// pinned is forgotten after it, however it ended, stopped at the
+    /// prober's patience among it. Run by `runner`.
     pub(super) fn reached_apart(&self, network: &str, port: &str, runner: Runner<'_>) -> Answer {
         let (side, address) = match self.approach(network, network) {
             Ok(approached) => approached,
@@ -293,81 +283,56 @@ impl Prober {
         else {
             return Answer::Unasked(format!("not asked: {port:?} is no TCP port"));
         };
-        let script = reaching(address, number);
-        match runner(&["ip", "netns", "exec", &side.namespace, "sh", "-c", &script]) {
-            Ok(printed) => acknowledged(&printed, address, number),
-            Err(why) => Answer::Failed(why),
+        let address = address.to_string();
+        let ran = itself().and_then(|program| {
+            runner(&[
+                "ip",
+                "netns",
+                "exec",
+                &side.namespace,
+                &program,
+                "reach-apart",
+                &address,
+                number,
+            ])
+        });
+        let forgotten = runner(&[
+            "ip",
+            "netns",
+            "exec",
+            &side.namespace,
+            "ip",
+            "neigh",
+            "flush",
+            "to",
+            &address,
+            "dev",
+            "wire",
+            "nud",
+            "permanent",
+        ]);
+        match (ran, forgotten) {
+            (Err(why), _) => Answer::Failed(why),
+            (Ok(_), Err(why)) => {
+                Answer::Failed(format!("the neighbour pinned not forgotten: {why}"))
+            }
+            (Ok(printed), Ok(_)) => verdict(&printed),
         }
     }
 }
 
-/// The steps of [`reached_apart`], for `sh` in the prober's namespace: the
-/// `locktime` it found set back, and the neighbour forgotten again, however
-/// the connection went. What socat complained of is printed beside what
-/// `ss` says: why a connection was not made.
-fn reaching(address: Ipv4Addr, port: &str) -> String {
-    format!(
-        "held=$(cat {LOCKTIME}); echo 0 > {LOCKTIME}; ip neigh flush to {address} dev wire; \
-         busybox ping -c 1 -W 1 {address} >/dev/null 2>&1; sleep 1.5; \
-         (printf '{}'; sleep 3) | socat -T 5 - TCP:{address}:{port},connect-timeout=3 \
-         2>&1 >/dev/null & i=0; while [ $i -lt 40 ]; do ss -tinH dst {address}:{port}; \
-         sleep 0.05; i=$((i + 1)); done; wait; echo \"$held\" > {LOCKTIME}; \
-         ip neigh flush to {address} dev wire",
-        SENT.replace('\r', "\\r").replace('\n', "\\n")
-    )
-}
-
-/// What `ss` said of the connection, judged: held where the machine
-/// acknowledged every byte sent -- the count can hold the handshake's one
-/// besides -- and otherwise what it acknowledged, or that no connection was
-/// seen: refused where socat's connect was turned away -- a reset, or an
-/// ICMP error -- and no answer where it timed out.
-fn acknowledged(printed: &str, address: Ipv4Addr, port: &str) -> Answer {
-    let most = printed
-        .split_whitespace()
-        .filter_map(|word| word.strip_prefix("bytes_acked:"))
-        .filter_map(|count| count.parse::<usize>().ok())
-        .max();
-    match most {
-        Some(count) if count >= SENT.len() => {
-            Answer::Ok(value(format!("{count} bytes acknowledged")))
-        }
-        Some(count) => Answer::Failed(format!(
-            "a connection to {address} on tcp/{port} was made, and of the {} bytes sent the \
-             machine acknowledged {} -- what a client meets whose packets reach the machine one \
-             way and its answers another: {}",
-            SENT.len(),
-            count.saturating_sub(1),
-            printed.trim()
-        )),
-        None => {
-            let why = format!(
-                "no connection to {address} on tcp/{port} was seen: {}",
-                printed.trim()
-            );
-            // socat's warnings and errors, as socat 1.8 says them, each
-            // ending in the system's own words for the error: `socat[7] W
-            // connect(5, AF=2 10.0.0.1:22, 16): Connection refused`, or
-            // `socat[7] W connecting to AF=2 10.0.0.1:22: Connection timed
-            // out` before its error line says `Operation now in progress`.
-            let errors: Vec<&str> = printed
-                .lines()
-                .filter(|line| line.contains("] W ") || line.contains("] E "))
-                .filter_map(|line| Some(line.rsplit_once(": ")?.1.trim()))
-                .collect();
-            let said = |words: &[&str]| errors.iter().any(|error| words.contains(error));
-            if said(&[
-                "Connection refused",
-                "No route to host",
-                "Network is unreachable",
-            ]) {
-                Answer::Refused(why)
-            } else if said(&["Connection timed out"]) {
-                Answer::Silent(why)
-            } else {
-                Answer::Failed(why)
-            }
-        }
+/// What `reach-apart` said, as an answer: its word, a tab, and why -- held
+/// where it says the machine acknowledged what was sent; refused where the
+/// handshake was turned away and silent where nothing answered it, as a
+/// breaker that rejects or drops the port plants (M3.226); failed
+/// otherwise.
+fn verdict(printed: &str) -> Answer {
+    match printed.trim_end().split_once('\t') {
+        Some(("held", why)) => Answer::Ok(value(why)),
+        Some(("refused", why)) => Answer::Refused(why.to_owned()),
+        Some(("silent", why)) => Answer::Silent(why.to_owned()),
+        Some(("failed", why)) => Answer::Failed(why.to_owned()),
+        _ => Answer::Failed(format!("reach-apart said no verdict: {printed:?}")),
     }
 }
 
@@ -386,15 +351,28 @@ fn neighbour(namespace: &str, address: &str) -> Result<Option<String>, Unran> {
     Ok(replied(&ran.printed))
 }
 
-/// The hardware address in the first reply `arping` printed: `Unicast reply
-/// from 192.168.10.30 [52:54:0:0:30:2] 0.512ms`.
+/// The hardware address in the first reply `arping` printed.
 fn replied(printed: &str) -> Option<String> {
-    printed.lines().find_map(|line| {
-        let (_, after) = line.split_once(" reply from ")?;
-        let (_, bracketed) = after.split_once('[')?;
-        let (hardware, _) = bracketed.split_once(']')?;
-        Some(hardware.to_ascii_lowercase())
-    })
+    printed.lines().find_map(reply)
+}
+
+/// Every hardware address the replies `arping` printed name, each once, in
+/// their order as text: what answers for an address, whichever answered
+/// first.
+pub(super) fn replies(printed: &str) -> Vec<String> {
+    let mut every: Vec<String> = printed.lines().filter_map(reply).collect();
+    every.sort();
+    every.dedup();
+    every
+}
+
+/// The hardware address a line `arping` printed names, where it is a
+/// reply: `Unicast reply from 192.168.10.30 [52:54:00:00:30:02] 0.512ms`.
+fn reply(line: &str) -> Option<String> {
+    let (_, after) = line.split_once(" reply from ")?;
+    let (_, bracketed) = after.split_once('[')?;
+    let (hardware, _) = bracketed.split_once(']')?;
+    Some(hardware.to_ascii_lowercase())
 }
 
 #[cfg(test)]
@@ -407,7 +385,7 @@ mod tests {
     use super::super::ports::Reached;
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
-    use super::{SENT, acknowledged, answered_for, got_through, listen, reaching, replied, taken};
+    use super::{answered_for, got_through, listen, replied, replies, taken, verdict};
     use crate::answer::{Answer, value};
 
     /// Verifies: M0.268 (a passing claim keeps its evidence), `routes`,
@@ -518,103 +496,50 @@ mod tests {
         );
     }
 
+    /// Verifies: M0.268 (a passing claim keeps its evidence) and M3.226 (a
+    /// connection turned away told from one nobody answered), `reached-apart`
+    /// as the prober reads its client's verdict. Technique: equivalence
+    /// partitions of what `reach-apart` said -- held, refused, silent,
+    /// failed, nothing it judged. Oracle: docs/planning/the-prober.md
+    /// (`reached-apart`) -- a held answer carries why it held, the others
+    /// why not, each as the outcome its breaker plants.
     #[test]
-    fn a_client_reaches_a_machine_apart_where_every_byte_it_sent_is_acknowledged() {
-        // Equivalence partitions of what `ss` says: every byte acknowledged
-        // (held, the handshake's count beside); the handshake's alone, the
-        // client's bytes dropped on the way (failed, saying so); nothing
-        // seen. The boundary: one byte short of the line.
-        let address = Ipv4Addr::new(192, 168, 30, 20);
-        let all = format!(
-            "ESTAB 0 0 192.168.30.100:41234 192.168.30.20:22\n\t cubic wscale:7,7 rto:204 \
-             bytes_sent:{} bytes_acked:{} segs_out:4",
-            SENT.len(),
-            SENT.len() + 1
+    fn a_client_apart_is_held_refused_silent_or_failed_as_its_verdict_says() {
+        assert_eq!(
+            verdict("held\tthe machine acknowledged the 16 bytes sent\n"),
+            Answer::Ok(value("the machine acknowledged the 16 bytes sent"))
         );
         assert_eq!(
-            acknowledged(&all, address, "22"),
-            Answer::Ok(value(format!("{} bytes acknowledged", SENT.len() + 1)))
+            verdict("refused\tno connection to 192.168.46.20:445: refused\n"),
+            Answer::Refused("no connection to 192.168.46.20:445: refused".to_owned())
         );
-        let Answer::Failed(why) = acknowledged(
-            "ESTAB 0 16 192.168.30.100:41234 192.168.30.20:22\n\t bytes_sent:16 \
-             bytes_acked:1 unacked:1",
-            address,
-            "22",
-        ) else {
-            panic!("a handshake alone held");
-        };
-        assert!(why.contains("acknowledged 0"), "{why}");
-        let short = format!("bytes_acked:{}", SENT.len() - 1);
-        assert!(matches!(
-            acknowledged(&short, address, "22"),
-            Answer::Failed(_)
-        ));
-        let Answer::Failed(why) = acknowledged("", address, "22") else {
-            panic!("nothing seen held");
-        };
-        assert!(why.starts_with("no connection"), "{why}");
-    }
-
-    #[test]
-    fn a_client_apart_that_made_no_connection_was_refused_or_unanswered_as_socat_says() {
-        // Requirement: a connection turned away is told from one nobody
-        // answered (M3.226). Technique: partition of socat 1.8's
-        // complaints, as it printed them connecting to a closed port, to an
-        // address with no route and to one that drops: refused, an ICMP
-        // error, a timed-out connect. Oracle: socat's own lines.
-        let address = Ipv4Addr::new(192, 168, 30, 20);
-        for complaint in ["Connection refused", "No route to host"] {
-            let said = format!(
-                "2026/12/27 08:21:17 socat[1727598] W connect(5, AF=2 192.168.30.20:22, 16): \
-                 {complaint}\n2026/12/27 08:21:17 socat[1727598] E TCP:192.168.30.20:22: \
-                 {complaint}\n"
+        assert_eq!(
+            verdict("silent\tthe handshake was not answered within 3 s\n"),
+            Answer::Silent("the handshake was not answered within 3 s".to_owned())
+        );
+        assert_eq!(
+            verdict("failed\tthe connection was reset\n"),
+            Answer::Failed("the connection was reset".to_owned())
+        );
+        for unjudged in ["", "held", "maybe\tit did\n"] {
+            assert_eq!(
+                verdict(unjudged),
+                Answer::Failed(format!("reach-apart said no verdict: {unjudged:?}"))
             );
-            let Answer::Refused(why) = acknowledged(&said, address, "22") else {
-                panic!("{complaint}: not refused");
-            };
-            assert!(why.starts_with("no connection"), "{why}");
         }
-        let timed_out = "2026/12/27 08:21:44 socat[1746847] W connecting to AF=2 \
-                         192.168.30.20:22: Connection timed out\n\
-                         2026/12/27 08:21:44 socat[1746847] E TCP:192.168.30.20:22: Operation \
-                         now in progress\n";
-        assert!(matches!(
-            acknowledged(timed_out, address, "22"),
-            Answer::Silent(_)
-        ));
     }
 
-    #[test]
-    fn a_client_apart_takes_the_latest_answer_and_waits_past_a_proxy_s() {
-        // What the steps say, as `sh` reads them: the locktime set to 0 and
-        // set back, the neighbour forgotten before and after, a wait longer
-        // than a proxy's 0.8 s, the line sent escaped for `printf`.
-        let steps = reaching(Ipv4Addr::new(192, 168, 30, 20), "22");
-        for told in [
-            "echo 0 > /proc/sys/net/ipv4/neigh/wire/locktime",
-            "echo \"$held\" > /proc/sys/net/ipv4/neigh/wire/locktime",
-            "sleep 1.5",
-            "printf 'atomos-reached\\r\\n'",
-            "TCP:192.168.30.20:22,connect-timeout=3",
-            "ss -tinH dst 192.168.30.20:22",
-        ] {
-            assert!(steps.contains(told), "{told}: {steps}");
-        }
-        assert_eq!(
-            steps
-                .matches("ip neigh flush to 192.168.30.20 dev wire")
-                .count(),
-            2
-        );
-    }
-
+    /// Verifies: `reached-apart` asked where the prober stands as a client.
+    /// Technique: equivalence partitions of the claim -- a wire the prober
+    /// stands on as a client, the machine's address there known (asked, in
+    /// the side's namespace, as this daemon's `reach-apart` at that address
+    /// and port, in words its own tree reads, judged by its verdict, and its
+    /// pins forgotten after); a network it stands on nowhere and a port not
+    /// TCP's (not asked); a step that could not run, or a pin not forgotten
+    /// (failed, saying why). Oracle: docs/planning/the-prober.md
+    /// (`reached-apart`) and the daemon's tree (`command_line`).
     #[test]
     fn a_client_apart_is_asked_in_the_namespace_it_stands_in_and_only_for_tcp() {
-        // Equivalence partitions of the claim: a wire the prober stands on
-        // as a client, the machine's address there known (asked, in the
-        // side's namespace, at that address, and judged by what `ss` said);
-        // a network it stands on nowhere; a port not TCP's; a step that
-        // could not run (failed, saying why).
         let mut prober = standing(vec![Side {
             network: Network {
                 name: "lan".to_owned(),
@@ -635,33 +560,84 @@ mod tests {
             .targets
             .insert("lan".to_owned(), Ipv4Addr::new(192, 168, 46, 20));
         let asked = std::cell::RefCell::new(Vec::new());
-        let every_byte = format!("ESTAB 0 0 bytes_acked:{}", SENT.len() + 1);
+        let whole = std::cell::RefCell::new(Vec::new());
         let answering = |argv: &[&str]| -> Result<String, String> {
-            asked.borrow_mut().push(argv[..5].join(" "));
-            assert!(argv[6].contains("TCP:192.168.46.20:445,"), "{}", argv[6]);
-            Ok(every_byte.clone())
+            let words: Vec<&str> = argv
+                .iter()
+                .copied()
+                .filter(|word| !word.starts_with('/'))
+                .collect();
+            asked.borrow_mut().push(words.join(" "));
+            whole.borrow_mut().push(
+                argv.iter()
+                    .map(|word| (*word).to_owned())
+                    .collect::<Vec<_>>(),
+            );
+            Ok("held\tthe machine acknowledged the 16 bytes sent\n".to_owned())
         };
         assert_eq!(
             prober.reached_apart("lan", "tcp/445", &answering),
-            Answer::Ok(value(format!("{} bytes acknowledged", SENT.len() + 1)))
+            Answer::Ok(value("the machine acknowledged the 16 bytes sent"))
         );
-        assert_eq!(*asked.borrow(), ["ip netns exec probe0 sh"]);
+        let forget = "ip netns exec probe0 ip neigh flush to 192.168.46.20 dev wire nud permanent";
+        assert_eq!(
+            *asked.borrow(),
+            ["ip netns exec probe0 reach-apart 192.168.46.20 445", forget]
+        );
+        // Its words as the daemon's own tree reads them.
+        let reaching = &whole.borrow()[0];
+        let program = &reaching[4];
+        assert_eq!(
+            crate::program::tests::reached(reaching, program),
+            ["reach-apart"]
+        );
         let Answer::Unasked(why) = prober.reached_apart("office", "tcp/445", &answering) else {
             panic!("a network the prober stands on nowhere asked");
         };
         assert!(why.starts_with("not asked: no wire is on office"), "{why}");
-        let Answer::Unasked(why) = prober.reached_apart("lan", "udp/53", &answering) else {
-            panic!("a UDP port asked");
-        };
-        assert!(why.starts_with("not asked"), "{why}");
-        assert_eq!(asked.borrow().len(), 1, "nothing run for what is not asked");
-        let refused = |_: &[&str]| -> Result<String, String> {
-            Err("ip: Cannot open network namespace".to_owned())
-        };
-        assert_eq!(
-            prober.reached_apart("lan", "tcp/445", &refused),
-            Answer::Failed("ip: Cannot open network namespace".to_owned())
-        );
+        for port in ["udp/53", "tcp/x", "tcp/65536"] {
+            assert_eq!(
+                prober.reached_apart("lan", port, &answering),
+                Answer::Unasked(format!("not asked: {port:?} is no TCP port"))
+            );
+        }
+        assert_eq!(asked.borrow().len(), 2, "nothing run for what is not asked");
+        // Forgotten however reach-apart ended; a verdict stands only where
+        // the pin is forgotten.
+        for (said, forgotten, answer) in [
+            (
+                Err("ip: Cannot open network namespace"),
+                Ok(()),
+                "ip: Cannot open network namespace",
+            ),
+            (
+                Ok("held\tacknowledged"),
+                Err("ip: RTNETLINK answers: Operation not permitted"),
+                "the neighbour pinned not forgotten: ip: RTNETLINK answers: Operation not \
+                 permitted",
+            ),
+        ] {
+            let ran = std::cell::RefCell::new(Vec::new());
+            let runner = |argv: &[&str]| -> Result<String, String> {
+                let reaching = argv.contains(&"reach-apart");
+                ran.borrow_mut().push(reaching);
+                let answered = if reaching {
+                    said
+                } else {
+                    forgotten.map(|()| "")
+                };
+                answered.map(str::to_owned).map_err(str::to_owned)
+            };
+            assert_eq!(
+                prober.reached_apart("lan", "tcp/445", &runner),
+                Answer::Failed(answer.to_owned())
+            );
+            assert_eq!(
+                *ran.borrow(),
+                [true, false],
+                "reach-apart, then the pin forgotten"
+            );
+        }
     }
 
     #[test]
@@ -873,5 +849,25 @@ mod tests {
                           Sent 2 probe(s) (0 broadcast(s))\n\
                           Received 0 response(s) (0 request(s), 0 broadcast(s))\n";
         assert_eq!(replied(unanswered), None);
+    }
+
+    /// Verifies: every hardware address that answers for an address is
+    /// found, whichever answered first. Technique: equivalence partitions
+    /// of what arping printed -- two answering, one of them twice, in
+    /// either order; one; none. Oracle: busybox's arping, as it prints a
+    /// reply to each request it sent until its deadline.
+    #[test]
+    fn every_hardware_address_that_answers_is_found_once_in_order() {
+        let machine = "Unicast reply from 10.9.0.2 [52:54:00:00:30:02] 0.007ms";
+        let proxy = "Unicast reply from 10.9.0.2 [BA:09:2b:3d:06:dc] 412.180ms";
+        let both = ["52:54:00:00:30:02", "ba:09:2b:3d:06:dc"];
+        for printed in [
+            format!("ARPING 10.9.0.2 from 10.9.0.1 wire\n{machine}\n{proxy}\n{machine}\n"),
+            format!("{proxy}\n{machine}\nSent 2 probe(s) (2 broadcast(s))\n"),
+        ] {
+            assert_eq!(replies(&printed), both, "{printed}");
+        }
+        assert_eq!(replies(machine), ["52:54:00:00:30:02"]);
+        assert_eq!(replies("Received 0 response(s)\n"), Vec::<String>::new());
     }
 }

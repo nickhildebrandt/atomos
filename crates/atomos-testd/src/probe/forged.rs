@@ -1248,7 +1248,7 @@ mod tests {
     use atomos_testd::segment::{self, ACK, RST, SYN, Segment};
     use atomos_testkit::timeout::Timeout;
 
-    use super::super::tests::{answer, datagrams, standing};
+    use super::super::tests::{answer, datagrams, listening, standing};
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
     use super::{
         AFAR, ANSWERED_WITHIN, BOGON, FLOOD, FLOOD_CLIENTS, Flood, Flooded, PROXY_WINDOW, Spoken,
@@ -2473,15 +2473,6 @@ mod tests {
             randomness.extend([first, 1, 2, 3, 0x30, 0x39, 0, 0, 0, 1]);
         }
         randomness
-    }
-
-    /// A port of the loopback's that is listened on, and where.
-    fn listening() -> (TcpListener, SocketAddrV4) {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let std::net::SocketAddr::V4(at) = listener.local_addr().expect("its address") else {
-            panic!("an IPv4 address");
-        };
-        (listener, at)
     }
 
     /// A machine on the loopback that a flood is sent to: a port listened

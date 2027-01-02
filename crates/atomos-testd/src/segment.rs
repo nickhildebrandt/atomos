@@ -171,6 +171,17 @@ impl Segment {
     pub fn is_reset(&self) -> bool {
         self.flags & RST != 0
     }
+
+    /// Whether it acknowledges every byte before `end`, a sequence number of
+    /// the other way: [`ACK`] among its flags, and its acknowledgement
+    /// number at or past `end` in the sequence numbers' own order, modulo
+    /// 2^32 (RFC 9293 section 3.4) -- a reset's too, whose acknowledgement
+    /// a stack never takes (section 3.10.7.4), but which says what its
+    /// sender had received.
+    #[must_use]
+    pub fn acknowledges(&self, end: u32) -> bool {
+        self.flags & ACK != 0 && self.acknowledgment.wrapping_sub(end).cast_signed() >= 0
+    }
 }
 
 impl std::fmt::Display for Segment {
@@ -602,6 +613,38 @@ mod tests {
         let mut longer = answered(SYN | ACK, 0);
         longer.extend_from_slice(&[0xff; 8]);
         assert_eq!(read(&longer), Ok(read_back));
+    }
+
+    /// Verifies: what a segment acknowledges, a reset's included. Technique:
+    /// boundary values of the acknowledgement number against the end asked,
+    /// across the wrap of the sequence numbers, with and without the flag.
+    /// Oracle: RFC 9293 section 3.4 (sequence numbers compared modulo
+    /// 2^32), section 3.1 (the acknowledgement meant only with `ACK`).
+    #[test]
+    fn a_segment_acknowledges_what_its_number_reaches_past_in_sequence_order() {
+        let acknowledging = |flags: u8, acknowledgment: u32| {
+            let mut packet = answered(flags, 0);
+            packet[28..32].copy_from_slice(&acknowledgment.to_be_bytes());
+            read(&packet).expect("a segment")
+        };
+        for (acknowledgment, end, reached) in [
+            (0x0102_0315, 0x0102_0315, true),
+            (0x0102_0316, 0x0102_0315, true),
+            (0x0102_0314, 0x0102_0315, false),
+            // Across the wrap: 5 is 16 past 0xffff_fff5.
+            (5, 0xffff_fff5, true),
+            (0xffff_fff4, 0xffff_fff5, false),
+            (0xffff_fff5, 5, false),
+        ] {
+            for flags in [ACK, RST | ACK] {
+                assert_eq!(
+                    acknowledging(flags, acknowledgment).acknowledges(end),
+                    reached,
+                    "{acknowledgment:#x} of {end:#x}, flags {flags:#x}"
+                );
+            }
+            assert!(!acknowledging(RST, acknowledgment).acknowledges(end));
+        }
     }
 
     #[test]

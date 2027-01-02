@@ -565,6 +565,17 @@ pub(super) fn answer(
     packet
 }
 
+/// A port of the loopback's that is listened on, and where: whether a
+/// connection is taken is the caller's -- one never taken, the kernel ends
+/// the handshake of and acknowledges what it carries all the same.
+pub(super) fn listening() -> (std::net::TcpListener, std::net::SocketAddrV4) {
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    let at = atomos_syscall::net::getsockname(&listener)
+        .and_then(std::net::SocketAddrV4::try_from)
+        .expect("its address");
+    (listener, at)
+}
+
 /// A prober on `sides` that has started nothing.
 pub(super) fn standing(sides: Vec<super::Side>) -> super::Prober {
     super::Prober {

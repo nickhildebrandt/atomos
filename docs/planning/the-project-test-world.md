@@ -75,9 +75,10 @@ with what each machine says, until a segment can be told its ports' modes.
    (`atomos_test_boots_a_project_s_machines_beside_each_other`). The apart
    project -- a router whose network's clients it keeps apart (Q-492), and a
    file server at an address of its own that opens SSH there -- has the
-   prober, taking the latest answer for a neighbour as Windows and macOS
-   do, reach the server with the router beside it, every byte it sends
-   acknowledged
+   prober, by way of every hardware address that answers for the server's
+   address, since a client takes one of them (Windows and macOS the
+   latest), reach the server with the router beside it, the line it sends
+   acknowledged on every path
    (`a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_router_beside`).
    And the world behind a router: on a neighbour's way out the image is not on, the
    prober has a card of its own and stands as the world there, as it does

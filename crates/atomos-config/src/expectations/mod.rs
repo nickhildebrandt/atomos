@@ -1249,10 +1249,10 @@ pub enum Check {
     },
     /// A client of a network whose clients are kept apart reaches this
     /// machine's TCP port there and has what it sends acknowledged -- asked
-    /// as a client that takes the latest answer to its question for a
-    /// neighbour does, as Windows and macOS do where Linux keeps the first,
-    /// and after a moment longer than a proxy's answer waits (Q-492, the
-    /// coordinator's decision of 2026-12-22).
+    /// by way of every hardware address that answers for its address
+    /// within arping's two seconds, each pinned in turn, as a client takes
+    /// one, Linux the first and Windows and macOS the latest; held only
+    /// where every path is (Q-492, the coordinator's decision of 2026-12-22).
     ///
     /// Asked by the prober from the network, with the network's provider
     /// beside the machine: what a connection meets is the path, and a

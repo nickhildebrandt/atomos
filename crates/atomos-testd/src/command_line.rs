@@ -82,6 +82,7 @@ static ROOT: Command = Command {
         &TIME_CONNECTIONS,
         &SEND_SYN,
         &WATCH_SEGMENTS,
+        &REACH_APART,
         &FLOOD_DISCOVERIES,
         &ANNOUNCE,
         &HEAR_REFLECTIONS,
@@ -852,6 +853,19 @@ pub static WATCH_SEGMENTS: Command = Command {
     ],
     exits: &EXITS,
     ..Command::named("watch-segments", "Watch for what answers a segment")
+};
+
+/// `reach-apart ADDRESS PORT`.
+pub static REACH_APART: Command = Command {
+    description: "Reaches ADDRESS and PORT as a client kept apart, by way of each hardware \
+                  address that answers for ADDRESS, and says held where the machine's kernel \
+                  acknowledged the line each sent, else failed, and why.",
+    operands: &[
+        Operand::new(address("ADDRESS"), Arity::One, "the machine's address"),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+    ],
+    exits: &EXITS,
+    ..Command::named("reach-apart", "Reach the machine as a client kept apart")
 };
 
 /// `flood-discoveries MANNER`.
@@ -1662,6 +1676,7 @@ mod tests {
             &["watch-segments", "10.0.0.9", "4000", "--", "send", "-x"],
             &["watch-segments"],
         ),
+        (&["reach-apart", "10.0.0.1", "445"], &["reach-apart"]),
         (&["flood-discoveries", "made-up"], &["flood-discoveries"]),
         (
             &[

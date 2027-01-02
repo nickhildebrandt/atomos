@@ -2081,17 +2081,18 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
 #[test]
 fn a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_router_beside() {
     // The coordinator's decision of 2026-12-22 on Q-492's first slice: on a
-    // wire, the router answers for no address but its own until atomos
-    // knows the switch keeps its ports apart, and so a client of the
-    // network -- the prober, taking the latest answer for a neighbour as
-    // Windows and macOS do -- reaches the file server directly, on what the
-    // server opens there, and every byte it sends is acknowledged. Had the
-    // router answered for the server's address (`proxy_arp_pvlan`), the
-    // client's packets would go one way through it and the server's answers
-    // past it, and the router's tracking would drop the client's bytes after
-    // the handshake: the claim asks it with the router booted beside the
-    // server. And the router's build says once that isolation on its wire
-    // depends on the switch (`clients-isolated-on-a-wire`).
+    // wire, the router answers for no address but its own until atomos knows
+    // the switch keeps its ports apart, and so a client of the network -- the
+    // prober, by way of every hardware address that answers for the server's
+    // address, as a client takes one of them -- reaches the file server
+    // directly, on what the server opens there, and the line it sends is
+    // acknowledged. Had the router answered for the server's address
+    // (`proxy_arp_pvlan`), the client's packets would go one way through it
+    // and the server's answers past it, and the router's tracking would drop
+    // the client's bytes after the handshake: the claim asks it with the
+    // router booted beside the server. And the router's build says once that
+    // isolation on its wire depends on the switch
+    // (`clients-isolated-on-a-wire`).
     // The router, the project's plane, and the other machine and the prober
     // beside it, in either's test, both tests at once.
     let _machines = qemu::declared(both_tests_of_a_router_and_its_neighbour());

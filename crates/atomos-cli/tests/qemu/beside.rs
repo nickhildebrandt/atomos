@@ -3,7 +3,10 @@
 //! A project's machines tested beside each other (M0.146): each booted
 //! with the other beside it on the network they share, their tests planned
 //! at once where the machine carries both, and a person's Ctrl-C stopping
-//! every machine a project's test started.
+//! every machine a project's test started. And the office's file server,
+//! its gateway beside it keeping the clients of its network apart, reached
+//! from there on a service that answers and closes unread (Q-492,
+//! M5.295).
 
 use atomos_testkit::qemu::{self, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -12,11 +15,12 @@ use crate::acceptance::atomos_test::{
     atomos_test_command, atomos_test_told, columns, every_report, held_through_a_degraded_link,
     held_when_first_told, reported_alike,
 };
+use crate::acceptance::building::flagship_in;
 use crate::acceptance::projects::{
     NEIGHBOURS, with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
 use crate::acceptance::vaulted::PASSPHRASE;
-use crate::common::administrator::acknowledging;
+use crate::common::administrator::{Acknowledged, acknowledging};
 use crate::common::fixtures::{ON_A_POOL, kept_on_a_pool};
 
 /// The prober's card on a project's wire, as the test world's plan draws
@@ -361,5 +365,86 @@ fn planned_before_the_first_boot(said: &str, desk: &str) {
             ))
             .unwrap_or_else(|| panic!("neither at once nor bounded: {plan}"));
         more_than_there_is(why);
+    }
+}
+
+/// A service of the office's file server that answers on tcp/9123 and
+/// closes, never reading what a client sent -- what the file server is,
+/// as a daytime service answers the time (RFC 867) -- reached from the
+/// office's network: the habit of realuse-r20's developer's program, against
+/// which `networks:reached_apart` held once and failed once in two runs.
+const ANSWERS_AND_CLOSES: &str = "\nservices:\n  - name: answers\n    package: socat\n    \
+     command: [/usr/bin/socat, -U, \"TCP-LISTEN:9123,fork,reuseaddr\", \
+     \"OPEN:/usr/lib/os-release,rdonly\"]\n    speaks: [tcp/9123]\n    \
+     reachable_from: [private]\n";
+
+/// What [`ANSWERS_AND_CLOSES`] raises on the file server, and why its test
+/// builds it anyway.
+const ANSWERS_UNTESTED: &[Acknowledged] = &[Acknowledged {
+    warning: "application-without-tests",
+    because: "a stand-in for a developer's service, whose answer nothing asks; the test asks \
+              whether the office's clients reach it",
+}];
+
+/// The claim the prober asks of it.
+const REACHED_APART: &str = "networks:reached_apart/private/tcp/9123";
+
+/// The office's machines' settings in the test world: each its name and
+/// its cards on the test world's slots, one a network, untagged.
+const OFFICE_SETTINGS: [(&str, &str); 2] = [
+    (
+        "gw01",
+        "hostname: gw01\nnetworks:\n  - network: private\n    socket: pci-0000:00:0a.0\n    \
+         tagged: false\n  - network: admin\n    socket: pci-0000:00:0b.0\n    tagged: false\n  \
+         - network: external\n    socket: pci-0000:00:0c.0\n    tagged: false\n",
+    ),
+    (
+        "files",
+        "hostname: files\nnetworks:\n  - network: private\n    socket: pci-0000:00:0a.0\n    \
+         tagged: false\n",
+    ),
+];
+
+#[test]
+fn the_office_s_file_server_is_reached_apart_on_a_service_that_answers_and_closes_unread() {
+    // Verifies: M5.295 (realuse-r20-3). Technique: scenario, asked in two
+    // runs of the same project. Oracle: Q-492 -- a client of the office's
+    // network, which its gateway keeps apart, reaches what the file server
+    // opens there, and the verdict is the path's, not the program's: the
+    // line the client sends rides its handshake, and the file server's
+    // kernel acknowledges it before the service can take the connection and
+    // close it unread, so the claim holds in both runs.
+    // The gateway, the project's plane, and the file server and the prober
+    // beside it, in either's test, both tests at once; the runs one after
+    // the other.
+    let _machines = qemu::declared(crate::both_tests_of_a_router_and_its_neighbour());
+    let at = workspace();
+    let gateway = flagship_in(&at);
+    let office = gateway.parent().expect("the project's directory");
+    let files = office.join("files.atomos.yaml");
+    let written = std::fs::read_to_string(&files).expect("the file server's file");
+    std::fs::write(&files, format!("{written}{ANSWERS_AND_CLOSES}"))
+        .expect("the file server, with its service");
+    acknowledging(office, "files.atomos.yaml", ANSWERS_UNTESTED);
+    let mut arguments = vec![
+        "--yes".to_owned(),
+        "--leave-out".to_owned(),
+        "breaking".to_owned(),
+        "--leave-out".to_owned(),
+        "disturbing".to_owned(),
+    ];
+    for (machine, settings) in OFFICE_SETTINGS {
+        let path = at.join(format!("{machine}.settings.yaml"));
+        std::fs::write(&path, settings).expect("the machine's settings");
+        arguments.extend(["--settings".to_owned(), path.display().to_string()]);
+    }
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    for run in ["first", "second"] {
+        let (said, _) = atomos_test_told(&files, &at, &arguments, &[PASSPHRASE]);
+        assert_eq!(
+            held_when_first_told(&said, REACHED_APART),
+            1,
+            "the {run} run:\n{said}"
+        );
     }
 }

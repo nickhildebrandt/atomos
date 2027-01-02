@@ -590,11 +590,13 @@ pub(crate) unsafe trait OptionValue: Zeroable {}
 // SAFETY: SC-4 -- `int`, the type of SO_REUSEADDR, SO_REUSEPORT,
 // SO_RCVBUF, SO_SNDBUF, SO_PASSCRED, SO_TYPE, SO_ACCEPTCONN, SO_PEERPIDFD,
 // SO_BROADCAST, SO_KEEPALIVE, IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL,
-// IPV6_MULTICAST_IF, IPV6_MULTICAST_HOPS, SO_TIMESTAMPNS, TCP_KEEPIDLE and
-// TCP_KEEPINTVL, and the `unsigned int` of TCP_USER_TIMEOUT, of an `int`'s
-// size: the options `net::sockopt` reads and sets as one; of
-// SO_LOCK_FILTER, which `net::filter` sets; and of SO_BINDTOIFINDEX, which
-// `net::sockopt`'s tests read.
+// IPV6_MULTICAST_IF, IPV6_MULTICAST_HOPS, SO_TIMESTAMPNS, TCP_KEEPIDLE,
+// TCP_KEEPINTVL and TCP_QUICKACK, the flags of SO_TIMESTAMPING (which the
+// kernel takes as an `int` where it is told an `int`'s size), and the
+// `unsigned int` of TCP_USER_TIMEOUT, of an `int`'s size: the options
+// `net::sockopt` reads and sets as one; of SO_LOCK_FILTER, which
+// `net::filter` sets; and of SO_BINDTOIFINDEX, which `net::sockopt`'s tests
+// read.
 unsafe impl OptionValue for libc::c_int {}
 // SAFETY: SC-4 -- `struct timeval`, the type of SO_RCVTIMEO and
 // SO_SNDTIMEO.
@@ -661,7 +663,8 @@ pub(crate) fn setsockopt_bytes(
 }
 
 /// `getsockopt(2)` of an option whose value is bytes (`TCP_CONGESTION`,
-/// `PACKET_STATISTICS`'s structure) into `bytes`: how many the kernel wrote.
+/// `PACKET_STATISTICS`'s structure, `TCP_INFO`'s) into `bytes`: how many the
+/// kernel wrote.
 pub(crate) fn getsockopt_bytes(
     socket: BorrowedFd<'_>,
     level: i32,

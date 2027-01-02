@@ -795,6 +795,12 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
             probe::forged::packet_receiver,
             probe::forged::ANSWERED_WITHIN,
         ),
+        // A client kept apart reaching the machine, as Windows and macOS
+        // take a neighbour's answer, and judged by what proves its line
+        // reached it (Q-492).
+        ["reach-apart"] => {
+            probe::reaching::reach_apart(endpoint(invocation, 0)?, probe::forged::packet_receiver)
+        }
         // A flood of DHCP discoveries for made-up hardware addresses, sent in
         // the manner its argument says, while a client asks beside it
         // (decision 0086).
@@ -2294,6 +2300,9 @@ pub(crate) mod tests {
             &["serve-update", "127.0.0.1:0", "/nonexistent/provider"],
             &["serve-provider", "127.0.0.1:0", "/nonexistent/provider"],
             &["serve-page", "127.0.0.1:0", "/nonexistent/pages"],
+            // No card `wire` to watch or ask on, nor, unprivileged, a
+            // packet socket.
+            &["reach-apart", "127.0.0.1", "9"],
         ] {
             assert_eq!(
                 ran(words),

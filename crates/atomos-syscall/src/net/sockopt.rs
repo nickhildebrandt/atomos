@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/net/sockopt.rs`, `src/net/sockopt.rs`,
-//! `src/net/types.rs`; `SO_BINDTODEVICE`, `SO_TIMESTAMPNS`, `SO_PEERGROUPS`,
-//! `SO_PEERPIDFD`, `UDP_GRO`, `TCP_NOTSENT_LOWAT` and `TCP_INFO`'s count of
-//! unsent bytes are atomos's own.
+//! `src/net/types.rs`; `SO_BINDTODEVICE`, `SO_TIMESTAMPNS`,
+//! `SO_TIMESTAMPING`, `SO_PEERGROUPS`, `SO_PEERPIDFD`, `UDP_GRO`,
+//! `TCP_NOTSENT_LOWAT` and `TCP_INFO` are atomos's own.
 //!
-//! A socket's options, socket(7), ip(7) and ipv6(7): each read or set by a
-//! function of its own, with its value's own type; and the one connect a
-//! timeout bounds, [`connect_unix_stream_within`], which takes it off again.
+//! A socket's options, socket(7), ip(7), ipv6(7) and tcp(7): each read or
+//! set by a function of its own, with its value's own type; and the one
+//! connect a timeout bounds, [`connect_unix_stream_within`], which takes it
+//! off again.
 
 use std::net::Ipv4Addr;
 use std::os::fd::{AsFd, OwnedFd};
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
+use bitflags::bitflags;
 
 use super::{AddressFamily, Protocol, SocketAddrUnix, SocketType};
 use crate::process::{Gid, Uid};
@@ -658,6 +660,132 @@ pub fn tcp_congestion(socket: impl AsFd) -> Result<String, Errno> {
     String::from_utf8(name.to_vec()).map_err(|_| Errno::INVAL)
 }
 
+/// `setsockopt(TCP_QUICKACK)`: whether a TCP socket acknowledges what
+/// arrives at once (`true`) or holds its acknowledgement back for data to
+/// carry it (`false`, the kernel's "pingpong" mode). Held back before a
+/// connect, it holds the last segment of the handshake too, for up to the
+/// kernel's longest delay of an acknowledgement (200 ms): what the client
+/// sends within it rides in that segment, so that the server's kernel has
+/// it before its program can accept the connection
+/// (`tcp_rcv_synsent_state_process`). The kernel may leave the mode of
+/// itself later; it is no lasting setting (tcp(7)).
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOPROTOOPT` for a socket that is no TCP's.
+pub fn set_tcp_quickack(socket: impl AsFd, at_once: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_QUICKACK,
+        &flag(at_once),
+    )
+}
+
+/// A TCP connection's state, as `TCP_INFO` says it: the kernel's numbers of
+/// `include/net/tcp_states.h`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TcpState(u8);
+
+impl TcpState {
+    /// `TCP_ESTABLISHED`: both ends hold the connection.
+    pub const ESTABLISHED: Self = Self(1);
+    /// `TCP_CLOSE`: the connection is over -- reset, or both ends closed
+    /// and acknowledged -- or was never made.
+    pub const CLOSE: Self = Self(7);
+    /// `TCP_CLOSE_WAIT`: the peer closed its end, and this end holds the
+    /// connection still.
+    pub const CLOSE_WAIT: Self = Self(8);
+
+    /// The kernel's number of the state.
+    #[must_use]
+    pub const fn as_raw(self) -> u8 {
+        self.0
+    }
+}
+
+/// What `TCP_INFO` says of a TCP connection that this module reads: its
+/// state and the kernel's counts of what it sent and what was
+/// acknowledged. The counts outlive the connection: a socket reset or
+/// closed still says them, until it is connected again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TcpInfo {
+    /// `tcpi_state`.
+    pub state: TcpState,
+    /// `tcpi_bytes_acked` (RFC 4898's `tcpEStatsAppHCThruOctetsAcked`): how
+    /// far the peer's acknowledgements reached past the first sequence
+    /// number the socket sent, the SYN's one among them -- a connection
+    /// made and nothing acknowledged since counts 1. The acknowledgement
+    /// field of a reset is never taken (RFC 9293 section 3.10.7.4), so a
+    /// reset adds nothing to it.
+    pub bytes_acked: u64,
+    /// `tcpi_segs_out`: how many segments the socket sent, retransmissions
+    /// and bare acknowledgements among them.
+    pub segments_out: u32,
+    /// `tcpi_total_retrans`: how many of them were sent again.
+    pub retransmitted: u32,
+}
+
+/// The bytes of `struct tcp_info` the kernel writes as far as
+/// [`TcpInfo`]'s last field, `tcpi_segs_out`: Linux 4.2's and every later
+/// one's, whose fields are only ever added at its end.
+const TCP_INFO_READ: usize = 140;
+
+/// Where each field [`TcpInfo`] reads lies in `struct tcp_info`
+/// (`include/uapi/linux/tcp.h`): eight bytes of `__u8`s, `__u32`s from 8,
+/// the first `__u64` at 104, aligned.
+const TCPI_STATE: usize = 0;
+/// `tcpi_total_retrans`.
+const TCPI_TOTAL_RETRANS: usize = 100;
+/// `tcpi_bytes_acked`.
+const TCPI_BYTES_ACKED: usize = 120;
+/// `tcpi_segs_out`.
+const TCPI_SEGS_OUT: usize = 136;
+
+impl TcpInfo {
+    /// The fields of a `struct tcp_info` the kernel wrote as `written`, in
+    /// the machine's own order of bytes; none where it wrote less than
+    /// [`TCP_INFO_READ`].
+    fn read(written: &[u8]) -> Option<Self> {
+        let field = |at: usize, length: usize| written.get(at..at + length);
+        let word = |at: usize| {
+            field(at, 4)
+                .and_then(|bytes| bytes.try_into().ok())
+                .map(u32::from_ne_bytes)
+        };
+        Some(Self {
+            state: TcpState(*written.get(TCPI_STATE)?),
+            bytes_acked: field(TCPI_BYTES_ACKED, 8)
+                .and_then(|bytes| bytes.try_into().ok())
+                .map(u64::from_ne_bytes)?,
+            segments_out: word(TCPI_SEGS_OUT)?,
+            retransmitted: word(TCPI_TOTAL_RETRANS)?,
+        })
+    }
+}
+
+/// `getsockopt(TCP_INFO)`: a TCP socket's state and counts, as the kernel
+/// keeps them at the moment of the call.
+///
+/// # Errors
+///
+/// What the kernel answered: `EOPNOTSUPP` for a socket that is no TCP's;
+/// [`Errno::INVAL`] where it wrote less than [`TcpInfo`] reads, a kernel
+/// before Linux 4.2.
+pub fn tcp_info(socket: impl AsFd) -> Result<TcpInfo, Errno> {
+    let mut written = [0_u8; TCP_INFO_READ];
+    let length = raw::net::getsockopt_bytes(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_INFO,
+        &mut written,
+    )?;
+    written
+        .get(..length)
+        .and_then(TcpInfo::read)
+        .ok_or(Errno::INVAL)
+}
+
 /// `setsockopt(UDP_GRO)`: whether a UDP socket may be handed datagrams of
 /// one sender joined into one buffer, each of the size a control message
 /// says ([`super::datagrams`]).
@@ -809,6 +937,42 @@ pub fn set_socket_timestampns(socket: impl AsFd, stamped: bool) -> Result<(), Er
         libc::SOL_SOCKET,
         libc::SO_TIMESTAMPNS,
         &flag(stamped),
+    )
+}
+
+bitflags! {
+    /// What `SO_TIMESTAMPING` asks the kernel to report of what a socket
+    /// sends, on its error queue (the kernel's networking documentation,
+    /// "timestamping"): a report there makes the socket ready for
+    /// `POLLERR`, which is how a caller is told the moment has come.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct Timestamping: u32 {
+        /// `SOF_TIMESTAMPING_TX_ACK`: a report when the peer has
+        /// acknowledged every byte of a send, TCP's alone -- of its last
+        /// byte, so of all of it.
+        const TX_ACK = libc::SOF_TIMESTAMPING_TX_ACK;
+        /// `SOF_TIMESTAMPING_SOFTWARE`: each report carries the kernel's
+        /// own time of it.
+        const SOFTWARE = libc::SOF_TIMESTAMPING_SOFTWARE;
+        /// `SOF_TIMESTAMPING_OPT_TSONLY`: a report carries no copy of what
+        /// was sent -- which a process without `CAP_NET_RAW` is otherwise
+        /// refused its reports for, `net.core.tstamp_allow_data` 0.
+        const OPT_TSONLY = libc::SOF_TIMESTAMPING_OPT_TSONLY;
+    }
+}
+
+/// `setsockopt(SO_TIMESTAMPING)`: the reports the kernel makes of what the
+/// socket sends, as `asked` names them; none for nothing asked.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_timestamping(socket: impl AsFd, asked: Timestamping) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_TIMESTAMPING,
+        &asked.bits().cast_signed(),
     )
 }
 
@@ -1079,6 +1243,146 @@ mod tests {
             );
         }
         assert_eq!(super::tcp_congestion(&socket).as_deref(), Ok("reno"));
+    }
+
+    /// `socket` ready for `events` within the bound of an answer, or a
+    /// failed test.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
+    fn ready_for(socket: &impl std::os::fd::AsFd, events: PollFlags) -> PollFlags {
+        let within = Timespec::from(atomos_testkit::timeout::Timeout::Answer.duration());
+        let mut asked = [PollFd::new(socket, events)];
+        assert_eq!(
+            crate::event::poll(&mut asked, Some(&within)),
+            Ok(1),
+            "not ready for {events:?}"
+        );
+        asked[0].revents()
+    }
+
+    /// The line a client sends in the tests of what TCP acknowledges.
+    const LINE: &[u8] = b"atomos-reached\r\n";
+
+    /// A client socket that returns at once, its acknowledgement held back
+    /// (`TCP_QUICKACK` 0) or not as `held` says and its reports `told`,
+    /// connected to `at`, and [`LINE`] sent once it is.
+    fn sent_once_connected(
+        at: SocketAddrV4,
+        (held, told): (bool, super::Timestamping),
+    ) -> std::os::fd::OwnedFd {
+        let client = crate::net::socket_waiting(
+            AddressFamily::INET,
+            SocketType::STREAM,
+            None,
+            crate::net::Waiting::Returns,
+        )
+        .expect("a socket");
+        super::set_tcp_quickack(&client, !held).expect("asked");
+        super::set_socket_timestamping(&client, told).expect("asked");
+        let connecting = crate::net::connect(&client, &at);
+        assert!(
+            matches!(connecting, Ok(()) | Err(Errno::INPROGRESS)),
+            "{connecting:?}"
+        );
+        assert!(ready_for(&client, PollFlags::OUT).contains(PollFlags::OUT));
+        assert_eq!(crate::net::send(&client, LINE), Ok(LINE.len()));
+        client
+    }
+
+    /// Verifies: what a client sends rides the handshake's last segment
+    /// where its acknowledgement is held back, and that the peer's
+    /// acknowledgement of it is reported as it arrives and counted.
+    /// Technique: decision table of the acknowledgement held back or not.
+    /// Oracle: tcp(7) (`TCP_QUICKACK`), the kernel's timestamping
+    /// document (`SOF_TIMESTAMPING_TX_ACK`, reported as `POLLERR`), RFC 4898
+    /// (`tcpEStatsAppHCThruOctetsAcked`, the SYN's one beside the line's).
+    #[test]
+    fn a_line_sent_rides_a_held_handshake_and_its_acknowledgement_is_told_and_counted() {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let at = crate::net::getsockname(&listener)
+            .and_then(SocketAddrV4::try_from)
+            .expect("its address");
+        // Held back, the handshake's last segment carries the line: the SYN
+        // and it, two segments; at once, a bare acknowledgement between. A
+        // test held up past the 200 ms the kernel holds the acknowledgement
+        // back sends it alone, held or not: as a client does, a connection
+        // is asked again then, three at most.
+        for (held, segments) in [(true, 2), (false, 3)] {
+            let acknowledged = super::Timestamping::TX_ACK
+                | super::Timestamping::SOFTWARE
+                | super::Timestamping::OPT_TSONLY;
+            let client = (0..3)
+                .map(|_| sent_once_connected(at, (held, acknowledged)))
+                .find(|client| {
+                    let sent = super::tcp_info(client).expect("its counts");
+                    sent.segments_out - sent.retransmitted == segments
+                })
+                .expect("a connection of three that sent as many segments as it should");
+            assert!(ready_for(&client, PollFlags::empty()).contains(PollFlags::ERROR));
+            let acknowledged = super::tcp_info(&client).expect("its counts");
+            assert_eq!(
+                (acknowledged.state, acknowledged.bytes_acked),
+                (super::TcpState::ESTABLISHED, 1 + 16),
+                "{held}"
+            );
+        }
+    }
+
+    /// Verifies: a connection the peer reset is closed and still says its
+    /// counts. Technique: state transition, the listener closed with the
+    /// connection not accepted, which the kernel resets. Oracle: RFC 9293
+    /// section 3.10.4 (a connection aborted is reset), RFC 4898 (the
+    /// counts of the connection's life).
+    #[test]
+    fn a_reset_connection_is_closed_and_still_says_its_counts() {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let at = crate::net::getsockname(&listener)
+            .and_then(SocketAddrV4::try_from)
+            .expect("its address");
+        // Nothing reported: the socket is ready for an error at the reset
+        // alone.
+        let client = sent_once_connected(at, (true, super::Timestamping::empty()));
+        let sent = super::tcp_info(&client).expect("its counts");
+        drop(listener);
+        assert!(ready_for(&client, PollFlags::empty()).contains(PollFlags::HUP));
+        let ended = super::tcp_info(&client).expect("its counts");
+        assert_eq!(
+            (ended.state, ended.segments_out),
+            (super::TcpState::CLOSE, sent.segments_out)
+        );
+        assert_eq!(super::TcpState::CLOSE.as_raw(), 7);
+        assert_eq!(super::TcpState::CLOSE_WAIT.as_raw(), 8);
+    }
+
+    /// Verifies: `TCP_INFO` is TCP's alone, and its structure is read at
+    /// the kernel's places. Technique: equivalence partitions -- another
+    /// protocol's socket, a structure written whole, one written short.
+    /// Oracle: `include/uapi/linux/tcp.h` (the fields' places); a UDP
+    /// socket answers an option of TCP's level `EOPNOTSUPP`
+    /// (`udp_getsockopt`).
+    #[test]
+    fn tcp_s_counts_are_read_at_the_kernel_s_places_and_only_of_tcp() {
+        let datagram =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a socket");
+        assert_eq!(super::tcp_info(&datagram), Err(Errno::OPNOTSUPP));
+        let mut written = [0_u8; super::TCP_INFO_READ];
+        written[0] = 1;
+        written[100..104].copy_from_slice(&3_u32.to_ne_bytes());
+        written[120..128].copy_from_slice(&17_u64.to_ne_bytes());
+        written[136..140].copy_from_slice(&5_u32.to_ne_bytes());
+        assert_eq!(
+            super::TcpInfo::read(&written),
+            Some(super::TcpInfo {
+                state: super::TcpState::ESTABLISHED,
+                bytes_acked: 17,
+                segments_out: 5,
+                retransmitted: 3,
+            })
+        );
+        assert_eq!(super::TcpInfo::read(&written[..139]), None);
+        assert_eq!(super::TcpInfo::read(&[]), None);
     }
 
     /// The most a segment a socket builds holds on the loopback: its

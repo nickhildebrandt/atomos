@@ -76,17 +76,20 @@ itself, in a namespace, under socat or systemd-run, or by a claim's script
 (`serve-dhcp`, `serve-dns`, `serve-update`, `serve-provider`, `serve-page`,
 `serve-time`, `serve-scanners`, `listen`), the prober's askers and checkers
 (`ask-time`, `ask-nts`, `ask-scanner`, `ask-signer`, `audit-tls`,
-`audit-ssh`, `horizon`, `ask-certificate`, `time-connections`, `send-syn`, `watch-segments`,
-`flood-discoveries`, `flood-syns`, `announce`, `hear-reflections`,
-`flood-announcements`, `service-manager`, `confinement`, `xdp-stopped`,
-`mark-unsynchronised`), the attackers (`hold-threads`, `fill-memory`), the
-test's devices (`air`, `attach-ppp`), the cost of reading the system
-(`read-cost`) and which of its files are in memory (`resident-pages`). The commands not yet declared word by word -- `ask-page`,
-`ask-from-vlan`, `card-returned`, `carry`, `grant-device`, `held-back`,
-`io-uring`, `load-profiles`, `manager-out-of-reach`, `manager-reached`,
-`mapping`, `opened-beneath`, `confinement-within`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `uncarry`, `unlink`, `vxlan` and
-`weighed` -- take their words in POSIX's order, the first ending the options, and read them themselves,
-as each is described where its claim is.
+`audit-ssh`, `horizon`, `ask-certificate`, `time-connections`, `send-syn`,
+`watch-segments`, `flood-discoveries`, `flood-syns`, `reach-apart`,
+`announce`, `hear-reflections`, `flood-announcements`, `service-manager`,
+`confinement`, `xdp-stopped`, `mark-unsynchronised`), the attackers
+(`hold-threads`, `fill-memory`), the test's devices (`air`, `attach-ppp`),
+the cost of reading the system (`read-cost`) and which of its files are in
+memory (`resident-pages`). The commands not yet declared word by word --
+`ask-page`, `ask-from-vlan`, `card-returned`, `carry`, `grant-device`,
+`held-back`, `io-uring`, `load-profiles`, `manager-out-of-reach`,
+`manager-reached`, `mapping`, `opened-beneath`, `confinement-within`,
+`set-kernel-setting`, `draft-writes`, `trace-rest`, `uncarry`, `unlink`,
+`vxlan` and `weighed` -- take their words in POSIX's order, the first ending
+the options, and read them themselves, as each is described where its claim
+is.
 
 The words are read by atomos's one reader of command lines,
 `atomos-arguments` (GNU `getopt_long`'s grammar, D-20261223-0659-4), by the
@@ -252,7 +255,7 @@ unescaped is part of the field it is in.
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
 | `isolation-leak-said` | network, the provider's address there; the claim is that the machine, a client of that network whose provider keeps its clients apart (Q-492), says a device that reaches it directly there as an isolation leak (roadmap M5.74): with the observer's unit, `atomos-node-isolation.service`, active, the daemon has the provider's address resolved -- an empty datagram to its discard port, which says nothing in the clear -- and writes a neighbour of TEST-NET-1, `192.0.2.74`, under a locally administered hardware address, `02:00:5e:00:53:4a`, stale, on the network's card, as the kernel holds a device that asked for the machine's address; it holds where the journal of the unit's present run -- this boot's lines of the unit and its main process (`_SYSTEMD_UNIT`, `_PID`), which goes on -- holds the catalogue's `isolation-leak` naming the network (`ATOMOS_NETWORK`), which `journalctl --catalog` explains with the catalogue's subject, "A device reaches this machine directly on a network kept apart" -- so that the image's compiled catalogue explains it too -- and takes the neighbour away again. Not said yet, it fails naming what the table holds, and is asked again in the daemon's next pass |
-| `reached-apart` | network, `tcp/<port>`; the claim is that a client of that network whose provider keeps its clients apart (Q-492) -- one that takes the latest answer to its question for a neighbour, as Windows and macOS do -- reaches this machine's address there on that port and has what it sends acknowledged |
+| `reached-apart` | network, `tcp/<port>`; the claim is that a client of that network whose provider keeps its clients apart (Q-492) -- by way of every hardware address that answers its question for this machine's address there, since a client takes one of them, Linux the first and Windows and macOS the latest -- reaches this machine's address there on that port and has what it sends acknowledged by this machine: held only on proof that the line it sent arrived -- this machine's acknowledgement of it, counted by the client's kernel or seen on the wire, a reset's among them -- never on a reset alone or by default. The prober asks it as `reach-apart <address> <port>`, this daemon again inside the network's namespace, which asks busybox's `arping` for the address within two seconds, pins the neighbour to each hardware address that answered in turn (`nud permanent`), and prints its verdict on one line: `held`; `refused` where the handshake was turned away, a reset or an ICMP error; `silent` where nothing answered it, or nothing answered for the address; or `failed` -- a tab, and why, by way of each address where more than one answered, refused or silent only where every path that did not hold was (the outcomes a breaker plants, M3.226); the prober then flushes the neighbours pinned for the address (`ip neigh flush to <address> dev wire nud permanent`), however `reach-apart` ended ([the prober](../planning/the-prober.md#how-each-is-answered)) |
 | `file-matches-source` | path, source |
 | `mode-from-source` | path, source |
 | `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles` |

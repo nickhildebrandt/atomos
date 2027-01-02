@@ -1849,14 +1849,15 @@ fn clients(config: &Config) -> Vec<Expectation> {
 /// reaching this machine there (Q-492; the coordinator's decision of
 /// 2026-12-22): each TCP port the machine opens to such a network, where it
 /// has an address of its own -- but one narrowed to one sender, which the
-/// prober is not -- reached by a client that takes the latest answer to its
-/// question for a neighbour, and what it sends acknowledged. On a wire the
-/// provider answers for no address but its own until the wiring is known
-/// (M5.74), and the connection goes to the machine directly; a provider
-/// that answered for it, as on a switch that does not keep its ports apart,
-/// would take the client's traffic one way and drop the rest of the
-/// connection as invalid -- which this claim, asked with the provider
-/// beside, finds. Broken by the machine's input dropping the port.
+/// prober is not -- reached by way of every hardware address that answers
+/// for the machine's address, as a client takes one of them, and what it
+/// sends acknowledged on every such path. On a wire the provider answers
+/// for no address but its own until the wiring is known (M5.74), and the
+/// connection goes to the machine directly; a provider that answered for
+/// it, as on a switch that does not keep its ports apart, would take the
+/// client's traffic one way and drop the rest of the connection as invalid
+/// -- which this claim, asked with the provider beside, finds. Broken by
+/// the machine's input dropping the port.
 fn reached_apart(config: &Config) -> Vec<Expectation> {
     // Once for each network and port, however many openings share them.
     let reached: BTreeSet<(String, u16)> = crate::openings::openings(config)
