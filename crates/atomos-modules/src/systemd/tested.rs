@@ -29,6 +29,7 @@
 //! that ships.
 
 use atomos_modulekit::module::Error;
+use atomos_program_manifest::facts::{self, Asked};
 use atomos_program_manifest::{AddressFamily, BASELINE, Kind};
 use atomos_unit_file::written::{Part, Unit, command_line, literal, quoted};
 
@@ -123,7 +124,7 @@ impl Tester {
     #[must_use]
     pub const fn families(self) -> &'static [AddressFamily] {
         match self {
-            Self::Claims => CLAIMS_FAMILIES,
+            Self::Claims => facts::CLAIMS_FAMILIES,
             Self::AccessPoints => ACCESS_POINTS_FAMILIES,
             Self::SetupStandIn | Self::IndicesStandIn => &[],
             Self::JournalHandOver => &[AddressFamily::Unix],
@@ -131,11 +132,12 @@ impl Tester {
     }
 
     /// The families it asks of the kernel that the manifest's closed list
-    /// does not name ([`CLAIMS_ASKED`]), each by the kernel's name.
+    /// does not name ([`facts::CLAIMS_ASKED`]), each by the kernel's word
+    /// and number.
     #[must_use]
-    pub const fn asked(self) -> &'static [&'static str] {
+    pub const fn asked(self) -> &'static [Asked] {
         match self {
-            Self::Claims => CLAIMS_ASKED,
+            Self::Claims => facts::CLAIMS_ASKED,
             Self::AccessPoints
             | Self::SetupStandIn
             | Self::IndicesStandIn
@@ -245,26 +247,6 @@ const CLAIMS_CAPABILITIES: &[&str] = &[
     "CAP_SYS_RESOURCE",
     "CAP_SYS_TIME",
     "CAP_SYS_TTY_CONFIG",
-];
-
-/// [`Tester::Claims`]'s families asked of the kernel beyond the manifest's
-/// closed list, by the kernel's name: `AF_BLUETOOTH`, which the claim
-/// `hardening:bluetooth/no_socket` asks a socket of so that the kernel --
-/// not this unit's filter, which answers `EAFNOSUPPORT` as the kernel does
-/// -- is its witness (the coordinator's ruling of 2027-01-02 09:0x,
-/// measurement 0574). No project's service can be granted it: the
-/// manifest's `AddressFamily` and a configuration's granted families have
-/// no such word, and no shipped image carries this unit.
-const CLAIMS_ASKED: &[&str] = &["AF_BLUETOOTH"];
-
-/// [`Tester::Claims`]'s families: each one the kernel saw a socket opened
-/// in by the daemon or a program it ran (measurement 0574).
-const CLAIMS_FAMILIES: &[AddressFamily] = &[
-    AddressFamily::Unix,
-    AddressFamily::Inet,
-    AddressFamily::Inet6,
-    AddressFamily::Netlink,
-    AddressFamily::Packet,
 ];
 
 /// Why a case lifts each wall of the baseline that would start it in a
@@ -651,7 +633,7 @@ fn walls(part: &mut Part, tester: Tester) {
             families
                 .iter()
                 .map(|family| family.word())
-                .chain(tester.asked().iter().copied())
+                .chain(tester.asked().iter().map(|asked| asked.word))
                 .collect::<Vec<_>>()
                 .join(" ")
         },
@@ -1149,7 +1131,8 @@ pub fn slice(name: &str, because: &[&str], at_the_stop: AtTheStop<'_>) -> Result
               (ci/owners.tsv, roadmap M3.259)"
 )]
 mod tests {
-    use atomos_program_manifest::{BASELINE, Kind};
+    use atomos_program_manifest::facts;
+    use atomos_program_manifest::{AddressFamily, BASELINE, Kind};
 
     use super::{
         AtTheStop, Laid, Rendered, TestSocket, TestUnit, Tester, Told, Word, drop_in, ended_after,
@@ -1271,6 +1254,46 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Requirement: REQ-PERIPHERAL-133 under the coordinator's ruling of
+    /// 2027-01-02, (a) (1) and (3) -- the families the claims' unit passes
+    /// to the kernel are the ones the test daemon counts the kernel's
+    /// answer for under its filter, both read from one list, and no wall of
+    /// the unit but that list answers `socket(2)` with `EAFNOSUPPORT`: its
+    /// system call filter, where it stands, answers `EPERM`. Technique:
+    /// one case. Oracle: `atomos_program_manifest::facts::claims_passed`
+    /// and systemd.exec(5) (`RestrictAddressFamilies=`,
+    /// `SystemCallErrorNumber=`).
+    #[test]
+    fn the_claims_unit_passes_the_families_the_daemon_counts_and_no_wall_answers_as_they_do() {
+        let text = text_of(&unit(&a_unit(Tester::Claims)).expect("laid"));
+        let restricted = said(&text, "RestrictAddressFamilies");
+        let [restricted] = restricted.as_slice() else {
+            panic!("one RestrictAddressFamilies= in: {text}")
+        };
+        let passed: Vec<u32> = restricted
+            .trim_start_matches("RestrictAddressFamilies=")
+            .split(' ')
+            .map(|word| {
+                AddressFamily::named(word).map_or_else(
+                    || {
+                        facts::CLAIMS_ASKED
+                            .iter()
+                            .find(|asked| asked.word == word)
+                            .unwrap_or_else(|| panic!("{word} is no family of the lists"))
+                            .number
+                    },
+                    AddressFamily::number,
+                )
+            })
+            .collect();
+        assert_eq!(passed, facts::claims_passed().collect::<Vec<_>>());
+        assert!(passed.contains(&31), "AF_BLUETOOTH is passed: {restricted}");
+        assert_eq!(
+            said(&text, "SystemCallErrorNumber"),
+            ["SystemCallErrorNumber=EPERM"]
+        );
     }
 
     /// The lines a unit of `tester`'s bounds it by: its capabilities, its

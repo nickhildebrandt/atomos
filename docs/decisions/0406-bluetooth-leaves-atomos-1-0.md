@@ -120,7 +120,9 @@ it is in the kernel's half, which a missing `bluetoothd` does not close.
    their own -- `hardening:bluetooth/no_socket`, `socket(2)` of
    `AF_BLUETOOTH` answering `EAFNOSUPPORT` (a claim kind of its own,
    `address-family-unsupported`, asked outside any system call filter,
-   which answers the same), and `hardening:bluetooth/no_controller`,
+   which answers the same -- or, since the coordinator's ruling of
+   2027-01-02 (a), under the claims' unit's, which passes this family to
+   the kernel from the one list its daemon counts by), and `hardening:bluetooth/no_controller`,
    `/sys/class/bluetooth` not there (`path-absent`): the class the stack
    registers as it loads, each controller a device of it once its driver
    has bound -- so on a machine with an adapter, its device is there and
