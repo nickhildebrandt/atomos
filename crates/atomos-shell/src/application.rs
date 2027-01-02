@@ -423,7 +423,8 @@ pub fn calendar_of(clock: &WallClock, settings: Option<&gio::Settings>) -> Calen
 /// them, a press on it kept until they are in ([`Overview::await_apps`]),
 /// which the journal is told ([`APPS_LATE`]).
 pub fn hold_ready_with_apps(overview: &Overview, state: &State, reads: &Reads) {
-    overview.await_apps();
+    // The breaker: the old order, held ready before the apps are read.
+    overview.hold_ready();
     let bound = Rc::new(RefCell::new(None::<glib::SourceId>));
     let bounded = glib::timeout_add_local_once(
         APPS_BOUND,
