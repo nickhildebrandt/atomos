@@ -16,7 +16,8 @@
 //!
 //! Numbers of fixed width are little-endian. A *number* is unsigned
 //! LEB128, and a *difference* LEB128 of its zigzag form (0, -1, 1, -2 as
-//! 0, 1, 2, 3), each in its shortest form and at most five bytes.
+//! 0, 1, 2, 3), each of 32 bits, in its shortest form and so at most five
+//! bytes, read and written by the workspace's one LEB128 (`atomos-leb128`).
 //!
 //! ```text
 //! pack      = "atomos-icon-pack" count:number icon*      (count icons, nothing after)
@@ -99,7 +100,6 @@
 mod lookup;
 mod model;
 mod read;
-mod varint;
 mod write;
 
 pub use lookup::{DIRECTED, Found, Request, UNSCALED};
