@@ -1020,43 +1020,66 @@ check step says so.
 ### The ARC
 
 ZFS keeps its own cache, the ARC, beside the kernel's page cache. Its most is
-half the memory (`schema::storage::ARC_SHARE`), said as the `arc` decision with its
-reason: half caches the pools, and half is left to what the machine runs,
-whose own caches a cache that grows into all of it would push out.
+the share `file_cache` writes -- half is recommended -- of the memory left once
+what the machine runs has its share (Q-518): what the workload's bound leaves
+the machine beside the workload -- the base's floor, the room and the other
+slices' protections, or what the machine measurably holds of its own, whichever
+is more (decision 0152 §5) -- is not the cache's; of the rest, the workload's
+bound and its swap, half caches the pools and half is left to what the machine
+runs to grow into, and the cache yields to the workload as it grows. Taken of
+all the memory, the share let the cache grow beside the machine's own into the
+free memory the kernel makes every allocation from: on the office's gateway of
+1.25 GiB half the memory, 589 MiB, beside 679 MB of its own was more than the
+memory, and while its pool was written every service of the base that asked for
+a page reclaimed it itself, past the 200 ms `exhaustion:disk_fill` allows
+([measurement
+0609](../measurements/0609-the-base-s-stall-for-memory-while-a-disk-fills.md)).
+The most is worked out by decision 0152's one rule
+(`atomos_layer_memory::cache_most`), never below 64 MiB, which OpenZFS takes at
+the least, nor at or below the cache's least (below): a page above the greater
+of the two where the share is less.
 
 The image does not know the machine's memory, so it carries the share,
-`/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service` works it out in
-bytes at every start: `atomos-pools arc` reads the share and the memory the
-kernel counts (`sysinfo(2)`, the `MemTotal` of `/proc/meminfo`) and writes
-the number to OpenZFS's parameter, `/sys/module/zfs/parameters/zfs_arc_max`,
-which OpenZFS takes at run time as it takes one at the module's load. The
-unit runs once `/etc/modules-load.d/atomos-zfs.conf` has loaded the module
-and before any pool is created or imported, as root holding no capability,
-the parameter the one path it may write (the unit module's `Root::KernelParameters`).
-Its failure fails no import: the ARC keeps OpenZFS's own most, said, and the
-claim `storage:arc` finds it. It is held under the ceiling of the units that
-give the kernel a parameter only the running machine knows,
-`hardening:confined/atomos-zfs-arc.service`, and stays active once it wrote
-the parameter, `hardening:running/atomos-zfs-arc.service`. Nothing of it is
-PID 1's
+`/etc/atomos/zfs-arc-share`, beside what the machine holds of its own and what
+its other slices keep, the texts PID 1 lays the layers by
+(`/usr/lib/atomos/layers/own-memory` and the slices' drop-ins under
+`/etc/systemd/system`), and `atomos-zfs-arc.service` works it out in bytes at
+every start: `atomos-pools arc` reads the share, those texts as PID 1 reads
+them (`atomos_init_interface::layers`) and the memory the kernel counts
+(`sysinfo(2)`, the `MemTotal` of `/proc/meminfo`), and writes the number to
+OpenZFS's parameter, `/sys/module/zfs/parameters/zfs_arc_max`, which OpenZFS
+takes at run time as it takes one at the module's load. The unit runs once
+`/etc/modules-load.d/atomos-zfs.conf` has loaded the module and before any pool
+is created or imported, as root holding no capability, the parameter the one
+path it may write (the unit module's `Root::KernelParameters`). Its failure
+fails no import: the ARC keeps OpenZFS's own most, said, and the claim
+`storage:arc` finds it. It is held under the ceiling of the units that give the
+kernel a parameter only the running machine knows,
+`hardening:confined/atomos-zfs-arc.service`, and stays active once it wrote the
+parameter, `hardening:running/atomos-zfs-arc.service`. Nothing of it is PID 1's
 ([atomos-init](../boot/atomos-init.md#what-pid-1-does)). The options the image
-gives the module as it loads, in one line, are [block cloning's](#block-cloning-off)
-and [Direct I/O's](#direct-io-off).
+gives the module as it loads, in one line, are [block
+cloning's](#block-cloning-off) and [Direct I/O's](#direct-io-off).
 
 OpenZFS takes that most only where it is at least 64 MiB (`MIN_ARC_MAX`,
 `DMU_MAX_ACCESS`) and below all the memory; any other it ignores, says
 "ignoring tunable zfs_arc_max" once in the kernel's log and keeps its own
-default, while `/sys/module/zfs/parameters/zfs_arc_max` still shows the
-number written (OpenZFS 2.4.5, `arc_init` and `arc_tuning_update`). So
-`storage:arc` reads what the cache took, `c_max` and `c_min` in
+default, while `/sys/module/zfs/parameters/zfs_arc_max` still shows the number
+written (OpenZFS 2.4.5, `arc_init` and `arc_tuning_update`). So `storage:arc`
+reads what the cache took, `c_max` and `c_min` in
 `/proc/spl/kstat/zfs/arcstats`, never the parameter. Beside the most, OpenZFS
 derives the least itself -- a thirty-second of the memory, or half the most
 where that is not below it, never below 32 MiB -- and atomos sets no
-`zfs_arc_min`. Nor does it set `zfs_arc_sys_free`, the memory the cache
-leaves free: OpenZFS's own value on Linux is three times the kernel's boosted
-low watermark and a thirty-second of the memory (`arc_os.c`, 632 MiB on
-16 GiB), above the `max(512 MiB, memory/64)` zfs.4 states and a research
-once planned from it, which would lower it (zfscheck F3).
+`zfs_arc_min`. Nor does it set `zfs_arc_sys_free`, the memory the cache leaves
+free: OpenZFS's own value on Linux is three times a low watermark it reckons
+itself and a thirty-second of the memory (`arc_os.c`, 632 MiB on 16 GiB), above
+the `max(512 MiB, memory/64)` zfs.4 states and a research once planned from it,
+which would lower it (zfscheck F3). On a small machine it is close to the
+kernel's own marks -- 72 MB at 1.25 GiB, where the kernel's high watermark is
+69 MB once khugepaged raised `min_free_kbytes` -- and OpenZFS counts the page
+cache as free beside it: written 256 MiB, it left as little memory free as its
+own value (measurement 0609). The cache's most above is what keeps the memory
+the machine's own allocations are made from.
 
 No `modprobe.d` file atomos writes holds a shell's expression: kmod reads a
 backslash there as an escape and drops it, and an `install` command that

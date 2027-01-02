@@ -2009,6 +2009,13 @@ profile "atomos-zfs-arc" {
   /sys/module/zfs/parameters/zfs_arc_max rwkl,
   /sys/module/zfs/parameters/zfs_arc_max/ rwkl,
   /sys/module/zfs/parameters/zfs_arc_max/** rwkl,
+  # ReadOnlyPaths=/etc/systemd/system /usr/lib/atomos/layers/own-memory
+  /etc/systemd/system r,
+  /etc/systemd/system/ r,
+  /etc/systemd/system/** r,
+  /usr/lib/atomos/layers/own-memory r,
+  /usr/lib/atomos/layers/own-memory/ r,
+  /usr/lib/atomos/layers/own-memory/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,

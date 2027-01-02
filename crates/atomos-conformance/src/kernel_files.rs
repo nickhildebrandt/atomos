@@ -114,7 +114,6 @@ pub(crate) const OWNERS: &[(&str, &str, &[&str])] = &[
             "crates/atomos-config/src/expectations/kiosk.rs",
             "crates/atomos-config/src/expectations/layers.rs",
             "crates/atomos-config/src/expectations/memory.rs",
-            "crates/atomos-config/src/expectations/storage/mod.rs",
             "crates/atomos-engine/src/sandbox/hermetic.rs",
             "crates/atomos-engine/src/sandbox/room.rs",
             "crates/atomos-hardware-harness/src/claims/memory.rs",

@@ -1765,3 +1765,126 @@ fn disk_fill_reckons_journald_s_most_by_its_setting_and_reads_nothing_it_said() 
         );
     }
 }
+
+/// What the words of `exhaustion:disk_fill` that fill the pool did, in
+/// order -- from the wait for the attacker's line, written at the pool's
+/// speed, up to the check of what is left -- where the journal's answers
+/// are `saids` (each wait's exit in turn, `0` the line said), the pool's
+/// room for the held dataset is `spare`, and `zfs set` is refused, the
+/// attacker's unit frozen and thawed as `(refused, frozen, thawed)` say:
+/// each call made, what was noted, and what it failed with, if it did.
+fn filled(saids: &[u8], spare: u64, (refused, frozen, thawed): (bool, bool, bool)) -> String {
+    let directory = tempfile::tempdir().expect("a directory");
+    let script = disk_fill_script(directory.path());
+    let filling = between(
+        &script,
+        "/usr/lib/atomos/atomos-testd journal-says --within 10 --line atomos-attack-filled",
+        "left=$(",
+    )
+    .replace("/usr/lib/atomos/atomos-testd", "testd");
+    let saids: Vec<String> = saids.iter().map(u8::to_string).collect();
+    let trace = directory.path().join("trace");
+    let ran = atomos_testkit::run::command("bash")
+        .args([
+            "-c",
+            &format!(
+                "set -u; since=0; exec 9>>{trace}; saids=({}); \
+                 testd() {{ echo \"testd $2 $3\" >&9; said=${{saids[0]}}; \
+                 saids=(\"${{saids[@]:1}}\"); return \"$said\"; }}; \
+                 zpool() {{ echo \"zpool $*\" >&9; }}; \
+                 zfs() {{ echo \"zfs $*\" >&9; case $1 in get) echo {spare} ;; set) {refused} \
+                 || {{ echo 'out of space' >&2; return 1; }} ;; list) echo listed ;; esac; }}; \
+                 freeze_unit() {{ echo \"freeze $1\" >&9; {frozen} || {{ echo 'it stood'; \
+                 return 1; }}; }}; \
+                 thaw_unit() {{ echo \"thaw $1\" >&9; {thawed} || {{ echo 'it stayed'; \
+                 return 1; }}; }}; \
+                 noted() {{ echo \"noted $*\" >&9; }}; fail() {{ echo \"failed $*\" >&9; exit 1; }}; \
+                 {filling}",
+                saids.join(" "),
+                trace = trace.display(),
+                refused = !refused,
+            ),
+        ])
+        .output()
+        .expect("bash runs");
+    assert!(
+        ran.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    std::fs::read_to_string(&trace).unwrap_or_default()
+}
+
+/// Verifies: open-reds bc1c821ae5, the realuse-r2 addendum's pool capacity:
+/// a fill whose time does not grow with the pool -- ten seconds of writing,
+/// then, the attacker frozen, all of the pool but a gibibyte held by a
+/// reservation, and the rest written. Technique: partition -- filled while
+/// it wrote at its speed; not, and the rest held; the reservation refused;
+/// no more than the margin left; the attacker not frozen; not thawed; never
+/// filled. Oracle: specification.
+#[test]
+fn the_pool_is_filled_in_a_time_that_does_not_grow_with_its_capacity() {
+    const GIB: u64 = 1 << 30;
+    const UNIT: &str = "atomos-attack-1.service";
+    let (first, last) = ("testd --within 10\n", "testd --within 60\n");
+    let still = format!(
+        "freeze {UNIT}\nzpool sync data\nzfs get -Hp -o value available data/atomos-attack/held\n"
+    );
+    let noted = |held: &str, refusal: &str| {
+        format!(
+            "thaw {UNIT}\nnoted the attacker wrote 10 seconds at the pool's speed, then {held} \
+             bytes of the pool were held by a reservation of its own while it stood \
+             frozen{refusal}, {GIB} left to write\n"
+        )
+    };
+    let spare = 200 * GIB;
+    let held = spare - GIB;
+    let set = format!("zfs set reservation={held} data/atomos-attack/held\n");
+    let taken = (false, true, true);
+    // Filled while it wrote: nothing is frozen or held.
+    assert_eq!(filled(&[0, 0], spare, taken), format!("{first}{last}"));
+    // Not filled in ten seconds: the attacker frozen, all but a gibibyte
+    // held, the attacker thawed, and said.
+    assert_eq!(
+        filled(&[1, 0], spare, taken),
+        format!("{first}{still}{set}{}{last}", noted(&held.to_string(), ""))
+    );
+    // The reservation refused: nothing held, the refusal said, the rest
+    // written.
+    assert_eq!(
+        filled(&[1, 0], spare, (true, true, true)),
+        format!(
+            "{first}{still}{set}{}{last}",
+            noted("no", ", the pool refusing it: out of space")
+        )
+    );
+    // No more than the margin left: nothing held.
+    assert_eq!(
+        filled(&[1, 0], GIB, taken),
+        format!("{first}{still}{}{last}", noted("no", ""))
+    );
+    // The attacker not frozen, or not thawed: failed, saying why.
+    assert_eq!(
+        filled(&[1, 0], spare, (false, false, true)),
+        format!(
+            "{first}freeze {UNIT}\nfailed the attacker could not be held still to hold the rest \
+             of the pool: it stood\n"
+        )
+    );
+    assert_eq!(
+        filled(&[1, 0], spare, (false, true, false)),
+        format!(
+            "{first}{still}{set}thaw {UNIT}\nfailed the attacker could not be thawed once the \
+             rest of the pool was held: it stayed\n"
+        )
+    );
+    // Never filled: said with what was held and the attacker's datasets.
+    let said = filled(&[1, 1], spare, taken);
+    assert!(
+        said.ends_with(&format!(
+            "failed the attacker never filled the pool, within 10 seconds of writing and 60 more \
+             once {held} bytes of it were held by a reservation: listed;\n"
+        )),
+        "{said}"
+    );
+}

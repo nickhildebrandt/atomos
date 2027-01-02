@@ -56,7 +56,7 @@ use crate::acceptance::machine_id_lost::never_makes_anew_an_id_it_lost;
 use crate::acceptance::mirrored::{self, a_mirror_absent_a_member_and_back};
 use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_dataset;
 use crate::acceptance::pooled::asked_again::{
-    AT_THE_FLAGSHIP_S_SHAPE, ATTACKED, attacks_asked_again_measured,
+    AT_THE_FLAGSHIP_S_SHAPE, ATTACKED, attacks_asked_again_measured, attacks_asked_again_standing,
 };
 use crate::acceptance::pooled::{
     LOADED, ORDINARY, a_move_s_place_taken_between_is_refused_on_openzfs,
@@ -749,7 +749,7 @@ fn the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_bo
     // one boot, ten quiet and ten beside processes spinning in the workload,
     // on one processor and 16 GiB.
     let _machines = qemu::declared(pooled(1, ATTACKED.memory));
-    attacks_asked_again_measured(&workspace(), &["fork_bomb"], 20, ATTACKED);
+    attacks_asked_again_measured(&workspace(), &["fork_bomb"], 20, (ATTACKED, None));
 }
 
 #[test]
@@ -771,7 +771,7 @@ fn every_other_attack_s_claim_holds_asked_again_after_its_mend_four_times_in_one
             "disk_fill",
         ],
         4,
-        ATTACKED,
+        (ATTACKED, None),
     );
 }
 
@@ -785,5 +785,45 @@ fn the_memory_bomb_s_claim_asked_again_at_the_flagship_s_shape_sixteen_times_in_
     // spinning in the workload, each ask's stall of the base said with
     // where the kernel held it.
     let _machines = qemu::declared(pooled(1, AT_THE_FLAGSHIP_S_SHAPE.memory));
-    attacks_asked_again_measured(&workspace(), &["memory_bomb"], 16, AT_THE_FLAGSHIP_S_SHAPE);
+    attacks_asked_again_measured(
+        &workspace(),
+        &["memory_bomb"],
+        16,
+        (AT_THE_FLAGSHIP_S_SHAPE, None),
+    );
+}
+
+#[test]
+fn the_disk_fill_s_claim_holds_broken_and_mended_on_a_pool_of_200_gib() {
+    // Decision 0152's breaking round once, at the flagship's shape on a pool
+    // of 200 GiB, more than the claim writes in its ten seconds: held only
+    // where the claim's bounded fill reserves the rest of the pool
+    // (`filled_in_a_bounded_time`), red where broken, held again once
+    // mended (measurement 0609; the office of realuse-r2 failed so); asked
+    // as written here, whatever a measurement's variables say.
+    let _machines = qemu::declared(pooled(1, AT_THE_FLAGSHIP_S_SHAPE.memory));
+    attacks_asked_again_standing(
+        &workspace(),
+        &["disk_fill"],
+        1,
+        (AT_THE_FLAGSHIP_S_SHAPE, Some("capacity: 200GiB")),
+    );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when exhaustion:disk_fill's stall of the base, ZFS's memory or the kernel's reclaim are in question, ATOMOS_ASKED_AGAIN_TUNED naming the kernel's and ZFS's settings it is asked under (measurement 0609)"]
+fn the_disk_fill_s_claim_asked_again_at_the_flagship_s_shape_and_pool_five_times_in_one_boot() {
+    // Decision 0152's breaking round, as measurement 0456 asks it, at the
+    // shape the office's gateway is tested at, one processor and 1.25 GiB,
+    // its pool of 16 GiB as the gateway's two disks hold one: the disk
+    // fill's claim asked, broken, mended and asked again in five rounds of
+    // one boot, each ask's stall of the base said with where the kernel held
+    // it and what of the memory ZFS held meanwhile.
+    let _machines = qemu::declared(pooled(1, AT_THE_FLAGSHIP_S_SHAPE.memory));
+    attacks_asked_again_measured(
+        &workspace(),
+        &["disk_fill"],
+        5,
+        (AT_THE_FLAGSHIP_S_SHAPE, Some("capacity: 16GiB")),
+    );
 }

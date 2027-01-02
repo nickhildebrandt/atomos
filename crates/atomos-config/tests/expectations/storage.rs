@@ -489,23 +489,19 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
     ));
     // The ARC's share as the cache took it, read from its own statistics:
     // the file cache's share, which the daemon works out as the ARC's unit
-    // works it out at every start; broken by a most a page above it, which
-    // OpenZFS takes, and
-    // mended by the one derived.
+    // works it out at every start; broken by a most a page above the one
+    // written, which OpenZFS takes, and mended by the ARC's unit, which
+    // derives it again.
     let arc = claim(&pooled, "storage:arc");
     assert_eq!(arc.check, Check::ArcLimits { share: 50 });
     let (breaks, mends, outcome) = crate::common::claims::commands(&arc.breaker);
     assert_eq!(outcome, Outcome::Otherwise);
-    let wanted = "$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * \
-                  50 / 100 ))";
     assert_eq!(
         breaks,
-        &format!("echo $(( {wanted} + 4096 )) > /sys/module/zfs/parameters/zfs_arc_max")
+        "echo $(( $(cat /sys/module/zfs/parameters/zfs_arc_max) + 4096 )) > \
+         /sys/module/zfs/parameters/zfs_arc_max"
     );
-    assert_eq!(
-        mends,
-        &format!("echo {wanted} > /sys/module/zfs/parameters/zfs_arc_max")
-    );
+    assert_eq!(mends, "systemctl restart atomos-zfs-arc.service");
     let Check::CommandOutputContains { argv, needle } = &claim(&pooled, "storage:zed_said").check
     else {
         panic!("what zed said");

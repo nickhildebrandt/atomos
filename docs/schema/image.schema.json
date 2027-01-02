@@ -921,7 +921,7 @@
           "type": "string",
           "x-atomos-value": "share",
           "x-atomos-kind": "choice",
-          "x-atomos-absent": "choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one",
+          "x-atomos-absent": "choice-not-written: on every machine with a pool, the share of the memory left once what the machine runs has its share that ZFS's file cache may take; 50% is recommended; refused on a machine without one",
           "x-atomos-recommended": "50%"
         },
         "target": {

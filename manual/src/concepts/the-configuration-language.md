@@ -26,9 +26,10 @@ A field names a property of the machine or of the network, never an option
 of a program or a line of a program's file. A kiosk says `display:
 graphical` or `display: text`, not which compositor draws it. A network
 says what the internet is to it, `internet: none`, `outbound` or
-`exposed`. The share of memory the file cache may take is `file_cache`, not
-`arc`, the name ZFS gives its cache. atomos derives how each is done -- the
-packages, the services, the firewall's rules -- and prints what it derived
+`exposed`. The share of the memory left that the file cache may take is
+`file_cache`, not `arc`, the name ZFS gives its cache. atomos derives how
+each is done -- the packages, the services, the firewall's rules -- and
+prints what it derived
 among the build's decisions, with the line each follows from. A program's
 name is written only where a package is meant: `package: nginx`.
 

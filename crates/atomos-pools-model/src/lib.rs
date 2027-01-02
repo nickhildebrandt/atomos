@@ -529,6 +529,10 @@ pub struct Machine {
     pub arc_share: PathBuf,
     /// [`arc::PARAMETER`].
     pub arc_parameter: PathBuf,
+    /// The image's root, under which it carries what the machine holds of
+    /// its own and what its other slices keep, which the ARC's most is
+    /// worked out beside ([`arc::here`]).
+    pub root: PathBuf,
 }
 
 impl Machine {
@@ -541,6 +545,7 @@ impl Machine {
             machine_id: PathBuf::from(hostid::MACHINE_ID),
             arc_share: PathBuf::from(arc::SHARE),
             arc_parameter: PathBuf::from(arc::PARAMETER),
+            root: PathBuf::from("/"),
         }
     }
 }
@@ -955,7 +960,7 @@ pub enum Unanswered {
 /// written ([`mod@hostid`]), or [`importable`]'s.
 pub fn answered(arguments: &[String], machine: &Machine) -> Result<String, Unanswered> {
     if arguments == [ARC] {
-        return arc::here(&machine.arc_share, &machine.arc_parameter)
+        return arc::here(&machine.arc_share, &machine.arc_parameter, &machine.root)
             .map(|arc| arc.to_string())
             .map_err(Unanswered::from);
     }

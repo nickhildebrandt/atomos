@@ -190,14 +190,14 @@ pub enum Check {
         at_least: bool,
     },
     /// OpenZFS's ARC took the most `atomos-pools arc` derived for it: the
-    /// adaptive cache's `c_max` in `/proc/spl/kstat/zfs/arcstats` is
-    /// `share` per cent of `MemTotal` in whole bytes, and its `c_min` the
-    /// least OpenZFS 2.4.5 derives beside that most (decision 0054). Read
-    /// from the cache's own statistics, never from the module's parameter,
-    /// which still shows a number OpenZFS ignored -- one below its floor of
-    /// 64 MiB or not below all the memory (`arc.c`, `arc_init`).
+    /// adaptive cache's `c_max` in `/proc/spl/kstat/zfs/arcstats` is the
+    /// most [`atomos_layer_memory::cache_most`] reckons of `share`, and its
+    /// `c_min` the least OpenZFS 2.4.5 derives beside that most (decision
+    /// 0054). Read from the cache's own statistics, never from the module's
+    /// parameter, which still shows a number OpenZFS ignored -- one below
+    /// its floor of 64 MiB or not below all the memory (`arc.c`, `arc_init`).
     ArcLimits {
-        /// The file cache's share of the memory, in per cent.
+        /// The file cache's share, in per cent, of the memory left to it.
         share: u8,
     },
     /// The file system of `kind` seen at `point` -- the last mount the

@@ -302,6 +302,7 @@ mod tests {
             machine_id: on("machine-id"),
             arc_share: on("zfs-arc-share"),
             arc_parameter: on("zfs_arc_max"),
+            root: at.to_owned(),
         }
     }
 

@@ -545,9 +545,26 @@ fn the_arc_s_unit_writes_its_most_or_says_why_not() {
     // No share: OpenZFS's own most, said.
     let unread = atomos_error::said(&answered(&asked, &machine, until).expect_err("none"));
     let read = format!("{} could not be read", machine.arc_share.display());
-    assert!(unread.starts_with(&format!("the ARC's most is OpenZFS's own: {read}")));
+    assert!(
+        unread.starts_with(&format!("the ARC's most is OpenZFS's own: {read}")),
+        "{unread}"
+    );
     std::fs::create_dir_all(machine.arc_share.parent().expect("a directory")).expect("made");
     std::fs::write(&machine.arc_share, "44\n").expect("written");
+    // No account of the machine's own in the image: OpenZFS's own most,
+    // said.
+    let disowned = atomos_error::said(&answered(&asked, &machine, until).expect_err("none"));
+    assert!(
+        disowned.starts_with(
+            "the ARC's most is OpenZFS's own: what the machine holds of its own could not be read"
+        ),
+        "{disowned}"
+    );
+    let own = machine
+        .root
+        .join(atomos_init_interface::layers::OWN_MEMORY_TEXT);
+    std::fs::create_dir_all(own.parent().expect("a directory")).expect("made");
+    std::fs::write(&own, "held 0\nabove 0 0\nbefore 0 0 0\n").expect("written");
     let said = answered(&asked, &machine, until).expect("written");
     assert!(said.starts_with("the ARC holds "), "{said}");
     assert!(machine.arc_parameter.exists());
@@ -744,6 +761,7 @@ impl Faked {
             machine_id: self.directory.path().join("etc/machine-id"),
             arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
             arc_parameter: self.directory.path().join("zfs_arc_max"),
+            root: self.directory.path().to_owned(),
         }
     }
 
@@ -918,6 +936,7 @@ fn the_members_are_the_marked_partitions_of_the_pool_and_no_other() {
         machine_id: Path::new("/nonexistent/machine-id").to_owned(),
         arc_share: Path::new("/nonexistent/zfs-arc-share").to_owned(),
         arc_parameter: Path::new("/nonexistent/zfs_arc_max").to_owned(),
+        root: Path::new("/nonexistent").to_owned(),
     };
     assert_eq!(seen(&nowhere, &pool(1, 0)).expect("seen"), []);
 }

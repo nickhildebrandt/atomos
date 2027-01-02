@@ -16,6 +16,7 @@ use super::{
     POOLED_CONFIGURATION, Shape, as_root, changed_in_its_project, handed_as, pooled_booted,
     pooled_built, the_machine_measured,
 };
+use crate::acceptance::pooled_journal::pooled_built_on_a_pool_of;
 
 /// The pooled machine the attacks are asked again on: one processor and
 /// 16 GiB, the shape of the machines whose fork bomb's claim failed when it
@@ -125,6 +126,7 @@ echo "starts refused for their rate: $(journalctl --since "@$since" -o cat _PID=
 journalctl -k --since "@$since" -o short-monotonic | grep -E 'fork rejected|invoked oom-killer|Killed process' | head -n 12
 journalctl -k --since "@$since" -o short-monotonic | grep -E 'soft lockup|Long readout interval|rcu.*(stall|starved|wakeup)|blocked for more than' | sed 's/^/stalled: /' | head -n 12
 memory_said "$step"
+zfs_said "$step"
 "#;
 
 /// What [`ASKED_AGAIN_STEP`] reads of the machine's memory around each ask,
@@ -135,8 +137,9 @@ memory_said "$step"
 /// base, `some` and `full`; the base's and the workload's `memory.events`,
 /// `memory.current` and `memory.swap.current`; the base's `memory.stat`;
 /// `/proc/vmstat`; `/proc/meminfo`'s free, available and cached memory;
-/// zram's `mm_stat`; and of every process of the base its
-/// time on a processor and waiting for one (`schedstat`) -- and between
+/// zram's `mm_stat`; of every process of the base its
+/// time on a processor and waiting for one (`schedstat`); and ZFS's cache's
+/// statistics (`arcstats`) -- and between
 /// them the kernel's tracer records each direct reclaim and compaction, by
 /// its task, and each reclaim the kernel throttled (`vmscan`'s
 /// `mm_vmscan_direct_reclaim_begin` and `_end`, `mm_vmscan_throttled`,
@@ -150,7 +153,9 @@ memory_said "$step"
 /// asks of 9 to 13 seconds, more in longer ones), so that a task the tracer saw that
 /// was gone once the ask answered -- each start of the claim's in the
 /// base, its executor among them -- is still named the base's
-/// (`base.slice/gone`). `warmed` takes back into memory what the swap holds
+/// (`base.slice/gone`), and with the free memory ZFS's cache's size, its
+/// target and its dirty data (`anon_size`), as bash reads `arcstats`.
+/// `warmed` takes back into memory what the swap holds
 /// (`swapoff` and `swapon` of zram, at the priority `/proc/swaps` says,
 /// or at the one the kernel gives where it gave the one said, which
 /// `swapon` takes from no one) and
@@ -164,16 +169,26 @@ memory_said "$step"
 /// available and cached memory before the ask, and the tracer's
 /// events kept of those written -- or that it read nothing, where either
 /// reading is missing; then each task the tracer saw, longest
-/// reclaim first, and every reading that changed. So a stall of the base is
-/// named by where the kernel held it: in a reclaim or compaction of its own,
-/// which only a machine short of memory as a whole asks of it, or not.
-const MEMORY_READINGS: &str = r#"t=/sys/kernel/tracing; base=/sys/fs/cgroup/base.slice; swaps=/proc/swaps
+/// reclaim first, and every reading that changed; and `zfs_said`, as
+/// `MEASURED zfs <step>:`, ZFS's cache and dirty data at the least free
+/// memory and at their most, its target's least, how often its shrinker was
+/// asked by a direct reclaim and by kswapd and its writes throttled for
+/// memory, the free memory it keeps and its most -- then the readings of
+/// each second -- and, as `MEASURED held <step>:`, the kernel's page tables
+/// (`/proc/meminfo`'s `PageTables`) and the journal's group's memory
+/// (`memory.current` of `systemd-journald.service`, its group read once by
+/// `memory_began`) at the least free memory and at their most, which `freed`
+/// reads beside ZFS's. So a stall of the base is named by where the kernel held it:
+/// in a reclaim or compaction of its own, which only a machine short of
+/// memory as a whole asks of it, or not; and what of the memory ZFS held
+/// meanwhile.
+const MEMORY_READINGS: &str = r#"t=/sys/kernel/tracing; base=/sys/fs/cgroup/base.slice; swaps=/proc/swaps; arcstats=/proc/spl/kstat/zfs/arcstats
 traced="vmscan/mm_vmscan_direct_reclaim_begin vmscan/mm_vmscan_direct_reclaim_end vmscan/mm_vmscan_throttled compaction/mm_compaction_begin compaction/mm_compaction_end"
 tracing() { local event rest; [ -w "$t/tracing_on" ] || return 0; echo 0 > "$t/tracing_on"; for event in $traced; do echo "$1" > "$t/events/$event/enable"; done; if [ "$1" = 1 ]; then read -r buffered rest < "$t/buffer_size_kb"; case $rest in *expanded:*) buffered=${rest#*expanded: }; buffered=${buffered%)} ;; esac; echo 4096 > "$t/buffer_size_kb"; echo > "$t/trace"; echo 1 > "$t/tracing_on"; else [ -z "${buffered:-}" ] || echo "$buffered" > "$t/buffer_size_kb"; fi; }
-readings() { local f g pid comm on queued rest; sed -n 's/^\(some\|full\) .*total=\([0-9]*\)$/psi.machine.\1 \2/p' /proc/pressure/memory; find "$base" -name memory.pressure | while read -r f; do g=${f#/sys/fs/cgroup/}; g=${g%/memory.pressure}; g=${g//[^A-Za-z0-9@._\/-]/_}; awk -v g="$g" '{ v = $NF; sub(/.*=/, "", v); print "psi." g "." $1, v }' "$f"; done; for g in base.slice workload.slice; do awk -v g="$g" '{ print "events." g "." $1, $2 }' "/sys/fs/cgroup/$g/memory.events"; for f in memory.current memory.swap.current; do echo "$g.$f $(cat "/sys/fs/cgroup/$g/$f")"; done; done; awk '{ print "stat.base." $1, $2 }' "$base/memory.stat"; awk '{ print "vmstat." $1, $2 }' /proc/vmstat; awk '$1 == "MemFree:" || $1 == "MemAvailable:" || $1 == "Cached:" { print "meminfo." substr($1, 1, length($1) - 1), $2 }' /proc/meminfo; [ ! -r /sys/block/zram0/mm_stat ] || awk '{ print "zram.original", $1; print "zram.compressed", $2; print "zram.used", $3; print "zram.huge", $8 }' /sys/block/zram0/mm_stat; find "$base" -name cgroup.procs -exec cat {} + | while read -r pid; do comm=; read -r comm < "/proc/$pid/comm" && read -r on queued rest < "/proc/$pid/schedstat" || continue; comm=${comm//[^A-Za-z0-9._-]/_}; echo "sched.$pid.$comm.on $on"; echo "sched.$pid.$comm.queued $queued"; done 2>/dev/null; }
+readings() { local f g pid comm on queued rest; sed -n 's/^\(some\|full\) .*total=\([0-9]*\)$/psi.machine.\1 \2/p' /proc/pressure/memory; find "$base" -name memory.pressure | while read -r f; do g=${f#/sys/fs/cgroup/}; g=${g%/memory.pressure}; g=${g//[^A-Za-z0-9@._\/-]/_}; awk -v g="$g" '{ v = $NF; sub(/.*=/, "", v); print "psi." g "." $1, v }' "$f"; done; for g in base.slice workload.slice; do awk -v g="$g" '{ print "events." g "." $1, $2 }' "/sys/fs/cgroup/$g/memory.events"; for f in memory.current memory.swap.current; do echo "$g.$f $(cat "/sys/fs/cgroup/$g/$f")"; done; done; awk '{ print "stat.base." $1, $2 }' "$base/memory.stat"; awk '{ print "vmstat." $1, $2 }' /proc/vmstat; awk '$1 == "MemFree:" || $1 == "MemAvailable:" || $1 == "Cached:" { print "meminfo." substr($1, 1, length($1) - 1), $2 }' /proc/meminfo; [ ! -r /sys/block/zram0/mm_stat ] || awk '{ print "zram.original", $1; print "zram.compressed", $2; print "zram.used", $3; print "zram.huge", $8 }' /sys/block/zram0/mm_stat; find "$base" -name cgroup.procs -exec cat {} + | while read -r pid; do comm=; read -r comm < "/proc/$pid/comm" && read -r on queued rest < "/proc/$pid/schedstat" || continue; comm=${comm//[^A-Za-z0-9._-]/_}; echo "sched.$pid.$comm.on $on"; echo "sched.$pid.$comm.queued $queued"; done 2>/dev/null; [ ! -r "$arcstats" ] || awk 'NR > 2 && NF == 3 { print "arc." $1, $3 }' "$arcstats"; }
 warmed() { local priority given=(); priority=$(awk '$1 == "/dev/zram0" { print $5 }' "$swaps"); [ -z "$priority" ] || [ "$priority" -lt -1 ] || given=(--priority "$priority"); [ -n "$priority" ] && swapoff /dev/zram0 && swapon "${given[@]}" /dev/zram0 || { echo "warmed: failed: the swap on /dev/zram0 not taken back, at priority ${priority:-none}: $(paste -sd ';' "$swaps")"; return 1; }; find /usr -xdev -type f -exec cat {} + > /dev/null 2>&1; echo "warmed: the swap taken back at priority ${given[1]:-the kernel gives, it was $priority}, $(awk '$1 == "Cached:" || $1 == "MemFree:" { printf "%s %s kB ", $1, $2 }' /proc/meminfo)"; }
-freed() { local pause key value rest threads task; exec {pause}<> "$dir/pause"; while [ -e "$dir/freeing" ]; do while read -r key value rest; do [ "$key" = MemFree: ] && { echo "$value"; break; }; done < /proc/meminfo; for threads in "$base"/cgroup.threads "$base"/*/cgroup.threads "$base"/*/*/cgroup.threads "$base"/*/*/*/cgroup.threads; do while read -r task; do echo "$task" >> "$dir/$1.based"; done < "$threads"; done; read -t 0.2 -u "$pause"; done 2>/dev/null; }
-memory_began() { readings > "$dir/$1.before" 2> /dev/null; : > "$dir/freeing"; : > "$dir/$1.based"; freed "$1" > "$dir/$1.free" & freer=$!; rm -f "$dir/$1.trace"; tracing 1; }
+freed() { local pause key value rest threads task free tables journaled size c anon; exec {pause}<> "$dir/pause"; while [ -e "$dir/freeing" ]; do tables=; while read -r key value rest; do case $key in MemFree:) echo "$value"; free=$value ;; PageTables:) tables=$value; break ;; esac; done < /proc/meminfo; journaled=; read -r journaled < "${journald:-}"; if [ -r "$arcstats" ]; then size=; c=; anon=; while read -r key rest value; do case $key in size) size=$value ;; c) c=$value ;; anon_size) anon=$value ;; esac; done < "$arcstats"; echo "$SECONDS ${free:-} ${size:-} ${c:-} ${anon:-} ${tables:-0} ${journaled:-0}" >> "$dir/$1.arc"; fi; for threads in "$base"/cgroup.threads "$base"/*/cgroup.threads "$base"/*/*/cgroup.threads "$base"/*/*/*/cgroup.threads; do while read -r task; do echo "$task" >> "$dir/$1.based"; done < "$threads"; done; read -t 0.2 -u "$pause"; done 2>/dev/null; }
+memory_began() { journald=/sys/fs/cgroup$(systemctl show -P ControlGroup systemd-journald.service 2> /dev/null)/memory.current; readings > "$dir/$1.before" 2> /dev/null; : > "$dir/freeing"; : > "$dir/$1.based"; : > "$dir/$1.arc"; freed "$1" > "$dir/$1.free" & freer=$!; rm -f "$dir/$1.trace"; tracing 1; }
 memory_ended() { [ ! -w "$t/tracing_on" ] || echo 0 > "$t/tracing_on"; rm -f "$dir/freeing"; wait "$freer"; [ ! -r "$t/trace" ] || { cp "$t/trace" "$dir/$1.trace"; echo > "$t/trace"; }; tracing 0; readings > "$dir/$1.after" 2> /dev/null; }
 changed() { awk 'NR == FNR { was[$1] = $2; next } { d = $2 - (($1 in was) ? was[$1] : 0); if (d != 0) printf "%s %.0f\n", $1, d }' "$1" "$2"; }
 tasks() { awk -v based="$2" 'FILENAME == based { in_base[$1] = 1; next } { cpu = 0; for (i = 1; i <= NF; i++) if ($i ~ /^\[[0-9]+\]$/) { cpu = i; break }; if (cpu < 2) next; pid = $(cpu - 1); sub(/.*-/, "", pid); comm = $(cpu - 1); sub(/-[0-9]+$/, "", comm); for (j = cpu + 1; j < NF; j++) if ($j ~ /^[0-9]+\.[0-9]+:$/) break; if (j >= NF) next; at = substr($j, 1, length($j) - 1) + 0; event = $(j + 1); seen[pid] = 1; name[pid] = comm; if (event == "mm_vmscan_direct_reclaim_begin:") reclaiming[pid] = at; else if (event == "mm_vmscan_direct_reclaim_end:" && (pid in reclaiming)) { took = at - reclaiming[pid]; reclaims[pid]++; reclaimed[pid] += took; if (took > most[pid]) most[pid] = took; delete reclaiming[pid] } else if (event == "mm_compaction_begin:") compacting[pid] = at; else if (event == "mm_compaction_end:" && (pid in compacting)) { compactions[pid]++; compacted[pid] += at - compacting[pid]; delete compacting[pid] } else if (event == "mm_vmscan_throttled:") { for (k = j + 2; k <= NF; k++) { if ($k ~ /^usect?_delayed=/) { v = $k; sub(/.*=/, "", v); throttles[pid]++; throttled[pid] += v / 1000000 } else if ($k ~ /^reason=/) why[pid] = substr($k, 8) } } } END { for (pid in seen) { group = "gone"; file = "/proc/" pid "/cgroup"; if ((getline line < file) > 0) { group = line; sub(/^0::\/?/, "", group) } else if (pid in in_base) group = "base.slice/gone"; close(file); if (group == "") group = "-"; printf "%s %s %s %d %.1f %.1f %d %.1f %d %.1f %s\n", pid, name[pid], group, reclaims[pid], reclaimed[pid] * 1000, most[pid] * 1000, compactions[pid], compacted[pid] * 1000, throttles[pid], throttled[pid] * 1000, (pid in why) ? why[pid] : "-" } }' "$2" "$1"; }
@@ -183,6 +198,10 @@ memory_said() { local c="$dir/$1.changed" by="$dir/$1.tasks" kept written least;
 echo "MEASURED memory $1: stalled base some $(value psi.base.slice.some "$c") full $(value psi.base.slice.full "$c") machine some $(value psi.machine.some "$c") full $(value psi.machine.full "$c") us; its groups $(awk '$1 ~ /^psi\.base\.slice\/.*\.some$/ && $2 > 0 { printf "%s %s, ", substr($1, 16, length($1) - 20), $2 }' "$c"); $(awk '{ k = $3 ~ /^base\.slice/ ? "base" : $3 == "gone" ? "gone" : "rest"; n[k] += $4; ms[k] += $5; cn[k] += $7; cms[k] += $8; tn[k] += $9; tms[k] += $10 } END { split("base gone rest", ks, " "); for (i = 1; i <= 3; i++) { k = ks[i]; printf "%s reclaimed %d times %.1f ms compacted %d times %.1f ms throttled %d times %.1f ms; ", k, n[k], ms[k], cn[k], cms[k], tn[k], tms[k] } }' "$by")allocstall $(summed vmstat.allocstall_ "$c") compact_stall $(value vmstat.compact_stall "$c") pgscan_direct $(value vmstat.pgscan_direct "$c") pgscan_kswapd $(value vmstat.pgscan_kswapd "$c") pswpout $(value vmstat.pswpout "$c") pswpin $(value vmstat.pswpin "$c") oom_kill $(value vmstat.oom_kill "$c"); the base refaulted $(summed stat.base.workingset_refault_ "$c") majfaults $(value stat.base.pgmajfault "$c") events low $(value events.base.slice.low "$c") high $(value events.base.slice.high "$c") max $(value events.base.slice.max "$c"); the workload's events high $(value events.workload.slice.high "$c") max $(value events.workload.slice.max "$c") oom_kill $(value events.workload.slice.oom_kill "$c"); least free ${least:-unread} kB of $(wc -l < "$dir/$1.free") readings, before it free $(value meminfo.MemFree "$dir/$1.before") available $(value meminfo.MemAvailable "$dir/$1.before") cached $(value meminfo.Cached "$dir/$1.before") kB; traced ${kept:-no} events of ${written:-no}"
 echo "memory by task (pid comm group, reclaims ms most, compactions ms, throttles ms reason):"; head -n 12 "$by"
 echo "memory changed: $(paste -sd ' ' "$c" | cut -c1-12000)"; }
+zfs_said() { local c="$dir/$1.changed"; [ -s "$dir/$1.arc" ] && [ -s "$c" ] && [ -s "$dir/$1.after" ] || { echo "MEASURED zfs $1: unread"; return 0; }
+echo "MEASURED zfs $1: $(awk 'NF == 7 { n++; if (least == "" || $2 < least) { least = $2; at_size = $3; at_anon = $5; at = $1 } if ($3 > size) size = $3; if ($5 > anon) anon = $5; if (c == "" || $4 < c) c = $4 } END { printf "at the least free %d kB, %d s in, the ARC %.0f MiB, dirty %.0f MiB; the ARC at most %.0f MiB, dirty at most %.0f MiB, its target at least %.0f MiB, of %d readings", least, at, at_size / 1048576, at_anon / 1048576, size / 1048576, anon / 1048576, c / 1048576, n }' "$dir/$1.arc"); its shrinker asked by direct reclaim $(value arc.memory_direct_count "$c") times, by kswapd $(value arc.memory_indirect_count "$c"), its writes throttled for memory $(value arc.memory_throttle_count "$c"); its free memory kept $(value arc.arc_sys_free "$dir/$1.after") bytes, its most $(value arc.c_max "$dir/$1.after")"
+echo "MEASURED held $1: $(awk 'NF == 7 { if (least == "" || $2 < least) { least = $2; at_tables = $6; at_journal = $7 } if ($6 > tables) tables = $6; if ($7 > journal) journal = $7 } END { printf "at the least free %d kB the page tables %.1f MiB, the journal %.1f MiB; the page tables at most %.1f MiB, the journal at most %.1f MiB", least, at_tables / 1024, at_journal / 1048576, tables / 1024, journal / 1048576 }' "$dir/$1.arc")"
+echo "zfs by reading (seconds, free kB, ARC bytes, target, dirty): $(awk 'NR % 5 == 1 { printf "%s %s %.0f %.0f %.0f; ", $1, $2, $3 / 1048576, $4 / 1048576, $5 / 1048576 }' "$dir/$1.arc" | cut -c1-4000)"; }
 "#;
 
 /// The environment variable that asks [`attacks_asked_again_measured`] to
@@ -434,35 +453,35 @@ echo "MEASURED terminal opens while five units started: ${opened%, }"
 
 /// The exhaustion attacks `attacks`, each by its id after `exhaustion:`,
 /// asked again after their mend as the breaking round breaks and mends them,
-/// each ask made once, `rounds` times each in one boot of the pooled
-/// machine built in `at` at `shape`: in each round, the claim
-/// asked, broken and asked, mended and asked again ([`ASKED_AGAIN_STEP`]),
-/// the first half of the rounds quiet and the rest beside processes
-/// spinning in the workload. Before the rounds, the service manager's own
-/// environment laid where [`MANAGER_ENVIRONMENT`] names it and the
-/// workload's bounds where [`WORKLOAD_BOUNDS`] does, the machine's memory
-/// said as it is then
-/// ([`MEMORY_OF_THE_MACHINE`]), and who opens a
-/// terminal while five units start ([`TERMINAL_OPENS`]). Through the rounds,
-/// threads spinning on the host beside the machine where [`HOST_LOAD`]
-/// names them, in each ask that should hold the machine stood still
-/// where [`STANDSTILL`] names a length ([`stood_still`]), and the page
-/// cache filled before it where [`WARM`] asks it. Each step printed
-/// as it says it, its memory's readings with it ([`MEMORY_READINGS`]), and
-/// the machine ([`the_machine_measured`]).
+/// each ask made once, `rounds` times each in one boot of the pooled machine
+/// built in `at` at `shape`, its pool of the capacity [`CAPACITY`] names,
+/// or of `capacity` (a line of the fixture's, `capacity: 16GiB`, in place of
+/// its own), or of the fixture's: in each round, the claim asked, broken and asked, mended and asked
+/// again ([`ASKED_AGAIN_STEP`]), the first half of the rounds quiet and the
+/// rest beside processes spinning in the workload. Before the rounds, the
+/// service manager's own environment laid where [`MANAGER_ENVIRONMENT`] names
+/// it, the workload's bounds where [`WORKLOAD_BOUNDS`] does and the kernel's
+/// and ZFS's settings where [`TUNED`] does, the machine's memory said as it
+/// is then ([`MEMORY_OF_THE_MACHINE`]), and who opens a terminal while five
+/// units start ([`TERMINAL_OPENS`]). Through the rounds, threads spinning on
+/// the host beside the machine where [`HOST_LOAD`] names them, in each ask
+/// that should hold the machine stood still where [`STANDSTILL`] names a
+/// length ([`stood_still`]), and the page cache filled before it where
+/// [`WARM`] asks it. Each step printed as it says it, its memory's readings
+/// with it ([`MEMORY_READINGS`]), and the machine
+/// ([`the_machine_measured`]).
 ///
 /// # Panics
 ///
-/// Where [`WARM`], [`WORKLOAD_BOUNDS`], [`HOST_LOAD`] or [`STANDSTILL`]
-/// names what it does not take -- read before anything is built -- the
-/// machine does not boot, root's script does not run, the
+/// Where [`WARM`], [`WORKLOAD_BOUNDS`], [`TUNED`], [`CAPACITY`],
+/// [`HOST_LOAD`] or [`STANDSTILL`] names what it does not take -- read before anything is
+/// built -- the machine does not boot, root's script does not run, the
 /// manager's environment named is not of assignments or is not laid, the
-/// workload's bounds are not laid, a machine made ready on a warm cache
-/// said that it failed to be, an attack
-/// is not claimed with a breaker of commands, or, once every round was
-/// asked, a claim did not hold asked or asked again, or held broken, or its
-/// breaker or its mend failed, or an ask left a process of its own running
-/// -- each named with its round.
+/// workload's bounds or the settings are not laid, a machine made ready on a
+/// warm cache said that it failed to be, an attack is not claimed with a
+/// breaker of commands, or, once every round was asked, a claim did not hold
+/// asked or asked again, or held broken, or its breaker or its mend failed,
+/// or an ask left a process of its own running -- each named with its round.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -471,21 +490,28 @@ pub(crate) fn attacks_asked_again_measured(
     at: &Path,
     attacks: &[&str],
     rounds: usize,
-    shape: Shape,
+    (shape, capacity): (Shape, Option<&str>),
 ) {
     use atomos_config::expectations::{Breaker, Check};
     // What the variables name, before a build that a slip in one would cost.
     let (standstill, load) = host_inputs();
     let warm = warm_named();
     let workload = workload_named();
+    let tuned = tuned_named();
+    let capacity = capacity_named().or_else(|| capacity.map(str::to_owned));
     // Built after the project is laid, which a second laying would take its
     // administrator from again.
-    let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
-    let own = pooled_built(at);
+    let (configuration, own) = match capacity {
+        Some(capacity) => pooled_built_on_a_pool_of(at, &capacity),
+        None => (
+            changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture),
+            pooled_built(at),
+        ),
+    };
     let claims =
         atomos_config::expectations::derive(&crate::acceptance::vm::assembled(&configuration));
     let (machine, port, root, _) = pooled_booted(at, at, &own, shape, (None, &[]), &[]);
-    laid_before_the_rounds(port, &root, workload.as_deref());
+    laid_before_the_rounds(port, &root, workload.as_deref(), tuned.as_deref());
     for attack in attacks {
         let id = format!("exhaustion:{attack}");
         let claim = claims
@@ -557,23 +583,96 @@ pub(crate) fn attacks_asked_again_measured(
     );
 }
 
+/// Every variable that steers [`attacks_asked_again_measured`] away from the
+/// run its caller asks for: a measurement's, never a standing test's.
+const STEERING: [&str; 7] = [
+    WARM,
+    MANAGER_ENVIRONMENT,
+    HOST_LOAD,
+    STANDSTILL,
+    WORKLOAD_BOUNDS,
+    TUNED,
+    CAPACITY,
+];
+
+/// Of [`STEERING`], those `set` says are set, in its order.
+fn steered_by(set: impl Fn(&str) -> bool) -> Vec<&'static str> {
+    STEERING.into_iter().filter(|name| set(name)).collect()
+}
+
+/// The breaking round of `attacks` as [`attacks_asked_again_measured`] asks
+/// it, for a test that stands rather than a measurement: asked only as its
+/// caller asks it, at `capacity` and in `shape`, never steered by a
+/// measurement's variables ([`STEERING`]) -- a capacity named for a
+/// measurement session would otherwise build another pool than the one the
+/// test stands for, and it would pass unseen (the office of realuse-r2
+/// failed at 200 GiB).
+///
+/// # Panics
+///
+/// Where a variable of [`STEERING`] is set, naming each; and as
+/// [`attacks_asked_again_measured`] panics.
+pub(crate) fn attacks_asked_again_standing(
+    at: &Path,
+    attacks: &[&str],
+    rounds: usize,
+    (shape, capacity): (Shape, Option<&str>),
+) {
+    let steered = steered_by(|name| std::env::var_os(name).is_some());
+    assert!(
+        steered.is_empty(),
+        "a standing test is asked as its caller asks it, not steered by a \
+         measurement's variables: unset {}",
+        steered.join(", ")
+    );
+    attacks_asked_again_measured(at, attacks, rounds, (shape, capacity));
+}
+
+/// Verifies: a standing test refuses every variable that steers the
+/// harness (fillstall's second review). Technique: partitions -- none set,
+/// one, two; and every variable the harness reads named among them.
+/// Oracle: specification.
+#[test]
+fn a_standing_ask_refuses_every_variable_that_steers_a_measurement() {
+    assert_eq!(steered_by(|_| false), Vec::<&str>::new());
+    assert_eq!(steered_by(|name| name == CAPACITY), vec![CAPACITY]);
+    assert_eq!(
+        steered_by(|name| name == TUNED || name == WARM),
+        vec![WARM, TUNED]
+    );
+    // Every variable of the harness's, as its source names them.
+    let source = include_str!("pooled_asked_again.rs");
+    let prefix = ["\"ATOMOS_", "ASKED_AGAIN_"].concat();
+    for (at, _) in source.match_indices(&prefix) {
+        let name: String = source[at + 1..]
+            .chars()
+            .take_while(|c| c.is_ascii_uppercase() || *c == '_')
+            .collect();
+        assert!(
+            STEERING.contains(&name.as_str()),
+            "{name} steers no standing test"
+        );
+    }
+}
+
 /// What [`attacks_asked_again_measured`] lays on the machine at `port`
 /// before its rounds, as root with `root`'s key: the step's script and the
 /// memory's readings ([`ASKED_AGAIN_STEP`], [`MEMORY_READINGS`]), the
-/// service manager's environment where [`MANAGER_ENVIRONMENT`] names it,
-/// and the workload's bounds `workload` ([`workload_named`]); then the
+/// service manager's environment where [`MANAGER_ENVIRONMENT`] names it, the
+/// workload's bounds `workload` ([`workload_named`]) and root's script of
+/// the kernel's and ZFS's settings `tuned` ([`tuned_named`]); then the
 /// machine's memory said as it is ([`MEMORY_OF_THE_MACHINE`]) and who opens
 /// a terminal while five units start ([`TERMINAL_OPENS`]), each printed.
 ///
 /// # Panics
 ///
-/// Where a script is not handed over, or the manager's environment or the
-/// workload's bounds are not laid.
+/// Where a script is not handed over, or the manager's environment, the
+/// workload's bounds or the settings are not laid.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn laid_before_the_rounds(port: u16, root: &Path, workload: Option<&str>) {
+fn laid_before_the_rounds(port: u16, root: &Path, workload: Option<&str>, tuned: Option<&str>) {
     for (script, path) in [
         (ASKED_AGAIN_STEP, format!("{ASKED_AGAIN}/step")),
         (MEMORY_READINGS, format!("{ASKED_AGAIN}/memory")),
@@ -602,6 +701,19 @@ fn laid_before_the_rounds(port: u16, root: &Path, workload: Option<&str>) {
             "{WORKLOAD_BOUNDS} was not laid: {said}"
         );
         println!("MEASURED {WORKLOAD_BOUNDS} laid: {bounds}");
+    }
+    if let Some(script) = tuned {
+        let said = as_root(port, root, &format!("{script} && echo laid"));
+        assert!(
+            said.lines().any(|line| line.trim() == "laid"),
+            "{TUNED} was not laid: {said}"
+        );
+        let read_back: Vec<&str> = said
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && *line != "laid")
+            .collect();
+        println!("MEASURED {TUNED} laid: {}", read_back.join(", "));
     }
     println!("{}", as_root(port, root, MEMORY_OF_THE_MACHINE));
     println!("{}", as_root(port, root, TERMINAL_OPENS));
@@ -744,13 +856,184 @@ fn workload_named() -> Option<String> {
     Some(named.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
+/// The environment variable that names settings of the kernel's memory and
+/// of ZFS [`attacks_asked_again_measured`] writes before its rounds,
+/// separated by spaces, each as [`a_tuning`] takes it: `vm.<name>=<digits>`,
+/// written to `/proc/sys/vm/<name>`, or `zfs.<name>=<digits>`, written to
+/// ZFS's module parameter `<name>` -- a remedy of the base's stall measured
+/// without building it (measurement 0609).
+const TUNED: &str = "ATOMOS_ASKED_AGAIN_TUNED";
+
+/// Whether `tuning` is one of [`TUNED`]'s: `vm.` or `zfs.`, a name of
+/// lower-case letters, digits and `_`, as the kernel's and ZFS's settings
+/// are named, `=` and whole digits, so that it needs no quoting where it is
+/// written and names no file outside the two directories.
+fn a_tuning(tuning: &str) -> bool {
+    tuning.split_once('=').is_some_and(|(name, value)| {
+        let named = name
+            .strip_prefix("vm.")
+            .or_else(|| name.strip_prefix("zfs."));
+        named.is_some_and(|named| {
+            !named.is_empty()
+                && named
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        }) && !value.is_empty()
+            && value.chars().all(|c| c.is_ascii_digit())
+    })
+}
+
+/// Verifies: the harness's own rule of `ATOMOS_ASKED_AGAIN_TUNED` (measurement
+/// 0609). Technique: syntax -- names of the kernel's and of ZFS's, and what
+/// is neither, whole digits or not. Oracle: specification.
+#[test]
+fn a_tuning_is_the_kernel_s_or_zfs_s_name_and_whole_digits() {
+    for taken in [
+        "vm.watermark_scale_factor=200",
+        "zfs.zfs_arc_sys_free=268435456",
+        "vm.min_free_kbytes=0",
+    ] {
+        assert!(a_tuning(taken), "{taken} refused");
+    }
+    // No assignment, another directory's name, a name that leaves its
+    // directory or is not as the kernel names its settings, and every value
+    // that is no whole number or would leave the command it is written by.
+    for refused in [
+        "vm.swappiness",
+        "vm.=1",
+        "kernel.pid_max=1",
+        "zfs_arc_max=1",
+        "vm.../x=1",
+        "vm.a/b=1",
+        "vm.Swappiness=1",
+        "zfs.zfs_arc_max=",
+        "zfs.zfs_arc_max=1G",
+        "zfs.zfs_arc_max=1;reboot",
+        "zfs.zfs_arc_max=-1",
+    ] {
+        assert!(!a_tuning(refused), "{refused} taken");
+    }
+}
+
+/// The environment variable that names the pooled machine's pool's capacity
+/// [`attacks_asked_again_measured`] builds it with, whole gibibytes with
+/// `GiB` after them, as [`a_capacity`] takes it, in place of what its caller
+/// names: an attack on the pool asked at the capacity a configuration
+/// allows (measurement 0609: 2, 20 and 200 GiB).
+const CAPACITY: &str = "ATOMOS_ASKED_AGAIN_CAPACITY";
+
+/// Whether `capacity` is one of [`CAPACITY`]'s: whole gibibytes, more than
+/// none, and `GiB`.
+fn a_capacity(capacity: &str) -> bool {
+    capacity.strip_suffix("GiB").is_some_and(|whole| {
+        !whole.is_empty()
+            && whole.chars().all(|c| c.is_ascii_digit())
+            && !whole.trim_start_matches('0').is_empty()
+    })
+}
+
+/// Verifies: the harness's own rule of `ATOMOS_ASKED_AGAIN_CAPACITY`
+/// (measurement 0609). Technique: syntax. Oracle: specification.
+#[test]
+fn a_capacity_is_whole_gibibytes() {
+    for taken in ["2GiB", "200GiB", "020GiB"] {
+        assert!(a_capacity(taken), "{taken} refused");
+    }
+    for refused in [
+        "0GiB", "GiB", "2", "2 GiB", "2GB", "2.5GiB", "-2GiB", "2GiB\nx",
+    ] {
+        assert!(!a_capacity(refused), "{refused} taken");
+    }
+}
+
+/// The fixture's line of [`CAPACITY`]'s capacity, `capacity: <it>`; none
+/// where it is not set.
+///
+/// # Panics
+///
+/// Where it is set to anything [`a_capacity`] does not take.
+fn capacity_named() -> Option<String> {
+    let named = match std::env::var(CAPACITY) {
+        Ok(named) => named,
+        Err(std::env::VarError::NotPresent) => return None,
+        Err(std::env::VarError::NotUnicode(raw)) => {
+            panic!("{CAPACITY} is not text: {}", raw.display())
+        }
+    };
+    assert!(
+        a_capacity(&named),
+        "{CAPACITY} holds whole gibibytes and GiB: {named:?}"
+    );
+    Some(format!("capacity: {named}"))
+}
+
+/// Root's script that writes [`TUNED`]'s settings on the machine, each
+/// [`a_tuning`] written to its file and read back, said as `<setting>
+/// <value read back>`, and ends at the first it could not write; none where
+/// it is not set.
+///
+/// # Panics
+///
+/// Where it is set to anything but one setting or more, each one
+/// [`a_tuning`] takes.
+fn tuned_named() -> Option<String> {
+    let named = match std::env::var(TUNED) {
+        Ok(named) => named,
+        Err(std::env::VarError::NotPresent) => return None,
+        Err(std::env::VarError::NotUnicode(raw)) => {
+            panic!("{TUNED} is not text: {}", raw.display())
+        }
+    };
+    assert!(
+        named.split_whitespace().count() > 0 && named.split_whitespace().all(a_tuning),
+        "{TUNED} holds vm.<name>=<digits> and zfs.<name>=<digits> settings: {named:?}"
+    );
+    Some(tuned_script(&named))
+}
+
+/// Root's script that writes the settings `named`, each one [`a_tuning`]
+/// takes, separated by white space, as [`tuned_named`] says it.
+fn tuned_script(named: &str) -> String {
+    named
+        .split_whitespace()
+        .map(|tuning| {
+            let (name, value) = tuning.split_once('=').unwrap_or_default();
+            let file = match (name.strip_prefix("vm."), name.strip_prefix("zfs.")) {
+                (Some(named), _) => format!("/proc/sys/vm/{named}"),
+                (None, named) => {
+                    format!("/sys/module/zfs/parameters/{}", named.unwrap_or_default())
+                }
+            };
+            format!("echo {value} > {file} && echo \"{name} $(cat {file})\"")
+        })
+        .collect::<Vec<_>>()
+        .join(" && ")
+}
+
+/// Verifies: the harness's own rule of `ATOMOS_ASKED_AGAIN_TUNED` (measurement
+/// 0609): each tuning written where the kernel or ZFS reads it. Technique:
+/// example. Oracle: the kernel's `/proc/sys` and ZFS's module parameters
+/// by name.
+#[test]
+fn each_tuning_is_written_to_its_file_and_read_back() {
+    assert_eq!(
+        tuned_script(" vm.watermark_scale_factor=200\tzfs.zfs_arc_sys_free=268435456 "),
+        "echo 200 > /proc/sys/vm/watermark_scale_factor && echo \"vm.watermark_scale_factor \
+         $(cat /proc/sys/vm/watermark_scale_factor)\" && echo 268435456 > \
+         /sys/module/zfs/parameters/zfs_arc_sys_free && echo \"zfs.zfs_arc_sys_free $(cat \
+         /sys/module/zfs/parameters/zfs_arc_sys_free)\""
+    );
+}
+
 /// What the machine's memory is before the rounds, said as `MEASURED the
 /// machine's memory:`: `/proc/meminfo`'s total, free and available memory
 /// and the kernel's slab it does not give back; the kernel's settings of
 /// reclaim and swap; each zone's watermarks and the pages it manages; the
 /// compressed swap's size and compressor; the base's floor and the
-/// workload's bounds; and ZFS's cache at most and now.
-const MEMORY_OF_THE_MACHINE: &str = r#"echo "MEASURED the machine's memory: $(grep -E '^(MemTotal|MemFree|MemAvailable|SUnreclaim):' /proc/meminfo | tr -s ' ' | paste -sd ' '); vm $(for k in min_free_kbytes watermark_scale_factor watermark_boost_factor swappiness page-cluster; do printf '%s %s ' "$k" "$(cat /proc/sys/vm/$k)"; done); zones $(awk '$1 == "Node" { zone = $4 } $1 == "min" || $1 == "low" || $1 == "high" || $1 == "managed" { printf "%s.%s %s ", zone, $1, $2 }' /proc/zoneinfo); zram $(cat /sys/block/zram0/disksize /sys/block/zram0/comp_algorithm 2>/dev/null | paste -sd ' '); base memory.min $(cat /sys/fs/cgroup/base.slice/memory.min); workload memory.high $(cat /sys/fs/cgroup/workload.slice/memory.high 2>/dev/null) memory.max $(cat /sys/fs/cgroup/workload.slice/memory.max 2>/dev/null) memory.swap.max $(cat /sys/fs/cgroup/workload.slice/memory.swap.max 2>/dev/null) (as laid: $(systemctl show -P MemoryHigh -P MemoryMax -P MemorySwapMax workload.slice | paste -sd ' ')); arc $(awk '$1 == "c_max" || $1 == "size" { printf "%s %s ", $1, $3 }' /proc/spl/kstat/zfs/arcstats 2>/dev/null)""#;
+/// workload's bounds; ZFS's cache at most, at least, its target and now, the
+/// free memory it keeps and reckons; and ZFS's settings of its cache, its
+/// dirty data and its throttles.
+const MEMORY_OF_THE_MACHINE: &str = r#"echo "MEASURED the machine's memory: $(grep -E '^(MemTotal|MemFree|MemAvailable|SUnreclaim):' /proc/meminfo | tr -s ' ' | paste -sd ' '); vm $(for k in min_free_kbytes watermark_scale_factor watermark_boost_factor swappiness page-cluster; do printf '%s %s ' "$k" "$(cat /proc/sys/vm/$k)"; done); zones $(awk '$1 == "Node" { zone = $4 } $1 == "min" || $1 == "low" || $1 == "high" || $1 == "managed" { printf "%s.%s %s ", zone, $1, $2 }' /proc/zoneinfo); zram $(cat /sys/block/zram0/disksize /sys/block/zram0/comp_algorithm 2>/dev/null | paste -sd ' '); base memory.min $(cat /sys/fs/cgroup/base.slice/memory.min); workload memory.high $(cat /sys/fs/cgroup/workload.slice/memory.high 2>/dev/null) memory.max $(cat /sys/fs/cgroup/workload.slice/memory.max 2>/dev/null) memory.swap.max $(cat /sys/fs/cgroup/workload.slice/memory.swap.max 2>/dev/null) (as laid: $(systemctl show -P MemoryHigh -P MemoryMax -P MemorySwapMax workload.slice | paste -sd ' ')); arc $(awk '$1 == "c_max" || $1 == "c_min" || $1 == "c" || $1 == "size" || $1 == "arc_sys_free" || $1 == "memory_free_bytes" || $1 == "memory_available_bytes" { printf "%s %s ", $1, $3 }' /proc/spl/kstat/zfs/arcstats 2>/dev/null); zfs $(for k in zfs_arc_max zfs_arc_min zfs_arc_sys_free zfs_dirty_data_max zfs_arc_shrinker_limit zfs_arc_lotsfree_percent zfs_delay_min_dirty_percent; do printf '%s %s ' "$k" "$(cat /sys/module/zfs/parameters/$k 2>/dev/null)"; done)""#;
 
 /// Lays `assignments`, [`MANAGER_ENVIRONMENT`]'s value, as the service
 /// manager's own environment of the machine at `port` (`ManagerEnvironment=`
@@ -1156,6 +1439,40 @@ fn the_base_s_tasks_are_read_by_thread_as_the_tracer_names_them() {
     )
     .unwrap_or_else(|why| panic!("bash failed: {why}"));
     assert_eq!(said, "based 11 12\n");
+}
+
+#[test]
+fn the_page_tables_and_the_journal_s_memory_are_read_beside_zfs_s_cache() {
+    // What the base's cost of memory holds besides ZFS's cache is read with
+    // it and said at the least free memory and at its most. Partitions: a
+    // journal's group of 50 MiB; the page tables as the kernel says them.
+    let directory = tempfile::tempdir().expect("a directory");
+    std::fs::write(
+        directory.path().join("arcstats"),
+        "13 1 0x01 3 144 0 0\nname type data\nsize 4 1073741824\nc 4 2147483648\nanon_size 4 \
+         8388608\n",
+    )
+    .expect("ZFS's statistics");
+    std::fs::write(directory.path().join("journald"), "52428800\n").expect("the journal's");
+    let said = memory_ran(
+        directory.path(),
+        "arcstats=${dir%/*}/arcstats; journald=${dir%/*}/journald; base=${dir%/*}/base.slice; \
+         mkfifo \"$dir/pause\" \"$dir/out\"; : > \"$dir/freeing\"; : > \"$dir/first.based\"; : \
+         > \"$dir/first.arc\"; freed first > \"$dir/out\" & exec {out}< \"$dir/out\"; read -r \
+         free <&\"$out\"; rm \"$dir/freeing\"; while read -r _; do :; done <&\"$out\"; wait; \
+         echo x > \"$dir/first.changed\"; echo x > \"$dir/first.after\"; awk 'NR == 1 { print \
+         NF, $7, ($6 > 0) }' \"$dir/first.arc\"; zfs_said first | sed -n 's/^MEASURED held \
+         first: //p'",
+    )
+    .unwrap_or_else(|why| panic!("bash failed: {why}"));
+    let mut lines = said.lines();
+    assert_eq!(lines.next(), Some("7 52428800 1"), "{said}");
+    let held = lines
+        .next()
+        .unwrap_or_else(|| panic!("nothing held said: {said}"));
+    assert!(held.contains(", the journal 50.0 MiB;"), "{held}");
+    assert!(held.ends_with("the journal at most 50.0 MiB"), "{held}");
+    assert!(!held.contains("the page tables 0.0 MiB"), "{held}");
 }
 
 /// Whether a step of [`ASKED_AGAIN_STEP`], said as `measured`, went as the

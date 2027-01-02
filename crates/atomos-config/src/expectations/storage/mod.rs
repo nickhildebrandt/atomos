@@ -23,8 +23,9 @@
 //!
 //! And what a machine with a pool is beside its pools: its host ID, which
 //! every pool it imports carries, of its machine ID; the ARC held to its
-//! share of the memory; `zed`, which says in the journal what the pools
-//! went through; and ZFS's device, `/dev/zfs`, root's alone.
+//! share of the memory left once what the machine runs has its share;
+//! `zed`, which says in the journal what the pools went through; and ZFS's
+//! device, `/dev/zfs`, root's alone.
 //!
 //! [decision 0054]: ../../../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
@@ -841,16 +842,15 @@ fn visible(mount: &str, field: &str) -> String {
 
 /// What a machine with a pool is beside its pools, claimed once, from its
 /// state pool's line: its host ID, its ARC -- held to `share` per cent of
-/// the memory, what `file_cache` says -- block cloning off, Direct I/O off,
+/// the memory left once what the machine runs has its share, what
+/// `file_cache` says ([`atomos_layer_memory::cache_most`]) -- block cloning
+/// off, Direct I/O off,
 /// and `zed` saying what the pools went through.
 fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation> {
     let origin = Origin::placed("pools.name", &first.name);
     let console = shipped(&origin);
     let share = file_cache.value.percent();
     let arc = "/sys/module/zfs/parameters/zfs_arc_max";
-    let wanted = format!(
-        "$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * {share} / 100 ))"
-    );
     vec![
         Expectation {
             // Another host ID in the file, for a moment: what a pool is
@@ -890,18 +890,19 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             // A most a page above the one derived, which OpenZFS takes at
             // once (`arc_tuning_update`): what the cache holds changes,
             // where writing nought would change the parameter's file alone.
+            // Mended by the ARC's unit, which derives it again.
             breaker: Breaker::Commands {
-                breaks: format!("echo $(( {wanted} + 4096 )) > {arc}"),
-                mends: format!("echo {wanted} > {arc}"),
+                breaks: format!("echo $(( $(cat {arc}) + 4096 )) > {arc}"),
+                mends: format!("systemctl restart {}", crate::schema::storage::ARC_UNIT),
                 outcome: Outcome::Otherwise,
             },
             id: "storage:arc".to_owned(),
             level: Level::Three,
             origin: Origin::placed("file_cache", file_cache),
             // What the cache took, from its own statistics: the share of
-            // what the kernel says the machine has, worked out as the ARC's
-            // unit works it out at every start, and the least OpenZFS
-            // derives beside it.
+            // the memory the kernel says the machine has left once what it
+            // runs has its share, worked out as the ARC's unit works it out
+            // at every start, and the least OpenZFS derives beside it.
             check: Check::ArcLimits { share },
         },
         Expectation {

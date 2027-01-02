@@ -4,7 +4,10 @@
 //! the base's floor, the room kept beside it, and the workload's swap,
 //! bound, throttle and tasks, worked out by one rule from what the machine
 //! has, what the image's other slices keep of it, and what the machine
-//! holds of its own while it runs ([`Own`]).
+//! holds of its own while it runs ([`Own`]) -- and by the same rule the most
+//! of ZFS's file cache, its share of the memory left once what the machine
+//! runs has its share ([`cache_most`]), which `atomos-pools arc` writes at
+//! every start and the claim `storage:arc` reads back.
 //!
 //! atomos-init lays these numbers over the two slices at every start, the
 //! build reckons with them before any machine is known -- the least memory
@@ -81,6 +84,20 @@ pub const PROCESS_COST: u64 = 280 << 10;
 /// each, and the machine's watchdog ran out (16 GiB, the breakwaits
 /// review). No floor: the bound is the memory's.
 pub const TASKS_OF_THE_THROTTLE: u64 = 2;
+
+/// The least most of ZFS's file cache, the ARC, in bytes: OpenZFS takes a
+/// most only at 64 MiB and above (`MIN_ARC_MAX`, OpenZFS 2.4.5
+/// `include/sys/arc.h`) and keeps its own, a larger one, below it.
+pub const CACHE_LEAST: u64 = 64 << 20;
+
+/// The ARC's floor, which OpenZFS 2.4.5 keeps where nothing sets
+/// `zfs_arc_min`, as atomos does not, is one part of the memory in this many
+/// (`arc_c_min`, `module/zfs/arc.c`; measurement 0240), and never less than
+/// [`CACHE_FLOOR_LEAST`].
+pub const CACHE_FLOOR_PARTS: u64 = 32;
+
+/// The least the ARC's floor is: twice its largest block, 32 MiB.
+pub const CACHE_FLOOR_LEAST: u64 = 32 << 20;
 
 /// What a machine's own services, its system and its kernel hold of its
 /// memory while it runs, beside its workload (decision 0152 §5, amended
@@ -256,6 +273,7 @@ pub fn of(total: u64, kept: u8, own: u64) -> Memory {
         kept,
         swap,
         most,
+        ..
     } = reckoned(total, kept, own);
     let most = most.unwrap_or(0);
     let high = most.saturating_sub(total / THROTTLE_PARTS);
@@ -354,6 +372,46 @@ struct Reckoned {
     swap: u64,
     /// The workload's bound, where there is one ([`bound`]).
     most: Option<u64>,
+    /// What the machine keeps beside the workload: the greater of what the
+    /// floor, the room and the other slices keep together and what it
+    /// holds of its own.
+    reserve: u64,
+}
+
+/// The memory left on a machine of `total` bytes once what it runs has its
+/// share, as [`of`] reckons what it keeps: the memory less the greater of
+/// what the floor, the room and the other slices keep together and what the
+/// machine holds of its own -- the workload's bound and its swap, which the
+/// workload grows into and the file cache yields to (`file_cache`, Q-518).
+/// Nought where it keeps all of it.
+#[must_use]
+pub fn left(total: u64, kept: u8, own: u64) -> u64 {
+    total.saturating_sub(reckoned(total, kept, own).reserve)
+}
+
+/// The most of ZFS's file cache on a machine of `total` bytes that keeps
+/// `kept` percent beside the base and the workload and holds `own` of its
+/// own ([`of`]), where its configuration gives the cache `share` percent:
+/// that share of the memory [`left`] once what the machine runs has its
+/// share -- so that the cache at its most and the machine's own together
+/// never hold more than the memory, and the cache, which OpenZFS holds
+/// outside every slice, does not take from the kernel the free memory the
+/// machine's own allocations are made from (measurement 0609: on the
+/// office's gateway of 1.25 GiB half of all the memory, 589 MiB, beside the
+/// 679 MB of its own, filled the memory whenever its pool was written, and
+/// every allocation of the base reclaimed for itself) -- and never below
+/// what OpenZFS takes ([`CACHE_LEAST`]) nor at or below its floor
+/// ([`CACHE_FLOOR_PARTS`], [`CACHE_FLOOR_LEAST`]), a page above the greater
+/// of them where the share is less: a most OpenZFS ignores would leave it
+/// its own, larger one. A share above a hundred is the whole.
+#[must_use]
+pub fn cache_most(total: u64, kept: u8, own: u64, share: u8) -> u64 {
+    const PAGE: u64 = 4096;
+    let left = left(total, kept, own);
+    let share = u64::from(share.min(100));
+    let shared = left / 100 * share + left % 100 * share / 100;
+    let floor = (total / CACHE_FLOOR_PARTS).max(CACHE_FLOOR_LEAST);
+    shared.max(CACHE_LEAST).max(floor.saturating_add(PAGE))
 }
 
 /// [`of`]'s parts on a machine of `total` bytes.
@@ -379,6 +437,7 @@ fn reckoned(total: u64, kept: u8, own: u64) -> Reckoned {
         kept,
         swap,
         most,
+        reserve,
     }
 }
 
@@ -387,8 +446,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, KUBELET_FREE_LEAST, Memory, Own, PROCESS_COST,
-        TASKS_OF_THE_THROTTLE, bound, of, pods,
+        CACHE_FLOOR_LEAST, CACHE_FLOOR_PARTS, CACHE_LEAST, FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST,
+        KUBELET_FREE_LEAST, Memory, Own, PROCESS_COST, TASKS_OF_THE_THROTTLE, bound, cache_most,
+        left, of, pods,
     };
 
     const GIB: u64 = 1 << 30;
@@ -581,8 +641,84 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-STORAGE-156. Technique: example, at the flagship's
+    /// `MemTotal` and at 16 GiB with and without a seat session. Oracle: the
+    /// rule worked out apart, by hand in Python: on the office's gateway of
+    /// 1.25 GiB, 679 MB of its own (decision 0152's table) leave 556,152,896
+    /// bytes, half of them 278,076,448 -- where half of all the memory was
+    /// 617,576,448; at 16 GiB the floor and the room leave 15,032,385,536,
+    /// and with a seat's 38 % kept 8,504,035,247. Escape: ESC-133.
+    #[test]
+    fn the_file_cache_s_share_is_of_the_memory_left_once_the_machine_s_own_has_its_share() {
+        let flagship = 1_235_152_896;
+        assert_eq!(left(flagship, 0, 679_000_000), 556_152_896);
+        assert_eq!(cache_most(flagship, 0, 679_000_000, 50), 278_076_448);
+        assert_eq!(left(16 * GIB, 0, 0), 15_032_385_536);
+        assert_eq!(cache_most(16 * GIB, 0, 0, 50), 7_516_192_768);
+        assert_eq!(left(16 * GIB, SEAT, 0), 8_504_035_247);
+        assert_eq!(cache_most(16 * GIB, SEAT, 0, 50), 4_252_017_623);
+        // What the machine keeps beside the workload is the floor and the
+        // room where its own is less: the same left for none as for a byte.
+        assert_eq!(left(16 * GIB, 0, 1), left(16 * GIB, 0, 0));
+    }
+
+    /// Verifies: REQ-STORAGE-156. Technique: boundary value analysis, the
+    /// most OpenZFS ignores and the floor it keeps. Oracle: OpenZFS 2.4.5's
+    /// `MIN_ARC_MAX` (64 MiB) and `arc_c_min` (a 32nd of the memory, 32 MiB
+    /// at the least), a most at or below either being one it does not take.
+    #[test]
+    fn the_file_cache_s_most_is_one_openzfs_takes() {
+        const PAGE: u64 = 4096;
+        // A machine whose own take all: OpenZFS's least most.
+        assert_eq!(cache_most(GIB, 0, GIB, 50), CACHE_LEAST);
+        assert_eq!(left(GIB, 0, 2 * GIB), 0);
+        // A share whose part is below the floor: a page above the floor.
+        assert_eq!(
+            cache_most(16 * GIB, 0, 0, 1),
+            16 * GIB / CACHE_FLOOR_PARTS + PAGE
+        );
+        // The floor's least, where a 32nd is less, below OpenZFS's least
+        // most, which is then the most.
+        const { assert!(CACHE_FLOOR_LEAST + PAGE < CACHE_LEAST) };
+        assert_eq!(cache_most(GIB / 2, 0, 0, 1), CACHE_LEAST);
+        // A share above a hundred is the whole of what is left.
+        assert_eq!(
+            cache_most(16 * GIB, 0, 0, u8::MAX),
+            cache_most(16 * GIB, 0, 0, 100)
+        );
+        assert_eq!(cache_most(16 * GIB, 0, 0, 100), left(16 * GIB, 0, 0));
+        // Nothing at all: the least most.
+        assert_eq!(cache_most(0, 0, 0, 50), CACHE_LEAST);
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-STORAGE-156. Technique: property. Oracle:
+        /// invariant. On any machine, whatever it keeps and holds of its
+        /// own and whatever the share: the cache's most is one OpenZFS
+        /// takes, above its floor and at least its least most; it grows
+        /// with the share; and where the share's part is that most, the
+        /// cache at its most and what the machine keeps beside the workload
+        /// hold no more than the memory.
+        #[test]
+        fn the_file_cache_at_its_most_fits_beside_what_the_machine_keeps(
+            total in prop_oneof![0..=1024 * GIB, any::<u64>()],
+            kept in 0_u8..=100,
+            own in prop_oneof![Just(0), 0..=64 * GIB],
+            share in 1_u8..=100,
+        ) {
+            let most = cache_most(total, kept, own, share);
+            prop_assert!(most >= CACHE_LEAST);
+            prop_assert!(most > (total / CACHE_FLOOR_PARTS).max(CACHE_FLOOR_LEAST));
+            prop_assert!(most >= cache_most(total, kept, own, share - 1));
+            let reserve = total - left(total, kept, own);
+            prop_assert!(reserve >= own.min(total));
+            let floored = (total / CACHE_FLOOR_PARTS).max(CACHE_FLOOR_LEAST) + 4096;
+            prop_assert!(
+                most == CACHE_LEAST.max(floored) || most.saturating_add(reserve) <= total
+            );
+        }
 
         /// Verifies: REQ-BOOT-210. Technique: property. Oracle: invariant.
         /// On any machine, with any share kept beside: the floor within its

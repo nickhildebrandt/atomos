@@ -550,8 +550,9 @@ impl Config {
             })
     }
 
-    /// The share of the memory its file cache may take, as a whole number
-    /// of hundredths: none on a machine without a pool, which has no file
+    /// The share of the memory left once what the machine runs has its
+    /// share that its file cache may take, as a whole number of
+    /// hundredths: none on a machine without a pool, which has no file
     /// cache of ZFS's.
     #[must_use]
     pub fn file_cache_percent(&self) -> Option<u8> {

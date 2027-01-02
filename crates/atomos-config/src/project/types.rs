@@ -1966,8 +1966,8 @@ impl Described for ImageFile {
                     Kind::Choice,
                     Absence::Unwritten(
                         "choice-not-written: on every machine with a pool, the share of the memory \
-                            ZFS's file cache may take; 50% is recommended; refused on a machine \
-                            without one",
+                            left once what the machine runs has its share that ZFS's file cache \
+                            may take; 50% is recommended; refused on a machine without one",
                     ),
                     "The share of the memory left once what the machine runs has its share that \
                         its file cache may take: a choice on a machine with a pool (Q-518).",

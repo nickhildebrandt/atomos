@@ -633,6 +633,23 @@ fn time_is_asked_where_a_machine_reaches_the_internet() {
 }
 
 #[test]
+fn the_file_cache_s_share_is_said_of_the_memory_left_wherever_the_reference_says_it() {
+    // `file_cache` is a share of the memory left once what the machine runs
+    // has its share (Q-518), never of all of it: 50 % is 255 MiB of the
+    // office gateway's 1.2 GiB. Partitions: the field's help and its
+    // absence, each of which the field reference prints.
+    let path = registry()
+        .paths(File::Image)
+        .into_iter()
+        .find(|path| path.path == "file_cache")
+        .unwrap_or_else(|| panic!("the registry holds file_cache"));
+    let left = "the memory left once what the machine runs has its share";
+    let absence = path.field.absence.to_string();
+    assert!(absence.contains(left), "{absence}");
+    assert!(path.field.help.contains(left), "{}", path.field.help);
+}
+
+#[test]
 fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
     let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nretention:\n  security_evidence: 90d\n";
     let solo = format!("name: solo\n{site}machines:\n  - name: solo\n    instances: one\n");
@@ -644,21 +661,21 @@ fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
     );
     // One pool holds the state, which follows.
     let one = "pools:\n  - name: data\n    disks: 2\n    holds: [state]\n    datasets:\n      - name: srv\n        path: /srv\n";
-    // A file cache of all the memory is a limit OpenZFS ignores, where a
-    // machine has a pool; 99 % is taken.
+    // A file cache of all the memory left, where a machine has a pool,
+    // leaves what it runs no room to grow into; 99 % is taken.
     let pooled = one.replace("    holds: [state]\n", "");
     let all = refused_where_it_does_not_apply(&solo, &[&format!("{pooled}file_cache: 100%\n")]);
     assert_eq!(
         (all.field.as_str(), all.location.line, all.found.as_str()),
         ("file_cache", 7, "file_cache: 100%")
     );
-    assert!(all.remedy.contains("OpenZFS ignores"), "{all:?}");
+    assert!(all.remedy.contains("no room to grow into"), "{all:?}");
     assert!(
         !matches!(
             validated(&solo, &[&format!("{pooled}file_cache: 99%\n")]),
             Err(Error::Invalid(invalid)) if invalid.field == "file_cache"
         ),
-        "99 % is a limit OpenZFS keeps"
+        "99 % of the memory left is taken"
     );
     let state = refused_where_it_does_not_apply(&solo, &[one]);
     assert_eq!(

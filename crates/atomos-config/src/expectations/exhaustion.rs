@@ -1014,19 +1014,42 @@ const PROBE_BLOCK: u32 = 4096;
 /// How long [`disk_fill`]'s attacker runs at most, in seconds.
 const FILLED: u32 = 90;
 
+/// How long [`disk_fill`]'s attacker writes at the pool's own speed before
+/// what is left of the pool but [`HELD_SHORT`] is held by a reservation of
+/// its own, in seconds: as long as ZFS takes to hold its dirty data and its
+/// cache at their most at a build host's speed (measurement 0609), so that
+/// the fill is a whole one to the memory; and a fill that ends sooner -- a
+/// pool of a few gibibytes -- is written whole. So the fill takes as long on
+/// a pool of 200 GiB as on one of 20, where a pool written whole took some
+/// twelve minutes and the claim waited one (realuse-r2, 2026-12-29).
+const WRITING: u32 = 10;
+
+/// What [`disk_fill`]'s attacker leaves of the pool unheld to write until
+/// the pool refuses it, in bytes: written in seconds at a host's speed, and
+/// room for what the machine writes beside it while the reservation is
+/// set.
+const HELD_SHORT: u64 = 1 << 30;
+
 /// `exhaustion:disk_fill`, where the machine keeps a pool: a dataset of the
-/// attacker's on it filled until the pool refuses it, and every dataset whose
-/// room the pool keeps -- the journal's and every other with a reservation,
-/// wherever the kernel has it mounted: at its own mount point, or by a unit of
-/// atomos's, whose dataset says `mountpoint=legacy` -- still taking writes, and
-/// the journal a line; the attacker's dataset taken away however the claim
-/// ends, and the pool waited for until it has freed what the dataset held --
-/// ZFS frees a destroyed dataset's blocks after `zfs destroy` returns, and a
-/// claim asked again while the machine settles found its pool still full (the
-/// effect's rehearsal of 2026-12-24, gw01) -- and two transaction groups synced
-/// after it, `zpool sync` twice, as OpenZFS keeps a freed block from use for
-/// `TXG_DEFER_SIZE`, two, groups after the one that freed it (deferred frees,
-/// `metaslab_sync_done`): a dataset made at once after a claim found the pool
+/// attacker's on it filled until the pool refuses it -- written at the pool's
+/// speed for [`WRITING`] seconds, then all of the pool that is left but
+/// [`HELD_SHORT`] held by a reservation of a dataset of the attacker's below
+/// it, mounted nowhere, while the attacker stands frozen, and the rest
+/// written, so that
+/// the fill takes as long on a pool of any capacity a configuration allows
+/// ([`filled_in_a_bounded_time`]) --, and every dataset
+/// whose room the pool keeps -- the journal's and every other with a
+/// reservation, wherever the kernel has it mounted: at its own mount point,
+/// or by a unit of atomos's, whose dataset says `mountpoint=legacy` --
+/// still taking writes, and the journal a line; the attacker's
+/// dataset taken away however the claim ends, and the pool waited for
+/// until it has freed what the dataset held -- ZFS frees a destroyed
+/// dataset's blocks after `zfs destroy` returns, and a claim asked again
+/// while the machine settles found its pool still full (the effect's
+/// rehearsal of 2026-12-24, gw01) -- and two transaction groups synced
+/// after it, `zpool sync` twice, as OpenZFS keeps a freed block from use
+/// for `TXG_DEFER_SIZE`, two, groups after the one that freed it (deferred
+/// frees, `metaslab_sync_done`): a dataset made at once after a claim found the pool
 /// "out of space" with 1.6 GB of it free (QEMU, 2026-12-24). A dataset that
 /// cannot be made is said with the pool's and each dataset's room. Every place
 /// is written at once, one writer in each -- each the place's own writers at
@@ -1068,15 +1091,15 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
         "{MEASURED}since=$(date +%s); PROPERTIES=; \
          zfs destroy -r {attacker} >/dev/null 2>&1; zpool wait -t free {name}; zpool sync {name}; \
          zpool sync {name}; \
-         zfs create -o mountpoint=/run/atomos-attack -o compression=off {attacker} || fail \
+         {{ zfs create -o mountpoint=/run/atomos-attack -o compression=off {attacker} && zfs \
+         create -o mountpoint=none {held}; }} || fail \
          \"the attacker's dataset could not be made: $(zpool list -Hp -o \
          name,size,allocated,free,freeing {name}); $(zfs list -Hp -r -o \
          name,used,available,reservation {name} | tr '\\n\\t' '; ')\"; \
          {at_its_most}attack 1 {FILLED} 'dd if=/dev/zero of=/run/atomos-attack/fill bs=1M >/dev/null \
          2>&1; echo \
          atomos-attack-filled; sleep 60'; \
-         {filled} >/dev/null || fail \"the attacker never filled the pool, within 60 \
-         seconds\"; \
+         {filling}\
          left=$(zfs get -Hp -o value available {attacker}); [ \"$left\" -lt 1048576 ] || fail \
          \"the attacker stopped writing with $left bytes of the pool left: it was not the pool \
          that refused it\"; zpool sync {name}; from=$(awk 'NR > 2 {{ last = $1 }} END {{ print \
@@ -1129,11 +1152,8 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
         by_dataset = written_since(name),
         written = written_by_dataset(name),
         rotated = every_journal_rotated(&journal),
-        filled = reading::says_line(
-            "--since \"@$since\" -u atomos-attack-1 -o cat",
-            "atomos-attack-filled",
-            60
-        ),
+        held = held(&attacker),
+        filling = filled_in_a_bounded_time(name, &attacker),
         marked = reading::says_line(
             "--since \"@$since\" -u atomos-layers-marker -o cat",
             "atomos-marker-filled",
@@ -1155,6 +1175,59 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
         },
     })
 }
+
+/// The dataset of `attacker`'s that [`disk_fill`]'s reservation holds the
+/// pool by, mounted nowhere.
+fn held(attacker: &str) -> String {
+    format!("{attacker}/held")
+}
+
+/// [`disk_fill`]'s wait for its attacker, `attacker`'s dataset on the pool
+/// `name`, to fill the pool in a time that does not grow with the pool:
+/// [`WRITING`] seconds at the pool's speed; then the attacker's unit frozen
+/// (`freeze_unit`, the layers' one way), what it wrote synced, and all of
+/// what is left but [`HELD_SHORT`] held by a reservation of [`held`]'s --
+/// nothing where no more is left, or where the pool refuses it, said -- and
+/// the unit thawed (`thaw_unit`), what was held noted; and the rest written.
+/// Failed where the attacker could not be frozen or thawed, saying why, and
+/// where it never said it filled the pool, with what was held and its
+/// datasets' room. Frozen, the attacker writes nothing between the reading
+/// of what is left and the transaction group that holds it: while it wrote,
+/// the reservation came a group or more after the reading, at a gibibyte a
+/// second and more, and the pool refused it three times in three on a pool
+/// of 200 GiB (measurement 0609). The pool is then full as ZFS reckons its
+/// room, which is what refuses a write, though not every block of it is
+/// written.
+fn filled_in_a_bounded_time(name: &str, attacker: &str) -> String {
+    let said = |within| {
+        reading::says_line(
+            "--since \"@$since\" -u atomos-attack-1 -o cat",
+            "atomos-attack-filled",
+            within,
+        )
+    };
+    format!(
+        "{wrote} >/dev/null || {{ held_by=no; still=$(freeze_unit {ATTACKER}) || fail \"the \
+         attacker could not be held still to hold the rest of the pool: $still\"; zpool sync \
+         {name}; refused=; spare=$(zfs get -Hp -o value available {held}); [ \"$spare\" -gt \
+         {HELD_SHORT} ] && {{ refused=$(zfs set reservation=$((spare - {HELD_SHORT})) {held} \
+         2>&1) && held_by=$((spare - {HELD_SHORT})); }}; still=$(thaw_unit {ATTACKER}) || fail \"the attacker could not be \
+         thawed once the rest of the pool was held: $still\"; noted \"the attacker wrote \
+         {WRITING} seconds at the pool's speed, then $held_by bytes of the pool were held by a \
+         reservation of its own while it stood frozen${{refused:+, the pool refusing it: \
+         $refused}}, {HELD_SHORT} left to write\"; }}; \
+         {filled} >/dev/null || fail \"the attacker never filled the pool, within {WRITING} \
+         seconds of writing and 60 more once ${{held_by:-no}} bytes of it were held by a \
+         reservation: $(zfs list -Hp -r -o name,used,available,reservation {attacker} | tr \
+         '\\n\\t' '; ')\"; ",
+        held = held(attacker),
+        wrote = said(WRITING),
+        filled = said(60),
+    )
+}
+
+/// [`disk_fill`]'s attacker's unit, the one `attack 1` starts.
+const ATTACKER: &str = "atomos-attack-1.service";
 
 /// [`disk_fill`]'s journal brought to journald's own most before the pool is
 /// filled, by its setting ([`journald_s_most`]): a file of the attacker's in the

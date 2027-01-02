@@ -226,12 +226,14 @@ const AT_THE_LEAST: [Round; 8] = [
 /// -o cat`), so that the machine's load falls on both alike, each said as
 /// `MEASURED reader size <file size> run <n> ns <time> load <one minute's
 /// load>`; then, with the
-/// image's own files again, all of the pool's space but 3 GiB held by a
-/// dataset of the measurement's reservation -- a full pool as OpenZFS
-/// counts it, which is where its in-flight charge refuses, so that the
-/// claim's own fill, bounded to a minute, fills only the rest -- and
-/// `exhaustion:disk_fill` asked in each of [`AT_THE_LEAST`] as
-/// [`measured_round`] asks it.
+/// image's own files again, the pool's room and the journal's said as
+/// `MEASURED before the rounds available <bytes> journal <used> <reserved>
+/// files <n>`, and `exhaustion:disk_fill` asked in each of
+/// [`AT_THE_LEAST`] as [`measured_round`] asks it: the claim's own fill
+/// fills the pool of 42 GiB in a time its capacity does not lengthen --
+/// ten seconds written, then all of it but a gibibyte held by a
+/// reservation of its own (measurement 0609) -- so the measurement holds
+/// none of its own.
 ///
 /// # Panics
 ///
@@ -296,12 +298,9 @@ pub(crate) fn journal_at_its_largest_measured(at: &Path) {
         as_root(
             port,
             &root,
-            "left=$(zfs get -Hp -o value available data) && zfs create -o \
-             canmount=off -o reservation=$((left - 3 * 1073741824)) data/atomos-measured-held && \
-             echo \"MEASURED held $(zfs get -Hp -o value reservation data/atomos-measured-held) \
-             available $(zfs get -Hp -o value available data) journal $(zfs get -Hp -o value \
-             used,reservation data/atomos-journal | tr '\\n' ' ')files $(ls /var/log/journal/*/ | wc \
-             -l)\""
+            "echo \"MEASURED before the rounds available $(zfs get -Hp -o value available data) \
+             journal $(zfs get -Hp -o value used,reservation data/atomos-journal | tr '\\n' ' \
+             ')files $(ls /var/log/journal/*/ | wc -l)\""
         )
     );
     for (number, round) in AT_THE_LEAST.iter().enumerate() {
@@ -311,15 +310,11 @@ pub(crate) fn journal_at_its_largest_measured(at: &Path) {
     drop(machine);
 }
 
-/// The pooled machine built in `at` with its pool of `capacity` (a line of
-/// its configuration), booted in `shape`, and `exhaustion:disk_fill` --
-/// the claim as the machine derives it -- handed to it as
-/// `/run/atomos-measured-claim`: the machine, the port its SSH is reached
-/// at, root's key, and what journald fills at most of the journal's
-/// dataset on its pool, by the one reckoning of the journal's room
-/// ([`atomos_journal::room::filled`] of the size `zpool` says).
-fn measured_on_a_pool_of(at: &Path, capacity: &str, shape: Shape) -> (Machine, u16, PathBuf, u64) {
-    use atomos_config::expectations::Check;
+/// The pooled machine built in `at` as [`super::pooled::pooled_built`]
+/// builds it, its pool of `capacity` (a line of its configuration,
+/// `capacity: 16GiB`, in place of the fixture's): its configuration's file
+/// and its own passphrase.
+pub(crate) fn pooled_built_on_a_pool_of(at: &Path, capacity: &str) -> (PathBuf, String) {
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| {
         fixture.replace("capacity: 2GiB", capacity)
     });
@@ -332,6 +327,19 @@ fn measured_on_a_pool_of(at: &Path, capacity: &str, shape: Shape) -> (Machine, u
         &[PASSPHRASE],
     );
     let own = vault_secret(at, "machines/pooled/passphrase");
+    (configuration, own)
+}
+
+/// The pooled machine built in `at` with its pool of `capacity` (a line of
+/// its configuration), booted in `shape`, and `exhaustion:disk_fill` --
+/// the claim as the machine derives it -- handed to it as
+/// `/run/atomos-measured-claim`: the machine, the port its SSH is reached
+/// at, root's key, and what journald fills at most of the journal's
+/// dataset on its pool, by the one reckoning of the journal's room
+/// ([`atomos_journal::room::filled`] of the size `zpool` says).
+fn measured_on_a_pool_of(at: &Path, capacity: &str, shape: Shape) -> (Machine, u16, PathBuf, u64) {
+    use atomos_config::expectations::Check;
+    let (configuration, own) = pooled_built_on_a_pool_of(at, capacity);
     let assembled = super::vm::assembled(&configuration);
     let claims = atomos_config::expectations::derive(&assembled);
     let Some(Check::Attack { argv, .. }) = claims

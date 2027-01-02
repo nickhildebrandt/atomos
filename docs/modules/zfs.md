@@ -22,7 +22,8 @@ Nobody chooses it in a configuration.
 
 None. A machine with a pool (`pools`) gets it; one without gets none,
 and the build says which (`filesystem` among the decisions, §6a) -- and,
-with it, the ARC's share of the memory (`arc`, [`storage`](storage.md#the-arc)).
+with it, the ARC's share of the memory left once what the machine runs has
+its share (`arc`, [`storage`](storage.md#the-arc)).
 
 | Target | What it writes |
 | --- | --- |

@@ -129,6 +129,10 @@ atomos-ingress = { workspace = true }
 # The program's budgets, layout and object, each network's statement and
 # the units' names, as the build and the units share them (decision 0086).
 atomos-ingress-definition = { workspace = true }
+# What the image carries of the machine's own memory and of its other
+# slices' shares, read as `atomos-pools arc` reads them, beside which the
+# claim `storage:arc` works out the ARC's most.
+atomos-init-interface = { workspace = true }
 # Which sources a forged flood is drawn from and a network's masks, by the
 # one vocabulary of an address's prefix and scope the machine's firewall is
 # written by (decision 0364).
@@ -151,6 +155,9 @@ atomos-json = { workspace = true }
 # A test's JSONPath query (RFC 9535) asked of a page's answer by the prober,
 # read by the one reader the configuration is checked with (decision 0288).
 atomos-jsonpath = { workspace = true }
+# The ARC's most by decision 0152's one rule, as `atomos-pools arc` writes
+# it: a leaf on nothing.
+atomos-layer-memory = { workspace = true }
 # A multicast DNS query read as the scan service's browse reads its
 # answers, by the one reader of mDNS's messages (decision 0271): the
 # queries the scanners' responder answers.

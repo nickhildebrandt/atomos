@@ -1692,7 +1692,7 @@ fn a_claim_asked_again_finds_its_pool_freed_of_the_attack_before() {
     assert!(
         script.contains(
             "zfs destroy -r data/atomos-attack >/dev/null 2>&1; zpool wait -t free data; zpool \
-             sync data; zpool sync data; zfs create -o mountpoint=/run/atomos-attack"
+             sync data; zpool sync data; { zfs create -o mountpoint=/run/atomos-attack"
         ),
         "{script}"
     );

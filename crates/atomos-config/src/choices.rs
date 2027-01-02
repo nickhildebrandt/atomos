@@ -685,8 +685,10 @@ impl Asked<'_> {
     }
 
     /// `file_cache`: a choice on a machine with a pool, and nothing on one
-    /// without, where it is refused; refused at 100 % too, a limit OpenZFS
-    /// ignores, as it takes `zfs_arc_max` only below all the memory. None
+    /// without, where it is refused; refused at 100 % too, all of the memory
+    /// left once what the machine runs has its share, which leaves that no
+    /// room to grow into but what the cache gives back as the kernel
+    /// reclaims (measurement 0609). None
     /// where it does not apply, or is missing, which `missing` then says.
     fn file_cache(&self, missing: &mut Vec<Missing>) -> Result<Option<Spanned<Share>>, Error> {
         let written = &self.machine.file_cache;
@@ -708,10 +710,14 @@ impl Asked<'_> {
                 self.path,
                 at(share),
                 "file_cache",
-                ("a file cache of all the memory", "file_cache below 100%"),
+                (
+                    "a file cache of all the memory left",
+                    "file_cache below 100%",
+                ),
                 format!("file_cache: {}", share.value),
-                "write less than 100%: OpenZFS ignores a limit of all the memory and keeps its \
-                 own, so the cache would not be held to what is written",
+                "write less than 100%: a cache of all the memory left once what the machine \
+                 runs has its share leaves it no room to grow into but what the cache gives back \
+                 as the kernel reclaims, and each service that asks for memory then waits for it",
             )),
             (false, Some(share)) => Ok(Some(share.clone())),
             (false, None) => {

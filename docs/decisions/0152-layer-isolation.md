@@ -101,6 +101,15 @@ profile: in systemd's own `system.slice`, beside no layer and without
 consoles' unit's start it has queued; weighed to the kernel's killer as
 the clock's layer, which ends the interim placement above; the halting
 desktop's QEMU claims hold that it finishes before the consoles' unit ·
+**Amended 2027-01-01** (block fillstall, open-reds row bc1c821ae5,
+[measurement 0609](../measurements/0609-the-base-s-stall-for-memory-while-a-disk-fills.md)):
+§4 -- the reserve this paragraph leaves beside the workload is the one
+reckoning of the machine's memory the file cache ZFS keeps (the ARC) is
+held to as well: its most is `file_cache`'s share of the memory left once
+the reserve is taken (`atomos_layer_memory::cache_most`), never of all of
+it, as Q-518 says; of all of it, on the flagship's office machine, the
+cache and what the machine holds of its own came to more than the machine,
+and the base's services waited for memory while a disk filled ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for

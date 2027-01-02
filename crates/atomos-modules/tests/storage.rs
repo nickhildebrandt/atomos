@@ -705,6 +705,21 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     let share = atomos_hardware::memory::Share::read(&text(&image, atomos_pools_model::arc::SHARE))
         .expect("a share atomos-pools reads");
     assert_eq!(share.percent(), 50);
+    // Said as a share of the memory left once what the machine runs has its
+    // share, as the ARC's unit reckons it (Q-518), never of all of it: in
+    // the file's comment and in the build's decision that wrote it.
+    let written = text(&image, atomos_pools_model::arc::SHARE);
+    assert!(
+        written.contains(
+            "the ARC's share of the memory left once what the machine runs has its share, 50 %"
+        ),
+        "{written}"
+    );
+    assert!(
+        written
+            .contains("the ZFS ARC holds at most of the memory left\n# once what the machine runs"),
+        "{written}"
+    );
     // Written on the machine at every start, once ZFS is loaded and before
     // any pool is created or imported, by root holding no capability, who
     // may write OpenZFS's parameter and nothing else.
