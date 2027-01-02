@@ -203,13 +203,17 @@ pub fn words(value: &str) -> String {
 }
 
 /// A value the kernel takes for a setting that holds `value`, and that is
-/// not it: a number one less, or one more where it is nought or less --
-/// every one of the counts and switches a claim asks takes it -- and a word
-/// of its own for a text.
+/// not it: half a number above one, rounded down, nought for one, or one
+/// more where it is nought or less -- every one of the counts and switches
+/// a claim asks takes it -- and a word of its own for a text. Half, not one
+/// less: a setting the kernel keeps in its own ticks reads back what it
+/// kept, so that one millisecond less of `net.ipv4.icmp_ratelimit`'s 1000
+/// reads 1000 again at 250 ticks a second (Linux's
+/// `proc_dointvec_ms_jiffies`), and the claim held while broken.
 #[must_use]
 pub fn another(value: &str) -> String {
     match words(value).parse::<i64>() {
-        Ok(number) if number > 0 => (number - 1).to_string(),
+        Ok(number) if number > 0 => (number / 2).to_string(),
         Ok(number) => (number + 1).to_string(),
         Err(_) => "atomos-broken".to_owned(),
     }
@@ -437,9 +441,10 @@ mod tests {
             ("0", "1"),
             ("1", "0"),
             ("2", "1"),
-            ("3", "2"),
-            ("10", "9"),
-            ("432000", "431999"),
+            ("3", "1"),
+            ("10", "5"),
+            ("1000", "500"),
+            ("432000", "216000"),
             ("-1", "0"),
             ("|/bin/false", "atomos-broken"),
         ] {
