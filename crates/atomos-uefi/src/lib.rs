@@ -224,7 +224,18 @@ impl Firmware for Machine {
         let mut loaded = self
             .loaded
             .of_the_kernel(&self.tables, &pages, command_line);
-        let status = self.tables.start_kernel(&pages, plan.entry, &mut loaded);
+        // Looked at again right before the kernel's entry, whatever the
+        // initrd: one registered while the stub started -- beside an empty
+        // initrd, which registers nothing to be refused against, or on a
+        // handle other than the stub's -- is refused as one before
+        // (REQ-BOOT-272).
+        let status =
+            if self.tables.initrd_handle() == registered.as_ref().map(raw::Registered::handle) {
+                self.tables.start_kernel(&pages, plan.entry, &mut loaded)
+            } else {
+                self.say(LATE_INITRD);
+                raw::SECURITY_VIOLATION
+            };
         self.unprotect(&pages, plan);
         drop(registered);
         Status(status)
@@ -483,6 +494,47 @@ mod tests {
             )
         );
         fake(|fake| assert!(fake.installed.is_empty() && fake.attributed.is_empty()));
+    }
+
+    /// Verifies: REQ-BOOT-272. Technique: partition -- an empty initrd,
+    /// which registers nothing, with an initrd registered by another program
+    /// after the stub looked, and with none. Oracle: REQ-BOOT-272 -- the
+    /// initrd looked at again right before the kernel's entry, whatever the
+    /// stub's own: one registered is answered `EFI_SECURITY_VIOLATION`,
+    /// saying so, the kernel's entry never called and its pages given back;
+    /// with none the start goes on to the entry.
+    #[test]
+    fn an_initrd_registered_beside_an_empty_one_is_refused_before_the_kernel() {
+        let mut machine = machine(Box::leak(alloc::vec![0u8; 0x1000].into_boxed_slice()), b"");
+        let plan = two_sections();
+        let kernel = [0x90u8; 0x400];
+        let parts: [&[u8]; 0] = [];
+        let initrd = Initrd::of(&parts);
+        assert!(initrd.is_empty());
+        fake(|fake| fake.registered = true);
+        assert_eq!(
+            machine.start(&initrd, &plan, &kernel, b""),
+            Status(raw::SECURITY_VIOLATION)
+        );
+        assert_eq!(
+            said().last().map(alloc::string::String::as_str),
+            Some(
+                "atomos-stub: an initrd was registered by another program while this one \
+                 started; this UKI starts with its own initrd alone, so the start is refused\r\n"
+            )
+        );
+        fake(|fake| {
+            assert_eq!(fake.entered, None, "the kernel's entry never called");
+            assert!(fake.allocated.is_empty(), "the pages given back");
+            assert!(fake.installed.is_empty(), "nothing registered");
+            fake.registered = false;
+        });
+        // None registered: the start goes on to the entry, which this plan
+        // puts past the kernel's memory.
+        assert_eq!(
+            machine.start(&initrd, &plan, &kernel, b""),
+            Status(raw::LOAD_ERROR)
+        );
     }
 
     /// Verifies: REQ-BOOT-275, REQ-BOOT-277. Technique: partition -- pages
