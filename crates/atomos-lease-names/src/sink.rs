@@ -98,6 +98,20 @@ pub fn records(named: &Named) -> BTreeMap<Name, Vec<Record>> {
 /// each name of `wanted` it does not hold as wanted added -- every one,
 /// where it holds none any more (`whole`: it read its configuration again).
 ///
+/// How a round is told is a promise to atomos-testd's name claims
+/// (`name-refused`, `name-held`, its `probe::names`): what the round takes
+/// back in one `local_datas_remove`, then every record it gives or gives
+/// anew in one `local_datas`, in the names' order ([`Name`]'s, label by
+/// label from the root) -- and the rounds follow Kea's file in the order
+/// of its lines ([`crate::program`]). The prober judges a client's name
+/// once the resolver answers the name of a witness -- a client of its own
+/// that asked after that client, for a name of the same domain that sorts
+/// after the one asked for -- and the round that named the witness, or
+/// one before it, told the client's name first. Told name by name, or out
+/// of that order, a witness could be answered before a name wrongly given,
+/// and a name claim would hold on a router that gives the name away; a test
+/// below holds the order.
+///
 /// # Errors
 ///
 /// [`Error`], at the first command not done; what came before stays told.
@@ -279,6 +293,73 @@ mod tests {
                 after.values().flatten().cloned().collect()
             )]
         );
+    }
+
+    /// Verifies: M5.296 (the prober's name claims judged at the router's
+    /// naming of a witness). Requirement: a round's records reach the
+    /// resolver in one telling after what it takes back, in the names'
+    /// order -- the order atomos-testd's witness leans on. Technique: a
+    /// round that takes a name back, gives a name, moves one and names a
+    /// witness beside a name of the domain above, told by a resolver that
+    /// keeps its commands. Oracle: [`tell`]'s description.
+    #[test]
+    fn a_round_is_told_in_one_telling_after_what_it_takes_back_in_the_names_order() {
+        let before = records(&named(
+            &[
+                ("desk.lan.example.com", 100),
+                ("laptop.lan.example.com", 101),
+            ],
+            &[],
+        ));
+        // The desk gone, the laptop moved, a client asking for a name
+        // that was wrongly given, and the witness that asked after it.
+        let after = records(&named(
+            &[
+                ("laptop.lan.example.com", 102),
+                ("wpad.lan.example.com", 103),
+                ("zz-witness-0a1b2c3d4e5f.lan.example.com", 104),
+            ],
+            &[("mail.example.com", 103)],
+        ));
+        let mut resolver = Kept::default();
+        assert!(tell(&mut resolver, &before, &after, false).is_ok());
+        let [
+            Command::LocalDatasRemove(removed),
+            Command::LocalDatas(added),
+        ] = &resolver.commands[..]
+        else {
+            panic!(
+                "not one taking back and one telling: {:?}",
+                resolver.commands
+            )
+        };
+        assert_eq!(
+            removed,
+            &[
+                name("100.10.168.192.in-addr.arpa"),
+                name("101.10.168.192.in-addr.arpa"),
+                name("desk.lan.example.com"),
+                name("laptop.lan.example.com"),
+            ]
+        );
+        // Every record in the names' order, the witness's after the name
+        // given under its domain -- and the domain above's `mail` after
+        // both, label by label from the root, though its text sorts first.
+        assert!(
+            added.is_sorted_by(|one, next| one.name <= next.name),
+            "{added:?}"
+        );
+        let at = |text: &str| {
+            added
+                .iter()
+                .position(|record| record.name == name(text) && matches!(record.data, Data::A(_)))
+                .unwrap_or_else(|| panic!("{text} is not told: {added:?}"))
+        };
+        let witness = at("zz-witness-0a1b2c3d4e5f.lan.example.com");
+        assert!(at("wpad.lan.example.com") < witness);
+        assert!(at("laptop.lan.example.com") < witness);
+        assert!(witness < at("mail.example.com"));
+        assert_eq!(added.len(), 7, "{added:?}");
     }
 
     #[test]

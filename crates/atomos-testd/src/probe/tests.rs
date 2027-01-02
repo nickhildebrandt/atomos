@@ -609,12 +609,15 @@ pub(super) fn on_lan() -> Prober {
     prober
 }
 
-/// What a test's asker was asked to run and within what bound, and
-/// what its waiter waited for, in the order they were done.
+/// What a test's asker was asked to run and within what bound, what its
+/// runner ran, and what its waiter waited for, in the order they were
+/// done.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Done {
     /// A command run, with the bound it was run within.
     Asked(Vec<String>, std::time::Duration),
+    /// A command run by a runner, which has no bound of its own.
+    Ran(Vec<String>),
     /// A pause waited out.
     Waited(std::time::Duration),
 }

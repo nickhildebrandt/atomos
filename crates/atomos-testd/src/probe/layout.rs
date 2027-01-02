@@ -286,6 +286,17 @@ fn stand(network: &Network, index: usize) -> Stand {
 /// machine's nor one it hands out: the highest host address there is that is
 /// free.
 fn beside(address: Ipv4Addr, prefix: u8, range: Option<(Ipv4Addr, Ipv4Addr)>) -> Option<Ipv4Addr> {
+    free((address, prefix), &[address], range)
+}
+
+/// An address in the network of `address`/`prefix` that is none of
+/// `taken` and none `range` hands out: the highest host address there is
+/// that is free -- none in a network of two hosts or fewer.
+pub(super) fn free(
+    (address, prefix): (Ipv4Addr, u8),
+    taken: &[Ipv4Addr],
+    range: Option<(Ipv4Addr, Ipv4Addr)>,
+) -> Option<Ipv4Addr> {
     if prefix > 30 {
         return None;
     }
@@ -295,7 +306,7 @@ fn beside(address: Ipv4Addr, prefix: u8, range: Option<(Ipv4Addr, Ipv4Addr)>) ->
     };
     (base + 1..broadcast)
         .rev()
-        .find(|candidate| *candidate != u32::from(address) && !handed(*candidate))
+        .find(|candidate| !taken.contains(&Ipv4Addr::from(*candidate)) && !handed(*candidate))
         .map(Ipv4Addr::from)
 }
 

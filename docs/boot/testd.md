@@ -243,7 +243,7 @@ read them with it.
 | `routed` | lookups, eight fields each, one at least: the destination; the link a forwarded packet arrives on and its source, or `-` and `-` for a packet the machine sends; the mark it carries or `-`; the link it must leave by; the router it must go through or `-`; the table of the route that must answer, or `-`, and its metric, or `-` where the claim leaves it to the route's writer -- a metric of no table is refused. The claim is that the kernel's lookup of each (`RTM_GETROUTE` with `RTM_F_FIB_MATCH`, the rules and tables asked as the packet would ask them, `atomos_netlink::route::lookup_message`) is answered by a route that leaves by that link -- through that router, of that table, at that metric, where each is named; a refusal of the kernel's, such as an unreachable route, fails it, naming the refusal |
 | `sent-refused` | link, address; the claim is that one UDP datagram to the address's discard port, sent from a socket bound to the link (`SO_BINDTODEVICE`) so that it leaves by that link whatever the routes say, is refused by the kernel before it leaves (`EPERM`, the firewall's drop in `output`); a datagram sent, or another refusal, fails it. Not `ping`: Debian's says nothing of a send the firewall refused |
 | `lease-aside` | network, the machine's first way out or `-` where it has none, an address only a default route leads to, the network's written range or `-`, the machine's other networks learnt by DHCP that are no way out, joined by commas, or `-`, the networks the machine serves, joined by commas, or `-`; the claim is that a lease on a network that is no way out answers for no more than it may (Q-330): every IPv4 address the kernel holds on the network's link -- with the length of the subnet its lease handed -- lies in the private ranges (`atomos_ip_address::private_blocks`) or in the written range, and that range is no wider than the subnet, else it fails naming `networks.range`, the field to write; an address of that subnet other than the machine's -- its first host, its server's among it -- is answered by the network's own link, as a renewal's answer by unicast is routed back (the study leasewayout's G1) -- or by another network that is no way out the claim names, whose wider private route is asked first, which today's NetworkManager path leaves standing (decision 0137's note of 2026-12-31, G3, accepted until 12-netswitch), never by the way out, a way out in its place or any other link; and, with a way out, the kernel's lookup of the address (as `routed` asks it) leaves by the way out, and the lookup of the router that answer goes through leaves by the way out too, and so does the lookup of each resolver the way out's lease names (DHCP option 6, read through `nmcli -t -f DHCP4 device show <way out>`; the coordinator's ruling of review 2's decision 3, 2026-12-31) -- a failure names the table, the prefix, the link and the router that answered instead --, or, with none, the kernel refuses the lookup, no route leading there; and a packet to that address arriving on each network the machine serves, from a host of it, is forwarded alike -- by the way out, or with none refused |
-| `name-refused`, `name-held` | network, a whole name -- as the network qualifies it, or, for `lease_name_in_its_subdomain`, the public one under the instance's domain -- and the hardware addresses to ask from -- one, or two for `name-held`, each claim's its own; the claim is that a client of the prober's own, a `macvlan` card of the last address in a network namespace of its own beside the wire, asking DHCP for the name's first label (busybox's `udhcpc -x hostname:`), is not given it: fifteen seconds later the router's resolver answers it with none of that client's addresses (`dig`). `name-held` first has a client of the first address ask for it, and waits until the router answers it with that client's address; then the second asks, and the name is still the first's alone. Each client gives its lease back after (`-R`), and its namespace is taken away ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
+| `name-refused`, `name-held` | network, a whole name -- as the network qualifies it, or, for `lease_name_in_its_subdomain`, the public one under the instance's domain -- and the hardware addresses to ask from -- one, or two for `name-held`, each claim's its own; the claim is that a client of the prober's own, a `macvlan` card of the last address in a network namespace of its own beside the wire, asking DHCP for the name's first label (busybox's `udhcpc -x hostname:`), is not given it: once the router named a witness, the router's resolver answers it with none of that client's addresses (`dig`). The witness is a client of the prober's that asks after it, of that client's address with `0x10` set in its last byte, for a label of its own (`zz-witness-` and twelve hexadecimal digits of the kernel's randomness, sorting after every label a claim asks for under its lease's domain), and is named once the router's resolver answers that label, under the domain the witness's lease named, with the witness's own address. The service that names the leases (`atomos-lease-names`) follows Kea's file round by round, in the order of its lines, and tells the resolver a round's names in one telling (`atomos_lease_names::sink::tell`): the names it takes back in one `local_datas_remove`, then the records of every name it gives or gives anew in one `local_datas`, in the names' order -- label by label from the root (`atomos_dns::name::Name`'s order). Kea wrote the asking client's lease before the witness's, so the round that named the witness, or one before it, decided the asking client's name, and told any name it gave that client first. The resolver is asked for the witness every second, fifteen times at the most, from the witness's lease on; where there is no witness -- no randomness, no client, no domain, or a name that does not sort before the witness's, as a public name under the instance's domain may not -- fifteen seconds are waited out at once. The answer says which it was judged by, and why there was no witness. `name-held` first has a client of the first address ask for it, and waits until the router answers it with that client's address; then the second asks, and the name is still the first's alone. Each client gives its lease back after (`-R`), and its namespace is taken away ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
 | `names-reloaded` | network, a whole name under the network's domain, the hardware address to ask from; asked of both machines in turn. The prober's half: a client of its own, as `name-refused`'s, asks DHCP for the name's first label and keeps the lease -- it gives nothing back, and the claim asked again takes the client away and makes it afresh, from the same address, which Kea hands the lease it holds -- and the claim holds once the router's resolver answers the name with that client's address, asked once a second for fifteen seconds (`dig`); it says the address. The machine's half: once the prober's half held, `atomos test` tells the machine [`reloaded <name>`](#asked-on-its-line), and the claim fails, as the prober's, where the machine says the name was lost: its daemon says `elsewhere` of the kind in its own round ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
 | `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. DHCP's port, `udp/67`, is not scanned: a server answers a client that is not relayed at the client's port, 68, never at the port nmap's DHCPINFORM waits at (RFC 2131, 4.1), so a scanner finds every DHCP server silent. It answers where the prober stood on the network as the machine's client and the machine's server handed it an address -- told by the server identifier handed with it (RFC 2131, 4.3.1), which is to be the machine's address there, since any server on the link answers a broadcast; asked afresh in a round after the first and of a claim asked by its id -- and from any other network never. `port-open udp/67` from the network itself is asked the same way. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)). Each probe is a SYN nmap sends itself, on either clock: a probe that connects holds one of the 1,014 sockets nmap watches until it is answered or given up, so that where answers come slowly -- on the virtual clock, or across a link the `delay` disturbance holds -- a scan by connecting ran at a thousand ports a second ([measurement 0199](../measurements/0199-the-switch-holds-a-degraded-link.md), its amendment). On the virtual clock each probe is waited for two seconds at the least, as the emulated machine answers later than nmap would wait, and nmap counts by the wall clock the prober sets to the machine's ([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)) |
 | `encrypted`, `encrypted-not` | network, the network whose address of this machine is asked, `tcp/<port>`; the claim is that OpenSSL's client, from that network, makes a handshake there, whatever the certificate -- or, `encrypted-not`, connects and makes none. A port that does not answer fails either |
@@ -1754,10 +1754,10 @@ out the client's every try, three of two seconds; asked once for each claim
 of a network, they had been a round's minute. The names a client of a network
 asks for (`name-refused`, `name-held`, `names-reloaded`, [above](#the-file-it-reads)) are asked all beside each
 other, each from hardware addresses of its own -- a card and a network
-namespace named by the address, `ask` and its twelve digits: each waits
-fifteen seconds for the service that names the leases, and a network's
-three one after another had been forty-five seconds of every round (stage
-3 at 4ddb22d9, and at c4329a0a).
+namespace named by the address, `ask` and its twelve digits, its witness's
+too: each waits for the service that names the leases, and a network's
+three one after another, fifteen seconds each then, had been forty-five
+seconds of every round (stage 3 at 4ddb22d9, and at c4329a0a).
 
 **`reloaded <name>`**, to the machine's own daemon, reloads its resolver
 and asks it the name of a lease the prober keeps (`names-reloaded`): the
@@ -2387,12 +2387,12 @@ into, the router of somebody else's that translates addresses, handing the
 machine an address out of the network's own `range` (Q-330) -- what the
 machine accepts its inward services from -- and the machine's way out.
 
-**An address the prober takes** -- its wire's lease, and every lease a
-client of its own beside the wire takes for a claim (`name-refused`,
-`name-held`, `dhcp-flood-withstood`), or asks for again as it gives its
-lease back -- is probed before it is used, as RFC 5227 (2.1) has a host
-probe one: busybox's client sends one ARP probe and listens for 450 ms -- as
-long as atomos's own client probes in all ([decision
+**An address the prober takes** -- its wire's lease, and every lease a client
+of its own beside the wire takes for a claim (`name-refused`, `name-held` and
+their witnesses, `dhcp-flood-withstood`, the SSH auditor's), or asks for again
+as it gives its lease back -- is probed before it is used, as RFC 5227 (2.1)
+has a host probe one: busybox's client sends one ARP probe and listens for 450
+ms -- as long as atomos's own client probes in all ([decision
 0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md)) --
 declines the address where another card answers for it (`DHCPDECLINE`), and
 asks again ten seconds later (RFC 2131, 3.1.5); it announces nothing. A
@@ -2714,17 +2714,33 @@ Debian's `+deb<release>u<update>`, or a word after the software with a part
 after a `-` that begins with a digit, as `Debian-7+deb13u4` and
 `Ubuntu-3ubuntu13` say it; where it could not hear the server, why, after
 `identify-ssh: `. The software and its version stay: they are the
-protocol's (RFC 4253, section 4.2). The prober then waits as after an
-audit.
+protocol's (RFC 4253, section 4.2). It is asked from where the audit is.
 
 Not asked by the audit, by design: the software a server names, which `ssh-audit` held to
 its list of known vulnerabilities by version -- what an image ships is its
 build's to answer, and a version says nothing of what was patched into it
 -- and the host key itself, which a server shows only once a key is agreed:
 a kind outside the cut is found by its name. Against a server that
-answers, the audit takes a few milliseconds. The prober then waits until
-the client's share of the server's connection limit is given back
-([`ssh_limit`](../../crates/atomos-cli/tests/ssh_limit.rs)).
+answers, the audit takes a few milliseconds.
+
+The auditor asks from an address of its own beside the prober's, on a card
+of its own (`02:00:00:00:16:01`, in a namespace of its own as the name
+claims' clients are): leased where the prober leases its own, and given back
+after; set, the highest address free, where the prober runs the network or
+stands beside the machine's fixed address, the machine its way on. The
+firewall limits how many SSH connections one sender's address starts
+(atomos-config's `openings::SSH`), and counted with what the prober's own
+address asks of port 22 (its port claims, its scans, an operator's logins),
+an audit and the claim after it were once six within two seconds, and the
+sixth was dropped, read as a port that does not answer (QA, 2026-12-09).
+Counted apart, neither waits for the other's share to be given back, which
+the firewall says nothing of. Where no card can stand beside the prober's (a
+link the machine dials, a tunnel) or no address is free to set, the auditor
+asks from the prober's own address, and the prober then waits until that
+address's share of the limit is given back, from the rate and burst of its
+own data, which atomos-cli's
+[`ssh_limit`](../../crates/atomos-cli/tests/ssh_limit.rs) test holds to
+`openings::SSH`'s.
 
 It replaced `ssh-audit` (roadmap M4.182, 2026-12-25), which kept Python in
 the prober and with it, by Python's dependency on `dpkg`, the package

@@ -1042,25 +1042,26 @@ impl Prober {
             // An echo, which crosses by a rule of its own.
             Check::Echoed { from, to, answered } => self.crossing(from, to, Asked::Echo, *answered),
             // The SSH server, audited or asked how it identifies itself, each
-            // by this daemon again, a pause after it for the connection it
-            // took (`ssh_asked`).
+            // by this daemon again, from the auditor's own address -- or from
+            // the prober's, a pause after it for the connection it took
+            // (`ssh_asked`).
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill, of which the server's limiter says nothing"
+                reason = "the probe's pause, handed in so that its tests run without one: where the auditor asks from the prober's own address, that client's share of the SSH server's connection limit let refill, of which the server's limiter says nothing"
             )]
             Check::SshAudited { network, on } => self.ssh_asked(
                 "ssh-audited",
                 (network, on),
-                (&output_within, &std::thread::sleep),
+                (&run, &output_within, &std::thread::sleep),
             ),
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill, of which the server's limiter says nothing"
+                reason = "the probe's pause, handed in so that its tests run without one: where the auditor asks from the prober's own address, that client's share of the SSH server's connection limit let refill, of which the server's limiter says nothing"
             )]
             Check::SshIdentified { network, on } => self.ssh_asked(
                 "ssh-identified",
                 (network, on),
-                (&output_within, &std::thread::sleep),
+                (&run, &output_within, &std::thread::sleep),
             ),
             Check::JoinedAs { network, peer, out } => self.as_device(network, peer, *out),
             Check::LogsIn { network, account } => {
@@ -1209,7 +1210,7 @@ impl Prober {
             } => self.waited((network, on), *port, *within, *answered),
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill after an SSH audit, of which the server's limiter says nothing"
+                reason = "the probe's pause, handed in so that its tests run without one: where the auditor asks from the prober's own address, that client's share of the SSH server's connection limit let refill after an SSH audit, of which the server's limiter says nothing"
             )]
             Check::Audited {
                 network,
@@ -1219,7 +1220,7 @@ impl Prober {
             } => self.audited_by(
                 (network, on),
                 (target, *answered),
-                (&output_within, &std::thread::sleep),
+                (&run, &output_within, &std::thread::sleep),
             ),
             // What the machine's reflector passes between two networks, its
             // devices labelled anew each time it is asked.
@@ -1609,8 +1610,8 @@ fn asker(claim: &Claim) -> Option<Asker<'_>> {
 /// then the rest, one by one. A port the firewall drops is a connection
 /// waited for until it is given up, and the waits of four networks, one
 /// after another and after the scans, were the round's longest part; a name
-/// asked for waits the service that names the leases its time, fifteen
-/// seconds, and the names of a network one after the other were the next
+/// asked for waits for the service that names the leases, and the names of
+/// a network one after the other, fifteen seconds each then, were the next
 /// (stage 3 at 4ddb22d9 and at c4329a0a: three of them, forty-five seconds
 /// of every round). The names after the scans, never beside them: a name
 /// refused is proven by a time -- not given within the fifteen seconds the
@@ -1698,9 +1699,10 @@ fn asked_in_lanes(
 }
 
 /// Whether a claim asks for a name, as a client asks DHCP for one and then
-/// the network's resolver -- a claim that takes the service that names the
-/// leases its time, from hardware addresses its own (the configuration's
-/// `ASKING`), and nothing of another claim's.
+/// the network's resolver -- a claim that waits for the service that names
+/// the leases, from hardware addresses its own (the configuration's
+/// `ASKING`, and its witness's, [`hardware::witness`]), and nothing of
+/// another claim's.
 fn named(claim: &Claim) -> bool {
     matches!(
         claim.check,

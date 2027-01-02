@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::lookup::{addressed_in, dug, reversed, routed_via};
+use super::lookup::{addressed_in, reversed, routed_via};
 use super::unleased::{Unleased, heard, unleased_in};
 use super::world::resolver;
 use super::{ARRIVING, Prober, RUN, Stand, as_argument, itself, run};
@@ -302,14 +302,6 @@ pub(super) fn scripts(directory: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// How long the router takes at most to give a lease its name, or to
-/// refuse it: the service that names the leases reads Kea's file at every
-/// line Kea adds and every ten seconds besides -- and five more.
-pub(super) const NAMED_WITHIN: Duration = Duration::from_secs(15);
-
-/// How often the router's resolver is asked whether a name is given yet.
-pub(super) const ASKED_EVERY: Duration = Duration::from_secs(1);
-
 /// What runs a command and hears what it printed, or why it failed: [`run`],
 /// or a test's stand-in.
 pub(super) type Runner<'a> = &'a dyn Fn(&[&str]) -> Result<String, String>;
@@ -467,7 +459,17 @@ pub(super) fn handed_to(
     label: &str,
     runner: Runner<'_>,
 ) -> Result<Ipv4Addr, Unleased> {
-    runner(&words(&exchanged(
+    handed_under(client, label, runner).map(|(address, _)| address)
+}
+
+/// [`handed_to`], and the domain the network named with the address --
+/// none where it named none ([`domain_in`]).
+pub(super) fn handed_under(
+    client: &Client,
+    label: &str,
+    runner: Runner<'_>,
+) -> Result<(Ipv4Addr, Option<String>), Unleased> {
+    let printed = runner(&words(&exchanged(
         &client.namespace,
         Exchange::Taken,
         (3, 2),
@@ -487,6 +489,7 @@ pub(super) fn handed_to(
     ])
     .map_err(Unleased::Unasked)?;
     address_shown(&shown)
+        .map(|address| (address, domain_in(&printed)))
         .ok_or_else(|| Unleased::Unasked(format!("{} was handed no address", client.made)))
 }
 
@@ -612,157 +615,6 @@ pub(super) fn given_back(namespace: &str, client: &Client, label: &str, runner: 
         Some(label),
     )));
     left_nothing(namespace, client, runner);
-}
-
-/// The addresses the resolver at `resolver` answers `name` with, asked from
-/// `namespace`: none, where it says the name is nobody's.
-fn answered_with(
-    namespace: &str,
-    resolver: Ipv4Addr,
-    name: &str,
-    runner: Runner<'_>,
-) -> Result<Vec<Ipv4Addr>, String> {
-    let at = format!("@{resolver}");
-    let said = runner(&[
-        "ip", "netns", "exec", namespace, "dig", "+time=2", "+tries=2", &at, name, "A",
-    ])?;
-    dug(&said)
-        .map(|answer| answer.addresses)
-        .ok_or_else(|| format!("the resolver at {resolver} did not answer {name}"))
-}
-
-/// Addresses, as a person reads them.
-fn listed(addresses: &[Ipv4Addr]) -> String {
-    if addresses.is_empty() {
-        return "nothing".to_owned();
-    }
-    let listed: Vec<String> = addresses.iter().map(ToString::to_string).collect();
-    listed.join(", ")
-}
-
-/// Whether a client asking DHCP for `name` -- its first label -- on the
-/// network in `namespace`, whose resolver is at `resolver`, from the last
-/// of `asking`'s hardware addresses, is not given it; where there are two,
-/// after a client of the first asked for it first, which keeps it. Every
-/// client of the prober's that asked gives its lease back after, whatever
-/// was answered.
-pub(super) fn name_refused(
-    (namespace, resolver): (&str, Ipv4Addr),
-    name: &str,
-    asking: &[&str],
-    (runner, wait): (Runner<'_>, Waiter<'_>),
-) -> Answer {
-    let label = name.split('.').next().unwrap_or(name);
-    let mut asked = Vec::new();
-    let answer = refused_to(
-        (namespace, resolver),
-        (name, label),
-        asking,
-        (runner, wait),
-        &mut asked,
-    );
-    for client in &asked {
-        given_back(namespace, client, label, runner);
-    }
-    answer
-}
-
-/// [`name_refused`]'s asking, each client it made put in `asked`.
-fn refused_to(
-    (namespace, resolver): (&str, Ipv4Addr),
-    (name, label): (&str, &str),
-    asking: &[&str],
-    (runner, wait): (Runner<'_>, Waiter<'_>),
-    asked: &mut Vec<Client>,
-) -> Answer {
-    let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
-    // A client handed no address asks no name: not asked, and no answer or
-    // a refusal where that was the machine's.
-    let unleased = |why: Unleased| why.answered(|why| format!("not asked: {why}"));
-    let mut ask = |hardware: &str| {
-        let (client, made) = client(namespace, hardware, runner);
-        let leased = made
-            .map_err(Unleased::Unasked)
-            .and_then(|()| handed_to(&client, label, runner));
-        asked.push(client);
-        leased
-    };
-    let (holding, [last]) = asking.split_at(asking.len().saturating_sub(1)) else {
-        return unasked(format!("{asking:?} is no hardware address to ask from"));
-    };
-    // The first client, where the name is to be held, given it.
-    let mut first = None;
-    if let [holding] = holding {
-        let own = match ask(holding) {
-            Ok(own) => own,
-            Err(why) => return unleased(why),
-        };
-        let given = given_within(
-            (namespace, resolver),
-            (name, own, "the first client to ask for it"),
-            (runner, wait),
-        );
-        if let Err(answer) = given {
-            return answer;
-        }
-        first = Some(own);
-    }
-    // The client that asks for it then.
-    let own = match ask(last) {
-        Ok(own) => own,
-        Err(why) => return unleased(why),
-    };
-    wait(NAMED_WITHIN);
-    let addresses = match answered_with(namespace, resolver, name, runner) {
-        Ok(addresses) => addresses,
-        Err(why) => return unasked(why),
-    };
-    match first {
-        Some(first) if addresses == [first] => Answer::Ok(value(format!(
-            "{name} is answered with {}",
-            listed(&addresses)
-        ))),
-        Some(first) => Answer::Failed(format!(
-            "{name} is answered with {}, and not with {first} alone: the client that asked \
-             for it first keeps it while its lease lasts, and {own} asked second",
-            listed(&addresses)
-        )),
-        None if !addresses.contains(&own) => Answer::Ok(value(format!(
-            "{name} is answered with {}",
-            listed(&addresses)
-        ))),
-        None => Answer::Failed(format!(
-            "{name} is given to a client that asked for it, at {own}: {resolver} answers {}",
-            listed(&addresses)
-        )),
-    }
-}
-
-/// Wait until the resolver at `resolver`, asked from `namespace` once
-/// every [`ASKED_EVERY`], answers `name` with `own`, the address of `who`:
-/// within [`NAMED_WITHIN`], or the claim's answer, which says why not.
-pub(super) fn given_within(
-    (namespace, resolver): (&str, Ipv4Addr),
-    (name, own, who): (&str, Ipv4Addr, &str),
-    (runner, wait): (Runner<'_>, Waiter<'_>),
-) -> Result<(), Answer> {
-    let mut tries = NAMED_WITHIN.as_secs() / ASKED_EVERY.as_secs();
-    loop {
-        let addresses = answered_with(namespace, resolver, name, runner)
-            .map_err(|why| Answer::Unasked(format!("not asked: {why}")))?;
-        if addresses.contains(&own) {
-            return Ok(());
-        }
-        if tries == 0 {
-            return Err(Answer::Failed(format!(
-                "{name} is not given to {who}, at {own}, within {} s: {resolver} answers {}",
-                NAMED_WITHIN.as_secs(),
-                listed(&addresses)
-            )));
-        }
-        tries -= 1;
-        wait(ASKED_EVERY);
-    }
 }
 
 impl Prober {

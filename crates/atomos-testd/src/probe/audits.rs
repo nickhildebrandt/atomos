@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Audits of what the machine serves: the SSH auditor of its SSH server
-//! (roadmap M4.182), paced to what its firewall lets one client start, and
+//! (roadmap M4.182), from an address of its own beside the prober's, and
 //! the TLS checker of a server by its name (Q-249) -- each this daemon run
 //! again inside the namespace it asks from, `audit-ssh` and `audit-tls`,
 //! and each finding something weak, nothing, or no audit at all.
@@ -13,8 +13,10 @@ use std::time::Duration;
 use atomos_test_world::claim::Speaks;
 use atomos_uri::{Authority, Host};
 
-use super::dhcp::Waiter;
-use super::{PATIENCE, Prober, again, as_argument, itself};
+use super::dhcp::{self, Runner, Waiter};
+use super::hardware::Card;
+use super::layout;
+use super::{Address, PATIENCE, Prober, Side, Stand, again, as_argument, itself};
 use crate::answer::{Answer, Failing, Ran, Said, Unran, content, output_within, value};
 
 /// A TLS server an audit names, as `tls` writes one, read by atomos-uri's
@@ -91,14 +93,14 @@ impl Prober {
         &self,
         (network, on): (&str, &str),
         (target, should): (&str, bool),
-        doing: (Asker<'_>, Waiter<'_>),
+        doing: (Runner<'_>, Asker<'_>, Waiter<'_>),
     ) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
             Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
         let found = match (target, tls_target(target)) {
-            ("ssh", _) => ssh_found(&from.namespace, address, doing),
+            ("ssh", _) => ssh_found(from, address, doing),
             // A site of the machine's reads no declared exception.
             (_, Some((name, port, how))) => tls_found(
                 &from.namespace,
@@ -146,6 +148,73 @@ impl Prober {
     }
 }
 
+/// Where the SSH auditor asks the machine's SSH server from, on the network
+/// the prober stands on: an address of its own beside the prober's, on a
+/// card of its own ([`Card::Auditor`]). The firewall limits how many
+/// connections one client starts (atomos-config's `openings::SSH`, keyed on
+/// the sender's address), and counted with what the prober's own address
+/// asks of port 22 -- its port claims, its scans, an operator's logins -- an
+/// audit and the claim after it were six within two seconds from one
+/// address, and the sixth was dropped, read as a port that does not answer
+/// (QA, 2026-12-09). From an address of its own, an audit's connection is
+/// counted apart from theirs, and the prober waits for no share of the limit
+/// to be given back after it -- the firewall says nothing of that. From the
+/// prober's own address ([`Seat::Own`]) it still waits, [`AUDIT_REFILL`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Seat {
+    /// Leased by DHCP, as the prober's own address is there: from the
+    /// machine, or from the machine of the project that runs the network.
+    Leased,
+    /// Set by the prober, on the network it runs for the machine or beside
+    /// the machine's fixed address: `at`, of a network of `prefix` -- the
+    /// highest address there that is free ([`layout::free`]) -- and the
+    /// machine's address there the way `via` to any other.
+    Set {
+        at: Ipv4Addr,
+        prefix: u8,
+        via: Ipv4Addr,
+    },
+    /// The prober's own address: on a link the machine dials, or through a
+    /// tunnel, no card stands beside the prober's, and on a network with no
+    /// address free there is none to set -- nor where the prober stands
+    /// beside a machine whose address is not fixed. An audit from there
+    /// draws on the prober's own share of the limit, and the prober waits
+    /// [`AUDIT_REFILL`] after it.
+    Own,
+}
+
+/// Where the SSH auditor asks from on `side` ([`Seat`]).
+fn seat(side: &Side) -> Seat {
+    let set = |within, taken: &[Ipv4Addr], range, via| {
+        layout::free(within, taken, range).map_or(Seat::Own, |at| Seat::Set {
+            at,
+            prefix: within.1,
+            via,
+        })
+    };
+    match (side.stand, side.network.address) {
+        (Stand::Client | Stand::Leased, _) => Seat::Leased,
+        (
+            Stand::Server {
+                own,
+                target,
+                prefix,
+            },
+            _,
+        ) => set((own, prefix), &[own, target], None, target),
+        (Stand::Beside { own }, Address::Static { address, prefix }) => set(
+            (address, prefix),
+            &[address, own],
+            side.network.range,
+            address,
+        ),
+        _ => Seat::Own,
+    }
+}
+
+/// The name the SSH auditor's client asks for where it leases its address.
+const AUDITOR: &str = "atomos-auditor";
+
 /// How many new SSH connections the machine's firewall lets one client start
 /// a minute, and how many at once: the rate and burst of atomos-config's
 /// `openings::SSH`, which the firewall's rule says as `30/minute burst 5
@@ -165,13 +234,11 @@ const SSH_BURST: u32 =
         Err(_) => panic!("data/ssh-burst holds no number"),
     };
 
-/// How long a client waits after an audit before it asks port 22 again: until
-/// its bucket is full again, and two seconds more. A client's own claims are
-/// asked one after another, but they all draw on its one bucket -- an audit
-/// of `ssh-audit`'s, which opened four connections, and the claim after it
-/// were six within two seconds from one address, and the sixth was dropped,
-/// read as a port that does not answer (QA, 2026-12-09). The auditor opens
-/// one; the claims before it may have taken the rest.
+/// How long the prober waits after an audit asked from its own address
+/// ([`Seat::Own`]) before it asks port 22 again: until its bucket is full
+/// again, and two seconds more. Its own claims are asked one after another,
+/// but they all draw on its one bucket ([`Seat`]); the auditor opens one
+/// connection, and the claims before it may have taken the rest.
 const AUDIT_REFILL: Duration =
     Duration::from_secs((SSH_BURST * 60).div_ceil(SSH_PER_MINUTE) as u64 + 2);
 
@@ -185,24 +252,24 @@ impl Prober {
     /// auditor finds nothing ([`ssh_found`]), its raw answer all the
     /// auditor said, by its digest; `ssh-identified`, held where its
     /// identification names the software alone ([`identification_held`]).
-    /// Each is this daemon run again inside the namespace it asks from, by
-    /// `doing`'s asker, and the waiter then waits out [`AUDIT_REFILL`].
+    /// Each is this daemon run again from the auditor's own address there
+    /// ([`ssh_ran`]), by `doing`'s runner and asker.
     pub(super) fn ssh_asked(
         &self,
         kind: &str,
         (network, on): (&str, &str),
-        doing: (Asker<'_>, Waiter<'_>),
+        doing: (Runner<'_>, Asker<'_>, Waiter<'_>),
     ) -> Answer {
         match self.approach(network, on) {
             Ok((from, address)) if kind == "ssh-identified" => {
-                let ran = ssh_ran(&from.namespace, address, "identify-ssh", doing);
+                let ran = ssh_ran(from, address, "identify-ssh", doing);
                 let ran = ran
                     .as_ref()
                     .map(|ran| (ran.worked, ran.printed.as_str(), ran.complained()))
-                    .map_err(|unran| Answer::from(unran.clone()));
+                    .map_err(Clone::clone);
                 identification_held(ran)
             }
-            Ok((from, address)) => clean_held(ssh_found(&from.namespace, address, doing)),
+            Ok((from, address)) => clean_held(ssh_found(from, address, doing)),
             Err(why) => Answer::Unasked(format!("not asked: {why}")),
         }
     }
@@ -228,43 +295,81 @@ fn identification_held(ran: Result<(bool, &str, &str), Answer>) -> Answer {
     }
 }
 
-/// What the SSH auditor finds of the SSH server at `address`, run inside
-/// `namespace` as this daemon again (`audit-ssh`, [`ssh_ran`]): its
-/// findings, or all it said where it found none -- or the answer of an
-/// audit that could not be made.
+/// What the SSH auditor finds of the SSH server at `address`, run from
+/// `side` as this daemon again (`audit-ssh`, [`ssh_ran`]): its findings, or
+/// all it said where it found none -- or the answer of an audit that could
+/// not be made.
 fn ssh_found(
-    namespace: &str,
+    side: &Side,
     address: Ipv4Addr,
-    doing: (Asker<'_>, Waiter<'_>),
+    doing: (Runner<'_>, Asker<'_>, Waiter<'_>),
 ) -> Result<Audit, Answer> {
-    checked_run(
-        &ssh_ran(namespace, address, "audit-ssh", doing)?,
-        SSH_AUDITOR,
-    )
+    checked_run(&ssh_ran(side, address, "audit-ssh", doing)?, SSH_AUDITOR)
 }
 
-/// This daemon run again as `verb` against port 22 at `address`, inside
-/// `namespace`, by `doing`'s asker within [`PATIENCE`]: how it ended and
-/// what it said, or why it said nothing ([`Unran`]). Whatever came of it, the
-/// waiter then waits out [`AUDIT_REFILL`], so that the client's next claim
-/// on port 22 finds the connection it took given back.
+/// This daemon run again as `verb` against port 22 at `address`, from the
+/// auditor's own address on `side` ([`Seat`]), by `doing`'s asker within
+/// [`PATIENCE`]: how it ended and what it said, or the answer where it said
+/// nothing ([`Unran`]) or was not asked. The auditor's client is made by
+/// `doing`'s runner first, as the name claims' clients are
+/// ([`dhcp::client`]), its address taken, and the client taken away after
+/// -- its lease given back -- whatever came of it. Asked from the prober's
+/// own address instead, `doing`'s waiter then waits out [`AUDIT_REFILL`],
+/// whatever came of it.
 fn ssh_ran(
-    namespace: &str,
+    side: &Side,
     address: Ipv4Addr,
     verb: &str,
-    (ask, wait): (Asker<'_>, Waiter<'_>),
-) -> Result<Ran, Unran> {
-    let address = address.to_string();
-    let ran = itself()
+    (run, ask, wait): (Runner<'_>, Asker<'_>, Waiter<'_>),
+) -> Result<Ran, Answer> {
+    let program = itself()
         .and_then(|path| as_argument(&path))
-        .map_err(Unran::Unstarted)
-        .and_then(|program| {
-            let argv = again(namespace, &program, (verb, &[&address, "22"]));
-            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-            ask(&argv, PATIENCE)
-        });
-    wait(AUDIT_REFILL);
+        .map_err(|why| Answer::from(Unran::Unstarted(why)))?;
+    let address = address.to_string();
+    let asked = |namespace: &str| {
+        let argv = again(namespace, &program, (verb, &[&address, "22"]));
+        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+        ask(&argv, PATIENCE).map_err(Answer::from)
+    };
+    let seat = seat(side);
+    if seat == Seat::Own {
+        let ran = asked(&side.namespace);
+        wait(AUDIT_REFILL);
+        return ran;
+    }
+    let (client, made) = dhcp::client(&side.namespace, &Card::Auditor.written(), run);
+    let ran = made
+        .and_then(|()| seated(&client, seat, run))
+        .map_err(|why| Answer::Unasked(format!("not asked: the SSH auditor's own address: {why}")))
+        .and_then(|()| asked(client.namespace()));
+    if seat == Seat::Leased {
+        dhcp::given_back(&side.namespace, &client, AUDITOR, run);
+    } else {
+        dhcp::left_nothing(&side.namespace, &client, run);
+    }
     ran
+}
+
+/// `client` given its address as `seat` says: leased, asking for
+/// [`AUDITOR`]; or set, with its way to any other network through the
+/// machine.
+fn seated(client: &dhcp::Client, seat: Seat, run: Runner<'_>) -> Result<(), String> {
+    match seat {
+        Seat::Leased => dhcp::leased(client, AUDITOR, run).map(drop),
+        Seat::Set { at, prefix, via } => {
+            let (at, via) = (format!("{at}/{prefix}"), via.to_string());
+            let namespace = client.namespace();
+            run(&["ip", "-n", namespace, "address", "add", &at, "dev", "wire"])
+                .and_then(|_| {
+                    run(&[
+                        "ip", "-n", namespace, "route", "replace", "default", "via", &via, "dev",
+                        "wire",
+                    ])
+                })
+                .map(drop)
+        }
+        Seat::Own => Ok(()),
+    }
 }
 
 /// How long the TLS checker is given for one server: a handful of
@@ -384,30 +489,48 @@ fn checked(printed: &str, complained: &str, worked: bool, called: &str) -> Resul
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::net::Ipv4Addr;
     use std::path::Path;
     use std::time::Duration;
 
     use atomos_test_world::claim::Speaks;
 
-    use super::super::dhcp::Waiter;
+    use super::super::dhcp::{Runner, Waiter};
     use super::super::tests::{Done, ON_LAB, beside_on_lab, on_lan, ran, standing_nowhere};
-    use super::super::{Prober, itself};
+    use super::super::{Address, Prober, Stand, itself};
     use super::{
-        AUDIT_REFILL, Asker, Audit, PATIENCE, SSH_AUDITOR, TLS_CHECKER, audit_answer, audit_tls,
-        checked, checked_run, clean_held, identification_held, tls_target,
+        AUDIT_REFILL, AUDITOR, Asker, Audit, PATIENCE, SSH_AUDITOR, Seat, TLS_CHECKER,
+        audit_answer, audit_tls, checked, checked_run, clean_held, identification_held, seat,
+        tls_target,
     };
     use crate::answer::{Answer, Ran, Unran, content, output_within, value};
 
-    /// What a prober on `lan` ([`on_lan`]) answers `asking` it, by an asker
-    /// that records what it was asked and within what bound, and answers
-    /// `answered` -- worked or not, with what it printed and complained
-    /// of, or not run -- and a waiter that records what it waited: the
-    /// answer, and what was done in the order it was.
-    fn asked_with(
+    /// What a prober answers `asking` it, by a runner that records what it
+    /// ran and answers as the network leases an address, and an asker that
+    /// records what it was asked and within what bound, and answers
+    /// `answered` -- worked or not, with what it printed and complained of,
+    /// or not run: the answer, and what was done in the order it was.
+    fn asked_of(
+        prober: &Prober,
         answered: Result<(bool, &str, &str), &str>,
-        asking: impl FnOnce(&Prober, (Asker<'_>, Waiter<'_>)) -> Answer,
+        asking: impl FnOnce(&Prober, (Runner<'_>, Asker<'_>, Waiter<'_>)) -> Answer,
     ) -> (Answer, Vec<Done>) {
         let done = RefCell::new(Vec::new());
+        let run = |argv: &[&str]| {
+            done.borrow_mut().push(Done::Ran(
+                argv.iter().map(|word| (*word).to_owned()).collect(),
+            ));
+            match argv {
+                [.., "link", "del", _] | ["ip", "netns", "del", _] => {
+                    Err("Cannot find device".to_owned())
+                }
+                _ if argv.contains(&"udhcpc") => Ok("server 192.0.2.1\n".to_owned()),
+                [.., "address", "show", "dev", "wire"] => Ok(
+                    "5: wire    inet 192.0.2.160/24 brd 192.0.2.255 scope global wire\n".to_owned(),
+                ),
+                _ => Ok(String::new()),
+            }
+        };
         let ask = |argv: &[&str], within: Duration| {
             done.borrow_mut().push(Done::Asked(
                 argv.iter().map(|word| (*word).to_owned()).collect(),
@@ -419,52 +542,131 @@ mod tests {
             )
         };
         let wait = |pause: Duration| done.borrow_mut().push(Done::Waited(pause));
-        let answer = asking(&on_lan(), (&ask, &wait));
+        let answer = asking(prober, (&run, &ask, &wait));
         (answer, done.into_inner())
     }
 
-    /// What a prober on `lan` is to do for an SSH claim asked by `verb`:
-    /// run this daemon again as `verb` from its namespace against port 22
-    /// at the machine's address, within [`PATIENCE`], and wait
-    /// [`AUDIT_REFILL`] after.
-    fn ssh_done(verb: &str) -> Vec<Done> {
+    /// [`asked_of`] a prober on `lan` ([`on_lan`]), which leases its address
+    /// there.
+    fn asked_with(
+        answered: Result<(bool, &str, &str), &str>,
+        asking: impl FnOnce(&Prober, (Runner<'_>, Asker<'_>, Waiter<'_>)) -> Answer,
+    ) -> (Answer, Vec<Done>) {
+        asked_of(&on_lan(), answered, asking)
+    }
+
+    /// The auditor's client beside `probe0`'s wire, by its card.
+    const CARD: &str = "ask020000001601";
+
+    /// The auditor's namespace.
+    const SEATED: &str = "probe0-ask020000001601";
+
+    /// Each `ip` command of `lines`, as run.
+    fn ran_lines(lines: &[String]) -> Vec<Done> {
+        lines
+            .iter()
+            .map(|line| Done::Ran(line.split(' ').map(str::to_owned).collect()))
+            .collect()
+    }
+
+    /// What the prober runs to make the auditor's client beside `probe0`'s
+    /// wire, after whatever a run before left of it is taken away.
+    fn made() -> Vec<Done> {
+        ran_lines(&[
+            format!("ip -n {SEATED} link del wire"),
+            format!("ip netns del {SEATED}"),
+            format!("ip -n probe0 link del {CARD}"),
+            format!("ip netns add {SEATED}"),
+            format!(
+                "ip -n probe0 link add link wire name {CARD} address 02:00:00:00:16:01 type \
+                 macvlan mode bridge"
+            ),
+            format!("ip -n probe0 link set {CARD} netns {SEATED}"),
+            format!("ip -n {SEATED} link set {CARD} name wire"),
+            format!("ip -n {SEATED} link set wire up"),
+        ])
+    }
+
+    /// What the auditor's client is taken away by, its card and its
+    /// namespace.
+    fn taken_away() -> Vec<Done> {
+        ran_lines(&[
+            format!("ip -n {SEATED} link del wire"),
+            format!("ip netns del {SEATED}"),
+            format!("ip -n probe0 link del {CARD}"),
+        ])
+    }
+
+    /// The DHCP client's exchange of the auditor's, given back where
+    /// `given_back`.
+    fn exchanged(given_back: bool) -> Done {
+        let back = if given_back { " -R" } else { "" };
+        let mut words: Vec<String> = format!(
+            "ip netns exec {SEATED} busybox udhcpc -i wire -n -q -f -a450 -A 10{back} -t 3 -T 2 \
+             -x hostname:{AUDITOR} -s {}/bound",
+            super::super::RUN
+        )
+        .split(' ')
+        .map(str::to_owned)
+        .collect();
+        words.retain(|word| !word.is_empty());
+        Done::Ran(words)
+    }
+
+    /// This daemon run again as `verb` from `namespace` against port 22 at
+    /// the machine's address on `lan`, within [`PATIENCE`].
+    fn audited_from(namespace: &str, verb: &str) -> Done {
         let program = itself()
             .expect("where this test runs from")
             .display()
             .to_string();
-        vec![
-            Done::Asked(
-                [
-                    "ip",
-                    "netns",
-                    "exec",
-                    "probe0",
-                    &program,
-                    verb,
-                    "192.0.2.1",
-                    "22",
-                ]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-                PATIENCE,
-            ),
-            Done::Waited(AUDIT_REFILL),
-        ]
+        Done::Asked(
+            [
+                "ip",
+                "netns",
+                "exec",
+                namespace,
+                &program,
+                verb,
+                "192.0.2.1",
+                "22",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+            PATIENCE,
+        )
+    }
+
+    /// What a prober on `lan` is to do for an SSH claim asked by `verb`: make
+    /// the auditor's client beside its wire, lease it an address, run this
+    /// daemon again as `verb` from the client's namespace against port 22
+    /// at the machine's address, within [`PATIENCE`], and give the lease
+    /// back and take the client away after -- and wait for nothing.
+    fn ssh_done(verb: &str) -> Vec<Done> {
+        let mut done = made();
+        done.push(exchanged(false));
+        done.extend(ran_lines(&[format!(
+            "ip -n {SEATED} -4 -o address show dev wire"
+        )]));
+        done.push(audited_from(SEATED, verb));
+        done.push(exchanged(true));
+        done.extend(taken_away());
+        done
     }
 
     /// Verifies: REQ-IMAGE-363, roadmap M4.182, REQ-TEST-849. Requirement:
     /// the SSH server is identified and audited by this daemon run again
-    /// inside the client's namespace against port 22 at the machine's
-    /// address, within one probe's time, and the client's connection is
-    /// let refill after it whatever came of it. Technique: equivalence
-    /// partitions of what the run did -- worked, found or complained, could
-    /// not be run -- each by an asker and a waiter that record what they
-    /// were asked. Oracle: the whole command, [`PATIENCE`], [`AUDIT_REFILL`]
-    /// after the answer, and the answer [`identification_held`] and
+    /// from the auditor's own client against port 22 at the machine's
+    /// address, within one probe's time, the client's lease given back and
+    /// the client taken away after whatever came of it, and nothing waited
+    /// for. Technique: equivalence partitions of what the run did --
+    /// worked, found or complained, could not be run -- each by a runner and
+    /// an asker that record what they were asked. Oracle: every command
+    /// whole, [`PATIENCE`], and the answer [`identification_held`] and
     /// [`clean_held`] make of it.
     #[test]
-    fn the_ssh_server_is_asked_by_this_daemon_again_and_waited_for_after_in_every_outcome() {
+    fn the_ssh_server_is_asked_by_this_daemon_again_from_an_address_of_its_own_in_every_outcome() {
         let unheard = "192.0.2.1:22: the connection ended before its first packet";
         let identified = [
             (
@@ -660,8 +862,10 @@ mod tests {
             panic!("an audit not asked runs nothing")
         };
         let unwaited = |_: Duration| panic!("an audit not asked waits for nothing");
+        let unrun =
+            |_: &[&str]| -> Result<String, String> { panic!("an audit not asked makes nothing") };
         for answer in [
-            prober.audited_by(("lan", "lan"), ("ssh", true), (&never, &unwaited)),
+            prober.audited_by(("lan", "lan"), ("ssh", true), (&unrun, &never, &unwaited)),
             prober.as_an_auditor(("lan", "lan"), "shop.example", 443, (Speaks::Dot, false)),
         ] {
             assert!(
@@ -671,9 +875,208 @@ mod tests {
         }
     }
 
+    /// A side of the prober's on `lan`, standing as `stand` on a network of
+    /// `address`, handing out of `range`.
+    fn side(
+        stand: Stand,
+        address: Address,
+        range: Option<(Ipv4Addr, Ipv4Addr)>,
+    ) -> super::super::Side {
+        let mut side = on_lan().sides.remove(0);
+        side.stand = stand;
+        side.network.address = address;
+        side.network.range = range;
+        side
+    }
+
+    /// Verifies: REQ-TEST-849. Requirement: the SSH auditor asks from an
+    /// address of its own wherever a card of its own can stand beside the
+    /// prober's -- leased where the prober leases its own, set where the
+    /// prober runs the network or stands beside the machine's fixed
+    /// address -- and from the prober's own where none can. Technique:
+    /// equivalence partitions of the prober's stands, and boundary: a
+    /// network with one address free, and none. Oracle: [`Seat`]'s
+    /// description and [`super::super::layout::free`]'s.
+    #[test]
+    fn the_ssh_auditor_stands_on_an_address_of_its_own_wherever_one_is_free() {
+        let at = |text: &str| text.parse::<Ipv4Addr>().expect("an address");
+        assert_eq!(
+            seat(&side(Stand::Client, Address::Dhcp, None)),
+            Seat::Leased
+        );
+        assert_eq!(
+            seat(&side(Stand::Leased, Address::Dhcp, None)),
+            Seat::Leased
+        );
+        // The network the prober runs: the highest address free, neither
+        // the prober's nor the machine's, the machine the way on.
+        let served = |own, target, prefix| Stand::Server {
+            own: at(own),
+            target: at(target),
+            prefix,
+        };
+        assert_eq!(
+            seat(&side(
+                served("10.100.0.1", "10.100.0.10", 24),
+                Address::Dhcp,
+                None
+            )),
+            Seat::Set {
+                at: at("10.100.0.254"),
+                prefix: 24,
+                via: at("10.100.0.10"),
+            }
+        );
+        assert_eq!(
+            seat(&side(
+                served("10.100.0.254", "10.100.0.253", 24),
+                Address::Dhcp,
+                None
+            )),
+            Seat::Set {
+                at: at("10.100.0.252"),
+                prefix: 24,
+                via: at("10.100.0.253"),
+            }
+        );
+        // Two hosts, both taken; and a /31, none.
+        assert_eq!(
+            seat(&side(
+                served("10.100.0.1", "10.100.0.2", 30),
+                Address::Dhcp,
+                None
+            )),
+            Seat::Own
+        );
+        assert_eq!(
+            seat(&side(
+                served("10.100.0.0", "10.100.0.1", 31),
+                Address::Dhcp,
+                None
+            )),
+            Seat::Own
+        );
+        // Beside the machine's fixed address: neither it, the prober's,
+        // nor one the network hands out.
+        let fixed = Address::Static {
+            address: at("192.0.2.1"),
+            prefix: 24,
+        };
+        assert_eq!(
+            seat(&side(
+                Stand::Beside {
+                    own: at("192.0.2.254")
+                },
+                fixed,
+                Some((at("192.0.2.200"), at("192.0.2.253")))
+            )),
+            Seat::Set {
+                at: at("192.0.2.199"),
+                prefix: 24,
+                via: at("192.0.2.1"),
+            }
+        );
+        // A dialled link, a tunnel: the prober's own.
+        let beyond = Stand::Beyond {
+            own: at("198.51.100.1"),
+            target: at("198.51.100.2"),
+        };
+        for stand in [beyond, Stand::Peer] {
+            assert_eq!(
+                seat(&side(stand, Address::Dhcp, None)),
+                Seat::Own,
+                "{stand:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TEST-849. Requirement: where the prober runs the
+    /// network, the auditor's client is given the address its seat names,
+    /// and the machine as its way on, and taken away after; where no card
+    /// stands beside the prober's, the auditor asks from the prober's own
+    /// namespace, makes nothing, and waits out [`AUDIT_REFILL`] after -- the
+    /// one seat that waits; where its client cannot be made, the
+    /// claim is not asked, says why, and the client is taken away all the
+    /// same. Technique: equivalence partitions of the seat, and fault
+    /// injection: a card refused. Oracle: every command whole, and the
+    /// answer.
+    #[test]
+    fn the_auditor_s_address_is_set_where_the_prober_runs_the_network_and_its_own_elsewhere() {
+        let prober = |stand| {
+            let mut prober = on_lan();
+            prober.sides[0].stand = stand;
+            prober
+        };
+        let served = prober(Stand::Server {
+            own: "10.100.0.1".parse().expect("an address"),
+            target: "10.100.0.10".parse().expect("an address"),
+            prefix: 24,
+        });
+        let (answer, done) = asked_of(
+            &served,
+            Ok((true, "SSH-2.0-OpenSSH_10.0p2\n", "")),
+            |prober, doing| prober.ssh_asked("ssh-identified", ("lan", "lan"), doing),
+        );
+        assert_eq!(answer, Answer::Ok(value("SSH-2.0-OpenSSH_10.0p2")));
+        let mut set = made();
+        set.extend(ran_lines(&[
+            format!("ip -n {SEATED} address add 10.100.0.254/24 dev wire"),
+            format!("ip -n {SEATED} route replace default via 10.100.0.10 dev wire"),
+        ]));
+        set.push(audited_from(SEATED, "identify-ssh"));
+        set.extend(taken_away());
+        assert_eq!(done, set);
+        // Through a tunnel: from the prober's own namespace, nothing made.
+        let (answer, done) = asked_of(
+            &prober(Stand::Peer),
+            Ok((true, "nothing weak\n", "")),
+            |prober, doing| prober.ssh_asked("ssh-audited", ("lan", "lan"), doing),
+        );
+        assert_eq!(answer, Answer::Ok(content("nothing weak\n")));
+        assert_eq!(
+            done,
+            [
+                audited_from("probe0", "audit-ssh"),
+                Done::Waited(AUDIT_REFILL)
+            ]
+        );
+        // A card the kernel refuses: not asked, and taken away.
+        let refusing = RefCell::new(Vec::new());
+        let run = |argv: &[&str]| {
+            refusing.borrow_mut().push(Done::Ran(
+                argv.iter().map(|word| (*word).to_owned()).collect(),
+            ));
+            if argv.contains(&"macvlan") {
+                Err("RTNETLINK answers: File exists".to_owned())
+            } else {
+                Ok(String::new())
+            }
+        };
+        let ask = |_: &[&str], _: Duration| -> Result<Ran, Unran> {
+            panic!("nothing is asked without the auditor's address")
+        };
+        assert_eq!(
+            on_lan().ssh_asked(
+                "ssh-audited",
+                ("lan", "lan"),
+                (&run, &ask, &|_| panic!("nothing is waited for"))
+            ),
+            Answer::Unasked(
+                "not asked: the SSH auditor's own address: RTNETLINK answers: File exists"
+                    .to_owned()
+            )
+        );
+        let refused = refusing.into_inner();
+        assert_eq!(
+            refused[refused.len() - 4..refused.len() - 3],
+            [exchanged(true)]
+        );
+        assert_eq!(refused[refused.len() - 3..], taken_away());
+    }
+
     /// Verifies: REQ-TEST-849. Technique: boundary. Oracle: specification.
     #[test]
-    fn an_audit_waits_until_the_connections_it_took_are_given_back() {
+    fn an_audit_from_the_prober_s_own_address_waits_until_the_connections_it_took_are_given_back() {
         // One audit opens one connection, counted against a server; the
         // firewall gives one back every 60 / SSH_PER_MINUTE seconds. The
         // wait must outlast giving back the burst whole, whatever the
@@ -939,16 +1342,19 @@ mod tests {
             panic!("{argv:?} is run for an audit not asked")
         };
         let wait = |_: Duration| panic!("an audit not asked is waited for");
+        let run = |argv: &[&str]| -> Result<String, String> {
+            panic!("{argv:?} is made for an audit not asked")
+        };
         for should in [true, false] {
             assert_eq!(
-                standing_nowhere().audited_by(("lab", "lab"), ("ssh", should), (&ask, &wait)),
+                standing_nowhere().audited_by(("lab", "lab"), ("ssh", should), (&run, &ask, &wait)),
                 Answer::Unasked("not asked: no wire is on lab".to_owned())
             );
             assert_eq!(
                 beside_on_lab().audited_by(
                     ("lab", "lab"),
                     ("gw.example.org:0", should),
-                    (&ask, &wait)
+                    (&run, &ask, &wait)
                 ),
                 Answer::Unasked(
                     "not asked: \"gw.example.org:0\" is no TLS server's name".to_owned()

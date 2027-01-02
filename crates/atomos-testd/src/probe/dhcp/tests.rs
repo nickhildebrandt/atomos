@@ -3,17 +3,18 @@
 //! The tests of the prober's DHCP and DNS on its wires: its servers, its
 //! clients' leases, the defender and the lab a test runs them in.
 
-use std::fmt::Write as _;
 use std::net::Ipv4Addr;
 use std::os::unix::fs::PermissionsExt as _;
 
 use atomos_testkit::timeout::Timeout;
 
+use super::super::names::name_refused;
+use super::super::names::tests::World;
 use super::super::tests::standing_nowhere;
 use super::{
-    ASKED_EVERY, BOUND, Exchange, HANDED_TO, Lease, NAMED_WITHIN, Unleased, address_shown,
-    defended_beside, defended_on_the_wire, exchanged, exchanged_within, handed_to, handed_within,
-    name_refused, range_of, router_of, scripts, served_by, server_in, told_apart,
+    BOUND, Exchange, HANDED_TO, Lease, Unleased, address_shown, defended_beside,
+    defended_on_the_wire, exchanged, exchanged_within, handed_to, handed_within, range_of,
+    router_of, scripts, served_by, server_in, told_apart,
 };
 use crate::answer::{Answer, Ran, Unran, value};
 use crate::asked::Service;
@@ -186,297 +187,8 @@ fn a_network_is_served_by_address_dhcp_server_and_resolver_or_says_what_was_refu
     }
 }
 
-/// What `dig` prints of an answer of `addresses` for `name` -- none,
-/// and the name is nobody's.
-fn dug_out(name: &str, addresses: &[&str]) -> String {
-    let status = if addresses.is_empty() {
-        "NXDOMAIN"
-    } else {
-        "NOERROR"
-    };
-    let mut out =
-        format!(";; ->>HEADER<<- opcode: QUERY, status: {status}, id: 1\n;; flags: qr rd ra;\n");
-    if !addresses.is_empty() {
-        out.push_str(";; ANSWER SECTION:\n");
-        for address in addresses {
-            let _ = writeln!(out, "{name}.\t300\tIN\tA\t{address}");
-        }
-    }
-    out
-}
-
-/// A stand-in for what the prober runs, as the router of `192.0.2.0/24`
-/// answers it: each client of the prober's handed `.150` and on, the
-/// resolver answering by `answers` -- each time asked, what it
-/// answers -- and nothing there to take away before a client is made.
-/// What it was asked, in order.
-pub(in crate::probe) struct World {
-    asked: std::cell::RefCell<Vec<String>>,
-    answers: Vec<Vec<&'static str>>,
-    pub(in crate::probe) refusing: Option<&'static str>,
-}
-
-impl World {
-    /// A world whose resolver answers by `answers`, nothing asked of it
-    /// yet and nothing refused: the prober's other tests stand on it too.
-    pub(in crate::probe) fn new(answers: Vec<Vec<&'static str>>) -> Self {
-        Self {
-            asked: std::cell::RefCell::new(Vec::new()),
-            answers,
-            refusing: None,
-        }
-    }
-
-    /// What the world answers the command `argv`, which it keeps as asked:
-    /// the runner the prober's tests hand the prober in place of a shell's.
-    pub(in crate::probe) fn run(&self, argv: &[&str]) -> Result<String, String> {
-        let line = argv.join(" ");
-        self.asked.borrow_mut().push(line.clone());
-        if self.refusing.is_some_and(|refused| line.contains(refused)) {
-            return Err(format!("{line}: refused"));
-        }
-        match argv {
-            ["ip", "netns", "del", ..] | ["ip", "-n", _, "link", "del", ..] => {
-                Err("Cannot find device".to_owned())
-            }
-            ["ip", "-n", namespace, .., "address", "show", "dev", card] => {
-                // The client of hardware address `...:4e:01` -- its
-                // namespace named by it -- at .150, and on.
-                let last = u8::from_str_radix(&namespace[namespace.len() - 2..], 16).unwrap_or(1);
-                let at = 149 + u16::from(last);
-                Ok(format!(
-                    "5: {card}    inet 192.0.2.{at}/24 brd 192.0.2.255 scope global {card}\n"
-                ))
-            }
-            [.., "dig", _, _, _, name, "A"] => {
-                let asked = self
-                    .asked
-                    .borrow()
-                    .iter()
-                    .filter(|line| line.contains(" dig "))
-                    .count();
-                let answered = self
-                    .answers
-                    .get(asked - 1)
-                    .or(self.answers.last())
-                    .cloned()
-                    .unwrap_or_default();
-                Ok(dug_out(name, &answered))
-            }
-            _ => Ok(String::new()),
-        }
-    }
-
-    /// Every command it was asked, in order, for a test to hold to what
-    /// the prober should have run.
-    pub(in crate::probe) fn asked(&self) -> Vec<String> {
-        self.asked.borrow().clone()
-    }
-}
-
 const FIRST: &str = "02:00:00:00:4e:01";
 const SECOND: &str = "02:00:00:00:4e:02";
-
-fn asked_of(world: &World, name: &str, asking: &[&str]) -> (Answer, Vec<std::time::Duration>) {
-    let waited = std::cell::RefCell::new(Vec::new());
-    let answer = name_refused(
-        ("probe1", "192.0.2.1".parse().expect("an address")),
-        name,
-        asking,
-        (&|argv: &[&str]| world.run(argv), &|pause| {
-            waited.borrow_mut().push(pause);
-        }),
-    );
-    (answer, waited.into_inner())
-}
-
-#[test]
-fn a_client_asking_for_a_name_nobody_may_take_is_not_given_it_and_gives_its_lease_back() {
-    // Asked from a card of the second address, in a namespace of its
-    // own beside the wire, after whatever a run before left is taken
-    // away; the name asked of the router after the service that names
-    // leases has had its time; the lease given back, the client taken
-    // away.
-    let world = World::new(vec![vec!["192.0.2.80"]]);
-    let (answer, waited) = asked_of(&world, "wpad.lan.example.org", &[SECOND]);
-    assert_eq!(
-        answer,
-        Answer::Ok(value("wpad.lan.example.org is answered with 192.0.2.80"))
-    );
-    assert_eq!(waited, [NAMED_WITHIN]);
-    let bound = format!("{}/bound", super::RUN);
-    assert_eq!(
-        world.asked(),
-        [
-            "ip -n probe1-ask020000004e02 link del wire".to_owned(),
-            "ip netns del probe1-ask020000004e02".to_owned(),
-            "ip -n probe1 link del ask020000004e02".to_owned(),
-            "ip netns add probe1-ask020000004e02".to_owned(),
-            format!(
-                "ip -n probe1 link add link wire name ask020000004e02 address {SECOND} type macvlan mode bridge"
-            ),
-            "ip -n probe1 link set ask020000004e02 netns probe1-ask020000004e02".to_owned(),
-            "ip -n probe1-ask020000004e02 link set ask020000004e02 name wire".to_owned(),
-            "ip -n probe1-ask020000004e02 link set wire up".to_owned(),
-            format!(
-                "ip netns exec probe1-ask020000004e02 busybox udhcpc -i wire -n -q -f -a450 -A 10 -t 3 -T 2 -x hostname:wpad -s {bound}"
-            ),
-            "ip -n probe1-ask020000004e02 -4 -o address show dev wire".to_owned(),
-            "ip netns exec probe1 dig +time=2 +tries=2 @192.0.2.1 wpad.lan.example.org A"
-                .to_owned(),
-            format!(
-                "ip netns exec probe1-ask020000004e02 busybox udhcpc -i wire -n -q -f -a450 -A 10 -R -t 3 -T 2 -x hostname:wpad -s {bound}"
-            ),
-            "ip -n probe1-ask020000004e02 link del wire".to_owned(),
-            "ip netns del probe1-ask020000004e02".to_owned(),
-            "ip -n probe1 link del ask020000004e02".to_owned(),
-        ]
-    );
-    // Given it after all: said, with the address it was given at.
-    let world = World::new(vec![vec!["192.0.2.80", "192.0.2.151"]]);
-    let (answer, _) = asked_of(&world, "wpad.lan.example.org", &[SECOND]);
-    assert_eq!(
-        answer,
-        Answer::Failed(
-            "wpad.lan.example.org is given to a client that asked for it, at 192.0.2.151: \
-                 192.0.2.1 answers 192.0.2.80, 192.0.2.151"
-                .to_owned()
-        )
-    );
-}
-
-#[test]
-fn a_name_held_is_kept_by_the_first_client_to_ask_and_not_given_to_the_second() {
-    // The first client given the name, asked again each second until it
-    // is -- then the second asking, and the first keeping it.
-    let world = World::new(vec![vec![], vec!["192.0.2.150"], vec!["192.0.2.150"]]);
-    let (answer, waited) = asked_of(&world, "atomos-prober.example.org", &[FIRST, SECOND]);
-    assert_eq!(
-        answer,
-        Answer::Ok(value(
-            "atomos-prober.example.org is answered with 192.0.2.150"
-        ))
-    );
-    assert_eq!(waited, [ASKED_EVERY, NAMED_WITHIN]);
-    let asked = world.asked();
-    let given_back: Vec<&String> = asked.iter().filter(|line| line.contains(" -R ")).collect();
-    assert_eq!(given_back.len(), 2, "both leases given back: {asked:?}");
-    assert!(
-        asked
-            .iter()
-            .any(|line| line.contains(&format!("name ask020000004e01 address {FIRST} ")))
-    );
-
-    // Taken by the second: said.
-    let world = World::new(vec![vec!["192.0.2.150"], vec!["192.0.2.151"]]);
-    let (answer, _) = asked_of(&world, "atomos-prober.example.org", &[FIRST, SECOND]);
-    assert_eq!(
-        answer,
-        Answer::Failed(
-            "atomos-prober.example.org is answered with 192.0.2.151, and not with \
-                 192.0.2.150 alone: the client that asked for it first keeps it while its lease \
-                 lasts, and 192.0.2.151 asked second"
-                .to_owned()
-        )
-    );
-
-    // Never given to the first: said once its time is out.
-    let world = World::new(vec![vec![]]);
-    let (answer, waited) = asked_of(&world, "atomos-prober.example.org", &[FIRST, SECOND]);
-    assert_eq!(
-        answer,
-        Answer::Failed(
-            "atomos-prober.example.org is not given to the first client to ask for it, at \
-                 192.0.2.150, within 15 s: 192.0.2.1 answers nothing"
-                .to_owned()
-        )
-    );
-    assert_eq!(waited.len(), 15);
-}
-
-#[test]
-fn a_client_not_made_or_a_resolver_not_answering_is_not_the_router_s_answer() {
-    // A namespace not made: not asked, and what was made taken away.
-    let mut world = World::new(vec![vec![]]);
-    world.refusing = Some("netns add");
-    let (answer, _) = asked_of(&world, "wpad.example.org", &[SECOND]);
-    assert_eq!(
-        answer,
-        Answer::Unasked("not asked: ip netns add probe1-ask020000004e02: refused".to_owned())
-    );
-    assert_eq!(
-        world.asked().last().map(String::as_str),
-        Some("ip -n probe1 link del ask020000004e02")
-    );
-    // Handed no address, for the first or the second.
-    for asking in [&[FIRST, SECOND][..], &[SECOND][..]] {
-        let mut world = World::new(vec![vec![]]);
-        world.refusing = Some("udhcpc -i wire");
-        let (answer, _) = asked_of(&world, "wpad.example.org", asking);
-        assert!(
-            matches!(&answer, Answer::Unasked(why) if why.starts_with("not asked: ip netns exec probe1-ask")),
-            "{answer:?}"
-        );
-    }
-    // A card that shows no address.
-    let mut world = World::new(vec![vec![]]);
-    world.refusing = None;
-    let shown = |argv: &[&str]| {
-        if argv.ends_with(&["dev", "wire"]) && argv.contains(&"show") {
-            return Ok(String::new());
-        }
-        world.run(argv)
-    };
-    let answer = name_refused(
-        ("probe1", "192.0.2.1".parse().expect("an address")),
-        "wpad.example.org",
-        &[SECOND],
-        (&shown, &|_| {}),
-    );
-    assert_eq!(
-        answer,
-        Answer::Unasked("not asked: ask020000004e02 was handed no address".to_owned())
-    );
-    // The resolver not answering, at first or at last.
-    for (asking, after) in [
-        (&[FIRST, SECOND][..], 0),
-        (&[FIRST, SECOND][..], 1),
-        (&[SECOND][..], 0),
-    ] {
-        let calls = std::cell::Cell::new(0);
-        let silent = |argv: &[&str]| {
-            if argv.contains(&"dig") {
-                calls.set(calls.get() + 1);
-                if calls.get() > after {
-                    return Ok(";; connection timed out; no servers could be reached\n".to_owned());
-                }
-                return Ok(dug_out("wpad.example.org", &["192.0.2.150"]));
-            }
-            world.run(argv)
-        };
-        let answer = name_refused(
-            ("probe1", "192.0.2.1".parse().expect("an address")),
-            "wpad.example.org",
-            asking,
-            (&silent, &|_| {}),
-        );
-        assert_eq!(
-            answer,
-            Answer::Unasked(
-                "not asked: the resolver at 192.0.2.1 did not answer wpad.example.org".to_owned()
-            ),
-            "{asking:?} {after}"
-        );
-    }
-    // Nothing to ask from.
-    let world = World::new(vec![vec![]]);
-    let (answer, _) = asked_of(&world, "wpad.example.org", &[]);
-    assert_eq!(
-        answer,
-        Answer::Unasked("not asked: [] is no hardware address to ask from".to_owned())
-    );
-    assert_eq!(world.asked(), Vec::<String>::new());
-}
 
 /// A stand-in for the kernel's cards beside a wire, as `ip` changes them:
 /// each card by its namespace and name, with its hardware address and
@@ -732,63 +444,6 @@ fn clients_made_inside() {
         })
         .collect();
     assert_eq!(refused, Vec::<String>::new());
-}
-
-#[test]
-fn a_name_is_asked_for_only_where_the_machine_hands_the_prober_its_address() {
-    use super::super::Wire;
-    use super::super::layout::{networks, plan};
-    use super::super::tests::{ROUTER, standing};
-
-    let wire = |network: &str| Wire {
-        network: network.to_owned(),
-        mac: "52:54:00:00:00:01".to_owned(),
-        tagged: false,
-    };
-    let networks = networks(ROUTER).expect("read");
-    let sides = plan(&networks, &[wire("private"), wire("uplink")], &[]).expect("planned");
-    let mut prober = standing(sides);
-    let world = World::new(vec![vec![]]);
-    let run = |argv: &[&str]| world.run(argv);
-    let wait = |_: std::time::Duration| {};
-    let ask = |prober: &super::Prober, network: &str| {
-        prober.as_a_client(network, |at| {
-            name_refused(at, "wpad.example.org", &[SECOND], (&run, &wait))
-        })
-    };
-    assert_eq!(
-        ask(&prober, "dmz"),
-        Answer::Unasked("not asked: no wire is on dmz".to_owned())
-    );
-    assert_eq!(
-        ask(&prober, "private"),
-        Answer::Unasked("not asked: the machine's address on private is not known".to_owned())
-    );
-    prober.targets.insert(
-        "private".to_owned(),
-        "192.168.10.1".parse().expect("an address"),
-    );
-    prober.targets.insert(
-        "uplink".to_owned(),
-        "198.18.0.10".parse().expect("an address"),
-    );
-    assert_eq!(
-        ask(&prober, "uplink"),
-        Answer::Unasked("not asked: the machine hands the prober no address on uplink".to_owned())
-    );
-    assert_eq!(world.asked(), Vec::<String>::new());
-    assert_eq!(
-        ask(&prober, "private"),
-        Answer::Ok(value("wpad.example.org is answered with nothing"))
-    );
-    assert!(
-        world.asked().contains(
-            &"ip netns exec probe0 dig +time=2 +tries=2 @192.168.10.1 wpad.example.org A"
-                .to_owned()
-        ),
-        "{:?}",
-        world.asked()
-    );
 }
 
 #[test]
@@ -1151,7 +806,10 @@ fn a_client_of_the_prober_s_given_up_on_is_no_answer_and_one_refused_a_refusal()
     };
     let answer = name_refused(
         ("probe1", "192.0.2.1".parse().expect("an address")),
-        "wpad.example.org",
+        (
+            "wpad.lan.example.org",
+            Ok("zz-witness-0a1b2c3d4e5f".to_owned()),
+        ),
         &[SECOND],
         (&silent, &|_| {}),
     );

@@ -754,9 +754,11 @@ pub const CLOCK_KEYS: Limit = Limit {
 /// minute leaves that untouched and makes a password-guessing run -- which
 /// cannot succeed here anyway, since there are no passwords -- pointless as well
 /// as slow. The burst is said rather than left to nftables' own five: the
-/// prober waits on it after an SSH audit, which opens four connections
-/// (atomos-testd's `AUDIT_REFILL`), and a test holds the two to the same
-/// numbers.
+/// limit is counted by the sender's address, and atomos-testd's SSH auditor
+/// asks from an address of its own, counted apart from the prober's other
+/// claims' -- but where it cannot, from the prober's own, it waits on the
+/// burst after an audit (atomos-testd's `AUDIT_REFILL`), and atomos-cli's
+/// `ssh_limit` test holds the two to the same numbers.
 pub const SSH: Limit = Limit {
     by: Source::Address,
     counting: Counting::CompletedConnection,
