@@ -36,12 +36,11 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Updates {
-    /// The networks the machine's receiver answers on ([`RECEIVER`], on
-    /// [`RECEIVE_PORT`]), where an administrator's `atomos publish`
-    /// reaches it from. Written empty, none: by an installer stick alone --
-    /// no receiver, no account, no opening, and every version, a fix of a
-    /// flaw among them, waits for somebody at the machine. Where the list
-    /// itself was written, too, so that an empty one can be pointed at.
+    /// Described in [`Self::BLOCK`] as `reachable_from`.
+    ///
+    /// The receiver is [`RECEIVER`], on [`RECEIVE_PORT`]. Where the list
+    /// itself was written is kept too, so that an empty one can be pointed
+    /// at.
     pub reachable_from: Spanned<Vec<Spanned<String>>>,
 }
 
@@ -53,9 +52,8 @@ impl Described for Updates {
         };
         &Block {
             name: "Updates",
-            help: "Where versions reach a machine of a project that admits an administrator from \
-                (decision 0098): a block of one field, a choice written wherever it applies \
-                (decision 0100), and read by `crate::schema::Config::pushed_from`.",
+            help: "Where versions reach a machine of a project that admits an administrator \
+                from: the networks its update receiver answers on.",
             closed: true,
             fields: &[Field::of(
                 reachable_from,
@@ -66,13 +64,16 @@ impl Described for Updates {
                         written empty, nowhere, and versions reach the machine by stick alone \
                         (`updates-by-stick-alone`)",
                 ),
-                "The networks the machine's receiver answers on (`RECEIVER`, on `RECEIVE_PORT`), \
-                    where an administrator's `atomos publish` reaches it from. Written empty, \
-                    none: by an installer stick alone -- no receiver, no account, no opening, and \
-                    every version, a fix of a flaw among them, waits for somebody at the machine. \
-                    Where the list itself was written, too, so that an empty one can be pointed \
-                    at.",
-            )],
+                "The networks the machine's update receiver answers on, where an \
+                    administrator's `atomos publish` reaches it from. Written empty, none: \
+                    versions come by an installer stick alone, with no receiver, no account and \
+                    no opening, and every version, a fix of a flaw among them, waits for \
+                    somebody at the machine.",
+            )
+            .commented(
+                "the networks a pushed version may arrive on; [] for versions by stick alone",
+            )
+            .naming("network names")],
         }
     };
 }

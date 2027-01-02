@@ -474,7 +474,7 @@ impl std::str::FromStr for Fixed {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Internet {
-    /// It is not behind the network. The default.
+    /// It is not behind the network.
     None,
     /// It is behind the network and does not reach in: a router of
     /// somebody else's translates the addresses. The machine takes its
@@ -493,19 +493,19 @@ impl Shaped for Internet {
         Shape::Value(Value::Word(&[
             Word {
                 word: Self::None.word(),
-                help: "It is not behind the network. The default.",
+                help: "The internet is not behind the network.",
             },
             Word {
                 word: Self::Outbound.word(),
-                help: "It is behind the network and does not reach in: a router of somebody else's \
-                    translates the addresses. The machine takes its default route there, and the \
-                    network is an inward one, whose inward services are accepted from its own \
-                    subnet alone.",
+                help: "The internet is behind the network and does not reach in: a router of \
+                    somebody else's translates the addresses. The machine takes its default route \
+                    there, and the network is an inward one, whose inward services are accepted \
+                    from its own subnet alone.",
             },
             Word {
                 word: Self::Exposed.word(),
-                help: "It reaches in: a public address, a `PPPoE` session. A network the internet \
-                    reaches into reaches the services named for it, and nothing else (Q-336).",
+                help: "The internet reaches in: a public address, a PPPoE session. A network the \
+                    internet reaches into reaches the services named for it, and nothing else.",
             },
         ]))
     };
@@ -541,11 +541,11 @@ pub enum Isolation {
 impl Shaped for Isolation {
     const SHAPE: Shape = {
         let (Some(Self::None | Self::Clients) | None) = None::<Self>;
-        // `clients`, the standard written, is turned away at its line.
+        // `clients`, the standard written, is refused at its line.
         Shape::Value(Value::Word(&[Word {
             word: "none",
-            help: "Nothing: they reach each other, as the hosts on one wire do. A weakening, \
-                raised until it is acknowledged (Q-492).",
+            help: "Nothing: the network's clients reach each other, as the hosts on one wire do; \
+                a weakening, held until `clients-not-isolated` is acknowledged.",
         }]))
     };
 }
@@ -613,7 +613,7 @@ impl Served {
 impl Shaped for Served {
     const SHAPE: Shape = {
         let (Some(Self::Dhcp | Self::Dns | Self::Ntp) | None) = None::<Self>;
-        // `dhcp`, left out by leaving out the network's run, is turned away
+        // `dhcp`, left out by leaving out the network's run, is refused
         // at its line.
         Shape::Value(Value::Word(&[
             Word {
@@ -624,7 +624,8 @@ impl Shaped for Served {
             },
             Word {
                 word: "ntp",
-                help: "The time its clients set their clocks by, by atomos's time service.",
+                help: "The time the network's clients set their clocks by, by atomos's time \
+                    service.",
             },
         ]))
     };
@@ -880,38 +881,31 @@ pub fn a_range(value: &str) -> bool {
 /// What a `PPPoE` session logs in with.
 ///
 /// A block rather than two fields on the network, like `dhcp` and `wifi`: the
-/// two only mean anything together, and one of them is a secret — which is the
-/// same shape `wifi` already has for its passphrase.
+/// two only mean anything together, and one of them is a secret -- which is
+/// the same shape `wifi` already has for its passphrase.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pppoe {
-    /// The account name the provider issued. Often an address-shaped thing.
+    /// Described in [`Self::BLOCK`] as `username`.
     pub username: Spanned<String>,
 
-    /// The password, as a vault reference. Never the password itself.
+    /// Described in [`Self::BLOCK`] as `password`.
     pub password: Spanned<VaultRef>,
 
-    /// The methods the session proves who it is by
-    /// ([`atomos_network_plan::Authentication`]): left out, CHAP with MD5
-    /// alone, the standard (A-7, the owner 2026-12-18), and never written
-    /// -- atomos's standard is written only to depart from it (decision
-    /// 0100). `pap` admits PAP beside it where the provider insists on it,
-    /// a weakening held until the project acknowledges
-    /// `pppoe-password-in-the-clear` for the network (Q-547's answer).
-    /// MS-CHAPv1, EAP and MS-CHAPv2 are refused at their line (M4.29,
-    /// Q-547's answer).
+    /// Described in [`Self::BLOCK`] as `authentication`.
+    ///
+    /// Read as [`atomos_network_plan::Authentication`]. The standard is A-7
+    /// (the owner, 2026-12-18), written only to depart from it (decision
+    /// 0100); `pap` and the refusal of MS-CHAPv1, EAP and MS-CHAPv2 are
+    /// Q-547's answer (M4.29).
     #[serde(default)]
     pub authentication: Option<Spanned<Authentication>>,
 
-    /// When the session is renewed before its provider's deadline
-    /// ([`atomos_network_plan::Renewal`], roadmap M21.33, Q-588): left out,
-    /// in the span of the day the machine learnt to be its quietest, the
-    /// standard, and never written -- `learnt` written is refused (decision
-    /// 0100). `never` leaves the session to the provider's own cut; a span
-    /// of the day, `03:00-05:00` in the machine's timezone, across midnight
-    /// where it ends before it begins, is when a person knows the line is
-    /// idle. Read by the plan's one reader of a renewal, which refuses
-    /// anything else at its line.
+    /// Described in [`Self::BLOCK`] as `renewal`.
+    ///
+    /// Read as [`atomos_network_plan::Renewal`] (roadmap M21.33, Q-588) by
+    /// the plan's one reader of a renewal, which refuses anything else at
+    /// its line; `learnt` written is refused (decision 0100).
     #[serde(default)]
     pub renewal: Option<Spanned<Renewal>>,
 }
@@ -963,10 +957,8 @@ impl Described for Pppoe {
         };
         &Block {
             name: "Pppoe",
-            help: "What a `PPPoE` session logs in with. A block rather than two fields on the \
-                network, like `dhcp` and `wifi`: the two only mean anything together, and one of \
-                them is a secret \u{2014} which is the same shape `wifi` already has for its \
-                passphrase.",
+            help: "What a PPPoE session logs in with: the account its provider issued and the \
+                account's password.",
             closed: true,
             fields: &[
                 Field::of(
@@ -974,49 +966,50 @@ impl Described for Pppoe {
                     "username",
                     Kind::Fact,
                     Absence::Refused("the account the provider issued; atomos cannot know it"),
-                    "The account name the provider issued. Often an address-shaped thing.",
-                ),
+                    "The account name the provider issued for the PPPoE session, often shaped \
+                        like an email address.",
+                )
+                .naming("an account name"),
                 Field::of(
                     password,
                     "password",
                     Kind::Fact,
                     Absence::Refused("the account's password, in the vault; atomos cannot know it"),
-                    "The password, as a vault reference. Never the password itself.",
+                    "The PPPoE account's password, as a `vault:` reference, never the password \
+                        itself.",
                 ),
                 Field::of(
                     authentication,
                     "authentication",
                     Kind::Standard,
                     Absence::Standard(
-                        "CHAP alone, the standard (A-7): the session proves itself by CHAP with \
-                            MD5; written only as `pap`, which admits PAP beside it where the \
-                            provider insists, the password in the clear \
-                            (`pppoe-password-in-the-clear`); `chap` written states nothing, and is \
-                            turned away (Q-547's answer)",
+                        "CHAP alone, the standard: the session proves itself by CHAP with MD5; \
+                            written only as `pap`, which admits PAP beside it where the provider \
+                            insists, the password in the clear (`pppoe-password-in-the-clear`); \
+                            `chap` is never written, since it states nothing",
                     ),
-                    "The methods the session proves who it is by. Left out, CHAP with MD5 alone, \
-                        the standard, and never written. `pap` admits PAP beside it where the \
+                    "The methods a PPPoE session proves who it is to the provider by, CHAP \
+                        with MD5 where it is not written: `pap` admits PAP beside it where the \
                         provider insists on it, a weakening held until the project acknowledges \
-                        `pppoe-password-in-the-clear` for the network (Q-547's answer). \
-                        MS-CHAPv1, EAP and MS-CHAPv2 are refused at their line (M4.29).",
+                        `pppoe-password-in-the-clear` for the network. MS-CHAPv1, EAP and \
+                        MS-CHAPv2 are refused.",
                 ),
                 Field::of(
                     renewal,
                     "renewal",
                     Kind::Standard,
                     Absence::Standard(
-                        "learnt, the standard (Q-588): the session is renewed before its \
-                            provider's deadline, where one was learnt, in the span of the day the \
-                            machine learnt to be its quietest; written only to depart from it, as \
+                        "learnt, the standard: the session is renewed before its provider's \
+                            deadline, where one was learnt, in the span of the day the machine \
+                            learnt to be its quietest; written only to depart from it, as \
                             `never`, the provider's own cut alone, or a span of the day, \
-                            `03:00-05:00`; `learnt` written states nothing, and is turned away",
+                            `03:00-05:00`; `learnt` written states nothing, and is refused",
                     ),
-                    "When the session is renewed before its provider's deadline (roadmap \
-                        M21.33, Q-588). Left out, in the span of the day the machine learnt to \
-                        be its quietest, the standard, and never written. `never` leaves the \
-                        session to the provider's own cut; a span of the day, `03:00-05:00` in \
-                        the machine's timezone, across midnight where it ends before it begins, \
-                        is when a person knows the line is idle.",
+                    "When a PPPoE session is ended and dialled again before its provider's \
+                        deadline, where not in the span of the day the machine learnt to be its \
+                        quietest: `never` leaves the session to the provider's own cut; a span of \
+                        the day, `03:00-05:00` in the machine's timezone, across midnight where \
+                        it ends before it begins, is when a person knows the line is idle.",
                 ),
             ],
         }
@@ -1062,11 +1055,12 @@ impl Shaped for Role {
         Shape::Value(Value::Word(&[
             Word {
                 word: "consumer",
-                help: "Somebody else runs this network and we are on it.",
+                help: "Somebody else runs the network, and the machine is on it.",
             },
             Word {
                 word: "provider",
-                help: "We run this network: we address it, serve DHCP and answer DNS.",
+                help: "The machine runs the network: it addresses it and serves it DHCP, DNS and \
+                    NTP, each unless left out.",
             },
         ]))
     };
@@ -1083,10 +1077,10 @@ pub struct Dhcp {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Wifi {
-    /// The network name as it is broadcast.
+    /// Described in [`Self::BLOCK`] as `ssid`.
     pub ssid: Spanned<String>,
 
-    /// The passphrase, as a vault reference. Never the passphrase itself.
+    /// Described in [`Self::BLOCK`] as `passphrase`.
     pub passphrase: Spanned<VaultRef>,
 }
 
@@ -1106,8 +1100,10 @@ impl Described for Wifi {
                     "ssid",
                     Kind::Fact,
                     Absence::Refused("the radio network's name; atomos cannot know it"),
-                    "The network name as it is broadcast.",
-                ),
+                    "The name a wireless network is broadcast under, its service set \
+                        identifier.",
+                )
+                .naming("an SSID"),
                 Field::of(
                     passphrase,
                     "passphrase",
@@ -1115,7 +1111,8 @@ impl Described for Wifi {
                     Absence::Refused(
                         "the radio network's key, in the vault; atomos cannot know it",
                     ),
-                    "The passphrase, as a vault reference. Never the passphrase itself.",
+                    "A Wi-Fi network's WPA passphrase, as a `vault:` reference, never the \
+                        passphrase itself.",
                 ),
             ],
         }

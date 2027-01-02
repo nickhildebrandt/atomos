@@ -30,12 +30,9 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bucket {
-    /// Its name, unique among the entries that keep data -- the project's
-    /// databases, key-value stores, buckets and volumes -- and its name in
-    /// the S3 API.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// Whether it is backed up: absent, the standard; written `false`, for
-    /// content that is fetched or rebuilt, a deviation acknowledged.
+    /// Described in [`Self::BLOCK`] as `backed_up`.
     #[serde(default)]
     pub backed_up: Option<Spanned<bool>>,
 }
@@ -61,7 +58,8 @@ impl Described for Bucket {
                     ),
                     "Its name in the S3 API, by which a workload refers to it, and which no \
                         other database, key-value store, bucket or volume of the project has.",
-                ),
+                )
+                .naming("a bucket's name"),
                 Field::of(
                     backed_up,
                     "backed_up",
@@ -69,10 +67,10 @@ impl Described for Bucket {
                     Absence::Standard(
                         "backed up, the standard; written only `false`, for content its workload \
                             fetches or rebuilds -- the warning `not-backed-up`; `true`, the \
-                            standard written, is turned away",
+                            standard written, is refused",
                     ),
-                    "Whether it is backed up; `false`, for content that can be fetched or \
-                        rebuilt, leaves it out, which the build warns of.",
+                    "Whether it is backed up: `false` only for content that can be fetched or \
+                        rebuilt, which the build warns of.",
                 ),
             ],
         }

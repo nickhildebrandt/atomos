@@ -32,169 +32,191 @@ pub const DEVICE: &str = "-????????";
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
-    /// The project's name.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// For a human reader.
+    /// Described in [`Self::BLOCK`] as `description`.
     #[serde(default)]
     pub description: Option<Spanned<String>>,
-    /// The organisation the project is of, as it names itself: the release
-    /// document's first line (Q-504).
+    /// Described in [`Self::BLOCK`] as `organisation`.
+    ///
+    /// Q-504; its absence, decision 0314.
     #[serde(default)]
     pub organisation: Option<Spanned<String>>,
-    /// The project's title for a human reader: the release document's title
-    /// (Q-504).
+    /// Described in [`Self::BLOCK`] as `title`.
+    ///
+    /// Q-504; its absence, decision 0314.
     #[serde(default)]
     pub title: Option<Spanned<String>>,
-    /// The organisation's language, a BCP 47 tag (RFC 5646): the language of
-    /// the release document's first page (Q-504).
+    /// Described in [`Self::BLOCK`] as `language`.
+    ///
+    /// A BCP 47 tag (RFC 5646), Q-504.
     #[serde(default)]
     pub language: Option<Spanned<String>>,
-    /// Whom to reach in an emergency, each by the duty they hold, never by a
-    /// person's name (Q-504, Q-489): optional.
+    /// Described in [`Self::BLOCK`] as `emergency_contacts`.
+    ///
+    /// Q-504, Q-489: optional.
     #[serde(default)]
     pub emergency_contacts: Vec<EmergencyContact>,
-    /// Values looked up before the file is read: each `${name}` in this file
-    /// and in every machine's file of the project (decision 0282, T4).
+    /// Described in [`Self::BLOCK`] as `variables`.
+    ///
+    /// Decision 0282, T4.
     #[serde(default)]
     pub variables: Vec<Spanned<Variable>>,
     /// The names of the variables this file uses: its own, each of which
     /// is used here or in an image file ([`assemble_every`](super::assemble_every)).
     #[serde(skip)]
     pub used: BTreeSet<String>,
-    /// The one name the instance answers to, inside and out.
+    /// Described in [`Self::BLOCK`] as `domain`.
     #[serde(default)]
     pub domain: Option<Spanned<String>>,
-    /// The places the machines are, each with its timezone: a choice,
-    /// one site at least (Q-518) -- a cloud project's says `UTC`.
+    /// Described in [`Self::BLOCK`] as `sites`.
+    ///
+    /// A choice, one site at least (Q-518).
     #[serde(default)]
     pub sites: Vec<Site>,
-    /// Every network, once.
+    /// Described in [`Self::BLOCK`] as `networks`.
     #[serde(default)]
     pub networks: Vec<ProjectNetwork>,
-    /// Every machine: its name, file, site and how many there are.
+    /// Described in [`Self::BLOCK`] as `machines`.
     pub machines: Vec<Entry>,
-    /// The machine the project's atomos Management Plane runs on, whole: a
-    /// single machine of `machines`, or one member of a router pair, by its
-    /// name -- written in a managed project, and making one of a project that
-    /// writes it (Q-511, Q-621, Q-622; [`super::plane`]).
+    /// Described in [`Self::BLOCK`] as `plane`.
+    ///
+    /// Q-511, Q-621, Q-622; [`super::plane`]. Its absence: a network served
+    /// is no reason (D-20261229-2348-3), nor are the project's
+    /// administrators, however many (D-20261227-1526-31).
     #[serde(default)]
     pub plane: Option<Spanned<String>>,
-    /// What the project knows it is warned of: each a warning raised at a
-    /// line of this file, for any of its machines -- what a machine's own
-    /// lines raise is acknowledged in its file.
+    /// Described in [`Self::BLOCK`] as `acknowledge`.
     #[serde(default)]
     pub acknowledge: Vec<Acknowledgement>,
-    /// Tests of its machines, each saying which with `on` (round 15).
+    /// Described in [`Self::BLOCK`] as `tests`.
+    ///
+    /// Round 15.
     #[serde(default)]
     pub tests: Vec<crate::schema::operator_tests::Test>,
-    /// `WireGuard` between two sites' machines, each declared once (round
-    /// 15, Q-274).
+    /// Described in [`Self::BLOCK`] as `links`.
+    ///
+    /// Round 15, Q-274.
     #[serde(default)]
     pub links: Vec<Link>,
-    /// How often the project's machines are backed up, and how long their
-    /// hub keeps a backup (Q-454): choices, written where a pool of the
-    /// project holds backups (Q-518).
+    /// Described in [`Self::BLOCK`] as `backup`.
+    ///
+    /// Q-454: choices, written where a pool of the project holds backups
+    /// (Q-518).
     #[serde(default)]
     pub backup: Option<Spanned<crate::schema::backup::Settings>>,
-    /// The project's administrators, each with their key: the one list of
-    /// who is one (decision 0057).
+    /// Described in [`Self::BLOCK`] as `administrators`.
+    ///
+    /// Decision 0057.
     #[serde(default)]
     pub administrators: Vec<crate::schema::administrators::Administrator>,
-    /// The project's one recovery key (Q-384): its public half, who vouched
-    /// for it, and every use of it.
+    /// Described in [`Self::BLOCK`] as `recovery`.
+    ///
+    /// Q-384.
     #[serde(default)]
     pub recovery: Option<crate::schema::recovery::Recovery>,
-    /// Each single machine's SSH host key, as an administrator vouched for
-    /// it: what the project's SSH host authority certifies (decision 0268).
+    /// Described in [`Self::BLOCK`] as `host_keys`.
+    ///
+    /// Decision 0268.
     #[serde(default)]
     pub host_keys: Vec<HostKey>,
-    /// The SSH host keys the project revoked: every machine and every
-    /// administrator's client refuses each, certified or not (decision
-    /// 0268).
+    /// Described in [`Self::BLOCK`] as `revoked_host_keys`.
+    ///
+    /// Decision 0268.
     #[serde(default)]
     pub revoked_host_keys: Vec<Spanned<String>>,
-    /// The one password policy of the project's persons (decision 0270):
-    /// the standard where it writes none.
+    /// Described in [`Self::BLOCK`] as `passwords`.
+    ///
+    /// Decision 0270.
     #[serde(default)]
     pub passwords: Option<crate::schema::passwords::Passwords>,
-    /// What the project's people may use, each role once (Q-356): the
-    /// catalogue Identity's assignments name at run time (roadmap M6.10).
+    /// Described in [`Self::BLOCK`] as `roles`.
+    ///
+    /// Q-356: the catalogue Identity's assignments name at run time
+    /// (roadmap M6.10); until then a written `roles` is the held finding
+    /// `unbuilt-roles`.
     #[serde(default)]
     pub roles: Vec<crate::schema::roles::Role>,
-    /// The velocity brake's limits (decision 0097): for each class of
-    /// security-critical acts, how many one administrator may make in an
-    /// hour and a day before the next waits for an approval.
+    /// Described in [`Self::BLOCK`] as `brake`.
+    ///
+    /// Decision 0097.
     #[serde(default)]
     pub brake: Option<crate::schema::brake::Brake>,
-    /// What the project's machines were used for: removed, and refused
-    /// where written ([`crate::schema::removed::UseOfFeeds`]).
+    /// Described in [`Self::BLOCK`] as `use`.
+    ///
+    /// Removed: [`crate::schema::removed::UseOfFeeds`].
     #[serde(default, rename = "use")]
     pub usage: crate::schema::removed::Removed<crate::schema::removed::UseOfFeeds>,
-    /// The names the threat feeds never block, each with why it is safe:
-    /// on every machine of the project, for every client or the clients of
-    /// the networks each names -- their one home (decision 0089; decision
-    /// 0282's layout, L4).
+    /// Described in [`Self::BLOCK`] as `allowances`.
+    ///
+    /// Their one home: decision 0089; decision 0282's layout, L4.
     #[serde(default)]
     pub allowances: Vec<crate::schema::dns::Allowance>,
-    /// The servers and sites named for what they allow below atomos's
-    /// cryptography -- each one host, acknowledged: no post-quantum key
-    /// exchange, or TLS 1.2 (decision 0066 as amended,
-    /// D-20261227-2253-12, Q-412). Every machine of the project applies
-    /// them all.
+    /// Described in [`Self::BLOCK`] as `cryptographic_exceptions`.
+    ///
+    /// Decision 0066 as amended, D-20261227-2253-12, Q-412.
     #[serde(default)]
     pub cryptographic_exceptions: Vec<crate::schema::cryptography::CryptographicException>,
-    /// Whose clocks the project trusts: the servers every machine of it
-    /// that takes time from the internet keeps time from, over NTS -- a
-    /// choice written where one does (Q-150, Q-518).
+    /// Described in [`Self::BLOCK`] as `time`.
+    ///
+    /// A choice written where a machine of the project takes time from the
+    /// internet (Q-150, Q-518).
     #[serde(default)]
     pub time: Option<Spanned<crate::schema::time::Time>>,
-    /// The threat feeds the project takes, for the resolver and the
-    /// firewall alike -- a choice written where a machine of it resolves
-    /// upstream or forwards (Q-496, Q-518, decision 0100).
+    /// Described in [`Self::BLOCK`] as `threats`.
+    ///
+    /// A choice written where a machine of the project resolves upstream or
+    /// forwards (Q-496, Q-518, decision 0100).
     #[serde(default)]
     pub threats: Option<Spanned<Vec<crate::schema::threats::Threat>>>,
-    /// Whom the project's desktops ask where they are: a choice written
-    /// where a machine of it has a desktop session (decision 0201).
+    /// Described in [`Self::BLOCK`] as `location`.
+    ///
+    /// Decision 0201.
     #[serde(default)]
     pub location: Option<Spanned<crate::schema::location::Location>>,
-    /// How much of the build machine's disk the project's builds may keep
-    /// in atomos's cache; without it, what an image or a record still uses
-    /// is kept and nothing else (the owner, 2026-12-15).
+    /// Described in [`Self::BLOCK`] as `cache`.
+    ///
+    /// The owner, 2026-12-15.
     #[serde(default)]
     pub cache: Option<crate::schema::cache::Cache>,
-    /// Where the project's telemetry is received: the OTLP/HTTP receiver
-    /// every machine of it ships its journal to (roadmap M7.5). Without it,
-    /// nothing leaves a machine.
+    /// Described in [`Self::BLOCK`] as `telemetry`.
+    ///
+    /// Roadmap M7.5.
     #[serde(default)]
     pub telemetry: Option<Spanned<crate::schema::telemetry::Telemetry>>,
-    /// How long the project keeps each class of the data its machines
-    /// hold (decision 0160): choices, each written where the project keeps
-    /// a kind of data of its class (Q-518).
+    /// Described in [`Self::BLOCK`] as `retention`.
+    ///
+    /// Decision 0160: choices, each written where the project keeps a kind
+    /// of data of its class (Q-518).
     #[serde(default)]
     pub retention: Option<Spanned<crate::schema::retention::Retention>>,
-    /// The firewall's threat protection's switch: removed, and refused
-    /// where written ([`crate::schema::removed::ProjectFirewall`]).
+    /// Described in [`Self::BLOCK`] as `firewall`.
+    ///
+    /// Removed: [`crate::schema::removed::ProjectFirewall`].
     #[serde(default)]
     pub firewall: crate::schema::removed::Removed<crate::schema::removed::ProjectFirewall>,
-    /// The one consent for everything proprietary: removed, and refused
-    /// where written ([`crate::schema::removed::Proprietary`]).
+    /// Described in [`Self::BLOCK`] as `proprietary`.
+    ///
+    /// Removed: [`crate::schema::removed::Proprietary`].
     #[serde(default)]
     pub proprietary: crate::schema::removed::Removed<crate::schema::removed::Proprietary>,
-    /// What the project runs in its cluster (roadmap M5.87): each workload,
-    /// referring by name to the entries that keep its data.
+    /// Described in [`Self::BLOCK`] as `workloads`.
+    ///
+    /// Roadmap M5.87.
     #[serde(default)]
     pub workloads: Vec<crate::schema::workloads::Workload>,
-    /// The database clusters, each with its databases: entries of their
-    /// own, created by their lines and by nothing else.
+    /// Described in [`Self::BLOCK`] as `database_clusters`.
+    ///
+    /// Entries of their own, created by their lines and by nothing else.
     #[serde(default)]
     pub database_clusters: Vec<crate::schema::database_clusters::DatabaseCluster>,
-    /// The key-value stores.
+    /// Described in [`Self::BLOCK`] as `key_value_stores`.
     #[serde(default)]
     pub key_value_stores: Vec<crate::schema::key_value_stores::KeyValueStore>,
-    /// The buckets of object storage.
+    /// Described in [`Self::BLOCK`] as `buckets`.
     #[serde(default)]
     pub buckets: Vec<crate::schema::buckets::Bucket>,
-    /// The volumes.
+    /// Described in [`Self::BLOCK`] as `volumes`.
     #[serde(default)]
     pub volumes: Vec<crate::schema::volumes::Volume>,
     /// The file's last line: where a choice it does not write is to be
@@ -361,14 +383,16 @@ impl Described for Project {
                     Kind::Identity,
                     Absence::Refused("what the file builds; nothing names it otherwise"),
                     "The project's name.",
-                ),
+                )
+                .naming("a project's name"),
                 Field::of(
                     description,
                     "description",
                     Kind::Fact,
                     Absence::Nothing("none: the project is known by its name alone"),
-                    "For a human reader.",
-                ),
+                    "What the project is, on one line, for a person who reads its file.",
+                )
+                .naming("a line of text"),
                 Field::of(
                     organisation,
                     "organisation",
@@ -376,11 +400,13 @@ impl Described for Project {
                     Absence::Nothing(
                         "none is assumed: `atomos validate` refuses a project without it, but a \
                             lone machine's, all at once with the line to copy and nothing \
-                            recommended -- a fact only the project knows (Q-504, decision 0314)",
+                            recommended: only the project knows it",
                     ),
-                    "The organisation the project is of, as it names itself: the release \
-                        document's first line (Q-504).",
-                ),
+                    "The organisation the project is of, as it names itself: the first line of \
+                        the project's release document.",
+                )
+                .commented("the organisation the project is of, as it names itself")
+                .naming("an organisation's name"),
                 Field::of(
                     title,
                     "title",
@@ -388,11 +414,13 @@ impl Described for Project {
                     Absence::Nothing(
                         "none is assumed: `atomos validate` refuses a project without it, but a \
                             lone machine's, all at once with the line to copy and nothing \
-                            recommended -- a fact only the project knows (Q-504, decision 0314)",
+                            recommended: only the project knows it",
                     ),
-                    "The project's title for a human reader: the release document's title \
-                        (Q-504).",
-                ),
+                    "The project's title for a human reader, on one line: the title of its \
+                        release document.",
+                )
+                .commented("the project's title for a reader: the release document's")
+                .naming("a title"),
                 Field::of(
                     language,
                     "language",
@@ -401,19 +429,22 @@ impl Described for Project {
                         "choice-not-written: in every project but a lone machine's; `en` is \
                             recommended, the language a reader anywhere is likeliest to read",
                     ),
-                    "The organisation's language, a BCP 47 tag (RFC 5646): the language of the \
-                        release document's first page (Q-504).",
+                    "The organisation's language, `en` or `de-DE`: the language the first page \
+                        of the project's release document is written in.",
                 )
+                .commented("the organisation's language, a BCP 47 tag: its documents'")
+                .naming("a BCP 47 language tag")
                 .recommending(crate::choices::recommended_language),
                 Field::of(
                     emergency_contacts,
                     "emergency_contacts",
                     Kind::List,
                     Absence::Nothing(
-                        "none: the release document names nobody to reach in an emergency (Q-504)",
+                        "none: the release document names nobody to reach in an emergency",
                     ),
-                    "Whom to reach in an emergency, each by the duty they hold, never by a \
-                        person's name (Q-504, Q-489): optional.",
+                    "Whom to reach in an emergency, each by the duty they hold and never by a \
+                        person's name, with a telephone number, a mailbox or both: whom the \
+                        project's release document names.",
                 ),
                 Field::of(
                     variables,
@@ -434,8 +465,10 @@ impl Described for Project {
                         "none: the instance has no name of its own, and a router pair, which \
                             needs one, is refused",
                     ),
-                    "The one name the instance answers to, inside and out.",
-                ),
+                    "The one domain name the project's instance answers to, inside its networks \
+                        and from the internet: `home.arpa` for a home.",
+                )
+                .naming("a DNS name"),
                 Field::of(
                     sites,
                     "sites",
@@ -443,22 +476,23 @@ impl Described for Project {
                     Absence::Nothing(
                         "choice-not-written: a project writes its sites, each its clock",
                     ),
-                    "The places the machines are, each with its timezone: a choice, one site at \
-                        least (Q-518) -- a cloud project's says `UTC`.",
+                    "The places the project's machines are at, each with its clock: one site at \
+                        least, and a cloud project's keeps `UTC`.",
                 ),
                 Field::of(
                     networks,
                     "networks",
                     Kind::List,
                     Absence::Nothing("none, and no network at all"),
-                    "Every network, once.",
+                    "Every network of the project, once.",
                 ),
                 Field::of(
                     machines,
                     "machines",
                     Kind::List,
                     Absence::Refused("a project of no machine builds nothing"),
-                    "Every machine: its name, file, site and how many there are.",
+                    "Every machine of the project: its name, its file, its site and how many \
+                        there are.",
                 ),
                 Field::of(
                     plane,
@@ -467,22 +501,23 @@ impl Described for Project {
                     Absence::Unwritten(
                         "choice-not-written: in a managed project -- a machine of it serves a \
                             VPN access, offers a service, ends a site link or holds its site's \
-                            backups (Q-511, Q-621; a network served is no reason, \
-                            D-20261229-2348-3, and a project without a plane has one \
-                            administrator, D-20261229-2152-16) -- the single machine, or the \
-                            router pair's member by its own name, its atomos Management Plane \
-                            runs on, whole and indivisible; the refusal proposes the machine the \
-                            placement model picks, which depends on the project -- no desktop \
-                            session, off the perimeter, a redundant pool, never asleep -- and a \
-                            class, a router pair by the pair's name or an unknown machine is \
-                            refused at its line; nothing in an image project, which a plane \
-                            written makes a managed one",
+                            backups; a network served is no reason, nor are its administrators, \
+                            however many -- the single machine, or the router pair's member by \
+                            its own name, its atomos Management Plane runs on, whole and \
+                            indivisible; the refusal proposes the machine the placement model \
+                            picks, which depends on the project -- no desktop session, off the \
+                            perimeter, a redundant pool, never asleep -- and a class, a router \
+                            pair by the pair's name or an unknown machine is refused at its \
+                            line; nothing in an image project, which a plane written makes a \
+                            managed one",
                     ),
-                    "The machine the project's atomos Management Plane runs on, whole: a single \
-                        machine of `machines`, or one member of a router pair (`<pair>-a`, \
-                        `<pair>-b`), by its name -- written in a managed project, and making one \
-                        of a project that writes it (Q-511, Q-621, Q-622).",
-                ),
+                    "The machine the project's atomos Management Plane runs on, whole, by its \
+                        name -- a single machine, or one member of a router pair, `<pair>-a` or \
+                        `<pair>-b`: written in a managed project, and making one of a project \
+                        that writes it.",
+                )
+                .commented("where the atomos Management Plane runs, whole")
+                .naming("a machine's name"),
                 Field::of(
                     acknowledge,
                     "acknowledge",
@@ -491,9 +526,9 @@ impl Described for Project {
                         "none: nothing acknowledged, so each held warning a line of this file \
                             raises stops the build",
                     ),
-                    "What the project knows it is warned of: each a warning raised at a line of \
-                        this file, for any of its machines -- what a machine's own lines raise is \
-                        acknowledged in its file.",
+                    "The warnings the project file's lines raise, for any of its machines, that \
+                        it knows of -- what a machine's own lines raise is acknowledged in its \
+                        file.",
                 ),
                 Field::of(
                     tests,
@@ -503,15 +538,17 @@ impl Described for Project {
                         "none: no test of the operator's own; atomos's own claims are asked all \
                             the same",
                     ),
-                    "Tests of its machines, each saying which with `on` (round 15).",
+                    "The operator's own tests of the project's machines, each saying which with \
+                        `on`.",
                 ),
                 Field::of(
                     links,
                     "links",
                     Kind::List,
                     Absence::Nothing("none: no tunnel between sites"),
-                    "`WireGuard` between two sites' machines, each declared once (round 15, \
-                        Q-274).",
+                    "The project's WireGuard tunnels between sites, each joining two single \
+                        machines that provide their sites' networks, declared once and carried by \
+                        both ends.",
                 ),
                 Field::of(
                     backup,
@@ -522,26 +559,25 @@ impl Described for Project {
                             its `every` and `keep`; nothing elsewhere",
                     ),
                     "How often the project's machines are backed up, and how long their hub keeps \
-                        a backup (Q-454): choices, written where a pool of the project holds \
-                        backups (Q-518).",
+                        a backup: written where a pool of the project holds backups.",
                 ),
                 Field::of(
                     administrators,
                     "administrators",
                     Kind::Record,
                     Absence::Nothing(
-                        "none: nobody is an administrator until atomos's admin commands write one",
+                        "none: nobody is an administrator; atomos's admin commands write each one",
                     ),
-                    "The project's administrators, each with their key: the one list of who is one \
-                        (decision 0057).",
+                    "The project's administrators, each with their key: the one list of who is \
+                        one.",
                 ),
                 Field::of(
                     recovery,
                     "recovery",
                     Kind::Record,
                     Absence::Nothing("none, before `atomos admin init` makes the recovery key"),
-                    "The project's one recovery key (Q-384): its public half, who vouched for it, \
-                        and every use of it.",
+                    "The project's one recovery key: its public half, who vouched for it, and \
+                        every use of it.",
                 ),
                 Field::of(
                     host_keys,
@@ -551,22 +587,23 @@ impl Described for Project {
                         "none: no machine is certified, and every client that trusts the project's \
                             SSH host authority refuses its key -- the project's machines, and each \
                             administrator's computer `atomos ssh trust` wrote for; a client \
-                            without the authority asks about it, as OpenSSH's default does",
+                            without the authority asks about it, as OpenSSH does unless told \
+                            otherwise",
                     ),
                     "Each single machine's SSH host key, as an administrator vouched for it: what \
-                        the project's SSH host authority certifies (decision 0268).",
+                        the project's SSH host authority certifies.",
                 ),
                 Field::of(
                     revoked_host_keys,
                     "revoked_host_keys",
                     Kind::Fact,
                     Absence::Nothing(
-                        "none: no key revoked; `atomos ssh revoke` moves a machine's key here \
-                            (decision 0268)",
+                        "none: no key revoked; `atomos ssh revoke` moves a machine's key here",
                     ),
-                    "The SSH host keys the project revoked: every machine and every \
-                        administrator's client refuses each, certified or not (decision 0268).",
-                ),
+                    "The SSH host keys the project revoked, as OpenSSH writes them: every machine \
+                        and every administrator's client refuses each, certified or not.",
+                )
+                .naming("OpenSSH public keys"),
                 Field::of(
                     passwords,
                     "passwords",
@@ -576,45 +613,32 @@ impl Described for Project {
                             project chooses: fifteen characters at least, up to 120 of all of \
                             Unicode in its normal form, no rule of composition, no expiry, the \
                             shipped list of compromised passwords and a growing wait after \
-                            failures that never locks for good (decision 0270)",
+                            failures that never locks for good",
                     ),
-                    "The one password policy of the project's persons (decision 0270): the \
-                        standard where it writes none.",
+                    "The one policy for every password a person of the project chooses, written \
+                        only where it departs from the standard.",
                 ),
                 Field::of(
                     roles,
                     "roles",
                     Kind::List,
-                    Absence::Nothing(
-                        "none: no role; nothing holds one before Identity assigns it at run time \
-                            (roadmap M6.10)",
-                    ),
-                    "What the project's people may use, each role once (Q-356): the catalogue \
-                        Identity's assignments name at run time (roadmap M6.10).",
+                    Absence::Nothing("none: the project declares no role"),
+                    "The roles the project's people may hold, each declared once by its name and \
+                        what it is for.",
                 ),
                 Field::of(
                     brake,
                     "brake",
                     Kind::Part,
                     Absence::Standard(
-                        "its defaults: atomos's limits for every class of security-critical acts, \
-                            for one administrator and for the project (decision 0097)",
+                        "the standard: atomos's limits for every class of security-critical acts, \
+                            for one administrator and for the project",
                     ),
-                    "The velocity brake's limits (decision 0097): for each class of \
-                        security-critical acts, how many one administrator may make in an hour and \
-                        a day before the next waits for an approval.",
+                    "The velocity brake: for each class of security-critical acts, how many one \
+                        administrator, and all administrators together, may make in an hour and \
+                        in a day before the next waits for an approval.",
                 ),
-                Field::of(
-                    usage,
-                    "use",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written: the feeds a project takes, under \
-                            their terms, are its `threats` (Q-496, Q-518, decision 0100)",
-                    ),
-                    "What the project's machines were used for: removed, and refused where \
-                        written; the feeds a project takes are its `threats`.",
-                ),
+                Field::removed(usage),
                 Field::of(
                     allowances,
                     "allowances",
@@ -625,7 +649,7 @@ impl Described for Project {
                     ),
                     "The names the threat feeds never block, each with why it is safe: on every \
                         machine of the project, for every client or the clients of the networks \
-                        each names -- their one home (decision 0089; decision 0282's layout, L4).",
+                        each names.",
                 ),
                 Field::of(
                     cryptographic_exceptions,
@@ -636,8 +660,7 @@ impl Described for Project {
                             serve, is asked as atomos's cryptography says -- SecP384r1MLKEM1024 \
                             between atomos's machines, with X25519MLKEM768 towards the outside -- \
                             and one that offers less is refused, but for the servers atomos \
-                            itself fetches from, which it approves without an exception (decision \
-                            0066 as amended)",
+                            itself fetches from, which it approves without an exception",
                     ),
                     "The servers the machines' clients ask, and the sites they serve, that speak \
                         nothing atomos agrees -- no post-quantum key exchange, or nothing newer \
@@ -653,8 +676,7 @@ impl Described for Project {
                             its `servers`; nothing elsewhere",
                     ),
                     "Whose clocks the project trusts: the servers every machine of it that takes \
-                        time from the internet keeps time from, over NTS -- a choice written where \
-                        one does (Q-150, Q-518).",
+                        time from the internet keeps its clock by, over NTS.",
                 ),
                 Field::of(
                     threats,
@@ -665,49 +687,38 @@ impl Described for Project {
                             forwards for others; the free feeds are recommended, and one left out \
                             is `threat-feed-left-out`; refused where no machine would take one",
                     ),
-                    "The threat feeds the project takes, for the resolver and the firewall alike \
-                        -- a choice written where a machine of it resolves upstream or forwards \
-                        (Q-496, Q-518, decision 0100).",
+                    "The threat feeds the project takes, for the resolver and the firewall alike.",
                 ),
-                Field::of(
-                    proprietary,
-                    "proprietary",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written: every image carries the \
-                            proprietary parts its hardware needs (decision 0118 as amended)",
-                    ),
-                    "The one consent for everything proprietary: removed, and refused where \
-                        written (`crate::schema::removed::Proprietary`).",
-                ),
+                Field::removed(proprietary),
                 Field::of(
                     location,
                     "location",
                     Kind::Part,
                     Absence::Unwritten(
                         "choice-not-written: where a machine of the project has a desktop session, \
-                            its `lookup`; refused where none has (decision 0201)",
+                            its `lookup`; refused where none has",
                     ),
-                    "Whom the project's desktops ask where they are: a choice written where a \
-                        machine of it has a desktop session (decision 0201).",
+                    "How the project's desktops find out where they are: the service they ask, \
+                        and the key it needs.",
                 ),
                 Field::of(
                     cache,
                     "cache",
                     Kind::Part,
-                    Absence::Standard("its defaults: no cap"),
-                    "How much of the build machine's disk the project's builds may keep in \
-                        atomos's cache; without it, what an image or a record still uses is kept \
-                        and nothing else (the owner, 2026-12-15).",
+                    Absence::Standard(
+                        "the standard: no cap -- the build machine's cache keeps what an image, a \
+                            project or a record still uses, and nothing else",
+                    ),
+                    "How much of the build machine's cache what the project's own builds alone \
+                        use may take.",
                 ),
                 Field::of(
                     telemetry,
                     "telemetry",
                     Kind::Feature,
                     Absence::Nothing("none: no machine ships its journal"),
-                    "Where the project's telemetry is received: the OTLP/HTTP receiver every \
-                        machine of it ships its journal to (roadmap M7.5). Without it, nothing \
-                        leaves a machine.",
+                    "Where the project's machines ship their journals: the OpenTelemetry \
+                        receiver they reach over OTLP/HTTP.",
                 ),
                 Field::of(
                     retention,
@@ -715,24 +726,13 @@ impl Described for Project {
                     Kind::Part,
                     Absence::Unwritten(
                         "choice-not-written: in every project, with the period of each class of \
-                            data it keeps a kind of (decision 0160) -- the security evidence's in \
-                            every one, its machines keeping their journals",
+                            data it keeps a kind of -- the security evidence's in every one, its \
+                            machines keeping their journals",
                     ),
-                    "How long the project keeps each class of the data its machines hold \
-                        (decision 0160): choices, each written where the project keeps a kind of \
-                        data of its class (Q-518).",
+                    "How long the project keeps each class of the data its machines hold: a \
+                        period for each class it keeps a kind of data of.",
                 ),
-                Field::of(
-                    firewall,
-                    "firewall",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written: the threat feeds a machine that \
-                            forwards takes are the project's `threats` (Q-518, decision 0100)",
-                    ),
-                    "The firewall's threat protection's switch: removed, and refused where written \
-                        (`crate::schema::removed::ProjectFirewall`).",
-                ),
+                Field::removed(firewall),
                 Field::of(
                     workloads,
                     "workloads",
@@ -781,45 +781,46 @@ impl Described for Project {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Site {
-    /// Its name.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// The clock of every machine at it.
+    /// Described in [`Self::BLOCK`] as `timezone`.
     pub timezone: Spanned<String>,
-    /// The country it is in, where its timezone is several countries' and a
-    /// radio is at it: the regulatory domain the radios obey (Q-067, Q-518).
+    /// Described in [`Self::BLOCK`] as `country`.
+    ///
+    /// Q-067, Q-518.
     #[serde(default)]
     pub country: Option<Spanned<String>>,
-    /// Where it is, and the radius its machines are within: the project's
-    /// own data, for managing its machines -- the fleet, the risk analysis,
-    /// physical security -- and never a source of the position an
-    /// application is given (decision 0201, amended 2026-12-22).
+    /// Described in [`Self::BLOCK`] as `position`.
+    ///
+    /// Decision 0201, amended 2026-12-22.
     #[serde(default)]
     pub position: Option<Spanned<crate::schema::location::Position>>,
-    /// Its parts -- a building, a floor, a room -- each a machine's entry
-    /// may name (decision 0201): failure domains, with the project's
-    /// own position of each where one is written.
+    /// Described in [`Self::BLOCK`] as `rooms`.
+    ///
+    /// Decision 0201.
     #[serde(default)]
     pub rooms: Vec<crate::schema::location::Room>,
-    /// How many independent power feeds supply its machines that name no
-    /// room: a fact of the building atomos cannot know
-    /// ([`crate::schema::location::POWER_FEEDS`]).
+    /// Described in [`Self::BLOCK`] as `power_feeds`.
+    ///
+    /// Assumed where not written: [`crate::schema::location::POWER_FEEDS`]
+    /// (Q-613).
     #[serde(default)]
     pub power_feeds: Option<Spanned<u8>>,
-    /// How many people work from it: its headcount, a fact only the project
-    /// knows, required (the owner's decision of 2026-12-20, amending
-    /// decision 0084) -- the input of the continuity model's derivations.
-    /// Read through [`crate::choices`], which refuses a site without it.
+    /// Described in [`Self::BLOCK`] as `people`.
+    ///
+    /// Required by the owner's decision of 2026-12-20, amending decision
+    /// 0084: the input of the continuity model's derivations. Read through
+    /// [`crate::choices`], which refuses a site without it.
     #[serde(default)]
     pub people: Option<Spanned<u32>>,
-    /// When its people work, a weekly time: a fact the continuity model
-    /// counts an outage's hours within (decision 0084), assumed `always`
-    /// where it is not written -- assuming closing hours would make an
-    /// outage look free (rules.md, D5).
+    /// Described in [`Self::BLOCK`] as `hours`.
+    ///
+    /// Decision 0084; assumed `always` where not written (rules.md, D5).
     #[serde(default)]
     pub hours: Option<Spanned<crate::schema::weekly_time::WeeklyTime>>,
-    /// The machines of the site that run its Kubernetes cluster together
-    /// (roadmap M5.1, decision 0148): one cluster per site at most, never
-    /// across sites (Q-361).
+    /// Described in [`Self::BLOCK`] as `cluster`.
+    ///
+    /// Roadmap M5.1, decision 0148: one cluster per site at most (Q-361).
     #[serde(default)]
     pub cluster: Option<Spanned<cluster::SiteCluster>>,
 }
@@ -861,15 +862,19 @@ impl Described for Site {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the site's name, which a machine's `site` names"),
-                    "Its name.",
-                ),
+                    "The site's name.",
+                )
+                .naming("a site's name"),
                 Field::of(
                     timezone,
                     "timezone",
                     Kind::Fact,
                     Absence::Refused("the site's clock, the one thing a site is for"),
-                    "The clock of every machine at it.",
-                ),
+                    "The time zone of a site, the clock every machine at it keeps, by its name in \
+                        the IANA time zone database: `Europe/Berlin`, `UTC`.",
+                )
+                .commented("the machines' clocks: the zone they stand in")
+                .naming("an IANA time zone name"),
                 Field::of(
                     country,
                     "country",
@@ -877,24 +882,23 @@ impl Described for Site {
                     Absence::Derived(
                         "derived from the timezone where tzdata names it one country's alone, else \
                             00, the world domain; refused where a machine at the site has a radio \
-                            and the zone is several countries' (D4)",
+                            and the zone is several countries'",
                     ),
-                    "The country it is in, where its timezone is several countries' and a radio is \
-                        at it: the regulatory domain the radios obey (Q-067, Q-518).",
-                ),
+                    "The country a site is in, written where its time zone is several countries' \
+                        and a radio is at it: the regulatory domain its radios obey.",
+                )
+                .naming("an ISO 3166-1 alpha-2 country code"),
                 Field::of(
                     position,
                     "position",
                     Kind::Feature,
                     Absence::Nothing(
                         "none: the project keeps no position of the site for managing its \
-                            machines; an application's position never comes from it either way \
-                            (decision 0201, amended 2026-12-22)",
+                            machines; an application's position never comes from it either way",
                     ),
-                    "Where it is, and the radius its machines are within: the project's own data, \
-                        for managing its machines -- the fleet, the risk analysis, physical \
-                        security -- and never a source of the position an application is given \
-                        (decision 0201, amended 2026-12-22).",
+                    "Where the site is, and the radius its machines are within: the project's own \
+                        data for managing its machines -- the fleet, the risk analysis, physical \
+                        security -- and never the position an application is given.",
                 ),
                 Field::of(
                     rooms,
@@ -904,22 +908,22 @@ impl Described for Site {
                         "none: no part of the site is told apart, and its machines' entries name \
                             no room",
                     ),
-                    "Its parts -- server rooms, floors, buildings -- each a machine's entry may \
-                        name (decision 0201): failure domains, with the project's own position of \
-                        each where one is written.",
+                    "The parts of a site -- server rooms, floors, buildings -- each a failure \
+                        domain a machine's entry may name as its `room`, with the project's own \
+                        position of each where one is written.",
                 ),
                 Field::of(
                     power_feeds,
                     "power_feeds",
                     Kind::Fact,
                     Absence::Assumed(
-                        "one (D5): how many independent power feeds supply the site's machines \
-                            that name no room is a fact of the building atomos cannot know, and \
-                            where machines others depend on draw from one the risk analysis raises \
-                            `single-power-feed` in proportion (Q-613); refused at none",
+                        "assumed one: atomos cannot know how many independent power feeds \
+                            supply the site's machines that name no room, and where machines \
+                            others depend on draw from one the risk analysis raises \
+                            `single-power-feed` in proportion; refused at none",
                     ),
-                    "How many independent power feeds supply its machines that name no room: a \
-                        fact of the building atomos cannot know (Q-613).",
+                    "How many independent power feeds supply the site's machines that name no \
+                        room.",
                 ),
                 Field::of(
                     people,
@@ -927,32 +931,29 @@ impl Described for Site {
                     Kind::Fact,
                     Absence::Nothing(
                         "none is assumed: `atomos validate` refuses a site without it, all at once \
-                            with the line to copy -- how many people work from the site is a fact \
-                            only the project knows, the headcount the continuity model weighs an \
-                            outage by (decision 0084, decision 0154)",
+                            with the line to copy: only the project knows how many people work \
+                            from the site, the headcount the continuity model weighs an outage by",
                     ),
-                    "How many people work from it: its headcount, a fact only the project knows, \
-                        required (the owner's decision of 2026-12-20, amending decision 0084) -- \
-                        the input of the continuity model's derivations. Read through \
-                        `crate::choices`, which refuses a site without it.",
-                ),
+                    "How many people work from a site, its headcount, which the continuity model \
+                        weighs an outage by.",
+                )
+                .commented("how many people work from the site"),
                 Field::of(
                     hours,
                     "hours",
                     Kind::Fact,
                     Absence::Assumed(
-                        "`always`: assuming closing hours would make an outage look free (D5)",
+                        "`always`: assuming closing hours would make an outage look free",
                     ),
-                    "When its people work, a weekly time, `monday-friday 07:00-19:00`: a fact the \
-                        continuity model counts an outage's hours within (decision 0084).",
+                    "When a site's people work, a weekly time, `monday-friday 07:00-19:00`, within \
+                        which the continuity model counts an outage's hours.",
                 ),
                 Field::of(
                     cluster,
                     "cluster",
                     Kind::Feature,
                     Absence::Nothing(
-                        "none: the site runs no cluster, and no machine of it runs k3s (decision \
-                            0148)",
+                        "none: the site runs no cluster, and no machine of it runs k3s",
                     ),
                     "The machines of the site that run its Kubernetes cluster together; a \
                         cluster never spans sites.",
@@ -966,53 +967,59 @@ impl Described for Site {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectNetwork {
-    /// Its name.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// Its addresses, `192.168.10.0/24`; absent where somebody else hands
-    /// an address on it.
+    /// Described in [`Self::BLOCK`] as `range`.
     #[serde(default)]
     pub range: Option<Spanned<String>>,
-    /// What the internet is to it, for every machine on it (Q-330).
+    /// Described in [`Self::BLOCK`] as `internet`.
+    ///
+    /// Q-330.
     #[serde(default)]
     pub internet: Option<Spanned<Internet>>,
-    /// Its VLAN id.
+    /// Described in [`Self::BLOCK`] as `vlan`.
     #[serde(default)]
     pub vlan: Option<Spanned<u16>>,
-    /// Its names below the domain.
+    /// Described in [`Self::BLOCK`] as `subdomain`.
+    ///
+    /// Decision 0076.
     #[serde(default)]
     pub subdomain: Option<Spanned<String>>,
-    /// What it keeps apart: its clients from each other, the standard and
-    /// never written (Q-492), or nothing, `none`, a weakening acknowledged.
+    /// Described in [`Self::BLOCK`] as `isolation`.
+    ///
+    /// Q-492.
     #[serde(default)]
     pub isolation: Option<Spanned<Isolation>>,
-    /// A limit on what its clients start through its provider, every route
-    /// from it taken together, each way alike (roadmap M5.64).
+    /// Described in [`Self::BLOCK`] as `rate`.
+    ///
+    /// Roadmap M5.64.
     #[serde(default)]
     pub rate: Option<Spanned<crate::schema::units::Rate>>,
-    /// What its clients may send through the routes from it, held apart.
+    /// Described in [`Self::BLOCK`] as `upload`.
     #[serde(default)]
     pub upload: Option<Spanned<crate::schema::units::Rate>>,
-    /// What may come back to them through those routes, held apart.
+    /// Described in [`Self::BLOCK`] as `download`.
     #[serde(default)]
     pub download: Option<Spanned<crate::schema::units::Rate>>,
-    /// What each of its clients may have forwarded through its provider,
-    /// where it is not what every client may (roadmap M5.64).
+    /// Described in [`Self::BLOCK`] as `connections`.
+    ///
+    /// Roadmap M5.64.
     #[serde(default)]
     pub connections: Option<Spanned<crate::schema::firewall::Connections>>,
-    /// The run of addresses its provider hands out.
+    /// Described in [`Self::BLOCK`] as `dhcp`.
     #[serde(default)]
     pub dhcp: Option<Spanned<String>>,
-    /// What its provider does not serve on it of all atomos would: DNS,
-    /// NTP or both (roadmap M3.172), a narrowing -- absent, its provider
-    /// serves both.
+    /// Described in [`Self::BLOCK`] as `without`.
+    ///
+    /// Roadmap M3.172.
     #[serde(default)]
     pub without: Option<Spanned<Vec<Spanned<crate::schema::networks::Served>>>>,
-    /// A wireless network machines join.
+    /// Described in [`Self::BLOCK`] as `wifi`.
     #[serde(default)]
     pub wifi: Option<Wifi>,
-    /// The devices that reach it through a tunnel, whose end is its
-    /// provider; said at the tunnel's first line, the one below
-    /// `wireguard:`.
+    /// Described in [`Self::BLOCK`] as `wireguard`.
+    ///
+    /// Said at the tunnel's first line, the one below `wireguard:`.
     #[serde(default)]
     pub wireguard: Option<Spanned<Tunnelled>>,
 }
@@ -1080,8 +1087,9 @@ impl Described for ProjectNetwork {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the network's name, its interface's"),
-                    "Its name.",
-                ),
+                    "The network's name, which its interface takes.",
+                )
+                .naming("a network's name"),
                 Field::of(
                     range,
                     "range",
@@ -1089,9 +1097,9 @@ impl Described for ProjectNetwork {
                     Absence::Nothing(
                         "none, where somebody else runs it and hands out an address on it",
                     ),
-                    "Its addresses, `192.168.10.0/24`; absent where somebody else hands an address \
-                        on it.",
-                ),
+                    "A project network's addresses as an IPv4 prefix, `192.168.10.0/24`.",
+                )
+                .naming("an IPv4 prefix"),
                 Field::of(
                     internet,
                     "internet",
@@ -1099,100 +1107,107 @@ impl Described for ProjectNetwork {
                     Absence::Nothing(
                         "none, where a machine of the project provides the network; where none \
                             does, refused: only its provider knows, and `none` would be the less \
-                            careful answer (D5)",
+                            careful answer",
                     ),
-                    "What the internet is to it, for every machine on it (Q-330).",
+                    "What the internet is to a network, for every machine on it.",
                 ),
                 Field::of(
                     vlan,
                     "vlan",
                     Kind::Fact,
                     Absence::Nothing("none: its frames are untagged"),
-                    "Its VLAN id.",
+                    "A network's VLAN identifier, the IEEE 802.1Q VID its frames are tagged with.",
                 ),
                 Field::of(
                     subdomain,
                     "subdomain",
                     Kind::Consequence,
                     Absence::Derived(
-                        "the network's name, where its provider hands addresses out (decision \
-                            0076); none where it hands none out",
+                        "the network's name, where its provider hands addresses out; none where it \
+                            hands none out",
                     ),
-                    "Its names below the domain.",
-                ),
+                    "The subdomain of the project's domain a network's own names are under, as \
+                        its labels below the domain: `office` for `office.example.com`.",
+                )
+                .naming("a name below the project's domain"),
                 Field::of(
                     isolation,
                     "isolation",
                     Kind::Standard,
                     Absence::Standard(
-                        "clients, the standard (Q-492): its provider keeps its clients apart, and \
-                            one reaches another only on what a machine of the project there opens \
-                            to it; written only as `none`, which lets them reach each other \
-                            unfiltered (`clients-not-isolated`); `clients` written states nothing, \
-                            and is turned away",
+                        "clients, the standard: its provider keeps its clients apart, and one \
+                            reaches another only on what a machine of the project there opens to \
+                            it; written only as `none`, which lets them reach each other \
+                            unfiltered (`clients-not-isolated`); `clients` written states \
+                            nothing, and is refused",
                     ),
-                    "What it keeps apart: its clients from each other, the standard and never \
-                        written (Q-492), or nothing, `none`, a weakening acknowledged.",
+                    "What a network keeps apart: its clients, unless written `none`, where they \
+                        reach each other as hosts on one wire do.",
                 ),
                 Field::of(
                     rate,
                     "rate",
                     Kind::Narrowing,
                     Absence::Nothing("none, not held"),
-                    "A limit on what its clients start through its provider, every route from it \
-                        taken together, each way alike (roadmap M5.64).",
+                    "A limit on what the network's clients start through its provider, every \
+                        route from it taken together, each way alike.",
                 ),
                 Field::of(
                     upload,
                     "upload",
                     Kind::Narrowing,
                     Absence::Nothing("none, not held"),
-                    "What its clients may send through the routes from it, held apart.",
+                    "What the network's clients may send through the routes from it, held apart.",
                 ),
                 Field::of(
                     download,
                     "download",
                     Kind::Narrowing,
                     Absence::Nothing("none, not held"),
-                    "What may come back to them through those routes, held apart.",
+                    "What may come back to the network's clients through the routes from it, held \
+                        apart.",
                 ),
                 Field::of(
                     connections,
                     "connections",
                     Kind::Part,
                     Absence::Standard("8192 at once and 256 new a second, what every client may"),
-                    "What each of its clients may have forwarded through its provider, where it is \
-                        not what every client may (roadmap M5.64).",
+                    "What each client of a network may have forwarded through its provider, \
+                        connections at once and new ones a second, where it differs from what \
+                        every client may.",
                 ),
                 Field::of(
                     dhcp,
                     "dhcp",
                     Kind::Opening,
                     Absence::Nothing("none, and nothing handed out"),
-                    "The run of addresses its provider hands out.",
-                ),
+                    "The run of addresses the network's provider hands out, its first and its \
+                        last: `192.168.10.100-192.168.10.200`.",
+                )
+                .naming("a run of IPv4 addresses"),
                 Field::of(
                     without,
                     "without",
                     Kind::Narrowing,
                     Absence::Nothing("none left out: its provider serves DNS and NTP on it"),
-                    "What its provider does not serve on it of all atomos would: DNS, NTP or both \
-                        (roadmap M3.172).",
+                    "What a network's provider does not serve on it of all atomos would: DNS, NTP \
+                        or both.",
                 ),
                 Field::of(
                     wifi,
                     "wifi",
                     Kind::Feature,
                     Absence::Nothing("none: no machine joins it over the air"),
-                    "A wireless network machines join.",
+                    "A wireless network the project's machines join, by its SSID and the vault \
+                        entry of its passphrase.",
                 ),
                 Field::of(
                     wireguard,
                     "wireguard",
                     Kind::Feature,
                     Absence::Nothing("none: no device reaches it through a tunnel"),
-                    "The devices that reach it through a tunnel, whose end is its provider; said \
-                        at the tunnel's first line, the one below `wireguard:`.",
+                    "A network's WireGuard tunnel, whose end is its provider: the devices that \
+                        reach the network through it, and the UDP port its provider answers on.",
                 ),
             ],
         }
@@ -1239,11 +1254,10 @@ impl ProjectNetwork {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tunnelled {
-    /// The UDP port the provider answers on from the exposed network;
-    /// `WireGuard`'s own unless written.
+    /// Described in [`Self::BLOCK`] as `port`.
     #[serde(default)]
     pub port: Option<Spanned<u16>>,
-    /// The devices that may join.
+    /// Described in [`Self::BLOCK`] as `peers`.
     pub peers: Spanned<Vec<crate::schema::wireguard::Peer>>,
 }
 
@@ -1255,8 +1269,8 @@ impl Described for Tunnelled {
         };
         &Block {
             name: "Tunnelled",
-            help: "A network devices reach through a tunnel: the port its provider answers on, and \
-                who may join (round 15, projects' `WireGuard`).",
+            help: "A network devices reach through a WireGuard tunnel: the port its provider \
+                answers on, and who may join.",
             closed: true,
             fields: &[
                 Field::of(
@@ -1267,15 +1281,15 @@ impl Described for Tunnelled {
                         "51820, `WireGuard`'s own: the UDP port a router in front of the provider \
                             forwards",
                     ),
-                    "The UDP port the provider answers on from the exposed network; `WireGuard`'s \
-                        own unless written.",
+                    "The UDP port the network's provider answers on from the exposed network.",
                 ),
                 Field::of(
                     peers,
                     "peers",
                     Kind::List,
                     Absence::Refused("a tunnel's devices; a tunnel to nobody is no tunnel"),
-                    "The devices that may join.",
+                    "The devices that may join a network through its WireGuard tunnel, each with \
+                        its name, its address on the network and its public key.",
                 ),
             ],
         }
@@ -1301,16 +1315,17 @@ impl Shaped for Instances {
         Shape::Value(Value::Word(&[
             Word {
                 word: "one",
-                help: "One machine, with an identity in the project.",
+                help: "One machine, with an identity of its own in the project.",
             },
             Word {
                 word: "many",
-                help: "A class: any number, told apart by the installer.",
+                help: "A class: any number of devices installed from one image, told apart by the \
+                    installer.",
             },
             Word {
                 word: "pair",
-                help: "A router pair (Q-378, decision 0128): two machines, `<name>-a` and \
-                    `<name>-b`, built from one file, that provide its networks together.",
+                help: "A router pair: two machines, `<name>-a` and `<name>-b`, built from one \
+                    file, that provide its networks together.",
             },
         ]))
     };
@@ -1320,31 +1335,36 @@ impl Shaped for Instances {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
-    /// Its name: the host name of a single machine, a class's name --
-    /// identity alone, never read for what it says ([`crate::name`]).
+    /// Described in [`Self::BLOCK`] as `name`.
+    ///
+    /// Identity alone, never read for what it says ([`crate::name`]).
     pub name: Spanned<crate::name::MachineName>,
-    /// Its file, `<name>.atomos.yaml` unless written.
+    /// Described in [`Self::BLOCK`] as `file`.
     #[serde(default)]
     pub file: Option<Spanned<String>>,
-    /// Its site; derived where the project has one.
+    /// Described in [`Self::BLOCK`] as `site`.
     #[serde(default)]
     pub site: Option<Spanned<String>>,
-    /// The room of its site it is in, where the site has rooms (decision
-    /// 0201).
+    /// Described in [`Self::BLOCK`] as `room`.
+    ///
+    /// Decision 0201.
     #[serde(default)]
     pub room: Option<Spanned<String>>,
-    /// How many power supplies of its own this machine draws through -- a
-    /// fact of the machine atomos cannot know
-    /// ([`crate::schema::location::POWER_SUPPLIES`]): its own, another
-    /// fact than its place's `power_feeds` (decision 0282, one home per
-    /// key), and the two read together, as a server with two supplies on a
-    /// room's A and B feeds ([`crate::single_points`]).
+    /// Described in [`Self::BLOCK`] as `power_supplies`.
+    ///
+    /// Assumed where not written: [`crate::schema::location::POWER_SUPPLIES`].
+    /// Another fact than its place's `power_feeds` (decision 0282, one home
+    /// per key), the two read together ([`crate::single_points`]; Q-613).
     #[serde(default)]
     pub power_supplies: Option<Spanned<u8>>,
-    /// One, many or a pair -- no default (round 15, 1.5).
+    /// Described in [`Self::BLOCK`] as `instances`.
+    ///
+    /// No default (round 15, 1.5). A pair: Q-378, decision 0128; a member
+    /// is refused where it would be built ([`super::pair::awaiting_vrrp`]).
     pub instances: Spanned<Instances>,
-    /// Refused: who can physically reach the machine is no fact of the
-    /// project's ([`crate::schema::removed::PhysicalAccess`], decision 0080).
+    /// Described in [`Self::BLOCK`] as `physical_access`.
+    ///
+    /// Removed: [`crate::schema::removed::PhysicalAccess`], decision 0080.
     #[serde(default)]
     pub physical_access: crate::schema::removed::Removed<crate::schema::removed::PhysicalAccess>,
     /// The pair it is a member of, where it is one: never written, made as
@@ -1388,76 +1408,67 @@ impl Described for Entry {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the machine's name, its host name and its file's"),
-                    "Its name: the host name of a single machine, a class's name.",
-                ),
+                    "The machine's name: a single machine's host name, or a class's name.",
+                )
+                .naming("a machine's name"),
                 Field::of(
                     file,
                     "file",
                     Kind::Fact,
                     Absence::Derived("`<name>.atomos.yaml`, the file named after the machine"),
-                    "Its file, `<name>.atomos.yaml` unless written.",
-                ),
+                    "The machine's image file.",
+                )
+                .naming("a path relative to the project's directory"),
                 Field::of(
                     site,
                     "site",
                     Kind::Fact,
                     Absence::Derived("the project's one site; refused where it has several"),
-                    "Its site; derived where the project has one.",
-                ),
+                    "The site a machine of the project is at, by its name.",
+                )
+                .naming("a site's name"),
                 Field::of(
                     room,
                     "room",
                     Kind::Fact,
                     Absence::Nothing(
                         "none: the machine is in no particular room of its site, its failure \
-                            domain the site's; refused where its site has no room of the name \
-                            (decision 0201)",
+                            domain the site's; refused where its site has no room of the name",
                     ),
-                    "The room of its site it is in, where the site has rooms (decision 0201).",
-                ),
+                    "The room of its site a machine is in, by the room's name, where the site \
+                        has rooms.",
+                )
+                .naming("a room's name"),
                 Field::of(
                     power_supplies,
                     "power_supplies",
                     Kind::Fact,
                     Absence::Assumed(
-                        "one (D5): how many power supplies of its own the machine draws \
-                            through, each on another of its place's feeds, is a fact of the \
-                            machine atomos cannot know; read together with its place's \
-                            `power_feeds`, one supply or two on one feed is one feed, and where \
-                            others depend on the machine the risk analysis raises \
-                            `single-power-feed` in proportion (Q-613, decision 0282); refused at \
-                            none",
+                        "assumed one: atomos cannot know how many power supplies of its own the \
+                            machine draws through, each on another of its place's feeds; read \
+                            together with its place's `power_feeds`, one supply or two on one \
+                            feed is one feed, and where others depend on the machine the risk \
+                            analysis raises `single-power-feed` in proportion; refused at none",
                     ),
-                    "How many power supplies of its own this machine draws through, each on \
-                        another of its place's feeds: a fact of the machine atomos cannot know \
-                        (Q-613), read together with its place's `power_feeds`.",
+                    "How many power supplies of its own a machine draws through, each on another \
+                        of its place's `power_feeds`: a server with one supply on each of a \
+                        room's A and B feeds draws through two.",
                 ),
                 Field::of(
                     instances,
                     "instances",
                     Kind::Fact,
                     Absence::Refused(
-                        "`one`, `many` or `pair` -- a router pair, two machines `<name>-a` and \
-                            `<name>-b` from one file (Q-378, decision 0128), read and assembled \
-                            but refused where it would be built until roadmap M21.11; a member's \
-                            name may be no other machine's or network's, the pair provides only \
-                            networks with a `range`, and its virtual address lies outside the \
-                            `dhcp` run and is no other machine's: a wrong guess silently clones \
-                            one identity or renames a server (D4)",
+                        "how many machines the entry is, which no guess may say: a wrong guess \
+                            silently clones one identity or renames a server; a `pair`'s member \
+                            names may be no other machine's or network's, the pair provides \
+                            only networks with a `range`, its virtual address lies outside the \
+                            `dhcp` run and is no other machine's, and a member is read and \
+                            checked but refused where its image would be built",
                     ),
-                    "One, many or a pair -- no default (round 15, 1.5).",
+                    "How many machines one entry of the project is, written for every entry.",
                 ),
-                Field::of(
-                    physical_access,
-                    "physical_access",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written -- it served the start PIN \
-                            alone, and no machine has one (D-20261230-0026, decision 0080)",
-                    ),
-                    "Who could reach the machine: removed, and refused where written \
-                        (`PhysicalAccess`).",
-                ),
+                Field::removed(physical_access),
             ],
         }
     };
@@ -1500,103 +1511,119 @@ impl Entry {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImageFile {
-    /// Free text for a human reader, on one line: it becomes
-    /// `PRETTY_HOSTNAME` in `/etc/machine-info`, the machine's name for a
-    /// person (`os-release` names the system, atomos, M24.56).
+    /// Described in [`Self::BLOCK`] as `description`.
+    ///
+    /// `os-release` names the system, atomos (M24.56).
     #[serde(default)]
     pub description: Option<Spanned<String>>,
-    /// Values this file looks up once, before anything is built: each
-    /// `${name}` in it, put into the file as read (§14b, decision 0282 T4).
+    /// Described in [`Self::BLOCK`] as `variables`.
+    ///
+    /// Put into the file as read (decision 0282 T4, section 14b).
     #[serde(default)]
     pub variables: Vec<Spanned<Variable>>,
     /// The names of the variables this file uses: its own, every one of
     /// which it must, and its project's ([`assemble_every`](super::assemble_every)).
     #[serde(skip)]
     pub used: BTreeSet<String>,
-    /// Console and X keyboard layout, e.g. `de`: a choice.
+    /// Described in [`Self::BLOCK`] as `keyboard`.
     #[serde(default)]
     pub keyboard: Option<Spanned<String>>,
-    /// Locale, e.g. `de_DE.UTF-8`: a choice.
+    /// Described in [`Self::BLOCK`] as `locale`.
     #[serde(default)]
     pub locale: Option<Spanned<String>>,
-    /// Whether the machine may sleep, `allowed` or `never`: a choice where
-    /// it provides nothing.
+    /// Described in [`Self::BLOCK`] as `sleep`.
     #[serde(default)]
     pub sleep: Option<Spanned<crate::schema::Sleep>>,
-    /// Debian packages to install. Recommends are never pulled in.
+    /// Described in [`Self::BLOCK`] as `packages`.
     #[serde(default)]
     pub packages: Vec<Spanned<String>>,
-    /// Files copied into the image at build time.
+    /// Described in [`Self::BLOCK`] as `files`.
     #[serde(default)]
     pub files: Vec<crate::schema::FileCopy>,
-    /// Accounts and their groups.
+    /// Described in [`Self::BLOCK`] as `users`.
     #[serde(default)]
     pub users: Vec<crate::schema::User>,
-    /// The project's networks the machine is on, and what is its own on each.
+    /// Described in [`Self::BLOCK`] as `networks`.
     #[serde(default)]
     pub networks: Vec<Attachment>,
-    /// Sockets bundled into one, for a network's `socket` to name (Q-119).
+    /// Described in [`Self::BLOCK`] as `bonds`.
+    ///
+    /// Q-119.
     #[serde(default)]
     pub bonds: Vec<crate::schema::bonds::Bond>,
-    /// Which hardware the machine has to work with, in coarse categories.
+    /// Described in [`Self::BLOCK`] as `hardware`.
     #[serde(default)]
     pub hardware: Vec<Spanned<crate::schema::hardware::Hardware>>,
-    /// Where the machine forwards the names it does not serve.
+    /// Described in [`Self::BLOCK`] as `dns`.
     #[serde(default)]
     pub dns: Option<Spanned<crate::schema::dns::Dns>>,
-    /// What one network may reach of another through the machine.
+    /// Described in [`Self::BLOCK`] as `firewall`.
     #[serde(default)]
     pub firewall: crate::schema::firewall::Firewall,
-    /// The operator's own tests (Q-186).
+    /// Described in [`Self::BLOCK`] as `tests`.
+    ///
+    /// Q-186.
     #[serde(default)]
     pub tests: Vec<crate::schema::operator_tests::Test>,
-    /// One page or program, shown on the machine's screen as one user.
+    /// Described in [`Self::BLOCK`] as `kiosk`.
     #[serde(default)]
     pub kiosk: Option<Spanned<crate::schema::kiosk::Kiosk>>,
-    /// A desktop session, for the people it names (Q-465).
+    /// Described in [`Self::BLOCK`] as `desktop`.
+    ///
+    /// Q-465.
     #[serde(default)]
     pub desktop: Option<Spanned<crate::schema::desktop::Desktop>>,
-    /// Remote access by SSH.
+    /// Described in [`Self::BLOCK`] as `ssh`.
     #[serde(default)]
     pub ssh: Option<crate::schema::Ssh>,
-    /// The instance's domain kept pointing at the machine (Q-135).
+    /// Described in [`Self::BLOCK`] as `dyndns`.
+    ///
+    /// Q-135.
     #[serde(default)]
     pub dyndns: Option<crate::schema::dyndns::Dyndns>,
-    /// Refused: PostgreSQL runs only through `CloudNativePG` in k3s (Q-362).
+    /// Described in [`Self::BLOCK`] as `postgres`.
+    ///
+    /// Removed: [`crate::schema::removed::Postgres`] (Q-362).
     #[serde(default)]
     pub postgres: crate::schema::removed::Removed<crate::schema::removed::Postgres>,
-    /// Programs run as services of the operator's own (M3.22, Q-314).
+    /// Described in [`Self::BLOCK`] as `services`.
+    ///
+    /// M3.22, Q-314.
     #[serde(default)]
     pub services: Vec<crate::schema::services::Service>,
-    /// How the vault opens (Q-123): required once anything needs a vault.
+    /// Described in [`Self::BLOCK`] as `vault`.
+    ///
+    /// Q-123: required once anything needs a vault.
     #[serde(default)]
     pub vault: Option<Spanned<crate::schema::vault::Vault>>,
-    /// The ZFS pools, and the datasets mounted from them.
+    /// Described in [`Self::BLOCK`] as `pools`.
     #[serde(default)]
     pub pools: Vec<crate::schema::storage::Pool>,
-    /// Filesystems that exist already, mounted by their UUID or their label.
+    /// Described in [`Self::BLOCK`] as `mounts`.
     #[serde(default)]
     pub mounts: Vec<crate::schema::mounts::Mount>,
-    /// The journal's block: removed, and refused where written
-    /// ([`crate::schema::removed::Journal`]); the project's `retention`
-    /// says how long the journal keeps (decision 0160).
+    /// Described in [`Self::BLOCK`] as `journal`.
+    ///
+    /// Removed: [`crate::schema::removed::Journal`]; the project's
+    /// `retention` says how long the journal keeps (decision 0160).
     #[serde(default)]
     pub journal: crate::schema::removed::Removed<crate::schema::removed::Journal>,
-    /// The share of the memory left once what the machine runs has its
-    /// share that its file cache may take: a choice on a machine with a
-    /// pool (Q-518).
+    /// Described in [`Self::BLOCK`] as `file_cache`.
+    ///
+    /// A choice on a machine with a pool (Q-518).
     #[serde(default)]
     pub file_cache: Option<Spanned<crate::schema::units::Share>>,
-    /// How the image reaches the machine it runs on, `installation` or
-    /// `vm`: a choice.
+    /// Described in [`Self::BLOCK`] as `target`.
     #[serde(default)]
     pub target: Option<Spanned<crate::schema::Target>>,
-    /// How versions reach the machine (decision 0098, amended by 0100): the
-    /// networks its receiver answers on, a choice where it applies.
+    /// Described in [`Self::BLOCK`] as `updates`.
+    ///
+    /// Decision 0098, amended by 0100: a choice where it applies.
     #[serde(default)]
     pub updates: Option<Spanned<crate::schema::update::Updates>>,
-    /// The warnings the file's lines raise that it knows of, each with why
-    /// the machine is right anyway (Q-225).
+    /// Described in [`Self::BLOCK`] as `acknowledge`.
+    ///
+    /// Q-225.
     #[serde(default)]
     pub acknowledge: Vec<Acknowledgement>,
     /// A field the file writes with nothing in it: found as it is read
@@ -1712,14 +1739,10 @@ impl Described for ImageFile {
         };
         &Block {
             name: "ImageFile",
-            help: "An image file, `<name>.atomos.yaml`, as a person writes it: what one build is \
-                and does -- one image, which one machine or many devices install (decision 0282's \
-                layout). Its name, its site and how many there are are its entry's in the project \
-                file, and the networks it is on, the domain, the clock and the country the \
-                project's; none of them is a field here, so a file that writes one is refused at \
-                it, with the keys it takes and the home that takes it. What everything after the check reads is the `Config` \
-                `assemble_every` makes of this, its entry and the project's blocks: nothing reads \
-                a machine from any other text.",
+            help: "An image file, `<name>.atomos.yaml`: what one image is and does, which one \
+                machine or many devices install. Its name, its site, how many there are, the \
+                networks themselves, the domain, the clock and the country are the project file's, \
+                and refused here.",
             closed: true,
             fields: &[
                 Field::of(
@@ -1727,10 +1750,10 @@ impl Described for ImageFile {
                     "description",
                     Kind::Fact,
                     Absence::Nothing("none: the machine is known to a person by its name alone"),
-                    "Free text for a human reader, on one line: it becomes `PRETTY_HOSTNAME` in \
-                        `/etc/machine-info`, the machine's name for a person (`os-release` names \
-                        the system, atomos, M24.56).",
-                ),
+                    "The machine's name for a person, on one line: `PRETTY_HOSTNAME` in \
+                        `/etc/machine-info`.",
+                )
+                .naming("a line of text"),
                 Field::of(
                     variables,
                     "variables",
@@ -1747,8 +1770,10 @@ impl Described for ImageFile {
                     "keyboard",
                     Kind::Choice,
                     Absence::Unwritten("choice-not-written: on every machine; us is recommended"),
-                    "Console and X keyboard layout, e.g. `de`: a choice.",
+                    "Console and X keyboard layout, e.g. `de`.",
                 )
+                .commented("the console's layout, for a passphrase typed at boot")
+                .naming("an XKB layout name")
                 .recommending(crate::choices::recommended_keyboard),
                 Field::of(
                     locale,
@@ -1757,8 +1782,10 @@ impl Described for ImageFile {
                     Absence::Unwritten(
                         "choice-not-written: on every machine; C.UTF-8 is recommended",
                     ),
-                    "Locale, e.g. `de_DE.UTF-8`: a choice.",
+                    "Locale, e.g. `de_DE.UTF-8`.",
                 )
+                .commented("messages and formats; a person's language where people use it")
+                .naming("a locale name")
                 .recommending(crate::choices::recommended_locale),
                 Field::of(
                     sleep,
@@ -1769,8 +1796,12 @@ impl Described for ImageFile {
                             recommended; refused on one that provides something, which never \
                             sleeps",
                     ),
-                    "Whether the machine may sleep, `allowed` or `never`: a choice where it \
-                        provides nothing.",
+                    "Whether the machine may sleep, `allowed` or `never`, where it provides \
+                        nothing.",
+                )
+                .commented(
+                    "lid, keys and idle time may suspend it; a machine that provides anything \
+                        never sleeps (derived)",
                 )
                 .recommending(crate::choices::recommended_sleep),
                 Field::of(
@@ -1778,8 +1809,10 @@ impl Described for ImageFile {
                     "packages",
                     Kind::Fact,
                     Absence::Nothing("none: no Debian package beyond the image's own"),
-                    "Debian packages to install. Recommends are never pulled in.",
-                ),
+                    "Debian packages to install on the machine, without the packages they \
+                        recommend.",
+                )
+                .naming("Debian package names"),
                 Field::of(
                     files,
                     "files",
@@ -1792,29 +1825,33 @@ impl Described for ImageFile {
                     "users",
                     Kind::List,
                     Absence::Nothing("none: no account of the operator's own"),
-                    "Accounts and their groups.",
+                    "The operator's own accounts on the machine, and their groups.",
                 ),
                 Field::of(
                     networks,
                     "networks",
                     Kind::List,
                     Absence::Nothing("none, and no network at all"),
-                    "The project's networks the machine is on, and what is its own on each.",
+                    "The project's networks the machine is on, and what is the machine's own on \
+                        each.",
                 ),
                 Field::of(
                     bonds,
                     "bonds",
                     Kind::List,
                     Absence::Nothing("none: no sockets bundled"),
-                    "Sockets bundled into one, for a network's `socket` to name (Q-119).",
+                    "Network adapters bundled into one link by the Linux kernel's bonding driver, \
+                        each bond by its name for a network's `socket` to name.",
                 ),
                 Field::of(
                     hardware,
                     "hardware",
                     Kind::Fact,
                     Absence::Nothing("none: the Debian standard and no more"),
-                    "Which hardware the machine has to work with, in coarse categories.",
-                ),
+                    "The coarse categories of hardware the machine has to work with, which bring \
+                        their drivers and firmware.",
+                )
+                .removing(&[crate::schema::hardware::NVIDIA_GRAPHICS]),
                 Field::of(
                     dns,
                     "dns",
@@ -1824,7 +1861,8 @@ impl Described for ImageFile {
                             refused on a machine that serves a network and has a way out, which \
                             needs resolvers to forward to",
                     ),
-                    "Where the machine forwards the names it does not serve.",
+                    "Where the machine's resolver forwards the names it does not serve, whether \
+                        it checks DNSSEC, and the name those resolvers prove over TLS.",
                 ),
                 Field::of(
                     firewall,
@@ -1841,28 +1879,29 @@ impl Described for ImageFile {
                         "none: no test of the operator's own; atomos's own claims are asked all \
                             the same",
                     ),
-                    "The operator's own tests (Q-186).",
+                    "The operator's own tests of the machine.",
                 ),
                 Field::of(
                     kiosk,
                     "kiosk",
                     Kind::Feature,
                     Absence::Nothing("nothing"),
-                    "One page or program, shown on the machine's screen as one user.",
+                    "One page, by its URL, or one program, shown full-screen on the machine's \
+                        display as one user and nothing else.",
                 ),
                 Field::of(
                     desktop,
                     "desktop",
                     Kind::Feature,
                     Absence::Nothing("nothing"),
-                    "A desktop session, for the people it names (Q-465).",
+                    "A graphical desktop session on the machine, for the people it names.",
                 ),
                 Field::of(
                     ssh,
                     "ssh",
                     Kind::Feature,
                     Absence::Nothing("none, and SSH off"),
-                    "Remote access by SSH.",
+                    "Remote access to the machine by SSH.",
                 ),
                 Field::of(
                     dyndns,
@@ -1871,25 +1910,15 @@ impl Described for ImageFile {
                     Absence::Nothing(
                         "none: nothing on this machine keeps the domain pointing at it",
                     ),
-                    "The instance's domain kept pointing at the machine (Q-135).",
+                    "The project's domain kept pointing at the machine's public address.",
                 ),
-                Field::of(
-                    postgres,
-                    "postgres",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written -- PostgreSQL runs only through \
-                            `CloudNativePG` in k3s (Q-362, the owner's decision of 2026-12-16; \
-                            roadmap M5.9), and the native module is removed",
-                    ),
-                    "Refused: PostgreSQL runs only through `CloudNativePG` in k3s (Q-362).",
-                ),
+                Field::removed(postgres),
                 Field::of(
                     services,
                     "services",
                     Kind::List,
                     Absence::Nothing("none: no service of the operator's own"),
-                    "Programs run as services of the operator's own (M3.22, Q-314).",
+                    "Programs the operator runs on the machine as services of their own.",
                 ),
                 Field::of(
                     vault,
@@ -1900,14 +1929,15 @@ impl Described for ImageFile {
                             host key on a pool, an encrypted pool, the backup's keys -- as the way \
                             decides who can open the machine's secrets",
                     ),
-                    "How the vault opens (Q-123): required once anything needs a vault.",
+                    "The machine's vault, the encrypted store of its secrets, and how it opens at \
+                        boot.",
                 ),
                 Field::of(
                     pools,
                     "pools",
                     Kind::List,
                     Absence::Nothing("none, and a stateless machine"),
-                    "The ZFS pools, and the datasets mounted from them.",
+                    "The machine's ZFS pools, and the datasets mounted from them.",
                 ),
                 Field::of(
                     mounts,
@@ -1916,19 +1946,7 @@ impl Described for ImageFile {
                     Absence::Nothing("none: no filesystem mounted but the machine's own"),
                     "Filesystems that exist already, mounted by their UUID or their label.",
                 ),
-                Field::of(
-                    journal,
-                    "journal",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written: the journal is security evidence, \
-                         kept for the period the project's `retention.security_evidence` writes \
-                         once for every machine (decision 0160), and its share of the pool, a \
-                         tenth at most 4 GiB, is the standard's bound (Q-518)",
-                    ),
-                    "The journal's block: removed, and refused where written; the project's \
-                     `retention` says how long the journal keeps (decision 0160).",
-                ),
+                Field::removed(journal),
                 Field::of(
                     file_cache,
                     "file_cache",
@@ -1939,8 +1957,9 @@ impl Described for ImageFile {
                             without one",
                     ),
                     "The share of the memory left once what the machine runs has its share that \
-                        its file cache may take: a choice on a machine with a pool (Q-518).",
+                        ZFS's file cache may take, on a machine with a pool.",
                 )
+                .commented("of the memory left once what the machine runs has its share")
                 .recommending(crate::choices::recommended_file_cache),
                 Field::of(
                     target,
@@ -1949,9 +1968,10 @@ impl Described for ImageFile {
                     Absence::Unwritten(
                         "choice-not-written: on every machine; installation is recommended",
                     ),
-                    "How the image reaches the machine it runs on, `installation` or `vm`: a \
-                        choice.",
+                    "How the image reaches the machine it runs on.",
                 )
+                .removing(&[crate::schema::NETWORK_BOOT])
+                .commented("installed on the machine's own disks; vm for a virtual machine")
                 .recommending(crate::choices::recommended_target),
                 Field::of(
                     updates,
@@ -1963,8 +1983,8 @@ impl Described for ImageFile {
                             `reachable_from`; nothing elsewhere; refused where the project admits \
                             none, and naming a network on a class",
                     ),
-                    "How versions reach the machine (decision 0098, amended by 0100): the networks \
-                        its receiver answers on, a choice where it applies.",
+                    "How new versions reach the machine: the networks on which its receiver takes \
+                        the versions an administrator publishes.",
                 ),
                 Field::of(
                     acknowledge,
@@ -1975,7 +1995,7 @@ impl Described for ImageFile {
                             raises stops the build",
                     ),
                     "The warnings the file's lines raise that it knows of, each with why the \
-                        machine is right anyway (Q-225).",
+                        machine is right anyway.",
                 ),
             ],
         }
@@ -2002,38 +2022,38 @@ impl ImageFile {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Attachment {
-    /// The project's network.
+    /// Described in [`Self::BLOCK`] as `network`.
     pub network: Spanned<String>,
-    /// Whether this machine runs it: `provider`, or `consumer`, the default
-    /// -- the lesser role, which opens nothing; read it through
-    /// [`Attachment::provides`] and [`Attachment::role`].
+    /// Described in [`Self::BLOCK`] as `role`.
+    ///
+    /// Read it through [`Attachment::provides`] and [`Attachment::role`].
     #[serde(default)]
     pub role: Option<Spanned<Role>>,
-    /// Its address on it, fixed: derived where nothing is written -- a
-    /// provider's the range's first host, a single machine's on a network
-    /// the project provides from its name, and DHCP everywhere else.
+    /// Described in [`Self::BLOCK`] as `address`.
     #[serde(default)]
     pub address: Option<Spanned<String>>,
-    /// A `PPPoE` session, and what it logs in with: the address's source
-    /// where it is written, in place of `address`.
+    /// Described in [`Self::BLOCK`] as `pppoe`.
     #[serde(default)]
     pub pppoe: Option<Pppoe>,
-    /// Its socket, where every machine of the entry has the same.
+    /// Described in [`Self::BLOCK`] as `socket`.
     #[serde(default)]
     pub socket: Option<Spanned<String>>,
-    /// Whether the network arrives tagged on that socket.
+    /// Described in [`Self::BLOCK`] as `tagged`.
     #[serde(default)]
     pub tagged: Option<Spanned<bool>>,
-    /// That this network is the machine's way out, where it is on several a
-    /// provider routes to a way out (Q-272).
+    /// Described in [`Self::BLOCK`] as `way_out`.
+    ///
+    /// Q-272.
     #[serde(default)]
     pub way_out: Option<Spanned<bool>>,
-    /// The router, beside a fixed address on a network the internet is behind
-    /// (Q-275).
+    /// Described in [`Self::BLOCK`] as `gateway`.
+    ///
+    /// Q-275.
     #[serde(default)]
     pub gateway: Option<Spanned<String>>,
-    /// Its place among the machine's ways out, where it has several
-    /// (Q-272, multi-WAN).
+    /// Described in [`Self::BLOCK`] as `priority`.
+    ///
+    /// Q-272, multi-WAN.
     #[serde(default)]
     pub priority: Option<Spanned<u8>>,
 }
@@ -2076,18 +2096,18 @@ impl Described for Attachment {
                     "network",
                     Kind::Fact,
                     Absence::Refused("which of the project's networks the machine is on"),
-                    "The project's network.",
-                ),
+                    "The project's network the machine is on, by its name.",
+                )
+                .naming("a network's name"),
                 Field::of(
                     role,
                     "role",
                     Kind::Fact,
                     Absence::Assumed(
-                        "consumer, the lesser: it joins the network and runs nothing on it (D5)",
+                        "consumer, the lesser: it joins the network and runs nothing on it",
                     ),
-                    "Whether this machine runs it: `provider`, or `consumer`, the default -- the \
-                        lesser role, which opens nothing; read it through `Attachment::provides` \
-                        and `Attachment::role`.",
+                    "Whether the machine runs the network or only joins it; only joining, the \
+                        lesser role, opens nothing and is assumed where nothing is written.",
                 ),
                 Field::of(
                     address,
@@ -2096,12 +2116,17 @@ impl Described for Attachment {
                     Absence::Derived(
                         "derived where atomos knows it -- a provider's is its range's first host; \
                             a single machine's on a network the project provides, from its name; a \
-                            PPPoE session's, the session's -- and said among the decisions (D8); \
+                            PPPoE session's, the session's -- and said among the decisions; \
                             elsewhere `dhcp`, asked of the network",
                     ),
-                    "Its address on it, fixed: derived where nothing is written -- a provider's \
-                        the range's first host, a single machine's on a network the project \
-                        provides from its name, and DHCP everywhere else.",
+                    "The machine's address on the network, written where it is fixed: the \
+                        address alone on a network with a `range`, whose prefix it takes, and the \
+                        address with the network's prefix length on one without; `dhcp` where \
+                        the network hands one out.",
+                )
+                .naming(
+                    "an IPv4 address, with its prefix length where the network has no range, or \
+                        `dhcp`",
                 ),
                 Field::of(
                     pppoe,
@@ -2110,33 +2135,35 @@ impl Described for Attachment {
                     Absence::Nothing(
                         "none: no session is dialled; the address is as `address` says",
                     ),
-                    "A `PPPoE` session, and what it logs in with: the address's source where it is \
-                        written, in place of `address`.",
+                    "A PPPoE session the machine reaches the network through, and the account it \
+                        logs in with, in place of `address`.",
                 ),
                 Field::of(
                     socket,
                     "socket",
                     Kind::Fact,
                     Absence::Nothing("none, the installer's to bind"),
-                    "Its socket, where every machine of the entry has the same.",
-                ),
+                    "Where the network reaches every machine of the entry alike: a network card's \
+                        hardware address, its PCI slot as udev writes it, or a bond.",
+                )
+                .naming("a hardware address, a PCI slot or a bond's name"),
                 Field::of(
                     tagged,
                     "tagged",
                     Kind::Fact,
                     Absence::Nothing("none; refused beside `socket`, which needs it"),
-                    "Whether the network arrives tagged on that socket.",
+                    "Whether the network arrives with IEEE 802.1Q VLAN tags on its `socket`.",
                 ),
                 Field::of(
                     way_out,
                     "way_out",
                     Kind::Fact,
                     Absence::Derived(
-                        "derived where the machine has one way out, and said (D8); refused where \
-                            it has several: which it goes out by, only the operator knows",
+                        "derived where the machine has one way out, and said; refused where it has \
+                            several: which it goes out by, only the operator knows",
                     ),
-                    "That this network is the machine's way out, where it is on several a provider \
-                        routes to a way out (Q-272).",
+                    "Whether the network is the one the machine's traffic to everywhere else \
+                        leaves by, where it is on several a provider routes out.",
                 ),
                 Field::of(
                     gateway,
@@ -2146,16 +2173,17 @@ impl Described for Attachment {
                         "none: the router comes with an address handed out; refused missing \
                             beside a fixed address on a network the internet is behind",
                     ),
-                    "The router, beside a fixed address on a network the internet is behind \
-                        (Q-275).",
-                ),
+                    "The router's address, beside a fixed address on a network the internet is \
+                        behind.",
+                )
+                .naming("an IPv4 address"),
                 Field::of(
                     priority,
                     "priority",
                     Kind::Fact,
                     Absence::Nothing("none; refused on each of several ways out, which need it"),
-                    "Its place among the machine's ways out, where it has several (Q-272, \
-                        multi-WAN).",
+                    "The network's place among the machine's ways out, where it has several: `1` \
+                        for the one it goes out by first.",
                 ),
             ],
         }

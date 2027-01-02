@@ -35,8 +35,10 @@ use crate::warnings::{self, Warning};
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Passwords {
-    /// The fewest characters a person's password may have: 15 where it is
-    /// not written.
+    /// Described in [`Self::BLOCK`] as `minimum_length`.
+    ///
+    /// Required inside the block, which is written only to depart from the
+    /// standard (decision 0270).
     pub minimum_length: Spanned<u16>,
 }
 
@@ -49,19 +51,20 @@ impl Described for Passwords {
         &Block {
             name: "Passwords",
             help: "The project's one password policy, for every password a person of the project \
-                   chooses (decision 0270).",
+                   chooses.",
             closed: true,
             fields: &[Field::of(
                 minimum_length,
                 "minimum_length",
                 Kind::Standard,
                 Absence::Refused(
-                    "the block's one field: `passwords` is written only to depart from the \
-                        standard's fifteen, from 8 to 64, and below fifteen it is \
-                        `passwords-below-standard`, right only where every login asks a second \
-                        factor; fifteen written is turned away",
+                    "the block's one field: a project that writes no `passwords` has the \
+                        standard's fifteen, and writes the block only to depart from it, from 8 \
+                        to 64; below fifteen it is `passwords-below-standard`, right only where \
+                        every login asks a second factor; fifteen written is refused",
                 ),
-                "The fewest characters a person's password may have: 15 where it is not written.",
+                "The fewest characters a password a person of the project chooses may have, from \
+                    8 to 64; a project that writes no `passwords` has 15.",
             )],
         }
     };

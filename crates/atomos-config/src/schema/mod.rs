@@ -74,7 +74,7 @@ use mounts::Mount;
 use networks::{Network, Role};
 use secret_floor::SecretField;
 
-pub use delivery::{SETUP_TARGET, Target};
+pub use delivery::{NETWORK_BOOT, SETUP_TARGET, Target};
 pub use files::{
     FileCopy, GENERATOR_DIRECTORIES, PRESET_DIRECTORIES, SET_ID, SHUTDOWN_AND_SLEEP_DIRECTORIES,
     UNIT_DIRECTORIES, in_systemd_s_directories, leads_into_systemd_s_directories, parse_mode,

@@ -10,10 +10,11 @@ mod common;
 
 use atomos_brake::class::Class;
 use atomos_brake::limits::{Limit, Limits, Scope, Window};
-use atomos_register::act::{Kind, Person};
+use atomos_register::act::{Body, Kind, Person, Role};
 use atomos_register::brake::{self, Alarm, Counted, INFRASTRUCTURE_LOCKS, Made, Over, Weighed};
-use atomos_register::identity::Subject;
-use atomos_register::standing::{Actor, Signers};
+use atomos_register::identity::{Id, Subject};
+use atomos_register::standing::{Actor, Refusal, Register, Signers};
+use atomos_vault::administrator::rights::Grants;
 
 use common::{ANNA, BEN, CARLA, key, public};
 
@@ -417,6 +418,176 @@ fn each_act_is_counted_in_its_class_and_against_its_actor() {
             );
         }
     }
+}
+
+/// Whether the register takes an act of `kind` on a `subject` at all: on a
+/// register that holds nothing, judged before any signature, it is refused
+/// as one its subject does not take, or for another reason
+/// (`standing::Register::judge` asks its rule first).
+fn taken(kind: &Kind, subject: Subject) -> bool {
+    let register = Register::new(common::PROJECT);
+    let signer = key();
+    let about = Id::of(common::PROJECT, subject, b"a subject the test names");
+    let (_, admission) = common::admission(subject, "probed", None, Role::Endpoint, None);
+    let body = match kind {
+        Kind::Admit => Body::Admission(admission),
+        Kind::Supersede => Body::Supersession {
+            supersedes: about,
+            admission,
+        },
+        Kind::Grant => common::grant(&register, &signer, ANNA, Grants::full()).body,
+        Kind::Renewal => common::renewal(&register, (&signer, &key()), ANNA, Grants::full()).body,
+        Kind::Recovery => common::recovery(&register, &signer).body,
+        _ => Body::Bare,
+    };
+    let act = common::act(kind.clone(), subject, about, body);
+    !matches!(
+        register.judge(&common::signed(act, &[&signer])),
+        Err(Refusal::Inapplicable { .. })
+    )
+}
+
+/// Every act the register takes: each kind it knows, and one it does not,
+/// on each subject it takes it of.
+fn counted() -> Vec<(Kind, Subject)> {
+    Kind::KNOWN
+        .into_iter()
+        .chain([Kind::Unknown("quarantine".to_owned())])
+        .flat_map(|kind| Subject::ALL.map(|subject| (kind.clone(), subject)))
+        .filter(|(kind, subject)| taken(kind, *subject))
+        .collect()
+}
+
+/// The words the act of the class an act of `kind` on a `subject` is
+/// counted in must say of it: what is done, and of what, where the act
+/// names what -- an act that ends a restriction, and a kind the register
+/// does not know, are named by what is done alone.
+fn named_by(kind: &Kind, subject: Subject) -> Vec<&'static str> {
+    let done: &[&'static str] = match (kind, subject) {
+        (Kind::Grant, _) => &["an administrator added"],
+        (Kind::Scope, _) => &["an administrator's rights changed"],
+        (Kind::Renewal, _) => &["a key admitted for one"],
+        (Kind::Recovery, _) => &["the recovery key named"],
+        (Kind::Removal, _) => &["an administrator removed"],
+        (Kind::Suspend, Subject::Administrator) => &["an administrator removed or suspended"],
+        (Kind::Unlock, _) => &["a lock", "ended"],
+        (Kind::Lift, _) => &["a revoke", "ended"],
+        (Kind::Release, _) => &["a suspension ended"],
+        (Kind::Unknown(_), _) => &["an act of a kind the register does not know"],
+        (Kind::Admit, _) => &["admitted"],
+        (Kind::Supersede, _) => &["admitted anew in place of another"],
+        (Kind::Lock, _) => &["locked"],
+        (Kind::Revoke, _) => &["revoked"],
+        (Kind::Wipe, _) => &["wiped"],
+        (Kind::Suspend, _) => &["suspended"],
+    };
+    let named = matches!(
+        kind,
+        Kind::Admit | Kind::Supersede | Kind::Lock | Kind::Revoke | Kind::Wipe | Kind::Suspend
+    );
+    if !named {
+        return done.to_vec();
+    }
+    let of: &[&'static str] = match subject {
+        Subject::Device | Subject::Foreign => &["a device"],
+        Subject::Guest => &["a guest"],
+        Subject::Plane => &["a plane instance"],
+        Subject::Authority => &["an issuing authority"],
+        Subject::Service => &["a service"],
+        Subject::Administrator => &[],
+    };
+    done.iter().chain(of).copied().collect()
+}
+
+/// The acts of [`counted`] whose class -- as `class_of` counts them -- has
+/// an act, as `act` says it, that does not say them.
+fn unnamed(
+    class_of: impl Fn(&Kind, Subject) -> Class,
+    act: impl Fn(Class) -> &'static str,
+) -> Vec<String> {
+    counted()
+        .into_iter()
+        .filter(|(kind, subject)| {
+            let said = act(class_of(kind, *subject));
+            !named_by(kind, *subject)
+                .iter()
+                .all(|word| said.contains(word))
+        })
+        .map(|(kind, subject)| format!("{kind} of {subject}"))
+        .collect()
+}
+
+/// Verifies: S-DOC-1. Technique: exhaustive over every kind the register
+/// knows and one it does not, on every subject, kept where the register
+/// takes the kind of the subject. Oracle: specification (`Class::act`,
+/// which names every act counted in its class today; the register's own
+/// rule of which acts it takes).
+///
+/// Every act the register counts is named by the act of the class it is
+/// counted in: what a person reads of a class -- its field's help, the
+/// glossary, the schema's page -- is what the register counts in it. The
+/// acts are the register's own: a pair it takes is never left out.
+#[test]
+fn each_act_the_register_counts_is_named_by_its_class_s_act() {
+    let counted = counted();
+    assert_eq!(counted.len(), 50, "{counted:?}");
+    assert!(counted.contains(&(Kind::Revoke, Subject::Foreign)));
+    assert!(counted.contains(&(Kind::Release, Subject::Administrator)));
+    assert!(!counted.contains(&(Kind::Wipe, Subject::Service)));
+    assert!(!counted.contains(&(Kind::Lock, Subject::Plane)));
+    assert_eq!(unnamed(brake::class_of, Class::act), Vec::<String>::new());
+}
+
+/// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
+///
+/// The breakers of the check above:
+/// - the weakenings said as they were before the register's acts were read
+///   -- "a security warning acknowledged, or a limit of the brake raised"
+///   -- name none of the unlocks, the lifts, the releases and the kinds the
+///   register does not know, which the register counts as weakenings, and
+///   no other class's act names an unlock either;
+/// - a classifier that counts a foreign device's revoke among the
+///   certificate revocations, as a narrowed `class_of` would, is found
+///   there alone: that class's act names no device.
+#[test]
+fn a_weakening_the_register_counts_and_no_act_names_is_found() {
+    let before = |class| match class {
+        Class::Weakenings => "a security warning acknowledged, or a limit of the brake raised",
+        other => other.act(),
+    };
+    assert_eq!(
+        unnamed(brake::class_of, before),
+        [
+            "unlock of device",
+            "unlock of guest",
+            "unlock of foreign",
+            "unlock of authority",
+            "unlock of service",
+            "lift of device",
+            "lift of guest",
+            "lift of foreign",
+            "lift of plane",
+            "lift of authority",
+            "lift of service",
+            "release of administrator",
+            "release of plane",
+            "quarantine of device",
+            "quarantine of guest",
+            "quarantine of foreign",
+            "quarantine of authority",
+            "quarantine of service",
+        ]
+    );
+    assert!(
+        Class::ALL
+            .into_iter()
+            .all(|class| !(before(class).contains("a lock") && before(class).contains("ended")))
+    );
+    let narrowed = |kind: &Kind, subject: Subject| match (kind, subject) {
+        (Kind::Revoke, Subject::Foreign) => Class::CertificateRevocations,
+        _ => brake::class_of(kind, subject),
+    };
+    assert_eq!(unnamed(narrowed, Class::act), ["revoke of foreign"]);
 }
 
 #[test]

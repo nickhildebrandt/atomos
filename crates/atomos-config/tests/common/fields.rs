@@ -65,7 +65,7 @@ pub(crate) fn rows() -> BTreeMap<(String, String), Row> {
                 (file.word().to_owned(), path.path),
                 Row {
                     kind: path.field.kind.word().to_owned(),
-                    absent: path.field.absence.to_string(),
+                    absent: path.field.absent(),
                 },
             );
         }

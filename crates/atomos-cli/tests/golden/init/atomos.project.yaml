@@ -1,0 +1,54 @@
+# office -- made by `atomos init`: what the project's machines share. The
+# rules every block follows are in docs/schema/rules.md, the project in
+# docs/planning/projects.md.
+
+# The project's name.
+name: office
+
+# The organisation the project is of, as it names itself: the first line of the
+# project's release document.
+# organisation: the organisation the project is of, as it names itself -- a fact only you know
+# The project's title for a human reader, on one line: the title of its release
+# document.
+# title: the project's title for a reader: the release document's -- a fact only you know
+# The organisation's language, `en` or `de-DE`: the language the first page of
+# the project's release document is written in.
+language: en
+
+# The one domain name the project's instance answers to, inside its networks and
+# from the internet: `home.arpa` for a home.
+# domain: example.com
+
+# The places the project's machines are at, each with its clock: one site at
+# least, and a cloud project's keeps `UTC`.
+sites:
+  - name: office
+    timezone: UTC
+    # people: how many people work from the site -- a fact only you know
+
+# How long the project keeps each class of the data its machines hold: a period
+# for each class it keeps a kind of data of.
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+# How the project's desktops find out where they are: the service they ask, and
+# the key it needs.
+# location:
+#   lookup: beacondb
+
+# Every network of the project, once.
+# networks:
+#   - name: uplink
+#     internet: exposed
+#   - name: office
+#     range: 192.168.10.0/24
+#     vlan: 10
+
+# Every machine of the project: its name, its file, its site and how many there
+# are.
+machines:
+  - name: office
+    instances: one
+
+# The secrets the blocks name as vault:<entry> are in atomos.project.vault
+# beside this file -- `atomos vault set <entry>` puts one in.

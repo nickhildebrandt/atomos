@@ -207,7 +207,7 @@ fn no_lookup_at_all_is_refused_at_its_line_naming_the_decision() {
         panic!("refused otherwise: {}", atomos_error::said(&refused));
     };
     assert_eq!((at.line, at.column, &**field), (6, 11, "location.lookup"));
-    assert_eq!(message, location::NONE_REMOVED);
+    assert_eq!(message, location::NONE.why);
     let file = format!(
         "{source}name: gw\nretention:\n  security_evidence: 90d\nmachines:\n  \
          - name: gw\n    instances: one\norganisation: Example Studio\ntitle: The studio's \

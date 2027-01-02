@@ -739,33 +739,34 @@ brake:
 ```
 
 Each class is a field of its own, a list of rates -- a count over `h` or
-`d`, or both; a window left out keeps atomos's default, and an hour's is
-held to a day written below it. Every class not written keeps its default,
-for one administrator here and for every administrator together under
-`project`, where each default is twice one administrator's: a limit for
-the project stops what many keys, or one person under several names, do
-together.
+`d`, or both; a window left out keeps atomos's standard, and an hour's is
+held to a day written below it. Every class not written keeps its
+standard, for one administrator here and for every administrator together
+under `project`, where each standard is twice one administrator's: a limit
+for the project stops what many keys, or one person under several names,
+do together. Each class's standard for each is its row of [the field
+table](fields.md), which the brake's own limits write.
 
-| Field | What it counts | Default |
-| --- | --- | --- |
-| `administrator_grants` | administrators added, given another key or more days, the recovery key replaced | `[3/h, 5/d]` |
-| `administrator_removals` | administrators taken away, or their days cut | `[5/h, 10/d]` |
-| `publications` | versions published for machines | `[5/h, 20/d]` |
-| `device_admissions` | devices admitted to the project | `[50/h, 100/d]` |
-| `device_locks` | devices locked out | `[50/h, 100/d]` |
-| `certificate_revocations` | certificates revoked | `[20/h, 50/d]` |
-| `shell_access` | shells opened on machines | `[20/h, 50/d]` |
-| `secret_reads` | secrets read | `[50/h, 200/d]` |
-| `secret_changes` | secrets changed | `[20/h, 50/d]` |
-| `deletions` | data deleted | `[10/h, 20/d]` |
-| `backup_reductions` | backups deleted, retention cut, a target taken away | `[2/h, 3/d]` |
-| `weakenings` | settings weakened, a limit raised among them | `[5/h, 10/d]` |
-| `identity_changes` | persons' identities changed | `[50/h, 100/d]` |
-| `containment` | machines contained | `[5/h, 10/d]` |
+| Field | One act it counts |
+| --- | --- |
+| `administrator_grants` | an administrator added, a key admitted for one or its days extended, an administrator's rights changed, or the recovery key named or replaced |
+| `administrator_removals` | an administrator removed or suspended, another's key replaced, a key's days cut, or the recovery key removed |
+| `publications` | a version published for a machine |
+| `device_admissions` | a device, a guest, a plane instance, an issuing authority or a service admitted, or one admitted anew in place of another |
+| `device_locks` | a device or a guest locked, revoked or wiped |
+| `certificate_revocations` | a plane instance, an issuing authority or a service locked, suspended or revoked |
+| `shell_access` | a shell certificate issued for a machine |
+| `secret_reads` | a secret of the vault read through a service |
+| `secret_changes` | a secret of the vault replaced, rotated or removed |
+| `deletions` | a database cluster, a database, a key-value store, a bucket, a volume or a workload's mount of one taken out of the version a machine runs |
+| `backup_reductions` | a backup deleted outside its keeping, its keeping cut, a target removed or a deletion's lock lifted |
+| `weakenings` | a limit of the brake raised, a lock, a revoke or a suspension ended, or an act of a kind the register does not know |
+| `identity_changes` | a person added, disabled or removed, a credential reset, a role handed out or taken |
+| `containment` | a machine, device or network contained |
 
 A limit lowered takes effect at once: each machine judges an update by the
 lower of the limits it runs under and those the update declares. One raised
-above its default weakens every machine: the warning `brake-raised` until
+above its standard weakens every machine: the warning `brake-raised` until
 the project acknowledges it with a reason, and on each machine a weakening
 that needs four eyes, judged under the old limits before the version
 carrying it is written. Half a limit reached is said as an alert; nothing
@@ -1695,7 +1696,7 @@ workloads:
 | Field | The term | Absent |
 | --- | --- | --- |
 | `tolerable_downtime` | the maximum tolerable period of disruption (MTPD), ISO 22301 8.2.2; BSI 200-4 | none stated: nothing is judged against it |
-| `recovery_time` | the recovery time objective (RTO), ISO 22300; at most `tolerable_downtime`, refused above it naming both lines | derived: the tolerable downtime less the 85 s a lost machine's workloads wait at most before its cluster replaces them (Kubernetes' node-monitor grace period and period, 55 s, and the 30 s a replaceable workload tolerates a machine not ready, M5.12); else none |
+| `recovery_time` | the recovery time objective (RTO), ISO 22300; at most `tolerable_downtime`, refused above it naming both lines | derived: the tolerable downtime less the time a lost machine's workloads wait at most before its cluster replaces them -- Kubernetes' node-monitor grace period and period, and the time a replaceable workload tolerates a machine not ready (M5.12), its figure [the field table's](fields.md) row; else none |
 | `recovery_point` | the recovery point objective (RPO), ISO 22300 | none stated |
 | `minimum_access`, `minimum_capacity` | the minimum business continuity objective (MBCO), ISO 22300; ISO/IEC 27031: `read` or `write`, a share | assumed `write` and `100%`, full service (D5) |
 | `confidentiality`, `integrity` | the protection need, BSI 200-2 §8.2.1: `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for -- not a guess, the category of BSI 200-2's standard protection |

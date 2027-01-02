@@ -42,7 +42,10 @@ pub const SMALLEST: u64 = 1 << 30;
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cache {
-    /// How much what the project's roots alone reach may take: `80GiB`.
+    /// Described in [`Self::BLOCK`] as `size`.
+    ///
+    /// Bounds what the project's roots -- the records of its machines'
+    /// builds -- alone reach.
     #[serde(default)]
     pub size: Option<Spanned<Size>>,
 }
@@ -56,7 +59,7 @@ impl Described for Cache {
         &Block {
             name: "Cache",
             help: "How much of the build machine's cache what the project's own builds alone use \
-                   may take (decision 0091).",
+                   may take.",
             closed: true,
             fields: &[Field::of(
                 size,
@@ -68,7 +71,8 @@ impl Described for Cache {
                         bounds what this project's roots alone reach, never what another project \
                         uses as well",
                 ),
-                "How much what the project's roots alone reach may take: `80GiB`.",
+                "How much of the build machine's cache what only the project's own builds use \
+                    may take, `80GiB`.",
             )],
         }
     };

@@ -11,347 +11,435 @@
 # DynDNS -- are on different machines. crates/atomos-config/tests/reference.rs
 # walks the schema's own types and fails on a field no file here writes.
 
-# The project's name. Required; no default.
+# The project's name. Required: what the file builds; nothing names it
+# otherwise.
 name: reference
 
-# For a human reader. Default: none.
+# What the project is, on one line, for a person who reads its file. Absent:
+# none: the project is known by its name alone.
 description: "Every field of the configuration, edition ${edition} of ${generated}, kept by ${maintainer}"
 
-# The organisation the project is of, as it names itself: the first line of
-# the release document every version comes with (Q-504, decision 0314). One
-# line of 256 characters at most. A fact only the project knows: no default,
-# and `atomos validate` asks for it in every project a person wrote.
+# The organisation the project is of, as it names itself: the first line of the
+# project's release document. Absent: none is assumed: `atomos validate` refuses
+# a project without it, but a lone machine's, all at once with the line to copy
+# and nothing recommended: only the project knows it.
 organisation: Example Reference Organisation
 
-# The project's title for a human reader: the release document's title. As
-# `organisation`, a fact with no default.
+# The project's title for a human reader, on one line: the title of its release
+# document. Absent: none is assumed: `atomos validate` refuses a project without
+# it, but a lone machine's, all at once with the line to copy and nothing
+# recommended: only the project knows it.
 title: Every field of the configuration
 
-# The organisation's language, a tag of BCP 47 (RFC 5646) -- `en`, `de-DE`,
-# `sr-Latn-RS`, `es-419` -- the language of the release document's first
-# page; not a machine's `locale`. A choice, written in every project; `en`
-# is recommended.
+# The organisation's language, `en` or `de-DE`: the language the first page of
+# the project's release document is written in. Absent: choice-not-written: in
+# every project but a lone machine's; `en` is recommended, the language a reader
+# anywhere is likeliest to read.
 language: en
 
 # Whom to reach in an emergency, each by the duty they hold and never by a
-# person's name (Q-489): the release document names them. A duty that reads
-# like one -- two or three capitalised words -- is the warning
-# contact-named-like-a-person. Default: none.
+# person's name, with a telephone number, a mailbox or both: whom the project's
+# release document names. Absent: none: the release document names nobody to
+# reach in an emergency.
 emergency_contacts:
-  # The duty, on one line, each once. Required.
+  # The duty whoever an emergency contact reaches holds, on one line and never a
+  # person's name: `IT service desk`, `Network operations on call`. Required:
+  # the duty whoever is reached holds, on one line.
   - duty: Network operations on call
-    # A telephone number as ITU-T E.164 writes it: `+`, 8 to 15 digits, a
-    # space allowed between groups. A phone, a mail or both.
+    # A telephone number that reaches whoever holds an emergency contact's duty,
+    # as ITU-T E.164 writes it: `+` and its digits, `+49 30 1234567`. Absent: no
+    # telephone number: the duty is reached by its mailbox.
     phone: +49 30 5550199
-    # A mailbox, as an administrator's `mail` is written.
+    # A mailbox that reaches whoever holds the duty, a plain address as an
+    # administrator's `mail` is written. Absent: no mailbox: the duty is reached
+    # by its telephone number.
     mail: noc@reference.example.com
 
-# Values looked up once, before the file is read: each `${name}` in this
-# file and in every machine's file of the project -- the whole of a value,
-# its kind kept, or a piece of text. Each is used somewhere, and a machine's
-# file declares none of the same name. Default: none.
+# Values looked up before the file is read, for each `${name}` in this file and
+# in every machine's file of the project. Absent: none: no value is looked up,
+# and a `${name}` no file declares is refused at its `${`.
 variables:
-  # Its name, as every name is written. Required.
+  # The variable's name, which `${name}` writes where its value goes: a name by
+  # the one grammar of names. Required: the variable's name, which `${name}`
+  # writes.
   - name: edition
-    # The value itself: any YAML value, but null. One of value, file or command.
+    # The variable's value, written in the file: any value YAML can hold but a
+    # null. Absent: none; one of `value`, `file` and `command` is written.
     value: 2026.12
   - name: maintainer
-    # A file on the build machine, relative to this file, read as text.
+    # A file on the build machine whose contents, trimmed, are the variable's
+    # value: its path, relative to the configuration's directory. Absent: none;
+    # one of `value`, `file` and `command` is written.
     file: maintainer.txt
   - name: generated
-    # A program by its absolute path and its arguments, run on the build machine.
+    # A program run on the build machine, its absolute path first and then each
+    # argument, whose output is the variable's value. Absent: none; one of
+    # `value`, `file` and `command` is written.
     command: [/usr/bin/printf, "%s", "2026-12-13"]
-    # Where the program runs. Default: this file's own directory.
+    # The directory a variable's command runs in: its path, relative to the
+    # configuration's own directory, which it may lead outside of. Absent: the
+    # configuration's own directory.
     working_directory: .
-    # How long the program has, a duration, or `unlimited`. Default: 60s.
+    # How long a variable's command may run before it is stopped and the
+    # variable refused, or `unlimited`. Absent: 60s.
     timeout: 10s
   - name: countries
     file: countries.yaml
-    # `yaml`: the output read as YAML, a table or a list -- here the list a
-    # machine's service writes as `countries: ${countries}`. Default: text.
+    # How a variable's command output or file contents is read where it is not
+    # text: `yaml` reads it as YAML or JSON, into a table or a list. Absent:
+    # none: the value is the text as it is.
     parse: yaml
 
-# The one name the instance answers to, inside and out; required wherever a
-# machine serves a network (Q-278). Default: none.
+# The one domain name the project's instance answers to, inside its networks and
+# from the internet: `home.arpa` for a home. Absent: none: the instance has no
+# name of its own, and a router pair, which needs one, is refused.
 domain: reference.example.com
 
-# The threat feeds the project's machines take: a resolver that asks
-# upstream refuses the names they list, a machine a route crosses drops the
-# addresses (decisions 0089, 0092). Naming a feed accepts its terms. A
-# choice, written where a machine of the project takes one; every free feed
-# is recommended, and one left out is acknowledged as threat-feed-left-out.
+# The threat feeds the project takes, for the resolver and the firewall alike.
+# Absent: choice-not-written: where a machine of the project resolves upstream
+# or forwards for others; the free feeds are recommended, and one left out is
+# `threat-feed-left-out`; refused where no machine would take one.
 threats:
-  # The feed, by its word in the catalogue. Required, but beside a
-  # collection, which an entry names instead.
+  # A threat feed of atomos's catalogue, by its word, `feodo`, `urlhaus`,
+  # `threatfox` or `drop`; a threat entry writes it or a `collection`. Absent:
+  # none; one of `feed` and `collection` is written: a feed of the catalogue, by
+  # its word.
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
   - feed: urlhaus  # abuse.ch URLhaus, not-for-profit use, or Spamhaus's licence: the hosts that serve malware
-    # The vault entry of the key an account at abuse.ch is given, beside a
-    # feed published under one. Required there, refused beside a free feed.
+    # The vault entry a feed that needs an account is fetched with; for a
+    # collection, the credentials of an account of its server. Refused beside a
+    # free feed. Absent: none, for a free feed, where it is refused; refused
+    # where not written beside a feed published under a key, or a collection,
+    # whose key is its credentials, `<user>:<password>`.
     key: vault:feeds-key
   - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
     key: vault:feeds-key
-  # Or the organisation's own TAXII 2.1 collection (roadmap M5.175), by its
-  # URL: its API root, `collections/` and its id. One a project, taken only
-  # where declared; an entry is a feed or a collection, never both. Its
-  # indicators of one address, network, domain or URL each are refused and
-  # dropped as every feed's lists.
+  # The organisation's own TAXII 2.1 collection a threat entry takes instead of
+  # a feed, by its URL; one a project. Absent: none; one of `feed` and
+  # `collection` is written: the organisation's own TAXII 2.1 collection, taken
+  # only where declared, by its URL, `https://<host>/<api
+  # root>/collections/<UUID>/`, one a project.
   - collection: https://cti.example.org/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/
-    # The vault entry of an account of the collection's server, its user
-    # and password as `<user>:<password>`. Required.
     key: vault:cti
 
-# Where the machines keep time from, each asked over NTS alone. A choice,
-# written where a machine of the project reaches the internet; PTB's, Netnod's
-# and TimeNL's are recommended, two of each, so an operator that lies is outvoted.
+# Whose clocks the project trusts: the servers every machine of it that takes
+# time from the internet keeps its clock by, over NTS. Absent:
+# choice-not-written: where a machine of the project reaches the internet, its
+# `servers`; nothing elsewhere.
 time:
+  # The time servers the project's machines keep their clocks by, one at least,
+  # each a DNS name or an IPv4 address and asked over NTS (RFC 8915). Absent:
+  # choice-not-written: where a machine of the project reaches the internet;
+  # PTB's, Netnod's and TimeNL's, two each over NTS, are recommended.
   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
 
-# The servers the project's machines ask, and the names they serve, that are
-# let in below atomos's cryptography, each alone: every machine asks every
-# other server, and serves every other visitor, with a post-quantum key
-# exchange -- SecP384r1MLKEM1024 between atomos's machines, with
-# X25519MLKEM768 towards the outside -- and refuses one that offers less,
-# naming this field (decision 0066 as amended). Each is held until
-# acknowledged, `older-cryptography-excepted`, for its name. Default: none.
+# The servers the machines' clients ask, and the sites they serve, that speak
+# nothing atomos agrees -- no post-quantum key exchange, or nothing newer than
+# TLS 1.2 -- each one host, named with what it allows there and acknowledged;
+# every machine of the project applies them all. Absent: none: every server the
+# machines ask, and every visitor of a site they serve, is asked as atomos's
+# cryptography says -- SecP384r1MLKEM1024 between atomos's machines, with
+# X25519MLKEM768 towards the outside -- and one that offers less is refused, but
+# for the servers atomos itself fetches from, which it approves without an
+# exception.
 cryptographic_exceptions:
-  # The one server the machines ask, by its host name in lower case or,
-  # for a device reached by its address, its IPv4 address: no wildcard, no
-  # network. One of `server` and `served`. What atomos itself fetches --
-  # a build's sources, the public time servers -- needs none, and a
-  # resolver a machine asks over TLS can have none: the resolver program
-  # asks every resolver at one level, so it is refused.
+  # The one server the project's machines ask that a cryptographic exception is
+  # for, by its host name in lower case or its IPv4 address:
+  # `s3.storage.example.net`. Absent: none: one of `server` and `served` is
+  # written -- without it, the exception is a site's.
   - server: s3.storage.example.net
-    # What it is let in with: `classical_key_agreement`, a key agreed in
-    # X25519, P-384 or P-256 after the post-quantum groups, under TLS 1.3;
-    # or `tls_1_2`, TLS 1.2 as well, for a server that speaks nothing
-    # newer. Required.
+    # What a cryptographic exception lets its server or site in with, below
+    # atomos's cryptography: `classical_key_agreement`, or `tls_1_2` for a
+    # server alone. Required: what the server or site is let in with --
+    # `classical_key_agreement` or `tls_1_2`, a site's never `tls_1_2`.
     allows: classical_key_agreement
-  # The one name the machines serve, as its visitors ask for it and its
-  # certificate is for: `classical_key_agreement` alone, as no server of
-  # atomos's speaks TLS 1.2.
+  # The one site the project's machines serve that a cryptographic exception is
+  # for, by the host name its visitors ask for and its certificate is for.
+  # Absent: none: one of `server` and `served` is written -- without it, the
+  # exception is a server's.
   - served: time.reference.example.org
     allows: classical_key_agreement
 
-# Names a threat feed lists that every machine of the project lets through
-# all the same, each with every name below it, said among each machine's
-# decisions: their one home, as the networks are the project's (decision
-# 0089; decision 0282's layout). Default: none.
+# The names the threat feeds never block, each with why it is safe: on every
+# machine of the project, for every client or the clients of the networks each
+# names. Absent: none: every name a threat feed lists is refused, but those the
+# machines and atomos need.
 allowances:
-  # The name. Required.
+  # The DNS name the threat feeds never block, of two labels at least, which
+  # lets every name below it through too. Required: the name let through, with
+  # every name below it, on every machine the block is written for.
   - name: calendar.partner.example.net
-    # Why it is safe, in the operator's words: said wherever it is let
-    # through. Required.
+    # Why the name is safe to let through: a sentence somebody can read later.
+    # Required: why the name is safe; a name a security list blocks is let
+    # through only for a reason somebody can read later.
     because: the partner's shared calendar, which a feed listed by mistake
-    # The project's networks whose clients it is let through for, on each
-    # machine that serves one of them. Default: none -- every client of
-    # every machine.
+    # The project's networks whose clients the name is let through for. Absent:
+    # every client's, on the machines it holds on.
     networks: [lan]
   - name: files.vendor.example.net
     because: the printers' firmware, which a feed listed by mistake
-    # The machines it holds on, each by the name the project file knows it
-    # by -- a router pair by its pair's: for a machine's own lookups, or a
-    # network's clients on one of its providers alone. Default: none --
-    # every machine of the project.
+    # The project's machines the allowance holds on, each by the name the
+    # project file knows it by -- a router pair by its pair's. Absent: every
+    # machine of the project that asks upstream.
     machines: [gateway]
 
-# The places the machines are, each its clock. A choice, written by every
-# project; one site on UTC is recommended where atomos knows no other zone.
+# The places the project's machines are at, each with its clock: one site at
+# least, and a cloud project's keeps `UTC`. Absent: choice-not-written: a
+# project writes its sites, each its clock.
 sites:
-  # The site's name, a name by the rules. Required.
+  # The site's name. Required: the site's name, which a machine's `site` names.
   - name: berlin
-    # The clock of every machine at the site, an IANA zone. Required.
+    # The time zone of a site, the clock every machine at it keeps, by its name
+    # in the IANA time zone database: `Europe/Berlin`, `UTC`. Required: the
+    # site's clock, the one thing a site is for.
     timezone: Europe/Berlin
-    # The ISO 3166 country, in capitals: derived from the timezone where
-    # tzdata names it one country's, else 00; required where a radio is at
-    # the site and the zone is several countries' -- Europe/Berlin is
-    # Germany's, Denmark's, Norway's, Sweden's and Svalbard's.
+    # The country a site is in, written where its time zone is several
+    # countries' and a radio is at it: the regulatory domain its radios obey.
+    # Absent: derived from the timezone where tzdata names it one country's
+    # alone, else 00, the world domain; refused where a machine at the site has
+    # a radio and the zone is several countries'.
     country: DE
-    # How many people work from the site: its headcount, a fact only the
-    # project knows, which the continuity model weighs an outage by
-    # (decision 0084, decision 0154). Required.
+    # How many people work from a site, its headcount, which the continuity
+    # model weighs an outage by. Absent: none is assumed: `atomos validate`
+    # refuses a site without it, all at once with the line to copy: only the
+    # project knows how many people work from the site, the headcount the
+    # continuity model weighs an outage by.
     people: 10
-    # When its people work: a weekly time -- days, whole English names, a
-    # range of them with `-`, then a span; windows joined by ", "; a span
-    # that ends before it begins runs past midnight -- or `always`. Within
-    # it the continuity model counts an outage's hours (decision 0084).
-    # Default: assumed always, the conservative answer.
+    # When a site's people work, a weekly time, `monday-friday 07:00-19:00`,
+    # within which the continuity model counts an outage's hours. Absent:
+    # `always`: assuming closing hours would make an outage look free.
     hours: monday-friday 07:00-19:00, saturday 08:00-12:00
-    # Where the site is: degrees north and east on WGS 84, as a map shows
-    # them, and the radius its machines are within, `m` or `km`. The
-    # project's own data, for managing its machines -- the fleet, the risk
-    # analysis, physical security; never where a desktop session's apps are
-    # told the machine is (decision 0201, amended 2026-12-22). Default: none.
+    # Where the site is, and the radius its machines are within: the project's
+    # own data for managing its machines -- the fleet, the risk analysis,
+    # physical security -- and never the position an application is given.
+    # Absent: none: the project keeps no position of the site for managing its
+    # machines; an application's position never comes from it either way.
     position: { latitude: 52.5200, longitude: 13.4050, radius: 200m }
-    # How many independent power feeds supply the site's machines that name
-    # no room, each machine drawing from as many as its `power_supplies`: a
-    # fact of the building. Default: one is assumed, and the risk analysis
-    # says so where machines others depend on draw from it
-    # (single-power-feed).
+    # How many independent power feeds supply the site's machines that name no
+    # room. Absent: assumed one: atomos cannot know how many independent power
+    # feeds supply the site's machines that name no room, and where machines
+    # others depend on draw from one the risk analysis raises
+    # `single-power-feed` in proportion; refused at none.
     power_feeds: 1
-    # The site's parts and failure domains -- a building, a floor, a room --
-    # each a name a machine's entry may name, with a position of its own
-    # where the project writes one. Default: none.
+    # The parts of a site -- server rooms, floors, buildings -- each a failure
+    # domain a machine's entry may name as its `room`, with the project's own
+    # position of each where one is written. Absent: none: no part of the site
+    # is told apart, and its machines' entries name no room.
     rooms:
+      # The room's name, unique within its site. Required: the room's name,
+      # which a machine's `room` names.
       - name: server-room
+        # Where the room is, for managing its machines: never a position an
+        # application is given. Absent: none: the project keeps no position of
+        # the room; an application's position never comes from it either way.
         position: { latitude: 52.5203, longitude: 13.4049, radius: 20m }
-        # Its power feeds, as the site's: the server room's A and B feeds.
+        # How many independent power feeds supply the room's machines, as a data
+        # centre's A and B feeds are two. Absent: assumed one, which makes the
+        # risk analysis stricter: where machines others depend on draw from one
+        # feed, it raises `single-power-feed` in proportion; refused at none.
         power_feeds: 2
       - name: office
-    # The site's Kubernetes cluster (decision 0148). Default: none, and k3s
-    # on no machine of the site.
+    # The machines of the site that run its Kubernetes cluster together; a
+    # cluster never spans sites. Absent: none: the site runs no cluster, and no
+    # machine of it runs k3s.
     cluster:
-      # The machines that run k3s, each a server of its control plane and a
-      # voter of its etcd: one, or three to seven -- four or six are said
-      # to add no fault tolerance -- each a single machine of the site with
-      # a pool and a vault opened at boot, a router as any other. The first
-      # named founds the cluster. Required.
+      # The machines that run the site's cluster, by their names, each a server
+      # of its control plane; the first named starts it. Required: which
+      # machines run the site's cluster, each a server and a voter of its etcd;
+      # nothing else says which machines are its servers.
       machines: [node]
-      # The network the members know each other by -- Kubernetes's
-      # advertise address. A choice where they share several networks at
-      # fixed addresses, as node does, refused unwritten there with nothing
-      # recommended; refused written where they share one, which is it.
+      # The network the members of a site's cluster know each other by, where
+      # they share several at fixed addresses. Absent: choice-not-written: where
+      # the members share several networks at fixed addresses, the one they know
+      # each other by; nothing is recommended, as only the operator knows which
+      # carries the cluster's traffic; refused written where they share one,
+      # which is the cluster's.
       advertised_on: lan
   - name: vaduz
     timezone: Europe/Zurich
     country: LI
     people: 10
 
-# Every network once, with what is the network's own. Default: none.
+# Every network of the project, once. Absent: none, and no network at all.
 networks:
-  # The network's name, at most 15 characters: its interface's. Required.
+  # The network's name, which its interface takes. Required: the network's name,
+  # its interface's.
   - name: lan
-    # Its addresses, its first address and prefix length. Default: none,
-    # where somebody else runs it and hands out an address on it.
+    # A project network's addresses as an IPv4 prefix, `192.168.10.0/24`.
+    # Absent: none, where somebody else runs it and hands out an address on it.
     range: 192.168.10.0/24
-    # Its VLAN id, 1 to 4094; required where a machine of the project
-    # provides it with a wire. Default: none.
+    # A network's VLAN identifier, the IEEE 802.1Q VID its frames are tagged
+    # with. Absent: none: its frames are untagged.
     vlan: 10
-    # Its names below the domain, one DNS label. Default: none.
+    # The subdomain of the project's domain a network's own names are under, as
+    # its labels below the domain: `office` for `office.example.com`. Absent:
+    # the network's name, where its provider hands addresses out; none where it
+    # hands none out.
     subdomain: lan
-    # The run of addresses its provider hands out, `first-last`. Default:
-    # none, and nothing handed out.
+    # The run of addresses the network's provider hands out, its first and its
+    # last: `192.168.10.100-192.168.10.200`. Absent: none, and nothing handed
+    # out.
     dhcp: 192.168.10.100-192.168.10.200
-    # A limit on what its clients start through its provider, every route
-    # from it taken together, each way alike. Default: none, not held.
+    # A limit on what the network's clients start through its provider, every
+    # route from it taken together, each way alike. Absent: none, not held.
     rate: 50MiB/s
   - name: guests
     range: 192.168.20.0/24
     vlan: 20
     dhcp: 192.168.20.100-192.168.20.250
-    # What its provider does not serve on it of all atomos serves on a
-    # network: `ntp`, its time; or `dns` and `ntp`, its names and its time,
-    # which is asked for by a name. DHCP is left out by leaving out `dhcp`.
-    # Default: nothing left out.
+    # What a network's provider does not serve on it of all atomos would: DNS,
+    # NTP or both. Absent: none left out: its provider serves DNS and NTP on it.
     without: [ntp]
-    # What its clients send through the routes from it, together. Default:
-    # none, not held.
+    # What the network's clients may send through the routes from it, held
+    # apart. Absent: none, not held.
     upload: 10MiB/s
-    # What comes back to them. Default: none, not held.
+    # What may come back to the network's clients through the routes from it,
+    # held apart. Absent: none, not held.
     download: 50MiB/s
-    # What each of its clients may have forwarded through its provider.
-    # Default: what every client may.
+    # What each client of a network may have forwarded through its provider,
+    # connections at once and new ones a second, where it differs from what
+    # every client may. Absent: 8192 at once and 256 new a second, what every
+    # client may.
     connections:
-      # Connections at once, 1 to 131072. Default: 8192.
+      # How many forwarded connections each client of a network may have at
+      # once. Absent: 8192, a sixteenth of the connection table.
       concurrent: 1024
-      # New ones a second, 1/s to 65535/s, four seconds' worth at once.
-      # Default: 256/s.
+      # How many new forwarded connections each client of a network may start, a
+      # rate a second, with four seconds' worth allowed at once. Absent: 256/s,
+      # four seconds' worth at once.
       new: 64/s
   - name: fibre
-    # `none`, `outbound` (the internet behind it, not reaching in) or
-    # `exposed` (the internet reaching in). Required on a network no machine
-    # of the project provides, as only its provider knows; on one a machine
-    # provides, default: none.
+    # What the internet is to a network, for every machine on it. Absent: none,
+    # where a machine of the project provides the network; where none does,
+    # refused: only its provider knows, and `none` would be the less careful
+    # answer.
     internet: exposed
     vlan: 7
   - name: lte
     internet: exposed
   - name: shopfloor
-    # Somebody else's: the shop floor's machines, and no internet behind it.
     internet: none
-    # A wireless network machines join, never one a machine provides.
-    # Default: none.
+    # A wireless network the project's machines join, by its SSID and the vault
+    # entry of its passphrase. Absent: none: no machine joins it over the air.
     wifi:
-      # The network's name as it is broadcast, 1 to 32 bytes. Required.
+      # The name a wireless network is broadcast under, its service set
+      # identifier. Required: the radio network's name; atomos cannot know it.
       ssid: Shop Floor 5GHz
-      # Its passphrase, a vault reference. Required.
+      # A Wi-Fi network's WPA passphrase, as a `vault:` reference, never the
+      # passphrase itself. Required: the radio network's key, in the vault;
+      # atomos cannot know it.
       passphrase: vault:shopfloor-wifi
   - name: vpn
     range: 10.99.0.0/24
-    # The devices that reach the network through a tunnel, its provider their
-    # end; with no vlan, the network is the tunnel's own. Default: none.
+    # A network's WireGuard tunnel, whose end is its provider: the devices that
+    # reach the network through it, and the UDP port its provider answers on.
+    # Absent: none: no device reaches it through a tunnel.
     wireguard:
-      # The UDP port the provider answers on. Default: 51820.
+      # The UDP port the network's provider answers on from the exposed network.
+      # Absent: 51820, `WireGuard`'s own: the UDP port a router in front of the
+      # provider forwards.
       port: 51821
-      # The devices that may join. Required.
+      # The devices that may join a network through its WireGuard tunnel, each
+      # with its name, its address on the network and its public key. Required:
+      # a tunnel's devices; a tunnel to nobody is no tunnel.
       peers:
-        # The device's name, never a person's. Required.
+        # What the device is called, in the files the build writes for it and in
+        # what the machine says about it. Required: the device's name, which the
+        # files made for it carry.
         - name: sensor-hall
-          # Its address on the network, outside the run handed out. Required.
+          # The device's IPv4 address on the network, without a prefix length:
+          # the one it sends from, and the one the network's rules know it by.
+          # Required: the device's address in the tunnel.
           address: 10.99.0.2
-          # Its public key as `wg pubkey` prints it, or `generate`. Required.
+          # The device's key: the public half, as `wg pubkey` prints it, or
+          # `generate` for a pair the build makes once and hands over. Required:
+          # its public key, or `generate`: which of the two is the operator's to
+          # say.
           key: generate
-          # `split`, the network alone through the tunnel, or `full`,
-          # everything. A choice, written on every peer; split is recommended.
+          # What a WireGuard peer sends through its tunnel: `split`, the network
+          # it joins and what that network reaches through the machine, or
+          # `full`, everything. Absent: choice-not-written: on every peer; split
+          # is recommended.
           tunnel: full
   - name: vaduz-lan
     range: 192.168.30.0/24
     vlan: 30
-    # `none`: its clients reach each other through its provider, unfiltered
-    # -- a weakening, acknowledged below. Default: its clients kept apart,
-    # one reaching another only on what a machine of the project there
-    # opens to the network; never written.
+    # What a network keeps apart: its clients, unless written `none`, where they
+    # reach each other as hosts on one wire do. Absent: clients, the standard:
+    # its provider keeps its clients apart, and one reaches another only on what
+    # a machine of the project there opens to it; written only as `none`, which
+    # lets them reach each other unfiltered (`clients-not-isolated`); `clients`
+    # written states nothing, and is refused.
     isolation: none
     dhcp: 192.168.30.100-192.168.30.200
   - name: vaduz-uplink
     internet: exposed
 
-# How long each class of the project's data is kept (decision 0160): whole
-# days, 1d to 3650d, each a choice written where the project keeps a kind of
-# data of its class. Security evidence -- the journal, incidents, containment,
-# the audit -- in every project; 90d is recommended (the BSI's minimum
-# standard for logging). `personal_detail` (7d recommended) and
-# `anonymous_aggregates` (397d) are written once the project keeps their
-# kinds apart, and refused before: nothing it builds does yet.
+# How long the project keeps each class of the data its machines hold: a period
+# for each class it keeps a kind of data of. Absent: choice-not-written: in
+# every project, with the period of each class of data it keeps a kind of -- the
+# security evidence's in every one, its machines keeping their journals.
 retention:
+  # How long the journal, incidents, containment acts and the audit trail are
+  # kept, in whole days. Absent: choice-not-written: in every project, the
+  # journal's period among the evidence's; 90d is recommended.
   security_evidence: 180d
 
-# Whom the project's desktop sessions ask where they are (decision 0201): the
-# position of the access points around, for an application a person granted
-# its precise position while it asks, and of the public address -- never the
-# sites' positions. A choice, written where a machine of the project has a
-# desktop session: `beacondb`, free and keyless, is recommended; `google`
-# asks with the project's `key` and warns location-on-google-maps-only.
-# No project chooses that nobody is asked: the person in front alone
-# allows an application the position (decision 0274, D-20261222-2231).
+# How the project's desktops find out where they are: the service they ask, and
+# the key it needs. Absent: choice-not-written: where a machine of the project
+# has a desktop session, its `lookup`; refused where none has.
 location:
+  # The service a desktop of the project asks for its position from the access
+  # points around it and its public address: `beacondb` or `google`. Absent:
+  # choice-not-written: where a machine of the project has a desktop session,
+  # whom it asks the position of the access points around it and of its public
+  # address; `beacondb` is recommended, `google` is
+  # `location-on-google-maps-only`.
   lookup: google
-  # The vault entry of the project's Google API key. Required beside
-  # `google`, refused beside the others.
+  # The vault entry holding the key `google` is asked with: written beside
+  # `google`, refused beside `beacondb`. Absent: none, beside `beacondb`, where
+  # it is refused; refused where not written beside `google`, which is asked
+  # with the project's own key.
   key: vault:google-geolocation
 
-# Every machine, once. Required: one at least.
+# Every machine of the project: its name, its file, its site and how many there
+# are. Required: a project of no machine builds nothing.
 machines:
-  # Its name: a single machine's host name, a class's name. Required.
+  # The machine's name: a single machine's host name, or a class's name.
+  # Required: the machine's name, its host name and its file's.
   - name: gateway
-    # Its file, relative to this one. Default: <name>.atomos.yaml.
+    # The machine's image file. Absent: `<name>.atomos.yaml`, the file named
+    # after the machine.
     file: reference.atomos.yaml
-    # Its site. Default: the project's one; required where it has several.
+    # The site a machine of the project is at, by its name. Absent: the
+    # project's one site; refused where it has several.
     site: berlin
-    # The room of its site it is in: one its site's `rooms` names. Default:
-    # none.
+    # The room of its site a machine is in, by the room's name, where the site
+    # has rooms. Absent: none: the machine is in no particular room of its site,
+    # its failure domain the site's; refused where its site has no room of the
+    # name.
     room: server-room
-    # How many power supplies of its own this machine draws through, each
-    # on another of its place's feeds: a fact of the machine, read with its
-    # room's or site's `power_feeds` -- one supply, or two on one feed, is
-    # a single power feed. Default: one is assumed (single-power-feed).
+    # How many power supplies of its own a machine draws through, each on
+    # another of its place's `power_feeds`: a server with one supply on each of
+    # a room's A and B feeds draws through two. Absent: assumed one: atomos
+    # cannot know how many power supplies of its own the machine draws through,
+    # each on another of its place's feeds; read together with its place's
+    # `power_feeds`, one supply or two on one feed is one feed, and where others
+    # depend on the machine the risk analysis raises `single-power-feed` in
+    # proportion; refused at none.
     power_supplies: 2
-    # `one`, a single machine, or `many`, a class. Required; no default.
+    # How many machines one entry of the project is, written for every entry.
+    # Required: how many machines the entry is, which no guess may say: a wrong
+    # guess silently clones one identity or renames a server; a `pair`'s member
+    # names may be no other machine's or network's, the pair provides only
+    # networks with a `range`, its virtual address lies outside the `dhcp` run
+    # and is no other machine's, and a member is read and checked but refused
+    # where its image would be built.
     instances: one
   - name: branch
     site: vaduz
     instances: one
-  # The two application servers, whose pools hold the workloads' data.
   - name: apps
     site: berlin
     instances: one
@@ -368,168 +456,233 @@ machines:
     site: berlin
     instances: many
 
-# The single machine (`instances: one`) the project's atomos Management
-# Plane runs on, whole: written in a managed project -- a machine of it
-# serves a VPN access, offers a service, ends a site link or holds its
-# site's backups -- and in no other (Q-511, Q-621); a network served is no
-# reason (D-20261229-2348-3), so a router alone, or with the machines it
-# serves, writes none. Written, it makes the project a managed one, and
-# `atomos validate` names the machine the placement model chooses where it
-# is missing. One field, one machine:
-# nothing of the plane is switched off, placed apart or listed. Here the
-# application server, off the perimeter the gateway guards, where the
-# placement model puts it too.
+# The machine the project's atomos Management Plane runs on, whole, by its name
+# -- a single machine, or one member of a router pair, `<pair>-a` or `<pair>-b`:
+# written in a managed project, and making one of a project that writes it.
+# Absent: choice-not-written: in a managed project -- a machine of it serves a
+# VPN access, offers a service, ends a site link or holds its site's backups; a
+# network served is no reason, nor are its administrators, however many -- the
+# single machine, or the router pair's member by its own name, its atomos
+# Management Plane runs on, whole and indivisible; the refusal proposes the
+# machine the placement model picks, which depends on the project -- no desktop
+# session, off the perimeter, a redundant pool, never asleep -- and a class, a
+# router pair by the pair's name or an unknown machine is refused at its line;
+# nothing in an image project, which a plane written makes a managed one.
 plane: apps
 
-# WireGuard between two sites' machines, each the provider of its site's
-# networks and on an exposed network. Default: none.
+# The project's WireGuard tunnels between sites, each joining two single
+# machines that provide their sites' networks, declared once and carried by both
+# ends. Absent: none: no tunnel between sites.
 links:
-  # The link's name, which is a network's on both ends. Required.
+  # The link's name: its tunnel's interface on both ends, and what atomos's
+  # claims name it by. Required: the link's own name, its interface's.
   - name: berlin-vaduz
-    # The two single machines it joins. Required.
+    # The two machines of the project a link joins, by their names. Required:
+    # the two machines it joins.
     between: [gateway, branch]
-    # The UDP port its ends answer on. Default: the one its name leads to,
-    # 62000 to 65535.
+    # The UDP port both ends of the link answer on. Absent: the port the link's
+    # name leads to, 62000 to 65535, as an account's id is led to by its name --
+    # no other link added or removed moves it, and two links of one machine led
+    # to one port are refused with a free one named; the UDP port a router in
+    # front of the end forwards, which `atomos validate` says.
     port: 51822
 
-# How the machines are backed up: each site's hub, the machine whose pool
-# `holds: [backups]`, pulls every single machine of its site with a pool.
-# Written where a pool holds the backups.
+# How often the project's machines are backed up, and how long their hub keeps a
+# backup: written where a pool of the project holds backups. Absent:
+# choice-not-written: where a pool of the project holds its site's backups, its
+# `every` and `keep`; nothing elsewhere.
 backup:
-  # How often, in whole days, 1d to 30d. A choice, written where a pool
-  # holds the backups; 1d is recommended.
+  # How often the project's machines are backed up, in whole days. Absent:
+  # choice-not-written: where a pool of the project holds its site's backups; 1d
+  # is recommended.
   every: 1d
-  # How long the hub keeps a backup, in whole days, from `every` to 3650d.
-  # A choice, written where a pool holds the backups; 90d is recommended.
+  # How long a backup hub keeps a backup it received before it deletes it, in
+  # whole days, no shorter than `every`. Absent: choice-not-written: where a
+  # pool of the project holds its site's backups; 90d is recommended.
   keep: 180d
 
-# The one password policy (decision 0270) every password a person of the
-# project chooses is held to: NIST SP 800-63B-4's, with no rule of
-# composition, no expiry, the shipped list of compromised passwords and a
-# growing wait after failures that never locks for good. Written only to
-# depart from the standard. Default: none -- the standard.
+# The one policy for every password a person of the project chooses, written
+# only where it departs from the standard. Absent: the standard, NIST SP
+# 800-63B-4's, for every password a person of the project chooses: fifteen
+# characters at least, up to 120 of all of Unicode in its normal form, no rule
+# of composition, no expiry, the shipped list of compromised passwords and a
+# growing wait after failures that never locks for good.
 passwords:
-  # The fewest characters a password may have, 8 to 64, counted in its
-  # normal form; below 15 the warning passwords-below-standard, right only
-  # where every login also asks a second factor; 15 itself is the standard
-  # and not written. Default: 15.
+  # The fewest characters a password a person of the project chooses may have,
+  # from 8 to 64; a project that writes no `passwords` has 15. Required: the
+  # block's one field: a project that writes no `passwords` has the standard's
+  # fifteen, and writes the block only to depart from it, from 8 to 64; below
+  # fifteen it is `passwords-below-standard`, right only where every login asks
+  # a second factor; fifteen written is refused.
   minimum_length: 20
 
-# What the project's people may use (Q-356): each role once, by its name.
-# Who holds one is to be atomos Identity's assignment of it to a group, at
-# run time and never in this file; a role is never an administrator's
-# right, and never gives root or a network. Until Identity assigns roles
-# and a kind of thing a role permits is built, a role is its name alone:
-# the warning unbuilt-roles. Default: none -- no role.
+# The roles the project's people may hold, each declared once by its name and
+# what it is for. Absent: none: the project declares no role.
 roles:
-  # Its name, by the grammar of names; none of the rights' words. Required.
+  # What the role is called, in the project's file and in every assignment of
+  # it; never a word of the administrators' rights. Required: nothing names the
+  # role otherwise.
   - name: facilities
-    # One line: what the role is for, to whoever assigns it. Default:
-    # none.
+    # What the role is for, in one line, for whoever assigns it. Absent: none:
+    # the role is known by its name alone.
     description: Who watches the building's sensors and its doors
 
-# The velocity brake (decision 0097): for each class of security-critical
-# acts, how many one administrator may make in an hour and in a day, and
-# how many every administrator together may (under `project`), before the
-# machine that executes them blocks the next until an approval names it
-# (`atomos approve`): two administrators', the one's where the project has
-# one, or the recovery key's. Bulk work is such an approval, made before
-# publishing. Each class takes a list of rates, a count of acts `/h`, `/d`
-# or both; a window left out keeps atomos's default, an hour's held to a
-# day written below it. A limit lowered takes effect at once; one raised
-# above its default is the warning brake-raised, and each machine holds the
-# version raising it for four eyes. Default: none -- atomos's defaults for
-# every class, the project's twice one administrator's.
+# The velocity brake: for each class of security-critical acts, how many one
+# administrator, and all administrators together, may make in an hour and in a
+# day before the next waits for an approval. Absent: the standard: atomos's
+# limits for every class of security-critical acts, for one administrator and
+# for the project.
 brake:
-  # Administrators added, given another key or more days, or the recovery
-  # key replaced. Default: [3/h, 5/d].
+  # An administrator added, a key admitted for one or its days extended, an
+  # administrator's rights changed, or the recovery key named or replaced.
+  # Absent: `[3/h, 5/d]`; a window written alone keeps the other's standard, an
+  # hour's held to a day written below it.
   administrator_grants: [2/h, 4/d]
-  # Administrators taken away, or their days cut. Default: [5/h, 10/d].
+  # An administrator removed or suspended, another's key replaced, a key's days
+  # cut, or the recovery key removed. Absent: `[5/h, 10/d]`; a window written
+  # alone keeps the other's standard, an hour's held to a day written below it.
   administrator_removals: [3/h]
-  # Versions published. Default: [5/h, 20/d].
+  # A version published for a machine. Absent: `[5/h, 20/d]`; a window written
+  # alone keeps the other's standard, an hour's held to a day written below it.
   publications: [5/h, 20/d]
-  # Devices admitted. Default: [50/h, 100/d].
+  # A device, a guest, a plane instance, an issuing authority or a service
+  # admitted, or one admitted anew in place of another. Absent: `[50/h, 100/d]`;
+  # a window written alone keeps the other's standard, an hour's held to a day
+  # written below it.
   device_admissions: [40/h, 80/d]
-  # Devices locked out. Default: [50/h, 100/d].
+  # A device or a guest locked, revoked or wiped. Absent: `[50/h, 100/d]`; a
+  # window written alone keeps the other's standard, an hour's held to a day
+  # written below it.
   device_locks: [50/h, 100/d]
-  # Certificates revoked. Default: [20/h, 50/d].
+  # A plane instance, an issuing authority or a service locked, suspended or
+  # revoked. Absent: `[20/h, 50/d]`; a window written alone keeps the other's
+  # standard, an hour's held to a day written below it.
   certificate_revocations: [20/h, 50/d]
-  # Shells opened on machines. Default: [20/h, 50/d].
+  # A shell certificate issued for a machine. Absent: `[20/h, 50/d]`; a window
+  # written alone keeps the other's standard, an hour's held to a day written
+  # below it.
   shell_access: [10/h, 30/d]
-  # Secrets read. Default: [50/h, 200/d].
+  # A secret of the vault read through a service. Absent: `[50/h, 200/d]`; a
+  # window written alone keeps the other's standard, an hour's held to a day
+  # written below it.
   secret_reads: [50/h, 200/d]
-  # Secrets changed. Default: [20/h, 50/d].
+  # A secret of the vault replaced, rotated or removed. Absent: `[20/h, 50/d]`;
+  # a window written alone keeps the other's standard, an hour's held to a day
+  # written below it.
   secret_changes: [20/h, 50/d]
-  # Data deleted. Default: [10/h, 20/d].
+  # A database cluster, a database, a key-value store, a bucket, a volume or a
+  # workload's mount of one taken out of the version a machine runs. Absent:
+  # `[10/h, 20/d]`; a window written alone keeps the other's standard, an hour's
+  # held to a day written below it.
   deletions: [10/h, 20/d]
-  # Backups deleted, retention cut, a backup target taken away, or a
-  # deletion lock lifted. Default: [2/h, 3/d].
+  # A backup deleted outside its keeping, its keeping cut, a target removed or a
+  # deletion's lock lifted. Absent: `[2/h, 3/d]`; a window written alone keeps
+  # the other's standard, an hour's held to a day written below it.
   backup_reductions: [1/d]
-  # Settings weakened, a limit raised among them. Default: [5/h, 10/d].
+  # A limit of the brake raised, a lock, a revoke or a suspension ended, or an
+  # act of a kind the register does not know. Absent: `[5/h, 10/d]`; a window
+  # written alone keeps the other's standard, an hour's held to a day written
+  # below it.
   weakenings: [5/h, 10/d]
-  # Persons' identities changed. Default: [50/h, 100/d].
+  # A person added, disabled or removed, a credential reset, a role handed out
+  # or taken. Absent: `[50/h, 100/d]`; a window written alone keeps the other's
+  # standard, an hour's held to a day written below it.
   identity_changes: [50/h, 100/d]
-  # Machines contained after an intrusion: counted, never blocked.
-  # Default: [5/h, 10/d].
+  # A machine, device or network contained. Absent: `[5/h, 10/d]`; a window
+  # written alone keeps the other's standard, an hour's held to a day written
+  # below it.
   containment: [5/h, 10/d]
-  # Every administrator's acts together: what several keys stolen at once,
-  # or administrators added to spread the work, do. Default: none -- twice
-  # one administrator's, for each class.
+  # Every administrator's acts together, a field for each class as above.
+  # Absent: the standard: every administrator together may make twice what one
+  # administrator may.
   project:
-    # Administrators added or given more. Default: [6/h, 10/d].
+    # An administrator added, a key admitted for one or its days extended, an
+    # administrator's rights changed, or the recovery key named or replaced.
+    # Absent: `[6/h, 10/d]`; a window written alone keeps the other's standard,
+    # an hour's held to a day written below it.
     administrator_grants: [4/h, 6/d]
-    # Administrators taken away. Default: [10/h, 20/d].
+    # An administrator removed or suspended, another's key replaced, a key's
+    # days cut, or the recovery key removed. Absent: `[10/h, 20/d]`; a window
+    # written alone keeps the other's standard, an hour's held to a day written
+    # below it.
     administrator_removals: [6/h]
-    # Versions published. Default: [10/h, 40/d].
+    # A version published for a machine. Absent: `[10/h, 40/d]`; a window
+    # written alone keeps the other's standard, an hour's held to a day written
+    # below it.
     publications: [10/h, 40/d]
-    # Devices admitted. Default: [100/h, 200/d].
+    # A device, a guest, a plane instance, an issuing authority or a service
+    # admitted, or one admitted anew in place of another. Absent: `[100/h,
+    # 200/d]`; a window written alone keeps the other's standard, an hour's held
+    # to a day written below it.
     device_admissions: [80/h, 160/d]
-    # Devices locked out. Default: [100/h, 200/d].
+    # A device or a guest locked, revoked or wiped. Absent: `[100/h, 200/d]`; a
+    # window written alone keeps the other's standard, an hour's held to a day
+    # written below it.
     device_locks: [100/h, 200/d]
-    # Certificates revoked. Default: [40/h, 100/d].
+    # A plane instance, an issuing authority or a service locked, suspended or
+    # revoked. Absent: `[40/h, 100/d]`; a window written alone keeps the other's
+    # standard, an hour's held to a day written below it.
     certificate_revocations: [40/h, 100/d]
-    # Shells opened. Default: [40/h, 100/d].
+    # A shell certificate issued for a machine. Absent: `[40/h, 100/d]`; a
+    # window written alone keeps the other's standard, an hour's held to a day
+    # written below it.
     shell_access: [20/h, 60/d]
-    # Secrets read. Default: [100/h, 400/d].
+    # A secret of the vault read through a service. Absent: `[100/h, 400/d]`; a
+    # window written alone keeps the other's standard, an hour's held to a day
+    # written below it.
     secret_reads: [100/h, 400/d]
-    # Secrets changed. Default: [40/h, 100/d].
+    # A secret of the vault replaced, rotated or removed. Absent: `[40/h,
+    # 100/d]`; a window written alone keeps the other's standard, an hour's held
+    # to a day written below it.
     secret_changes: [40/h, 100/d]
-    # Data deleted. Default: [20/h, 40/d].
+    # A database cluster, a database, a key-value store, a bucket, a volume or a
+    # workload's mount of one taken out of the version a machine runs. Absent:
+    # `[20/h, 40/d]`; a window written alone keeps the other's standard, an
+    # hour's held to a day written below it.
     deletions: [15/h, 30/d]
-    # Backups reduced. Default: [4/h, 6/d].
+    # A backup deleted outside its keeping, its keeping cut, a target removed or
+    # a deletion's lock lifted. Absent: `[4/h, 6/d]`; a window written alone
+    # keeps the other's standard, an hour's held to a day written below it.
     backup_reductions: [2/d]
-    # Settings weakened. Default: [10/h, 20/d].
+    # A limit of the brake raised, a lock, a revoke or a suspension ended, or an
+    # act of a kind the register does not know. Absent: `[10/h, 20/d]`; a window
+    # written alone keeps the other's standard, an hour's held to a day written
+    # below it.
     weakenings: [10/h, 20/d]
-    # Identities changed. Default: [100/h, 200/d].
+    # A person added, disabled or removed, a credential reset, a role handed out
+    # or taken. Absent: `[100/h, 200/d]`; a window written alone keeps the
+    # other's standard, an hour's held to a day written below it.
     identity_changes: [100/h, 200/d]
-    # Machines contained: counted, never blocked. Default: [10/h, 20/d].
+    # A machine, device or network contained. Absent: `[10/h, 20/d]`; a window
+    # written alone keeps the other's standard, an hour's held to a day written
+    # below it.
     containment: [10/h, 20/d]
 
-# How much of the build machine's cache what this project's builds alone use
-# may take. What an image, a project or a record still uses stays, and what
-# none of them does goes once every command that builds ends; past this size,
-# what only this project's records reach goes too, longest unused first --
-# never what another project uses as well, nor what a running build holds.
-# Default: none -- reachability alone decides.
+# How much of the build machine's cache what the project's own builds alone use
+# may take. Absent: the standard: no cap -- the build machine's cache keeps what
+# an image, a project or a record still uses, and nothing else.
 cache:
-  # A size, a gibibyte at least. Default: none.
+  # How much of the build machine's cache what only the project's own builds use
+  # may take, `80GiB`. Absent: none: reachability alone decides what the build
+  # machine's cache keeps -- what an image, a project or a record still uses,
+  # and nothing else. A size bounds what this project's roots alone reach, never
+  # what another project uses as well.
   size: 80GiB
 
-# Where every machine of the project ships its journal, as OpenTelemetry's
-# logs over HTTPS with mutual TLS, the journal its own buffer (decision
-# 0122); each machine shows a certificate the project's CA issues it, so the
-# project needs its domain. Default: none -- no machine ships its journal.
+# Where the project's machines ship their journals: the OpenTelemetry receiver
+# they reach over OTLP/HTTP. Absent: none: no machine ships its journal.
 telemetry:
-  # The receiver: https://, its host -- a name, never an address -- its
-  # port where it is not 443, and a path where it is under one; /v1/logs
-  # follows it. Required in the block. Under the project's domain --
-  # https://telemetry.reference.example.com:4318 -- the project's CA
-  # certifies it and the shipper takes it by the project's root alone;
-  # outside it, as here, by the authority below alone.
+  # The receiver's address: `https://`, its host -- a name, never an address --
+  # its port where it is not 443, and a path where it is under one: the base of
+  # OTLP/HTTP's paths, `/v1/logs` after it. Required: the receiver every machine
+  # of the project ships its journal to, `https://` with a domain and the
+  # receiver's name, never an address; atomos cannot know where it is.
   to: https://logs.example.net:4318
-  # The certificate of the authority that certifies a receiver outside the
-  # project's domain, PEM, one certificate and nothing else. Default: none
-  # -- the receiver is under the domain; refused beside one that is.
+  # The certificate, in PEM, of the root authority that certifies a telemetry
+  # receiver outside the project's domain: the one authority the receiver is
+  # checked against. Absent: none: the receiver is under the project's domain,
+  # which the project's CA certifies, and written there it is refused; refused
+  # left out for a receiver outside it, whose authority atomos cannot know.
   authority: |
     -----BEGIN CERTIFICATE-----
     MIIBpDCCAUugAwIBAgIUHMNRgF0GDf5b6xNPVkMth9a5jBowCgYIKoZIzj0EAwIw
@@ -543,41 +696,52 @@ telemetry:
     G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
     -----END CERTIFICATE-----
 
-# The project's database clusters, each a CloudNativePG cluster of its own
-# (roadmap M5.87): what holds state is an entry written here, and a workload
-# refers to it by name -- a reference creates nothing. Default: none.
+# The PostgreSQL database clusters, each with its databases. Absent: none: no
+# database cluster.
 database_clusters:
-  # Its name: its endpoints and objects carry it. Required.
+  # Its name, which its endpoints and objects carry. Required: the cluster's
+  # name, which its endpoints and objects carry.
   - name: shop-db
-    # The machines it has an instance on, one each, in no order: a choice
-    # where several single machines may hold workloads' data, refused
-    # written where one may (a consequence); never a machine that provides
-    # a network, as a router never depends on the cluster (F11).
-    # Recommended: two of them.
+    # The machines it runs an instance on, one each, where several machines may
+    # hold the workloads' data. Absent: choice-not-written: where several single
+    # machines that provide no network may hold workloads' data, the machines
+    # with an instance each; refused written where one may, which holds them
+    # all, and naming a machine that provides a network.
     machines: [apps, records]
-    # The memory of one instance, from which its settings and connections
-    # follow. A choice, refused unwritten; 1GiB is recommended.
+    # The memory of one instance, from which its settings and how many
+    # connections it takes follow. Absent: choice-not-written: on every cluster,
+    # one instance's memory, from which its settings follow; 1GiB is
+    # recommended.
     memory: 2GiB
-    # Its databases, one at least; their names share one namespace with
-    # the key-value stores, buckets and volumes. Required. The PostgreSQL
-    # major is no field: atomos releases the newest stable one.
+    # The databases a database cluster holds, one at least. Required: a cluster
+    # holds one database at least, and one of none is nothing to run.
     databases:
+      # Its name, by which a workload refers to it, and which no other database,
+      # key-value store, bucket or volume of the project has. Required: the
+      # database's name, which a workload's `database` names; one namespace with
+      # the key-value stores, buckets and volumes.
       - name: shop
-        # PostgreSQL extensions created in it, each once. Default: none.
+        # The PostgreSQL extensions a database is created with, by their names,
+        # each from the list atomos has reviewed. Absent: none: no extension
+        # created.
         extensions: [pg_trgm]
-        # Its share of the cluster's connections: a choice where the
-        # cluster holds several databases, refused written where it holds
-        # one (the cluster's connections less atomos's are its).
+        # How many of its cluster's connections a database may hold at once,
+        # where the cluster holds several databases. Absent: choice-not-written:
+        # on each database of a cluster of several, its share of the cluster's
+        # connections; refused written on a cluster's one database, whose limit
+        # follows.
         connection_limit: 40
       - name: reports
         connection_limit: 10
-        # The networks an outside system reaches it from. Default: none --
-        # only the workloads that refer to it.
+        # The networks from which a system outside the cluster may reach it.
+        # Absent: only the workloads that refer to it.
         reachable_from: [lan]
-        # An outside system's password, SCRAM inside TLS, where it cannot
-        # present a certificate: the warning database-password. Default:
-        # none -- a certificate alone; refused where a workload refers to
-        # the database.
+        # How an outside system that cannot present a certificate proves itself
+        # to a database: by a password inside TLS, which the build warns of.
+        # Absent: a certificate alone, the standard; written `scram-sha-256` for
+        # an outside system that cannot present one, beside the networks it
+        # reaches from -- the warning `database-password` -- and refused where a
+        # workload refers to the database.
         password_authentication: scram-sha-256
   - name: search-db
     machines: [records]
@@ -585,202 +749,318 @@ database_clusters:
     databases:
       - name: search
 
-# The project's key-value stores, each a Valkey of its own. Default: none.
+# The key-value stores, one Valkey instance each, which workloads refer to by
+# name: a cache or a queue. Absent: none: no key-value store.
 key_value_stores:
-  # Its name. Required.
+  # Its name, by which a workload refers to it, and which no other database,
+  # key-value store, bucket or volume of the project has. Required: the store's
+  # name, which a workload's `key_value_stores` names; one namespace with the
+  # databases, buckets and volumes.
   - name: shop-cache
-    # Its maxmemory. A choice, refused unwritten; 256MiB is recommended.
+    # The most memory it holds its keys in, Valkey's `maxmemory`. Absent:
+    # choice-not-written: on every store, its maxmemory; 256MiB is recommended.
     memory: 256MiB
-    # Whether it evicts the least recently used key when full: a cache
-    # does, and keeps nothing; a queue does not, and persists. Required.
+    # Whether a key-value store drops the least recently used key when it is
+    # full, as a cache does, or keeps every key and persists it, as a queue
+    # does. Required: whether it evicts the least recently used key when full --
+    # a cache -- or keeps every key and persists -- a queue; only what it is for
+    # says.
     evicting: true
   - name: shop-queue
     memory: 64MiB
     evicting: false
-    # The one machine whose pool holds its append-only file: a choice for a
-    # store that does not evict, where several machines may hold data;
-    # refused on one that evicts.
+    # The one machine whose pool keeps what it persists, where it keeps every
+    # key and several machines may hold the workloads' data. Absent:
+    # choice-not-written: on a store that does not evict, where several single
+    # machines that provide no network may hold workloads' data, the one whose
+    # pool holds it; refused on one that evicts, where one machine may, and
+    # naming a machine that provides a network.
     machines: [apps]
-    # Written `false` only for content fetched or rebuilt: the warning
-    # not-backed-up. Default: none -- backed up, the standard; `true` is
-    # refused.
+    # Whether what it persists is backed up: `false` leaves it out, which the
+    # build warns of. Absent: backed up, the standard, where the store does not
+    # evict; written only `false` -- the warning `not-backed-up` -- and refused
+    # on a store that evicts, which keeps nothing; `true`, the standard written,
+    # is refused.
     backed_up: false
 
-# The project's buckets, on atomos's own object storage, whose servers
-# place them. Default: none.
+# The buckets of object storage, served by atomos's own S3, which workloads
+# refer to by name. Absent: none: no bucket.
 buckets:
-  # Its name, and its name in the S3 API: three characters at least, none
-  # of the affixes S3 keeps. Required.
+  # Its name in the S3 API, by which a workload refers to it, and which no other
+  # database, key-value store, bucket or volume of the project has. Required:
+  # the bucket's name, and its name in the S3 API; one namespace with the
+  # databases, key-value stores and volumes.
   - name: shop-media
   - name: shop-exports
-    # As a store's. Default: none -- backed up.
+    # Whether it is backed up: `false` only for content that can be fetched or
+    # rebuilt, which the build warns of. Absent: backed up, the standard;
+    # written only `false`, for content its workload fetches or rebuilds -- the
+    # warning `not-backed-up`; `true`, the standard written, is refused.
     backed_up: false
 
-# The project's volumes, each a dataset of a machine's pool that a
-# workload mounts. Default: none.
+# The volumes: each a dataset of a machine's pool that a workload mounts, for an
+# application that cannot keep its state in the platform's services. Absent:
+# none: no volume.
 volumes:
-  # Its name. Required.
+  # Its name, by which a workload mounts it, and which no other database,
+  # key-value store, bucket or volume of the project has. Required: the volume's
+  # name, which a workload's `mounts` names; one namespace with the databases,
+  # key-value stores and buckets.
   - name: search-index
-    # The machines whose pools hold it: a choice where several may hold
-    # data; recommended where its workload's other local entries are.
+    # The machines whose pools hold it, where several machines may hold the
+    # workloads' data. Absent: choice-not-written: where several single machines
+    # that provide no network may hold workloads' data, the ones whose pools
+    # hold it, recommended where its workload's other local entries are; refused
+    # written where one may, and naming a machine that provides a network.
     machines: [records]
-    # As a store's. Default: none -- backed up.
+    # Whether it is backed up: `false` only for content that can be fetched or
+    # rebuilt, which the build warns of. Absent: backed up, the standard;
+    # written only `false` -- the warning `not-backed-up`; `true`, the standard
+    # written, is refused.
     backed_up: false
 
-# The project's workloads: each a program from an image, run on the
-# cluster, with what it keeps its data in named. Default: none.
+# The applications the project runs in its cluster, each referring by name to
+# the entries that keep its data. Absent: none: the project runs nothing in a
+# cluster.
 workloads:
-  # Its name: <name>.<domain>, and its identity's last part. No machine's,
-  # network's or subdomain's, none of the reserved names, never beginning
-  # atomos-. Required.
+  # Its name, which it is known by and reached at, `<name>.<domain>`. Required:
+  # the workload's name, <name>.<domain> and its identity's last part.
   - name: shop
-    # The image, pinned by its digest. Required.
+    # The container image a workload runs, named with its digest so that it is
+    # always the same image. Required: the image it runs, pinned by its digest;
+    # nothing else says which program it is.
     image: registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011
-    # The program and its arguments, where not the image's own. Default:
-    # the image's.
+    # The program it runs, where not the image's own entry point. Absent: the
+    # image's own program.
     command: [/app/server, --port, "8080"]
-    # The fewest copies that run, however idle it is: a choice, refused
-    # unwritten; a consequence (one) where the workload mounts a volume, and
-    # refused written there. 2 is recommended.
+    # The fewest copies of a workload that run, however idle it is, where it
+    # mounts no volume. Absent: choice-not-written: on a workload that mounts no
+    # volume, the fewest copies that run; 2 is recommended, or the
+    # `maximum_replicas` written where that is fewer; refused written beside a
+    # mount, which makes it one.
     minimum_replicas: 2
-    # The most copies that run, however busy it is: a choice, refused
-    # unwritten, at least the fewest; nothing recommends it -- the bound is
-    # the operator's. Between the two, its processor and memory use decide,
-    # never past what the machines carry (decision 0431); equal, that many
-    # run always. A consequence (one) beside a mount, as the fewest.
+    # The most copies of a workload that run, however busy it is, where it
+    # mounts no volume: between the fewest and the most, its processor and
+    # memory use decide; equal to the fewest, that many run always. Absent:
+    # choice-not-written: on a workload that mounts no volume, the most copies
+    # that run under load; nothing is recommended, as only the operator knows
+    # the bound; refused written beside a mount, which makes it one.
     maximum_replicas: 8
-    # The memory one copy is granted. A choice, refused unwritten.
+    # The memory one copy of it may use, guaranteed and at most. Absent:
+    # choice-not-written: on every workload, the memory one copy is granted;
+    # nothing is recommended, as only the application's load says.
     memory: 512MiB
-    # Its database, by name: one workload's alone. Default: none.
+    # The database a workload keeps its data in, by its name, which no other
+    # workload uses. Absent: none: no database.
     database: shop
-    # How its schema changes, beside `database`: the command the migrator
-    # runs before a new version rolls out, or `at_start: true` -- the
-    # warning database-migrates-at-start. Required beside `database`.
+    # How a workload's database tables change when a new version comes: by a
+    # `command` of the image, or by the application itself `at_start`. Absent:
+    # none, where the workload has no database; beside `database` refused
+    # absent: how its schema changes is what only the image's maker knows, which
+    # its `command` or `at_start` writes.
     migrations:
+      # A program of the image that changes the tables, run once before the new
+      # version starts. Absent: none, where `at_start` is written; beside
+      # `database` otherwise refused absent: the program of the image that
+      # migrates its schema, which only the image's maker knows.
       command: [/app/migrate]
-    # Its key-value stores, by name. Default: none.
+    # The key-value stores it uses, by name, which no other workload uses.
+    # Absent: none: no key-value store.
     key_value_stores: [shop-cache, shop-queue]
-    # Its buckets, by name. Default: none.
+    # The buckets it uses, by name, which no other workload uses. Absent: none:
+    # no bucket.
     buckets: [shop-media, shop-exports]
-    # The other workloads it calls. Default: none.
+    # The other workloads it calls. Absent: none: it calls no other workload.
     uses:
+      # In a workload's `uses`, the other workload it calls, by its name.
+      # Required: the workload it calls, by its name.
       - workload: search
-        # Whether the two come back to one instant when one is restored:
-        # a choice where both keep data that is backed up, refused written
-        # elsewhere. `together` is recommended.
+        # Whether a workload and the one it calls come back from a backup to the
+        # same moment, where both keep data that is backed up. Absent:
+        # choice-not-written: where both workloads keep data that is backed up,
+        # whether they come back to one instant; `together` is recommended;
+        # refused written elsewhere.
         restore: apart
-    # The variables its program is started with that take a secret of the
-    # project's vault, each by its name, with one source: `secret_file`, the
-    # absolute path of the file /run/secrets/<name> that holds it, or
-    # `secret`, the value itself -- the held finding secret-in-environment.
-    # A secret under a name a web framework puts into its pages -- VITE_,
-    # NEXT_PUBLIC_ and their kind -- is the held finding
-    # secret-in-public-variable. Default: none.
+    # The variables a workload's program is started with that take a secret of
+    # the project's vault, each by its name with one source. Absent: none: no
+    # variable of its environment takes a secret of the project's vault.
     environment:
-      # The variable's name, as the program reads it. Required.
+      # The variable's name, as the image reads it, and the name of its file
+      # under `/run/secrets`. Required: the variable, as the image reads it, by
+      # its name.
       - name: STRIPE_SECRET_KEY_FILE
+        # The vault entry whose file a workload's variable names: the variable
+        # holds the file's absolute path, `/run/secrets/<variable>`, the `_FILE`
+        # convention of images. Absent: none: the variable holds the value
+        # itself, `secret`; exactly one of the two is written.
         secret_file: vault:stripe-key
       - name: SECRET_KEY_BASE
+        # The vault entry whose value a workload's variable holds itself, which
+        # holds the build until the project acknowledges
+        # `secret-in-environment`. Absent: none: the variable holds its file's
+        # path, `secret_file`; exactly one of the two is written.
         secret: vault:shop-key-base
-    # Secrets it reads as files under /run/secrets with no variable, each
-    # named by its entry. Default: none.
+    # The secrets of the project's vault a workload reads as files under
+    # `/run/secrets/` with no variable, each named by its entry. Absent: none:
+    # it reads no secret as a file without a variable.
     secret_files: [vault:shop-signing]
-    # The entries of the project's vault the build makes for it, of those
-    # it reads -- 256 random bits nobody chose, changed by overlapping
-    # generations when an operator asks; past 90 days `atomos validate`
-    # advises it. Default: none.
+    # The entries of the project's vault the build makes for a workload -- 256
+    # random bits no person chose -- and changes by overlapping generations when
+    # an operator asks. Absent: none: the build makes no entry of the vault for
+    # it.
     generated: [vault:shop-key-base]
-    # The endpoint it serves its own metrics at, on its pods (roadmap
-    # M5.167). Default: none.
+    # The endpoint it serves its own metrics at, where it serves any. Absent:
+    # none: its folder, dashboard and data sources are there all the same.
     metrics:
-      # The port. Required.
+      # The TCP port the workload serves its metrics on, a bare number from 1 to
+      # 65535 as its program sets it: a port of its own, which no network need
+      # reach -- the collector reaches it from the machine or the cluster -- or
+      # one of those it speaks on. Required: where it serves them; a fact of the
+      # program.
       port: 9090
-      # The path. Default: /metrics, assumed.
+      # The URL path the workload serves its metrics at: absolute, of letters,
+      # digits and `-._~`, with no query, fragment, `.` or `..` part. Absent:
+      # `/metrics`, Prometheus's convention, assumed conservatively.
       path: /internal/metrics
-      # The vault's entry of the bearer token the endpoint asks for -- the
-      # held finding metrics-bearer-token. Default: none.
+      # The bearer token (RFC 6750) a workload's metrics endpoint asks for, from
+      # the vault: a credential presented across the network, which raises the
+      # held finding `metrics-bearer-token`. Absent: none: its endpoint asks for
+      # no token.
       bearer_token: vault:shop-metrics
-      # The most series one scrape keeps. Default: 20000.
+      # The most series one scrape of a workload keeps: more than 20000 is held
+      # as `metrics-series-limit-raised`; fewer is the workload's own bound.
+      # Absent: 20000 series a scrape keeps, the standard.
       series_limit: 8000
-    # Dashboards people made for it, each a JSON file of the repository by
-    # its path from this file. Default: none.
+    # The dashboards people wrote for it, each a file of the project's
+    # repository, by its path from the project's file. Absent: none: the
+    # dashboard atomos makes for it alone.
     dashboards: [dashboards/shop/orders.json]
-    # Its continuity objectives in the standards' terms (decision 0084):
-    # how long it may be down before the harm is unacceptable (ISO 22301's
-    # MTPD), within how long it serves again (ISO 22300's RTO, at most the
-    # MTPD; derived from it where not written) and how much data, as time,
-    # a recovery may lose (the RPO). Default: none stated, and none judged
-    # but what depends on it states; everything it depends on carries the
-    # strictest of what depends on it (BSI 200-2's maximum principle).
+    # A workload's maximum tolerable period of disruption (MTPD, ISO 22301
+    # 8.2.2; BSI 200-4): how long it may be down before the harm is
+    # unacceptable. Absent: none: it states none, and none is judged but what
+    # the workloads that depend on it tolerate.
     tolerable_downtime: 4h
+    # A workload's recovery time objective (RTO, ISO 22300; BSI 200-4): within
+    # how long it is to serve again at its minimum level; at most its
+    # `tolerable_downtime`. Absent: derived: its `tolerable_downtime` less the
+    # 85s a lost machine's workloads wait at most before its cluster replaces
+    # them.
     recovery_time: 1h
+    # A workload's recovery point objective (RPO, ISO 22300; BSI 200-4): how
+    # much of its data, as a duration, a recovery may lose. Absent: none stated:
+    # nothing is judged against it, but what the workloads that depend on it
+    # state.
     recovery_point: 15min
-    # What its minimum business continuity objective (MBCO) asks back
-    # first. Default: assumed write and 100%, full service.
+    # What a workload's minimum business continuity objective (MBCO, ISO 22300;
+    # ISO/IEC 27031) asks back first after a disruption. Absent: `write`:
+    # recovery means full service.
     minimum_access: read
+    # The share of a workload's capacity its minimum business continuity
+    # objective asks back first after a disruption. Absent: `100%`: recovery
+    # means full service.
     minimum_capacity: 50%
-    # The protection need of its data (BSI 200-2): normal, high or
-    # very_high. Default: normal, the baseline the standard protection is
-    # built for, unless what depends on it needs more. Its availability's
-    # need is derived from tolerable_downtime, never written.
+    # The protection need of a workload's data against disclosure (BSI 200-2,
+    # section 8.2.1). Absent: `normal`, the baseline the standard protection is
+    # built for, unless what depends on it needs more.
     confidentiality: high
+    # The protection need of a workload's data against unnoticed change (BSI
+    # 200-2, section 8.2.1). Absent: `normal`, the baseline the standard
+    # protection is built for, unless what depends on it needs more.
     integrity: high
-    # What the image's supplier says of it: its bill of materials and its
-    # statements on vulnerabilities, each a file of the repository by its
-    # path from this file, read by its content -- CycloneDX's JSON or
-    # OpenVEX -- and held to the digest `image` is pinned by. Default:
-    # none.
+    # The documents the supplier of its image publishes of it -- the image's
+    # bill of materials and its statements on vulnerabilities, CycloneDX's JSON
+    # or OpenVEX --, each a file of the project's repository by its path from
+    # the project's file, held to the digest `image` is pinned by. Absent: none:
+    # no supplier's document is read for the image.
     security_documents: [shop.cdx.json]
   - name: search
     image: registry.example.org/search@sha256:9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef
     memory: 1GiB
     database: search
     migrations:
+      # Whether a workload's application changes its database's tables itself
+      # whenever it starts, rather than by a `command`: `true` only, which the
+      # build warns of. Absent: the migrator's command, the standard; written
+      # `true` where the application migrates itself when it starts -- the
+      # warning `database-migrates-at-start`; `false`, which does nothing, is
+      # refused.
       at_start: true
-    # The volumes it mounts, each at a path once: it then runs once, where
-    # the volume is -- the warning local-state. Default: none.
+    # The volumes it mounts, each at the path the image expects. Absent: none:
+    # no volume, and the workload is spread by the scheduler.
     mounts:
+      # The volume a workload mounts, by its name. Required: the volume mounted,
+      # by its name.
       - volume: search-index
+        # Where the image expects the volume, an absolute path in the container.
+        # Required: where the volume appears in the container, an absolute path,
+        # once.
         path: /srv/index
 
-# Tests between machines: each a machine's own kind, with the machine it is
-# a test of or the machine that asks it. Default: none.
+# The operator's own tests of the project's machines, each saying which with
+# `on`. Absent: none: no test of the operator's own; atomos's own claims are
+# asked all the same.
 tests:
+  # The test's name: its claim is `tests:<name>`. Required: the test's name,
+  # which its claim carries.
   - name: gateway-closes-telnet
-    # The single machine the test is of, asked as its own file would ask it.
+    # In a project's tests, the project's machine the test is of; never in a
+    # machine's own file. Absent: none: the test is of the machine whose file
+    # writes it; a project's test names its machine, but one a machine asks of a
+    # site, a page or a name.
     on: gateway
+    # A port of the machine's that answers, `tcp/22`, asked from `from` -- or,
+    # beside `route`, the port a route is asked on. Absent: none: a test writes
+    # one kind or steps, and a step one kind or an act.
     port: tcp/23
+    # The network a kind asked from outside is asked from: where the prober
+    # stands. Absent: none; with a kind asked from outside, which needs it,
+    # refused without.
     from: lan
+    # Whether the claim is to hold: `false` turns the kind round -- the file not
+    # there, the unit not active. Absent: true.
     holds: false
   - name: desks-reach-the-gateway
     on: gateway
     port: tcp/22
-    # The machine that asks, as any client of the network asks.
+    # In a project's tests, the project's machine that asks the test of another,
+    # as a client does; never in a machine's own file. Absent: none: the test is
+    # asked on its machine, or from the network `from` names.
     by: desk
 
-# Warnings raised at this file's lines, for any machine of the project, each
-# with why it is right anyway: the branch provides `vaduz-lan`, whose
-# clients reach each other here. What a machine's own lines raise its file
-# acknowledges.
-# Default: none.
+# The warnings the project file's lines raise, for any of its machines, that it
+# knows of -- what a machine's own lines raise is acknowledged in its file.
+# Absent: none: nothing acknowledged, so each held warning a line of this file
+# raises stops the build.
 acknowledge:
-  # The warning's identifier. Required.
+  # The identifier of the finding an acknowledgement answers, as the finding's
+  # page is named, `dns-without-dnssec`. Required: the warning acknowledged; an
+  # acknowledgement of nothing says nothing.
   - warning: clients-not-isolated
-    # Which of its findings: the network, the pool, the account its entry
-    # raises one for each of -- required where it has one, refused where it
-    # has none.
+    # Which of the entry's findings the acknowledgement answers, where the
+    # warning's page names a subject; required where the warning is raised once
+    # for each subject, refused where it is raised once at most. Absent: none,
+    # where the warning is raised once at most, and refused written there;
+    # refused where the warning is raised once for each subject: which of the
+    # entry's findings the acknowledgement answers, where the warning's page
+    # names a subject.
     subject: vaduz-lan
-    # The digest of the facts it is given for, as the refusal of the finding
-    # says it to copy: it answers those facts alone, and lapses the day they
-    # change. Required of every finding of the configuration: one without
-    # answers nothing, and the refusal names the digest to write.
+    # The SHA-256 digest of the facts an acknowledgement answers, as the refusal
+    # of its finding says it to copy: it answers those facts alone, and lapses
+    # the day they change. Absent: required of every finding of the
+    # configuration, as the refusal of the finding says it to copy: it answers
+    # the facts of that digest alone; without it the acknowledgement answers
+    # nothing, and the refusal names the digest. Refused on a finding of the
+    # hardware.
     digest: 7e91d274f299e1cf989faacfd83267bdaef759505c96b3546c00c5515c6f6d2b
-    # Why the configuration is right anyway, a sentence. Required.
+    # Why the configuration is right anyway, in a sentence. Required: why the
+    # configuration is right anyway; an acknowledgement without a reason is a
+    # dismissal.
     because: the branch's desks print on the printer beside them, until it has a network of its own
-    # The last day it answers, YYYY-MM-DD; from the day after, the finding
-    # holds again. Default: none, it answers until taken out -- but for
-    # `older-cryptography-excepted`, which requires one a year ahead at the
-    # most (Q-412).
+    # The last day the acknowledgement answers, `YYYY-MM-DD`: from the day
+    # after, the finding holds again. Absent: none: the acknowledgement answers
+    # until it is taken out; written, until that day, YYYY-MM-DD; required of an
+    # acknowledgement of `older-cryptography-excepted`, a year ahead at the
+    # most; refused on a finding of the hardware.
     expires: 2030-12-31
   - warning: older-cryptography-excepted
     subject: s3.storage.example.net
@@ -841,72 +1121,32 @@ acknowledge:
     digest: 9929aca07bd35a3619c455fd223bb0e5c6fc12f10e1c9034ad7ed060262b2a59
     because: the shop's framework reads its key base from the environment alone
 
-# Each single machine's SSH host key, which the project's SSH host
-# authority certifies at every build of the machine, for its names (decision
-# 0268). Default: none -- no machine is certified, and every client that
-# trusts the project's authority refuses its key: the project's machines,
-# and each administrator's computer `atomos ssh trust` wrote for; a client
-# without the authority asks about it, as OpenSSH's default does. Written by
-# `atomos ssh admit <machine> --key <key> --fingerprint <SHA256:...>`, the
-# fingerprint read on the machine's console:
-#
-# host_keys.machine   a single machine of the project, or a pair's member,
-#                     never a class
-# host_keys.key       its Ed25519 public key, as OpenSSH writes it; each once
+# Each single machine's SSH host key, as an administrator vouched for it: what
+# the project's SSH host authority certifies. Absent: none: no machine is
+# certified, and every client that trusts the project's SSH host authority
+# refuses its key -- the project's machines, and each administrator's computer
+# `atomos ssh trust` wrote for; a client without the authority asks about it, as
+# OpenSSH does unless told otherwise.
 host_keys:
+  # The machine a host key is of, by its name: a single machine of the project,
+  # or a member of a router pair by its own name. Required: the single machine,
+  # or the pair's member, whose key it is.
   - machine: gateway
+    # The machine's public host key, as OpenSSH writes it: `ssh-ed25519
+    # <base64>`. Required: the machine's Ed25519 host key, as the machine made
+    # it; `atomos ssh admit` writes it, vouched for by its fingerprint on the
+    # machine's console.
     key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp
 
-# The SSH host keys the project revoked: every machine's SSH client and
-# every administrator's `known_hosts` that `atomos ssh trust` writes refuses
-# each, certificate or not. Default: none. Written by `atomos ssh revoke
-# <machine>`, which moves the machine's key here from `host_keys`.
+# The SSH host keys the project revoked, as OpenSSH writes them: every machine
+# and every administrator's client refuses each, certified or not. Absent: none:
+# no key revoked; `atomos ssh revoke` moves a machine's key here.
 revoked_host_keys:
   - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILE4dtw96ltaO7nn+jhuuqRrzOYjYN6Ubyt7acsDA+l0
 
-# The project's administrators, each with a key of their own (decision
-# 0057), and its one recovery key (Q-384). Default: none. Written by
-# `atomos admin` and never by hand -- here by atomos-cli's test admin -- and
-# signed, so the keys below are real and their private halves gone:
-#
-# administrators.name              the administrator's name in the project
-# administrators.mail              their mail address, where they are told what needs them
-# administrators.external          true for one who is none of the organisation's staff
-# administrators.key               their Ed25519 public key, as OpenSSH writes it
-# administrators.created           the day the key was made, today or before
-# administrators.expires           the day it stops signing: a year after created at most
-# administrators.rights.right      a right of atomos's catalogue: full, rollout, enrol,
-#                                  diagnostics or lock (decision 0096)
-# administrators.rights.machines   the machines it is held on; every machine without
-# administrators.rights.sites      the sites at whose machines it is held, instead
-# administrators.admitted.by       who admitted them: an owner, or `recovery`
-# administrators.admitted.signature  the admitter's signature over the entry and its rights
-# administrators.renewed.key       a key held before, oldest first
-# administrators.renewed.created   the day that key was made
-# administrators.renewed.expires   the day it stopped signing
-# administrators.renewed.signature that key's signature over the next entry
-# recovery.key                     the recovery key's public half
-# recovery.created                 the day it was made; it never expires
-# recovery.scope                   what its key is derived for: the project's name
-#                                  that day, kept through a rename
-# recovery.made.by                 the administrator who vouched for it
-# recovery.made.signature          their signature over the key, its day and scope
-# recovery.used.on                 the day of a use
-# recovery.used.admitted           the administrator the use admitted
-# recovery.used.fingerprint        their key's fingerprint
-# recovery.used.admission          the digest of the admission's signature
-# recovery.used.signature          the recovery key's signature over the use
-# recovery.used.confirmed.by       an administrator independent of the use
-# recovery.used.confirmed.because  why the use was right, on one line
-# recovery.used.confirmed.signature  their signature over the use and the reason
-# recovery.rotated.key             a recovery key replaced, oldest first
-# recovery.rotated.created         the day it was made
-# recovery.rotated.scope           what it was derived for
-# recovery.rotated.replaced        the day the next was made
-# recovery.rotated.uses            how many uses stood then
-# recovery.rotated.by              the administrator who replaced it
-# recovery.rotated.signature       their signature over the key, the next and those uses
-#
+# The project's administrators, each with their key: the one list of who is one.
+# Absent: none: nobody is an administrator; atomos's admin commands write each
+# one.
 # @generated by atomos admin in atomos-cli's test admin from here to the end of the file.
 administrators:
   - name: ada

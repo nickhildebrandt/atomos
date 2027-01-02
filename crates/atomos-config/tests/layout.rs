@@ -118,7 +118,7 @@ fn walked_keys(home: Home) -> BTreeSet<String> {
                 _ => false,
             }
         })
-        .filter(|path| !is_removed_at(file.word(), path))
+        .filter(|path| !is_removed_at(file, path))
         .map(|path| path.rsplit('.').next().unwrap_or_default().to_owned())
         .collect()
 }

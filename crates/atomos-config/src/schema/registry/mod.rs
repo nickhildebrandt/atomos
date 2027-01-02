@@ -18,11 +18,16 @@
 //!
 //! [`registry`] walks the descriptions from the files' roots: every path in
 //! the schema's order, with its key, kind, help, absence, whether it is
-//! required and what it holds. From that one walk come
+//! required and what it holds. A field's help is its one text (decision
+//! 0320 as amended on 2027-01-01). From that one walk come
 //! `docs/schema/fields.md` ([`Registry::field_table`]), the JSON Schema an
-//! editor completes and documents the files by ([`Registry::json_schema`])
-//! and the paths a value can be set at ([`Registry::settable`]); the
-//! language's checks, `module show` and the assistant read the same walk.
+//! editor completes and documents the files by ([`Registry::json_schema`]),
+//! the paths a value can be set at ([`Registry::settable`]), the removed
+//! keys and words and where each is refused ([`Registry::removals`],
+//! [`Registry::removed_words`]), the glossary's sense of a word one field
+//! writes, the comments `atomos validate` proposes and `atomos init` writes
+//! ([`Field::comment`], [`Field::said`]) and the reference configuration's
+//! comments ([`Field::explained`]).
 
 mod json;
 
@@ -148,13 +153,13 @@ impl Kind {
     /// classes' table and "The kinds"): an identity is written; a fact is
     /// written, none, derived or assumed conservatively; a choice written
     /// or refused where it applies; a standard, the standard; a
-    /// consequence, derived; an opening, a narrowing, a list, a feature
-    /// and a removed key, nothing; a part, the standard, nothing or its
-    /// choices where they apply; the tool's own, its limit; a record, what
-    /// atomos's own commands make of its absence. An opening and a standard
-    /// are refused where each is its block's one field, and a list where
-    /// what holds it is nothing without an entry. A value filled in is
-    /// explained by no kind but a record's.
+    /// consequence, derived; an opening, a narrowing, a list and a feature,
+    /// nothing; a removed key, its removal's; a part, the standard, nothing
+    /// or its choices where they apply; the tool's own, its limit; a
+    /// record, what atomos's own commands make of its absence. An opening
+    /// and a standard are refused where each is its block's one field, and
+    /// a list where what holds it is nothing without an entry. A value
+    /// filled in is explained by no kind but a record's.
     #[must_use]
     pub const fn explains(self, absence: Absence) -> bool {
         match self {
@@ -172,9 +177,8 @@ impl Kind {
             Self::Opening | Self::List => {
                 matches!(absence, Absence::Refused(_) | Absence::Nothing(_))
             }
-            Self::Narrowing | Self::Feature | Self::Removed => {
-                matches!(absence, Absence::Nothing(_))
-            }
+            Self::Narrowing | Self::Feature => matches!(absence, Absence::Nothing(_)),
+            Self::Removed => matches!(absence, Absence::Removed),
             Self::Part => matches!(
                 absence,
                 Absence::Standard(_) | Absence::Nothing(_) | Absence::Unwritten(_)
@@ -369,11 +373,16 @@ pub struct Block {
 pub struct Field {
     /// The key as a file writes it: serde's name for it.
     pub key: &'static str,
-    /// What it is.
+    /// What it is: the field's one text, which every other text of it --
+    /// the glossary's sense of a word only it writes, the comment `atomos
+    /// init` writes above it, the reference's comment -- is generated from
+    /// or names only what it adds to. `{}` in it stands for
+    /// [`Field::stated`]'s value.
     pub help: &'static str,
     /// Its kind of the rulebook's.
     pub kind: Kind,
-    /// What its absence means, or why it has to be written.
+    /// What its absence means, or why it has to be written. `{}` in its
+    /// text stands for [`Field::stated`]'s value.
     pub absence: Absence,
     /// What it holds: its type's shape.
     pub shape: Shape,
@@ -381,6 +390,72 @@ pub struct Field {
     /// (decision 0100: a choice is written, and atomos says which answer
     /// it would give): the value as a file writes it.
     pub recommend: Option<fn() -> String>,
+    /// What a text it holds is, itself or as a list's entries, in a
+    /// person's words: `an XKB layout name`, `network names` -- what the
+    /// field table and the JSON Schema say in place of `text`.
+    pub names: Option<&'static str>,
+    /// The comment after the line `atomos validate` proposes for it and
+    /// `atomos init` writes, where one is written: a few words beside its
+    /// value, the help saying the rest.
+    pub comment: Option<&'static str>,
+    /// The value the code holds that its help or absence states, as a file
+    /// writes it -- a standard's limit, computed where it is kept -- so
+    /// that no text types it: `{}` in either text stands for it.
+    pub stated: Option<fn() -> String>,
+    /// Why a removed key left the language, and the keys a block that
+    /// refuses it takes beside it: its removal's, for a key of
+    /// [`Kind::Removed`] alone ([`Field::removed`]).
+    pub removal: Option<Refusal>,
+    /// The words the field's values once had and have no more, each
+    /// refused at its line with why ([`Field::removing`]).
+    pub removed_words: &'static [RemovedWord],
+}
+
+/// The help of every removed key: what it is, its reason in its absence.
+pub const REMOVED_HELP: &str =
+    "A key the language no longer has: refused wherever it is written, saying why.";
+
+/// A removed key's refusal, as its removal type says it
+/// ([`super::removed::Removal`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refusal {
+    /// The key, as a file writes it.
+    pub key: &'static str,
+    /// The refusal said at the key: `<key> is no key any more`, then after
+    /// `: ` what to write instead or what to wait for.
+    pub why: &'static str,
+    /// Keys every block that refuses it takes beside it.
+    pub beside: &'static [&'static str],
+}
+
+impl Refusal {
+    /// The removal `R`'s.
+    #[must_use]
+    pub const fn of<R: super::removed::Removal>() -> Self {
+        Self {
+            key: R::KEY,
+            why: R::WHY,
+            beside: R::BESIDE,
+        }
+    }
+
+    /// What follows the refusal's first `: `: what to write instead or
+    /// what to wait for; the refusal whole where it has none.
+    #[must_use]
+    pub fn mend(&self) -> &'static str {
+        self.why.split_once(": ").map_or(self.why, |(_, mend)| mend)
+    }
+}
+
+/// A word a field's values once had and have no more: refused at its line,
+/// whichever of the field's paths writes it, with why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemovedWord {
+    /// The word, as a file wrote it.
+    pub word: &'static str,
+    /// The refusal said at the word: `<word> is no <noun> any more`, then
+    /// after `: ` why and what to write instead.
+    pub why: &'static str,
 }
 
 impl Field {
@@ -391,13 +466,14 @@ impl Field {
     /// # Panics
     ///
     /// Where `T` may be left out -- an `Option`, a removed key -- and
-    /// `absence` says it has to be written, and where `kind` is
-    /// [`Kind::Removed`] and `T` is no removed key's or the other way round,
-    /// and where `T` is a derived key's ([`super::derived::Derived`]) and
-    /// `kind` no [`Kind::Consequence`], or the other way round for a
-    /// consequence of a refused shape, and where `absence` says nothing of
-    /// what leaving the key out means ([`Absence::says_nothing`]): in the
-    /// const that describes the block, which then does not build.
+    /// `absence` says it has to be written, where `kind` is
+    /// [`Kind::Removed`] (a removed key is described by [`Field::removed`])
+    /// or `T` is a removed key's, where `T` is a derived key's
+    /// ([`super::derived::Derived`]) and `kind` no [`Kind::Consequence`], or
+    /// the other way round for a consequence of a refused shape, and where
+    /// `absence` says nothing of what leaving the key out means
+    /// ([`Absence::says_nothing`]): in the const that describes the block,
+    /// which then does not build.
     #[must_use]
     pub const fn of<T: Shaped>(
         _field: Option<&T>,
@@ -425,6 +501,10 @@ impl Field {
             !absence.says_nothing(),
             "a field's absence says what leaving the key out means, never a bare none"
         );
+        assert!(
+            !matches!(kind, Kind::Removed),
+            "a removed key is described by its removal, `Field::removed`"
+        );
         Self {
             key,
             help,
@@ -432,6 +512,35 @@ impl Field {
             absence,
             shape: T::SHAPE,
             recommend: None,
+            names: None,
+            comment: None,
+            stated: None,
+            removal: None,
+            removed_words: &[],
+        }
+    }
+
+    /// The description of a removed key, bound from its block's
+    /// destructured type: its key and its reason its removal `R`'s, said
+    /// once there ([`super::removed::Removal`]); its help the one every
+    /// removed key has, its reason what its absence says after its refusal
+    /// ([`Field::absent`]).
+    #[must_use]
+    pub const fn removed<R: super::removed::Removal>(
+        _field: Option<&super::removed::Removed<R>>,
+    ) -> Self {
+        Self {
+            key: R::KEY,
+            help: REMOVED_HELP,
+            kind: Kind::Removed,
+            absence: Absence::Removed,
+            shape: Shape::Refused,
+            recommend: None,
+            names: None,
+            comment: None,
+            stated: None,
+            removal: Some(Refusal::of::<R>()),
+            removed_words: &[],
         }
     }
 
@@ -441,6 +550,106 @@ impl Field {
         Self {
             recommend: Some(recommend),
             ..self
+        }
+    }
+
+    /// The field, with what the text it holds is, in a person's words.
+    ///
+    /// # Panics
+    ///
+    /// Where the field holds no text, itself or as a list's entries: in
+    /// the const that describes the block, which then does not build.
+    #[must_use]
+    pub const fn naming(self, names: &'static str) -> Self {
+        assert!(
+            holds_text(&self.shape),
+            "a field that holds no text is named by its value"
+        );
+        Self {
+            names: Some(names),
+            ..self
+        }
+    }
+
+    /// The field, with the comment after its proposed line.
+    #[must_use]
+    pub const fn commented(self, comment: &'static str) -> Self {
+        Self {
+            comment: Some(comment),
+            ..self
+        }
+    }
+
+    /// The field, with the value the code holds that its texts state.
+    #[must_use]
+    pub const fn stating(self, stated: fn() -> String) -> Self {
+        Self {
+            stated: Some(stated),
+            ..self
+        }
+    }
+
+    /// The field, with the words its values had and have no more.
+    #[must_use]
+    pub const fn removing(self, removed_words: &'static [RemovedWord]) -> Self {
+        Self {
+            removed_words,
+            ..self
+        }
+    }
+
+    /// Its help, as a person reads it: the stated value in its place.
+    #[must_use]
+    pub fn said(&self) -> String {
+        self.rendered(self.help)
+    }
+
+    /// What its absence means, as the field table's `Absent` column and
+    /// the JSON Schema's `x-atomos-absent` say it: the stated value in its
+    /// place, `Refused:` and why before a refusal, a removed key's reason
+    /// after its refusal.
+    #[must_use]
+    pub fn absent(&self) -> String {
+        match (self.absence, self.removal) {
+            (Absence::Removed, Some(removal)) => {
+                format!("none: refused wherever it is written: {}", removal.mend())
+            }
+            (absence, _) => self.rendered(&absence.to_string()),
+        }
+    }
+
+    /// What a comment above it in a file says -- the reference's, one
+    /// every field has: its help, then what its absence means, or why it
+    /// has to be written, and what atomos recommends where it recommends
+    /// something.
+    #[must_use]
+    pub fn explained(&self) -> String {
+        let help = self.said();
+        let mut said = help.trim_end_matches('.').to_owned();
+        said.push('.');
+        let absent = if let Absence::Refused(why) = self.absence {
+            let why = self.rendered(why);
+            let _ = write!(said, " Required: {}.", why.trim_end_matches('.'));
+            why
+        } else {
+            let absent = self.absent();
+            let _ = write!(said, " Absent: {}.", absent.trim_end_matches('.'));
+            absent
+        };
+        // An absence that names what is recommended has said it once.
+        if let Some(recommend) = self.recommend
+            && !absent.contains("recommended")
+        {
+            let _ = write!(said, " Recommended: {}.", recommend());
+        }
+        said
+    }
+
+    /// `text` with [`Field::stated`]'s value where it says `{}`.
+    fn rendered(&self, text: &str) -> String {
+        match self.stated {
+            Some(stated) => text.replace("{}", &stated()),
+            None => text.to_owned(),
         }
     }
 
@@ -476,6 +685,9 @@ pub enum Absence {
     /// A value filled in where nothing is written: a default, which the
     /// rulebook has none of (D1), and which no kind explains.
     Filled(&'static str),
+    /// A removed key's: nothing, and written, refused wherever it is, with
+    /// its removal's reason ([`Field::removed`]).
+    Removed,
 }
 
 impl Absence {
@@ -492,6 +704,7 @@ impl Absence {
             | Self::Assumed(text)
             | Self::Limit(text)
             | Self::Filled(text) => text,
+            Self::Removed => "none: refused wherever it is written",
         }
     }
 
@@ -519,6 +732,7 @@ impl fmt::Display for Absence {
             | Self::Assumed(text)
             | Self::Limit(text)
             | Self::Filled(text) => formatter.write_str(text),
+            Self::Removed => formatter.write_str(self.text()),
         }
     }
 }
@@ -818,6 +1032,8 @@ impl Registry {
     /// it holds, depth first.
     #[must_use]
     pub fn paths(self, file: File) -> Vec<Path> {
+        #[cfg(test)]
+        tests::WALKS.with(|walks| walks.set(walks.get() + 1));
         let mut paths = Vec::new();
         let mut chain = vec![file.root().name];
         walk(file, file.root(), "", false, &mut chain, &mut paths);
@@ -844,6 +1060,91 @@ impl Registry {
             .collect()
     }
 
+    /// The field at `path` of `file`, as [`Registry::paths`] writes it:
+    /// looked up in each file's paths, walked once and kept, so that a
+    /// reader that asks for many fields -- `validate` a choice's comment for
+    /// each machine -- never walks the files again.
+    #[must_use]
+    pub fn field(self, file: File, path: &str) -> Option<&'static Field> {
+        static FIELDS: OnceLock<BTreeMap<File, BTreeMap<String, &'static Field>>> = OnceLock::new();
+        FIELDS
+            .get_or_init(|| {
+                File::ALL
+                    .into_iter()
+                    .map(|file| {
+                        let mut fields = BTreeMap::new();
+                        for found in self.paths(file) {
+                            fields.entry(found.path).or_insert(found.field);
+                        }
+                        (file, fields)
+                    })
+                    .collect()
+            })
+            .get(&file)
+            .and_then(|fields| fields.get(path))
+            .copied()
+    }
+
+    /// Every removed key's refusal, once each, in the order of the blocks'
+    /// names: the one list of removals, each said where its key is
+    /// described ([`Field::removed`]).
+    #[must_use]
+    pub fn removals(self) -> &'static [Refusal] {
+        static REMOVALS: OnceLock<Vec<Refusal>> = OnceLock::new();
+        REMOVALS.get_or_init(|| {
+            let mut removals: Vec<Refusal> = Vec::new();
+            for removal in self
+                .blocks
+                .iter()
+                .flat_map(|block| block.fields)
+                .filter_map(|field| field.removal)
+            {
+                if !removals.contains(&removal) {
+                    removals.push(removal);
+                }
+            }
+            removals
+        })
+    }
+
+    /// Every word a field's values once had, with each path of the files
+    /// that refuses it: the removed words of [`Field::removing`], each
+    /// once with its paths.
+    #[must_use]
+    pub fn removed_words(self) -> Vec<(RemovedWord, Vec<(File, String)>)> {
+        let written: Vec<(RemovedWord, File, String)> = File::ALL
+            .into_iter()
+            .flat_map(|file| {
+                self.paths(file).into_iter().flat_map(move |path| {
+                    path.field
+                        .removed_words
+                        .iter()
+                        .map(move |word| (*word, file, path.path.clone()))
+                })
+            })
+            .collect();
+        // Each word once, where it is first written, with every path that
+        // writes it.
+        written
+            .iter()
+            .enumerate()
+            .filter(|(at, (word, _, _))| {
+                written
+                    .iter()
+                    .take(*at)
+                    .all(|(before, _, _)| before != word)
+            })
+            .map(|(_, (word, _, _))| {
+                let paths = written
+                    .iter()
+                    .filter(|(other, _, _)| other == word)
+                    .map(|(_, file, path)| (*file, path.clone()))
+                    .collect();
+                (*word, paths)
+            })
+            .collect()
+    }
+
     /// The field table of `docs/schema/fields.md`: a section for each file,
     /// a row for each of its paths in the schema's order, with its kind and
     /// what its absence means.
@@ -865,9 +1166,19 @@ impl Registry {
                     "| `{}` | {} | {} | {} |",
                     path.path,
                     path.field.kind.word(),
-                    column_of(path.field.shape),
-                    path.field.absence.to_string().replace('|', "\\|")
+                    column_of(path.field.shape, path.field.names),
+                    path.field.absent().replace('|', "\\|")
                 );
+                for word in path.field.removed_words {
+                    let mend = word.why.split_once(": ").map_or(word.why, |(_, mend)| mend);
+                    let _ = writeln!(
+                        table,
+                        "| `{}: {}` | removed | none | none: refused wherever it is written: {} |",
+                        path.path,
+                        word.word,
+                        mend.replace('|', "\\|")
+                    );
+                }
             }
         }
         table
@@ -894,6 +1205,32 @@ impl Registry {
         top.push(("definitions".to_owned(), Json::Object(definitions)));
         Json::Object(top).written()
     }
+}
+
+/// The width a comment a file writes is filled to, its `#` and indentation
+/// counted.
+pub const COMMENT_WIDTH: usize = 80;
+
+/// `text` as the comment lines a file writes above a key indented by
+/// `indent` columns: `# ` before each, its words filled to
+/// [`COMMENT_WIDTH`], a word longer than a line on a line of its own.
+#[must_use]
+pub fn comment_lines(text: &str, indent: usize) -> String {
+    let lead = format!("{}#", " ".repeat(indent));
+    let mut lines = String::new();
+    let mut line = lead.clone();
+    for word in text.split_whitespace() {
+        if line.len() > lead.len() && line.len() + 1 + word.len() > COMMENT_WIDTH {
+            lines.push_str(&line);
+            lines.push('\n');
+            line.clone_from(&lead);
+        }
+        line.push(' ');
+        line.push_str(word);
+    }
+    lines.push_str(&line);
+    lines.push('\n');
+    lines
 }
 
 /// Every path of `block`, read in `file` below `prefix`, added to `paths`
@@ -938,13 +1275,13 @@ fn defined(block: &'static Block, definitions: &mut Vec<(String, Json)>) {
     let mut properties = Vec::new();
     let mut required = Vec::new();
     for field in block.fields {
-        let mut property = vec![("description".to_owned(), Json::text(field.help))];
+        let mut property = vec![("description".to_owned(), Json::Text(field.said()))];
         property.extend(shaped(field.shape));
+        if let Some(names) = field.names {
+            property.push(("x-atomos-names".to_owned(), Json::text(names)));
+        }
         property.push(("x-atomos-kind".to_owned(), Json::text(field.kind.word())));
-        property.push((
-            "x-atomos-absent".to_owned(),
-            Json::Text(field.absence.to_string()),
-        ));
+        property.push(("x-atomos-absent".to_owned(), Json::Text(field.absent())));
         if let Some(recommend) = field.recommend {
             property.push(("x-atomos-recommended".to_owned(), Json::Text(recommend())));
         }
@@ -984,17 +1321,29 @@ fn held(shape: Shape) -> (Option<&'static Block>, bool) {
     }
 }
 
-/// A shape as the field table's column says it.
-fn column_of(shape: Shape) -> String {
+/// Whether a field of `shape` holds text, itself or as a list's entries:
+/// what [`Field::names`] says in a person's words.
+const fn holds_text(shape: &Shape) -> bool {
+    match shape {
+        Shape::Value(Value::Text) => true,
+        Shape::List(inner) => holds_text(inner),
+        Shape::Value(_) | Shape::Block(_) | Shape::Refused => false,
+    }
+}
+
+/// A shape as the field table's column says it, a text by what `names`
+/// says it is.
+fn column_of(shape: Shape, names: Option<&str>) -> String {
     match shape {
         Shape::Value(Value::Word(words)) => words
             .iter()
             .map(|word| format!("`{}`", word.word))
             .collect::<Vec<_>>()
             .join(", "),
+        Shape::Value(Value::Text) => names.unwrap_or(Value::Text.word()).to_owned(),
         Shape::Value(value) => value.word().to_owned(),
         Shape::Block(_) => "block".to_owned(),
-        Shape::List(inner) => format!("list of {}", column_of(*inner)),
+        Shape::List(inner) => format!("list of {}", column_of(*inner, names)),
         Shape::Refused => "none".to_owned(),
     }
 }
@@ -1027,7 +1376,59 @@ fn reference(name: &str) -> Vec<(String, Json)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Absence, Block, Field, File, Json, Kind, Shape, Value, defined, walk};
+    use super::{
+        Absence, Block, Field, File, Json, Kind, REMOVED_HELP, Refusal, RemovedWord, Shape, Value,
+        defined, registry, walk,
+    };
+
+    std::thread_local! {
+        /// How many times this thread walked a file's paths
+        /// ([`super::Registry::paths`]).
+        pub(super) static WALKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Verifies: S-DOC-1. Technique: exhaustive. Oracle: specification.
+    ///
+    /// A field looked up by its path is the field the walk of its file
+    /// writes first at that path, for every path of both files, and none
+    /// is found at a path no file has.
+    #[test]
+    fn a_field_looked_up_by_its_path_is_the_walk_s() {
+        for file in File::ALL {
+            let paths = registry().paths(file);
+            for path in &paths {
+                let first = paths
+                    .iter()
+                    .find(|other| other.path == path.path)
+                    .map(|other| other.field);
+                assert!(
+                    registry()
+                        .field(file, &path.path)
+                        .zip(first)
+                        .is_some_and(|(found, first)| std::ptr::eq(found, first)),
+                    "{}",
+                    path.path
+                );
+            }
+        }
+        assert!(registry().field(File::Image, "no.such.path").is_none());
+    }
+
+    /// Verifies: S-DOC-1. Technique: example. Oracle: specification.
+    ///
+    /// Fields asked for again and again -- `validate` asks a comment for
+    /// each choice of each machine -- walk each file once at most: the
+    /// paths are kept after the first walk.
+    #[test]
+    fn fields_asked_a_hundred_times_walk_each_file_once_at_most() {
+        let before = WALKS.with(std::cell::Cell::get);
+        for _ in 0..100 {
+            assert!(registry().field(File::Image, "packages").is_some());
+            assert!(registry().field(File::Project, "sites.timezone").is_some());
+        }
+        let walked = WALKS.with(std::cell::Cell::get) - before;
+        assert!(walked <= File::ALL.len(), "{walked} walks");
+    }
 
     /// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
     ///
@@ -1069,6 +1470,11 @@ mod tests {
                 absence: Absence::Refused("nothing names it otherwise"),
                 shape: Shape::Value(Value::Text),
                 recommend: None,
+                names: None,
+                comment: None,
+                stated: None,
+                removal: None,
+                removed_words: &[],
             },
             Field {
                 key: "inner",
@@ -1077,6 +1483,11 @@ mod tests {
                 absence: Absence::Nothing("none: nothing"),
                 shape: Shape::Block(&NESTED),
                 recommend: None,
+                names: None,
+                comment: None,
+                stated: None,
+                removal: None,
+                removed_words: &[],
             },
         ],
     };
@@ -1166,5 +1577,79 @@ mod tests {
             )
         });
         assert!(removed.is_err());
+    }
+
+    /// A key a test takes away.
+    struct Gone;
+
+    impl crate::schema::removed::Removal for Gone {
+        const KEY: &'static str = "gone";
+        const WHY: &'static str = "gone is no key any more: write `here`";
+    }
+
+    /// What a test once wrote.
+    const OLD: RemovedWord = RemovedWord {
+        word: "old",
+        why: "old is no layout any more: write `new`",
+    };
+
+    /// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
+    ///
+    /// Each part a field's description is built of, built at run time, is
+    /// what its builder is given: a removed key's key, help and refusal its
+    /// removal's; what its text names, a list's text too, and never a field
+    /// that holds no text; its comment, its stated value, its removed
+    /// words; and a recommendation its absence does not say is said after
+    /// it.
+    #[test]
+    fn a_field_s_parts_built_at_run_time_are_what_each_builder_is_given() {
+        let removed = Field::removed::<Gone>(None);
+        assert_eq!(
+            (removed.key, removed.kind, removed.help),
+            ("gone", Kind::Removed, REMOVED_HELP)
+        );
+        assert_eq!(removed.removal, Some(Refusal::of::<Gone>()));
+        let field = Field::of(
+            None::<&Option<String>>,
+            "layout",
+            Kind::Choice,
+            Absence::Standard("the console's own"),
+            "The layout, {} of them.",
+        )
+        .naming("an XKB layout name")
+        .commented("the console's layout")
+        .stating(eleven)
+        .removing(&[OLD])
+        .recommending(eleven);
+        assert_eq!(
+            (field.names, field.comment, field.removed_words),
+            (
+                Some("an XKB layout name"),
+                Some("the console's layout"),
+                [OLD].as_slice()
+            )
+        );
+        assert_eq!(field.said(), "The layout, eleven of them.");
+        let list = Field::of(
+            None::<&Option<Vec<String>>>,
+            "layouts",
+            Kind::List,
+            Absence::Nothing("none: the console's own layout alone"),
+            "The layouts.",
+        )
+        .naming("XKB layout names");
+        assert_eq!(list.names, Some("XKB layout names"));
+        let count = Field::of(
+            None::<&Option<u16>>,
+            "port",
+            Kind::Choice,
+            Absence::Standard("the standard port"),
+            "The port.",
+        );
+        assert!(std::panic::catch_unwind(|| count.naming("a port")).is_err());
+        assert_eq!(
+            field.explained(),
+            "The layout, eleven of them. Absent: the console's own. Recommended: eleven."
+        );
     }
 }

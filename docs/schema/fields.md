@@ -12,8 +12,8 @@ says why: only what atomos can neither know, derive nor guess safely is
 types** (roadmap M3.59,
 [decision 0320](../decisions/0320-the-schema-registry-described-beside-the-reader-s-types.md)):
 the schema registry, `atomos_config::schema::registry`, which the JSON
-Schema of each file ([a machine's](image.schema.json), [the
-project's](project.schema.json)) comes from too. Beside each type the
+Schema of each file ([an image file's](image.schema.json), [the project
+file's](project.schema.json)) comes from too. Beside each type the
 reader reads a block into stands its description in Rust -- each field's
 key, kind, help and what its absence means, of the rulebook's classes, and
 for a choice what atomos recommends -- built by one const that destructures
@@ -65,668 +65,672 @@ it is one of a closed set, `block` where it holds others.
 
 | Field | Kind | Value | Absent |
 | --- | --- | --- | --- |
-| `description` | fact | text | none: the machine is known to a person by its name alone |
+| `description` | fact | a line of text | none: the machine is known to a person by its name alone |
 | `variables` | list | list of block | none: it looks up the project's alone, and a `${name}` no file declares is refused at its `${` |
-| `variables.name` | identity | text | Refused: the variable's name, which `${name}` writes |
+| `variables.name` | identity | a variable's name | Refused: the variable's name, which `${name}` writes |
 | `variables.value` | fact | datum | none; one of `value`, `file` and `command` is written |
-| `variables.file` | fact | text | none; one of `value`, `file` and `command` is written |
-| `variables.command` | fact | list of text | none; one of `value`, `file` and `command` is written |
-| `variables.working_directory` | fact | text | the file's own directory |
+| `variables.file` | fact | a file's path | none; one of `value`, `file` and `command` is written |
+| `variables.command` | fact | list of words of a command, its absolute path first | none; one of `value`, `file` and `command` is written |
+| `variables.working_directory` | tool | a directory's path | the configuration's own directory |
 | `variables.timeout` | tool | limit | 60s |
 | `variables.parse` | fact | `yaml` | none: the value is the text as it is |
-| `keyboard` | choice | text | choice-not-written: on every machine; us is recommended |
-| `locale` | choice | text | choice-not-written: on every machine; C.UTF-8 is recommended |
+| `keyboard` | choice | an XKB layout name | choice-not-written: on every machine; us is recommended |
+| `locale` | choice | a locale name | choice-not-written: on every machine; C.UTF-8 is recommended |
 | `sleep` | choice | `allowed`, `never` | choice-not-written: on a machine that provides nothing; allowed is recommended; refused on one that provides something, which never sleeps |
-| `packages` | fact | list of text | none: no Debian package beyond the image's own |
+| `packages` | fact | list of Debian package names | none: no Debian package beyond the image's own |
 | `files` | list | list of block | none: no file copied in |
-| `files.from` | fact | text | Refused: what is copied; nothing else says it |
-| `files.to` | fact | text | Refused: where it goes in the image; nothing else says it |
-| `files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
-| `files.owner` | fact | text | root |
-| `files.group` | fact | text | root |
+| `files.from` | fact | a relative or absolute path | Refused: what is copied; nothing else says it |
+| `files.to` | fact | an absolute path | Refused: where it goes in the image; nothing else says it |
+| `files.mode` | fact | an octal mode | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused for a source outside the project -- an absolute `from`, or one whose links lead out -- and for one private on disk |
+| `files.owner` | fact | an account's name | root |
+| `files.group` | fact | a group's name | root |
 | `files.recursive` | fact | boolean | false, one file |
-| `files.dot_files` | fact | boolean | none; beside `recursive: true`, which needs it, refused without |
+| `files.dot_files` | fact | boolean | none: one file has no names to take along; beside `recursive: true`, refused |
 | `files.replaces_atomos` | opening | boolean | none: nothing atomos writes is replaced |
-| `files.security_documents` | fact | list of text | none: no supplier's document is read for the copy |
+| `files.security_documents` | fact | list of relative or absolute paths | none: no supplier's document is read for the copy |
 | `users` | list | list of block | none: no account of the operator's own |
-| `users.name` | identity | text | Refused: the account's name |
-| `users.groups` | opening | list of text | none: the account is let into no group's files or programs |
-| `users.shell` | choice | text | choice-not-written: on a person's account; /bin/bash is recommended; refused on a service account, which has none |
-| `users.service` | fact | boolean | Refused: a person's account or a program's, a fact; taken for a person's, an account had the more rights (decision 0100) |
+| `users.name` | identity | an account name | Refused: the account's name |
+| `users.groups` | opening | list of group names | none: the account is let into no group's files or programs |
+| `users.shell` | choice | an absolute path | choice-not-written: on a person's account; /bin/bash is recommended; refused on a service account, which has none |
+| `users.service` | fact | boolean | Refused: a person's account or a program's; taken for a person's, an account had the more rights |
 | `users.uid` | fact | count | the id its name leads to |
 | `networks` | list | list of block | none, and no network at all |
-| `networks.network` | fact | text | Refused: which of the project's networks the machine is on |
-| `networks.role` | fact | `consumer`, `provider` | consumer, the lesser: it joins the network and runs nothing on it (D5) |
-| `networks.address` | fact | text | derived where atomos knows it -- a provider's is its range's first host; a single machine's on a network the project provides, from its name; a PPPoE session's, the session's -- and said among the decisions (D8); elsewhere `dhcp`, asked of the network |
+| `networks.network` | fact | a network's name | Refused: which of the project's networks the machine is on |
+| `networks.role` | fact | `consumer`, `provider` | consumer, the lesser: it joins the network and runs nothing on it |
+| `networks.address` | fact | an IPv4 address, with its prefix length where the network has no range, or `dhcp` | derived where atomos knows it -- a provider's is its range's first host; a single machine's on a network the project provides, from its name; a PPPoE session's, the session's -- and said among the decisions; elsewhere `dhcp`, asked of the network |
 | `networks.pppoe` | feature | block | none: no session is dialled; the address is as `address` says |
-| `networks.pppoe.username` | fact | text | Refused: the account the provider issued; atomos cannot know it |
+| `networks.pppoe.username` | fact | an account name | Refused: the account the provider issued; atomos cannot know it |
 | `networks.pppoe.password` | fact | secret | Refused: the account's password, in the vault; atomos cannot know it |
-| `networks.pppoe.authentication` | standard | `pap` | CHAP alone, the standard (A-7): the session proves itself by CHAP with MD5; written only as `pap`, which admits PAP beside it where the provider insists, the password in the clear (`pppoe-password-in-the-clear`); `chap` written states nothing, and is turned away (Q-547's answer) |
-| `networks.pppoe.renewal` | standard | renewal | learnt, the standard (Q-588): the session is renewed before its provider's deadline, where one was learnt, in the span of the day the machine learnt to be its quietest; written only to depart from it, as `never`, the provider's own cut alone, or a span of the day, `03:00-05:00`; `learnt` written states nothing, and is turned away |
-| `networks.socket` | fact | text | none, the installer's to bind |
+| `networks.pppoe.authentication` | standard | `pap` | CHAP alone, the standard: the session proves itself by CHAP with MD5; written only as `pap`, which admits PAP beside it where the provider insists, the password in the clear (`pppoe-password-in-the-clear`); `chap` is never written, since it states nothing |
+| `networks.pppoe.renewal` | standard | renewal | learnt, the standard: the session is renewed before its provider's deadline, where one was learnt, in the span of the day the machine learnt to be its quietest; written only to depart from it, as `never`, the provider's own cut alone, or a span of the day, `03:00-05:00`; `learnt` written states nothing, and is refused |
+| `networks.socket` | fact | a hardware address, a PCI slot or a bond's name | none, the installer's to bind |
 | `networks.tagged` | fact | boolean | none; refused beside `socket`, which needs it |
-| `networks.way_out` | fact | boolean | derived where the machine has one way out, and said (D8); refused where it has several: which it goes out by, only the operator knows |
-| `networks.gateway` | fact | text | none: the router comes with an address handed out; refused missing beside a fixed address on a network the internet is behind |
+| `networks.way_out` | fact | boolean | derived where the machine has one way out, and said; refused where it has several: which it goes out by, only the operator knows |
+| `networks.gateway` | fact | an IPv4 address | none: the router comes with an address handed out; refused missing beside a fixed address on a network the internet is behind |
 | `networks.priority` | fact | count | none; refused on each of several ways out, which need it |
 | `bonds` | list | list of block | none: no sockets bundled |
-| `bonds.name` | identity | text | Refused: how a network's `socket` names the bond |
-| `bonds.mode` | fact | `lacp`, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb` | Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up (decision 0100) |
-| `bonds.sockets` | fact | list of text | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
-| `bonds.switches` | fact | count | one (D5): how many independent switches the bond's sockets reach is a fact of the wiring atomos cannot know, and where machines others depend on reach a network through one switch the risk analysis raises `single-switch` in proportion (Q-613); refused at none, or at more than the bond has sockets |
+| `bonds.name` | identity | a bond's name | Refused: how a network's `socket` names the bond |
+| `bonds.mode` | fact | `lacp`, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb` | Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up |
+| `bonds.sockets` | fact | list of hardware addresses or PCI slots | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
+| `bonds.switches` | fact | count | assumed one: atomos cannot know how many independent switches the bond's sockets reach, and where machines others depend on reach a network through one switch the risk analysis raises `single-switch` in proportion; refused at none, or at more than the bond has sockets |
 | `hardware` | fact | list of `amd_graphics`, `intel_graphics`, `audio`, `wifi`, `bluetooth` | none: the Debian standard and no more |
+| `hardware: nvidia_graphics` | removed | none | none: refused wherever it is written: atomos 1.0 supports no NVIDIA graphics (decision 0407) -- its open driver offers atomic mode setting only behind a module parameter, and no card tests it. Delete the word; a machine whose only graphics card is NVIDIA's runs no desktop or graphical kiosk, and one with Intel or AMD graphics beside it names `intel_graphics` or `amd_graphics` and draws there |
 | `dns` | feature | block | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
-| `dns.upstream` | fact | list of text | Refused: which resolvers; `dns` written is written for them, and atomos cannot know whose the operator trusts |
-| `dns.dnssec` | standard | boolean | true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is turned away |
-| `dns.tls_name` | fact | text | derived where every resolver `upstream` names is one atomos knows -- Quad9's, Cloudflare's, Google's -- and all prove one name; DNS4EU's refused over TLS, as they agree no post-quantum exchange; refused where atomos knows not every one (D4, M3.55); `none` asks in the clear (`dns-in-the-clear`) |
-| `dns.feeds_key` | removed | none | none: refused wherever it is written: a keyed feed's key is its entry's `key` in the project's `threats` (Q-518, decision 0100) |
+| `dns.upstream` | fact | list of IPv4 addresses | Refused: which resolvers; `dns` written is written for them, and atomos cannot know whose the operator trusts |
+| `dns.dnssec` | standard | boolean | true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is refused |
+| `dns.tls_name` | fact | a DNS name, or `none` | the name the resolvers prove, where every resolver `upstream` names is one atomos knows -- Quad9's, Cloudflare's, Google's -- and all prove one name; refused where atomos knows not every one; `none` asks in the clear (`dns-in-the-clear`) |
+| `dns.feeds_key` | removed | none | none: refused wherever it is written: a feed needing an account names its key where the project's `threats` takes it, `- feed: urlhaus` with `key: vault:<entry>` (Q-496, Q-518, decision 0100). Take it out |
 | `firewall` | part | block | nothing is permitted |
-| `firewall.client_groups` | removed | none | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
-| `firewall.routes` | list | list of block | nothing |
-| `firewall.routes.from` | fact | text | Refused: where the route starts; a route from anywhere would open everything |
-| `firewall.routes.to` | fact | text | Refused: where the route goes; a route to anywhere would open everything |
-| `firewall.routes.client_groups` | removed | none | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
-| `firewall.routes.ports` | narrowing | list of text | every port |
+| `firewall.client_groups` | removed | none | none: refused wherever it is written: atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16); give a class of devices that needs other rules a network of its own, and route that network. Take it out |
+| `firewall.routes` | list | list of block | none: everything not written is denied |
+| `firewall.routes.from` | fact | a network's name | Refused: where the route starts; a route from anywhere would open everything |
+| `firewall.routes.to` | fact | a network's name | Refused: where the route goes; a route to anywhere would open everything |
+| `firewall.routes.client_groups` | removed | none | none: refused wherever it is written: atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16); give a class of devices that needs other rules a network of its own, and route that network. Take it out |
+| `firewall.routes.ports` | narrowing | list of TCP or UDP ports | every port |
 | `firewall.routes.rate` | narrowing | rate | none, not held |
 | `firewall.routes.upload` | narrowing | rate | none, not held |
 | `firewall.routes.download` | narrowing | rate | none, not held |
 | `tests` | list | list of block | none: no test of the operator's own; atomos's own claims are asked all the same |
-| `tests.name` | identity | text | Refused: the test's name, which its claim carries |
-| `tests.command` | fact | program | none: a kind of test, one of which each test writes |
-| `tests.file` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.directory` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.mount` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.unit` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.process` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.sysctl` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.kernel` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.user` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.group` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.package` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.link` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.listening` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.memory` | fact | size | none: a kind of test, one of which each test writes |
-| `tests.disk` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.port` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.route` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.ping` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.resolves` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.http` | fact | url | none: a kind of test, one of which each test writes |
-| `tests.tls` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.ntp` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.dhcp` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.reachable` | fact | list of text | none: a kind of test, one of which each test writes |
-| `tests.encrypted` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.audit` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.latency` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.journal` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.postgres` | removed | none | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
-| `tests.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
-| `tests.contains` | fact | text | none: whatever the answer holds |
-| `tests.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
-| `tests.method` | fact | text | GET: the request curl sends, a page asked for |
-| `tests.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
-| `tests.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
-| `tests.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
-| `tests.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
-| `tests.severity` | fact | text | none: a line of any severity; beside `journal`, the least severe its line is of |
-| `tests.version` | fact | text | none: any version installed |
-| `tests.to` | fact | text | none; beside `link`, which needs it, refused without |
+| `tests.name` | identity | a test's name | Refused: the test's name, which its claim carries |
+| `tests.command` | fact | program | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.file` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.directory` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.mount` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.unit` | fact | a unit's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.process` | fact | a process name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.sysctl` | fact | a sysctl name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.kernel` | fact | a kernel module's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.user` | fact | an account's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.group` | fact | a group's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.package` | fact | a Debian package's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.link` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.listening` | fact | a port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.memory` | fact | size | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.disk` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.port` | fact | a port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.route` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.ping` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.resolves` | fact | a DNS name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.http` | fact | url | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.tls` | fact | a host name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.ntp` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.dhcp` | fact | a run of addresses | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.reachable` | fact | list of ports | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.encrypted` | fact | a TCP port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.audit` | fact | ssh or a host name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.latency` | fact | a TCP port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.journal` | fact | a unit's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.postgres` | removed | none | none: refused wherever it is written: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16), which is not built yet (roadmap M5.9); the native PostgreSQL module is removed, and with it its block and its kind of test. Take it out |
+| `tests.logged_by` | removed | none | none: refused wherever it is written: a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) -- `steps:` with the command, then `journal:` with the unit and `contains:` with what its line holds, which the test daemon asks once the machine has settled after the command; nothing is translated before 1.0 (decision 0082). Write the test as steps |
+| `tests.contains` | fact | a part of a line | none: whatever the answer holds |
+| `tests.value` | fact | a setting's or a node's value | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
+| `tests.method` | tool | an HTTP method | GET: the request curl sends, a page asked for |
+| `tests.body` | fact | a path on the build machine | none: the request carries no content |
+| `tests.json` | fact | a JSONPath query | none: whatever the answer holds |
+| `tests.valid_for` | fact | duration | none: the certificate is to be valid now |
+| `tests.message_id` | fact | a message identifier | none: a line of any message identifier |
+| `tests.severity` | fact | a syslog severity | none: a line of any severity |
+| `tests.version` | fact | a version's beginning | none: any version installed |
+| `tests.to` | fact | a link's target | none; beside `link`, which needs it, refused without |
 | `tests.free` | fact | size | none; beside `disk`, which needs it, refused without |
 | `tests.within` | fact | duration | none; beside `latency`, which needs it, refused without |
-| `tests.from` | fact | text | none; with a kind asked from outside, which needs it, refused without |
-| `tests.by` | fact | text | none: the test is asked as a client of `from` asks |
-| `tests.network` | fact | text | on `from` |
-| `tests.address` | fact | text | none: any address it is answered with |
+| `tests.from` | fact | a network's name | none; with a kind asked from outside, which needs it, refused without |
+| `tests.by` | fact | a machine's name | none: the test is asked on its machine, or from the network `from` names |
+| `tests.network` | fact | a network's name | `from`: the machine is asked at its address there |
+| `tests.address` | fact | an IPv4 address | none: any address it is answered with |
 | `tests.authenticated` | fact | boolean | false: any answer, authenticated or not |
-| `tests.status` | fact | count | 200 |
+| `tests.status` | tool | count | 200 |
 | `tests.holds` | fact | boolean | true |
 | `tests.timeout` | tool | duration | 10s |
-| `tests.on` | fact | text | none: the test is of the machine whose file writes it |
+| `tests.on` | fact | a machine's name | none: the test is of the machine whose file writes it; a project's test names its machine, but one a machine asks of a site, a page or a name |
 | `tests.files` | list | list of block | none: the test places no file |
-| `tests.files.from` | fact | text | Refused: the file the test places; nothing else says it |
-| `tests.files.to` | fact | text | Refused: where the test places it; nothing else says it |
-| `tests.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
-| `tests.files.owner` | fact | text | root |
+| `tests.files.from` | fact | a path on the build machine | Refused: the file the test places; nothing else says it |
+| `tests.files.to` | fact | an absolute path | Refused: where the test places it; nothing else says it |
+| `tests.files.mode` | fact | an octal mode | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source that is absolute, whose links lead out of the directory of the file that names it, or that not everybody may read on the build machine |
+| `tests.files.owner` | fact | an account's name | root |
 | `tests.steps` | list | list of block | none: the test is one check, of the kind it writes |
-| `tests.steps.restart` | fact | text | none: no unit is restarted |
-| `tests.steps.disturb` | fact | text | none: no disturbance is done |
-| `tests.steps.upgrade` | fact | text | none: nothing is upgraded |
-| `tests.steps.command` | fact | program | none: a kind of test, one of which each test writes |
-| `tests.steps.file` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.directory` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.mount` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.unit` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.process` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.sysctl` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.kernel` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.user` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.group` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.package` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.link` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.listening` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.memory` | fact | size | none: a kind of test, one of which each test writes |
-| `tests.steps.disk` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.port` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.route` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.ping` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.resolves` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.http` | fact | url | none: a kind of test, one of which each test writes |
-| `tests.steps.tls` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.ntp` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.dhcp` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.reachable` | fact | list of text | none: a kind of test, one of which each test writes |
-| `tests.steps.encrypted` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.audit` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.latency` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.journal` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
-| `tests.steps.contains` | fact | text | none: whatever the answer holds |
-| `tests.steps.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
-| `tests.steps.method` | fact | text | GET: the request curl sends, a page asked for |
-| `tests.steps.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
-| `tests.steps.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
-| `tests.steps.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
-| `tests.steps.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
-| `tests.steps.severity` | fact | text | none: a line of any severity; beside `journal`, the least severe its line is of |
-| `tests.steps.version` | fact | text | none: any version installed |
-| `tests.steps.to` | fact | text | none; beside `link`, which needs it, refused without |
+| `tests.steps.restart` | fact | a unit's name | none: no unit is restarted |
+| `tests.steps.disturb` | fact | a disturbance's word | none: no disturbance is done |
+| `tests.steps.upgrade` | fact | a machine's or a workload's name | none: nothing is upgraded |
+| `tests.steps.command` | fact | program | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.file` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.directory` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.mount` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.unit` | fact | a unit's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.process` | fact | a process name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.sysctl` | fact | a sysctl name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.kernel` | fact | a kernel module's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.user` | fact | an account's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.group` | fact | a group's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.package` | fact | a Debian package's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.link` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.listening` | fact | a port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.memory` | fact | size | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.disk` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.port` | fact | a port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.route` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.ping` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.resolves` | fact | a DNS name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.http` | fact | url | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.tls` | fact | a host name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.ntp` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.dhcp` | fact | a run of addresses | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.reachable` | fact | list of ports | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.encrypted` | fact | a TCP port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.audit` | fact | ssh or a host name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.latency` | fact | a TCP port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.journal` | fact | a unit's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.logged_by` | removed | none | none: refused wherever it is written: a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) -- `steps:` with the command, then `journal:` with the unit and `contains:` with what its line holds, which the test daemon asks once the machine has settled after the command; nothing is translated before 1.0 (decision 0082). Write the test as steps |
+| `tests.steps.contains` | fact | a part of a line | none: whatever the answer holds |
+| `tests.steps.value` | fact | a setting's or a node's value | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
+| `tests.steps.method` | tool | an HTTP method | GET: the request curl sends, a page asked for |
+| `tests.steps.body` | fact | a path on the build machine | none: the request carries no content |
+| `tests.steps.json` | fact | a JSONPath query | none: whatever the answer holds |
+| `tests.steps.valid_for` | fact | duration | none: the certificate is to be valid now |
+| `tests.steps.message_id` | fact | a message identifier | none: a line of any message identifier |
+| `tests.steps.severity` | fact | a syslog severity | none: a line of any severity |
+| `tests.steps.version` | fact | a version's beginning | none: any version installed |
+| `tests.steps.to` | fact | a link's target | none; beside `link`, which needs it, refused without |
 | `tests.steps.free` | fact | size | none; beside `disk`, which needs it, refused without |
 | `tests.steps.within` | fact | duration | none; beside `latency`, which needs it, refused without |
-| `tests.steps.from` | fact | text | none; with a kind asked from outside, which needs it, refused without |
-| `tests.steps.network` | fact | text | on `from` |
-| `tests.steps.address` | fact | text | none: any address it is answered with |
+| `tests.steps.from` | fact | a network's name | none; with a kind asked from outside, which needs it, refused without |
+| `tests.steps.network` | fact | a network's name | `from`: the machine is asked at its address there |
+| `tests.steps.address` | fact | an IPv4 address | none: any address it is answered with |
 | `tests.steps.authenticated` | fact | boolean | false: any answer, authenticated or not |
-| `tests.steps.status` | fact | count | 200 |
+| `tests.steps.status` | tool | count | 200 |
 | `tests.steps.holds` | fact | boolean | true |
 | `tests.steps.timeout` | tool | duration | 10s |
 | `tests.steps.files` | list | list of block | none: the test places no file |
-| `tests.steps.files.from` | fact | text | Refused: the file the test places; nothing else says it |
-| `tests.steps.files.to` | fact | text | Refused: where the test places it; nothing else says it |
-| `tests.steps.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
-| `tests.steps.files.owner` | fact | text | root |
+| `tests.steps.files.from` | fact | a path on the build machine | Refused: the file the test places; nothing else says it |
+| `tests.steps.files.to` | fact | an absolute path | Refused: where the test places it; nothing else says it |
+| `tests.steps.files.mode` | fact | an octal mode | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source that is absolute, whose links lead out of the directory of the file that names it, or that not everybody may read on the build machine |
+| `tests.steps.files.owner` | fact | an account's name | root |
 | `kiosk` | feature | block | nothing |
-| `kiosk.user` | fact | text | Refused: the account the kiosk runs as; never guessed, and never root |
+| `kiosk.user` | fact | an account's name | Refused: the account the kiosk runs as; never guessed, and never root |
 | `kiosk.url` | fact | url | none; one of `url` and `command` is written |
 | `kiosk.command` | fact | program | none; one of `url` and `command` is written |
 | `kiosk.allow` | opening | list of url | none: a page goes to its own origin alone |
 | `kiosk.deny` | narrowing | list of url | none: nothing is denied that `allow` or a page's own origin lets it reach |
-| `kiosk.display` | fact | `graphical`, `text` | graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4) |
+| `kiosk.display` | fact | `graphical`, `text` | graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program |
 | `kiosk.administrator_key` | opening | chord | none: no key leads out of the kiosk; refused on `display: text`, which has no compositor to read it |
-| `kiosk.blank_after` | narrowing | duration | none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error |
+| `kiosk.blank_after` | narrowing | duration | none: the screen never blanks; refused for a kiosk on `display: text`, which has no compositor to blank it |
 | `desktop` | feature | block | nothing |
-| `desktop.users` | fact | list of text | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
+| `desktop.users` | fact | list of account names | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
 | `desktop.applications` | narrowing | list of `archive_manager`, `calculator`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
 | `desktop.without` | narrowing | list of `archive_manager`, `calculator`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
 | `ssh` | feature | block | none, and SSH off |
-| `ssh.reachable_from` | opening | list of text | none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing |
+| `ssh.reachable_from` | opening | list of network names | none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing |
 | `ssh.users` | list | list of block | Refused: who logs in; SSH that lets nobody in is SSH off |
-| `ssh.users.user` | fact | text | Refused: which account is let in |
-| `ssh.users.keys` | fact | list of text | Refused: its public keys, or `generate`; SSH is by key alone, and atomos cannot know a person's |
+| `ssh.users.user` | fact | an account name | Refused: which account is let in |
+| `ssh.users.keys` | fact | list of public keys | Refused: its public keys, or `generate`; SSH is by key alone, and atomos cannot know a person's |
 | `dyndns` | feature | block | none: nothing on this machine keeps the domain pointing at it |
 | `dyndns.dyndns2` | fact | url | none; one of `dyndns2` and `rfc2136` is written |
-| `dyndns.rfc2136` | fact | text | none; one of `dyndns2` and `rfc2136` is written |
-| `dyndns.username` | fact | text | none; beside `dyndns2`, which needs it, refused without |
+| `dyndns.rfc2136` | fact | a DNS name or an IPv4 address, with its port | none; one of `dyndns2` and `rfc2136` is written |
+| `dyndns.username` | fact | an account name | none; beside `dyndns2`, which needs it, refused without |
 | `dyndns.password` | fact | secret | none; beside `dyndns2`, which needs it, refused without |
-| `dyndns.key_name` | fact | text | none; beside `rfc2136`, which needs it, refused without |
+| `dyndns.key_name` | fact | a DNS name | none; beside `rfc2136`, which needs it, refused without |
 | `dyndns.key` | fact | secret | none; beside `rfc2136`, which needs it, refused without |
 | `dyndns.address_from` | fact | url | the exposed network's own address |
-| `dyndns.every` | removed | none | none: refused wherever it is written: the domain is asked about every five minutes, a bound of the standard (Q-518, decision 0100) |
-| `postgres` | removed | none | none: refused wherever it is written -- PostgreSQL runs only through `CloudNativePG` in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed |
+| `dyndns.every` | removed | none | none: refused wherever it is written: the public address is asked every five minutes and the record updated only when it changed, atomos's standard and the providers' etiquette (Q-518, decision 0100). Take it out |
+| `postgres` | removed | none | none: refused wherever it is written: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16), which is not built yet (roadmap M5.9); the native PostgreSQL module is removed, and with it its block and its kind of test. Take it out |
 | `services` | list | list of block | none: no service of the operator's own |
-| `services.name` | identity | text | Refused: the service's name, its unit's |
-| `services.package` | fact | text | none: the program is one the image has already |
+| `services.name` | identity | a service's name | Refused: the service's name, its unit's |
+| `services.package` | fact | a Debian package's name | none: the program is one the image has already |
 | `services.command` | fact | program | Refused: the program it runs; nothing else says it |
 | `services.speaks` | opening | list of protocol | none: the service answers nobody |
-| `services.ports` | removed | none | none: refused wherever it is written -- a service says what it speaks, never which port (Q-336, decision 0082) |
-| `services.reachable_from` | opening | list of text | none: no network reaches it; refused missing beside `speaks` |
-| `services.countries` | narrowing | list of text | the whole internet: a service is reached from every country the networks it names reach it from |
-| `services.reads` | fact | list of text | none: it reads the system's own files alone |
-| `services.metrics` | part | block | none: its folder, dashboard and data sources are there all the same (decision 0278 section 1) |
+| `services.ports` | removed | none | none: refused wherever it is written: a service says what it speaks, never which port (Q-336, the owner's decision of 2026-12-10) -- `speaks: [https]`, its ports following from the protocol's standard, a port written only where the software listens elsewhere, `postgresql/15432`, and software atomos's catalogue does not describe by its transport and port, `tcp/7777`; nothing is translated before 1.0 (decision 0082). Write `speaks` |
+| `services.reachable_from` | opening | list of network names | none: no network reaches it; refused missing beside `speaks` |
+| `services.countries` | narrowing | list of ISO 3166-1 alpha-2 country codes | the whole internet: a service is reached from every country the networks it names reach it from |
+| `services.reads` | fact | list of absolute paths | none: it reads the system's own files alone |
+| `services.metrics` | part | block | none: its folder, dashboard and data sources are there all the same |
 | `services.metrics.port` | fact | count | Refused: where it serves them; a fact of the program |
-| `services.metrics.path` | fact | text | `/metrics`, Prometheus's convention, assumed conservatively (`PATH`) |
+| `services.metrics.path` | fact | a URL path | `/metrics`, Prometheus's convention, assumed conservatively |
 | `services.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
-| `services.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
-| `services.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
+| `services.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard |
+| `services.dashboards` | fact | list of relative paths of JSON files | none: the dashboard atomos makes for it alone |
 | `services.devices` | opening | list of `gpu`, `audio`, `microphone`, `camera`, `serial`, `kvm`, `tun`, `gpio` | none: a `/dev` of its own, with the pseudo devices alone |
-| `services.requires` | fact | list of text | none: it is started on its own, after nothing of the project's |
+| `services.devices: tpm` | removed | none | none: refused wherever it is written: only atomos's own units talk to the TPM, and a service's keys are atomos's to give (Q-193 as amended by the owner's answer of 2026-12-29, D-20261229-2152-8). The TPM's keys are the device signer's, `atomos-device-signer` (roadmap M4.69), which keeps no key of a service's yet; take `tpm` out |
+| `services.requires` | fact | list of service names | none: it is started on its own, after nothing of the project's |
 | `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
 | `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
-| `vault.pin` | removed | none | none: refused wherever it is written, with any value -- no machine has a start PIN, and no setting makes a start ask for one (the owner's D-20261230-0009, decision 0080) |
+| `vault.pin` | removed | none | none: refused wherever it is written: no machine has a start PIN, and no setting makes a start ask for one (the owner's decision D-20261230-0009 of 2026-12-30, decision 0080); nothing is translated before 1.0 (decision 0082). Take it out |
 | `pools` | list | list of block | none, and a stateless machine |
-| `pools.name` | identity | text | Refused: the pool's name, which the installer and the settings name it by |
-| `pools.disks` | fact | count | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |
-| `pools.survives` | standard | count | the decision table's number for its disks and medium (decision 0100) |
-| `pools.accelerate` | part | block | the installation's plan decides by the disks it finds |
+| `pools.name` | identity | a pool's name | Refused: the pool's name, which the installer and the settings name it by |
+| `pools.disks` | fact | count | Refused: how many disks; a wrong count silently changes what the pool keeps |
+| `pools.survives` | standard | count | atomos's number for its count of disks, the most any medium of them asks |
+| `pools.accelerate` | part | block | the pool made on its members alone |
 | `pools.accelerate.metadata` | standard | boolean | the installation's plan's, by the disks it finds |
 | `pools.accelerate.sync` | standard | boolean | the installation's plan's, by the disks it finds |
 | `pools.accelerate.reads` | fact | boolean | none: never the plan's own |
-| `pools.encrypted` | standard | boolean | false, until the vault opens at boot by a TPM and encryption is the standard (M8.4) |
-| `pools.headroom` | standard | share | a tenth of a pool of rotational disks, a twentieth of one of flash, read of its members' disks where it is made (Q-509) |
-| `pools.external` | fact | boolean | false |
+| `pools.encrypted` | standard | boolean | false: the pool is not encrypted |
+| `pools.headroom` | standard | share | a tenth of a pool of rotational disks, a twentieth of one of flash, read of its members' disks where it is made |
+| `pools.external` | fact | boolean | false: no member on such a disk |
 | `pools.datasets` | list | list of block | none: no dataset of the operator's own on it |
-| `pools.datasets.name` | identity | text | Refused: the dataset's name, `<pool>/<name>` |
-| `pools.datasets.path` | fact | text | Refused: where it is mounted; nothing else says it |
-| `pools.datasets.holds` | fact | `media`, `archive`, `database`, `vm`, `logs` | files of every kind, the general case |
-| `pools.datasets.zfs` | part | block | ZFS's own, as its workload's profile sets it |
-| `pools.datasets.zfs.recordsize` | standard | size | ZFS's own, as the dataset's profile sets it |
-| `pools.datasets.zfs.compression` | standard | `lz4`, `zstd-1`, `zstd-2`, `zstd-3`, `zstd-4`, `zstd-5`, `zstd-6`, `zstd-7`, `zstd-8`, `zstd-9`, `zstd-10`, `zstd-11`, `zstd-12`, `zstd-13`, `zstd-14`, `zstd-15`, `zstd-16`, `zstd-17`, `zstd-18`, `zstd-19`, `off` | ZFS's own, as the dataset's profile sets it |
-| `pools.datasets.zfs.primarycache` | standard | `all`, `metadata`, `none` | ZFS's own, as the dataset's profile sets it |
-| `pools.datasets.zfs.secondarycache` | standard | `all`, `metadata`, `none` | ZFS's own, as the dataset's profile sets it |
-| `pools.datasets.zfs.logbias` | standard | `latency`, `throughput` | ZFS's own, as the dataset's profile sets it |
-| `pools.datasets.zfs.special_small_blocks` | standard | size | ZFS's own, as the dataset's profile sets it |
+| `pools.datasets.name` | identity | a dataset's name | Refused: the dataset's name, `<pool>/<name>` |
+| `pools.datasets.path` | fact | an absolute path | Refused: where it is mounted; nothing else says it |
+| `pools.datasets.holds` | fact | `media`, `archive`, `database`, `vm`, `logs` | files of every kind, on the pool root's properties |
+| `pools.datasets.zfs` | part | block | the pool root's properties, which every dataset inherits |
+| `pools.datasets.zfs.recordsize` | standard | size | ZFS's own, inherited from the pool root |
+| `pools.datasets.zfs.compression` | standard | `lz4`, `zstd-1`, `zstd-2`, `zstd-3`, `zstd-4`, `zstd-5`, `zstd-6`, `zstd-7`, `zstd-8`, `zstd-9`, `zstd-10`, `zstd-11`, `zstd-12`, `zstd-13`, `zstd-14`, `zstd-15`, `zstd-16`, `zstd-17`, `zstd-18`, `zstd-19`, `off` | `lz4`, inherited from the pool root |
+| `pools.datasets.zfs.primarycache` | standard | `all`, `metadata`, `none` | ZFS's own, inherited from the pool root |
+| `pools.datasets.zfs.secondarycache` | standard | `all`, `metadata`, `none` | ZFS's own, inherited from the pool root |
+| `pools.datasets.zfs.logbias` | standard | `latency`, `throughput` | ZFS's own, inherited from the pool root |
+| `pools.datasets.zfs.special_small_blocks` | standard | size | ZFS's own, inherited from the pool root |
 | `pools.datasets.zfs.quota` | narrowing | size | no limit: the pool's room |
 | `pools.datasets.zfs.refquota` | narrowing | size | no limit: the pool's room |
-| `pools.datasets.zfs.direct` | standard | `standard`, `always`, `disabled` | ZFS's own, as the dataset's profile sets it |
+| `pools.datasets.zfs.direct` | standard | `standard`, `always`, `disabled` | ZFS's own, inherited from the pool root |
 | `pools.datasets.zfs.copies` | standard | count | the pool's own redundancy alone, one copy of each block |
 | `pools.datasets.zfs.sync` | standard | `standard`, `always`, `disabled` | when a program asks: ZFS's own |
 | `pools.datasets.zfs.redundant_metadata` | standard | `all`, `most`, `some`, `none` | all of it: ZFS's own |
-| `pools.datasets.zfs.dedup` | removed | none | none: refused wherever it is written, with any value -- atomos offers no deduplication at all (Q-510) |
-| `pools.capacity` | fact | size | none; on a virtual machine, refused: the room its partition offers, which only the operator knows the machine will need; written nowhere else |
-| `pools.holds` | fact | list of `backups`, `state`, `builds`, `tests` | nothing but its datasets; `atomos validate` refuses it missing, with the line to copy and the pool recommended, where a machine has several pools and none holds `state`, and in a managed project where no single machine's pool holds `builds` and `tests`; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
+| `pools.datasets.zfs.dedup` | removed | none | none: refused wherever it is written: its table costs memory on every write and keeps a pool slow for good once it outgrows it; block cloning, off until OpenZFS mends its issue 19739 (M19.63), shares a copied file's blocks without it -- take the key out |
+| `pools.capacity` | fact | size | none; refused on a virtual machine, where only the operator knows the room the machine will need |
+| `pools.holds` | fact | list of `backups`, `state`, `builds`, `tests` | nothing but its datasets; where a machine has several pools and none holds `state`, `atomos validate` refuses it missing, with the line to copy and the pool recommended |
 | `mounts` | list | list of block | none: no filesystem mounted but the machine's own |
-| `mounts.path` | fact | text | Refused: where the filesystem is mounted; nothing else says it |
-| `mounts.uuid` | fact | text | none; one of `uuid` and `label` is written |
-| `mounts.label` | fact | text | none; one of `uuid` and `label` is written |
-| `mounts.subvolume` | fact | text | its top |
-| `journal` | removed | none | none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention.security_evidence` writes once for every machine (decision 0160), and its share of the pool, a tenth at most 4 GiB, is the standard's bound (Q-518) |
+| `mounts.path` | fact | an absolute path | Refused: where the filesystem is mounted; nothing else says it |
+| `mounts.uuid` | fact | a filesystem UUID | none; one of `uuid` and `label` is written |
+| `mounts.label` | fact | a filesystem label | none; one of `uuid` and `label` is written |
+| `mounts.subvolume` | fact | a path inside the filesystem | its top |
+| `journal` | removed | none | none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention` writes once for every machine -- `retention: { security_evidence: 90d }` in atomos.project.yaml (decision 0160) -- and how much of its pool it takes is atomos's standard, a tenth of the pool and at most 4 GiB (Q-518). Take it out |
 | `file_cache` | choice | share | choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one |
 | `target` | choice | `installation`, `vm` | choice-not-written: on every machine; installation is recommended |
+| `target: network_boot` | removed | none | none: refused wherever it is written: no machine boots over the network (Q-404, decision 0063). A machine boots from its own disk -- write `installation`, and install it, or `vm` for a virtual machine |
 | `updates` | feature | block | choice-not-written: on a single machine on the project's networks where it admits an administrator, who could sign a version -- its `reachable_from`; nothing elsewhere; refused where the project admits none, and naming a network on a class |
-| `updates.reachable_from` | opening | list of text | Refused: the block's one field: `updates` written says where its receiver answers; written empty, nowhere, and versions reach the machine by stick alone (`updates-by-stick-alone`) |
+| `updates.reachable_from` | opening | list of network names | Refused: the block's one field: `updates` written says where its receiver answers; written empty, nowhere, and versions reach the machine by stick alone (`updates-by-stick-alone`) |
 | `acknowledge` | list | list of block | none: nothing acknowledged, so each held warning a line of this file raises stops the build |
-| `acknowledge.warning` | identity | text | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
-| `acknowledge.subject` | fact | text | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
-| `acknowledge.digest` | fact | text | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none |
-| `acknowledge.because` | fact | text | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
-| `acknowledge.expires` | fact | text | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD; required of an acknowledgement of `older-cryptography-excepted`, a year ahead at the most (Q-412) |
+| `acknowledge.warning` | identity | a finding's identifier | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
+| `acknowledge.subject` | fact | a subject's name | none, where the warning is raised once at most, and refused written there; refused where the warning is raised once for each subject: which of the entry's findings the acknowledgement answers, where the warning's page names a subject |
+| `acknowledge.digest` | fact | a SHA-256 digest | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. Refused on a finding of the hardware |
+| `acknowledge.because` | fact | a sentence | Refused: why the configuration is right anyway; an acknowledgement without a reason is a dismissal |
+| `acknowledge.expires` | fact | a day | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD; required of an acknowledgement of `older-cryptography-excepted`, a year ahead at the most; refused on a finding of the hardware |
 
 ## The project file
 
 | Field | Kind | Value | Absent |
 | --- | --- | --- | --- |
-| `name` | identity | text | Refused: what the file builds; nothing names it otherwise |
-| `description` | fact | text | none: the project is known by its name alone |
-| `organisation` | fact | text | none is assumed: `atomos validate` refuses a project without it, but a lone machine's, all at once with the line to copy and nothing recommended -- a fact only the project knows (Q-504, decision 0314) |
-| `title` | fact | text | none is assumed: `atomos validate` refuses a project without it, but a lone machine's, all at once with the line to copy and nothing recommended -- a fact only the project knows (Q-504, decision 0314) |
-| `language` | choice | text | choice-not-written: in every project but a lone machine's; `en` is recommended, the language a reader anywhere is likeliest to read |
-| `emergency_contacts` | list | list of block | none: the release document names nobody to reach in an emergency (Q-504) |
-| `emergency_contacts.duty` | identity | text | Refused: the duty whoever is reached holds, on one line |
-| `emergency_contacts.phone` | fact | text | no telephone number: the duty is reached by its mailbox |
-| `emergency_contacts.mail` | fact | text | no mailbox: the duty is reached by its telephone number |
+| `name` | identity | a project's name | Refused: what the file builds; nothing names it otherwise |
+| `description` | fact | a line of text | none: the project is known by its name alone |
+| `organisation` | fact | an organisation's name | none is assumed: `atomos validate` refuses a project without it, but a lone machine's, all at once with the line to copy and nothing recommended: only the project knows it |
+| `title` | fact | a title | none is assumed: `atomos validate` refuses a project without it, but a lone machine's, all at once with the line to copy and nothing recommended: only the project knows it |
+| `language` | choice | a BCP 47 language tag | choice-not-written: in every project but a lone machine's; `en` is recommended, the language a reader anywhere is likeliest to read |
+| `emergency_contacts` | list | list of block | none: the release document names nobody to reach in an emergency |
+| `emergency_contacts.duty` | identity | a duty | Refused: the duty whoever is reached holds, on one line |
+| `emergency_contacts.phone` | fact | a telephone number | no telephone number: the duty is reached by its mailbox |
+| `emergency_contacts.mail` | fact | a mail address | no mailbox: the duty is reached by its telephone number |
 | `variables` | list | list of block | none: no value is looked up, and a `${name}` no file declares is refused at its `${` |
-| `variables.name` | identity | text | Refused: the variable's name, which `${name}` writes |
+| `variables.name` | identity | a variable's name | Refused: the variable's name, which `${name}` writes |
 | `variables.value` | fact | datum | none; one of `value`, `file` and `command` is written |
-| `variables.file` | fact | text | none; one of `value`, `file` and `command` is written |
-| `variables.command` | fact | list of text | none; one of `value`, `file` and `command` is written |
-| `variables.working_directory` | fact | text | the file's own directory |
+| `variables.file` | fact | a file's path | none; one of `value`, `file` and `command` is written |
+| `variables.command` | fact | list of words of a command, its absolute path first | none; one of `value`, `file` and `command` is written |
+| `variables.working_directory` | tool | a directory's path | the configuration's own directory |
 | `variables.timeout` | tool | limit | 60s |
 | `variables.parse` | fact | `yaml` | none: the value is the text as it is |
-| `domain` | fact | text | none: the instance has no name of its own, and a router pair, which needs one, is refused |
+| `domain` | fact | a DNS name | none: the instance has no name of its own, and a router pair, which needs one, is refused |
 | `sites` | list | list of block | choice-not-written: a project writes its sites, each its clock |
-| `sites.name` | identity | text | Refused: the site's name, which a machine's `site` names |
-| `sites.timezone` | fact | text | Refused: the site's clock, the one thing a site is for |
-| `sites.country` | fact | text | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
-| `sites.position` | feature | block | none: the project keeps no position of the site for managing its machines; an application's position never comes from it either way (decision 0201, amended 2026-12-22) |
+| `sites.name` | identity | a site's name | Refused: the site's name, which a machine's `site` names |
+| `sites.timezone` | fact | an IANA time zone name | Refused: the site's clock, the one thing a site is for |
+| `sites.country` | fact | an ISO 3166-1 alpha-2 country code | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' |
+| `sites.position` | feature | block | none: the project keeps no position of the site for managing its machines; an application's position never comes from it either way |
 | `sites.position.latitude` | fact | degrees | Refused: where the site or the room is, degrees north on WGS 84; atomos cannot know it |
 | `sites.position.longitude` | fact | degrees | Refused: where the site or the room is, degrees east on WGS 84; atomos cannot know it |
 | `sites.position.radius` | fact | distance | Refused: how far from the point the site's or the room's machines are; a position without it would claim a certainty nobody has |
 | `sites.rooms` | list | list of block | none: no part of the site is told apart, and its machines' entries name no room |
-| `sites.rooms.name` | identity | text | Refused: the room's name, which a machine's `room` names |
-| `sites.rooms.position` | feature | block | none: the project keeps no position of the room; an application's position never comes from it either way (decision 0201, amended 2026-12-22) |
+| `sites.rooms.name` | identity | a room's name | Refused: the room's name, which a machine's `room` names |
+| `sites.rooms.position` | feature | block | none: the project keeps no position of the room; an application's position never comes from it either way |
 | `sites.rooms.position.latitude` | fact | degrees | Refused: where the site or the room is, degrees north on WGS 84; atomos cannot know it |
 | `sites.rooms.position.longitude` | fact | degrees | Refused: where the site or the room is, degrees east on WGS 84; atomos cannot know it |
 | `sites.rooms.position.radius` | fact | distance | Refused: how far from the point the site's or the room's machines are; a position without it would claim a certainty nobody has |
-| `sites.rooms.power_feeds` | fact | count | one (D5): how many independent power feeds supply the room's machines is a fact of the building atomos cannot know, and where machines others depend on draw from one the risk analysis raises `single-power-feed` in proportion (Q-613); refused at none |
-| `sites.power_feeds` | fact | count | one (D5): how many independent power feeds supply the site's machines that name no room is a fact of the building atomos cannot know, and where machines others depend on draw from one the risk analysis raises `single-power-feed` in proportion (Q-613); refused at none |
-| `sites.people` | fact | count | none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy -- how many people work from the site is a fact only the project knows, the headcount the continuity model weighs an outage by (decision 0084, decision 0154) |
-| `sites.hours` | fact | weekly time | `always`: assuming closing hours would make an outage look free (D5) |
-| `sites.cluster` | feature | block | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
-| `sites.cluster.machines` | fact | list of text | Refused: which machines run the site's cluster, each a server and a voter of its etcd; nothing else says which machines are its servers |
-| `sites.cluster.advertised_on` | choice | text | choice-not-written: where the members share several networks at fixed addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's |
+| `sites.rooms.power_feeds` | fact | count | assumed one, which makes the risk analysis stricter: where machines others depend on draw from one feed, it raises `single-power-feed` in proportion; refused at none |
+| `sites.power_feeds` | fact | count | assumed one: atomos cannot know how many independent power feeds supply the site's machines that name no room, and where machines others depend on draw from one the risk analysis raises `single-power-feed` in proportion; refused at none |
+| `sites.people` | fact | count | none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy: only the project knows how many people work from the site, the headcount the continuity model weighs an outage by |
+| `sites.hours` | fact | weekly time | `always`: assuming closing hours would make an outage look free |
+| `sites.cluster` | feature | block | none: the site runs no cluster, and no machine of it runs k3s |
+| `sites.cluster.machines` | fact | list of machine names | Refused: which machines run the site's cluster, each a server and a voter of its etcd; nothing else says which machines are its servers |
+| `sites.cluster.advertised_on` | choice | a network's name | choice-not-written: where the members share several networks at fixed addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's |
 | `networks` | list | list of block | none, and no network at all |
-| `networks.name` | identity | text | Refused: the network's name, its interface's |
-| `networks.range` | fact | text | none, where somebody else runs it and hands out an address on it |
-| `networks.internet` | fact | `none`, `outbound`, `exposed` | none, where a machine of the project provides the network; where none does, refused: only its provider knows, and `none` would be the less careful answer (D5) |
+| `networks.name` | identity | a network's name | Refused: the network's name, its interface's |
+| `networks.range` | fact | an IPv4 prefix | none, where somebody else runs it and hands out an address on it |
+| `networks.internet` | fact | `none`, `outbound`, `exposed` | none, where a machine of the project provides the network; where none does, refused: only its provider knows, and `none` would be the less careful answer |
 | `networks.vlan` | fact | count | none: its frames are untagged |
-| `networks.subdomain` | consequence | text | the network's name, where its provider hands addresses out (decision 0076); none where it hands none out |
-| `networks.isolation` | standard | `none` | clients, the standard (Q-492): its provider keeps its clients apart, and one reaches another only on what a machine of the project there opens to it; written only as `none`, which lets them reach each other unfiltered (`clients-not-isolated`); `clients` written states nothing, and is turned away |
+| `networks.subdomain` | consequence | a name below the project's domain | the network's name, where its provider hands addresses out; none where it hands none out |
+| `networks.isolation` | standard | `none` | clients, the standard: its provider keeps its clients apart, and one reaches another only on what a machine of the project there opens to it; written only as `none`, which lets them reach each other unfiltered (`clients-not-isolated`); `clients` written states nothing, and is refused |
 | `networks.rate` | narrowing | rate | none, not held |
 | `networks.upload` | narrowing | rate | none, not held |
 | `networks.download` | narrowing | rate | none, not held |
 | `networks.connections` | part | block | 8192 at once and 256 new a second, what every client may |
 | `networks.connections.concurrent` | standard | count | 8192, a sixteenth of the connection table |
 | `networks.connections.new` | standard | rate | 256/s, four seconds' worth at once |
-| `networks.dhcp` | opening | text | none, and nothing handed out |
+| `networks.dhcp` | opening | a run of IPv4 addresses | none, and nothing handed out |
 | `networks.without` | narrowing | list of `dns`, `ntp` | none left out: its provider serves DNS and NTP on it |
 | `networks.wifi` | feature | block | none: no machine joins it over the air |
-| `networks.wifi.ssid` | fact | text | Refused: the radio network's name; atomos cannot know it |
+| `networks.wifi.ssid` | fact | an SSID | Refused: the radio network's name; atomos cannot know it |
 | `networks.wifi.passphrase` | fact | secret | Refused: the radio network's key, in the vault; atomos cannot know it |
 | `networks.wireguard` | feature | block | none: no device reaches it through a tunnel |
 | `networks.wireguard.port` | fact | count | 51820, `WireGuard`'s own: the UDP port a router in front of the provider forwards |
 | `networks.wireguard.peers` | list | list of block | Refused: a tunnel's devices; a tunnel to nobody is no tunnel |
-| `networks.wireguard.peers.name` | identity | text | Refused: the device's name, which the files made for it carry |
-| `networks.wireguard.peers.address` | fact | text | Refused: the device's address in the tunnel |
-| `networks.wireguard.peers.key` | fact | text | Refused: its public key, or `generate`: which of the two is the operator's to say |
+| `networks.wireguard.peers.name` | identity | a peer's name | Refused: the device's name, which the files made for it carry |
+| `networks.wireguard.peers.address` | fact | an IPv4 address | Refused: the device's address in the tunnel |
+| `networks.wireguard.peers.key` | fact | a WireGuard public key | Refused: its public key, or `generate`: which of the two is the operator's to say |
 | `networks.wireguard.peers.tunnel` | choice | `split`, `full` | choice-not-written: on every peer; split is recommended |
 | `machines` | list | list of block | Refused: a project of no machine builds nothing |
-| `machines.name` | identity | text | Refused: the machine's name, its host name and its file's |
-| `machines.file` | fact | text | `<name>.atomos.yaml`, the file named after the machine |
-| `machines.site` | fact | text | the project's one site; refused where it has several |
-| `machines.room` | fact | text | none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201) |
-| `machines.power_supplies` | fact | count | one (D5): how many power supplies of its own the machine draws through, each on another of its place's feeds, is a fact of the machine atomos cannot know; read together with its place's `power_feeds`, one supply or two on one feed is one feed, and where others depend on the machine the risk analysis raises `single-power-feed` in proportion (Q-613, decision 0282); refused at none |
-| `machines.instances` | fact | `one`, `many`, `pair` | Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4) |
-| `machines.physical_access` | removed | none | none: refused wherever it is written -- it served the start PIN alone, and no machine has one (D-20261230-0026, decision 0080) |
-| `plane` | choice | text | choice-not-written: in a managed project -- a machine of it serves a VPN access, offers a service, ends a site link or holds its site's backups (Q-511, Q-621; a network served is no reason, D-20261229-2348-3, and a project without a plane has one administrator, D-20261229-2152-16) -- the single machine, or the router pair's member by its own name, its atomos Management Plane runs on, whole and indivisible; the refusal proposes the machine the placement model picks, which depends on the project -- no desktop session, off the perimeter, a redundant pool, never asleep -- and a class, a router pair by the pair's name or an unknown machine is refused at its line; nothing in an image project, which a plane written makes a managed one |
+| `machines.name` | identity | a machine's name | Refused: the machine's name, its host name and its file's |
+| `machines.file` | fact | a path relative to the project's directory | `<name>.atomos.yaml`, the file named after the machine |
+| `machines.site` | fact | a site's name | the project's one site; refused where it has several |
+| `machines.room` | fact | a room's name | none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name |
+| `machines.power_supplies` | fact | count | assumed one: atomos cannot know how many power supplies of its own the machine draws through, each on another of its place's feeds; read together with its place's `power_feeds`, one supply or two on one feed is one feed, and where others depend on the machine the risk analysis raises `single-power-feed` in proportion; refused at none |
+| `machines.instances` | fact | `one`, `many`, `pair` | Refused: how many machines the entry is, which no guess may say: a wrong guess silently clones one identity or renames a server; a `pair`'s member names may be no other machine's or network's, the pair provides only networks with a `range`, its virtual address lies outside the `dhcp` run and is no other machine's, and a member is read and checked but refused where its image would be built |
+| `machines.physical_access` | removed | none | none: refused wherever it is written: it served the start PIN alone, and no machine has one (D-20261230-0026 with the owner's D-20261230-0009, decision 0080); what atomos claims against a stolen machine holds wherever the machine stands. Take it out |
+| `plane` | choice | a machine's name | choice-not-written: in a managed project -- a machine of it serves a VPN access, offers a service, ends a site link or holds its site's backups; a network served is no reason, nor are its administrators, however many -- the single machine, or the router pair's member by its own name, its atomos Management Plane runs on, whole and indivisible; the refusal proposes the machine the placement model picks, which depends on the project -- no desktop session, off the perimeter, a redundant pool, never asleep -- and a class, a router pair by the pair's name or an unknown machine is refused at its line; nothing in an image project, which a plane written makes a managed one |
 | `acknowledge` | list | list of block | none: nothing acknowledged, so each held warning a line of this file raises stops the build |
-| `acknowledge.warning` | identity | text | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
-| `acknowledge.subject` | fact | text | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
-| `acknowledge.digest` | fact | text | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none |
-| `acknowledge.because` | fact | text | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
-| `acknowledge.expires` | fact | text | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD; required of an acknowledgement of `older-cryptography-excepted`, a year ahead at the most (Q-412) |
+| `acknowledge.warning` | identity | a finding's identifier | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
+| `acknowledge.subject` | fact | a subject's name | none, where the warning is raised once at most, and refused written there; refused where the warning is raised once for each subject: which of the entry's findings the acknowledgement answers, where the warning's page names a subject |
+| `acknowledge.digest` | fact | a SHA-256 digest | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. Refused on a finding of the hardware |
+| `acknowledge.because` | fact | a sentence | Refused: why the configuration is right anyway; an acknowledgement without a reason is a dismissal |
+| `acknowledge.expires` | fact | a day | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD; required of an acknowledgement of `older-cryptography-excepted`, a year ahead at the most; refused on a finding of the hardware |
 | `tests` | list | list of block | none: no test of the operator's own; atomos's own claims are asked all the same |
-| `tests.name` | identity | text | Refused: the test's name, which its claim carries |
-| `tests.command` | fact | program | none: a kind of test, one of which each test writes |
-| `tests.file` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.directory` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.mount` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.unit` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.process` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.sysctl` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.kernel` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.user` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.group` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.package` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.link` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.listening` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.memory` | fact | size | none: a kind of test, one of which each test writes |
-| `tests.disk` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.port` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.route` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.ping` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.resolves` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.http` | fact | url | none: a kind of test, one of which each test writes |
-| `tests.tls` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.ntp` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.dhcp` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.reachable` | fact | list of text | none: a kind of test, one of which each test writes |
-| `tests.encrypted` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.audit` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.latency` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.journal` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.postgres` | removed | none | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
-| `tests.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
-| `tests.contains` | fact | text | none: whatever the answer holds |
-| `tests.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
-| `tests.method` | fact | text | GET: the request curl sends, a page asked for |
-| `tests.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
-| `tests.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
-| `tests.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
-| `tests.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
-| `tests.severity` | fact | text | none: a line of any severity; beside `journal`, the least severe its line is of |
-| `tests.version` | fact | text | none: any version installed |
-| `tests.to` | fact | text | none; beside `link`, which needs it, refused without |
+| `tests.name` | identity | a test's name | Refused: the test's name, which its claim carries |
+| `tests.command` | fact | program | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.file` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.directory` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.mount` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.unit` | fact | a unit's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.process` | fact | a process name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.sysctl` | fact | a sysctl name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.kernel` | fact | a kernel module's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.user` | fact | an account's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.group` | fact | a group's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.package` | fact | a Debian package's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.link` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.listening` | fact | a port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.memory` | fact | size | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.disk` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.port` | fact | a port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.route` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.ping` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.resolves` | fact | a DNS name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.http` | fact | url | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.tls` | fact | a host name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.ntp` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.dhcp` | fact | a run of addresses | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.reachable` | fact | list of ports | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.encrypted` | fact | a TCP port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.audit` | fact | ssh or a host name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.latency` | fact | a TCP port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.journal` | fact | a unit's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.postgres` | removed | none | none: refused wherever it is written: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16), which is not built yet (roadmap M5.9); the native PostgreSQL module is removed, and with it its block and its kind of test. Take it out |
+| `tests.logged_by` | removed | none | none: refused wherever it is written: a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) -- `steps:` with the command, then `journal:` with the unit and `contains:` with what its line holds, which the test daemon asks once the machine has settled after the command; nothing is translated before 1.0 (decision 0082). Write the test as steps |
+| `tests.contains` | fact | a part of a line | none: whatever the answer holds |
+| `tests.value` | fact | a setting's or a node's value | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
+| `tests.method` | tool | an HTTP method | GET: the request curl sends, a page asked for |
+| `tests.body` | fact | a path on the build machine | none: the request carries no content |
+| `tests.json` | fact | a JSONPath query | none: whatever the answer holds |
+| `tests.valid_for` | fact | duration | none: the certificate is to be valid now |
+| `tests.message_id` | fact | a message identifier | none: a line of any message identifier |
+| `tests.severity` | fact | a syslog severity | none: a line of any severity |
+| `tests.version` | fact | a version's beginning | none: any version installed |
+| `tests.to` | fact | a link's target | none; beside `link`, which needs it, refused without |
 | `tests.free` | fact | size | none; beside `disk`, which needs it, refused without |
 | `tests.within` | fact | duration | none; beside `latency`, which needs it, refused without |
-| `tests.from` | fact | text | none; with a kind asked from outside, which needs it, refused without |
-| `tests.by` | fact | text | none: the test is asked as a client of `from` asks |
-| `tests.network` | fact | text | on `from` |
-| `tests.address` | fact | text | none: any address it is answered with |
+| `tests.from` | fact | a network's name | none; with a kind asked from outside, which needs it, refused without |
+| `tests.by` | fact | a machine's name | none: the test is asked on its machine, or from the network `from` names |
+| `tests.network` | fact | a network's name | `from`: the machine is asked at its address there |
+| `tests.address` | fact | an IPv4 address | none: any address it is answered with |
 | `tests.authenticated` | fact | boolean | false: any answer, authenticated or not |
-| `tests.status` | fact | count | 200 |
+| `tests.status` | tool | count | 200 |
 | `tests.holds` | fact | boolean | true |
 | `tests.timeout` | tool | duration | 10s |
-| `tests.on` | fact | text | none: the test is of the machine whose file writes it |
+| `tests.on` | fact | a machine's name | none: the test is of the machine whose file writes it; a project's test names its machine, but one a machine asks of a site, a page or a name |
 | `tests.files` | list | list of block | none: the test places no file |
-| `tests.files.from` | fact | text | Refused: the file the test places; nothing else says it |
-| `tests.files.to` | fact | text | Refused: where the test places it; nothing else says it |
-| `tests.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
-| `tests.files.owner` | fact | text | root |
+| `tests.files.from` | fact | a path on the build machine | Refused: the file the test places; nothing else says it |
+| `tests.files.to` | fact | an absolute path | Refused: where the test places it; nothing else says it |
+| `tests.files.mode` | fact | an octal mode | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source that is absolute, whose links lead out of the directory of the file that names it, or that not everybody may read on the build machine |
+| `tests.files.owner` | fact | an account's name | root |
 | `tests.steps` | list | list of block | none: the test is one check, of the kind it writes |
-| `tests.steps.restart` | fact | text | none: no unit is restarted |
-| `tests.steps.disturb` | fact | text | none: no disturbance is done |
-| `tests.steps.upgrade` | fact | text | none: nothing is upgraded |
-| `tests.steps.command` | fact | program | none: a kind of test, one of which each test writes |
-| `tests.steps.file` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.directory` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.mount` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.unit` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.process` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.sysctl` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.kernel` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.user` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.group` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.package` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.link` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.listening` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.memory` | fact | size | none: a kind of test, one of which each test writes |
-| `tests.steps.disk` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.port` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.route` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.ping` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.resolves` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.http` | fact | url | none: a kind of test, one of which each test writes |
-| `tests.steps.tls` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.ntp` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.dhcp` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.reachable` | fact | list of text | none: a kind of test, one of which each test writes |
-| `tests.steps.encrypted` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.audit` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.latency` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.journal` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
-| `tests.steps.contains` | fact | text | none: whatever the answer holds |
-| `tests.steps.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
-| `tests.steps.method` | fact | text | GET: the request curl sends, a page asked for |
-| `tests.steps.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
-| `tests.steps.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
-| `tests.steps.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
-| `tests.steps.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
-| `tests.steps.severity` | fact | text | none: a line of any severity; beside `journal`, the least severe its line is of |
-| `tests.steps.version` | fact | text | none: any version installed |
-| `tests.steps.to` | fact | text | none; beside `link`, which needs it, refused without |
+| `tests.steps.restart` | fact | a unit's name | none: no unit is restarted |
+| `tests.steps.disturb` | fact | a disturbance's word | none: no disturbance is done |
+| `tests.steps.upgrade` | fact | a machine's or a workload's name | none: nothing is upgraded |
+| `tests.steps.command` | fact | program | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.file` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.directory` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.mount` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.unit` | fact | a unit's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.process` | fact | a process name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.sysctl` | fact | a sysctl name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.kernel` | fact | a kernel module's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.user` | fact | an account's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.group` | fact | a group's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.package` | fact | a Debian package's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.link` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.listening` | fact | a port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.memory` | fact | size | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.disk` | fact | an absolute path | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.port` | fact | a port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.route` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.ping` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.resolves` | fact | a DNS name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.http` | fact | url | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.tls` | fact | a host name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.ntp` | fact | a network's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.dhcp` | fact | a run of addresses | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.reachable` | fact | list of ports | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.encrypted` | fact | a TCP port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.audit` | fact | ssh or a host name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.latency` | fact | a TCP port | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.journal` | fact | a unit's name | none: a test writes one kind or steps, and a step one kind or an act |
+| `tests.steps.logged_by` | removed | none | none: refused wherever it is written: a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) -- `steps:` with the command, then `journal:` with the unit and `contains:` with what its line holds, which the test daemon asks once the machine has settled after the command; nothing is translated before 1.0 (decision 0082). Write the test as steps |
+| `tests.steps.contains` | fact | a part of a line | none: whatever the answer holds |
+| `tests.steps.value` | fact | a setting's or a node's value | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
+| `tests.steps.method` | tool | an HTTP method | GET: the request curl sends, a page asked for |
+| `tests.steps.body` | fact | a path on the build machine | none: the request carries no content |
+| `tests.steps.json` | fact | a JSONPath query | none: whatever the answer holds |
+| `tests.steps.valid_for` | fact | duration | none: the certificate is to be valid now |
+| `tests.steps.message_id` | fact | a message identifier | none: a line of any message identifier |
+| `tests.steps.severity` | fact | a syslog severity | none: a line of any severity |
+| `tests.steps.version` | fact | a version's beginning | none: any version installed |
+| `tests.steps.to` | fact | a link's target | none; beside `link`, which needs it, refused without |
 | `tests.steps.free` | fact | size | none; beside `disk`, which needs it, refused without |
 | `tests.steps.within` | fact | duration | none; beside `latency`, which needs it, refused without |
-| `tests.steps.from` | fact | text | none; with a kind asked from outside, which needs it, refused without |
-| `tests.steps.network` | fact | text | on `from` |
-| `tests.steps.address` | fact | text | none: any address it is answered with |
+| `tests.steps.from` | fact | a network's name | none; with a kind asked from outside, which needs it, refused without |
+| `tests.steps.network` | fact | a network's name | `from`: the machine is asked at its address there |
+| `tests.steps.address` | fact | an IPv4 address | none: any address it is answered with |
 | `tests.steps.authenticated` | fact | boolean | false: any answer, authenticated or not |
-| `tests.steps.status` | fact | count | 200 |
+| `tests.steps.status` | tool | count | 200 |
 | `tests.steps.holds` | fact | boolean | true |
 | `tests.steps.timeout` | tool | duration | 10s |
 | `tests.steps.files` | list | list of block | none: the test places no file |
-| `tests.steps.files.from` | fact | text | Refused: the file the test places; nothing else says it |
-| `tests.steps.files.to` | fact | text | Refused: where the test places it; nothing else says it |
-| `tests.steps.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
-| `tests.steps.files.owner` | fact | text | root |
+| `tests.steps.files.from` | fact | a path on the build machine | Refused: the file the test places; nothing else says it |
+| `tests.steps.files.to` | fact | an absolute path | Refused: where the test places it; nothing else says it |
+| `tests.steps.files.mode` | fact | an octal mode | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source that is absolute, whose links lead out of the directory of the file that names it, or that not everybody may read on the build machine |
+| `tests.steps.files.owner` | fact | an account's name | root |
 | `links` | list | list of block | none: no tunnel between sites |
-| `links.name` | identity | text | Refused: the link's own name, its interface's |
-| `links.between` | fact | list of text | Refused: the two machines it joins |
-| `links.port` | fact | count | the port the link's name leads to, 62000 to 65535, as an account's id is led to by its name (Q-125) -- no other link added or removed moves it, and two links of one machine led to one port are refused with a free one named; the UDP port a router in front of the end forwards, which `atomos validate` says |
+| `links.name` | identity | a link's name | Refused: the link's own name, its interface's |
+| `links.between` | fact | list of machine names | Refused: the two machines it joins |
+| `links.port` | fact | count | the port the link's name leads to, 62000 to 65535, as an account's id is led to by its name -- no other link added or removed moves it, and two links of one machine led to one port are refused with a free one named; the UDP port a router in front of the end forwards, which `atomos validate` says |
 | `backup` | part | block | choice-not-written: where a pool of the project holds its site's backups, its `every` and `keep`; nothing elsewhere |
 | `backup.every` | choice | duration | choice-not-written: where a pool of the project holds its site's backups; 1d is recommended |
 | `backup.keep` | choice | duration | choice-not-written: where a pool of the project holds its site's backups; 90d is recommended |
-| `administrators` | record | list of block | none: nobody is an administrator until atomos's admin commands write one |
-| `administrators.name` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `administrators.mail` | record | text | Refused: written by atomos's admin commands and signed by the admission; never by hand |
+| `administrators` | record | list of block | none: nobody is an administrator; atomos's admin commands write each one |
+| `administrators.name` | record | an administrator's name | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.mail` | record | a mail address | Refused: written by atomos's admin commands and signed by the admission; never by hand |
 | `administrators.external` | record | boolean | false: staff, a person of the organisation's own; written by atomos's admin commands and signed by the admission |
-| `administrators.key` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `administrators.created` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `administrators.expires` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `administrators.signing` | record | text | none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand |
-| `administrators.recipient` | record | text | none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand |
-| `administrators.login` | record | text | none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand |
-| `administrators.proof` | record | text | none, where the entry names no keys of a seed: written with them by `atomos admin init`, never by hand |
-| `administrators.rights` | record | list of block | none, for a person who asked and is not admitted yet; Refused for an administrator: written by atomos's admin commands and signed by the admission |
-| `administrators.rights.right` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `administrators.rights.machines` | record | list of text | every machine of the project, where `sites` is not written either |
-| `administrators.rights.sites` | record | list of text | every machine of the project, where `machines` is not written either |
+| `administrators.key` | record | an OpenSSH public key | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.created` | record | a day | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.expires` | record | a day | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.signing` | record | a base64 public key | none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand |
+| `administrators.recipient` | record | a base64 public key | none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand |
+| `administrators.login` | record | an OpenSSH public key | none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand |
+| `administrators.proof` | record | an SSH signature | none, where the entry names no keys of a seed: written with them by `atomos admin init`, never by hand |
+| `administrators.rights` | record | list of block | none, for a person who asked and is not admitted yet; refused for an administrator: written by atomos's admin commands and signed by the admission |
+| `administrators.rights.right` | record | a right's word | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.rights.machines` | record | list of machine names | every machine of the project, where `sites` is not written either |
+| `administrators.rights.sites` | record | list of site names | every machine of the project, where `machines` is not written either |
 | `administrators.admitted` | record | block | none: a person who asks to be admitted and is not yet, who holds no rights; written by atomos's admin commands and signed -- the first administrator's naming themselves as the one who admitted them |
-| `administrators.admitted.by` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `administrators.admitted.signature` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.admitted.by` | record | an administrator's name | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.admitted.signature` | record | an SSH signature | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.renewed` | record | list of block | none: never renewed |
-| `administrators.renewed.key` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `administrators.renewed.created` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `administrators.renewed.expires` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `administrators.renewed.signature` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.renewed.key` | record | an OpenSSH public key | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.renewed.created` | record | a day | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.renewed.expires` | record | a day | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.renewed.signature` | record | an SSH signature | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery` | record | block | none, before `atomos admin init` makes the recovery key |
-| `recovery.key` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.created` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.scope` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.key` | record | an OpenSSH public key | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.created` | record | a day | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.scope` | record | a project's name | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.made` | record | block | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.made.by` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.made.signature` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.made.by` | record | an administrator's name | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.made.signature` | record | an SSH signature | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used` | record | list of block | none: never used |
-| `recovery.used.on` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.used.admitted` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.used.fingerprint` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.used.admission` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.used.signature` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.on` | record | a day | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.admitted` | record | an administrator's name | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.fingerprint` | record | a key fingerprint | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.admission` | record | a signature's digest | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.signature` | record | an SSH signature | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.confirmed` | record | block | not yet confirmed |
-| `recovery.used.confirmed.by` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.used.confirmed.because` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.used.confirmed.signature` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.confirmed.by` | record | an administrator's name | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.confirmed.because` | record | a sentence | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.confirmed.signature` | record | an SSH signature | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.rotated` | record | list of block | none: the first recovery key |
-| `recovery.rotated.key` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.rotated.created` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.rotated.scope` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.rotated.replaced` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.rotated.key` | record | an OpenSSH public key | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.rotated.created` | record | a day | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.rotated.scope` | record | a project's name | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.rotated.replaced` | record | a day | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.rotated.uses` | record | count | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.rotated.by` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.rotated.signature` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
-| `host_keys` | list | list of block | none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH's default does |
-| `host_keys.machine` | fact | text | Refused: the single machine, or the pair's member, whose key it is |
-| `host_keys.key` | fact | text | Refused: the machine's Ed25519 host key, as the machine made it; `atomos ssh admit` writes it, vouched for by its fingerprint on the machine's console (decision 0268) |
-| `revoked_host_keys` | fact | list of text | none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268) |
-| `passwords` | part | block | the standard, NIST SP 800-63B-4's, for every password a person of the project chooses: fifteen characters at least, up to 120 of all of Unicode in its normal form, no rule of composition, no expiry, the shipped list of compromised passwords and a growing wait after failures that never locks for good (decision 0270) |
-| `passwords.minimum_length` | standard | count | Refused: the block's one field: `passwords` is written only to depart from the standard's fifteen, from 8 to 64, and below fifteen it is `passwords-below-standard`, right only where every login asks a second factor; fifteen written is turned away |
-| `roles` | list | list of block | none: no role; nothing holds one before Identity assigns it at run time (roadmap M6.10) |
-| `roles.name` | identity | text | Refused: nothing names the role otherwise |
-| `roles.description` | fact | text | none: the role is known by its name alone |
-| `brake` | part | block | its defaults: atomos's limits for every class of security-critical acts, for one administrator and for the project (decision 0097) |
-| `brake.administrator_grants` | standard | list of rate | `[3/h, 5/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.administrator_removals` | standard | list of rate | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.publications` | standard | list of rate | `[5/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.device_admissions` | standard | list of rate | `[50/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.device_locks` | standard | list of rate | `[50/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.certificate_revocations` | standard | list of rate | `[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.shell_access` | standard | list of rate | `[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.secret_reads` | standard | list of rate | `[50/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.secret_changes` | standard | list of rate | `[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.deletions` | standard | list of rate | `[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.backup_reductions` | standard | list of rate | `[2/h, 3/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.weakenings` | standard | list of rate | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.identity_changes` | standard | list of rate | `[50/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.containment` | standard | list of rate | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project` | part | block | its defaults: every administrator together may make twice what one administrator may |
-| `brake.project.administrator_grants` | standard | list of rate | `[6/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.administrator_removals` | standard | list of rate | `[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.publications` | standard | list of rate | `[10/h, 40/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.device_admissions` | standard | list of rate | `[100/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.device_locks` | standard | list of rate | `[100/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.certificate_revocations` | standard | list of rate | `[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.shell_access` | standard | list of rate | `[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.secret_reads` | standard | list of rate | `[100/h, 400/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.secret_changes` | standard | list of rate | `[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.deletions` | standard | list of rate | `[20/h, 40/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.backup_reductions` | standard | list of rate | `[4/h, 6/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.weakenings` | standard | list of rate | `[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.identity_changes` | standard | list of rate | `[100/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `brake.project.containment` | standard | list of rate | `[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
-| `use` | removed | none | none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100) |
+| `recovery.rotated.by` | record | an administrator's name | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.rotated.signature` | record | an SSH signature | Refused: written by atomos's admin commands and signed; never by hand |
+| `host_keys` | list | list of block | none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH does unless told otherwise |
+| `host_keys.machine` | fact | a machine's name | Refused: the single machine, or the pair's member, whose key it is |
+| `host_keys.key` | fact | an OpenSSH public key | Refused: the machine's Ed25519 host key, as the machine made it; `atomos ssh admit` writes it, vouched for by its fingerprint on the machine's console |
+| `revoked_host_keys` | fact | list of OpenSSH public keys | none: no key revoked; `atomos ssh revoke` moves a machine's key here |
+| `passwords` | part | block | the standard, NIST SP 800-63B-4's, for every password a person of the project chooses: fifteen characters at least, up to 120 of all of Unicode in its normal form, no rule of composition, no expiry, the shipped list of compromised passwords and a growing wait after failures that never locks for good |
+| `passwords.minimum_length` | standard | count | Refused: the block's one field: a project that writes no `passwords` has the standard's fifteen, and writes the block only to depart from it, from 8 to 64; below fifteen it is `passwords-below-standard`, right only where every login asks a second factor; fifteen written is refused |
+| `roles` | list | list of block | none: the project declares no role |
+| `roles.name` | identity | a role's name | Refused: nothing names the role otherwise |
+| `roles.description` | fact | a line of text | none: the role is known by its name alone |
+| `brake` | part | block | the standard: atomos's limits for every class of security-critical acts, for one administrator and for the project |
+| `brake.administrator_grants` | standard | list of rate | `[3/h, 5/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.administrator_removals` | standard | list of rate | `[5/h, 10/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.publications` | standard | list of rate | `[5/h, 20/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.device_admissions` | standard | list of rate | `[50/h, 100/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.device_locks` | standard | list of rate | `[50/h, 100/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.certificate_revocations` | standard | list of rate | `[20/h, 50/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.shell_access` | standard | list of rate | `[20/h, 50/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.secret_reads` | standard | list of rate | `[50/h, 200/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.secret_changes` | standard | list of rate | `[20/h, 50/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.deletions` | standard | list of rate | `[10/h, 20/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.backup_reductions` | standard | list of rate | `[2/h, 3/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.weakenings` | standard | list of rate | `[5/h, 10/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.identity_changes` | standard | list of rate | `[50/h, 100/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.containment` | standard | list of rate | `[5/h, 10/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project` | part | block | the standard: every administrator together may make twice what one administrator may |
+| `brake.project.administrator_grants` | standard | list of rate | `[6/h, 10/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.administrator_removals` | standard | list of rate | `[10/h, 20/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.publications` | standard | list of rate | `[10/h, 40/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.device_admissions` | standard | list of rate | `[100/h, 200/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.device_locks` | standard | list of rate | `[100/h, 200/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.certificate_revocations` | standard | list of rate | `[40/h, 100/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.shell_access` | standard | list of rate | `[40/h, 100/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.secret_reads` | standard | list of rate | `[100/h, 400/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.secret_changes` | standard | list of rate | `[40/h, 100/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.deletions` | standard | list of rate | `[20/h, 40/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.backup_reductions` | standard | list of rate | `[4/h, 6/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.weakenings` | standard | list of rate | `[10/h, 20/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.identity_changes` | standard | list of rate | `[100/h, 200/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `brake.project.containment` | standard | list of rate | `[10/h, 20/d]`; a window written alone keeps the other's standard, an hour's held to a day written below it |
+| `use` | removed | none | none: refused wherever it is written: the project's `threats` names the feeds its machines take, and naming a feed accepts its terms -- a feed needing an account names its key there (Q-496, Q-518, decision 0100). Take it out, and write `threats` |
 | `allowances` | list | list of block | none: every name a threat feed lists is refused, but those the machines and atomos need |
-| `allowances.name` | identity | text | Refused: the name let through, with every name below it, on every machine the block is written for |
-| `allowances.because` | fact | text | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
-| `allowances.networks` | narrowing | list of text | every client's, on the machines it holds on |
-| `allowances.machines` | narrowing | list of text | every machine of the project that asks upstream |
-| `allowances.client_groups` | removed | none | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
-| `cryptographic_exceptions` | list | list of block | none: every server the machines ask, and every visitor of a site they serve, is asked as atomos's cryptography says -- SecP384r1MLKEM1024 between atomos's machines, with X25519MLKEM768 towards the outside -- and one that offers less is refused, but for the servers atomos itself fetches from, which it approves without an exception (decision 0066 as amended) |
-| `cryptographic_exceptions.server` | fact | text | none: one of `server` and `served` is written -- without it, the exception is a site's |
-| `cryptographic_exceptions.served` | fact | text | none: one of `server` and `served` is written -- without it, the exception is a server's |
+| `allowances.name` | identity | a DNS name | Refused: the name let through, with every name below it, on every machine the block is written for |
+| `allowances.because` | fact | a sentence | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
+| `allowances.networks` | narrowing | list of network names | every client's, on the machines it holds on |
+| `allowances.machines` | narrowing | list of machine names | every machine of the project that asks upstream |
+| `allowances.client_groups` | removed | none | none: refused wherever it is written: atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16); give a class of devices that needs other rules a network of its own, and route that network. Take it out |
+| `cryptographic_exceptions` | list | list of block | none: every server the machines ask, and every visitor of a site they serve, is asked as atomos's cryptography says -- SecP384r1MLKEM1024 between atomos's machines, with X25519MLKEM768 towards the outside -- and one that offers less is refused, but for the servers atomos itself fetches from, which it approves without an exception |
+| `cryptographic_exceptions.server` | fact | a host name or an IPv4 address | none: one of `server` and `served` is written -- without it, the exception is a site's |
+| `cryptographic_exceptions.served` | fact | a host name | none: one of `server` and `served` is written -- without it, the exception is a server's |
 | `cryptographic_exceptions.allows` | fact | `classical_key_agreement`, `tls_1_2` | Refused: what the server or site is let in with -- `classical_key_agreement` or `tls_1_2`, a site's never `tls_1_2` |
 | `time` | part | block | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
-| `time.servers` | choice | list of text | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |
+| `time.servers` | choice | list of DNS names or IPv4 addresses | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |
 | `threats` | list | list of block | choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one |
-| `threats.feed` | fact | text | none; one of `feed` and `collection` is written: a feed of the catalogue, by its word |
-| `threats.collection` | fact | url | none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project (roadmap M5.175) |
+| `threats.feed` | fact | a feed's word | none; one of `feed` and `collection` is written: a feed of the catalogue, by its word |
+| `threats.collection` | fact | url | none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project |
 | `threats.key` | fact | secret | none, for a free feed, where it is refused; refused where not written beside a feed published under a key, or a collection, whose key is its credentials, `<user>:<password>` |
-| `proprietary` | removed | none | none: refused wherever it is written: every image carries the proprietary parts its hardware needs (decision 0118 as amended) |
-| `location` | part | block | choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201) |
+| `proprietary` | removed | none | none: refused wherever it is written: every image carries the proprietary parts its hardware needs -- processor microcode, firmware, codecs under patent pools -- and building one agrees to their terms, as manual/src/concepts/what-is-not-free.md says (the owner's decision of 2026-12-29, decision 0118 as amended). Take it out |
+| `location` | part | block | choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has |
 | `location.lookup` | choice | `beacondb`, `google` | choice-not-written: where a machine of the project has a desktop session, whom it asks the position of the access points around it and of its public address; `beacondb` is recommended, `google` is `location-on-google-maps-only` |
+| `location.lookup: none` | removed | none | none: refused wherever it is written: a project never sets or presupposes a person's privacy, and on a machine with persons the person in front alone allows an application the position (decision 0274, D-20261222-2231). Write `beacondb`, which asks with no key, or `google` with the project's key |
 | `location.key` | fact | secret | none, beside `beacondb`, where it is refused; refused where not written beside `google`, which is asked with the project's own key |
-| `cache` | part | block | its defaults: no cap |
+| `cache` | part | block | the standard: no cap -- the build machine's cache keeps what an image, a project or a record still uses, and nothing else |
 | `cache.size` | narrowing | size | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
 | `telemetry` | feature | block | none: no machine ships its journal |
-| `telemetry.to` | fact | url | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
-| `telemetry.authority` | fact | text | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
-| `retention` | part | block | choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals |
-| `retention.personal_detail` | choice | duration | choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended |
+| `telemetry.to` | fact | url | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address; atomos cannot know where it is |
+| `telemetry.authority` | fact | a PEM certificate | none: the receiver is under the project's domain, which the project's CA certifies, and written there it is refused; refused left out for a receiver outside it, whose authority atomos cannot know |
+| `retention` | part | block | choice-not-written: in every project, with the period of each class of data it keeps a kind of -- the security evidence's in every one, its machines keeping their journals |
+| `retention.personal_detail` | choice | duration | choice-not-written: where the project keeps personal detail apart from the journal; refused where it keeps none, and nothing a project builds keeps any; 7d is recommended |
 | `retention.security_evidence` | choice | duration | choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended |
-| `retention.anonymous_aggregates` | choice | duration | choice-not-written: where the project keeps anonymous aggregates, which nothing it builds does before the telemetry stores (roadmap M7.6), and refused before; 397d is recommended |
-| `firewall` | removed | none | none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100) |
+| `retention.anonymous_aggregates` | choice | duration | choice-not-written: where the project keeps anonymous aggregates; refused where it keeps none, and nothing a project builds keeps any; 397d is recommended |
+| `firewall` | removed | none | none: refused wherever it is written: it held the threat protection's switch alone, and the project's `threats` lists the feeds the firewall drops by as the resolver refuses by -- a feed left out is a weakening acknowledged as `threat-feed-left-out` (Q-518, decision 0100). Take it out |
 | `workloads` | list | list of block | none: the project runs nothing in a cluster |
-| `workloads.name` | identity | text | Refused: the workload's name, <name>.<domain> and its identity's last part |
-| `workloads.image` | fact | text | Refused: the image it runs, pinned by its digest; nothing else says which program it is |
+| `workloads.name` | identity | a workload's name | Refused: the workload's name, <name>.<domain> and its identity's last part |
+| `workloads.image` | fact | an image reference pinned by its digest | Refused: the image it runs, pinned by its digest; nothing else says which program it is |
 | `workloads.command` | fact | program | the image's own program |
 | `workloads.minimum_replicas` | choice | count | choice-not-written: on a workload that mounts no volume, the fewest copies that run; 2 is recommended, or the `maximum_replicas` written where that is fewer; refused written beside a mount, which makes it one |
 | `workloads.maximum_replicas` | choice | count | choice-not-written: on a workload that mounts no volume, the most copies that run under load; nothing is recommended, as only the operator knows the bound; refused written beside a mount, which makes it one |
 | `workloads.memory` | choice | size | choice-not-written: on every workload, the memory one copy is granted; nothing is recommended, as only the application's load says |
-| `workloads.database` | fact | text | none: no database |
-| `workloads.migrations` | feature | block | none, where the workload has no database; beside `database` refused absent: how its schema changes is a fact only the image's maker knows (the platform-services research, §4.3), which its `command` writes -- a block holds others, so the fact is its leaves' kind |
-| `workloads.migrations.command` | fact | program | none, where `at_start` is written; beside `database` otherwise refused absent: the program of the image that migrates its schema, a fact only the image's maker knows (the platform-services research, §4.3) |
-| `workloads.migrations.at_start` | standard | boolean | the migrator's command, the standard; written `true` where the application migrates itself when it starts -- the warning `database-migrates-at-start`; `false`, which does nothing, is turned away |
-| `workloads.key_value_stores` | fact | list of text | none: no key-value store |
-| `workloads.buckets` | fact | list of text | none: no bucket |
+| `workloads.database` | fact | a database's name | none: no database |
+| `workloads.migrations` | feature | block | none, where the workload has no database; beside `database` refused absent: how its schema changes is what only the image's maker knows, which its `command` or `at_start` writes |
+| `workloads.migrations.command` | fact | program | none, where `at_start` is written; beside `database` otherwise refused absent: the program of the image that migrates its schema, which only the image's maker knows |
+| `workloads.migrations.at_start` | standard | boolean | the migrator's command, the standard; written `true` where the application migrates itself when it starts -- the warning `database-migrates-at-start`; `false`, which does nothing, is refused |
+| `workloads.key_value_stores` | fact | list of key-value store names | none: no key-value store |
+| `workloads.buckets` | fact | list of bucket names | none: no bucket |
 | `workloads.mounts` | list | list of block | none: no volume, and the workload is spread by the scheduler |
-| `workloads.mounts.volume` | fact | text | Refused: the volume mounted, by its name |
-| `workloads.mounts.path` | fact | text | Refused: where the volume appears in the container, an absolute path, once |
+| `workloads.mounts.volume` | fact | a volume's name | Refused: the volume mounted, by its name |
+| `workloads.mounts.path` | fact | an absolute path | Refused: where the volume appears in the container, an absolute path, once |
 | `workloads.uses` | list | list of block | none: it calls no other workload |
-| `workloads.uses.workload` | fact | text | Refused: the workload it calls, by its name |
+| `workloads.uses.workload` | fact | a workload's name | Refused: the workload it calls, by its name |
 | `workloads.uses.restore` | choice | `together`, `apart` | choice-not-written: where both workloads keep data that is backed up, whether they come back to one instant; `together` is recommended; refused written elsewhere |
 | `workloads.environment` | list | list of block | none: no variable of its environment takes a secret of the project's vault |
-| `workloads.environment.name` | identity | text | Refused: the variable, as the image reads it, by its name |
+| `workloads.environment.name` | identity | an environment variable's name | Refused: the variable, as the image reads it, by its name |
 | `workloads.environment.secret_file` | fact | secret | none: the variable holds the value itself, `secret`; exactly one of the two is written |
 | `workloads.environment.secret` | fact | secret | none: the variable holds its file's path, `secret_file`; exactly one of the two is written |
 | `workloads.secret_files` | fact | list of secret | none: it reads no secret as a file without a variable |
 | `workloads.generated` | fact | list of secret | none: the build makes no entry of the vault for it |
-| `workloads.own_access` | removed | none | none: refused wherever it is written, as nothing reads it before the per-service restore (roadmap M10.30, M10.31) |
-| `workloads.metrics` | part | block | none: its folder, dashboard and data sources are there all the same (decision 0278 section 1) |
+| `workloads.own_access` | removed | none | none: refused wherever it is written: nothing reads it before the per-service restore (roadmap M10.30, M10.31), and a key read and ignored is refused (rules.md, S-CLASS-14). Take it out |
+| `workloads.metrics` | part | block | none: its folder, dashboard and data sources are there all the same |
 | `workloads.metrics.port` | fact | count | Refused: where it serves them; a fact of the program |
-| `workloads.metrics.path` | fact | text | `/metrics`, Prometheus's convention, assumed conservatively (`PATH`) |
+| `workloads.metrics.path` | fact | a URL path | `/metrics`, Prometheus's convention, assumed conservatively |
 | `workloads.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
-| `workloads.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
-| `workloads.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
-| `workloads.tolerable_downtime` | fact | duration | none: it states none, and none is judged but what the workloads that depend on it tolerate (decision 0084) |
-| `workloads.recovery_time` | fact | duration | derived from `tolerable_downtime` |
-| `workloads.recovery_point` | fact | duration | none stated: nothing is judged against it, but what the workloads that depend on it state (decision 0084) |
-| `workloads.minimum_access` | fact | `read`, `write` | `write`: recovery means full service (D5) |
-| `workloads.minimum_capacity` | fact | share | `100%` (D5) |
+| `workloads.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard |
+| `workloads.dashboards` | fact | list of paths from the project's file | none: the dashboard atomos makes for it alone |
+| `workloads.tolerable_downtime` | fact | duration | none: it states none, and none is judged but what the workloads that depend on it tolerate |
+| `workloads.recovery_time` | fact | duration | derived: its `tolerable_downtime` less the 85s a lost machine's workloads wait at most before its cluster replaces them |
+| `workloads.recovery_point` | fact | duration | none stated: nothing is judged against it, but what the workloads that depend on it state |
+| `workloads.minimum_access` | fact | `read`, `write` | `write`: recovery means full service |
+| `workloads.minimum_capacity` | fact | share | `100%`: recovery means full service |
 | `workloads.confidentiality` | fact | `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for, unless what depends on it needs more |
 | `workloads.integrity` | fact | `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for, unless what depends on it needs more |
-| `workloads.availability` | consequence | none | BSI 200-2 defines the availability category by the tolerable downtime -- more than 24 hours normal, one to 24 hours high, less than one hour very high -- so it is derived from `tolerable_downtime` and printed, never said twice (decision 0084) |
-| `workloads.security_documents` | fact | list of text | none: no supplier's document is read for the image |
+| `workloads.availability` | consequence | none | BSI 200-2 defines the availability category by the tolerable downtime -- more than 24 hours normal, one to 24 hours high, less than one hour very high -- so it is derived from `tolerable_downtime` and printed, never said twice |
+| `workloads.security_documents` | fact | list of paths from the project's file | none: no supplier's document is read for the image |
 | `database_clusters` | list | list of block | none: no database cluster |
-| `database_clusters.name` | identity | text | Refused: the cluster's name, which its endpoints and objects carry |
-| `database_clusters.machines` | choice | list of text | choice-not-written: where several single machines that provide no network may hold workloads' data, the machines with an instance each; refused written where one may, which holds them all, and naming a machine that provides a network (F11) |
+| `database_clusters.name` | identity | a database cluster's name | Refused: the cluster's name, which its endpoints and objects carry |
+| `database_clusters.machines` | choice | list of machine names | choice-not-written: where several single machines that provide no network may hold workloads' data, the machines with an instance each; refused written where one may, which holds them all, and naming a machine that provides a network |
 | `database_clusters.memory` | choice | size | choice-not-written: on every cluster, one instance's memory, from which its settings follow; 1GiB is recommended |
 | `database_clusters.databases` | list | list of block | Refused: a cluster holds one database at least, and one of none is nothing to run |
-| `database_clusters.databases.name` | identity | text | Refused: the database's name, which a workload's `database` names; one namespace with the key-value stores, buckets and volumes |
-| `database_clusters.databases.extensions` | fact | list of text | none: no extension created |
-| `database_clusters.databases.connection_limit` | choice | count | choice-not-written: on each database of a cluster of several, its share of the cluster's connections; refused written on a cluster's one database, whose limit follows (DAS-106) |
-| `database_clusters.databases.reachable_from` | opening | list of text | only the workloads that refer to it |
-| `database_clusters.databases.password_authentication` | standard | `scram-sha-256` | a certificate alone, the standard; written `scram-sha-256` for an outside system that cannot present one, beside the networks it reaches from -- the warning `database-password` -- and turned away where a workload refers to the database |
-| `database_clusters.postgresql` | removed | none | none: refused wherever it is written -- atomos releases the newest stable PostgreSQL major, and a new one reaches a cluster only with an atomos release that tested it (the owner's decision of 2026-12-22, 21:39) |
+| `database_clusters.databases.name` | identity | a database's name | Refused: the database's name, which a workload's `database` names; one namespace with the key-value stores, buckets and volumes |
+| `database_clusters.databases.extensions` | fact | list of PostgreSQL extension names | none: no extension created |
+| `database_clusters.databases.connection_limit` | choice | count | choice-not-written: on each database of a cluster of several, its share of the cluster's connections; refused written on a cluster's one database, whose limit follows |
+| `database_clusters.databases.reachable_from` | opening | list of network names | only the workloads that refer to it |
+| `database_clusters.databases.password_authentication` | standard | `scram-sha-256` | a certificate alone, the standard; written `scram-sha-256` for an outside system that cannot present one, beside the networks it reaches from -- the warning `database-password` -- and refused where a workload refers to the database |
+| `database_clusters.postgresql` | removed | none | none: refused wherever it is written: atomos releases the newest stable PostgreSQL major, and a new major reaches a cluster only with an atomos release that tested it (the owner's decision of 2026-12-22, 21:39); `validate` prints the upgrade each cluster follows. Take it out |
 | `key_value_stores` | list | list of block | none: no key-value store |
-| `key_value_stores.name` | identity | text | Refused: the store's name, which a workload's `key_value_stores` names; one namespace with the databases, buckets and volumes |
+| `key_value_stores.name` | identity | a key-value store's name | Refused: the store's name, which a workload's `key_value_stores` names; one namespace with the databases, buckets and volumes |
 | `key_value_stores.memory` | choice | size | choice-not-written: on every store, its maxmemory; 256MiB is recommended |
 | `key_value_stores.evicting` | fact | boolean | Refused: whether it evicts the least recently used key when full -- a cache -- or keeps every key and persists -- a queue; only what it is for says |
-| `key_value_stores.machines` | choice | list of text | choice-not-written: on a store that does not evict, where several single machines that provide no network may hold workloads' data, the one whose pool holds it; refused on one that evicts, where one machine may, and naming a machine that provides a network (F11) |
-| `key_value_stores.backed_up` | standard | boolean | backed up, the standard, where the store does not evict; written only `false` -- the warning `not-backed-up` -- and turned away on a store that evicts, which keeps nothing; `true`, the standard written, is turned away |
+| `key_value_stores.machines` | choice | list of machine names | choice-not-written: on a store that does not evict, where several single machines that provide no network may hold workloads' data, the one whose pool holds it; refused on one that evicts, where one machine may, and naming a machine that provides a network |
+| `key_value_stores.backed_up` | standard | boolean | backed up, the standard, where the store does not evict; written only `false` -- the warning `not-backed-up` -- and refused on a store that evicts, which keeps nothing; `true`, the standard written, is refused |
 | `buckets` | list | list of block | none: no bucket |
-| `buckets.name` | identity | text | Refused: the bucket's name, and its name in the S3 API; one namespace with the databases, key-value stores and volumes |
-| `buckets.backed_up` | standard | boolean | backed up, the standard; written only `false`, for content its workload fetches or rebuilds -- the warning `not-backed-up`; `true`, the standard written, is turned away |
+| `buckets.name` | identity | a bucket's name | Refused: the bucket's name, and its name in the S3 API; one namespace with the databases, key-value stores and volumes |
+| `buckets.backed_up` | standard | boolean | backed up, the standard; written only `false`, for content its workload fetches or rebuilds -- the warning `not-backed-up`; `true`, the standard written, is refused |
 | `volumes` | list | list of block | none: no volume |
-| `volumes.name` | identity | text | Refused: the volume's name, which a workload's `mounts` names; one namespace with the databases, key-value stores and buckets |
-| `volumes.machines` | choice | list of text | choice-not-written: where several single machines that provide no network may hold workloads' data, the ones whose pools hold it, recommended where its workload's other local entries are; refused written where one may, and naming a machine that provides a network (F11) |
-| `volumes.backed_up` | standard | boolean | backed up, the standard; written only `false` -- the warning `not-backed-up`; `true`, the standard written, is turned away |
+| `volumes.name` | identity | a volume's name | Refused: the volume's name, which a workload's `mounts` names; one namespace with the databases, key-value stores and buckets |
+| `volumes.machines` | choice | list of machine names | choice-not-written: where several single machines that provide no network may hold workloads' data, the ones whose pools hold it, recommended where its workload's other local entries are; refused written where one may, and naming a machine that provides a network |
+| `volumes.backed_up` | standard | boolean | backed up, the standard; written only `false` -- the warning `not-backed-up`; `true`, the standard written, is refused |
 
 <!-- End of the generated part. -->

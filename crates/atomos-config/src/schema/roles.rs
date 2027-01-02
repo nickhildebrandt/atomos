@@ -43,11 +43,10 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Role {
-    /// What the role is called, in the project's file and in every
-    /// assignment of it.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
 
-    /// What the role is for, for whoever assigns it: one line.
+    /// Described in [`Self::BLOCK`] as `description`.
     #[serde(default)]
     pub description: Option<Spanned<String>>,
 }
@@ -60,7 +59,7 @@ impl Described for Role {
         };
         &Block {
             name: "Role",
-            help: "One role.",
+            help: "A role: a name for what some of the project's people may use.",
             closed: true,
             fields: &[
                 Field::of(
@@ -69,15 +68,17 @@ impl Described for Role {
                     Kind::Identity,
                     Absence::Refused("nothing names the role otherwise"),
                     "What the role is called, in the project's file and in every assignment of \
-                        it.",
-                ),
+                        it; never a word of the administrators' rights.",
+                )
+                .naming("a role's name"),
                 Field::of(
                     description,
                     "description",
                     Kind::Fact,
                     Absence::Nothing("none: the role is known by its name alone"),
-                    "What the role is for, for whoever assigns it: one line.",
-                ),
+                    "What the role is for, in one line, for whoever assigns it.",
+                )
+                .naming("a line of text"),
             ],
         }
     };

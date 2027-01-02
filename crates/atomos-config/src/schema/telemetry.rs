@@ -105,16 +105,14 @@ pub const AUTHORITY: &str = "/etc/atomos/telemetry-authority.pem";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Telemetry {
-    /// The receiver's address: `https://`, its host -- a name, never an
-    /// address -- its port where it is not 443, and a path where it is
-    /// under one: the base of OTLP/HTTP's paths, `/v1/logs` after it.
+    /// Described in [`Self::BLOCK`] as `to`.
+    ///
     /// Read as written ([`Url`]): its text goes to the shipper's settings
-    /// alone.
+    /// alone. A host by its name, never an address (decision 0122).
     pub to: Spanned<Url>,
-    /// The certificate of the authority that certifies a receiver outside
-    /// the project's domain, PEM: the one the shipper takes it by. None
-    /// where the receiver is under the domain, which the project's CA
-    /// certifies.
+    /// Described in [`Self::BLOCK`] as `authority`.
+    ///
+    /// Decision 0122, item 7.
     #[serde(default)]
     pub authority: Option<Spanned<String>>,
 }
@@ -177,7 +175,7 @@ impl Described for Telemetry {
         &Block {
             name: "Telemetry",
             help: "Where the project's telemetry is received: a receiver of OTLP/HTTP every \
-                   machine of the project ships its journal to (roadmap M7.5).",
+                   machine of the project ships its journal to.",
             closed: true,
             fields: &[
                 Field::of(
@@ -186,8 +184,8 @@ impl Described for Telemetry {
                     Kind::Fact,
                     Absence::Refused(
                         "the receiver every machine of the project ships its journal to, \
-                            `https://` with a domain and the receiver's name, never an address \
-                            (decision 0122); atomos cannot know where it is",
+                            `https://` with a domain and the receiver's name, never an address; \
+                            atomos cannot know where it is",
                     ),
                     "The receiver's address: `https://`, its host -- a name, never an address -- \
                         its port where it is not 443, and a path where it is under one: the base \
@@ -199,13 +197,14 @@ impl Described for Telemetry {
                     Kind::Fact,
                     Absence::Nothing(
                         "none: the receiver is under the project's domain, which the project's CA \
-                            certifies; refused for a receiver outside it, whose authority atomos \
-                            cannot know (decision 0122, item 7)",
+                            certifies, and written there it is refused; refused left out for a \
+                            receiver outside it, whose authority atomos cannot know",
                     ),
-                    "The certificate of the authority that certifies a receiver outside the \
-                        project's domain, PEM: the one the shipper takes it by. None where the \
-                        receiver is under the domain, which the project's CA certifies.",
-                ),
+                    "The certificate, in PEM, of the root authority that certifies a telemetry \
+                        receiver outside the project's domain: the one authority the receiver is \
+                        checked against.",
+                )
+                .naming("a PEM certificate"),
             ],
         }
     };

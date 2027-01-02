@@ -12,7 +12,7 @@
 
 use serde::Deserialize;
 
-use crate::schema::registry::{Shape, Shaped, Value, Word};
+use crate::schema::registry::{RemovedWord, Shape, Shaped, Value, Word};
 
 /// The target atomos Setup, the installer every image carries, starts into
 /// (storage design §9.1, decision 0260): the second profile of every
@@ -43,14 +43,15 @@ impl Shaped for Target {
         Shape::Value(Value::Word(&[
             Word {
                 word: Self::Installation.word(),
-                help: "Installed to a local disk by the installer, which makes its pools there.",
+                help: "Installed by the installer to the machine's local disks, where it makes \
+                    the machine's pools.",
             },
             Word {
                 word: Self::Vm.word(),
                 help: "A virtual machine: `virtio` hardware, the console on the serial line, its \
-                    pools partitions of its own disk (\u{a7}14a) -- which the installer writes as \
-                    the one sparse raw image every hypervisor imports (`atomos installer write \
-                    <file>.img <machine>`, decision 0141, Q-427).",
+                    pools partitions of its own disk -- which the installer writes as the one \
+                    sparse raw image every hypervisor imports, `atomos installer write \
+                    <file>.img <machine>`.",
             },
         ]))
     };
@@ -70,9 +71,12 @@ impl Target {
 /// What `target: network_boot`, the way a machine was booted over the
 /// network until Q-404, is refused with: there is no network boot, and no
 /// target means the same.
-const NETWORK_BOOT_REMOVED: &str = "network_boot is no target any more: no machine boots \
-     over the network (Q-404, decision 0063). A machine boots from its own disk -- write \
-     `installation`, and install it, or `vm` for a virtual machine";
+pub const NETWORK_BOOT: RemovedWord = RemovedWord {
+    word: "network_boot",
+    why: "network_boot is no target any more: no machine boots over the network (Q-404, \
+          decision 0063). A machine boots from its own disk -- write `installation`, and install \
+          it, or `vm` for a virtual machine",
+};
 
 impl<'de> Deserialize<'de> for Target {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -80,7 +84,7 @@ impl<'de> Deserialize<'de> for Target {
         match word.as_str() {
             "installation" => Ok(Self::Installation),
             "vm" => Ok(Self::Vm),
-            "network_boot" => Err(serde::de::Error::custom(NETWORK_BOOT_REMOVED)),
+            word if word == NETWORK_BOOT.word => Err(serde::de::Error::custom(NETWORK_BOOT.why)),
             _ => Err(serde::de::Error::unknown_variant(
                 &word,
                 &["installation", "vm"],

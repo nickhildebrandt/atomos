@@ -29,20 +29,18 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mount {
-    /// The absolute path it is mounted at.
+    /// Described in [`Self::BLOCK`] as `path`.
     pub path: Spanned<String>,
 
-    /// The filesystem, by the UUID it carries -- as `blkid` and
-    /// `/dev/disk/by-uuid` show it. This or `label`, not both.
+    /// Described in [`Self::BLOCK`] as `uuid`.
     #[serde(default)]
     pub uuid: Option<Spanned<String>>,
 
-    /// The filesystem, by its label. This or `uuid`, not both.
+    /// Described in [`Self::BLOCK`] as `label`.
     #[serde(default)]
     pub label: Option<Spanned<String>>,
 
-    /// A subvolume of a btrfs filesystem, mounted instead of its top: the
-    /// subvolume's path inside it.
+    /// Described in [`Self::BLOCK`] as `subvolume`.
     #[serde(default)]
     pub subvolume: Option<Spanned<String>>,
 }
@@ -68,31 +66,37 @@ impl Described for Mount {
                     "path",
                     Kind::Fact,
                     Absence::Refused("where the filesystem is mounted; nothing else says it"),
-                    "The absolute path it is mounted at.",
-                ),
+                    "The absolute path the filesystem is mounted at.",
+                )
+                .naming("an absolute path"),
                 Field::of(
                     uuid,
                     "uuid",
                     Kind::Fact,
                     Absence::Nothing("none; one of `uuid` and `label` is written"),
-                    "The filesystem, by the UUID it carries -- as `blkid` and `/dev/disk/by-uuid` \
-                        show it. This or `label`, not both.",
-                ),
+                    "The UUID a filesystem carries, by which a mount finds it, as `blkid` and \
+                        `/dev/disk/by-uuid` show it; written instead of its `label`.",
+                )
+                .naming("a filesystem UUID"),
                 Field::of(
                     label,
                     "label",
                     Kind::Fact,
                     Absence::Nothing("none; one of `uuid` and `label` is written"),
-                    "The filesystem, by its label. This or `uuid`, not both.",
-                ),
+                    "A filesystem to mount, by the label it carries, as `blkid` and \
+                        `/dev/disk/by-label` show it, of letters, digits, `.`, `_` and `-`; \
+                        written instead of its `uuid`.",
+                )
+                .naming("a filesystem label"),
                 Field::of(
                     subvolume,
                     "subvolume",
                     Kind::Fact,
                     Absence::Filled("its top"),
-                    "A subvolume of a btrfs filesystem, mounted instead of its top: the \
-                        subvolume's path inside it.",
-                ),
+                    "A btrfs subvolume a mount mounts instead of its filesystem's top, by its \
+                        path inside the filesystem, without a leading slash.",
+                )
+                .naming("a path inside the filesystem"),
             ],
         }
     };

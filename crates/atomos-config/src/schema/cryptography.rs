@@ -59,13 +59,13 @@ const FIELD: &str = "cryptographic_exceptions";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CryptographicException {
-    /// The server the machines' clients ask, by its host name.
+    /// Described in [`Self::BLOCK`] as `server`.
     #[serde(default)]
     pub server: Option<Spanned<String>>,
-    /// The site the machines serve, by the name a visitor asks for.
+    /// Described in [`Self::BLOCK`] as `served`.
     #[serde(default)]
     pub served: Option<Spanned<String>>,
-    /// What it allows there.
+    /// Described in [`Self::BLOCK`] as `allows`.
     pub allows: Spanned<Allows>,
 }
 
@@ -116,9 +116,11 @@ impl Described for CryptographicException {
                         "none: one of `server` and `served` is written -- without it, the \
                             exception is a site's",
                     ),
-                    "The server the machines' clients ask, by its host name in lower case or \
-                        its IPv4 address: `s3.storage.example.net`.",
-                ),
+                    "The one server the project's machines ask that a cryptographic exception is \
+                        for, by its host name in lower case or its IPv4 address: \
+                        `s3.storage.example.net`.",
+                )
+                .naming("a host name or an IPv4 address"),
                 Field::of(
                     served,
                     "served",
@@ -127,9 +129,10 @@ impl Described for CryptographicException {
                         "none: one of `server` and `served` is written -- without it, the \
                             exception is a server's",
                     ),
-                    "The site the machines serve, by the host name its visitors ask for and its \
-                        certificate is for.",
-                ),
+                    "The one site the project's machines serve that a cryptographic exception is \
+                        for, by the host name its visitors ask for and its certificate is for.",
+                )
+                .naming("a host name"),
                 Field::of(
                     allows,
                     "allows",
@@ -138,8 +141,9 @@ impl Described for CryptographicException {
                         "what the server or site is let in with -- `classical_key_agreement` or \
                             `tls_1_2`, a site's never `tls_1_2`",
                     ),
-                    "What it allows there, below atomos's cryptography: a classical key exchange, \
-                        or TLS 1.2 -- a server's alone.",
+                    "What a cryptographic exception lets its server or site in with, below \
+                        atomos's cryptography: `classical_key_agreement`, or `tls_1_2` for a \
+                        server alone.",
                 ),
             ],
         }

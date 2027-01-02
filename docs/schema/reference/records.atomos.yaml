@@ -1,27 +1,87 @@
 # The reference project's second application server, in Berlin: the other
 # machine whose pool holds the workloads' data (see apps.atomos.yaml).
 
+# The machine's name for a person, on one line: `PRETTY_HOSTNAME` in
+# `/etc/machine-info`. Absent: none: the machine is known to a person by its
+# name alone.
 description: The reference's second application server
 
+# The project's networks the machine is on, and what is the machine's own on
+# each. Absent: none, and no network at all.
 networks:
+  # The project's network the machine is on, by its name. Required: which of the
+  # project's networks the machine is on.
   - network: lan
 
+# The machine's ZFS pools, and the datasets mounted from them. Absent: none, and
+# a stateless machine.
 pools:
+  # The pool's name in ZFS, which `zpool import` finds it by and the installer
+  # and the settings file refer to it by. Required: the pool's name, which the
+  # installer and the settings name it by.
   - name: data
+    # How many disks a pool needs: the installer refuses an assignment of fewer.
+    # Required: how many disks; a wrong count silently changes what the pool
+    # keeps.
     disks: 2
+    # Whether ZFS encrypts the pool, `aes-256-gcm` with a key of the pool's own
+    # derived from the machine's vault and written nowhere: write `true` to
+    # encrypt it. Absent: false: the pool is not encrypted.
     encrypted: true  # its site's hub pulls it, and a backup is held encrypted
+    # The ZFS datasets of a pool, each by its name inside the pool and the
+    # absolute path it is mounted at. Absent: none: no dataset of the operator's
+    # own on it.
     datasets:
+      # The dataset's name inside the pool. Required: the dataset's name,
+      # `<pool>/<name>`.
       - name: srv
+        # The absolute path the dataset is mounted at. Required: where it is
+        # mounted; nothing else says it.
         path: /srv
 
+# The machine's vault, the encrypted store of its secrets, and how it opens at
+# boot. Absent: none; refused where anything needs a vault -- a secret
+# referenced, SSH's host key on a pool, an encrypted pool, the backup's keys --
+# as the way decides who can open the machine's secrets.
 vault:
+  # How the machine's vault opens at boot: `tpm` by a key the TPM releases,
+  # `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual
+  # machine's hypervisor hands it. Required: choice-not-written: the block's one
+  # field: `vault` written says how it opens.
   unlock: passphrase
 
+# How new versions reach the machine: the networks on which its receiver takes
+# the versions an administrator publishes. Absent: choice-not-written: on a
+# single machine on the project's networks where it admits an administrator, who
+# could sign a version -- its `reachable_from`; nothing elsewhere; refused where
+# the project admits none, and naming a network on a class.
 updates:
+  # The networks the machine's update receiver answers on, where an
+  # administrator's `atomos publish` reaches it from. Written empty, none:
+  # versions come by an installer stick alone, with no receiver, no account and
+  # no opening, and every version, a fix of a flaw among them, waits for
+  # somebody at the machine. Required: the block's one field: `updates` written
+  # says where its receiver answers; written empty, nowhere, and versions reach
+  # the machine by stick alone (`updates-by-stick-alone`).
   reachable_from: [lan]
 
+# How the image reaches the machine it runs on. Absent: choice-not-written: on
+# every machine; installation is recommended.
 target: installation  # installed on the machine's own disks; vm for a virtual machine
+# Console and X keyboard layout, e.g. `de`. Absent: choice-not-written: on every
+# machine; us is recommended.
 keyboard: us  # the console's layout, for a passphrase typed at boot
+# Locale, e.g. `de_DE.UTF-8`. Absent: choice-not-written: on every machine;
+# C.UTF-8 is recommended.
 locale: C.UTF-8  # messages and formats; a person's language where people use it
+# Whether the machine may sleep, `allowed` or `never`, where it provides
+# nothing. Absent: choice-not-written: on a machine that provides nothing;
+# allowed is recommended; refused on one that provides something, which never
+# sleeps.
 sleep: never  # a server that holds data stays up
+# The share of the memory left once what the machine runs has its share that
+# ZFS's file cache may take, on a machine with a pool. Absent:
+# choice-not-written: on every machine with a pool, the share of the memory
+# ZFS's file cache may take; 50% is recommended; refused on a machine without
+# one.
 file_cache: 50%  # of the memory left once what the machine runs has its share

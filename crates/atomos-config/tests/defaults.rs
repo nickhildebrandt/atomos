@@ -554,8 +554,8 @@ fn a_network_s_subdomain_is_derived_as_its_row_says() {
 #[test]
 fn a_network_keeps_its_clients_apart_unless_it_says_none_as_its_row_says() {
     // Q-492: the standard, `clients`, is the one value the table's row names
-    // as the default, and the row says it is turned away when written --
-    // held here against the reading of an absent field.
+    // as the standard, and the row says it is refused when written -- held
+    // here against the reading of an absent field.
     use atomos_config::schema::networks::Isolation;
     assert_eq!(
         providing_lan("").networks[0].isolation_or_default(),
@@ -567,5 +567,8 @@ fn a_network_keeps_its_clients_apart_unless_it_says_none_as_its_row_says() {
     );
     let row = table_row("networks.isolation");
     assert!(row.contains("| standard | clients, the standard"), "{row}");
-    assert!(row.contains("is turned away"), "{row}");
+    assert!(
+        row.contains("`clients` written states nothing, and is refused"),
+        "{row}"
+    );
 }

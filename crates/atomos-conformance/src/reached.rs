@@ -33,7 +33,8 @@
 //! or one with `..`, which passes over every field it does not name, or
 //! that binds a field serde reads to `_` -- which is for a field serde
 //! skips -- or to another pattern than its own name (`_name`), or binds it
-//! by its name and gives it to no `Field::of`.
+//! by its name and gives it to no `Field::of` -- or, a removed key, to no
+//! `Field::removed`.
 //!
 //! A file the rule cannot read is a finding (fail closed). What it cannot
 //! see: a type named like a reached one in another module, which it takes
@@ -120,8 +121,8 @@ struct Description {
     place: (usize, usize),
     /// Each `Self { .. }` pattern in it.
     patterns: Vec<Pattern>,
-    /// The binding each `Field::of` in it describes: its first argument,
-    /// where that is a name.
+    /// The binding each `Field::of` or `Field::removed` in it describes:
+    /// its first argument, where that is a name.
     described: BTreeSet<String>,
 }
 
@@ -206,7 +207,8 @@ impl<'ast> syn::visit::Visit<'ast> for Walked {
                 .iter()
                 .map(|segment| segment.ident.to_string())
                 .collect();
-            if segments.ends_with(&["Field".to_owned(), "of".to_owned()])
+            if (segments.ends_with(&["Field".to_owned(), "of".to_owned()])
+                || segments.ends_with(&["Field".to_owned(), "removed".to_owned()]))
                 && let Some(syn::Expr::Path(first)) = call.args.first()
                 && let Some(bound) = first.path.get_ident()
             {
@@ -828,7 +830,7 @@ pub(crate) const RULE: Rule = Rule {
                 &Block { name: \"Pool\", fields: &[\n            \
                 Field::of(name, \"name\"),\n            \
                 registry::Field::of(address, \"address\"),\n            \
-                Field::of(label, \"label\"),\n            \
+                Field::removed::<Gone>(label),\n            \
                 Field::of(nested, \"nested\"),\n        \
                 ] }\n    \
                 };\n\

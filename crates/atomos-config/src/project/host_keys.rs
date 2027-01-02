@@ -38,10 +38,11 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HostKey {
-    /// The machine whose key it is: a single machine of the project, or a
-    /// member of a router pair by its own name.
+    /// Described in [`Self::BLOCK`] as `machine`.
     pub machine: Spanned<String>,
-    /// Its public half, as OpenSSH writes it: `ssh-ed25519 <base64>`.
+    /// Described in [`Self::BLOCK`] as `key`.
+    ///
+    /// Decision 0268.
     pub key: Spanned<String>,
 }
 
@@ -61,9 +62,10 @@ impl Described for HostKey {
                     "machine",
                     Kind::Fact,
                     Absence::Refused("the single machine, or the pair's member, whose key it is"),
-                    "The machine whose key it is: a single machine of the project, or a member of \
-                        a router pair by its own name.",
-                ),
+                    "The machine a host key is of, by its name: a single machine of the project, \
+                        or a member of a router pair by its own name.",
+                )
+                .naming("a machine's name"),
                 Field::of(
                     key,
                     "key",
@@ -71,10 +73,11 @@ impl Described for HostKey {
                     Absence::Refused(
                         "the machine's Ed25519 host key, as the machine made it; `atomos ssh \
                             admit` writes it, vouched for by its fingerprint on the machine's \
-                            console (decision 0268)",
+                            console",
                     ),
-                    "Its public half, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
-                ),
+                    "The machine's public host key, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
+                )
+                .naming("an OpenSSH public key"),
             ],
         }
     };

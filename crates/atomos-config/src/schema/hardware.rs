@@ -30,7 +30,7 @@
 //!
 //! **No NVIDIA graphics in atomos 1.0** ([decision 0407], the owner,
 //! 2026-12-27 10:51, D-20261227-1051): `nvidia_graphics` is no category, and
-//! a file that names it is refused at its word, saying why ([`REMOVED`]).
+//! a file that names it is refused at its word, saying why ([`NVIDIA_GRAPHICS`]).
 //! Its open driver, nouveau, offers atomic mode setting only behind a module
 //! parameter on the kernel line atomos builds, and no test card exists;
 //! NVIDIA's own driver was never offered (Q-072, D-20261223-0653-2). An
@@ -46,7 +46,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
-use crate::schema::registry::{Shape, Shaped, Value, Word};
+use crate::schema::registry::{RemovedWord, Shape, Shaped, Value, Word};
 
 /// The name on the system bus of the supplicant [`Hardware::Wifi`] brings,
 /// `wpa_supplicant`: the name the drivers module's bus policy is for, and
@@ -136,11 +136,14 @@ impl Shaped for Hardware {
 /// What `hardware: [nvidia_graphics]` is refused with: atomos 1.0 draws on
 /// no NVIDIA card (decision 0407). Said where the word is written; nothing
 /// takes its place.
-pub const REMOVED: &str = "nvidia_graphics is no hardware category: atomos 1.0 supports no NVIDIA \
-     graphics (decision 0407) -- its open driver offers atomic mode setting only behind a module \
-     parameter, and no card tests it. Delete the word; a machine whose only graphics card is \
-     NVIDIA's runs no desktop or graphical kiosk, and one with Intel or AMD graphics beside it \
-     names `intel_graphics` or `amd_graphics` and draws there";
+pub const NVIDIA_GRAPHICS: RemovedWord = RemovedWord {
+    word: "nvidia_graphics",
+    why: "nvidia_graphics is no hardware category: atomos 1.0 supports no NVIDIA graphics \
+          (decision 0407) -- its open driver offers atomic mode setting only behind a module \
+          parameter, and no card tests it. Delete the word; a machine whose only graphics card \
+          is NVIDIA's runs no desktop or graphical kiosk, and one with Intel or AMD graphics \
+          beside it names `intel_graphics` or `amd_graphics` and draws there",
+};
 
 impl Hardware {
     /// Every category, in their order.
@@ -187,13 +190,13 @@ const WORDS: [&str; Hardware::ALL.len()] = {
     words
 };
 
-/// From its word; [`REMOVED`]'s refusal for `nvidia_graphics`, and any
+/// From its word; [`NVIDIA_GRAPHICS`]'s refusal for `nvidia_graphics`, and any
 /// other word refused naming the categories there are.
 impl<'de> Deserialize<'de> for Hardware {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let word = String::deserialize(deserializer)?;
-        if word == "nvidia_graphics" {
-            return Err(serde::de::Error::custom(REMOVED));
+        if word == NVIDIA_GRAPHICS.word {
+            return Err(serde::de::Error::custom(NVIDIA_GRAPHICS.why));
         }
         Self::ALL
             .into_iter()

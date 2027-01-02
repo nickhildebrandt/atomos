@@ -47,5 +47,5 @@ impl Derivation for Availability {
     const FOLLOWS: &'static str = "BSI 200-2 defines the availability category by the \
          tolerable downtime -- more than 24 hours normal, one to 24 hours high, less than one \
          hour very high -- so it is derived from `tolerable_downtime` and printed, never said \
-         twice (decision 0084)";
+         twice";
 }

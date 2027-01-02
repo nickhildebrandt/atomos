@@ -1,139 +1,179 @@
 # The reference machine, gateway: every field a machine's file has, written
-# once, each with what it means and its default -- but those that exclude one
+# once, each with the schema registry's comment of it -- what it is, what its
+# absence means and what atomos recommends -- but those that exclude one
 # written here, which branch.atomos.yaml and desk.atomos.yaml write. Its name,
 # domain, clock and networks are the project's, in atomos.project.yaml.
 # A router that is also a file, database and web server and shows a page on
 # its screen is no design to copy: it is where every field is looked up.
 
-# Values looked up once, before the file is read: each `${name}` in this file
-# alone -- here in the description, a test's text and what a service speaks, a
-# list put in whole -- beside the project's, which every machine's file knows
-# (`${countries}` below). Default: none.
+# Values this file looks up once, before anything is built, for each `${name}`
+# in it. Absent: none: it looks up the project's alone, and a `${name}` no file
+# declares is refused at its `${`.
 variables:
-  # Its name, as every name is written. Required.
+  # The variable's name, which `${name}` writes where its value goes: a name by
+  # the one grammar of names. Required: the variable's name, which `${name}`
+  # writes.
   - name: release
-    # The value itself: any YAML value, but null. One of value, file or command.
+    # The variable's value, written in the file: any value YAML can hold but a
+    # null. Absent: none; one of `value`, `file` and `command` is written.
     value: 2.4.1
   - name: revision
-    # A program by its absolute path and its arguments, run on the build machine.
+    # A program run on the build machine, its absolute path first and then each
+    # argument, whose output is the variable's value. Absent: none; one of
+    # `value`, `file` and `command` is written.
     command: [/usr/bin/printf, "%s", "85b6c9c"]
-    # Where the program runs. Default: this file's own directory.
+    # The directory a variable's command runs in: its path, relative to the
+    # configuration's own directory, which it may lead outside of. Absent: the
+    # configuration's own directory.
     working_directory: .
-    # How long the program has, a duration, or `unlimited`. Default: 60s.
+    # How long a variable's command may run before it is stopped and the
+    # variable refused, or `unlimited`. Absent: 60s.
     timeout: 10s
   - name: welcome
-    # A file on the build machine, relative to this file, read as text.
+    # A file on the build machine whose contents, trimmed, are the variable's
+    # value: its path, relative to the configuration's directory. Absent: none;
+    # one of `value`, `file` and `command` is written.
     file: motd
   - name: speaks
     command: [/usr/bin/printf, '["http/8080"]']
-    # `yaml`: the output read as YAML, a table or a list. Default: text.
+    # How a variable's command output or file contents is read where it is not
+    # text: `yaml` reads it as YAML or JSON, into a table or a list. Absent:
+    # none: the value is the text as it is.
     parse: yaml
 
-# For a human reader, on one line: the machine's name for a person,
-# PRETTY_HOSTNAME in /etc/machine-info. Default: none.
+# The machine's name for a person, on one line: `PRETTY_HOSTNAME` in
+# `/etc/machine-info`. Absent: none: the machine is known to a person by its
+# name alone.
 description: "Reference gateway ${release} (${revision})"
 
-# The machine's own -- its host name is its entry's, its clock and country its
-# site's. How it reaches the machine: an installation, laid onto the machine's
-# own disks, or a vm, whose disk the installer writes in its hypervisor's
-# format. A choice, written on every machine; installation is recommended.
+# How the image reaches the machine it runs on. Absent: choice-not-written: on
+# every machine; installation is recommended.
 target: installation
-# The console's and the display's keyboard layout. A choice, written on
-# every machine; us is recommended.
+# Console and X keyboard layout, e.g. `de`. Absent: choice-not-written: on every
+# machine; us is recommended.
 keyboard: de
-# The language, formats and character set. A choice, written on every
-# machine; C.UTF-8 is recommended.
+# Locale, e.g. `de_DE.UTF-8`. Absent: choice-not-written: on every machine;
+# C.UTF-8 is recommended.
 locale: de_DE.UTF-8
-# How much of the memory left once what the machine runs has its share ZFS's
-# file cache may take. A choice, written on a machine with a pool; 50% is
-# recommended.
+# The share of the memory left once what the machine runs has its share that
+# ZFS's file cache may take, on a machine with a pool. Absent:
+# choice-not-written: on every machine with a pool, the share of the memory
+# ZFS's file cache may take; 50% is recommended; refused on a machine without
+# one.
 file_cache: 50%
 
-# Debian packages to install, from trixie; recommends never. Default: none.
+# Debian packages to install on the machine, without the packages they
+# recommend. Absent: none: no Debian package beyond the image's own.
 packages:
   - tcpdump
   - vim
 
-# Files copied into the image at build time. Default: none.
+# Files copied into the image at build time. Absent: none: no file copied in.
 files:
-  # Where it comes from, relative to this file. Required.
+  # The copy's source on the build machine: a path relative to the configuration
+  # file, which never climbs out of its directory, or an absolute one. Required:
+  # what is copied; nothing else says it.
   - from: ./motd
-    # Where it goes in the image, an absolute path. Required.
+    # Where the copy lands in the image, an absolute path. Required: where it
+    # goes in the image; nothing else says it.
     to: /etc/motd
-    # Its mode, octal and quoted. Default: Git's -- 0644, or 0755 where
-    # the source's owner may execute it; required for an absolute `from`.
+    # The copy's permission bits, three or four octal digits, quoted: `"0644"`;
+    # an unquoted number is refused, as YAML reads it as octal or decimal by its
+    # version, and so is a setuid or setgid bit. A tree's directories take it as
+    # `chmod X` does. Absent: derived: Git's, 0644, or 0755 where the source's
+    # owner may execute it; refused for a source outside the project -- an
+    # absolute `from`, or one whose links lead out -- and for one private on
+    # disk.
     mode: "0644"
-    # Its owner, an account the image has. Default: root.
+    # The account that owns the copy, by its name, never its number. Absent:
+    # root.
     owner: root
-    # Its group, a group the image has. Default: root.
+    # The group that owns the copy, by its name, never its number. Absent: root.
     group: adm
-    # It replaces the greeting of an SSH login, which atomos writes
-    # (replaces_atomos, below).
+    # Whether a copied file takes the place of a file atomos writes itself: such
+    # a copy is refused unless this says so, and refused all the same for a
+    # tree, where the hardening lives and over a file another block of the
+    # configuration describes. Absent: none: nothing atomos writes is replaced.
     replaces_atomos: true
   - from: ./site
     to: /opt/reference/site
-    # A whole directory, said so. Default: false, one file.
+    # Whether a file entry copies a whole directory tree rather than one file:
+    # asked for, never inferred, as a source that has become a directory would
+    # otherwise silently turn one file into a thousand. Absent: false, one file.
     recursive: true
-    # Whether a tree's dot files are copied too. Required with recursive;
-    # no default.
+    # Whether a recursive copy takes along the names beginning with a dot:
+    # written beside `recursive: true` and refused without it, as both answers
+    # are wrong often enough -- leaving them out drops an `.htaccess`, taking
+    # them along ships a `.git` directory into the image. Absent: none: one file
+    # has no names to take along; beside `recursive: true`, refused.
     dot_files: false
-    # What the supplier of what the copy brings in says of it: its bill of
-    # materials and its statements on vulnerabilities, each a path relative
-    # to this file read by its content -- CycloneDX's JSON or OpenVEX --
-    # and held to the bytes copied. Default: none.
+    # The documents the supplier of what the copy brings in publishes of it --
+    # its bill of materials and its statements on vulnerabilities, CycloneDX's
+    # JSON or OpenVEX -- each a path resolved as `from` is, and held to the
+    # bytes copied where it names their SHA-256. Absent: none: no supplier's
+    # document is read for the copy.
     security_documents:
       - ./site.cdx.json
   - from: ./intranet.conf
     to: /etc/intranet/nginx.conf
-  # A quarter of the memory as compressed swap rather than atomos's half,
-  # leaving more to the services the machine runs.
   - from: ./zram-generator.conf
     to: /etc/systemd/zram-generator.conf
-    # That this one named file replaces a file atomos writes. Default: false.
     replaces_atomos: true
 
-# Accounts and their groups. Default: none.
+# The operator's own accounts on the machine, and their groups. Absent: none: no
+# account of the operator's own.
 users:
-  # The account's name. Required.
+  # The account's login name, by the grammar of names; never `root`, which every
+  # image has. Required: the account's name.
   - name: ada
-    # A person's account, false, or a service's, true: a fact. Required.
+    # Whether an account exists for a service rather than for a person, which
+    # gives it a system id, a group of its own containing only it, no password,
+    # no login shell, no home and nothing that would let anybody in. Required: a
+    # person's account or a program's; taken for a person's, an account had the
+    # more rights.
     service: false
-    # Its supplementary groups. Default: none. No group grants root: only
-    # the project's administrators who hold `full` on the machine act as
-    # root, through run0 (Q-364 as changed on 2026-12-23), once atomos's
-    # authority behind it is built (roadmap M4.125).
+    # The supplementary groups an account is a member of, by their names, on its
+    # machine alone; its own group is made regardless. Absent: none: the account
+    # is let into no group's files or programs.
     groups: [audio]
-    # Its login shell, an absolute path. A choice, written on a person's
-    # account; /bin/bash is recommended.
+    # The absolute path of a person's login shell, written for every person and
+    # never for a service account, which has none. Absent: choice-not-written:
+    # on a person's account; /bin/bash is recommended; refused on a service
+    # account, which has none.
     shell: /bin/sh
-    # Its id: needed where the one its name leads to would be another
-    # declared account's too, which is refused naming both, and where an
-    # earlier version gave it another, which the project's lock list keeps;
-    # the number its files on a pool or a mounted filesystem keep. A
-    # person's, from 1000 to 59999, where no package's account is ever
-    # made. Default: the one its name leads to.
+    # The id an account has, the number the files it owns on a pool or a mount
+    # keep: needed where the one its name leads to would be another declared
+    # account's. Two accounts that would share one are refused, naming both;
+    # once a build gave it, the project's lock list keeps it. Absent: the id its
+    # name leads to.
     uid: 41000
   - name: reports
-    # A service's account: no shell, no password, no way in.
     service: true
 
-# The project's networks this machine is on, and what it is there.
-# Default: none, and no network at all.
+# The project's networks the machine is on, and what is the machine's own on
+# each. Absent: none, and no network at all.
 networks:
-  # The project's network, by its name. Required.
+  # The project's network the machine is on, by its name. Required: which of the
+  # project's networks the machine is on.
   - network: lan
-    # `provider`, this machine runs it, or `consumer`. Default: consumer.
+    # Whether the machine runs the network or only joins it; only joining, the
+    # lesser role, opens nothing and is assumed where nothing is written.
+    # Absent: consumer, the lesser: it joins the network and runs nothing on it.
     role: provider
-    # Its address: an address or `dhcp`. Default: a provider's is the
-    # range's first host; a single machine's on a network the project
-    # provides is derived from its name; any other `dhcp`. A PPPoE
-    # session's is the session's, and none is written beside it.
+    # The machine's address on the network, written where it is fixed: the
+    # address alone on a network with a `range`, whose prefix it takes, and the
+    # address with the network's prefix length on one without; `dhcp` where the
+    # network hands one out. Absent: derived where atomos knows it -- a
+    # provider's is its range's first host; a single machine's on a network the
+    # project provides, from its name; a PPPoE session's, the session's -- and
+    # said among the decisions; elsewhere `dhcp`, asked of the network.
     address: 192.168.10.254
-    # Its socket, where every machine of the entry has the same: a PCI slot,
-    # a hardware address or a bond. Default: none, the installer's to bind.
+    # Where the network reaches every machine of the entry alike: a network
+    # card's hardware address, its PCI slot as udev writes it, or a bond.
+    # Absent: none, the installer's to bind.
     socket: trunk
-    # Whether the network arrives tagged with its VLAN there. Required with
-    # socket.
+    # Whether the network arrives with IEEE 802.1Q VLAN tags on its `socket`.
+    # Absent: none; refused beside `socket`, which needs it.
     tagged: false
   - network: guests
     role: provider
@@ -142,64 +182,104 @@ networks:
   - network: vpn
     role: provider
   - network: fibre
-    # The PPPoE session the address comes from, and its login. Default: none.
+    # A PPPoE session the machine reaches the network through, and the account
+    # it logs in with, in place of `address`. Absent: none: no session is
+    # dialled; the address is as `address` says.
     pppoe:
-      # The account the provider issued. Required.
+      # The account name the provider issued for the PPPoE session, often shaped
+      # like an email address. Required: the account the provider issued; atomos
+      # cannot know it.
       username: ISP-user-12345
-      # Its password, a vault reference. Required.
+      # The PPPoE account's password, as a `vault:` reference, never the
+      # password itself. Required: the account's password, in the vault; atomos
+      # cannot know it.
       password: vault:fibre-login
-      # `pap`: PAP beside CHAP, where the provider's concentrator takes
-      # nothing else -- the password in the clear, acknowledged as
-      # pppoe-password-in-the-clear. Default: CHAP alone, never written.
+      # The methods a PPPoE session proves who it is to the provider by, CHAP
+      # with MD5 where it is not written: `pap` admits PAP beside it where the
+      # provider insists on it, a weakening held until the project acknowledges
+      # `pppoe-password-in-the-clear` for the network. MS-CHAPv1, EAP and
+      # MS-CHAPv2 are refused. Absent: CHAP alone, the standard: the session
+      # proves itself by CHAP with MD5; written only as `pap`, which admits PAP
+      # beside it where the provider insists, the password in the clear
+      # (`pppoe-password-in-the-clear`); `chap` is never written, since it
+      # states nothing.
       authentication: pap
-      # When the session is renewed before its provider's deadline: `never`,
-      # or a span of the day in the machine's timezone. Default: the span the
-      # machine learnt to be its quietest, never written.
+      # When a PPPoE session is ended and dialled again before its provider's
+      # deadline, where not in the span of the day the machine learnt to be its
+      # quietest: `never` leaves the session to the provider's own cut; a span
+      # of the day, `03:00-05:00` in the machine's timezone, across midnight
+      # where it ends before it begins, is when a person knows the line is idle.
+      # Absent: learnt, the standard: the session is renewed before its
+      # provider's deadline, where one was learnt, in the span of the day the
+      # machine learnt to be its quietest; written only to depart from it, as
+      # `never`, the provider's own cut alone, or a span of the day,
+      # `03:00-05:00`; `learnt` written states nothing, and is refused.
       renewal: 03:00-05:00
     socket: pci-0000:01:00.0
     tagged: true
-    # Its place among several ways out, from 1. Default: none, and refused
-    # on a machine's one way out.
+    # The network's place among the machine's ways out, where it has several:
+    # `1` for the one it goes out by first. Absent: none; refused on each of
+    # several ways out, which need it.
     priority: 1
   - network: lte
     address: 100.64.20.10/29
-    # The router, beside a fixed address on a network the internet is behind.
-    # Default: none.
+    # The router's address, beside a fixed address on a network the internet is
+    # behind. Absent: none: the router comes with an address handed out; refused
+    # missing beside a fixed address on a network the internet is behind.
     gateway: 100.64.20.9
     socket: "a4:bb:6d:00:1f:01"
     tagged: false
     priority: 2
 
-# Sockets bundled into one bond a network's `socket` names. Default: none.
+# Network adapters bundled into one link by the Linux kernel's bonding driver,
+# each bond by its name for a network's `socket` to name. Absent: none: no
+# sockets bundled.
 bonds:
-  # The bond's name. Required.
+  # The bond's name: a network's `socket` names the bond by it, and its
+  # interface takes it. Required: how a network's `socket` names the bond.
   - name: trunk
-    # What the switch it is plugged into is set to: lacp, active-backup,
-    # balance-rr, balance-xor, balance-tlb or balance-alb. Required.
+    # How the bond's sockets share the traffic, as the switch it is plugged into
+    # is set: a bond whose mode the switch does not share never comes up.
+    # Required: what the switch the bond is plugged into is set to, a fact
+    # atomos does not guess -- a bond whose mode the switch does not share never
+    # comes up.
     mode: active-backup
-    # The sockets it bundles, by PCI slot or hardware address. Required.
+    # The network cards a bond joins, each by its hardware address or its PCI
+    # slot. Required: which sockets the bond bundles; atomos cannot know the
+    # machine's wiring.
     sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
-    # How many independent switches its sockets reach: a fact of the
-    # wiring, at most one for each socket. Default: one is assumed, and the
-    # risk analysis says so where machines others depend on reach a network
-    # through it (single-switch).
+    # How many independent switches a bond's sockets reach, switches as IEEE
+    # 802.1Q names its bridges: one at least, and no more than its sockets.
+    # Absent: assumed one: atomos cannot know how many independent switches the
+    # bond's sockets reach, and where machines others depend on reach a network
+    # through one switch the risk analysis raises `single-switch` in proportion;
+    # refused at none, or at more than the bond has sockets.
     switches: 2
 
-# Coarse hardware categories: amd_graphics, intel_graphics, audio, wifi.
-# Default: none.
+# The coarse categories of hardware the machine has to work with, which bring
+# their drivers and firmware. Absent: none: the Debian standard and no more.
 hardware: [intel_graphics, audio]
 
-# Where the machine asks about names it does not serve. Default: none;
-# required on a machine that serves a network and has a way out.
+# Where the machine's resolver forwards the names it does not serve, whether it
+# checks DNSSEC, and the name those resolvers prove over TLS. Absent: none: the
+# machine resolves what it does not serve itself, from the root; refused on a
+# machine that serves a network and has a way out, which needs resolvers to
+# forward to.
 dns:
-  # Two resolvers at least, different ones, asked by how fast they answer,
-  # not in this order. Required.
+  # The DNS resolvers a machine forwards the queries it cannot answer itself to,
+  # by address, each asked by how fast it answers, never by the order written.
+  # At least two of them; asked over TLS, each agrees a post-quantum key
+  # exchange, and DNS4EU's, which do not, are refused. Required: which
+  # resolvers; `dns` written is written for them, and atomos cannot know whose
+  # the operator trusts.
   upstream: [94.140.14.14, 94.140.15.15]
-  # The name every resolver proves over TLS: port 853, TLS 1.3 alone,
-  # checked against the machine's trust store. Follows where atomos knows
-  # every resolver -- Quad9's, Cloudflare's, Google's -- and is
-  # written then never; required otherwise. `none` asks in the clear, a
-  # weakening acknowledged as dns-in-the-clear.
+  # The name the DNS resolvers a machine forwards to prove with their
+  # certificates when asked over TLS, `dns.quad9.net`: written only where atomos
+  # does not know every resolver, or as `none`, which asks them in the clear, a
+  # weakening. Absent: the name the resolvers prove, where every resolver
+  # `upstream` names is one atomos knows -- Quad9's, Cloudflare's, Google's --
+  # and all prove one name; refused where atomos knows not every one; `none`
+  # asks in the clear (`dns-in-the-clear`).
   tls_name: dns.adguard-dns.com
   # Every answer is checked against the root's keys, the standard: `dnssec`
   # is written only as false, which passes them on unchecked and is
@@ -207,26 +287,36 @@ dns:
   # feed lists that are let through all the same are the project's
   # `allowances`.
 
-# Who may reach whom through this machine. Default: nothing is permitted.
+# What one network may reach of another through the machine. Absent: nothing is
+# permitted.
 firewall:
-  # What is permitted from one network to another. Default: nothing.
+  # The firewall's permissions to forward traffic through the machine, each from
+  # one network to another, narrowed to ports and held to rates where it says
+  # so; everything else is denied. Absent: none: everything not written is
+  # denied.
   routes:
-    # Where it starts, a network. Required.
+    # The network the permitted traffic comes from. Required: where the route
+    # starts; a route from anywhere would open everything.
     - from: lan
-      # Where it goes, a network. Required.
+      # The network the permitted traffic goes to. Required: where the route
+      # goes; a route to anywhere would open everything.
       to: fibre
-      # What this entry permits, each way alike. Default: none, not held.
+      # A limit on everything the route carries, each way alike. Absent: none,
+      # not held.
       rate: 10000/min
     - from: lan
       to: lte
       rate: 10000/min
     - from: guests
       to: fibre
-      # Which ports. Default: every port.
+      # The ports the permission is narrowed to, each its transport and number,
+      # `tcp/443`. Absent: every port.
       ports: [tcp/80, tcp/443]
-      # What the entry permits from `from`. Default: none, not held.
+      # What the source network may send through the route, held on its own.
+      # Absent: none, not held.
       upload: 2MiB/s
-      # What comes back. Default: none, not held.
+      # What may come back to the source network through the route, held on its
+      # own. Absent: none, not held.
       download: 20MiB/s
     - from: guests
       to: lte
@@ -238,413 +328,585 @@ firewall:
     - from: vpn
       to: lte
 
-# Remote access, by key alone. Default: none, and SSH off.
+# Remote access to the machine by SSH. Absent: none, and SSH off.
 ssh:
-  # The networks that reach it. Required.
+  # The networks the machine's SSH server answers on, at least one; to turn SSH
+  # off, leave the `ssh` block out. Absent: none, and nothing reaches SSH -- an
+  # `ssh` block nothing reaches, refused as one that does nothing.
   reachable_from: [lan]
-  # Who logs in. Required.
+  # The accounts SSH lets in, at least one, each with the keys it logs in with.
+  # Required: who logs in; SSH that lets nobody in is SSH off.
   users:
-    # The account, one `users` declares or root. Required.
+    # The account let in: one the machine's `users` declares, or `root`, which
+    # every image has. Required: which account is let in.
     - user: ada
-      # Its public keys -- Ed25519, on a security key or not, alone -- or
-      # `generate` for a pair the build makes. Required.
+      # The public keys an SSH account logs in with, each as an OpenSSH `.pub`
+      # file holds it, or `generate` for a pair the build makes. Required: its
+      # public keys, or `generate`; SSH is by key alone, and atomos cannot know
+      # a person's.
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@workstation
         - generate
 
-# The instance's domain kept pointing at the public address. Default: none.
+# The project's domain kept pointing at the machine's public address. Absent:
+# none: nothing on this machine keeps the domain pointing at it.
 dyndns:
-  # The dyndns2 update URL, or `rfc2136: <server>` (branch.atomos.yaml).
+  # The update URL of a provider that speaks the dyndns2 protocol,
+  # `https://.../nic/update`, with no user, password or query in it: written in
+  # place of `rfc2136`. Absent: none; one of `dyndns2` and `rfc2136` is written.
   dyndns2: https://dyndns.example.net/nic/update
-  # dyndns2's account. Required with dyndns2.
+  # The account the provider knows the machine by, for `dyndns2`: 1 to 255
+  # printable characters, no space and no colon. Absent: none; beside `dyndns2`,
+  # which needs it, refused without.
   username: reference
-  # dyndns2's password, a vault reference. Required with dyndns2.
+  # The account's password, for `dyndns2`. Absent: none; beside `dyndns2`, which
+  # needs it, refused without.
   password: vault:dyndns-password
 
-# How the vault opens at boot: `tpm`, sealed to an installation's TPM by its
-# installer; `passphrase`, typed at the console; or `hypervisor`, a virtual
-# machine's. Required wherever something is kept in the vault, and
-# `atomos validate` says what needed it; no default.
+# The machine's vault, the encrypted store of its secrets, and how it opens at
+# boot. Absent: none; refused where anything needs a vault -- a secret
+# referenced, SSH's host key on a pool, an encrypted pool, the backup's keys --
+# as the way decides who can open the machine's secrets.
 vault:
+  # How the machine's vault opens at boot: `tpm` by a key the TPM releases,
+  # `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual
+  # machine's hypervisor hands it. Required: choice-not-written: the block's one
+  # field: `vault` written says how it opens.
   unlock: passphrase
 
-# The machine's ZFS pools. Default: none, and a stateless machine.
+# The machine's ZFS pools, and the datasets mounted from them. Absent: none, and
+# a stateless machine.
 pools:
-  # The pool's name. Required.
+  # The pool's name in ZFS, which `zpool import` finds it by and the installer
+  # and the settings file refer to it by. Required: the pool's name, which the
+  # installer and the settings name it by.
   - name: system
-    # How many disks it needs; the installer picks them. Required.
+    # How many disks a pool needs: the installer refuses an assignment of fewer.
+    # Required: how many disks; a wrong count silently changes what the pool
+    # keeps.
     disks: 3
-    # How many of its disks it may lose and keep its data: atomos's standard
-    # where it is not written, the decision table's number for its disks --
-    # one for two, two for three, RAIDZ2's two from four rotational disks.
-    # Written only below it, held until acknowledged as
-    # pool-redundancy-lowered: here RAIDZ1 of three, for room. The table's
-    # number, or more, written is turned away.
+    # How many of a pool's disks may fail with nothing lost: written only below
+    # atomos's number for its count of disks -- a three-way mirror at three
+    # disks, RAIDZ2 from four rotational ones -- as a weakening held until
+    # acknowledged (`pool-redundancy-lowered`); that number, or more, is
+    # refused. Absent: atomos's number for its count of disks, the most any
+    # medium of them asks.
     survives: 1
-    # How much of it is kept free of every dataset, a share of its room:
-    # atomos's standard where it is not written, a tenth on rotational disks
-    # and a twentieth on flash, read of its disks where it is made. Written
-    # only below a tenth, held until acknowledged as pool-headroom-lowered;
-    # a tenth or more written is turned away.
+    # The share of a pool kept free of every dataset: written only below a
+    # tenth, as a weakening held until acknowledged (`pool-headroom-lowered`); a
+    # tenth or more is refused. Absent: a tenth of a pool of rotational disks, a
+    # twentieth of one of flash, read of its members' disks where it is made.
     headroom: 5%
-    # What it holds besides its datasets, a list of words, each once:
-    # `state`, the journal, the device vault and what the services keep, on
-    # one of several pools; `backups` makes the machine its site's backup
-    # hub; `builds` and `tests` place a managed project's builds (the image
-    # cache) and tests (the newest backups restored, production data) on
-    # the machine, a single one -- refused in an image project. Nothing on
-    # the one pool of a machine, which holds the state.
+    # What the pool holds besides its datasets, each word at most once: the
+    # machine's `state` where it has several pools, its site's `backups`, the
+    # project's `builds` and `tests`. Absent: nothing but its datasets; where a
+    # machine has several pools and none holds `state`, `atomos validate`
+    # refuses it missing, with the line to copy and the pool recommended.
     holds: [state, builds, tests]
-    # What is mounted from it. Default: none.
+    # The ZFS datasets of a pool, each by its name inside the pool and the
+    # absolute path it is mounted at. Absent: none: no dataset of the operator's
+    # own on it.
     datasets:
-      # The dataset's name, `<pool>/<name>`. Required.
+      # The dataset's name inside the pool. Required: the dataset's name,
+      # `<pool>/<name>`.
       - name: srv
-        # Where it is mounted. Required.
+        # The absolute path the dataset is mounted at. Required: where it is
+        # mounted; nothing else says it.
         path: /srv
   - name: archive
-    # One disk, which survives none by the table.
     disks: 1
-    # Encrypted by ZFS, its key derived from the vault. Default: false.
+    # Whether ZFS encrypts the pool, `aes-256-gcm` with a key of the pool's own
+    # derived from the machine's vault and written nowhere: write `true` to
+    # encrypt it. Absent: false: the pool is not encrypted.
     encrypted: true
-    # Whether its members may be on disks anybody can take out. Default: false.
+    # Whether the pool's members may be on a disk anybody can take out -- USB,
+    # an SD card, Thunderbolt, IEEE 1394: the machine refuses such a member of a
+    # pool that does not say so. `true` is refused on a virtual machine. Absent:
+    # false: no member on such a disk.
     external: true
     holds: [backups]
     datasets:
       - name: archive
         path: /srv-archive
 
-# Filesystems that exist already, mounted at every boot. Default: none.
+# Filesystems that exist already, mounted by their UUID or their label. Absent:
+# none: no filesystem mounted but the machine's own.
 mounts:
-  # Where it is mounted. Required.
+  # The absolute path the filesystem is mounted at. Required: where the
+  # filesystem is mounted; nothing else says it.
   - path: /var/lib/cache
-    # The filesystem by its UUID. One of uuid or label.
+    # The UUID a filesystem carries, by which a mount finds it, as `blkid` and
+    # `/dev/disk/by-uuid` show it; written instead of its `label`. Absent: none;
+    # one of `uuid` and `label` is written.
     uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
   - path: /var/lib/builds
-    # The filesystem by its label.
+    # A filesystem to mount, by the label it carries, as `blkid` and
+    # `/dev/disk/by-label` show it, of letters, digits, `.`, `_` and `-`;
+    # written instead of its `uuid`. Absent: none; one of `uuid` and `label` is
+    # written.
     label: scratch
-    # A btrfs subvolume of it. Default: its top.
+    # A btrfs subvolume a mount mounts instead of its filesystem's top, by its
+    # path inside the filesystem, without a leading slash. Absent: its top.
     subvolume: data/builds
 
-# Programs run as services of the operator's own, confined: each writes its
-# runtime and state directories alone, as intranet.conf has nginx do.
-# Default: none.
+# Programs the operator runs on the machine as services of their own. Absent:
+# none: no service of the operator's own.
 services:
-  # Its name, its unit's. Required.
+  # What the operator calls the service: its unit is `<name>.service`, and its
+  # directories `/run/<name>` and `/var/lib/<name>`. Required: the service's
+  # name, its unit's.
   - name: intranet
-    # The package that brings the program. Default: none.
+    # The Debian package that brings the service's program, installed as
+    # packages are. The units the package enables do not start: the service is
+    # the unit atomos writes. Absent: none: the program is one the image has
+    # already.
     package: nginx
-    # The program by its absolute path, in the foreground. Required.
+    # The program and its arguments, the program by its absolute path. It runs
+    # in the foreground: systemd keeps it, and what it writes to its standard
+    # output and error is the journal's. Required: the program it runs; nothing
+    # else says it.
     command: [/usr/sbin/nginx, -e, stderr, -c, /etc/intranet/nginx.conf, -g, "daemon off;"]
-    # The application protocols it answers in, with reachable_from, each
-    # on its standard's ports or, after a slash, where the program listens
-    # instead (docs/schema/protocols.md); never a port alone (Q-336).
-    # Default: none. Plain HTTP: a service of the operator's has no
-    # certificate of the internal CA to serve HTTPS with until host service
-    # certificates are built (roadmap M18.12).
+    # The application protocols a service answers in, each by the catalogue's
+    # name, `https`, on the ports its standard gives it -- or with the port the
+    # software listens on elsewhere, `postgresql/15432` -- or, for software the
+    # catalogue does not describe, a transport and port, `tcp/7777`. Each port
+    # is opened on every network `reachable_from` names and on no other. Absent:
+    # none: the service answers nobody.
     speaks: ${speaks}
-    # The networks that reach what it speaks. Default: none.
+    # The networks that reach what the service speaks: required beside `speaks`,
+    # and refused without it. Absent: none: no network reaches it; refused
+    # missing beside `speaks`.
     reachable_from: [lan, fibre]
-    # The countries a network the internet reaches into is narrowed to, as
-    # ISO 3166 codes, by DB-IP's database (decision 0092): IPv4 alone, an
-    # additional factor and no proof of where anyone is. Default: none, and
-    # the whole internet.
+    # The countries the internet may reach a service's ports from, each by its
+    # ISO 3166-1 alpha-2 code in capitals, `DE`, narrowing a network in
+    # `reachable_from` that the internet reaches into by DB-IP's database, which
+    # the machine fetches and keeps current. Refused where no network the
+    # service is reached from is one the internet reaches into. Absent: the
+    # whole internet: a service is reached from every country the networks it
+    # names reach it from.
     countries: ${countries}
-    # The paths it reads beyond the system's own. Default: none.
+    # The paths the service reads beyond the system's own files, each of which
+    # has to be there for it to start -- and is waited for, where a mount brings
+    # it. Read-only, as everything is to it. Absent: none: it reads the system's
+    # own files alone.
     reads: [/opt/reference/site]
-    # The endpoint it serves its own metrics at, which the plane scrapes
-    # into the workload's series (roadmap M5.167). Default: none.
+    # The endpoint the service serves its own metrics at, where it serves any.
+    # Absent: none: its folder, dashboard and data sources are there all the
+    # same.
     metrics:
-      # The port it serves them on, read on the machine's loopback.
-      # Required.
+      # The TCP port the workload serves its metrics on, a bare number from 1 to
+      # 65535 as its program sets it: a port of its own, which no network need
+      # reach -- the collector reaches it from the machine or the cluster -- or
+      # one of those it speaks on. Required: where it serves them; a fact of the
+      # program.
       port: 9113
-      # The path. Default: /metrics, assumed.
+      # The URL path the workload serves its metrics at: absolute, of letters,
+      # digits and `-._~`, with no query, fragment, `.` or `..` part. Absent:
+      # `/metrics`, Prometheus's convention, assumed conservatively.
       path: /status/metrics
-      # The vault's entry of the bearer token the endpoint asks for -- the
-      # held finding metrics-bearer-token. Default: none.
+      # The bearer token (RFC 6750) a workload's metrics endpoint asks for, from
+      # the vault: a credential presented across the network, which raises the
+      # held finding `metrics-bearer-token`. Absent: none: its endpoint asks for
+      # no token.
       bearer_token: vault:intranet-metrics
-      # The most series one scrape keeps; the rest are dropped. Default:
-      # 20000; above it, the held finding metrics-series-limit-raised.
+      # The most series one scrape of a workload keeps: more than 20000 is held
+      # as `metrics-series-limit-raised`; fewer is the workload's own bound.
+      # Absent: 20000 series a scrape keeps, the standard.
       series_limit: 5000
-    # Dashboards people made for it in Grafana, each a JSON file of the
-    # repository by its path from this file, checked as input from a
-    # person. Default: none.
+    # The dashboards people wrote for the service, each a JSON file of the
+    # project's repository, by its path from this file. Absent: none: the
+    # dashboard atomos makes for it alone.
     dashboards: [dashboards/intranet/visits.json]
-    # The other services of the project's it requires: started after each,
-    # not where one fails to start. Default: none.
+    # The other services of the project a service requires, by their names: it
+    # is started after each of them, is not started where one of them fails to
+    # start, and is stopped or restarted with one that is on purpose
+    # (`Requires=`, `After=`). Absent: none: it is started on its own, after
+    # nothing of the project's.
     requires: [readings]
   - name: readings
-    # A program the image has -- coreutils' dd -- copying what the sensor
-    # sends on its serial line into what the service keeps, its own
-    # dataset at /var/lib/readings.
     command: [/usr/bin/dd, if=/dev/ttyUSB0, of=/var/lib/readings/line.raw, bs=64]
-    # The devices it opens, each a word of the one device vocabulary it
-    # shares with the kiosk (Q-193): gpu, audio, microphone, camera,
-    # serial, kvm or gpio. Default: none, and a /dev of its own.
+    # The devices a service opens, each a word of the vocabulary it shares with
+    # the kiosk -- all but `tun`, whose tunnel no service could make. Absent:
+    # none: a `/dev` of its own, with the pseudo devices alone.
     devices: [serial, gpio]
 
-# What the machine shows on its screen. Default: nothing.
+# One page, by its URL, or one program, shown full-screen on the machine's
+# display as one user and nothing else. Absent: nothing.
 kiosk:
-  # The service account it runs as, never root. Required.
+  # The account a kiosk runs as, declared under `users`: on a graphical display
+  # its program's, the compositor running as `atomos-kiosk-screen`. Required:
+  # the account the kiosk runs as; never guessed, and never root.
   user: reports
-  # The page it shows; or `command` (branch.atomos.yaml).
+  # The page a kiosk shows: an absolute `http` or `https` address, written
+  # instead of `command`. Absent: none; one of `url` and `command` is written.
   url: https://intranet.reference.example.com/lobby
-  # Where the page may go besides its own origin. Default: none.
+  # The URL prefixes a kiosk's page may go to besides its own origin:
+  # `https://*.example.com` for a domain and every name below it,
+  # `https://example.com/docs/` for the addresses whose path begins so. Absent:
+  # none: a page goes to its own origin alone.
   allow: [https://cdn.example.com]
-  # Where it may not go, though allowed. Default: none.
+  # The URL prefixes a kiosk's page may not go to though `allow` or its own
+  # origin would let it, written as `allow`'s are: the entry that says most of
+  # an address decides, and where an allowing and a denying one say as much, it
+  # is denied. Absent: none: nothing is denied that `allow` or a page's own
+  # origin lets it reach.
   deny: [https://intranet.reference.example.com/admin/]
-  # A page is shown by a browser on a display server, which follows from
-  # `url`: `display` is written beside `command` alone, `graphical` or
-  # `text` (branch.atomos.yaml).
-  # The one chord that leads out of a graphical kiosk, to the second
-  # console: two or more of Ctrl, Alt, Shift and Super, in that order, and a
-  # function key. Default: none, and no key leads out.
+  # The one key chord that leads an administrator out of a graphical kiosk to
+  # the machine's second console, which carries no login: `Ctrl+Alt+F12`.
+  # Absent: none: no key leads out of the kiosk; refused on `display: text`,
+  # which has no compositor to read it.
   administrator_key: Ctrl+Alt+Shift+F12
-  # How long the screen of a graphical kiosk stays lit without input before
-  # it blanks, a second to a day; any key or touch lights it again and is
-  # not passed on. Default: never blank.
+  # How long a graphical kiosk's screen stays lit with nobody touching the
+  # machine before the compositor turns it off, `10min`; the first touch after
+  # lights it again and presses nothing. Absent: none: the screen never blanks;
+  # refused for a kiosk on `display: text`, which has no compositor to blank it.
   blank_after: 30min
 
-# The operator's own tests, each a claim the image carries: a name and one
-# kind. Default: none.
+# The operator's own tests of the machine. Absent: none: no test of the
+# operator's own; atomos's own claims are asked all the same.
 tests:
-  # The test's name. Required.
+  # The test's name: its claim is `tests:<name>`. Required: the test's name,
+  # which its claim carries.
   - name: nightly-check
-    # A program that ends with 0.
+    # A program by its absolute path, then its arguments, run on the machine
+    # with no shell: the test holds where it ends with 0. Absent: none: a test
+    # writes one kind or steps, and a step one kind or an act.
     command: [/usr/bin/true]
-    # How long a program or a page has. Default: 10s.
+    # A command's or a page's time limit: `30s`, `2min`. Absent: 10s.
     timeout: 30s
   - name: intranet-restarts
-    # Instead of one kind: steps, each one check written as a test is but
-    # for its name, or one act -- `restart` a unit, `disturb` by a word
-    # `atomos test --leave-out` takes, `upgrade` a machine (not built yet).
-    # After an act, and a program, the machine settles: every derived
-    # claim that held is asked again until it holds again, five minutes at
-    # most. A check is asked once; the first that fails ends the test. The
-    # test is taken in a world of its own. Default: none.
+    # A test's checks and acts in place of one kind, done one after the other in
+    # a world of the test's own: each check written as a test is and claimed as
+    # `tests:<name>/<number>`, each act a `restart`, a `disturb` or an
+    # `upgrade`. Absent: none: the test is one check, of the kind it writes.
     steps:
+      # A program by its absolute path, then its arguments, run on the machine
+      # with no shell: the test holds where it ends with 0. Absent: none: a test
+      # writes one kind or steps, and a step one kind or an act.
       - command: [/usr/bin/systemctl, restart, intranet.service]
+        # A command's or a page's time limit: `30s`, `2min`. Absent: 10s.
         timeout: 30s
-      # The unit's lines since the program: a program that reads the
-      # journal itself is refused, this is how a test reads it.
+      # A unit whose lines in the journal are asked of -- since the machine
+      # started, or, in a step after an act, since just before the act: one
+      # holding `contains`, of `message_id`, at `severity` or more severe, every
+      # one of those written, on one line. Absent: none: a test writes one kind
+      # or steps, and a step one kind or an act.
       - journal: intranet.service
+        # What a `file`, a page or a unit's line in its `journal` holds: a line,
+        # or a part of one. Absent: none: whatever the answer holds.
         contains: "ready to serve"
+      # Among a test's steps, a unit stopped and started again, as `systemctl
+      # restart` does it. Absent: none: no unit is restarted.
       - restart: intranet.service
+      # A systemd unit that is active. Absent: none: a test writes one kind or
+      # steps, and a step one kind or an act.
       - unit: intranet.service
-      # The provider it dials hangs up, and it dials again. A disturbance
-      # of what the machine has none of -- `dhcp` here, which leases no
-      # address -- is refused.
+      # Among a test's steps, a disturbance done to the machine once, by the
+      # word `atomos test --leave-out` takes. Absent: none: no disturbance is
+      # done.
       - disturb: provider
       - unit: intranet.service
   - name: intranet-survives-an-upgrade
     steps:
-      # The machine, or a workload, upgraded by name: its place alone,
-      # asked as not built until upgrading is (roadmap M3.158).
+      # Among a test's steps, the machine or a workload, by its name, upgraded
+      # to this build. Absent: none: nothing is upgraded.
       - upgrade: reference
       - unit: intranet.service
   - name: readings-are-imported
-    # A program that reads the file the test places.
     command: [/usr/bin/cmp, /srv/reports/readings.csv, /srv/reports/expected.csv]
-    # Files the test places on the machine just before it is asked, and
-    # removes after it: never in the image, laid in the test's own layer
-    # from the project. A place that is taken fails the test. Each of the
-    # `files` block's shape, of its four fields alone. Default: none.
+    # The files placed on the machine just before the check is asked, and
+    # removed after it. Absent: none: the test places no file.
     files:
-      # The source, beside this file. Required.
+      # The file on the build machine the test places: a path relative to the
+      # file that names the test -- the machine's, or the project's for a test
+      # the project writes -- or an absolute one. Required: the file the test
+      # places; nothing else says it.
       - from: ./readings.csv
-        # Where it is placed, below /srv, /var/lib or /etc, never in the
-        # system. Required.
+        # Where on the machine the file is placed. Required: where the test
+        # places it; nothing else says it.
         to: /srv/reports/readings.csv
-        # Its mode, octal and quoted. Default: Git's, 0644 or 0755.
+        # The placed file's permission bits, octal and quoted: `"0600"`. A
+        # source that is absolute, whose links lead out of the directory of the
+        # file that names the test, or that not everybody may read on the build
+        # machine needs it. Absent: derived: Git's, 0644, or 0755 where the
+        # source's owner may execute it; refused without for a source that is
+        # absolute, whose links lead out of the directory of the file that names
+        # it, or that not everybody may read on the build machine.
         mode: "0640"
-        # Its owner. Default: root.
+        # The account that owns the placed file. Absent: root.
         owner: reports
       - from: ./readings.csv
         to: /srv/reports/expected.csv
   - name: readings-are-kept
-    # What the service is for, asked of it: started again, it keeps what
-    # the sensor sends. A project's own service on a machine that keeps
-    # data or that others reach is held to such a test (decision 0277 §9).
     steps:
       - restart: readings.service
       - command: [/usr/bin/test, -s, /var/lib/readings/line.raw]
   - name: intranet-started-clean
-    # The unit logged a line since the machine started...
+    # A unit whose lines in the journal are asked of -- since the machine
+    # started, or, in a step after an act, since just before the act: one
+    # holding `contains`, of `message_id`, at `severity` or more severe, every
+    # one of those written, on one line. Absent: none: a test writes one kind or
+    # steps, and a step one kind or an act.
     journal: intranet.service
-    # ...of this severity or more severe, as journalctl names them:
-    # emerg, alert, crit, err, warning, notice, info, debug. Default: any.
+    # The severity a `journal` line is at, or more severe -- its `PRIORITY`
+    # field -- by syslog's name: `emerg`, `alert`, `crit`, `err`, `warning`,
+    # `notice`, `info` or `debug`. Absent: none: a line of any severity.
     severity: err
-    # Turned round: no such line. A line once logged is never broken.
+    # Whether the claim is to hold: `false` turns the kind round -- the file not
+    # there, the unit not active. Absent: true.
     holds: false
   - name: intranet-was-started
     journal: intranet.service
-    # A line with this message identifier, 32 hexadecimal digits in small
-    # letters: here systemd's own, "the unit started". Default: any.
+    # The identifier a `journal` line carries in its `MESSAGE_ID` field: 128
+    # bits, as 32 hexadecimal digits in lower case, as systemd's catalogue
+    # writes them. Absent: none: a line of any message identifier.
     message_id: 39f53479d3a045ac8e11786248231fbf
   - name: motd-greets
-    # A file is there.
+    # A file on the machine that is there -- holding `contains`, where that is
+    # written. Absent: none: a test writes one kind or steps, and a step one
+    # kind or an act.
     file: /etc/motd
-    # And holds this text -- here the whole of the file it was copied from.
-    # Default: anything.
+    # What a `file`, a page or a unit's line in its `journal` holds: a line, or
+    # a part of one. Absent: none: whatever the answer holds.
     contains: "${welcome}"
   - name: site-there
-    # A directory is there.
+    # A directory on the machine that is there. Absent: none: a test writes one
+    # kind or steps, and a step one kind or an act.
     directory: /opt/reference/site
   - name: srv-mounted
-    # Something is mounted on the path.
+    # A path on the machine that something is mounted on. Absent: none: a test
+    # writes one kind or steps, and a step one kind or an act.
     mount: /srv
   - name: intranet-runs
-    # A unit is active.
+    # A systemd unit that is active. Absent: none: a test writes one kind or
+    # steps, and a step one kind or an act.
     unit: intranet.service
   - name: nginx-runs
-    # A process of that name runs.
+    # A process that runs, by the name the kernel gives it (`comm`). Absent:
+    # none: a test writes one kind or steps, and a step one kind or an act.
     process: nginx
   - name: forwarding-on
-    # A kernel setting...
+    # A kernel setting, by its `sysctl` name, that holds `value`. Absent: none:
+    # a test writes one kind or steps, and a step one kind or an act.
     sysctl: net.ipv4.ip_forward
-    # ...holds this value. Required with sysctl.
+    # What a `sysctl` is set to, or what a node `json` selects is. Absent: none;
+    # beside `sysctl`, which needs it, refused without; beside `json`, any node
+    # the query selects.
     value: "1"
   - name: wireguard-loaded
-    # A kernel module is loaded.
+    # A kernel module that is loaded. Absent: none: a test writes one kind or
+    # steps, and a step one kind or an act.
     kernel: wireguard
   - name: ada-known
-    # The machine knows the account.
+    # An account the machine knows. Absent: none: a test writes one kind or
+    # steps, and a step one kind or an act.
     user: ada
   - name: adm-known
-    # The machine knows the group.
+    # A group the machine knows. Absent: none: a test writes one kind or steps,
+    # and a step one kind or an act.
     group: adm
   - name: nginx-from-trixie
-    # A Debian package is installed...
+    # A Debian package that is installed -- of a `version` beginning so, where
+    # that is written. Absent: none: a test writes one kind or steps, and a step
+    # one kind or an act.
     package: nginx
-    # ...of a version that begins so. Default: any.
+    # What a `package`'s version begins with. Absent: none: any version
+    # installed.
     version: "1.26"
   - name: resolver-linked
-    # A path is a symbolic link...
+    # A path that is a symbolic link to where `to` says. Absent: none: a test
+    # writes one kind or steps, and a step one kind or an act.
     link: /etc/resolv.conf
-    # ...to this. Required with link.
+    # Where a `link` points, as it is written. Absent: none; beside `link`,
+    # which needs it, refused without.
     to: /run/atomos/resolv.conf
   - name: ssh-listens
-    # Something listens on the port, in the machine's own network.
+    # A port something on the machine listens on, `tcp/22`, asked on the machine
+    # itself, whatever the firewall lets through. Absent: none: a test writes
+    # one kind or steps, and a step one kind or an act.
     listening: tcp/22
   - name: memory-left
-    # At least this much memory is available.
+    # Memory the machine has available, at least: a size, `256MiB`. Absent:
+    # none: a test writes one kind or steps, and a step one kind or an act.
     memory: 256MiB
   - name: room-on-srv
-    # The filesystem the path is on...
+    # A path on a filesystem with `free` space on it, at least. Absent: none: a
+    # test writes one kind or steps, and a step one kind or an act.
     disk: /srv
-    # ...has this much free. Required with disk.
+    # How much a `disk` has free, at least: a size, `1GiB`. Absent: none; beside
+    # `disk`, which needs it, refused without.
     free: 1GiB
   - name: no-telnet
-    # A port answers at the machine's address, asked from outside...
+    # A port of the machine's that answers, `tcp/22`, asked from `from` -- or,
+    # beside `route`, the port a route is asked on. Absent: none: a test writes
+    # one kind or steps, and a step one kind or an act.
     port: tcp/23
-    # ...from this network. Required with every kind asked from outside.
+    # The network a kind asked from outside is asked from: where the prober
+    # stands. Absent: none; with a kind asked from outside, which needs it,
+    # refused without.
     from: lan
-    # false turns the test round. Default: true.
     holds: false
   - name: guests-reach-the-web
-    # A host on `from` reaches a host on this network through the machine.
+    # A network that what is sent from `from` reaches, through the machine.
+    # Absent: none: a test writes one kind or steps, and a step one kind or an
+    # act.
     route: fibre
     port: tcp/443
     from: guests
   - name: no-echo-out-from-guests
-    # An echo is answered through the machine.
+    # A network on which a host answers an echo sent from `from`, through the
+    # machine. Absent: none: a test writes one kind or steps, and a step one
+    # kind or an act.
     ping: fibre
     from: guests
     holds: false
   - name: debian-found
-    # The machine's resolver answers the name.
+    # A name the machine's resolver answers with an address, asked from `from`
+    # at its address on `network`. Absent: none: a test writes one kind or
+    # steps, and a step one kind or an act.
     resolves: deb.debian.org
-    # At its address on this network, which is `from` itself: a client
-    # reaches the machine on its own network alone. Default: on `from`.
+    # The network at whose address the machine is asked, beside a `port`,
+    # `resolves`, `http`, `tls`, `reachable`, `encrypted`, `audit` or `latency`:
+    # another than `from` only for a `port` or `reachable` turned round, and for
+    # `reachable: []`. Absent: `from`: the machine is asked at its address
+    # there.
     network: lan
-    # Marked authenticated. Default: false.
+    # Whether the answer to a name `resolves` is to be authenticated: the
+    # resolver checked its signatures (DNSSEC) and says so. Absent: false: any
+    # answer, authenticated or not.
     authenticated: true
     from: lan
   - name: no-rebinding
     resolves: rebind.example.org
-    # With this address among its answers. Default: any.
+    # An IPv4 address a name `resolves` to, among those it is answered with.
+    # Absent: none: any address it is answered with.
     address: 192.168.10.5
     from: lan
     holds: false
   - name: intranet-up
-    # A page answers...
+    # A page, by its URL, that the machine answers with `status` -- holding
+    # `contains`, where that is written -- asked from `from` at its address on
+    # `network`. Absent: none: a test writes one kind or steps, and a step one
+    # kind or an act.
     http: http://gateway.lan.reference.example.com:8080/
     network: lan
-    # ...with this status. Default: 200.
+    # The HTTP status a page is answered with, 100 to 599. Absent: 200.
     status: 200
     contains: reference
     timeout: 30s
     from: lan
   - name: intranet-takes-a-note
     http: http://gateway.lan.reference.example.com:8080/notes/today.json
-    # The request's method, in capitals. Default: GET.
+    # The method a page is asked with, in capitals as RFC 9110 names it (section
+    # 9): `POST`. Absent: GET: the request curl sends, a page asked for.
     method: PUT
-    # A file on the build machine, relative to this file, sent as the
-    # request's content, its media type by its ending; read when the
-    # machine is tested, a mebibyte at most, and never put into the image.
-    # Default: none.
+    # The file a page's request carries as its content, beside a method whose
+    # request carries one: a path on the build machine, relative to the file
+    # that names it, or absolute. `atomos test` reads it and hands it to the
+    # prober alone, never into the image. Absent: none: the request carries no
+    # content.
     body: note.json
     status: 201
     from: lan
   - name: intranet-says-it-is-up
     http: http://gateway.lan.reference.example.com:8080/state.json
-    # An RFC 9535 JSONPath query: the answer is a JSON document in which it
-    # selects a node... Default: none.
+    # A JSONPath query (RFC 9535) into a page's answer, its patterns I-Regexps
+    # (RFC 9485) and never beside `contains`: it holds where it selects a node
+    # -- with `value`, a node that is that value. Absent: none: whatever the
+    # answer holds.
     json: $.state
-    # ...that is this value. Default: any node.
     value: up
     from: lan
   - name: clock-keys-trusted
-    # A name is served with a certificate the instance's root trusts.
+    # A name the machine serves a certificate for that the world or the instance
+    # trusts -- on 443, or on the port after a colon -- asked from `from` at its
+    # address on `network`. Absent: none: a test writes one kind or steps, and a
+    # step one kind or an act.
     tls: gateway.lan.reference.example.com:4460
-    # Still valid this long from the moment it is asked. Default: now.
+    # How long a `tls` certificate is to stay valid at least, from the moment it
+    # is asked: a duration in whole seconds, `30d`. Absent: none: the
+    # certificate is to be valid now.
     valid_for: 1h
     from: lan
   - name: clock-told
-    # The machine's clock answers on this network.
+    # The network at whose address the machine's clock answers a time request
+    # sent from `from`. Absent: none: a test writes one kind or steps, and a
+    # step one kind or an act.
     ntp: lan
     from: lan
   - name: lan-addressed
-    # A client is handed an address in this run, or `any`.
+    # Where an address the machine hands a client on `from` is: a run of
+    # addresses, `192.168.10.100-192.168.10.200`, as a network's `dhcp` is
+    # written, or `any`. Absent: none: a test writes one kind or steps, and a
+    # step one kind or an act.
     dhcp: 192.168.10.100-192.168.10.200
     from: lan
   - name: guests-see-nothing
-    # Exactly these ports answer; [] for none.
+    # The ports that answer at the machine's address on `network`, asked from
+    # `from` -- of every TCP port, the UDP ones a scanner can tell, and DHCP's,
+    # asked as a client asks where `from` is `network` -- and no others:
+    # `[tcp/443]`, or `[]` for none. Absent: none: a test writes one kind or
+    # steps, and a step one kind or an act.
     reachable: []
     network: guests
     from: guests
   - name: clock-keys-encrypted
-    # The TCP port speaks TLS.
+    # A TCP port that speaks TLS, `tcp/443`, asked from `from` at the machine's
+    # address on `network`. Absent: none: a test writes one kind or steps, and a
+    # step one kind or an act.
     encrypted: tcp/4460
     from: lan
   - name: ssh-holds-up
-    # An auditor finds nothing weak: `ssh`, or a TLS server by its name.
+    # What an auditor finds nothing weak in, asked from `from` at the machine's
+    # address on `network`: `ssh`, the SSH server, or a TLS server by its name,
+    # on 443 or on the port after a colon. Absent: none: a test writes one kind
+    # or steps, and a step one kind or an act.
     audit: ssh
     from: lan
   - name: intranet-quick
-    # A connection to the TCP port is made...
+    # A TCP port of the machine's that answers `within` a time, asked from
+    # `from` at its address on `network`: the time a connection takes to be
+    # made, the middle of five. Absent: none: a test writes one kind or steps,
+    # and a step one kind or an act.
     latency: tcp/8080
-    # ...within this time, the middle of five. Required with latency.
+    # How long a `latency` connection takes at most: a duration, `5ms`. Absent:
+    # none; beside `latency`, which needs it, refused without.
     within: 50ms
     from: lan
 
-# Warnings the configuration knows it raises, each with why it is right
-# anyway. Default: none.
+# The warnings the file's lines raise that it knows of, each with why the
+# machine is right anyway. Absent: none: nothing acknowledged, so each held
+# warning a line of this file raises stops the build.
 acknowledge:
-  # The warning's identifier. Required.
+  # The identifier of the finding an acknowledgement answers, as the finding's
+  # page is named, `dns-without-dnssec`. Required: the warning acknowledged; an
+  # acknowledgement of nothing says nothing.
   - warning: pool-without-integrity
-    # Which of its findings: the pool, the network, the account its entry
-    # raises one for each of -- required where it has one, refused where it
-    # has none.
+    # Which of the entry's findings the acknowledgement answers, where the
+    # warning's page names a subject; required where the warning is raised once
+    # for each subject, refused where it is raised once at most. Absent: none,
+    # where the warning is raised once at most, and refused written there;
+    # refused where the warning is raised once for each subject: which of the
+    # entry's findings the acknowledgement answers, where the warning's page
+    # names a subject.
     subject: archive
-    # The digest of the facts it is given for, as the refusal of the finding
-    # says it to copy: it answers those facts alone, and lapses the day they
-    # change. Required of every finding of the configuration: one without
-    # answers nothing, and the refusal names the digest to write.
+    # The SHA-256 digest of the facts an acknowledgement answers, as the refusal
+    # of its finding says it to copy: it answers those facts alone, and lapses
+    # the day they change. Absent: required of every finding of the
+    # configuration, as the refusal of the finding says it to copy: it answers
+    # the facts of that digest alone; without it the acknowledgement answers
+    # nothing, and the refusal names the digest. Refused on a finding of the
+    # hardware.
     digest: 9acfbbfea3079d5820ac5dac50f1aa1cafdbad099c18e166301090615a17df33
-    # Why, a sentence of three words at least. Required.
+    # Why the configuration is right anyway, in a sentence. Required: why the
+    # configuration is right anyway; an acknowledgement without a reason is a
+    # dismissal.
     because: the archive keeps copies of what the backup holds, and loses nothing alone
-    # The last day it answers, YYYY-MM-DD; from the day after, the finding
-    # holds again. Default: none, it answers until taken out.
+    # The last day the acknowledgement answers, `YYYY-MM-DD`: from the day
+    # after, the finding holds again. Absent: none: the acknowledgement answers
+    # until it is taken out; written, until that day, YYYY-MM-DD; required of an
+    # acknowledgement of `older-cryptography-excepted`, a year ahead at the
+    # most; refused on a finding of the hardware.
     expires: 2030-12-31
   - warning: pool-redundancy-lowered
     subject: system
@@ -672,17 +934,18 @@ acknowledge:
     subject: intranet
     digest: 3b8f54341b35091ebbcc03f4986e635c9a05b572f0a9da7da741b37b6a2e0a44
     because: the exporter answers a token alone, of an account that reads its status page
-  # The copy that replaces atomos's compressed swap (`files`, above): the
-  # memory module stands down for it, which the build holds until this.
   - warning: conflict-displacement
     subject: path:/etc/systemd/zram-generator.conf
     digest: ac382391e83d65c27ae4abd5fa14df2cd36ec58d8d4500d3d6394a73306c868e
     because: a quarter of the memory as swap leaves the rest to the services this machine runs
-  # The copy that replaces atomos's greeting of an SSH login (`files`,
-  # above): the identity module stands down for it, held until this.
   - warning: conflict-displacement
     subject: path:/etc/motd
     digest: 5456a00814eecda5b0df93687d8b277a9833721925ce6fd165b45c68612565cf
     because: the gateway greets a login with the operator's own notice
 
+# How new versions reach the machine: the networks on which its receiver takes
+# the versions an administrator publishes. Absent: choice-not-written: on a
+# single machine on the project's networks where it admits an administrator, who
+# could sign a version -- its `reachable_from`; nothing elsewhere; refused where
+# the project admits none, and naming a network on a class.
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone

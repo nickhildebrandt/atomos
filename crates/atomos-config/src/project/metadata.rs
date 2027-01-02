@@ -37,15 +37,12 @@ use crate::warnings::{self, Warning};
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EmergencyContact {
-    /// The duty whoever is reached holds -- `IT service desk`, `Network
-    /// operations on call` -- on one line.
+    /// Described in [`Self::BLOCK`] as `duty`.
     pub duty: Spanned<String>,
-    /// A telephone number that reaches whoever holds the duty, as ITU-T
-    /// E.164 writes it: `+` and its digits, `+49 30 1234567`.
+    /// Described in [`Self::BLOCK`] as `phone`.
     #[serde(default)]
     pub phone: Option<Spanned<String>>,
-    /// A mailbox that reaches whoever holds the duty, a plain address as an
-    /// administrator's `mail` is written.
+    /// Described in [`Self::BLOCK`] as `mail`.
     #[serde(default)]
     pub mail: Option<Spanned<String>>,
 }
@@ -67,17 +64,19 @@ impl Described for EmergencyContact {
                     "duty",
                     Kind::Identity,
                     Absence::Refused("the duty whoever is reached holds, on one line"),
-                    "The duty whoever is reached holds -- `IT service desk`, `Network operations \
-                        on call` -- on one line.",
-                ),
+                    "The duty whoever an emergency contact reaches holds, on one line and never a \
+                        person's name: `IT service desk`, `Network operations on call`.",
+                )
+                .naming("a duty"),
                 Field::of(
                     phone,
                     "phone",
                     Kind::Fact,
                     Absence::Nothing("no telephone number: the duty is reached by its mailbox"),
-                    "A telephone number that reaches whoever holds the duty, as ITU-T E.164 \
-                        writes it: `+` and its digits, `+49 30 1234567`.",
-                ),
+                    "A telephone number that reaches whoever holds an emergency contact's duty, \
+                        as ITU-T E.164 writes it: `+` and its digits, `+49 30 1234567`.",
+                )
+                .naming("a telephone number"),
                 Field::of(
                     mail,
                     "mail",
@@ -85,7 +84,8 @@ impl Described for EmergencyContact {
                     Absence::Nothing("no mailbox: the duty is reached by its telephone number"),
                     "A mailbox that reaches whoever holds the duty, a plain address as an \
                         administrator's `mail` is written.",
-                ),
+                )
+                .naming("a mail address"),
             ],
         }
     };

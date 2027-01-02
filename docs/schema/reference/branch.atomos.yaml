@@ -4,86 +4,195 @@
 # Each field's meaning and default are said where it is first written, in
 # reference.atomos.yaml; what is said here is the alternative.
 
-# How the image reaches its machine: `installation`, onto its own disks, or
-# `vm`, a virtual machine, whose disk the installer writes in its hypervisor's
-# format (decision 0141). A choice, written on every machine; installation
-# is recommended.
+# How the image reaches the machine it runs on. Absent: choice-not-written: on
+# every machine; installation is recommended.
 target: vm
 
+# The project's networks the machine is on, and what is the machine's own on
+# each. Absent: none, and no network at all.
 networks:
+  # The project's network the machine is on, by its name. Required: which of the
+  # project's networks the machine is on.
   - network: vaduz-lan
+    # Whether the machine runs the network or only joins it; only joining, the
+    # lesser role, opens nothing and is assumed where nothing is written.
+    # Absent: consumer, the lesser: it joins the network and runs nothing on it.
     role: provider
   - network: vaduz-uplink
 
+# Where the machine's resolver forwards the names it does not serve, whether it
+# checks DNSSEC, and the name those resolvers prove over TLS. Absent: none: the
+# machine resolves what it does not serve itself, from the root; refused on a
+# machine that serves a network and has a way out, which needs resolvers to
+# forward to.
 dns:
+  # The DNS resolvers a machine forwards the queries it cannot answer itself to,
+  # by address, each asked by how fast it answers, never by the order written.
+  # At least two of them; asked over TLS, each agrees a post-quantum key
+  # exchange, and DNS4EU's, which do not, are refused. Required: which
+  # resolvers; `dns` written is written for them, and atomos cannot know whose
+  # the operator trusts.
   upstream: [9.9.9.9, 149.112.112.112]
-  # Every answer is checked against the root's keys, the standard; written
-  # only as false, which passes them on unchecked and is acknowledged.
+  # Whether the machine's resolver checks every answer's DNSSEC signatures
+  # against the root's keys before passing it on: written only as `false`, which
+  # passes answers on unchecked and which the build warns of. Absent: true, the
+  # standard: every answer checked against the root's keys; written only as
+  # `false`, which passes answers on unchecked (`dns-without-dnssec`); `true`
+  # written states nothing, and is refused.
   dnssec: false
 
+# What one network may reach of another through the machine. Absent: nothing is
+# permitted.
 firewall:
+  # The firewall's permissions to forward traffic through the machine, each from
+  # one network to another, narrowed to ports and held to rates where it says
+  # so; everything else is denied. Absent: none: everything not written is
+  # denied.
   routes:
+    # The network the permitted traffic comes from. Required: where the route
+    # starts; a route from anywhere would open everything.
     - from: vaduz-lan
+      # The network the permitted traffic goes to. Required: where the route
+      # goes; a route to anywhere would open everything.
       to: vaduz-uplink
 
+# The operator's own accounts on the machine, and their groups. Absent: none: no
+# account of the operator's own.
 users:
+  # The account's login name, by the grammar of names; never `root`, which every
+  # image has. Required: the account's name.
   - name: display
+    # Whether an account exists for a service rather than for a person, which
+    # gives it a system id, a group of its own containing only it, no password,
+    # no login shell, no home and nothing that would let anybody in. Required: a
+    # person's account or a program's; taken for a person's, an account had the
+    # more rights.
     service: true
 
+# Debian packages to install on the machine, without the packages they
+# recommend. Absent: none: no Debian package beyond the image's own.
 packages: [foot]
 
+# One page, by its URL, or one program, shown full-screen on the machine's
+# display as one user and nothing else. Absent: nothing.
 kiosk:
+  # The account a kiosk runs as, declared under `users`: on a graphical display
+  # its program's, the compositor running as `atomos-kiosk-screen`. Required:
+  # the account the kiosk runs as; never guessed, and never root.
   user: display
-  # A program by its absolute path, in place of `url`.
+  # The application a kiosk shows instead of a page: its absolute path and its
+  # arguments, run as they are written. Absent: none; one of `url` and `command`
+  # is written.
   command: [/usr/bin/foot, --fullscreen]
-  # A fact of the program's, written beside `command`: `graphical`, drawn
-  # by a display server, or `text`, alone on the first console, as here.
+  # What a kiosk's application is shown on, `graphical` or `text`: written
+  # beside `command`, never beside `url`, whose page is shown on a graphical
+  # screen. Absent: graphical beside `url`, which a page is shown on, and
+  # written there refused; refused where not written beside `command`, as what a
+  # program draws on is a fact of the program.
   display: text
 
+# The project's domain kept pointing at the machine's public address. Absent:
+# none: nothing on this machine keeps the domain pointing at it.
 dyndns:
-  # A DNS UPDATE to the zone's primary server, signed with TSIG.
+  # The zone's primary server a dynamic DNS record is kept at by DNS UPDATE over
+  # TLS: a DNS name or an IPv4 address its certificate proves, with a port after
+  # a colon where it is not 853 -- never 53. Written in place of `dyndns2`.
+  # Absent: none; one of `dyndns2` and `rfc2136` is written.
   rfc2136: ns1.example.net
-  # The TSIG key's name. Required with rfc2136.
+  # The name of the shared TSIG key an RFC 2136 dynamic update is signed with,
+  # as the DNS server knows it: for `rfc2136`. Absent: none; beside `rfc2136`,
+  # which needs it, refused without.
   key_name: vaduz-update
-  # The TSIG key, a vault reference. Required with rfc2136.
+  # The shared TSIG key the update is signed with, for `rfc2136`. Absent: none;
+  # beside `rfc2136`, which needs it, refused without.
   key: vault:vaduz-tsig
-  # An HTTPS URL that answers with the public address, behind somebody
-  # else's NAT. Default: the exposed network's own address.
+  # Where a machine behind somebody else's NAT asks what its public address is,
+  # an HTTPS URL that answers with the address alone. Absent: the exposed
+  # network's own address.
   address_from: https://checkip.example.net
 
+# The machine's ZFS pools, and the datasets mounted from them. Absent: none, and
+# a stateless machine.
 pools:
+  # The pool's name in ZFS, which `zpool import` finds it by and the installer
+  # and the settings file refer to it by. Required: the pool's name, which the
+  # installer and the settings name it by.
   - name: data
-    # The pool's partition on the disk the installer writes. Required with
-    # `target: vm`, and refused with any other.
+    # The room a virtual machine's pool's partition offers on the disk the build
+    # makes, sparse, so that the host pays for what is written alone: required
+    # on a virtual machine, refused on any other target, whose pools are as
+    # large as the disks the installer finds. Absent: none; refused on a virtual
+    # machine, where only the operator knows the room the machine will need.
     capacity: 8GiB
+    # How many disks a pool needs: the installer refuses an assignment of fewer.
+    # Required: how many disks; a wrong count silently changes what the pool
+    # keeps.
     disks: 1
+    # The ZFS datasets of a pool, each by its name inside the pool and the
+    # absolute path it is mounted at. Absent: none: no dataset of the operator's
+    # own on it.
     datasets:
+      # The dataset's name inside the pool. Required: the dataset's name,
+      # `<pool>/<name>`.
       - name: srv
+        # The absolute path the dataset is mounted at. Required: where it is
+        # mounted; nothing else says it.
         path: /srv
 
+# The machine's vault, the encrypted store of its secrets, and how it opens at
+# boot. Absent: none; refused where anything needs a vault -- a secret
+# referenced, SSH's host key on a pool, an encrypted pool, the backup's keys --
+# as the way decides who can open the machine's secrets.
 vault:
+  # How the machine's vault opens at boot: `tpm` by a key the TPM releases,
+  # `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual
+  # machine's hypervisor hands it. Required: choice-not-written: the block's one
+  # field: `vault` written says how it opens.
   unlock: hypervisor
 
-# How versions reach the machine, where the project admits an
-# administrator: `reachable_from`, the networks the machine's receiver
-# answers on, where an administrator's `atomos publish` pushes each version
-# over mutual TLS -- the receiver admits a certificate issued for this
-# machine alone. A choice, written on a single machine where the project
-# admits an administrator; recommended: the networks the project runs that
-# the machine is on, but one the internet reaches into or one whose DHCP
-# pool hands an address to any device, until `for: guests` names a network
-# for guests -- here none, as vaduz-lan's pool hands its addresses out.
-# Written empty, no network: versions by an
-# installer stick alone, nothing listening for a push, which weakens the
-# machine and is acknowledged. Refused on a class, which runs no receiver.
+# How new versions reach the machine: the networks on which its receiver takes
+# the versions an administrator publishes. Absent: choice-not-written: on a
+# single machine on the project's networks where it admits an administrator, who
+# could sign a version -- its `reachable_from`; nothing elsewhere; refused where
+# the project admits none, and naming a network on a class.
 updates:
+  # The networks the machine's update receiver answers on, where an
+  # administrator's `atomos publish` reaches it from. Written empty, none:
+  # versions come by an installer stick alone, with no receiver, no account and
+  # no opening, and every version, a fix of a flaw among them, waits for
+  # somebody at the machine. Required: the block's one field: `updates` written
+  # says where its receiver answers; written empty, nowhere, and versions reach
+  # the machine by stick alone (`updates-by-stick-alone`).
   reachable_from: []
 
+# The warnings the file's lines raise that it knows of, each with why the
+# machine is right anyway. Absent: none: nothing acknowledged, so each held
+# warning a line of this file raises stops the build.
 acknowledge:
+  # The identifier of the finding an acknowledgement answers, as the finding's
+  # page is named, `dns-without-dnssec`. Required: the warning acknowledged; an
+  # acknowledgement of nothing says nothing.
   - warning: dns-without-dnssec
+    # The SHA-256 digest of the facts an acknowledgement answers, as the refusal
+    # of its finding says it to copy: it answers those facts alone, and lapses
+    # the day they change. Absent: required of every finding of the
+    # configuration, as the refusal of the finding says it to copy: it answers
+    # the facts of that digest alone; without it the acknowledgement answers
+    # nothing, and the refusal names the digest. Refused on a finding of the
+    # hardware.
     digest: 3ab8910d9335d1a26ca1ea2d7cffa877b6bf070babb704c455612eff8be0cc2e
+    # Why the configuration is right anyway, in a sentence. Required: why the
+    # configuration is right anyway; an acknowledgement without a reason is a
+    # dismissal.
     because: the branch's provider strips the signatures, which its vendor is fixing
   - warning: pool-without-integrity
+    # Which of the entry's findings the acknowledgement answers, where the
+    # warning's page names a subject; required where the warning is raised once
+    # for each subject, refused where it is raised once at most. Absent: none,
+    # where the warning is raised once at most, and refused written there;
+    # refused where the warning is raised once for each subject: which of the
+    # entry's findings the acknowledgement answers, where the warning's page
+    # names a subject.
     subject: data
     digest: 5f7cb9d76abe931fc45b8f6d285e1a7f918d35da85d6617670de509de12d9036
     because: the hypervisor keeps the virtual disk on redundant storage
@@ -94,6 +203,15 @@ acknowledge:
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the hypervisor's own backup keeps the branch's virtual disks
 
+# Console and X keyboard layout, e.g. `de`. Absent: choice-not-written: on every
+# machine; us is recommended.
 keyboard: us  # the console's layout, for a passphrase typed at boot
+# Locale, e.g. `de_DE.UTF-8`. Absent: choice-not-written: on every machine;
+# C.UTF-8 is recommended.
 locale: C.UTF-8  # messages and formats; a person's language where people use it
+# The share of the memory left once what the machine runs has its share that
+# ZFS's file cache may take, on a machine with a pool. Absent:
+# choice-not-written: on every machine with a pool, the share of the memory
+# ZFS's file cache may take; 50% is recommended; refused on a machine without
+# one.
 file_cache: 50%  # of the memory left once what the machine runs has its share

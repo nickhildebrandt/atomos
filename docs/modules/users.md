@@ -20,8 +20,8 @@ picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `users[].name` | string | — | yes | The login name. 1 to 32 characters: a lowercase letter or `_`, then lowercase letters, digits, `_` and `-`. Each name once per file |
-| `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each is one Debian makes or one a declared account brings, and has to exist in the image when the account is made |
+| `users[].name` | string | — | yes | The login name, [a name](../schema/rules.md#names) as every account's is: 1 to 32 characters, a lowercase letter, then lowercase letters, digits and `-`. Each name once per file |
+| `users[].groups` | list of strings | none: no group but its own | no | Groups it joins besides its own. Each is one Debian makes or one a declared account brings, and has to exist in the image when the account is made. Written empty, it is refused |
 | `users[].shell` | absolute path | none: a choice | on a person's account | The login shell of a person's account; `/bin/bash` is recommended. Refused on a service user |
 | `users[].service` | boolean | — | yes | `true` makes this a service user, `false` a person's account: a fact atomos does not guess ([decision 0100](../decisions/0100-no-implicit-choices.md)) |
 | `users[].uid` | integer | the id its name leads to | no | The account's id. It may be written on any account; it is needed where the one its name leads to would be another declared account's too, which the check refuses naming both and a free id: the number its files on a pool or a mount carry (Q-125). A person's from 1000 to 59999, a service user's from 100 to 999 |

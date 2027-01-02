@@ -262,20 +262,17 @@ const PART: &str = "# The atomos Desktop";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Desktop {
-    /// The people who sit at the machine: persons' accounts `users`
-    /// declares, each once -- one, until the login screen exists. Required:
-    /// a desktop session is for the people it names.
+    /// Described in [`Self::BLOCK`] as `users`.
+    ///
+    /// A list, as the login screen, once built, lets each of several people
+    /// log in (roadmap M22.17); until then coherence refuses a second one.
     pub users: Vec<Spanned<String>>,
 
-    /// The applications the desktop takes, these alone, each once: `[]` for
-    /// the session alone. Not beside `without`; absent, with it absent too,
-    /// every application.
+    /// Described in [`Self::BLOCK`] as `applications`.
     #[serde(default)]
     pub applications: Option<Spanned<Vec<Spanned<Application>>>>,
 
-    /// The applications the desktop leaves out, each once, of every one it
-    /// would take: an application atomos adds later comes all the same. Not
-    /// beside `applications`.
+    /// Described in [`Self::BLOCK`] as `without`.
     #[serde(default)]
     pub without: Option<Spanned<Vec<Spanned<Application>>>>,
 }
@@ -406,7 +403,8 @@ impl Described for Desktop {
         };
         &Block {
             name: "Desktop",
-            help: "The desktop session.",
+            help: "A desktop session of the atomos Desktop, for the person who sits at the \
+                machine.",
             closed: true,
             fields: &[
                 Field::of(
@@ -417,10 +415,10 @@ impl Described for Desktop {
                         "the people who sit at the machine, persons `users` declares; nobody is \
                             guessed to, and a session for nobody is refused",
                     ),
-                    "The people who sit at the machine: persons' accounts `users` declares, each \
-                        once -- one, until the login screen exists. Required: a desktop session \
-                        is for the people it names.",
-                ),
+                    "The person who sits at the machine: one person's account, which `users` \
+                        declares; the session opens for them at boot.",
+                )
+                .naming("account names"),
                 Field::of(
                     applications,
                     "applications",
@@ -429,9 +427,9 @@ impl Described for Desktop {
                         "none: every application of the atomos Desktop Utilities, one atomos adds \
                             later too",
                     ),
-                    "The applications the desktop takes, these alone, each once: `[]` for the \
-                        session alone. Not beside `without`; absent, with it absent too, every \
-                        application.",
+                    "The applications of the atomos Desktop a desktop session takes, these \
+                        alone, each once: `[]` for the session alone. Written instead of \
+                        `without`.",
                 ),
                 Field::of(
                     without,
@@ -441,9 +439,9 @@ impl Described for Desktop {
                         "none: every application of the atomos Desktop Utilities, one atomos adds \
                             later too",
                     ),
-                    "The applications the desktop leaves out, each once, of every one it would \
-                        take: an application atomos adds later comes all the same. Not beside \
-                        `applications`.",
+                    "The applications a desktop session leaves out, each once, of every one it \
+                        would take: an application atomos adds later comes all the same. Written \
+                        instead of `applications`.",
                 ),
             ],
         }

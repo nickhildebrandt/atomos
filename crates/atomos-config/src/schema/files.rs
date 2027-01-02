@@ -45,64 +45,50 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileCopy {
-    /// Source path on the build machine, relative to the configuration file.
+    /// Described in [`Self::BLOCK`] as `from`.
     pub from: Spanned<String>,
 
-    /// Absolute destination path inside the image.
+    /// Described in [`Self::BLOCK`] as `to`.
     pub to: Spanned<String>,
 
-    /// Permission bits, octal and quoted: `"0644"` (Q-337). An unquoted
-    /// number is refused as it is read -- YAML reads `0644` as octal or as
-    /// decimal by its version. Absent means `0644`, or `0755` for a source
-    /// its owner may execute; required for a `from` outside the project and
-    /// for a source private on disk ([`crate::inputs`]). A tree's
-    /// directories take it as `chmod X` does.
+    /// Described in [`Self::BLOCK`] as `mode`.
+    ///
+    /// Q-337. A relative source whose links lead out of the project, and
+    /// one private on disk, are refused without it by [`crate::inputs`].
     #[serde(default)]
     pub mode: Option<Spanned<Mode>>,
 
-    /// Owning user, by name (C-4, Q-337). Absent means `root`, which is what
-    /// the filesystem gives a file the build writes.
+    /// Described in [`Self::BLOCK`] as `owner`.
+    ///
+    /// C-4, Q-337.
     #[serde(default)]
     pub owner: Option<Spanned<String>>,
 
-    /// Owning group, by name, as `owner`. Absent means `root`.
+    /// Described in [`Self::BLOCK`] as `group`.
     #[serde(default)]
     pub group: Option<Spanned<String>>,
 
-    /// Copy a whole directory tree rather than one file.
+    /// Described in [`Self::BLOCK`] as `recursive`.
     ///
-    /// Asked for, never inferred. A source that has become a directory would
-    /// otherwise silently turn one file into a thousand.
-    ///
-    /// Where it was written, so that a claim about the tree can point at it.
+    /// Kept with where it was written, so that a claim about the tree can
+    /// point at it.
     #[serde(default)]
     pub recursive: Option<Spanned<bool>>,
 
-    /// Whether names beginning with a dot come along, for a recursive copy.
-    ///
-    /// Required when `recursive` is set, and meaningless without it. There is
-    /// no default because both answers are wrong often enough: leaving them
-    /// out drops an `.htaccess` without saying so, taking them along ships a
-    /// `.git` directory into the image.
+    /// Described in [`Self::BLOCK`] as `dot_files`.
     #[serde(default)]
     pub dot_files: Option<Spanned<bool>>,
 
-    /// That this copy replaces a file atomos writes itself (Q-099).
+    /// Described in [`Self::BLOCK`] as `replaces_atomos`.
     ///
-    /// Every file atomos writes has one writer, and a copy over one is refused
-    /// unless the configuration says, here, that it means it -- never through a
-    /// switch on the command line. Only for one named file, never where the
-    /// hardening lives, and never over a file another block of the
-    /// configuration describes: that would be two answers in one file.
+    /// Q-099: every file atomos writes has one writer, and a copy over one
+    /// says so here -- never through a switch on the command line.
     #[serde(default)]
     pub replaces_atomos: Option<Spanned<bool>>,
 
-    /// What the supplier of what this copy brings in says of it (decision
-    /// 0281, R3; roadmap M4.105): its bill of materials and its statements
-    /// on vulnerabilities, each a path resolved as `from` is, and read by
-    /// its content -- CycloneDX's JSON or OpenVEX. A document that names
-    /// the SHA-256 of what it describes is held to the bytes copied, and
-    /// refused where it names other bytes; the advisory step matches the
+    /// Described in [`Self::BLOCK`] as `security_documents`.
+    ///
+    /// Decision 0281, R3; roadmap M4.105. The advisory step matches the
     /// components a bill declares as the copy's, and says each statement
     /// beside the finding it speaks of. A supplier's program is never
     /// refused for having come by `files:` (Q11).
@@ -156,89 +142,93 @@ impl Described for FileCopy {
                     "from",
                     Kind::Fact,
                     Absence::Refused("what is copied; nothing else says it"),
-                    "Source path on the build machine, relative to the configuration file.",
-                ),
+                    "The copy's source on the build machine: a path relative to the \
+                        configuration file, which never climbs out of its directory, or an \
+                        absolute one.",
+                )
+                .naming("a relative or absolute path"),
                 Field::of(
                     to,
                     "to",
                     Kind::Fact,
                     Absence::Refused("where it goes in the image; nothing else says it"),
-                    "Absolute destination path inside the image.",
-                ),
+                    "Where the copy lands in the image, an absolute path.",
+                )
+                .naming("an absolute path"),
                 Field::of(
                     mode,
                     "mode",
                     Kind::Fact,
                     Absence::Derived(
                         "derived: Git's, 0644, or 0755 where the source's owner may execute it; \
-                            refused without for an absolute `from`",
+                            refused for a source outside the project -- an absolute `from`, or \
+                            one whose links lead out -- and for one private on disk",
                     ),
-                    "Permission bits, octal and quoted: `\"0644\"` (Q-337). An unquoted number is \
-                        refused as it is read -- YAML reads `0644` as octal or as decimal by its \
-                        version. Absent means `0644`, or `0755` for a source its owner may \
-                        execute; required for a `from` outside the project and for a source \
-                        private on disk. A tree's directories take it as `chmod X` does.",
-                ),
+                    "The copy's permission bits, three or four octal digits, quoted: \
+                        `\"0644\"`; an unquoted number is refused, as YAML reads it as octal or \
+                        decimal by its version, and so is a setuid or setgid bit. A tree's \
+                        directories take it as `chmod X` does.",
+                )
+                .naming("an octal mode"),
                 Field::of(
                     owner,
                     "owner",
                     Kind::Fact,
                     Absence::Filled("root"),
-                    "Owning user, by name (C-4, Q-337). Absent means `root`, which is what the \
-                        filesystem gives a file the build writes.",
-                ),
+                    "The account that owns the copy, by its name, never its number.",
+                )
+                .naming("an account's name"),
                 Field::of(
                     group,
                     "group",
                     Kind::Fact,
                     Absence::Filled("root"),
-                    "Owning group, by name, as `owner`. Absent means `root`.",
-                ),
+                    "The group that owns the copy, by its name, never its number.",
+                )
+                .naming("a group's name"),
                 Field::of(
                     recursive,
                     "recursive",
                     Kind::Fact,
                     Absence::Filled("false, one file"),
-                    "Copy a whole directory tree rather than one file. Asked for, never inferred. \
-                        A source that has become a directory would otherwise silently turn one \
-                        file into a thousand. Where it was written, so that a claim about the tree \
-                        can point at it.",
+                    "Whether a file entry copies a whole directory tree rather than one file: \
+                        asked for, never inferred, as a source that has become a directory would \
+                        otherwise silently turn one file into a thousand.",
                 ),
                 Field::of(
                     dot_files,
                     "dot_files",
                     Kind::Fact,
                     Absence::Nothing(
-                        "none; beside `recursive: true`, which needs it, refused without",
+                        "none: one file has no names to take along; beside `recursive: true`, \
+                            refused",
                     ),
-                    "Whether names beginning with a dot come along, for a recursive copy. Required \
-                        when `recursive` is set, and meaningless without it. There is no default \
-                        because both answers are wrong often enough: leaving them out drops an \
-                        `.htaccess` without saying so, taking them along ships a `.git` directory \
-                        into the image.",
+                    "Whether a recursive copy takes along the names beginning with a dot: \
+                        written beside `recursive: true` and refused without it, as both answers \
+                        are wrong often enough -- leaving them out drops an `.htaccess`, taking \
+                        them along ships a `.git` directory into the image.",
                 ),
                 Field::of(
                     replaces_atomos,
                     "replaces_atomos",
                     Kind::Opening,
                     Absence::Nothing("none: nothing atomos writes is replaced"),
-                    "That this copy replaces a file atomos writes itself (Q-099). Every file \
-                        atomos writes has one writer, and a copy over one is refused unless the \
-                        configuration says, here, that it means it -- never through a switch on \
-                        the command line. Only for one named file, never where the hardening \
-                        lives, and never over a file another block of the configuration describes: \
-                        that would be two answers in one file.",
+                    "Whether a copied file takes the place of a file atomos writes itself: such a \
+                        copy is refused unless this says so, and refused all the same for a tree, \
+                        where the hardening lives and over a file another block of the \
+                        configuration describes.",
                 ),
                 Field::of(
                     security_documents,
                     "security_documents",
                     Kind::Fact,
                     Absence::Nothing("none: no supplier's document is read for the copy"),
-                    "The documents the supplier of what this copy brings in publishes of it -- \
+                    "The documents the supplier of what the copy brings in publishes of it -- \
                         its bill of materials and its statements on vulnerabilities, CycloneDX's \
-                        JSON or OpenVEX --, each a path resolved as `from` is, and held to the \
+                        JSON or OpenVEX -- each a path resolved as `from` is, and held to the \
                         bytes copied where it names their SHA-256.",
-                ),
+                )
+                .naming("relative or absolute paths"),
             ],
         }
     };

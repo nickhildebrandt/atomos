@@ -1424,7 +1424,7 @@ fn a_service_s_devices_are_words_of_the_one_vocabulary() {
 #[test]
 fn a_service_naming_tpm_is_refused_at_its_line_naming_the_device_signer() {
     use atomos_config::error::Error;
-    use atomos_config::schema::devices::TPM_REMOVED;
+    use atomos_config::schema::devices::TPM;
     let refused = |devices: &str| {
         let source = one(&format!("{COMMAND}    devices: {devices}\n"));
         let refused = on(NETWORKS, &source).expect_err("refused");
@@ -1439,7 +1439,7 @@ fn a_service_naming_tpm_is_refused_at_its_line_naming_the_device_signer() {
         };
         assert_eq!(
             (&**field, &**message),
-            ("services.devices", TPM_REMOVED),
+            ("services.devices", TPM.why),
             "{devices}"
         );
         let shown = refused

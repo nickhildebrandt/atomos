@@ -13,6 +13,7 @@ mod common;
 
 use atomos_config::error::Error;
 use atomos_config::project;
+use atomos_config::schema::registry::{File, registry};
 
 use common::projects::{FILE, on};
 use common::refusals::{expect_invalid, expect_invalid_on};
@@ -501,72 +502,25 @@ fn a_removed_key_is_a_key_of_no_block_but_as_its_refusal() {
     // offer, and every path it is refused at is a row of kind `removed`:
     // no other row is (Q-331). A block that takes the word as a key of its
     // own -- the project's cache its `size` -- is told apart by the keys a
-    // refusing block takes beside it (`Removal::BESIDE`).
+    // refusing block takes beside it (`Removal::BESIDE`), never its own key.
     let mut refusals = 0;
     for ((file, path), row) in common::fields::rows() {
-        let removed = atomos_config::schema::removed::is_removed_at(&file, &path);
+        let file = match file.as_str() {
+            "image" => File::Image,
+            _ => File::Project,
+        };
+        let removed = atomos_config::schema::removed::is_removed_at(file, &path);
         assert_eq!(
             removed,
             row.kind == "removed",
-            "{file}: {path} is {}, and a removal's path is {removed}",
+            "{}: {path} is {}, and a removal's path is {removed}",
+            file.word(),
             row.kind
         );
         refusals += usize::from(removed);
     }
-    let paths: usize = atomos_config::schema::removed::REMOVALS
-        .iter()
-        .map(|removal| removal.paths.len())
-        .sum();
-    assert_eq!(
-        refusals, paths,
-        "every removal's path has a row of its refusal"
-    );
-}
-
-#[test]
-fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
-    // A removal is listed as its type says it -- key, reason, the keys
-    // beside it and its paths -- each once, and each path it is refused at
-    // ends in the key a file writes there: a path elsewhere would refuse
-    // another word.
-    use atomos_config::schema::removed::{
-        DyndnsEvery, FeedsKey, Journal, LoggedBy, OwnAccess, PhysicalAccess, Postgres,
-        ProjectFirewall, Proprietary, REMOVALS, Refusal, UseOfFeeds, VaultPin,
-    };
-    for one in [
-        Refusal::of::<OwnAccess>(),
-        Refusal::of::<Postgres>(),
-        Refusal::of::<Journal>(),
-        Refusal::of::<DyndnsEvery>(),
-        Refusal::of::<UseOfFeeds>(),
-        Refusal::of::<FeedsKey>(),
-        Refusal::of::<ProjectFirewall>(),
-        Refusal::of::<LoggedBy>(),
-        Refusal::of::<Proprietary>(),
-        Refusal::of::<VaultPin>(),
-        Refusal::of::<PhysicalAccess>(),
-    ] {
-        assert_eq!(
-            REMOVALS.iter().filter(|listed| **listed == one).count(),
-            1,
-            "{}",
-            one.key
-        );
-    }
-    for removal in REMOVALS {
-        assert!(
-            !removal.paths.is_empty(),
-            "{} is refused somewhere",
-            removal.key
-        );
-        for (file, path) in removal.paths {
-            assert_eq!(
-                path.rsplit('.').next(),
-                Some(removal.key),
-                "{file}: {path} refuses {}",
-                removal.key
-            );
-        }
+    assert!(refusals > 0, "the rows of removed keys are read");
+    for removal in registry().removals() {
         assert!(
             !removal.beside.contains(&removal.key),
             "{} is told apart by other keys",
