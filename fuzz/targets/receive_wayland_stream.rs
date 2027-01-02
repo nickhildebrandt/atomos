@@ -59,7 +59,9 @@ use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
+use std::time::Duration;
 
+use atomos_event_loop::EventLoop;
 use atomos_syscall::fs::MemfdFlags;
 use atomos_syscall::net::{SendFlags, sendmsg};
 use atomos_testkit::wire::Hearing;
@@ -109,11 +111,27 @@ fn open() -> usize {
     std::fs::read_dir("/proc/self/fd").map_or(0, Iterator::count)
 }
 
-/// The compositor's loop turned while a client is ready: the clients
-/// dispatched by their reader, each handler's failure a defect, what was
-/// answered sent.
-fn turned(display: &mut Display<Harness>, harness: &mut Harness, clients: &mut Clients) {
+/// The loop turned without a wait: whether it named a client ready --
+/// something to read, hung up, or ended -- as the compositor's loop names
+/// its clients, their sockets its sources.
+fn ready(event_loop: &mut EventLoop<()>, clients: &Clients) -> bool {
+    if let Err(error) = event_loop.dispatch(Some(Duration::ZERO), &mut ()) {
+        panic!("the loop could not turn: {error}");
+    }
+    clients.ready()
+}
+
+/// The compositor's loop turned while a client is ready: the clients it
+/// names dispatched by their reader, each handler's failure a defect, what
+/// was answered sent.
+fn turned(
+    display: &mut Display<Harness>,
+    harness: &mut Harness,
+    clients: &mut Clients,
+    event_loop: &mut EventLoop<()>,
+) {
     for _ in 0..MOST_DISPATCHES {
+        let _ready = ready(event_loop, clients);
         if let Err(error) = clients.dispatch(display, harness) {
             panic!("the clients could not be dispatched: {error}");
         }
@@ -123,10 +141,8 @@ fn turned(display: &mut Display<Harness>, harness: &mut Harness, clients: &mut C
             }
         }
         let _flushed = display.flush_clients();
-        match display.ready_clients() {
-            Ok(ready) if ready.is_empty() => return,
-            Ok(_) => {}
-            Err(error) => panic!("the clients ready could not be asked: {error}"),
+        if !ready(event_loop, clients) {
+            return;
         }
     }
     panic!("a client stayed ready past {MOST_DISPATCHES} dispatches");
@@ -141,15 +157,17 @@ fn exercise(data: &[u8], spare: &File) {
     };
     let before = open();
     {
-        let Ok(mut display) = Display::<Harness>::new(atomos_wayland::harness::wire::IDS) else {
-            return;
-        };
+        let mut display = Display::<Harness>::new(atomos_wayland::harness::wire::IDS);
         let Ok(mut harness) = Harness::new(&display.handle()) else {
             return;
         };
-        let Ok(mut clients) = Clients::new() else {
+        let mut clients = Clients::new();
+        let Ok(mut event_loop) = EventLoop::<()>::new() else {
             return;
         };
+        if clients.serve_on(&event_loop.handle()).is_err() {
+            return;
+        }
         let Ok((theirs, ours)) = UnixStream::pair() else {
             return;
         };
@@ -180,7 +198,7 @@ fn exercise(data: &[u8], spare: &File) {
                     SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
                 );
             }
-            turned(&mut display, &mut harness, &mut clients);
+            turned(&mut display, &mut harness, &mut clients, &mut event_loop);
             let _heard = hearing.hear(&ours);
             judged(&hearing, &access);
         }
@@ -191,7 +209,7 @@ fn exercise(data: &[u8], spare: &File) {
         // as it was ended -- at the turn after it read them.
         let _shut = ours.shutdown(std::net::Shutdown::Write);
         for _ in 0..2 {
-            turned(&mut display, &mut harness, &mut clients);
+            turned(&mut display, &mut harness, &mut clients, &mut event_loop);
             let _heard = hearing.hear(&ours);
         }
         judged(&hearing, &access);

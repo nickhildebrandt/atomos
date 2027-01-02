@@ -79,7 +79,7 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use atomos_syscall::net::{SendFlags, sendmsg};
 use atomos_testkit::wire::Hearing;
@@ -431,16 +431,38 @@ fn judged(hearing: &Hearing, reasons: &[DisconnectReason]) {
     hearing.hold_to(told.map(|error| (error.object_id, error.code, error.message.as_str())));
 }
 
-/// The display dispatches `client` while it is ready, by the reader the
-/// compositor calls for each client ready, as the compositor's loop turns:
-/// one dispatch reads it once (`bounds::READS`).
-fn drained(display: &mut Display<Fuzzer>, fuzzer: &mut Fuzzer, client: &ClientId) {
+/// Whether the socket the display serves the client by, `socket`, is
+/// readable now -- something to read, hung up, or shut --, as the
+/// compositor's loop names a client ready: never once the display let the
+/// client go, and its socket with it.
+fn ready(socket: &Weak<UnixStream>) -> bool {
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    let Some(socket) = socket.upgrade() else {
+        return false;
+    };
+    let mut asked = [PollFd::new(&*socket, PollFlags::IN)];
+    let now = atomos_syscall::time::Timespec::from(std::time::Duration::ZERO);
+    match poll(&mut asked, Some(&now)) {
+        Ok(_) => asked[0]
+            .revents()
+            .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERROR),
+        Err(error) => panic!("the client's socket could not be asked: {error}"),
+    }
+}
+
+/// The display dispatches `client` while it is ready, as the compositor's
+/// loop names it at each turn, by the reader the compositor calls for each
+/// client its loop named: one dispatch reads it once (`bounds::READS`).
+fn drained(
+    display: &mut Display<Fuzzer>,
+    fuzzer: &mut Fuzzer,
+    client: &ClientId,
+    socket: &Weak<UnixStream>,
+) {
     for _ in 0..MOST_DISPATCHES {
         let _dispatched = display.dispatch_client(fuzzer, client, &());
-        match display.ready_clients() {
-            Ok(ready) if ready.is_empty() => return,
-            Ok(_) => {}
-            Err(error) => panic!("the clients ready could not be asked: {error}"),
+        if !ready(socket) {
+            return;
         }
     }
     panic!("the client stayed ready past {MOST_DISPATCHES} dispatches");
@@ -451,9 +473,7 @@ fn drained(display: &mut Display<Fuzzer>, fuzzer: &mut Fuzzer, client: &ClientId
 fn exercise(data: &[u8], spare: &File) {
     let before = open();
     {
-        let Ok(mut display) = Display::<Fuzzer>::new(atomos_wayland::harness::wire::IDS) else {
-            return;
-        };
+        let mut display = Display::<Fuzzer>::new(atomos_wayland::harness::wire::IDS);
         let handle = display.handle().backend_handle();
         let mut fuzzer = Fuzzer::default();
         let _global = display.handle().create_global::<Fuzzer, Sink, ()>(3, ());
@@ -462,6 +482,8 @@ fn exercise(data: &[u8], spare: &File) {
         };
         let ends = Arc::new(Ends::default());
         let kept: Arc<dyn ClientData> = Arc::clone(&ends) as Arc<dyn ClientData>;
+        let theirs = Arc::new(theirs);
+        let socket = Arc::downgrade(&theirs);
         let Ok(client) = display.handle().insert_client(theirs, kept) else {
             return;
         };
@@ -488,7 +510,7 @@ fn exercise(data: &[u8], spare: &File) {
             }
             // The reader the compositor calls for each client ready, and
             // what it answered sent, as the compositor's loop sends it.
-            drained(&mut display, &mut fuzzer, &client);
+            drained(&mut display, &mut fuzzer, &client, &socket);
             let _flushed = display.flush_clients();
             counted(&handle, &client, &fuzzer);
             let _heard = hearing.hear(&ours);
@@ -497,7 +519,7 @@ fn exercise(data: &[u8], spare: &File) {
         // The client hangs up, its end open for reading what is left: one
         // whose socket is gone already is hung up all the same.
         let _shut = ours.shutdown(std::net::Shutdown::Write);
-        drained(&mut display, &mut fuzzer, &client);
+        drained(&mut display, &mut fuzzer, &client, &socket);
         display.clean_up(&mut fuzzer, &());
         let _heard = hearing.hear(&ours);
         judged(&hearing, &ends.reasons());

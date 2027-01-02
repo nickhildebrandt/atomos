@@ -33,7 +33,7 @@ const CLIENT: ClientId = ClientId {
 fn pair() -> (Connection, UnixStream) {
     let (theirs, ours) = UnixStream::pair().expect("a socket pair");
     ours.set_nonblocking(true).expect("not waiting");
-    (Connection::new(theirs), ours)
+    (Connection::new(std::sync::Arc::new(theirs)), ours)
 }
 
 /// An event on object 3 carrying `descriptor`, with a word.

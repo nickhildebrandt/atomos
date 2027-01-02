@@ -327,6 +327,55 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     assert!(child.wait().expect("waited for").success());
 }
 
+/// Verifies: R22.35. Technique: partition. Oracle: observation.
+///
+/// A caller keeps the number its process connected with, as the kernel
+/// gave it then (coretech-r23 F-5, R-P1): the key of a bound held per
+/// process, whether the process lives, ended or was waited for, while its
+/// pidfd alone says which. The partition: this process at both ends of a
+/// pair, a child that connected and ended unwaited, and one waited for;
+/// observed against getpid(2) and the child's own number.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn a_caller_keeps_the_number_its_process_connected_with_whether_it_lives_or_ended() {
+    let own = atomos_syscall::process::getpid().expect("this process's number");
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    for end in [&ours, &theirs] {
+        let living = caller(end);
+        assert_eq!(living.pid(), Some(own));
+        assert!(living.pidfd().is_ok(), "a process that lives has its pidfd");
+    }
+    // Ended and not yet waited for: its number, and its pidfd.
+    let place = Place::new();
+    let listener = place.listening();
+    let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
+    let number = child.id();
+    assert!(ended(&child, Timeout::Start).expect("waited for"));
+    assert!(waiting(&listener), "the child connected");
+    let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
+    let ended_unwaited = caller(&accepted);
+    assert_eq!(
+        ended_unwaited
+            .pid()
+            .map(|pid| pid.as_raw_nonzero().get().unsigned_abs()),
+        Some(number)
+    );
+    assert!(ended_unwaited.pidfd().is_ok(), "a zombie is named still");
+    assert!(child.wait().expect("waited for").success());
+    // Waited for before it was named: its number kept, its pidfd none.
+    let place = Place::new();
+    let listener = place.listening();
+    assert!(connected_and_ended(CONNECTING, CHILD, &place.socket()));
+    assert!(waiting(&listener), "the child connected");
+    let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
+    let waited = caller(&accepted);
+    assert!(waited.pid().is_some_and(|pid| pid != own));
+    assert!(matches!(waited.pidfd(), Err(Refusal::Gone)));
+}
+
 // Requirement: a process whose number is free for any other is never
 // judged by that number (R22.35). Technique: the peer waited for before
 // it is named -- its number reusable --, the files saying that number is

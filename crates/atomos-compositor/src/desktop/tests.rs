@@ -31,7 +31,7 @@ fn a_device_is_named_by_its_major_and_minor_numbers_and_none_is_said_too() {
 
 #[test]
 fn without_an_importer_no_dmabuf_is_served_and_that_is_said() {
-    let display = Display::<Desktop>::new(atomos_wayland::quota::IDS).expect("a display");
+    let display = Display::<Desktop>::new(atomos_wayland::quota::IDS);
     let output = Output::new(
         Identity {
             name: WireString::new("HEADLESS-1").expect("no NUL"),
@@ -314,6 +314,9 @@ mod unseen {
     struct Harness {
         display: Display<Desktop>,
         desktop: Desktop,
+        /// The one client, which every dispatch names: the display names
+        /// none ready itself.
+        client: atomos_wayland_server::ClientId,
         connection: Connection,
         queue: EventQueue<Told>,
         registry: wl_registry::WlRegistry,
@@ -324,7 +327,7 @@ mod unseen {
     impl Harness {
         /// The desktop with its client connected, the globals told.
         fn new() -> Self {
-            let display = Display::<Desktop>::new(atomos_wayland::quota::IDS).expect("a display");
+            let display = Display::<Desktop>::new(atomos_wayland::quota::IDS);
             let output = Output::new(
                 Identity {
                     name: WireString::literal("HEADLESS-1"),
@@ -357,10 +360,11 @@ mod unseen {
             for end in [&ours, &theirs] {
                 end.set_nonblocking(true).expect("not blocking");
             }
-            display
+            let client = display
                 .handle()
                 .insert_client(ours, Arc::new(ClientAccess::public()))
-                .expect("a client");
+                .expect("a client")
+                .id();
             let connection = Connection::from_socket(theirs).expect("a connection");
             let queue = connection.new_event_queue();
             let registry = connection.display().get_registry(&queue.handle(), ());
@@ -368,6 +372,7 @@ mod unseen {
             let mut harness = Self {
                 display,
                 desktop,
+                client,
                 connection,
                 queue,
                 registry,
@@ -383,9 +388,9 @@ mod unseen {
         fn pump(&mut self) {
             for _ in 0..4 {
                 self.connection.flush().expect("sent");
-                self.display
-                    .dispatch_clients(&mut self.desktop)
-                    .expect("dispatched");
+                let _read = self
+                    .display
+                    .dispatch_clients(&mut self.desktop, std::slice::from_ref(&self.client));
                 self.display.flush_clients().expect("sent");
                 if let Some(guard) = self.connection.prepare_read() {
                     match guard.read() {

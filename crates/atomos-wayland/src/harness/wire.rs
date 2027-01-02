@@ -36,7 +36,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use atomos_syscall::fs::MemfdFlags;
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_wayland_server::protocol::{AllowNull, ArgumentType, Interface};
-use atomos_wayland_server::{Client, Display};
+use atomos_wayland_server::{Client, ClientId, Display};
 
 use crate::access::{Access, ClientAccess};
 use crate::harness::{Act, Harness};
@@ -135,8 +135,10 @@ pub struct Driver {
     access: Arc<ClientAccess>,
     client: Client,
     socket: UnixStream,
-    /// A second client, which only asks whether it is served.
+    /// A second client, which only asks whether it is served: its end, and
+    /// its id as the display serves it.
     neighbour: UnixStream,
+    neighbour_id: ClientId,
     objects: Vec<Held>,
     next_id: u32,
     /// The globals the run binds.
@@ -206,7 +208,7 @@ impl Driver {
     /// Where the display, its sockets or its seat's keymap cannot be made:
     /// resources the kernel refuses, which no input changes.
     pub fn new(access: Access, globals: &[&str]) -> Result<Self, std::io::Error> {
-        let display = Display::<Harness>::new(IDS).map_err(std::io::Error::other)?;
+        let display = Display::<Harness>::new(IDS);
         let harness = Harness::new(&display.handle())?;
         let (theirs, ours) = UnixStream::pair()?;
         ours.set_nonblocking(true)?;
@@ -214,9 +216,10 @@ impl Driver {
         let client = display.handle().insert_client(theirs, access.clone())?;
         let (neighbours, neighbour) = UnixStream::pair()?;
         neighbour.set_nonblocking(true)?;
-        let _neighbour = display
+        let neighbour_id = display
             .handle()
-            .insert_client(neighbours, Arc::new(ClientAccess::public()))?;
+            .insert_client(neighbours, Arc::new(ClientAccess::public()))?
+            .id();
         let mut driver = Self {
             display,
             harness,
@@ -224,6 +227,7 @@ impl Driver {
             client,
             socket: ours,
             neighbour,
+            neighbour_id,
             objects: Vec::new(),
             next_id: 3,
             bound: self::globals()
@@ -259,7 +263,7 @@ impl Driver {
             &[],
             SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
         );
-        let _ = self.display.dispatch_clients(&mut self.harness);
+        self.dispatched();
         let _ = self.display.flush_clients();
         let announced = self.read_globals();
         for interface in self.bound.clone() {
@@ -337,7 +341,7 @@ impl Driver {
             &[],
             SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
         );
-        let _ = self.display.dispatch_clients(&mut self.harness);
+        self.dispatched();
         let _ = self.display.flush_clients();
         let mut buffer = [0u8; 64];
         let answered = recvmsg(&self.neighbour, &mut buffer, RecvFlags::DONTWAIT)
@@ -475,13 +479,20 @@ impl Driver {
         self.pump();
     }
 
+    /// Both clients dispatched, each read once: the harness drives both
+    /// ends in its one thread, with no loop to name the one that wrote, so
+    /// it names both, and one that wrote nothing is read nothing.
+    fn dispatched(&mut self) {
+        let served = [self.client.id(), self.neighbour_id.clone()];
+        let _read = self.display.dispatch_clients(&mut self.harness, &served);
+    }
+
     /// The display dispatched and flushed, and what the client was sent
     /// read: the objects its events make held, those they destroy let go,
     /// the rest dropped, descriptors closed.
     fn pump(&mut self) {
-        // A dispatch error is the backend's own about a client it ended,
-        // which `ending` reads.
-        let _ = self.display.dispatch_clients(&mut self.harness);
+        // A client the backend ended is said by what `ending` reads.
+        self.dispatched();
         let _ = self.display.flush_clients();
         let mut buffer = [0u8; 4096];
         loop {

@@ -27,6 +27,7 @@
 use std::collections::VecDeque;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
+use std::sync::Arc;
 
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
@@ -84,7 +85,9 @@ pub(crate) enum Backlogged {
 /// One client's connection.
 #[derive(Debug)]
 pub(crate) struct Connection {
-    socket: UnixStream,
+    /// Its socket, shared with what watches it -- a loop's source -- rather
+    /// than held twice.
+    socket: Arc<UnixStream>,
     /// The bytes read and not yet taken: `incoming[start..end]`.
     incoming: Box<[u8; INCOMING_BYTES]>,
     start: usize,
@@ -100,7 +103,7 @@ pub(crate) struct Connection {
 
 impl Connection {
     /// The connection of `socket`, nothing read or written yet.
-    pub(crate) fn new(socket: UnixStream) -> Self {
+    pub(crate) fn new(socket: Arc<UnixStream>) -> Self {
         Self {
             socket,
             incoming: Box::new([0; INCOMING_BYTES]),
@@ -281,7 +284,8 @@ impl Connection {
         let _shut = self.socket.shutdown(std::net::Shutdown::Read);
     }
 
-    /// The client's socket.
+    /// The client's socket: a test's, which looks at it as a loop would.
+    #[cfg(test)]
     pub(crate) fn socket(&self) -> &UnixStream {
         &self.socket
     }
