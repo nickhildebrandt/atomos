@@ -118,7 +118,11 @@ fn below(root: &str, name: &str) -> String {
 /// and the destination of each bind it writes through, each where the grant
 /// says it and as its word is written -- quoted and escaped alike, as
 /// `NoExecPaths=` reads a path as `ReadWritePaths=` does -- and left out
-/// where it is not there as the grant is (`-`). Nothing for a unit without
+/// where it is not there as the grant is (`-`). Where the unit's `/run` is
+/// a temporary one of its own mounted `noexec` (`TemporaryFileSystem=`
+/// `/run:noexec`), its runtime directories are left out: nothing below it
+/// is executable, and `NoExecPaths=` cannot name a runtime directory
+/// systemd keeps across restarts as a link there. Nothing for a unit without
 /// the directive, whose case lifts it, or one granted no place. An empty
 /// assignment takes back what its directive granted before it, as systemd
 /// reads a list. A unit writer adds it last, so that it reads every grant
@@ -137,6 +141,24 @@ pub fn written_places_unexecuted(lines: &[Line]) -> Option<Line> {
     if !directives().any(|directive| directive == ("MemoryDenyWriteExecute", "yes")) {
         return None;
     }
+    // Whether the unit's `/run` is a temporary one of its own mounted
+    // `noexec`: what systemd makes below it -- its runtime directories,
+    // `%t` -- is not executable there, and systemd makes a runtime
+    // directory it keeps across restarts of a dynamic user a link into
+    // `/run/private`, which `NoExecPaths=` cannot name where the unit's
+    // namespace is set up (226/NAMESPACE, measured on systemd 257, 2027-01-02).
+    let own_run_unexecuted = directives()
+        .filter(|(name, _)| *name == "TemporaryFileSystem")
+        .fold(false, |own, (_, value)| {
+            if value.is_empty() {
+                return false;
+            }
+            own || written_words(value).into_iter().any(|word| {
+                let (place, options) = before_a_colon(word);
+                place == "/run"
+                    && options.is_some_and(|options| options.split(',').any(|one| one == "noexec"))
+            })
+        });
     // Each place with the directive that granted it.
     let mut places: Vec<(&str, String)> = Vec::new();
     for (name, value) in directives() {
@@ -147,6 +169,10 @@ pub fn written_places_unexecuted(lines: &[Line]) -> Option<Line> {
         let words = written_words(value).into_iter();
         let granted: Vec<String> =
             if let Some((_, root)) = MADE_DIRECTORIES.iter().find(|(made, _)| *made == name) {
+                if *root == "%t" && own_run_unexecuted {
+                    // Below the unit's own `/run`, mounted `noexec`.
+                    continue;
+                }
                 // `name` or `name:link`: the link is the directory's too.
                 words
                     .map(|word| below(root, &before_a_colon(word).0))
