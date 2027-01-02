@@ -483,6 +483,7 @@ atomos-time:x:823:
 atomos-time-steer:x:469:
 atomos-kiosk-screen:x:298:
 atomos-ingress:x:487:
+atomos-firewall:x:879:
 kiosk:x:763:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -497,6 +498,7 @@ atomos-time:!::
 atomos-time-steer:!::
 atomos-kiosk-screen:!::
 atomos-ingress:!::
+atomos-firewall:!::
 kiosk:!::
 == /etc/pam.d/atomos-kiosk  file, 0644, 0:0
 # Written by atomos: the session the kiosk runs in (kiosk.user).
@@ -513,6 +515,7 @@ atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
 atomos-kiosk-screen:x:298:298:atomos-kiosk-screen:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+atomos-firewall:x:879:879:atomos-firewall:/nonexistent:/usr/sbin/nologin
 kiosk:x:763:763:kiosk:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -523,6 +526,7 @@ atomos-time:!:::::::
 atomos-time-steer:!:::::::
 atomos-kiosk-screen:!:::::::
 atomos-ingress:!:::::::
+atomos-firewall:!:::::::
 kiosk:!:::::::
 == /etc/systemd/system/atomos-kiosk-console.service  file, 0644, 0:0
 # Written by atomos: the atomos-kiosk-console service.
@@ -758,8 +762,8 @@ WantedBy=local-fs.target
 enable fstrim.timer
 
 # The units the firewall module runs:
-# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
-enable nftables.service
+enable atomos-firewall.service
+enable atomos-firewall.socket
 
 # The units the health module runs:
 enable atomos-node-health.service

@@ -11,7 +11,9 @@ use atomos_composition::{Resource, ResourceKind};
 use atomos_config::layers::Layer;
 use atomos_config::schema::firewall::{CONNECTION_TABLE, TABLE_PROGRAM, TABLE_UNIT};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
+use atomos_objects::KernelDirectory;
 use atomos_program_manifest::{Kind, ProgramManifest, Restart, Root, User};
 
 use super::{ID, UNIT};
@@ -27,7 +29,7 @@ const TABLE_SETTINGS: &str = "80-atomos-connections";
 /// no setting, and the ruleset would load it only later.
 const TABLE_MODULE: &str = "atomos-conntrack";
 
-/// How long sizing the table may take: two files written.
+/// How long sizing the table may take: a file written.
 const TABLE_LIMIT: &str = "30s";
 
 /// What a step says of a table whose size is fixed: a machine that carries
@@ -112,15 +114,35 @@ fn least_table() -> Result<[Resource; 2], Error> {
 /// [`TABLE_UNIT`], of the share the image carries and the memory the
 /// kernel counts: written to [`atomos_connection_table::SETTINGS`] before
 /// `systemd-sysctl` applies it, after the least size the image's settings
-/// hold, and the SYN proxy's thresholds of the table in force to the file
-/// the ruleset includes ([`atomos_connection_table::HANDSHAKES`]) before the
-/// ruleset loads -- each under `/run`, in a directory systemd makes it
-/// ([`atomos_program_manifest::Root::KernelParameters`]): nothing of the image's, and
-/// nothing else. It asks no capability and no network. The kernel's tables
+/// hold -- under `/run`, in a directory systemd makes it
+/// ([`atomos_program_manifest::Root::KernelParameters`]): nothing of the
+/// image's, and nothing else. The owner, which sizes the SYN proxy's
+/// thresholds by the table in force, starts after both. It asks no
+/// capability and no network. The kernel's tables
 /// are `systemd-sysctl`'s to set, as every other of the image's settings
 /// are, and never a program's that sees
 /// `/proc/sys`: `ProcSubset=pid` shows the unit none of it.
 fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
+    systemd::install(build.image, ID, &table_unit())
+}
+
+/// What [`sized`] writes: the table's module and settings, and, where the
+/// machine sizes it (`sized`), the share the image carries and the unit
+/// that reads it -- what the holder step says it writes (Q-106).
+pub(super) fn written(sized: bool) -> Vec<Place> {
+    let mut places = vec![
+        Place::path(KernelDirectory::ModulesLoad.file(TABLE_MODULE)),
+        Place::path(KernelDirectory::Sysctl.file(TABLE_SETTINGS)),
+    ];
+    if sized {
+        places.push(Place::path(atomos_connection_table::SHARE));
+        places.extend(systemd::written_by(&table_unit()));
+    }
+    places
+}
+
+/// The unit that sizes the table at every start ([`table_sized`]).
+fn table_unit() -> systemd::Service {
     let mut program = ProgramManifest::new(
         TABLE_UNIT.trim_end_matches(".service"),
         "Size the connection table for the machine's memory",
@@ -129,16 +151,10 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     program.kind = Kind::Standing;
     program.restart = Restart::Never;
     program.user = User::Root(Root::KernelParameters);
-    // The directories under `/run` it writes its two files in, which
-    // systemd makes as it starts it and keeps once it has ended: the one
-    // `systemd-sysctl` reads, and its own, which the ruleset includes from.
-    program.directories.runtime = [
-        atomos_connection_table::SETTINGS,
-        atomos_connection_table::HANDSHAKES,
-    ]
-    .into_iter()
-    .map(systemd::beneath_run)
-    .collect();
+    // The directory under `/run` it writes its file in, which systemd makes
+    // as it starts it and keeps once it has ended: the one `systemd-sysctl`
+    // reads.
+    program.directories.runtime = vec![systemd::beneath_run(atomos_connection_table::SETTINGS)];
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program.limits.time = Some(TABLE_LIMIT.to_owned());
     let mut service = systemd::Service::declared(program)
@@ -150,5 +166,5 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
         );
     service.ordering = systemd::Ordering::Early;
     service.before = vec!["systemd-sysctl.service".to_owned(), UNIT.to_owned()];
-    systemd::install(build.image, ID, &service)
+    service
 }

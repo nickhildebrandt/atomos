@@ -365,7 +365,10 @@ fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_connection_table_derives_the
     // again: no other table touched.
     let broken = breaks(thresholds);
     assert!(
-        broken.starts_with("nft list table inet atomos > /run/atomos-broken.nft && ")
+        broken.starts_with(
+            "systemctl stop atomos-firewall.service && systemctl clean --what=fdstore \
+             atomos-firewall.service && nft list table inet atomos > /run/atomos-broken.nft && "
+        )
             && broken.contains(
                 "{ echo 'delete table inet atomos'; sed 's|^\\(\t*rate over \\)[0-9]*/second$|\\11/second|'"
             ),
@@ -457,7 +460,7 @@ fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
     assert_eq!(
         mends,
         "{ echo 'add table inet atomos'; echo 'delete table inet atomos'; cat \
-         /run/atomos-broken.nft; } | nft -f -"
+         /run/atomos-broken.nft; } | nft -f - && systemctl start atomos-firewall.service"
     );
     // Not where it opens nothing there; nor with one way out.
     let closed = claims_on(project, &source.replace("[fibre, lte]", "[fibre]"));

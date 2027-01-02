@@ -28,9 +28,10 @@ use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Instant;
 
-use atomos_firewall::file::{Written, WrittenSet, WrittenTable};
 use atomos_firewall_interface::call::{self, Change, Element};
+use atomos_firewall_interface::file::{NAME, Writers, Written};
 use atomos_netlink::nftables::batch::Ownership;
+use atomos_ruleset::rules::{Key, Ruleset, Set, Table};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::time::Timespec;
@@ -126,41 +127,47 @@ fn own_account() -> String {
 /// The declaration of the table `name`: `steer`, which the test's own
 /// account writes, and `admin`, which nobody does.
 fn written(name: &str) -> String {
-    let set = |name: &str, writers: &[&str]| WrittenSet {
-        name: name.to_owned(),
-        key: vec!["ipv4_addr".to_owned()],
-        flags: Vec::new(),
-        timeout: None,
-        size: Some(8),
-        writers: writers.iter().map(|&writer| writer.to_owned()).collect(),
+    let set = |name: &str| {
+        let mut set = Set::new(name, Key::Ipv4);
+        set.size = Some(8);
+        set
     };
     Written {
-        table: WrittenTable {
-            family: "inet".to_owned(),
-            name: name.to_owned(),
+        ruleset: Ruleset {
+            tables: vec![Table {
+                name: name.to_owned(),
+                line: 0,
+                sets: vec![set("steer"), set("admin")],
+                limits: Vec::new(),
+                counters: Vec::new(),
+                timeouts: Vec::new(),
+                chains: Vec::new(),
+            }],
         },
-        sets: vec![set("steer", &[&own_account()]), set("admin", &[])],
+        writers: vec![Writers {
+            set: "steer".to_owned(),
+            accounts: vec![own_account()],
+        }],
     }
     .json()
 }
 
 /// The places a run of the program needs: its configuration directory
-/// with the declaration, its socket's directory, and systemd's socket.
+/// with the declaration, its socket's directory, systemd's socket, and
+/// the credentials' directory where systemd hands the connection table's
+/// size.
 struct Places {
     configuration: tempfile::TempDir,
     run: atomos_testkit::shallow::Directory,
     systemd: UnixDatagram,
+    credentials: Option<tempfile::TempDir>,
 }
 
 impl Places {
     /// The places of the table `name`'s owner.
     fn of(name: &str) -> Self {
         let configuration = tempfile::tempdir().expect("a directory");
-        std::fs::write(
-            configuration.path().join(atomos_firewall::file::NAME),
-            written(name),
-        )
-        .expect("written");
+        std::fs::write(configuration.path().join(NAME), written(name)).expect("written");
         // Shallow (§5d rule 31): both sockets are bound by their paths.
         let run = atomos_testkit::shallow::directory("firewall").expect("a directory");
         let systemd = UnixDatagram::bind(run.path().join("notify")).expect("systemd's socket");
@@ -169,6 +176,7 @@ impl Places {
             configuration,
             run,
             systemd,
+            credentials: None,
         }
     }
 
@@ -257,6 +265,10 @@ impl Running {
         if store {
             command.env("NOTIFY_SOCKET", places.run.path().join("notify"));
         }
+        match &places.credentials {
+            Some(credentials) => command.env("CREDENTIALS_DIRECTORY", credentials.path()),
+            None => command.env_remove("CREDENTIALS_DIRECTORY"),
+        };
         if let Some(kept) = kept {
             command.stdout(Stdio::from(kept.try_clone().expect("a descriptor")));
         }
@@ -420,6 +432,10 @@ fn the_owner_serves_keeps_its_socket_and_holds_the_table_across_a_restart() {
     first.said_until(&format!(
         "[firewall-taken] table inet \"served\" taken on the socket of port {port}, a new one"
     ));
+    first.said_until(
+        "with the SYN proxy's thresholds of the least connection table, as the unit handed no \
+         size of the table in force",
+    );
     let taken = held("served").expect("the table");
     assert!(taken.owned && taken.persist, "{taken:?}");
     assert_eq!(taken.owner, Some(port));
@@ -633,16 +649,31 @@ fn a_table_another_socket_adopted_ends_the_owner_said_with_its_port() {
 /// Verifies: REQ-FIREWALL-155. Technique: fault-injection. Oracle:
 /// specification, decision 0450 point 1 (the window the store closes).
 /// With no store of systemd's to hand its socket to, the owner says its
-/// socket is not kept and serves; stopped, it says the table is an orphan
-/// until the next start, and it is.
+/// socket is not kept and serves -- its ruleset loaded for the connection
+/// table's size the unit handed --; stopped, it says the table is an
+/// orphan until the next start, and it is.
 fn an_owner_with_no_store_says_its_table_an_orphan_once_it_stops() {
-    let places = Places::of("unkept");
+    let mut places = Places::of("unkept");
+    let credentials = tempfile::tempdir().expect("a directory");
+    std::fs::write(
+        credentials
+            .path()
+            .join(atomos_firewall_interface::TABLE_SIZE),
+        "1048576\n",
+    )
+    .expect("written");
+    places.credentials = Some(credentials);
     let listening = UnixListener::bind(places.varlink()).expect("listening");
     let mut running = Running::started_with(&places, &listening, None, false);
     running.said_until(
         "[firewall-socket-not-kept] the owner's socket was not handed to systemd to keep",
     );
-    running.said_until("[firewall-taken] table inet \"unkept\" taken");
+    let said = running.said_until("[firewall-taken] table inet \"unkept\" taken");
+    assert!(
+        said.lines()
+            .any(|line| line.contains("[firewall-taken]") && line.ends_with(" sets --")),
+        "{said}"
+    );
     let taken = held("unkept").expect("the table");
     assert!(taken.owned && taken.persist, "{taken:?}");
     let (status, said) = running.stopped();
@@ -665,9 +696,9 @@ fn an_owner_with_no_store_says_its_table_an_orphan_once_it_stops() {
 /// specification (the program takes no argument but `--version`, and is
 /// started by its socket unit).
 /// `--version` is answered with the program's name; an argument the
-/// program does not take ends it at once, status 2, and a start with no
-/// socket handed ends it, status 1 -- each said as it is not serving,
-/// before anything is taken.
+/// program does not take is refused by its command tree at once, status
+/// 2, and a start with no socket handed ends it, status 1 -- each before
+/// anything is taken.
 fn an_argument_the_program_does_not_take_is_refused() {
     let run = |arguments: &[&str]| {
         let ran = Run::new(PROGRAM)
@@ -690,12 +721,8 @@ fn an_argument_the_program_does_not_take_is_refused() {
     assert!(said.starts_with("atomos-firewall "), "{said}");
     let (status, said) = run(&["--serve"]);
     assert_eq!(status, Some(2), "{said}");
-    assert!(
-        said.contains(
-            "[firewall-not-serving] it takes no argument but --version, and was given --serve"
-        ),
-        "{said}"
-    );
+    // Refused by its tree, in GNU's words, with the usage status.
+    assert!(said.contains("unrecognized option '--serve'"), "{said}");
     let (status, said) = run(&[]);
     assert_eq!(status, Some(1), "{said}");
     assert!(

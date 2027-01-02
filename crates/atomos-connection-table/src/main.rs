@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-connection-table`: the connection table sized for this
-//! machine's memory, and the SYN proxy's thresholds for it, at every start
-//! before `systemd-sysctl` applies the one and the ruleset loads the other
+//! machine's memory at every start, before `systemd-sysctl` applies it
 //! ([`atomos_connection_table`]). It takes no word of its own
 //! ([`atomos_connection_table::command_line`]), answers `--help` and
 //! `--version`, and refuses any other word with 2; it says the table on

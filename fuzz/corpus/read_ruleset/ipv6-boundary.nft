@@ -1,5 +1,3 @@
-flush ruleset
-
 table inet atomos {
 	set ipv6.links {
 		type ifname

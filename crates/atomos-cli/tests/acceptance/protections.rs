@@ -306,13 +306,13 @@ mod tests {
             "firewall:answers/private",
             "firewall:answers/dmz",
             "firewall:before_the_network",
-            "firewall:kept_on/nftables.service",
+            "firewall:kept_on/atomos-firewall.service",
             "ingress:kept_on/atomos-ingress@dmz.service",
             "ingress:verdicts",
         ]
         .map(str::to_owned);
         let kept = [
-            "firewall:kept_on/nftables.service",
+            "firewall:kept_on/atomos-firewall.service",
             "ingress:kept_on/atomos-ingress@dmz.service",
         ]
         .map(str::to_owned);

@@ -802,7 +802,8 @@ up:
 ## Declared ports
 
 Unbound declares nothing itself; [`firewall`](firewall.md) derives these from
-`role: provider` and writes them into `/etc/nftables.conf`
+`role: provider` and writes them into the ruleset's declaration,
+`/etc/atomos-firewall/declaration.json`, which `atomos-firewall` loads
 ([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)):
 
 | Port | For | Opened on | Limit, per client |

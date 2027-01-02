@@ -94,6 +94,7 @@ fn sockets_on_the_network_a_unit_cannot_say_as_given_are_refused() {
             framing: Framing::Records,
             mode: 0o666,
             owner: None,
+            name: None,
         }),
         ..answering_on_two_networks()
     };

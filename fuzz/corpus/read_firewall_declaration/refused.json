@@ -1,21 +1,66 @@
 {
-  "table": {
-    "family": "inet",
-    "name": "atomos"
+  "ruleset": {
+    "tables": [
+      {
+        "name": "atomos",
+        "sets": [
+          {
+            "name": "steer",
+            "comment": null,
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": null,
+            "sweep": null,
+            "size": 64,
+            "elements": null
+          }
+        ],
+        "limits": [
+          {
+            "name": "handshakes.wan.tcp22",
+            "comment": null,
+            "rate": {
+              "over": true,
+              "count": 68,
+              "unit": "Packets",
+              "per": "Second",
+              "burst": null
+            },
+            "sized": {
+              "openings": 1
+            }
+          }
+        ],
+        "counters": [
+          {
+            "name": "dropped.feodo",
+            "comment": null
+          }
+        ],
+        "timeouts": [
+          {
+            "name": "translated",
+            "comment": null,
+            "protocol": "Tcp",
+            "policy": [
+              [
+                "Established",
+                7440
+              ]
+            ]
+          }
+        ],
+        "chains": []
+      }
+    ]
   },
-  "sets": [
+  "writers": [
     {
-      "name": "steer",
-      "key": [
-        "ipv4_addr"
-      ],
-      "flags": [
-        "dynamic"
-      ],
-      "timeout": null,
-      "size": 8,
-      "writers": [
-        "root"
+      "set": "steer",
+      "accounts": [
+        "atomos-node"
       ]
     }
   ]

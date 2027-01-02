@@ -55,9 +55,6 @@ pub(crate) const NARROWED_ACKNOWLEDGED: &str = "  - warning: reached-from-the-in
     because: a stand-in that answers nothing has no behaviour to test; the acceptance test asks its narrowing
 ";
 
-/// The set of [`NARROWED`]'s countries.
-const NARROWED_SET: &str = "countries.au.br.ca.de.es.fr.gb.hk.in.jp.nl.pl.ru.sg.us";
-
 /// The organisation's TAXII 2.1 collection the gateway fetches beside the
 /// public feeds (roadmap M5.175), at a host the world serves it at.
 pub(crate) const COLLECTION_URL: &str =
@@ -233,8 +230,10 @@ fn feodo_tests() -> String {
     )
 }
 
-/// The tests of the firewall's sets: DROP's list in its set, a failed
-/// fetch of DROP keeping it, and the ruleset loading the floor in time.
+/// The tests of the firewall's sets: DROP's list in its set, and a failed
+/// fetch of DROP keeping it. How long the owner takes to load the ruleset
+/// is the load's measurement's (03-firewallreloadmeasure), not a claim of
+/// the gateway's.
 fn firewall_tests() -> String {
     let address = std::net::Ipv4Addr::from(atomos_config::expectations::world::LISTED.1);
     let (fetch, fill) = (fetch(), fill());
@@ -257,20 +256,7 @@ fn firewall_tests() -> String {
          to $a unreachable priority 1; {fill} && [ $f = 0 ] && nft get element inet atomos \
          blocked.drop '{{ {address} }}'\"]\n\
          \x20     - journal: atomos-feeds.service\n\
-         \x20       contains: \"drop: fetching https://www.spamhaus.org/drop/drop.txt: \"\n\
-         \x20 # The ruleset loaded alone, as at a start or a reload of the firewall,\n\
-         \x20 # three times in a network namespace of its own: the floor's sets\n\
-         \x20 # filled -- an address of the floor's in the narrowed set, none of no\n\
-         \x20 # country's -- each load's time said on the console, and within the\n\
-         \x20 # 90 s systemd gives the firewall's unit to start.\n\
-         \x20 - name: the-ruleset-loads-the-floor-in-time\n\
-         \x20   timeout: 120s\n\
-         \x20   command: [/usr/bin/sh, -c, \"for n in 1 2 3; do unshare --net sh -c 's=$(date \
-         +%s%N); nft -f /etc/nftables.conf || exit 1; e=$(date +%s%N); m=$(((e - s) / 1000000)); \
-         echo \\\"atomos-measure: the ruleset with the floor loaded in $m ms\\\" > /dev/kmsg; \
-         nft get element inet atomos {NARROWED_SET} \\\"{{ 8.8.8.8 }}\\\" >/dev/null && ! nft get \
-         element inet atomos {NARROWED_SET} \\\"{{ 255.255.255.254 }}\\\" 2>/dev/null && [ $m -lt \
-         90000 ]' || exit 1; done\"]\n"
+         \x20       contains: \"drop: fetching https://www.spamhaus.org/drop/drop.txt: \"\n"
     )
 }
 

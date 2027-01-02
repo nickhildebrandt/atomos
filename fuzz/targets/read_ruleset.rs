@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The firewall's ruleset as `atomos-ruleset` reads it for the proof before
-//! the version (§7: every parser boundary; decision 0309): nftables'
-//! language, the part the `firewall` module writes, read to data or refused
+//! The firewall's ruleset as `atomos-ruleset`'s tests write it (§7: every
+//! parser boundary; decision 0309 as amended 2026-12-30): nftables'
+//! language, the part the value is shown in, read to the value or refused
 //! at a line of the text; and what reads, made ready to evaluate or refused
 //! as unmodelled -- each set of interfaces it does not fix bounded, as the
 //! IPv6 boundary's is, to its elements and the links joined at run time --
 //! then evaluated over every packet where it has few rules -- what arrives
-//! and what the machine sends.
-//! Every rule read is a line of the text and its text is the text's own;
-//! every class the evaluation gives a fate holds a packet. What follows a
-//! NUL byte is a file of run time's elements the ruleset includes after
-//! its tables (`ExplainPacket` reads each as it stands): read into the sets
-//! the ruleset declares, or refused at a line of its own; every element an
+//! and what the machine sends. Every rule read is a line of the text; what
+//! reads is shown as text that reads back to it; every class the
+//! evaluation gives a fate holds a packet. What follows a NUL byte is a
+//! file of run time's elements the ruleset's sets are filled with
+//! (`ExplainPacket` reads each as it stands): read into the sets the
+//! ruleset declares, or refused at a line of its own; every element an
 //! interval of its set's numbers, every set it fills one it names.
 //!
 //! Checksums: none.
 
 use std::collections::BTreeMap;
 
-use atomos_ruleset::evaluation::{Additions, Evaluation, Included, Load};
+use atomos_ruleset::evaluation::{Additions, Evaluation, Load};
 use atomos_ruleset::rules::{self, Error, Key};
 use atomos_ruleset::space::Boundaries;
 
@@ -61,11 +61,15 @@ fn exercise(data: &[u8]) {
                 "a rule at line {}",
                 rule.line
             );
-            assert!(text.contains(&rule.text), "{:?} is the text's", rule.text);
             count += 1;
         }
     }
     filled(&ruleset, filling);
+    // What a person is shown of what reads reads back to it, as it is
+    // shown again (rules::shown): the text of no value is lost or added to.
+    let shown = ruleset.to_string();
+    let again = rules::read(&shown).unwrap_or_else(|error| panic!("{shown}: {error}"));
+    assert_eq!(again.to_string(), shown);
     let bounded: Vec<(&str, Additions)> = ruleset
         .tables
         .iter()
@@ -73,12 +77,7 @@ fn exercise(data: &[u8]) {
         .filter(|set| set.key == Key::Interface && !set.constant)
         .map(|set| (set.name.as_str(), Additions::Joined(Vec::new())))
         .collect();
-    let Ok(evaluation) = Evaluation::new(
-        &ruleset,
-        &[] as &[(&str, Included<'_>)],
-        &bounded,
-        &Boundaries::default(),
-    ) else {
+    let Ok(evaluation) = Evaluation::new(&ruleset, &bounded, &Boundaries::default()) else {
         return;
     };
     if count > EVALUATED {

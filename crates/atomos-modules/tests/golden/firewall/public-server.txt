@@ -16,11 +16,9 @@ profile "atomos-connection-table" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-connection-table mr,
-  # RuntimeDirectory=sysctl.d atomos-connection-table
+  # RuntimeDirectory=sysctl.d
   /run/sysctl.d/ rwkl,
   /run/sysctl.d/** rwkl,
-  /run/atomos-connection-table/ rwkl,
-  /run/atomos-connection-table/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -39,6 +37,2015 @@ profile "atomos-connection-table" {
   # What its trace recorded it reading, executing and connecting to.
   /etc/atomos/connection-share r,
 }
+== /etc/atomos-firewall/declaration.json  file, 0644, 0:0
+{
+  "ruleset": {
+    "tables": [
+      {
+        "name": "atomos",
+        "sets": [
+          {
+            "name": "service.releases.tcp80.home",
+            "comment": "On home: connections from one client, counted per connection, once its handshake completed: 300/second burst 50 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "service.releases.tcp80.home.begun",
+            "comment": "On home: handshakes begun from one address, counted per SYN: 68/second burst 1024 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "proven.tcp80",
+            "comment": "On every way the SYN proxy answers tcp/80: connections from one client, counted per handshake it handed on at 300/second burst 50 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "proven.tcp80.flight",
+            "comment": "The same, at 300/second burst 256 packets: past it, what one address has in flight is dropped.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "refused.tcp80",
+            "comment": "The addresses that passed the first a moment ago: refused at their SYN until it has given its burst back.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 1000,
+            "sweep": 1000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "bogons",
+            "comment": "What no sender on the internet has: the IANA special-purpose\nregistry's blocks that are not globally reachable (RFC 6890), and\nmulticast, which is never a source. Constant: nothing changes it\nwhile the ruleset holds it, so the proof before the version\nreads it as written (decision 0309).",
+            "key": "Ipv4",
+            "constant": true,
+            "interval": true,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": {
+              "Intervals": [
+                {
+                  "first": 0,
+                  "last": 16777215
+                },
+                {
+                  "first": 167772160,
+                  "last": 184549375
+                },
+                {
+                  "first": 1681915904,
+                  "last": 1686110207
+                },
+                {
+                  "first": 2130706432,
+                  "last": 2147483647
+                },
+                {
+                  "first": 2851995648,
+                  "last": 2852061183
+                },
+                {
+                  "first": 2886729728,
+                  "last": 2887778303
+                },
+                {
+                  "first": 3221225472,
+                  "last": 3221225479
+                },
+                {
+                  "first": 3221225480,
+                  "last": 3221225480
+                },
+                {
+                  "first": 3221225483,
+                  "last": 3221225483
+                },
+                {
+                  "first": 3221225484,
+                  "last": 3221225487
+                },
+                {
+                  "first": 3221225488,
+                  "last": 3221225503
+                },
+                {
+                  "first": 3221225504,
+                  "last": 3221225535
+                },
+                {
+                  "first": 3221225536,
+                  "last": 3221225599
+                },
+                {
+                  "first": 3221225600,
+                  "last": 3221225727
+                },
+                {
+                  "first": 3221225984,
+                  "last": 3221226239
+                },
+                {
+                  "first": 3227017986,
+                  "last": 3227017986
+                },
+                {
+                  "first": 3232235520,
+                  "last": 3232301055
+                },
+                {
+                  "first": 3323068416,
+                  "last": 3323199487
+                },
+                {
+                  "first": 3325256704,
+                  "last": 3325256959
+                },
+                {
+                  "first": 3405803776,
+                  "last": 3405804031
+                },
+                {
+                  "first": 3758096384,
+                  "last": 4294967295
+                }
+              ]
+            }
+          },
+          {
+            "name": "ipv6.links",
+            "comment": "The links IPv6 is taken on: those of the networks this machine joins\nas a client and somebody else runs (A-6), as written here, and one it\njoins at run time: none, as only a desktop joins a link nobody named.\nEmpty, IPv6 is taken nowhere.",
+            "key": "Interface",
+            "constant": true,
+            "interval": false,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": null
+          },
+          {
+            "name": "atomos_concurrent",
+            "comment": "Each client's forwarded connections, counted (Q-156).",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": null,
+            "sweep": null,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "atomos_new",
+            "comment": "Each client's new forwarded connections, a second.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 60000,
+            "sweep": 6000,
+            "size": 65535,
+            "elements": null
+          }
+        ],
+        "limits": [
+          {
+            "name": "handshakes.home.tcp80",
+            "comment": "The SYN proxy's thresholds, a limit for each port: the least\ntable's, which atomos-firewall sizes to the table in force.",
+            "rate": {
+              "over": true,
+              "count": 68,
+              "unit": "Packets",
+              "per": "Second",
+              "burst": null
+            },
+            "sized": {
+              "openings": 1
+            }
+          }
+        ],
+        "counters": [
+          {
+            "name": "forged.service.releases.tcp80.home",
+            "comment": "The handshakes begun past them, each an attack in an address's name."
+          }
+        ],
+        "timeouts": [],
+        "chains": [
+          {
+            "name": "boundary",
+            "comment": "IPv6 where this machine joins a network somebody else runs, as a\nclient (A-6), and nowhere else: what it serves, switches or routes\nis IPv4's alone (F06). Before the kernel reassembles fragments,\nwhich it does at -400: a fragment from elsewhere is never held.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -500,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10,
+                              "last": 10
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "InputInterface",
+                        "port": null,
+                        "negated": true,
+                        "set": "ipv6.links"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "early",
+            "comment": "What is dropped before the connection tracker looks at it, so that a\nflood of it costs no entry in its table and no lookup: sources no\npacket has, TCP flags no stack sends, and a source this machine would\nnot answer through the interface it came in on.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -300,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "The machine talking to itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "Sources no packet has but on the loopback; and the unspecified\none, but from a client without an address that asks for one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2130706432,
+                              "last": 2147483647
+                            },
+                            {
+                              "first": 3758096384,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 16777215
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": true,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 3758096384,
+                              "last": 3758096639
+                            },
+                            {
+                              "first": 4294967295,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "TCP flags no stack sends.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 63,
+                        "value": 0,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 3,
+                        "value": 3,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 6,
+                        "value": 6,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 5,
+                        "value": 5,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 17,
+                        "value": 1,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 24,
+                        "value": 8,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 48,
+                        "value": 32,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A source this machine would not answer through the interface the\npacket came in on: strict reverse-path filtering. The unspecified\nsource, a client asking for an address, the kernel's lookup lets\nthrough itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ReversePathMissing": {
+                        "strict": true
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A SYN, to a port the SYN proxy answers, from a network the internet\nreaches into, once they come faster than the port's threshold: kept\nfrom the tracker until its sender has answered the proxy's cookie.\nBelow it, a SYN is tracked as any other, with every option its\nclient offered. Each port's threshold is a named limit, which\natomos-firewall sizes to the connection table in force as it loads\nthe ruleset, so that a flood below every threshold holds at most a\n16th of the table, for 120 s each entry. Only a SYN for an address\nof the network it came in on: one for another is tracked, and\ndropped as it arrives, flood or not.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 23,
+                        "value": 2,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "NamedLimit": "handshakes.home.tcp80"
+                    }
+                  },
+                  {
+                    "Statement": "Notrack"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "early_output",
+            "comment": "What this machine sends, before the connection tracker looks at it.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Output",
+              "priority": -300,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "The SYN proxy's own answer, a SYN-ACK without a window, which\nno listener sends: kept from the tracker as the SYN it answers\nwas. Tracked, it meets the entry a client's earlier connection\nfrom the same port left, closed and still remembered, which\nshifts its sequence number and timestamp by that connection's\noffsets: the cookie the client answers is no longer the\nproxy's, and the client is never handed on (measurement 0354).\nThen given a window of one byte, which the match has read as\nnone before: a client that speaks first and lost its\nhandshake ACK, or whose SYN the proxy sends the server was\nlost, has room to send a byte, which carries its cookie as\nthe proxy checks it, and is handed on; at none it probes one\nbelow and hangs for good (measurement 0354, section 6).",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 23,
+                        "value": 18,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpWindow",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 0
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": "Notrack"
+                  },
+                  {
+                    "Statement": {
+                      "Window": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "input",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Input",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": "On home, which the internet reaches into: a new conversation from\nan address no internet sender has, to one of this machine's that\nthe internet routes to, is a forgery. Where this machine's own\naddress there is one the internet does not route, what is in front\nof it is a private realm -- a provider's own network, a laboratory\n-- whose addresses are its neighbours'.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "bogons"
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Destination",
+                        "port": null,
+                        "negated": true,
+                        "set": "bogons"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "The SYN proxy: a handshake answered with a cookie, and the sender's\nanswer to it checked, before the service or the tracker hears of\nit; the checked handshake reaches the service over the loopback.\nIts segment size is one the narrowest common path holds, as it\nanswers before it knows the path. Before it, the SYN of an\naddress past the port's ceiling a moment ago is refused, where\nits client sees it (decision 0465).",
+                "comment": "past its ceiling a moment ago: refused where its client sees it",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 23,
+                        "value": 2,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "refused.tcp80"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Reset"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "service releases (http), which this file asked for",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": {
+                      "Synproxy": {
+                        "mss": 1380,
+                        "window_scale": 7,
+                        "timestamp": true,
+                        "selective": true
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": "How much one client may have of each of these, before what may be\nreached at all is decided below. A ceiling one machine can exhaust\nwould take the service away from everybody else, so each is counted\nper client (§12).",
+                "comment": "handshakes begun from one address, which the connection table holds until they complete",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "service.releases.tcp80.home.begun",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 68,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 1024
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 536870912
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "past them: an attack in the address's name, said with it",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 536870912,
+                        "value": 536870912
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-forged home tcp/80: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "and counted",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 536870912,
+                        "value": 536870912
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "forged.service.releases.tcp80.home"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "connections from one client: the rest of a connection refused",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 2147483648,
+                        "value": 2147483648
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "connections from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionDirection",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 0
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Expiration": {
+                        "comparison": "Greater",
+                        "milliseconds": 60000
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 1073741824,
+                        "value": 0
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 1073741824
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "service.releases.tcp80.home",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 300,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 50
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 2147483648
+                    }
+                  },
+                  {
+                    "Verdict": "Reset"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "connections from one client, once the SYN proxy has checked the handshake, on every way it answers: the first counter what was taken in, the second what was past the ceiling, whose sender is refused at its next SYN",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Source": {
+                        "negated": true,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 1073741824
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "proven.tcp80",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 300,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 50
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "refused.tcp80",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "what one address has in flight past that: a flood's, dropped",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Source": {
+                        "negated": true,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "proven.tcp80.flight",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 300,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 256
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A reply to something this machine asked for. nftables has to be\ntold this; systems that do it invisibly are systems where nobody\nknows it is happening.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet that belongs to no conversation and says it does.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "The machine talking to itself, which is most of what a service does\n-- and the handshake the SYN proxy has checked, handed on to the\nservice as the machine's own. The loopback's addresses from anywhere\nelse were dropped before (early).",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet for an address this machine does not have on the interface\nit came in on. Linux answers for all its addresses on every\ninterface, so without this a guest could reach the resolver on the\nprivate network's address through the guests' interface -- past every\nopening below, which is written by interface. Broadcast stays, because\nthat is how a client without an address asks for one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": true,
+                        "kinds": [
+                          "Local",
+                          "Broadcast",
+                          "Multicast"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Nothing else. No ICMP from outside but an echo on a network this\nmachine serves, and what an existing conversation needs is already\ncovered above.\nWhat may be reached from home, and nothing else.",
+                "comment": "service releases (http), which this file asked for",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "home"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 80,
+                              "last": 80
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped input: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "forward",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Forward",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Every client: 8192 forwarded connections at once, a sixteenth of the\nconnection table, and 256 new ones a second, 1024 at once.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_concurrent",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "CountOver": 8192
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_new",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 256,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 1024
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped forward: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "output",
+            "comment": "Outbound is allowed. What this machine says is its own business;\nwhat reaches it is not.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Output",
+              "priority": 0,
+              "policy": "Accept"
+            },
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "writers": []
+}
 == /etc/atomos/connection-share  file, 0644, 0:0
 # Written by atomos: this machine carries other machines' connections, and how much memory it has only the machine knows.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -46,279 +2053,58 @@ profile "atomos-connection-table" {
 # which atomos-connection-table sizes it by at every start (measurement
 # 0097).
 6
-== /etc/atomos/handshakes.nft  file, 0644, 0:0
-# Written by atomos: the SYN proxy's limits, whose thresholds this machine works out for the table it sizes.
-# Changes here are replaced on the next build; change the configuration instead.
-# The SYN proxy's thresholds for the least table, 131072
-# entries, and the variable of each port's name, which its rule names
-# its limit by: these, until atomos-connection-table writes the
-# thresholds of the table it sizes at every start, to /run/atomos-connection-table/handshakes.nft, and
-# redefines each variable there, which the ruleset includes after
-# this file (measurement 0097).
-limit handshakes.home.tcp80.least {
-	rate over 68/second
-}
-define handshakes.home.tcp80 = "handshakes.home.tcp80.least"
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-time-steer:x:469:
+atomos-ingress:x:487:
+releases:x:310:
+atomos-firewall:x:879:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-time-steer:!::
+atomos-ingress:!::
+releases:!::
+atomos-firewall:!::
 == /etc/modules-load.d/atomos-conntrack.conf  file, 0644, 0:0
 # Written by atomos: the connection table is the image's to size, before anything is connected.
 # Changes here are replaced on the next build; change the configuration instead.
 nf_conntrack
-== /etc/nftables.conf  file, 0644, 0:0
-# Written by atomos: §12: the firewall is always on.
-# Changes here are replaced on the next build; change the configuration instead.
-flush ruleset
-
-table inet atomos {
-	# On home: connections from one client, counted per connection, once its handshake completed: 300/second burst 50 packets.
-	set service.releases.tcp80.home {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# On home: handshakes begun from one address, counted per SYN: 68/second burst 1024 packets.
-	set service.releases.tcp80.home.begun {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The handshakes begun past them, each an attack in an address's name.
-	counter forged.service.releases.tcp80.home {
-	}
-
-	# On every way the SYN proxy answers tcp/80: connections from one client, counted per handshake it handed on at 300/second burst 50 packets.
-	set proven.tcp80 {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The same, at 300/second burst 256 packets: past it, what one address has in flight is dropped.
-	set proven.tcp80.flight {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The addresses that passed the first a moment ago: refused at their SYN until it has given its burst back.
-	set refused.tcp80 {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1s
-		gc-interval 1s
-	}
-
-	# What no sender on the internet has: the IANA special-purpose
-	# registry's blocks that are not globally reachable (RFC 6890), and
-	# multicast, which is never a source. Constant: nothing changes it
-	# while the ruleset holds it, so the proof before the version
-	# reads it as written (decision 0309).
-	set bogons {
-		type ipv4_addr
-		flags constant, interval
-		elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/29, 192.0.0.8, 192.0.0.11, 192.0.0.12/30, 192.0.0.16/28, 192.0.0.32/27, 192.0.0.64/26, 192.0.0.128/25, 192.0.2.0/24, 192.88.99.2, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 }
-	}
-
-	# The links IPv6 is taken on: those of the networks this machine joins
-	# as a client and somebody else runs (A-6), as written here, and one it
-	# joins at run time: none, as only a desktop joins a link nobody named.
-	# Empty, IPv6 is taken nowhere.
-	set ipv6.links {
-		type ifname
-		flags constant
-	}
-
-	# The SYN proxy's thresholds, a limit for each port: the image's, of
-	# the least table, and then those of the table
-	# atomos-connection-table sizes at every start, which redefine the
-	# variables each port's rule names its limit by. A wildcard that
-	# nothing matches includes nothing: where the start wrote no
-	# thresholds, the least table's hold.
-	include "/etc/atomos/handshakes.nft"
-	include "/run/atomos-connection-table/*.nft"
-
-	# Each client's forwarded connections, counted (Q-156).
-	set atomos_concurrent {
-		type ipv4_addr
-		size 65535
-		flags dynamic
-	}
-	# Each client's new forwarded connections, a second.
-	set atomos_new {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1m
-		gc-interval 6s
-	}
-
-	chain boundary {
-		# IPv6 where this machine joins a network somebody else runs, as a
-		# client (A-6), and nowhere else: what it serves, switches or routes
-		# is IPv4's alone (F06). Before the kernel reassembles fragments,
-		# which it does at -400: a fragment from elsewhere is never held.
-		type filter hook prerouting priority -500; policy accept;
-		iif lo accept
-		meta nfproto ipv6 iifname != @ipv6.links counter drop
-	}
-
-	chain early {
-		# What is dropped before the connection tracker looks at it, so that a
-		# flood of it costs no entry in its table and no lookup: sources no
-		# packet has, TCP flags no stack sends, and a source this machine would
-		# not answer through the interface it came in on.
-		type filter hook prerouting priority raw; policy accept;
-		# The machine talking to itself.
-		iif lo accept
-
-		# Sources no packet has but on the loopback; and the unspecified
-		# one, but from a client without an address that asks for one.
-		ip saddr { 127.0.0.0/8, 224.0.0.0/3 } counter drop
-		ip saddr 0.0.0.0/8 ip daddr != { 224.0.0.0/24, 255.255.255.255 } counter drop
-
-		# TCP flags no stack sends.
-		tcp flags & (fin|syn|rst|psh|ack|urg) == 0x0 counter drop
-		tcp flags & (fin|syn) == fin|syn counter drop
-		tcp flags & (syn|rst) == syn|rst counter drop
-		tcp flags & (fin|rst) == fin|rst counter drop
-		tcp flags & (fin|ack) == fin counter drop
-		tcp flags & (psh|ack) == psh counter drop
-		tcp flags & (urg|ack) == urg counter drop
-
-		# A source this machine would not answer through the interface the
-		# packet came in on: strict reverse-path filtering. The unspecified
-		# source, a client asking for an address, the kernel's lookup lets
-		# through itself.
-		meta nfproto ipv4 fib saddr . mark . iif oif missing counter drop
-
-		# A SYN, to a port the SYN proxy answers, from a network the internet
-		# reaches into, once they come faster than the port's threshold: kept
-		# from the tracker until its sender has answered the proxy's cookie.
-		# Below it, a SYN is tracked as any other, with every option its
-		# client offered. Each port's threshold is a named limit, which the
-		# variable of the port's name names: the image's for the least table,
-		# or the one /run/atomos-connection-table/handshakes.nft holds,
-		# which atomos-connection-table writes at every start for the table it
-		# sizes, so that a flood below
-		# every threshold holds at most a 16th of the table, for 120 s each
-		# entry. Only a SYN for an address of the network it came in on: one
-		# for another is tracked, and dropped as it arrives, flood or not.
-		iifname "home" meta nfproto ipv4 tcp dport 80 tcp flags & (fin|syn|rst|ack) == syn fib daddr . iif type local limit name $handshakes.home.tcp80 notrack
-	}
-
-	chain early_output {
-		# What this machine sends, before the connection tracker looks at it.
-		type filter hook output priority raw; policy accept;
-		# The SYN proxy's own answer, a SYN-ACK without a window, which
-		# no listener sends: kept from the tracker as the SYN it answers
-		# was. Tracked, it meets the entry a client's earlier connection
-		# from the same port left, closed and still remembered, which
-		# shifts its sequence number and timestamp by that connection's
-		# offsets: the cookie the client answers is no longer the
-		# proxy's, and the client is never handed on (measurement 0354).
-		# Then given a window of one byte, which the match has read as
-		# none before: a client that speaks first and lost its
-		# handshake ACK, or whose SYN the proxy sends the server was
-		# lost, has room to send a byte, which carries its cookie as
-		# the proxy checks it, and is handed on; at none it probes one
-		# below and hangs for good (measurement 0354, section 6).
-		meta nfproto ipv4 tcp sport 80 tcp flags & (fin|syn|rst|ack) == syn|ack tcp window 0 notrack tcp window set 1
-	}
-
-	chain input {
-		type filter hook input priority filter; policy drop;
-
-		# On home, which the internet reaches into: a new conversation from
-		# an address no internet sender has, to one of this machine's that
-		# the internet routes to, is a forgery. Where this machine's own
-		# address there is one the internet does not route, what is in front
-		# of it is a private realm -- a provider's own network, a laboratory
-		# -- whose addresses are its neighbours'.
-		iifname "home" ct state { new, untracked } ip saddr @bogons ip daddr != @bogons counter drop
-
-		# The SYN proxy: a handshake answered with a cookie, and the sender's
-		# answer to it checked, before the service or the tracker hears of
-		# it; the checked handshake reaches the service over the loopback.
-		# Its segment size is one the narrowest common path holds, as it
-		# answers before it knows the path. Before it, the SYN of an
-		# address past the port's ceiling a moment ago is refused, where
-		# its client sees it (decision 0465).
-		iifname "home" meta nfproto ipv4 tcp dport 80 tcp flags & (fin|syn|rst|ack) == syn fib daddr . iif type local ct state { new, untracked } ip saddr @refused.tcp80 counter reject with tcp reset	# past its ceiling a moment ago: refused where its client sees it
-		iifname "home" meta nfproto ipv4 tcp dport 80 fib daddr . iif type local ct state { invalid, untracked } synproxy mss 1380 wscale 7 timestamp sack-perm	# service releases (http), which this file asked for
-
-		# How much one client may have of each of these, before what may be
-		# reached at all is decided below. A ceiling one machine can exhaust
-		# would take the service away from everybody else, so each is counted
-		# per client (§12).
-		iifname "home" tcp dport 80 ct state new update @service.releases.tcp80.home.begun { ip saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000	# handshakes begun from one address, which the connection table holds until they complete
-		iifname "home" tcp dport 80 ct mark & 0x20000000 == 0x20000000 limit rate 10/second burst 20 packets log prefix "atomos-forged home tcp/80: " level warn	# past them: an attack in the address's name, said with it
-		iifname "home" tcp dport 80 ct mark & 0x20000000 == 0x20000000 counter name "forged.service.releases.tcp80.home" drop	# and counted
-		iifname "home" tcp dport 80 ct mark & 0x80000000 == 0x80000000 drop	# connections from one client: the rest of a connection refused
-		iifname "home" tcp dport 80 meta nfproto ipv4 ct state established ct direction original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @service.releases.tcp80.home { ip saddr limit rate over 300/second burst 50 packets } ct mark set ct mark | 0x80000000 reject with tcp reset	# connections from one client
-		iif lo tcp dport 80 meta nfproto ipv4 ct state new fib saddr type != local ct mark set ct mark | 0x40000000 counter update @proven.tcp80 { ip saddr limit rate over 300/second burst 50 packets } update @refused.tcp80 { ip saddr } counter	# connections from one client, once the SYN proxy has checked the handshake, on every way it answers: the first counter what was taken in, the second what was past the ceiling, whose sender is refused at its next SYN
-		iif lo tcp dport 80 ct state new fib saddr type != local update @proven.tcp80.flight { ip saddr limit rate over 300/second burst 256 packets } counter drop	# what one address has in flight past that: a flood's, dropped
-
-		# A reply to something this machine asked for. nftables has to be
-		# told this; systems that do it invisibly are systems where nobody
-		# knows it is happening.
-		ct state established,related accept
-
-		# A packet that belongs to no conversation and says it does.
-		ct state invalid drop
-
-		# The machine talking to itself, which is most of what a service does
-		# -- and the handshake the SYN proxy has checked, handed on to the
-		# service as the machine's own. The loopback's addresses from anywhere
-		# else were dropped before (early).
-		iif lo accept
-
-		# A packet for an address this machine does not have on the interface
-		# it came in on. Linux answers for all its addresses on every
-		# interface, so without this a guest could reach the resolver on the
-		# private network's address through the guests' interface -- past every
-		# opening below, which is written by interface. Broadcast stays, because
-		# that is how a client without an address asks for one.
-		fib daddr . iif type != { local, broadcast, multicast } drop
-
-		# Nothing else. No ICMP from outside but an echo on a network this
-		# machine serves, and what an existing conversation needs is already
-		# covered above.
-
-		# What may be reached from home, and nothing else.
-		iifname "home" tcp dport 80 accept	# service releases (http), which this file asked for
-	}
-
-	chain forward {
-		type filter hook forward priority filter; policy drop;
-
-		ct state established,related accept
-		ct state invalid drop
-
-		# Every client: 8192 forwarded connections at once, a sixteenth of the
-		# connection table, and 256 new ones a second, 1024 at once.
-		ct state new add @atomos_concurrent { ip saddr ct count over 8192 } counter drop
-		ct state new add @atomos_new { ip saddr limit rate over 256/second burst 1024 packets } counter drop
-
-		# Between networks, nothing -- until a route in the configuration
-		# says otherwise, and then only that route.
-	}
-
-	chain output {
-		# Outbound is allowed. What this machine says is its own business;
-		# what reaches it is not.
-		type filter hook output priority filter; policy accept;
-	}
-}
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+releases:x:310:310:releases:/nonexistent:/usr/sbin/nologin
+atomos-firewall:x:879:879:atomos-firewall:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-time-steer:!:::::::
+atomos-ingress:!:::::::
+releases:!:::::::
+atomos-firewall:!:::::::
 == /etc/sysctl.d/80-atomos-connections.conf  file, 0644, 0:0
 # Written by atomos: the connection table's size, which every client's ceiling is a share of (the least where the machine sizes it for its memory), how the SYN proxy has it track (measurements 0051 and 0097), and what it counts of each connection for a PPPoE session's renewal (roadmap M21.33).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -334,8 +2120,8 @@ net.netfilter.nf_conntrack_tcp_loose = 0
 # The firewall is always on (§12): the networks come up once the ruleset
 # is loaded, and not at all when it fails to load.
 [Unit]
-Requires=nftables.service
-After=nftables.service
+Requires=atomos-firewall.service
+After=atomos-firewall.service
 == /etc/systemd/system/atomos-connection-table.service  file, 0644, 0:0
 # Written by atomos: the atomos-connection-table service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -343,7 +2129,7 @@ After=nftables.service
 Description=Size the connection table for the machine's memory
 DefaultDependencies=no
 Conflicts=shutdown.target
-Before=systemd-sysctl.service nftables.service shutdown.target
+Before=systemd-sysctl.service atomos-firewall.service shutdown.target
 
 [Service]
 Type=oneshot
@@ -359,7 +2145,7 @@ KillSignal=SIGKILL
 User=root
 Group=root
 PrivatePIDs=yes
-RuntimeDirectory=sysctl.d atomos-connection-table
+RuntimeDirectory=sysctl.d
 RuntimeDirectoryPreserve=yes
 TimeoutStartSec=30s
 
@@ -397,29 +2183,109 @@ X-AtomosExposure=1.1
 [Install]
 WantedBy=sysinit.target
 X-AtomosStartedBecause=the connection table is sized for this machine's memory before the kernel's settings and the ruleset load
-== /etc/systemd/system/boot-complete.target.requires/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
-== /etc/systemd/system/nftables.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
-# Written by atomos: nftables.service, a check boot-complete.target is ordered after.
+== /etc/systemd/system/atomos-firewall.service  file, 0644, 0:0
+# Written by atomos: the atomos-firewall service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Load the firewall's ruleset and own its table
+DefaultDependencies=no
+StartLimitIntervalSec=0
+Conflicts=shutdown.target
+Wants=network-pre.target
+After=systemd-sysctl.service
+Before=network-pre.target shutdown.target
+Requires=atomos-firewall.socket
+After=atomos-firewall.socket
+
+[Service]
+Type=notify
+Slice=base-network.slice
+OOMScoreAdjust=-999
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-firewall
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+FileDescriptorStoreMax=1
+FileDescriptorStorePreserve=yes
+NotifyAccess=main
+User=atomos-firewall
+Group=atomos-firewall
+LoadCredential=connection-table-size:/proc/sys/net/netfilter/nf_conntrack_max
+SetCredential=connection-table-size:not given: its source gave nothing at this start
+ConfigurationDirectory=atomos-firewall
+ReadOnlyPaths=/etc/passwd
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.4
+
+[Install]
+WantedBy=sysinit.target
+X-AtomosStartedBecause=the ruleset stands in front of every network, loaded before the first comes up
+== /etc/systemd/system/atomos-firewall.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: atomos-firewall.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-== /etc/systemd/system/nftables.service.d/10-atomos-kept-on.conf  file, 0644, 0:0
-# Written by atomos: nftables.service holds a protection of the running machine, kept on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it running -- a protection is changed in the project, tested, then rolled out as a new version; the atomos Manual says why under "A protection stays on while the machine runs".
+== /etc/systemd/system/atomos-firewall.service.d/10-atomos-kept-on.conf  file, 0644, 0:0
+# Written by atomos: atomos-firewall.service holds a protection of the running machine, kept on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it running -- a protection is changed in the project, tested, then rolled out as a new version; the atomos Manual says why under "A protection stays on while the machine runs".
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Documentation=file:///etc/systemd/system/%n.d/10-atomos-kept-on.conf
 RefuseManualStop=yes
 IgnoreOnIsolate=yes
-== /etc/systemd/system/nftables.service.d/40-atomos-layer.conf  file, 0644, 0:0
-# Written by atomos: what this image changes of nftables.service.
+== /etc/systemd/system/atomos-firewall.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-firewall service.
 # Changes here are replaced on the next build; change the configuration instead.
-# The layer this service stands in (decision 0152): a package's unit,
-# run as the package wrote it, placed as every unit of atomos's is.
-[Service]
-Slice=base-network.slice
-OOMScoreAdjust=-999
+[Unit]
+Description=The socket of: Load the firewall's ruleset and own its table
+DefaultDependencies=no
+Before=sysinit.target sockets.target
+
+[Socket]
+ListenStream=/run/atomos-firewall/de.ts13.atomos.Firewall
+SocketMode=0666
+FileDescriptorName=varlink
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sysinit.target
+== /etc/systemd/system/boot-complete.target.requires/atomos-firewall.service  link to ../atomos-firewall.service, 0777, 0:0
 == /etc/systemd/system/sysinit.target.wants/atomos-connection-table.service  link to ../atomos-connection-table.service, 0777, 0:0
-== /etc/systemd/system/sysinit.target.wants/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
+== /etc/systemd/system/sysinit.target.wants/atomos-firewall.service  link to ../atomos-firewall.service, 0777, 0:0
+== /etc/systemd/system/sysinit.target.wants/atomos-firewall.socket  link to ../atomos-firewall.socket, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -434,8 +2300,8 @@ enable fstrim.timer
 
 # The units the firewall module runs:
 enable atomos-connection-table.service
-# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
-enable nftables.service
+enable atomos-firewall.service
+enable atomos-firewall.socket
 
 # The units the health module runs:
 enable atomos-node-health.service

@@ -409,10 +409,11 @@ fn a_version_on_trial_whose_tpm_device_comes_late_waits_for_it_and_is_marked_goo
 
 #[test]
 fn a_version_on_trial_whose_ruleset_does_not_load_falls_back_at_the_check_s_first_failure() {
-    // Decision 0078, amended 2026-12-23: `nftables.service` is a check
-    // judged on its first start -- nothing restarts it -- so each try of a
-    // version whose ruleset does not load fails it once and starts the
-    // machine again at once; the version before then starts, kept.
+    // Decision 0078, amended 2026-12-23: `atomos-firewall.service` is a
+    // check judged on its first start -- its own `Restart=` may start it
+    // again, and turns no failure into a pass -- so each try of a version
+    // whose ruleset does not load fails it at its first start and starts
+    // the machine again at once; the version before then starts, kept.
     let _machines = qemu::declared(super::flipped_as_updated());
     with_its_ruleset_unloadable_fell_back(&workspace());
 }

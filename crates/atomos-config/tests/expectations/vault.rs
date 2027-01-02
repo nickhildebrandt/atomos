@@ -60,7 +60,7 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
                 "vault:holds/isp".to_owned(),
                 "vault:holds_only".to_owned(),
                 "vault:serves_without/NetworkManager.service".to_owned(),
-                "vault:serves_without/nftables.service".to_owned(),
+                "vault:serves_without/atomos-firewall.service".to_owned(),
             ],
             "{unlock}"
         );
@@ -342,7 +342,7 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
                 "vault:holds/isp",
                 "vault:holds_only",
                 "vault:serves_without/NetworkManager.service",
-                "vault:serves_without/nftables.service",
+                "vault:serves_without/atomos-firewall.service",
             ],
             "{target}"
         );
@@ -592,7 +592,7 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
     };
     assert_eq!(
         units(vaulted("vm", "hypervisor")),
-        ["NetworkManager.service", "nftables.service"]
+        ["NetworkManager.service", "atomos-firewall.service"]
     );
     let serving = on(
         indoc! {"
@@ -616,14 +616,14 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
         units(serving),
         [
             "NetworkManager.service",
-            "nftables.service",
+            "atomos-firewall.service",
             "unbound.service"
         ]
     );
     let derived = derive(&vaulted("vm", "hypervisor"));
     let claim = derived
         .iter()
-        .find(|expectation| expectation.id == "vault:serves_without/nftables.service")
+        .find(|expectation| expectation.id == "vault:serves_without/atomos-firewall.service")
         .expect("claimed");
     assert_eq!(claim.level, Level::Two);
     let Check::CommandOutputExcludes { argv, needle } = &claim.check else {
@@ -636,14 +636,14 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
             "show",
             "--property=Requires",
             "--property=After",
-            "nftables.service"
+            "atomos-firewall.service"
         ]
     );
     assert_eq!(needle, "atomos-vault-opened.service");
     let Breaker::Commands { breaks, .. } = &claim.breaker else {
         panic!("{:?}", claim.breaker);
     };
-    assert!(breaks.contains("nftables.service.d"), "{breaks}");
+    assert!(breaks.contains("atomos-firewall.service.d"), "{breaks}");
     assert!(
         breaks.contains("Requires=atomos-vault-opened.service"),
         "{breaks}"
@@ -667,7 +667,7 @@ fn on_the_preview_the_vault_s_network_claims_name_the_atomos_network_manager() {
         .iter()
         .filter_map(|expectation| expectation.id.strip_prefix("vault:serves_without/"))
         .collect();
-    assert_eq!(serving, [NETWORK_MANAGER_UNIT, "nftables.service"]);
+    assert_eq!(serving, [NETWORK_MANAGER_UNIT, "atomos-firewall.service"]);
     let waits = derived
         .iter()
         .find(|expectation| expectation.id == "vault:network_never_waits/hypervisor")

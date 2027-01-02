@@ -13,7 +13,7 @@
 //!   directories the kernel is set by at boot (`sysctl.d`, `modules-load.d`,
 //!   `modprobe.d`), the kernel settings' realisers' file ([`install_kernel`]),
 //!   never text: the tree refuses any other there. Where it reads one file
-//!   and nothing beside it — `/etc/nftables.conf`, `/etc/locale.gen` — or
+//!   and nothing beside it — `/etc/locale.gen` — or
 //!   where the package's file says what a fragment cannot take back, as
 //!   Unbound's tracks the root's keys by RFC 5011 and OpenSSH's starts its
 //!   SFTP subsystem through the account's shell, that file is

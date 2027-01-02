@@ -1,6 +1,5 @@
 # Written by atomos: §12: the firewall is always on.
 # Changes here are replaced on the next build; change the configuration instead.
-flush ruleset
 
 table inet atomos {
 	# On private: attempts from one client, counted per new connection at 30/minute burst 5 packets.

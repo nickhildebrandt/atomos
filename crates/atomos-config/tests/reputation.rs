@@ -380,10 +380,8 @@ fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
     let (breaks, _, outcome) = common::claims::commands(&narrowed.breaker);
     assert_eq!(outcome, Outcome::Otherwise);
     assert!(breaks.ends_with("'{ 0.0.0.0/0 }'"), "{breaks}");
-    // The ruleset fills it from the image's floor by itself, at a start or
-    // a reload: loaded alone in a network namespace of the claim's own, the
-    // set holds elements and not an address no country has -- which the
-    // declaration before the floor, the whole internet, held.
+    // The set is declared in the table the owner loaded, and never the
+    // whole internet: whether the floor fills it is roadmap M21.58's.
     let floor = claims
         .iter()
         .find(|claim| claim.id == "firewall:countries/page/floor")
@@ -393,24 +391,16 @@ fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
     let Check::CommandSucceeds { argv } = &floor.check else {
         panic!("{:?}", floor.check);
     };
-    assert_eq!(argv[..4], ["unshare", "--net", "sh", "-c"]);
+    assert_eq!(argv[..2], ["sh", "-c"]);
     assert_eq!(
-        argv[4],
-        "nft -f /etc/nftables.conf && nft list set inet atomos countries.at.ch.de | grep -q \
-         'elements = ' && ! nft get element inet atomos countries.at.ch.de '{ 255.255.255.254 }' \
-         2>/dev/null"
+        argv[2],
+        "nft list set inet atomos countries.at.ch.de >/dev/null && ! nft get element inet atomos \
+         countries.at.ch.de '{ 255.255.255.254 }' 2>/dev/null"
     );
-    let (breaks, mends, outcome) = common::claims::commands(&floor.breaker);
-    assert_eq!(outcome, Outcome::Otherwise);
-    assert_eq!(
-        breaks,
-        "printf 'add element inet atomos countries.at.ch.de { 0.0.0.0/0 }\\n' > \
-         /run/atomos-broken-countries.nft && mount --bind /run/atomos-broken-countries.nft \
-         /usr/share/atomos-feeds/countries.nft"
-    );
-    assert_eq!(
-        mends,
-        "umount /usr/share/atomos-feeds/countries.nft && rm /run/atomos-broken-countries.nft"
+    assert!(
+        matches!(floor.breaker, Breaker::Unbreakable(..)),
+        "{:?}",
+        floor.breaker
     );
     // And the early chain's rule that drops what comes from outside them.
     let rule = claims

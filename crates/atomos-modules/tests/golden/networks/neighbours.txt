@@ -334,6 +334,7 @@ atomos-time-steer:x:469:
 atomos-time-serve:x:382:
 atomos-resolver-tls:x:594:
 atomos-ingress:x:487:
+atomos-firewall:x:879:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
 adm:*::
@@ -348,6 +349,7 @@ atomos-time-steer:!::
 atomos-time-serve:!::
 atomos-resolver-tls:!::
 atomos-ingress:!::
+atomos-firewall:!::
 == /etc/kea/kea-dhcp4-lan.conf  file, 0644, 0:0
 # Written by atomos: networks.lan.dhcp, which this machine hands out.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -428,6 +430,7 @@ atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
 atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
 atomos-resolver-tls:x:594:594:atomos-resolver-tls:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+atomos-firewall:x:879:879:atomos-firewall:/nonexistent:/usr/sbin/nologin
 == /etc/resolv.conf  file, 0644, 0:0
 # Written by atomos: this machine runs its own resolver, and asks it (Q-053).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -446,6 +449,7 @@ atomos-time-steer:!:::::::
 atomos-time-serve:!:::::::
 atomos-resolver-tls:!:::::::
 atomos-ingress:!:::::::
+atomos-firewall:!:::::::
 == /etc/systemd/system/NetworkManager-wait-online.service.d/40-atomos-layer.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager-wait-online.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -922,8 +926,8 @@ enable fstrim.timer
 
 # The units the firewall module runs:
 enable atomos-connection-table.service
-# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
-enable nftables.service
+enable atomos-firewall.service
+enable atomos-firewall.socket
 
 # The units the health module runs:
 enable atomos-node-health.service

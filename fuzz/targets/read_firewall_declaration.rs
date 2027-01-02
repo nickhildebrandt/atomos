@@ -4,7 +4,8 @@
 //!
 //! What the packet filter's owner reads of the build (§7: every parser
 //! boundary; roadmap M21.59, `read_firewall_declaration`): the
-//! declaration's file, raw, read by its one reader, then made the owner's
+//! declaration's file, raw -- the ruleset whole and who writes which set
+//! (roadmap M21.57) -- read by its one reader, then made the owner's
 //! declaration against an image's accounts.
 //!
 //! What reads is within the form's bounds and is written and read back as
@@ -14,7 +15,8 @@
 //!
 //! Checksums: none.
 
-use atomos_firewall::file::{self, LONGEST, MOST_SETS, MOST_WRITERS};
+use atomos_firewall::file;
+use atomos_firewall_interface::file::{LONGEST, MOST_SETS, MOST_WRITERS};
 
 /// An image's accounts: root, and two of programs.
 const PASSWD: &str = "root:x:0:0::/root:/bin/sh\n\
@@ -23,22 +25,28 @@ const PASSWD: &str = "root:x:0:0::/root:/bin/sh\n\
 
 /// One run: the input as the declaration's file.
 fn exercise(data: &[u8]) {
-    let Ok(written) = file::read(data) else {
+    let Ok(written) = atomos_firewall_interface::file::read(data) else {
         return;
     };
     assert!(data.len() <= LONGEST);
-    assert!(written.sets.len() <= MOST_SETS);
+    let Ok(table) = written.table() else {
+        panic!("a declaration read holds one table");
+    };
+    assert!(table.sets.len() <= MOST_SETS);
     assert!(
         written
-            .sets
+            .writers
             .iter()
-            .all(|set| set.writers.len() <= MOST_WRITERS)
+            .all(|writers| writers.accounts.len() <= MOST_WRITERS)
     );
-    assert_eq!(file::read(written.json().as_bytes()), Ok(written.clone()));
-    let Ok((declaration, _)) = written.declaration(PASSWD) else {
+    assert_eq!(
+        atomos_firewall_interface::file::read(written.json().as_bytes()),
+        Ok(written.clone())
+    );
+    let Ok((declaration, _)) = file::declaration(&written, PASSWD) else {
         return;
     };
-    assert_eq!(declaration.sets().count(), written.sets.len());
+    assert_eq!(declaration.sets().count(), table.sets.len());
     for declared in declaration.sets() {
         assert!(!declared.writers.contains(&0));
         if !declared.writers.is_empty() {

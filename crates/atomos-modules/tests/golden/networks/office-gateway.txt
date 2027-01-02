@@ -331,6 +331,7 @@ atomos-resolver-tls:x:594:
 atomos-feeds:x:149:
 atomos-feeds-sets:x:215:
 atomos-ingress:x:487:
+atomos-firewall:x:879:
 nick:x:40907:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -348,6 +349,7 @@ atomos-resolver-tls:!::
 atomos-feeds:!::
 atomos-feeds-sets:!::
 atomos-ingress:!::
+atomos-firewall:!::
 nick:!::
 == /etc/kea/kea-dhcp4-private.conf  file, 0644, 0:0
 # Written by atomos: networks.private.dhcp, which this machine hands out.
@@ -431,6 +433,7 @@ atomos-resolver-tls:x:594:594:atomos-resolver-tls:/nonexistent:/usr/sbin/nologin
 atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
 atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+atomos-firewall:x:879:879:atomos-firewall:/nonexistent:/usr/sbin/nologin
 nick:x:40907:40907:nick:/home/nick:/bin/bash
 == /etc/resolv.conf  file, 0644, 0:0
 # Written by atomos: this machine runs its own resolver, and asks it (Q-053).
@@ -452,6 +455,7 @@ atomos-resolver-tls:!:::::::
 atomos-feeds:!:::::::
 atomos-feeds-sets:!:::::::
 atomos-ingress:!:::::::
+atomos-firewall:!:::::::
 nick:!:::::::
 == /etc/systemd/system/NetworkManager-wait-online.service.d/40-atomos-layer.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager-wait-online.service.
@@ -1005,8 +1009,8 @@ enable fstrim.timer
 
 # The units the firewall module runs:
 enable atomos-connection-table.service
-# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
-enable nftables.service
+enable atomos-firewall.service
+enable atomos-firewall.socket
 
 # The units the health module runs:
 enable atomos-node-health.service

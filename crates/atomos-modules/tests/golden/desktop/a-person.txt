@@ -707,6 +707,7 @@ atomos-realtime:x:513:
 atomos-drawing:x:702:
 atomos-greeter:x:566:
 atomos-search-feed:x:146:
+atomos-firewall:x:879:
 ada:x:36398:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -723,6 +724,7 @@ atomos-realtime:!::
 atomos-drawing:!::
 atomos-greeter:!::
 atomos-search-feed:!::
+atomos-firewall:!::
 ada:!::
 == /etc/pam.d/atomos-desktop  file, 0644, 0:0
 # Written by atomos: the desktop's session, opened at boot for its person (desktop.users).
@@ -747,6 +749,7 @@ atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
 atomos-greeter:x:566:566:atomos-greeter:/nonexistent:/usr/sbin/nologin
 atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
+atomos-firewall:x:879:879:atomos-firewall:/nonexistent:/usr/sbin/nologin
 ada:x:36398:36398:ada:/home/ada:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -759,6 +762,7 @@ atomos-realtime:!:::::::
 atomos-drawing:!:::::::
 atomos-greeter:!:::::::
 atomos-search-feed:!:::::::
+atomos-firewall:!:::::::
 ada:!:::::::
 == /etc/systemd/system/atomos-clipboard-history.service  file, 0644, 0:0
 # Written by atomos: the atomos-clipboard-history service.
@@ -1918,8 +1922,8 @@ enable atomos-session-manager.service
 enable atomos-wake.socket
 
 # The units the firewall module runs:
-# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
-enable nftables.service
+enable atomos-firewall.service
+enable atomos-firewall.socket
 
 # The units the health module runs:
 enable atomos-node-health.service

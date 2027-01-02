@@ -777,8 +777,8 @@ d /run/dbus 0755 root root -
 enable fstrim.timer
 
 # The units the firewall module runs:
-# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
-enable nftables.service
+enable atomos-firewall.service
+enable atomos-firewall.socket
 
 # The units the health module runs:
 enable atomos-node-health.service

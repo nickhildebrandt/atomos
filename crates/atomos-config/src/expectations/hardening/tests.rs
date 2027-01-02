@@ -222,15 +222,47 @@ fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
         .iter()
         .chain([&super::UNPROFILED_SERVICES])
     {
-        // A unit the owner admitted later cites his grant beside the same
-        // debt.
-        assert_eq!(
-            super::Debt {
-                granted: None,
-                ..*debt
-            },
-            super::unprofiled(debt.unit)
-        );
+        assert!(ended_with_the_profiles(debt), "{debt:?}");
+    }
+}
+
+/// Whether `debt` is the one debt every unit without a profile shares:
+/// a unit the owner admitted later -- the firewall's owner among them,
+/// added without a profile from 2027-01-01 on (D-20270101-0213) -- cites
+/// his grant beside the same debt, ended by the same row on the same day.
+fn ended_with_the_profiles(debt: &super::Debt) -> bool {
+    super::Debt {
+        granted: None,
+        ..*debt
+    } == super::unprofiled(debt.unit)
+}
+
+/// Verifies: STD-SEC-77 (the confinement half). Requirement: the
+/// firewall's owner stands without a profile by its settled question
+/// alone, Q-749, beside the one debt every such unit shares -- not by a
+/// reason or a day of its own. Technique: partition -- the owner's own
+/// row, and the same row under another reason and a later day. Oracle:
+/// the coordinator's ruling of 2027-01-01 on decision 1; the owner's
+/// grant Q-749.
+#[test]
+fn only_the_firewall_s_owner_stands_without_a_profile_by_a_question_of_its_own() {
+    let owner = super::UNPROFILED
+        .iter()
+        .find(|debt| debt.unit == crate::schema::firewall::RULESET_UNIT)
+        .expect("the owner's row");
+    assert_eq!(owner.granted, Some("Q-749"));
+    assert!(ended_with_the_profiles(owner));
+    for moved in [
+        super::Debt {
+            reason: "a reason of its own",
+            ..*owner
+        },
+        super::Debt {
+            until: "2027-03-23",
+            ..*owner
+        },
+    ] {
+        assert!(!ended_with_the_profiles(&moved), "{moved:?}");
     }
 }
 

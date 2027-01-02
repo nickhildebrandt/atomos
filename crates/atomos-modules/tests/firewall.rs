@@ -112,7 +112,7 @@ fn a_configuration_that_never_mentions_a_firewall_still_gets_one() {
     // There is no field, no switch and no way to ask for none.
     let sandbox = Recording::default();
     let image = build("", &sandbox);
-    assert!(image.exists("/etc/nftables.conf"));
+    assert!(image.exists(atomos_firewall_interface::file::PLACE));
 }
 
 #[test]
@@ -143,13 +143,13 @@ fn a_reply_to_something_this_machine_asked_for_comes_back() {
 
     assert_eq!(
         baseline
-            .matches("ct state established,related accept")
+            .matches("ct state { established, related } accept")
             .count(),
         2,
         "in both chains that drop by default:\n{baseline}"
     );
     assert!(baseline.contains("ct state invalid drop"), "{baseline}");
-    assert!(baseline.contains("iif lo accept"), "{baseline}");
+    assert!(baseline.contains("iifname \"lo\" accept"), "{baseline}");
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn the_loopback_s_addresses_come_from_the_loopback_alone() {
         .expect("the early chain");
     let local = early
         + baseline[early..]
-            .find("iif lo accept")
+            .find("iifname \"lo\" accept")
             .expect("the loopback accepted");
     let spoofed = baseline
         .find("ip saddr { 127.0.0.0/8, 224.0.0.0/3 } counter drop")
@@ -190,15 +190,15 @@ fn the_network_does_not_come_up_without_the_firewall() {
     let drop_in = String::from_utf8_lossy(drop_in);
     for line in [
         "[Unit]\n",
-        "Requires=nftables.service\n",
-        "After=nftables.service\n",
+        "Requires=atomos-firewall.service\n",
+        "After=atomos-firewall.service\n",
     ] {
         assert!(drop_in.contains(line), "{line:?} in:\n{drop_in}");
     }
     // Read as systemd reads it over the package's own unit, which the
-    // stand-in sandbox does not lay: what the build's audit asks of every
-    // image -- and without it, the refusal measurement 0043's boot calls
-    // for.
+    // stand-in sandbox does not lay, and the firewall owner's, which the
+    // build lays itself: what the build's audit asks of every image -- and
+    // without it, the refusal measurement 0043's boot calls for.
     let mut packaged = image;
     common::unpacked(
         &mut packaged,
@@ -215,17 +215,6 @@ fn the_network_does_not_come_up_without_the_firewall() {
             (
                 "/etc/systemd/system/multi-user.target.wants/NetworkManager.service",
                 Entry::symlink("/usr/lib/systemd/system/NetworkManager.service"),
-            ),
-            // And the firewall's, a oneshot that fails where its ruleset
-            // does, as Debian's `nftables` ships it.
-            (
-                "/usr/lib/systemd/system/nftables.service",
-                Entry::file(
-                    "[Unit]\nDescription=nftables\nDefaultDependencies=no\n[Service]\n\
-                     Type=oneshot\nRemainAfterExit=yes\nExecStart=/usr/sbin/nft -f \
-                     /etc/nftables.conf\n[Install]\nWantedBy=sysinit.target\n",
-                    0o644,
-                ),
             ),
         ],
     );
@@ -287,21 +276,75 @@ fn it_installs_what_it_needs_rather_than_waiting_to_be_given_it() {
 
 #[test]
 fn what_reads_the_rules_at_boot_is_enabled() {
-    // The unit is the package's and nothing here writes it; whether it starts
-    // is this project's business, and an image is built rather than installed
-    // so nothing else would decide it: the image's preset enables it, for the
-    // target its own [Install] section names.
+    // The owner's unit is the image's own (roadmap M21.57): enabled for the
+    // boot's earliest target, its socket with it, and Debian's
+    // nftables.service, which loaded a text file, neither enabled nor
+    // started with anything.
     let sandbox = Recording::default();
     let image = build("", &sandbox);
 
-    assert_eq!(
+    for (link, unit) in [
+        (
+            "/etc/systemd/system/sysinit.target.wants/atomos-firewall.service",
+            "../atomos-firewall.service",
+        ),
+        (
+            "/etc/systemd/system/sysinit.target.wants/atomos-firewall.socket",
+            "../atomos-firewall.socket",
+        ),
+    ] {
+        assert_eq!(
+            image.entry(link).expect("enabled").content,
+            Content::Symlink(unit.to_owned()),
+            "{link}"
+        );
+    }
+    // Its preset's lines, which `systemctl preset-all` would read back to
+    // the same links.
+    let preset = String::from_utf8_lossy(
         image
-            .entry("/etc/systemd/system/sysinit.target.wants/nftables.service")
-            .expect("enabled")
-            .content,
-        Content::Symlink("/usr/lib/systemd/system/nftables.service".to_owned()),
-        "into what the package installed, which is not in the same directory to be relative about"
-    );
+            .read("/usr/lib/systemd/system-preset/00-atomos.preset")
+            .expect("the image's preset"),
+    )
+    .into_owned();
+    for line in [
+        "enable atomos-firewall.service\n",
+        "enable atomos-firewall.socket\n",
+    ] {
+        assert!(preset.contains(line), "{line:?} in:\n{preset}");
+    }
+    assert!(!preset.contains("nftables.service"), "{preset}");
+    assert!(!image.exists("/etc/systemd/system/sysinit.target.wants/nftables.service"));
+    assert!(!image.exists("/etc/nftables.conf"));
+    let unit = String::from_utf8_lossy(
+        image
+            .read("/etc/systemd/system/atomos-firewall.service")
+            .expect("the owner's unit"),
+    )
+    .into_owned();
+    for line in [
+        "Before=network-pre.target",
+        "ConfigurationDirectory=atomos-firewall\n",
+        "FileDescriptorStoreMax=1\n",
+        "FileDescriptorStorePreserve=yes\n",
+        "AmbientCapabilities=CAP_NET_ADMIN\n",
+        "CapabilityBoundingSet=CAP_NET_ADMIN\n",
+        "User=atomos-firewall\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    let socket = String::from_utf8_lossy(
+        image
+            .read("/etc/systemd/system/atomos-firewall.socket")
+            .expect("the owner's socket"),
+    )
+    .into_owned();
+    for line in [
+        "ListenStream=/run/atomos-firewall/de.ts13.atomos.Firewall\n",
+        "FileDescriptorName=varlink\n",
+    ] {
+        assert!(socket.contains(line), "{line:?} in:\n{socket}");
+    }
 }
 
 /// Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197. Technique: scenario, the
@@ -311,17 +354,17 @@ fn what_reads_the_rules_at_boot_is_enabled() {
 fn what_reads_the_rules_at_boot_is_kept_on_while_the_machine_runs() {
     // Nobody switches the firewall off on a running machine: its unit
     // refuses a stop asked for by hand and stays through an isolation, by a
-    // drop-in of its own -- the package's unit as it was shipped -- whose
+    // drop-in of its own, whose
     // header says where a protection is changed, and which is the unit's
     // documentation, which `systemctl status` says.
     let sandbox = Recording::default();
     let image = build("", &sandbox);
     let kept = image
-        .read("/etc/systemd/system/nftables.service.d/10-atomos-kept-on.conf")
+        .read("/etc/systemd/system/atomos-firewall.service.d/10-atomos-kept-on.conf")
         .expect("kept on");
     assert_eq!(
         String::from_utf8_lossy(kept),
-        "# Written by atomos: nftables.service holds a protection of the running machine, kept \
+        "# Written by atomos: atomos-firewall.service holds a protection of the running machine, kept \
          on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it \
          running -- a protection is changed in the project, tested, then rolled out as a new \
          version; the atomos Manual says why under \"A protection stays on while the machine \
@@ -336,7 +379,7 @@ fn what_reads_the_rules_at_boot_is_kept_on_while_the_machine_runs() {
     assert!(
         atomos_config::protection::held(&common::alone(""))
             .iter()
-            .any(|held| held.unit == "nftables.service"
+            .any(|held| held.unit == "atomos-firewall.service"
                 && held.taken == atomos_config::protection::Taken::Ruleset)
     );
 }
@@ -349,10 +392,21 @@ fn the_step_is_there_whatever_the_configuration_says() {
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         assert_eq!(
             plan::steps_of(&plan, atomos_modules::firewall::ID).len(),
-            1,
-            "{source}"
+            3,
+            "{source}: nftables' tools, the owner's unit and the ruleset"
         );
     }
+}
+
+/// The ruleset's step, of the plan of `config`.
+fn ruleset_step(plan: &plan::Plan) -> &plan::Planned {
+    plan.steps
+        .iter()
+        .find(|planned| {
+            planned.module == atomos_modules::firewall::ID
+                && planned.step.inputs.get("part").map(String::as_str) == Some("ruleset")
+        })
+        .expect("the ruleset's step")
 }
 
 #[test]
@@ -361,14 +415,11 @@ fn the_step_says_what_the_ruleset_lets_in() {
     let said = |config: &Config| {
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, atomos_modules::firewall::ID)[0]
-            .step
-            .summary
-            .clone()
+        ruleset_step(&plan).step.summary.clone()
     };
     assert_eq!(
         said(&common::alone("")),
-        "Configure firewall (nftables): deny everything"
+        "Configure firewall: deny everything"
     );
     let routed = common::on(
         "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
@@ -381,7 +432,7 @@ fn the_step_says_what_the_ruleset_lets_in() {
     // and the clock's NTS keys open, and the one route crosses.
     assert_eq!(
         said(&routed),
-        "Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route"
+        "Configure firewall: deny by default, 5 openings, 1 forwarding route"
     );
 }
 
@@ -462,9 +513,8 @@ fn an_administrator_s_way_in_beside_a_tunnel_is_proven_without_its_peers() {
         )
         .rules();
     assert!(
-        ruleset.contains(
-            "ip daddr { 192.168.10.20/32 } oifname != { \"lo\", \"private-wg\" } counter drop"
-        ),
+        ruleset
+            .contains("ip daddr 192.168.10.20 oifname != { \"lo\", \"private-wg\" } counter drop"),
         "{ruleset}"
     );
     // The one rule of `output` that names the tunnel, which
@@ -502,11 +552,11 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
         "iifname \"private-wg\" udp dport 123 ",
         // The network's routes, counted in the same named limits as the
         // wire's.
-        "iifname \"private-wg\" oifname \"external\" tcp dport { 443 } accept",
-        "iifname \"private-wg\" oifname \"external\" tcp dport { 443 } limit name \
+        "iifname \"private-wg\" oifname \"external\" tcp dport 443 accept",
+        "iifname \"private-wg\" oifname \"external\" tcp dport 443 limit name \
          \"route.private.external.egress\" drop",
         "iifname \"external\" oifname \"private-wg\" ct direction reply meta l4proto tcp ct \
-         original proto-dst { 443 } limit name \"route.private.external.ingress\" drop",
+         original proto-dst 443 limit name \"route.private.external.ingress\" drop",
         // And the network's clients kept apart, the peers among them
         // (Q-492): what one of them sends another, on the wire or through
         // the tunnel, dropped and its sender counted.
@@ -544,8 +594,8 @@ fn a_network_s_clients_are_kept_apart_here_unless_it_says_none() {
         let rule = format!("iifname \"{from}\" oifname \"{to}\" accept");
         assert!(!apart.contains(&rule), "{rule} is there:\n{apart}");
     }
-    let declared = "set network.private.peer_attempts {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\t\
-                    flags dynamic,timeout\n\t\ttimeout 10m\n\t\tgc-interval 1m\n\t}";
+    let declared = "set network.private.peer_attempts {\n\t\ttype ipv4_addr\n\t\tflags \
+                    dynamic, timeout\n\t\tsize 65535\n\t\ttimeout 10m\n\t\tgc-interval 1m\n\t}";
     assert!(apart.contains(declared), "{apart}");
     // What the network may reach elsewhere it still reaches.
     assert!(apart.contains("iifname \"private-wg\" oifname \"external\""));
@@ -729,8 +779,8 @@ fn a_route_is_from_a_network_to_a_network_and_tells_nothing_inside_them_apart() 
 fn a_route_that_names_ports_carries_those_and_nothing_else() {
     let baseline = router().rules();
 
-    assert!(baseline.contains("tcp dport { 443 } accept"), "{baseline}");
-    assert!(baseline.contains("udp dport { 123 } accept"), "{baseline}");
+    assert!(baseline.contains("tcp dport 443 accept"), "{baseline}");
+    assert!(baseline.contains("udp dport 123 accept"), "{baseline}");
     // The resolver's wall holds both protocols to port 53 of what the
     // machine sends itself, which is no route's; and the DNS bypass's rules
     // redirect and drop both, accepting nothing.
@@ -809,7 +859,7 @@ fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_pu
     // Counted above the state check, as every other ceiling: what ping sends
     // next is the same conversation to conntrack.
     let (above, _) = input
-        .split_once("ct state established,related accept")
+        .split_once("ct state { established, related } accept")
         .expect("the state check");
     assert!(above.contains("update @echo.private"), "{above}");
     assert!(baseline.contains("set echo.private {"), "{baseline}");
@@ -827,12 +877,12 @@ fn a_route_s_rate_is_one_named_limit_each_way_that_its_rules_share() {
         // replies to what it began the other (Q-124).
         "limit route.private.external.egress {\n\t\trate over 1000/second\n\t}",
         "limit route.private.external.ingress {\n\t\trate over 1000/second\n\t}",
-        "iifname \"private\" oifname \"external\" tcp dport { 443 } \
+        "iifname \"private\" oifname \"external\" tcp dport 443 \
          limit name \"route.private.external.egress\" drop",
-        "iifname \"private\" oifname \"external\" udp dport { 123 } \
+        "iifname \"private\" oifname \"external\" udp dport 123 \
          limit name \"route.private.external.egress\" drop",
         "iifname \"external\" oifname \"private\" ct direction reply meta l4proto udp ct \
-         original proto-dst { 123 } limit name \"route.private.external.ingress\" drop",
+         original proto-dst 123 limit name \"route.private.external.ingress\" drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -898,7 +948,7 @@ fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
         .1;
     let limit = forward.find("limit name").expect("the limits are in it");
     let state = forward
-        .find("ct state established,related accept")
+        .find("ct state { established, related } accept")
         .expect("the state check is in it");
     assert!(limit < state, "{forward}");
 }
@@ -996,14 +1046,14 @@ fn a_network_s_rate_is_one_bucket_each_way_over_every_route_from_it() {
     for rule in [
         "limit network.private.egress {\n\t\trate over 2 mbytes/second\n\t}",
         "limit network.private.ingress {\n\t\trate over 20 mbytes/second\n\t}",
-        "iifname \"private\" oifname \"external\" tcp dport { 443 } \
+        "iifname \"private\" oifname \"external\" tcp dport 443 \
          limit name \"network.private.egress\" drop\t# what private starts, together, egress",
-        "iifname \"private\" oifname \"external\" udp dport { 123 } \
+        "iifname \"private\" oifname \"external\" udp dport 123 \
          limit name \"network.private.egress\" drop",
         "iifname \"external\" oifname \"private\" ct direction reply meta l4proto tcp ct \
-         original proto-dst { 443 } limit name \"network.private.ingress\" drop",
+         original proto-dst 443 limit name \"network.private.ingress\" drop",
         // The route's own stays, a level of its own.
-        "iifname \"private\" oifname \"external\" tcp dport { 443 } \
+        "iifname \"private\" oifname \"external\" tcp dport 443 \
          limit name \"route.private.external.egress\" drop",
     ] {
         assert!(written.contains(rule), "{rule} is missing:\n{written}");
@@ -1012,7 +1062,7 @@ fn a_network_s_rate_is_one_bucket_each_way_over_every_route_from_it() {
     let forward = written.split_once("chain forward").expect("there is one").1;
     let network = forward.find("limit name \"network.").expect("counted");
     let state = forward
-        .find("ct state established,related accept")
+        .find("ct state { established, related } accept")
         .expect("the state check");
     assert!(network < state, "{forward}");
 
@@ -1022,10 +1072,10 @@ fn a_network_s_rate_is_one_bucket_each_way_over_every_route_from_it() {
         .project_with("    vlan: 20\n", "    vlan: 20\n    rate: 5MiB/s\n")
         .rules();
     for rule in [
-        "iifname \"private-wg\" oifname \"external\" tcp dport { 443 } \
+        "iifname \"private-wg\" oifname \"external\" tcp dport 443 \
          limit name \"network.private.egress\" drop",
         "iifname \"external\" oifname \"private-wg\" ct direction reply meta l4proto tcp ct \
-         original proto-dst { 443 } limit name \"network.private.ingress\" drop",
+         original proto-dst 443 limit name \"network.private.ingress\" drop",
     ] {
         assert!(joined.contains(rule), "{rule} is missing:\n{joined}");
     }
@@ -1053,11 +1103,11 @@ fn a_network_s_ceilings_hold_its_clients_and_everyone_s_holds_the_rest() {
         router_whose_private_says("    connections:\n      concurrent: 512\n      new: 32/s\n")
             .rules();
     for line in [
-        "\tset network.private.concurrent {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags \
-         dynamic\n\t}",
+        "\tset network.private.concurrent {\n\t\ttype ipv4_addr\n\t\tflags dynamic\n\t\tsize \
+         65535\n\t}",
         // Collected every tenth of its timeout, not every second.
-        "\tset network.private.new {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags \
-         dynamic,timeout\n\t\ttimeout 1m\n\t\tgc-interval 6s\n\t}",
+        "\tset network.private.new {\n\t\ttype ipv4_addr\n\t\tflags dynamic, timeout\n\t\t\
+         size 65535\n\t\ttimeout 1m\n\t\tgc-interval 6s\n\t}",
         "# Each client of private: 512 forwarded connections at once.",
         "ct state new iifname \"private\" add @network.private.concurrent { ip saddr ct count \
          over 512 } counter drop",
@@ -1263,23 +1313,15 @@ fn a_route_to_a_network_that_is_not_public_translates_nothing() {
 #[test]
 fn the_step_says_how_many_of_each_it_wrote() {
     for (config, summary) in [
-        (
-            common::alone(""),
-            "Configure firewall (nftables): deny everything",
-        ),
+        (common::alone(""), "Configure firewall: deny everything"),
         (
             router().config(),
-            "Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route",
+            "Configure firewall: deny by default, 6 openings, 1 forwarding route",
         ),
     ] {
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        assert_eq!(
-            plan::steps_of(&plan, atomos_modules::firewall::ID)[0]
-                .step
-                .summary,
-            summary
-        );
+        assert_eq!(ruleset_step(&plan).step.summary, summary);
     }
 }
 
@@ -1462,11 +1504,12 @@ fn a_wireguard_port_counts_an_answered_sender_on_what_it_answers() {
         "\t\tudp sport 51821 @th,64,32 0x2000000 update @wireguard.vpn.answered { ip daddr }\n",
         "\t\tudp sport 51821 @th,64,32 0x1000000 update @wireguard.vpn.answered { ip daddr }\n",
         // Sized for its one peer at 64 addresses, kept a week.
-        "\tset wireguard.vpn.answered {\n\t\ttype ipv4_addr\n\t\tsize 64\n\t\tflags \
-         dynamic,timeout\n\t\ttimeout 7d\n",
+        "\tset wireguard.vpn.answered {\n\t\ttype ipv4_addr\n\t\tflags dynamic, timeout\n\t\t\
+         size 64\n\t\ttimeout 7d\n",
         // Sized for whatever addresses initiations claim, as the count of
         // what arrives is, never for the peers alone.
-        "\tset wireguard.vpn.cookies {\n\t\ttype ipv4_addr\n\t\tsize 65535\n",
+        "\tset wireguard.vpn.cookies {\n\t\ttype ipv4_addr\n\t\tflags dynamic, timeout\n\t\t\
+         size 65535\n",
     ] {
         assert!(baseline.contains(rule), "{rule:?} is missing:\n{baseline}");
     }
@@ -1503,9 +1546,15 @@ fn a_wireguard_port_counts_an_answered_sender_on_what_it_answers() {
 fn a_machine_that_serves_nothing_and_offers_nothing_opens_nothing() {
     let sandbox = Recording::default();
     let baseline = rules(&build("", &sandbox));
-    // No interface named in a rule; IPv6's boundary asks the set of links,
-    // which is empty.
-    assert!(!baseline.contains("iifname \""), "{baseline}");
+    // No interface named in a rule but the loopback; IPv6's boundary asks
+    // the set of links, which is empty.
+    assert!(
+        baseline
+            .lines()
+            .filter(|line| line.contains("ifname \""))
+            .all(|line| line.trim() == "iifname \"lo\" accept"),
+        "{baseline}"
+    );
     assert!(
         baseline.contains("\tset ipv6.links {\n\t\ttype ifname\n\t\tflags constant\n\t}\n"),
         "{baseline}"
@@ -1563,21 +1612,36 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         written: &atomos_modulekit::written::Written::default(),
     };
 
-    let Err(error) = atomos_modules::firewall::Firewall.run(
-        &Step::new(
-            atomos_modules::firewall::ID,
-            "close everything",
-            atomos_modulekit::limit::Limit::minutes(1),
+    // A step that says no part of the module's, and a ruleset's step that
+    // carries no declaration.
+    for (step, said_of_it) in [
+        (
+            Step::new(
+                atomos_modules::firewall::ID,
+                "close everything",
+                atomos_modulekit::limit::Limit::minutes(1),
+            ),
+            "none of its parts: none said",
         ),
-        &mut build,
-    ) else {
-        panic!("a step that does not even say \"nothing\" should be refused");
-    };
-    assert!(
-        error.to_string().contains("not even none"),
-        "{}",
-        said(&error)
-    );
+        (
+            Step::new(
+                atomos_modules::firewall::ID,
+                "close everything",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .with("part", "ruleset"),
+            "not even one that opens nothing",
+        ),
+    ] {
+        let Err(error) = atomos_modules::firewall::Firewall.run(&step, &mut build) else {
+            panic!("a step that does not even say \"nothing\" should be refused");
+        };
+        assert!(
+            said(&error).contains(said_of_it),
+            "{said_of_it}: {}",
+            said(&error)
+        );
+    }
 }
 
 // --- what is always limited --------------------------------------------
@@ -1728,7 +1792,7 @@ fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
         .0;
     let guard = input.find("limit rate").expect("the guards are in it");
     let state = input
-        .find("ct state established,related accept")
+        .find("ct state { established, related } accept")
         .expect("the state check is in it");
     assert!(guard < state, "{input}");
 }
@@ -1840,14 +1904,18 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
 
 // --- what nftables itself says ------------------------------------------
 
-/// Ask the tool that reads the file whether the file is a ruleset.
+/// Verifies: REQ-FIREWALL-19. Technique: differential, every ruleset of
+/// the cases below. Oracle: nftables' own reader.
 ///
-/// Every other test here asserts that this module rendered the text it meant
-/// to render, which tests our intention against itself. This one asks
-/// nftables, which is the only party whose opinion decides whether the machine
-/// comes up with a firewall ([§7](../../../CONTRIBUTING.md)) -- Debian's, as
-/// the image installs it, pinned and laid over the machine's own (decision
-/// 0077).
+/// Ask nftables whether the ruleset's shown text -- the value the module
+/// builds, written in nftables' language -- is a ruleset. The machine does
+/// not load that text: `atomos-firewall` loads the value, and the kernel's
+/// read-back is its test (`atomos-firewall`'s `tests/load.rs`). nft is the
+/// independent oracle [§7](../../../CONTRIBUTING.md) asks for over what the
+/// value says: every other test here asserts that this module built what it
+/// meant to build, which tests our intention against itself -- Debian's
+/// nft, as the image installs it, pinned and laid over the machine's own
+/// (decision 0077).
 ///
 /// `#[ignore]`d because it needs the pinned environment laid out: an oracle
 /// that failed where it is absent would make it a dependency of the suite,
@@ -1975,8 +2043,8 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
         "iifname \"uplink-ber\" udp dport 64505 accept\t# WireGuard link ber-ham to \
          gw-hamburg",
         // Its network and the other site's, both ways, by address.
-        "iifname \"lan-ber\" oifname \"ber-ham\" ip daddr { 192.168.20.0/24 } accept",
-        "iifname \"ber-ham\" oifname \"lan-ber\" ip saddr { 192.168.20.0/24 } accept",
+        "iifname \"lan-ber\" oifname \"ber-ham\" ip daddr 192.168.20.0/24 accept",
+        "iifname \"ber-ham\" oifname \"lan-ber\" ip saddr 192.168.20.0/24 accept",
         // The other end's echo, from its address there to this end's alone.
         "iifname \"ber-ham\" ip saddr 192.168.20.1 ip daddr 192.168.10.1 icmp type echo-request \
          accept",
@@ -2034,7 +2102,7 @@ fn the_sites_group_s_ports_are_opened_to_the_other_seats_alone_once_its_seat_is_
     }
     let built = common::built_assembled(laid);
     let written = rules(&built.image);
-    let rule = "ip saddr { 192.168.20.1 } tcp dport { 2385, 2386 } accept";
+    let rule = "ip saddr 192.168.20.1 tcp dport { 2385, 2386 } accept";
     assert!(written.contains(rule), "{rule:?} in:\n{written}");
     assert_eq!(
         written.matches("dport { 2385, 2386 }").count(),
@@ -2102,11 +2170,11 @@ fn what_a_link_carries_leaves_by_it_alone_sent_or_forwarded() {
     use atomos_ruleset::evaluation::Fate;
 
     let written = rules(&common::built_assembled(common::linked_router()).image);
-    let rule = "\t\t# What the tunnel ber-ham carries leaves by it alone.\n\t\tip daddr { \
-                192.168.20.0/24 } oifname != \"ber-ham\" counter drop\n";
+    let rule = "\n\t\t# What the tunnel ber-ham carries leaves by it alone.\n\t\tip daddr \
+                192.168.20.0/24 oifname != \"ber-ham\" counter drop\n";
     // Sent, the machine's own addresses are reached by the loopback.
-    let sent = "\t\t# What the tunnel ber-ham carries leaves by it alone.\n\t\tip daddr { \
-                192.168.20.0/24 } oifname != { \"lo\", \"ber-ham\" } counter drop\n";
+    let sent = "\n\t\t# What the tunnel ber-ham carries leaves by it alone.\n\t\tip daddr \
+                192.168.20.0/24 oifname != { \"lo\", \"ber-ham\" } counter drop\n";
     for (hook, rule) in [
         (
             "\t\ttype filter hook forward priority filter; policy drop;\n",
@@ -2139,7 +2207,7 @@ fn what_a_link_carries_leaves_by_it_alone_sent_or_forwarded() {
     let forward = written.find("hook forward").expect("the forward chain");
     let established = forward
         + written[forward..]
-            .find("ct state established,related accept")
+            .find("ct state { established, related } accept")
             .expect("a conversation's packets");
     assert!(
         forward + written[forward..].find(rule).expect("the rule") < established,
@@ -2201,7 +2269,7 @@ fn fates(
     from: Option<(&str, &str)>,
     (leaving, address): (&str, &str),
 ) -> Vec<atomos_ruleset::evaluation::Fate> {
-    use atomos_ruleset::evaluation::{Evaluation, Included, Load};
+    use atomos_ruleset::evaluation::{Evaluation, Load};
     use atomos_ruleset::rules::{self, Interval, families, protocols};
     use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, destination, reverse_path};
 
@@ -2214,7 +2282,6 @@ fn fates(
     let read = rules::read(ruleset).expect("the ruleset reads");
     let evaluation = Evaluation::new(
         &read,
-        &[] as &[(&str, Included<'_>)],
         &[],
         &Boundaries {
             accounts: Vec::new(),
@@ -2394,13 +2461,13 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
     // long as its entry lasts, and no longer: here four seconds of the ten
     // minutes -- room for two programs to start on a loaded machine before
     // the first question -- and a question after them is answered.
-    let declared = "set served.dns.private.seen {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\t\
-                    flags dynamic,timeout\n\t\ttimeout 10m\n\t\tgc-interval 1m\n\t}";
+    let declared = "set served.dns.private.seen {\n\t\ttype ipv4_addr\n\t\tflags dynamic, \
+                    timeout\n\t\tsize 65535\n\t\ttimeout 10m\n\t\tgc-interval 1m\n\t}";
     assert!(written.contains(declared), "{written}");
     let full = written.replace(
         declared,
-        "set served.dns.private.seen {\n\t\ttype ipv4_addr\n\t\tsize 1\n\t\t\
-         flags dynamic,timeout\n\t\ttimeout 4s\n\t\telements = { 10.9.9.9 }\n\t}",
+        "set served.dns.private.seen {\n\t\ttype ipv4_addr\n\t\tflags dynamic, \
+         timeout\n\t\tsize 1\n\t\ttimeout 4s\n\t\telements = { 10.9.9.9 }\n\t}",
     );
     let said = asked(&full, "expiring");
     assert!(

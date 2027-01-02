@@ -59,7 +59,7 @@ pub enum Refusal {
     Size(String),
     /// A default timeout the kernel refuses or does not keep as declared:
     /// on a set that takes no timeouts or is constant, of nought, or not
-    /// whole seconds.
+    /// whole milliseconds, which the kernel counts it in.
     #[error("set {0:?} has a timeout the kernel does not keep as declared")]
     Timeout(String),
     /// Flags the kernel refuses together: a constant set whose elements
@@ -93,7 +93,9 @@ impl Declaration {
                 return Err(Refusal::Flags(name));
             }
             if let Some(timeout) = set.timeout
-                && (!set.flags.timeout || timeout.is_zero() || timeout.subsec_nanos() != 0)
+                && (!set.flags.timeout
+                    || timeout.is_zero()
+                    || !timeout.subsec_nanos().is_multiple_of(1_000_000))
             {
                 return Err(Refusal::Timeout(name));
             }
@@ -157,6 +159,7 @@ mod tests {
                 flags,
                 timeout: None,
                 size: Some(64),
+                gc_interval: None,
             },
             writers: writers.iter().copied().collect::<BTreeSet<_>>(),
         }
@@ -263,18 +266,24 @@ mod tests {
         assert_eq!(with(timed, None, None, &[]), Ok(()));
         assert_eq!(with(timed, None, Some(0), &[]), refused(Refusal::Size));
         assert_eq!(with(timed, None, Some(1), &[1000]), Ok(()));
-        // A second, and a millisecond either side of it.
+        // A millisecond, the kernel's unit, and a microsecond either side
+        // of it.
         let second = Duration::from_millis(SECOND);
         let millisecond = second / 1000;
-        let short = second.checked_sub(millisecond).expect("a second is longer");
-        for timeout in [Duration::ZERO, short, second + millisecond] {
+        let microsecond = millisecond / 1000;
+        let short = millisecond
+            .checked_sub(microsecond)
+            .expect("a millisecond is longer");
+        for timeout in [Duration::ZERO, short, millisecond + microsecond] {
             assert_eq!(
                 with(timed, Some(timeout), None, &[]),
                 refused(Refusal::Timeout),
                 "{timeout:?}"
             );
         }
-        assert_eq!(with(timed, Some(second), None, &[]), Ok(()));
+        for timeout in [millisecond, second + millisecond, second] {
+            assert_eq!(with(timed, Some(timeout), None, &[]), Ok(()), "{timeout:?}");
+        }
         assert_eq!(
             with(Flags::default(), Some(second), None, &[]),
             refused(Refusal::Timeout)

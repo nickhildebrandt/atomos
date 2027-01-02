@@ -6,7 +6,6 @@
 //! with one finding for its root cause, the rule that decided and what the
 //! path assumed; the ruleset itself is proved.
 
-use atomos_ruleset::evaluation::Included;
 use atomos_ruleset::proof::{
     Carried, Crossing, Error, Essential, Finding, Intent, Ipv6, Property, Proven, WayIn, Withheld,
     prove,
@@ -27,7 +26,7 @@ fn router(screen: &str, policy: &str, forward: &[&str]) -> String {
         .flat_map(|rule| ["\t\t", *rule, "\n"])
         .collect();
     format!(
-        "flush ruleset\ntable inet atomos {{\n\
+        "\ntable inet atomos {{\n\
          \tset blocked {{ type ipv4_addr; flags interval; }}\n\
          \tchain early {{\n\
          \t\ttype filter hook prerouting priority raw; policy accept;\n\
@@ -138,7 +137,7 @@ fn out() -> Vec<Crossing> {
 fn proved(text: &str, intent: &Intent) -> Result<Proven, Error> {
     let ruleset =
         rules::read(text).unwrap_or_else(|error| panic!("{}\n{text}", atomos_error::said(&error)));
-    prove(&ruleset, &[] as &[(&str, Included<'_>)], intent, &[])
+    prove(&ruleset, intent, &[])
 }
 
 /// The findings of `text` against `intent`, which must refute it.
@@ -232,13 +231,13 @@ fn a_way_in_the_ruleset_closes_or_proxies_is_refuted_with_its_place() {
     assert_eq!(found[0].assumed, Vec::<String>::new());
     let proxied = router(EXEMPT, "drop", &[OUT]).replace(
         "\t\tiifname \"private\" tcp dport 22 accept # ssh\n",
-        "\t\tiifname \"private\" tcp dport 22 ct state new synproxy mss 1460 # ssh\n",
+        "\t\tiifname \"private\" tcp dport 22 ct state new synproxy mss 1460 wscale 7 # ssh\n",
     );
     let found = findings(&proxied, &intent(out()));
     assert_eq!(
         found[0].decided,
         "taken by the SYN proxy at line 14 of the ruleset (`iifname \"private\" tcp dport 22 ct \
-         state new synproxy mss 1460` # ssh)"
+         state new synproxy mss 1460 wscale 7` # ssh)"
     );
 }
 
@@ -554,17 +553,6 @@ fn each_kind_of_crossing_is_proved_where_the_ruleset_carries_it() {
 /// passed over).
 #[test]
 fn a_ruleset_the_evaluation_does_not_model_is_not_proved() {
-    // Loaded over what the kernel holds, it is not the whole of it.
-    let merged = router(EXEMPT, "drop", &[OUT]).replace("flush ruleset\n", "");
-    let error = proved(&merged, &intent(out())).expect_err("unmodelled");
-    assert_eq!(
-        std::error::Error::source(&error).map(ToString::to_string),
-        Some(
-            "line 1: a ruleset that does not begin with `flush ruleset`, which the kernel merges \
-             with the one it holds, which the evaluation does not model"
-                .to_owned()
-        )
-    );
     let text = router(EXEMPT, "drop", &[OUT]).replace(
         "fib saddr . mark . iif oif missing drop",
         "ct state invalid drop",
@@ -1010,13 +998,8 @@ fn the_firewall_s_guard_and_count_keep_the_way_in_and_act_above_the_limits_alone
     let text = counted();
     proved(&text, &intent(out())).expect("proved below the limits");
     let ruleset = rules::read(&text).expect("reads");
-    let evaluation = Evaluation::new(
-        &ruleset,
-        &[],
-        &[],
-        &atomos_ruleset::space::Boundaries::default(),
-    )
-    .expect("modelled");
+    let evaluation = Evaluation::new(&ruleset, &[], &atomos_ruleset::space::Boundaries::default())
+        .expect("modelled");
     let decided = |load, line: usize, reset: bool| {
         evaluation
             .arriving(&evaluation.space().everything(), load)

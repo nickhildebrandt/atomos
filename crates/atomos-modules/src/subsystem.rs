@@ -51,7 +51,7 @@
 //!   (`After=systemd-udev-trigger.service`), so that a card's name is the
 //!   one its `.link` file gives it when it is first seen, or arrives as an
 //!   event; and only once the firewall's ruleset is loaded
-//!   (`Requires=`/`After=nftables.service`: no link up before the policy
+//!   (`Requires=`/`After=atomos-firewall.service`: no link up before the policy
 //!   is there, research section 4.13's O3), which the firewall module
 //!   writes for whatever brings the networks up; before `network.target` and
 //!   `network-online.target`, as NetworkManager is today -- its `READY=1`
@@ -110,16 +110,11 @@ pub const DEVICE_TREE: &str = "/sys/devices";
 pub const OPENSSL_CONFIGURATION: &str = "/etc/ssl/openssl.cnf";
 
 /// What `ExplainPacket` reads (`atomos_network_manager`'s
-/// `explain::packet::load`): the ruleset the image carries, and each file
-/// a table of it includes, which the firewall module writes where the
-/// machine has what it holds -- the SYN proxy's thresholds, the sets of
-/// countries the image's floor fills. Each with `-`: a machine without one
-/// starts all the same, and the call says the file is not there.
-pub const RULESET_READ: [&str; 3] = [
-    atomos_ruleset::FILE,
-    atomos_connection_table::HANDSHAKES,
-    atomos_feeds::floor::SETS,
-];
+/// `explain::packet::load`): the firewall's declaration, the ruleset the
+/// image carries as its owner loads it (roadmap M21.57). With `-`: a
+/// machine without one starts all the same, and the call says the file is
+/// not there.
+pub const RULESET_READ: [&str; 1] = [atomos_firewall_interface::file::PLACE];
 
 /// How long it may go without a sign of life: it says one at every half of
 /// it, pass or none (`atomos_network_manager::program`), so that a hung

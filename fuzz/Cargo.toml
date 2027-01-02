@@ -538,9 +538,10 @@ atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # (`read_generic_netlink`, `read_ethtool_message`, `read_nl80211_message`,
 # `read_nftables_table`; decision 0360), a table's sets and elements and
 # the answer to a transaction of them (`read_nftables_sets`,
-# `read_nftables_commit`; roadmap M21.19); a WireGuard device's dump
-# (`read_wireguard_device`; roadmap M21.10); a route lookup, written and
-# read back, and the kernel's answer to it (`read_route_lookup`).
+# `read_nftables_commit`; roadmap M21.19), a table's chains, rules and
+# objects (`read_nftables_rules`; roadmap M21.57); a WireGuard device's
+# dump (`read_wireguard_device`; roadmap M21.10); a route lookup, written
+# and read back, and the kernel's answer to it (`read_route_lookup`).
 atomos-netlink = { path = "../crates/atomos-netlink" }
 # A power supply's uevent file (`read_power_supply`) and the calls on the
 # power service's socket (`read_power_call`), as atomos-power reads them.
@@ -688,7 +689,7 @@ atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 # The firewall's ruleset, read and evaluated for the proof before the
 # version (`read_ruleset`, decision 0309).
-atomos-ruleset = { path = "../crates/atomos-ruleset" }
+atomos-ruleset = { features = ["text"], path = "../crates/atomos-ruleset" }
 atomos-scan = { path = "../crates/atomos-scan" }
 # The person's secret store, read (`read_secret_store`), and the Secret
 # Service driven by its callers (`drive_secret_service`, decision 0242).
@@ -3950,6 +3951,10 @@ path = "targets/read_nftables_sets.rs"
 [[bin]]
 name = "read_nftables_commit"
 path = "targets/read_nftables_commit.rs"
+
+[[bin]]
+name = "read_nftables_rules"
+path = "targets/read_nftables_rules.rs"
 
 [[bin]]
 name = "read_wireguard_device"

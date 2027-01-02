@@ -478,10 +478,12 @@ What the build writes for it, beside the fetcher's:
   holds where the monitoring reads it -- each run beginning with
   `atomos-feeds take listed`. Started by
   `atomos-feeds-sets.path` while the fetcher's request
-  `/run/atomos-feeds/listed` is there, pulled in by Debian's `nftables.service`
-  each time it starts, and restarted by
-  `nftables.service.d/20-atomos-feeds-sets.conf` each time it reloads --
-  both load the ruleset, which empties the sets.
+  `/run/atomos-feeds/listed` is there, and pulled in by the firewall's
+  owner, `atomos-firewall.service`, each time it starts, which loads the
+  ruleset with the sets empty. The owner reloads nothing: its start is its
+  one load (roadmap M21.57). Its table is its socket's, which refuses the
+  transaction `nft` loads here from any other; the sets are filled through
+  the owner once roadmap M21.58 lands.
 - **The floor of DB-IP's database**, where a service is narrowed to
   countries: the month the build fetched and the project's lock list pins
   by SHA-256, as published, `/usr/share/atomos-feeds/countries.gz`; what is

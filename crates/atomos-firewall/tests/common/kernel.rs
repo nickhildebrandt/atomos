@@ -10,7 +10,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use atomos_netlink::flags::DUMP;
 use atomos_netlink::nftables::batch::{Batch, Refused};
 use atomos_netlink::nftables::{NfTables, Table, TableFamily, TableName, Tables};
-use atomos_netlink::{Heard, Requests};
+use atomos_netlink::{Heard, Payload, Readable, Requests};
 use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
 use atomos_syscall::net::{RecvFlags, Waiting};
 
@@ -34,13 +34,21 @@ pub(crate) fn socket() -> OwnedFd {
 }
 
 /// Every table of the namespace, as another socket reads it.
+pub(crate) fn tables() -> Vec<Table> {
+    dumped(&Tables)
+        .into_iter()
+        .map(|NfTables::Table(table)| table)
+        .collect()
+}
+
+/// Every `T` the kernel dumps for `payload`, as another socket reads it.
 #[expect(
     clippy::disallowed_methods,
     reason = "its test asks the kernel's packet filter over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
 )]
-pub(crate) fn tables() -> Vec<Table> {
+pub(crate) fn dumped<T: Readable>(payload: &impl Payload) -> Vec<T> {
     let socket = socket();
-    let request = Requests::default().framed(&Tables, DUMP);
+    let request = Requests::default().framed(payload, DUMP);
     atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
         .expect("sent");
     let mut answer = request.answer();
@@ -50,8 +58,8 @@ pub(crate) fn tables() -> Vec<Table> {
         let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
             .expect("queued before this receive");
         if answer
-            .read(&buffer[..size], |NfTables::Table(table)| read.push(table))
-            .expect("the tables")
+            .read(&buffer[..size], |item| read.push(item))
+            .expect("the dump")
             == Heard::Dumped
         {
             return read;

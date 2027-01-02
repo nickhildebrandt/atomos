@@ -326,7 +326,7 @@ fn systemctl_presets_change_nothing_of_the_example_machines_images() {
         )
         .into_owned();
         assert!(
-            preset.contains("enable nftables.service\n"),
+            preset.contains("enable systemd-pstore.service\n"),
             "{machine}: {preset}"
         );
         assert!(preset.ends_with("disable *\n"), "{machine}: {preset}");

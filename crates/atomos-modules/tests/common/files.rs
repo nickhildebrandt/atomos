@@ -48,28 +48,22 @@ pub(crate) fn text(image: &Rootfs, path: &str) -> String {
     .expect("a text file")
 }
 
-/// The ruleset an image carries, `/etc/nftables.conf` -- with each file it
-/// includes written in its place, as nftables reads them: the SYN proxy's
-/// thresholds, those of the least table the image carries and those
-/// `atomos-connection-table` writes from them where it sizes the least
-/// table, and the sets of countries the image's floor fills -- so that the
-/// text is the whole ruleset wherever it is loaded.
+/// The ruleset an image carries, as a person is shown it: the value of
+/// the firewall's declaration
+/// ([`atomos_firewall_interface::file::PLACE`]), read by the one reader
+/// of its form, each part at its line -- the text `nft --check` takes, the
+/// SYN proxy's thresholds those of the least table, as the build writes
+/// them.
 pub(crate) fn rules(image: &Rootfs) -> String {
-    use atomos_connection_table::{LEAST_HANDSHAKES, SIZED_HANDSHAKES};
-    let mut written = text(image, "/etc/nftables.conf");
-    let least = format!("\tinclude \"{LEAST_HANDSHAKES}\"\n");
-    if written.contains(&least) {
-        let carried = text(image, LEAST_HANDSHAKES);
-        let sized = atomos_connection_table::handshakes(atomos_connection_table::LEAST, &carried);
-        written = written
-            .replace(&least, &carried)
-            .replace(&format!("\tinclude \"{SIZED_HANDSHAKES}\"\n"), &sized);
-    }
-    let countries = format!("include \"{}\"\n", atomos_feeds::floor::SETS);
-    if written.contains(&countries) {
-        written = written.replace(&countries, &text(image, atomos_feeds::floor::SETS));
-    }
-    written
+    use atomos_firewall_interface::file::{self, PLACE};
+    let declaration = image
+        .read(PLACE)
+        .unwrap_or_else(|| panic!("{PLACE} is not a file in the image"));
+    let mut ruleset = file::read(declaration)
+        .unwrap_or_else(|error| panic!("{PLACE}: {}", atomos_error::said(&error)))
+        .ruleset;
+    ruleset.lay_out();
+    ruleset.to_string()
 }
 
 /// The kernel settings an image applies at its start: each file of

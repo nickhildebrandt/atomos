@@ -1,47 +1,186 @@
 {
-  "table": {
-    "family": "inet",
-    "name": "atomos"
+  "ruleset": {
+    "tables": [
+      {
+        "name": "atomos",
+        "sets": [
+          {
+            "name": "steer",
+            "comment": null,
+            "key": "Ipv4AndPort",
+            "constant": false,
+            "interval": false,
+            "dynamic": false,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 64,
+            "elements": null
+          },
+          {
+            "name": "pods_own",
+            "comment": null,
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": 256,
+            "elements": null
+          },
+          {
+            "name": "blocked",
+            "comment": null,
+            "key": "Ipv4",
+            "constant": false,
+            "interval": true,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": null
+          },
+          {
+            "name": "bogons",
+            "comment": null,
+            "key": "Ipv4",
+            "constant": true,
+            "interval": true,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": {
+              "Intervals": [
+                {
+                  "first": 0,
+                  "last": 16777215
+                }
+              ]
+            }
+          }
+        ],
+        "limits": [
+          {
+            "name": "handshakes.wan.tcp22",
+            "comment": null,
+            "rate": {
+              "over": true,
+              "count": 68,
+              "unit": "Packets",
+              "per": "Second",
+              "burst": null
+            },
+            "sized": {
+              "openings": 1
+            }
+          }
+        ],
+        "counters": [
+          {
+            "name": "dropped.feodo",
+            "comment": null
+          }
+        ],
+        "timeouts": [
+          {
+            "name": "translated",
+            "comment": null,
+            "protocol": "Tcp",
+            "policy": [
+              [
+                "Established",
+                7440
+              ]
+            ]
+          }
+        ],
+        "chains": [
+          {
+            "name": "input",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Input",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": "The machine talking to itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "ssh",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 22,
+                              "last": 22
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "NamedLimit": "handshakes.wan.tcp22"
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "dropped.feodo"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
   },
-  "sets": [
+  "writers": [
     {
-      "name": "attested",
-      "key": [
-        "ipv4_addr",
-        "inet_service"
-      ],
-      "flags": [
-        "timeout"
-      ],
-      "timeout": 600,
-      "size": 4096,
-      "writers": [
+      "set": "steer",
+      "accounts": [
         "atomos-link-agent"
       ]
     },
     {
-      "name": "pods_own",
-      "key": [
-        "ipv4_addr"
-      ],
-      "flags": [],
-      "timeout": null,
-      "size": 256,
-      "writers": [
+      "set": "pods_own",
+      "accounts": [
         "atomos-node"
       ]
-    },
-    {
-      "name": "blocked.spamhaus",
-      "key": [
-        "ipv4_addr"
-      ],
-      "flags": [
-        "interval"
-      ],
-      "timeout": null,
-      "size": null,
-      "writers": []
     }
   ]
 }

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	129d836a9acac206
+inputs	9004198b2bff4e89
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -1022,7 +1022,7 @@ workspace-tests	atomos-revision 0.1.0	-
 workspace-tests	atomos-revocation 0.1.0	-
 workspace-tests	atomos-roadmap 0.1.0	-
 workspace-tests	atomos-rollout 0.1.0	-
-workspace-tests	atomos-ruleset 0.1.0	-
+workspace-tests	atomos-ruleset 0.1.0	text
 workspace-tests	atomos-s3 0.1.0	-
 workspace-tests	atomos-s3-generator 0.1.0	-
 workspace-tests	atomos-scan 0.1.0	-
@@ -1550,6 +1550,8 @@ release	atomos-files 0.1.0	-
 release	atomos-files-model 0.1.0	-
 release	atomos-files-thumbnailer 0.1.0	-
 release	atomos-files-thumbnailer-interface 0.1.0	-
+release	atomos-firewall 0.1.0	-
+release	atomos-firewall-interface 0.1.0	-
 release	atomos-fnmatch 0.1.0	-
 release	atomos-foreign 0.1.0	-
 release	atomos-frametrace 0.1.0	-
@@ -2069,6 +2071,7 @@ atomos-cli	atomos-etcd 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-fat 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
+atomos-cli	atomos-firewall-interface 0.1.0	-
 atomos-cli	atomos-fnmatch 0.1.0	-
 atomos-cli	atomos-foreign 0.1.0	-
 atomos-cli	atomos-gettext 0.1.0	-
@@ -2354,6 +2357,7 @@ atomos-manual-build	atomos-etcd 0.1.0	-
 atomos-manual-build	atomos-event-loop 0.1.0	-
 atomos-manual-build	atomos-fat 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
+atomos-manual-build	atomos-firewall-interface 0.1.0	-
 atomos-manual-build	atomos-fnmatch 0.1.0	-
 atomos-manual-build	atomos-foreign 0.1.0	-
 atomos-manual-build	atomos-frametrace 0.1.0	-

@@ -487,8 +487,8 @@ mod previewed;
 use std::path::Path;
 
 use atomos_config::requirements::{
-    FEEDS, INGRESS, INGRESS_ATTACHED, INGRESS_CLIENTS, JOURNAL, KEA, KEYRING, LEASE_NAMES,
-    Measured, NFTABLES, THE_REST, UPDATER,
+    FEEDS, FIREWALL, INGRESS, INGRESS_ATTACHED, INGRESS_CLIENTS, JOURNAL, KEA, KEYRING,
+    LEASE_NAMES, Measured, THE_REST, UPDATER,
 };
 use atomos_hardware::level::BASELINE;
 use atomos_journal::message::keyring::KEYRING_PERIODS;
@@ -558,7 +558,7 @@ const GATEWAY: &[Measured] = &[
     atomos_config::requirements::UNBOUND,
     KEA,
     LEASE_NAMES,
-    NFTABLES,
+    FIREWALL,
     INGRESS,
     INGRESS_ATTACHED,
     INGRESS_CLIENTS,
