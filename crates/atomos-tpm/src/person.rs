@@ -316,6 +316,211 @@ impl Names {
     }
 }
 
+/// The first line of the persons' records' manifest.
+pub const MANIFEST_MAGIC: &str = "atomos person manifest";
+
+/// What a record's file's digest is framed under.
+const RECORD_DIGEST: &str = "atomos person record";
+
+/// What the manifest's MAC is made over, before its lines.
+const MANIFEST_MAC: &str = "atomos person manifest mac\n";
+
+/// The most records a manifest lists: one a person, and far more persons
+/// than a machine signs in.
+pub const MOST_RECORDS: usize = 4096;
+
+/// What a record's file may be, as a manifest says it: absent, or of the
+/// digest given ([`record_digest`]).
+pub type State = Option<[u8; 32]>;
+
+/// The persons' records' manifest (decision 0316 as amended 2026-12-31;
+/// attack-r21-3): the count its anchor in the TPM was asked to reach as it
+/// was written (`atomos_tpm::anchor`, [`crate::anchor::Anchor::PERSONS`]),
+/// and for each record the state its file may be in -- one, or two while a
+/// change of it is under way, the one before and the one after, so that a
+/// change cut off anywhere leaves a record the manifest takes -- all under
+/// a MAC with the persons' records' key (`atomos_vault::Vault::persons_key`). A record whose
+/// file is in no state its manifest lists -- one put back from before a
+/// change of password, one moved under another person's name, one planted
+/// -- is refused before its password is tried; a manifest put back is
+/// behind its anchor.
+///
+/// ```text
+/// atomos person manifest
+/// anchored 1041
+/// record <name> <digest of its file>
+/// record <name> none <digest of its file>          <- a first record under way
+/// mac <HMAC-SHA-256 of every line above under the records' key>
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Manifest {
+    /// The count its anchor was asked to reach as it was written.
+    pub anchored: Option<u64>,
+    /// Each record's name, and the states its file may be in: one, or two
+    /// while a change is under way.
+    pub records: std::collections::BTreeMap<String, Vec<State>>,
+}
+
+impl Manifest {
+    /// The longest text read as a manifest: its first and second lines,
+    /// [`MOST_RECORDS`] records of two states each, and its MAC.
+    pub const LARGEST: usize = MANIFEST_MAGIC.len()
+        + 1
+        + "anchored 18446744073709551615\n".len()
+        + MOST_RECORDS * "record   \n".len()
+        + MOST_RECORDS * 3 * 64
+        + "mac \n".len()
+        + 64;
+
+    /// Whether the record `name`'s file, in `state`, is one this manifest
+    /// takes: a state its entry lists, or absent where it lists none.
+    #[must_use]
+    pub fn takes(&self, name: &str, state: State) -> bool {
+        self.records
+            .get(name)
+            .map_or(state.is_none(), |states| states.contains(&state))
+    }
+
+    /// The manifest as it is written, its MAC made under `key`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Underived`] where the MAC could not be made.
+    pub fn written(&self, key: &Key) -> Result<String, Error> {
+        use std::fmt::Write as _;
+        let mut lines = format!("{MANIFEST_MAGIC}\n");
+        if let Some(anchored) = self.anchored {
+            let _ = writeln!(lines, "anchored {anchored}");
+        }
+        for (name, states) in &self.records {
+            lines.push_str("record ");
+            lines.push_str(name);
+            for state in states {
+                lines.push(' ');
+                lines
+                    .push_str(&state.map_or_else(|| "none".to_owned(), atomos_hexadecimal::encode));
+            }
+            lines.push('\n');
+        }
+        let tag = manifest_mac(key, &lines)?;
+        Ok(format!("{lines}mac {}\n", atomos_hexadecimal::encode(tag)))
+    }
+
+    /// The manifest `text` holds, its MAC checked under `key` before any
+    /// line of it is believed: its first line, the count its anchor was
+    /// asked to reach where there is one, a line for each record -- its
+    /// name, the record's name the naming key gives, and one or two states,
+    /// each a digest or `none` --, the MAC, and nothing after it; at most
+    /// [`Manifest::LARGEST`] bytes. A disk's holder writes any bytes here.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotAPersonsKey`], saying what is wrong with it: a MAC that
+    /// is not the key's among it; [`Error::Underived`] where the MAC could
+    /// not be checked.
+    pub fn read(text: &str, key: &Key) -> Result<Self, Error> {
+        let damaged = |what: &str| Error::NotAPersonsKey(format!("the persons' manifest {what}"));
+        if text.len() > Self::LARGEST {
+            return Err(damaged(&format!(
+                "is longer than {} bytes, which no manifest is",
+                Self::LARGEST
+            )));
+        }
+        let body = text
+            .strip_suffix('\n')
+            .and_then(|text| {
+                text.rfind('\n')
+                    .map(|end| (&text[..=end], &text[end + 1..]))
+            })
+            .ok_or_else(|| damaged("does not end with its MAC's line"))?;
+        let (lines, tag) = body;
+        let tag = tag
+            .strip_prefix("mac ")
+            .and_then(|tag| atomos_hexadecimal::decode::<[u8; mac::LENGTH]>(tag).ok())
+            .ok_or_else(|| damaged("does not end with its MAC's line"))?;
+        let verified = mac::Key::new(key).and_then(|mac| {
+            mac.verify::<{ mac::LENGTH }>(
+                &[MANIFEST_MAC.as_bytes(), lines.as_bytes()].concat(),
+                &tag,
+            )
+        });
+        if !verified.map_err(|why| Error::Underived(why.to_string()))? {
+            return Err(damaged(
+                "does not carry the persons' records' key's MAC: it was changed, or another \
+                 machine's",
+            ));
+        }
+        let mut lines = lines.lines();
+        if lines.next() != Some(MANIFEST_MAGIC) {
+            return Err(damaged(&format!("does not begin with {MANIFEST_MAGIC:?}")));
+        }
+        let mut manifest = Self::default();
+        let mut lines = lines.peekable();
+        if let Some(count) = lines.peek().and_then(|line| line.strip_prefix("anchored ")) {
+            manifest.anchored = Some(
+                count
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit())
+                    .then(|| count.parse().ok())
+                    .flatten()
+                    .ok_or_else(|| damaged("carries an anchor that is no count"))?,
+            );
+            lines.next();
+        }
+        for line in lines {
+            let mut words = line.split(' ');
+            let (Some("record"), Some(name)) = (words.next(), words.next()) else {
+                return Err(damaged(&format!(
+                    "holds a line that is no record's: {line:?}"
+                )));
+            };
+            if atomos_hexadecimal::decode::<[u8; mac::LENGTH]>(name).is_err() {
+                return Err(damaged(&format!(
+                    "names a record {name:?}, which no naming key gives"
+                )));
+            }
+            let states = words
+                .map(|word| match word {
+                    "none" => Ok(None),
+                    digest => atomos_hexadecimal::decode::<[u8; 32]>(digest)
+                        .ok()
+                        .map(Some)
+                        .ok_or_else(|| {
+                            damaged(&format!("gives the record {name} a state {digest:?}"))
+                        }),
+                })
+                .collect::<Result<Vec<State>, Error>>()?;
+            if !(1..=2).contains(&states.len()) || states.first() == states.get(1) {
+                return Err(damaged(&format!(
+                    "gives the record {name} {} states, where it gives one, or two apart",
+                    states.len()
+                )));
+            }
+            if manifest.records.len() == MOST_RECORDS {
+                return Err(damaged(&format!("lists more than {MOST_RECORDS} records")));
+            }
+            if manifest.records.insert(name.to_owned(), states).is_some() {
+                return Err(damaged(&format!("lists the record {name} twice")));
+            }
+        }
+        Ok(manifest)
+    }
+}
+
+/// The digest of a record's file `text`, as a manifest lists it: the
+/// framed SHA-256 under `atomos person record`.
+#[must_use]
+pub fn record_digest(text: &str) -> [u8; 32] {
+    atomos_cryptography::digest::framed(RECORD_DIGEST, &[text.as_bytes()])
+}
+
+/// The MAC of a manifest's `lines` under `key`.
+fn manifest_mac(key: &Key, lines: &str) -> Result<[u8; mac::LENGTH], Error> {
+    let signed = mac::Key::new(key)
+        .and_then(|mac| mac.sign(&[MANIFEST_MAC.as_bytes(), lines.as_bytes()].concat()));
+    signed.map_err(|why| Error::Underived(why.to_string()))
+}
+
 /// The two halves of a TPM object, a base64 line each, of `lines`.
 fn read_pair<'text>(
     lines: &mut impl Iterator<Item = &'text str>,
@@ -609,8 +814,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ATTRIBUTES, HOME_KEY, Kept, NAMES_ATTRIBUTES, Names, STORE_KEY, authorisation,
-        derived_under, held, keys, naming_sealing, new_key, policy, record_name, sealing, wrapping,
+        ATTRIBUTES, HOME_KEY, Kept, MOST_RECORDS, Manifest, NAMES_ATTRIBUTES, Names, STORE_KEY,
+        authorisation, derived_under, held, keys, naming_sealing, new_key, policy, record_digest,
+        record_name, sealing, wrapping,
     };
     use crate::Error;
 
@@ -886,6 +1092,200 @@ mod tests {
         assert!(!named.contains("1000"));
     }
 
+    /// The records' key of these tests.
+    fn records_key(byte: u8) -> atomos_secret::Key {
+        SecretBox::new(Box::new([byte; KEY]))
+    }
+
+    /// A manifest anchored at 41 of two records: one kept, one whose first
+    /// record is under way.
+    fn two_records() -> Manifest {
+        let name = |byte: u8| atomos_hexadecimal::encode([byte; 32]);
+        Manifest {
+            anchored: Some(41),
+            records: [
+                (name(1), vec![Some(record_digest("first\n"))]),
+                (name(2), vec![None, Some(record_digest("second\n"))]),
+            ]
+            .into_iter()
+            .collect(),
+        }
+    }
+
+    /// Verifies: REQ-VAULT-363. Technique: partition -- a record's file
+    /// against its entry: listed and of its digest, of the other state a
+    /// change under way lists, of another digest (a copy put back, one
+    /// moved under another's name), absent where none is listed, present
+    /// where none is. Oracle: specification (decision 0316 as amended
+    /// 2026-12-31).
+    #[test]
+    fn a_manifest_takes_a_record_only_in_a_state_it_lists() {
+        let manifest = two_records();
+        let (first, second, third) = (
+            atomos_hexadecimal::encode([1; 32]),
+            atomos_hexadecimal::encode([2; 32]),
+            atomos_hexadecimal::encode([3; 32]),
+        );
+        assert!(manifest.takes(&first, Some(record_digest("first\n"))));
+        assert!(!manifest.takes(&first, Some(record_digest("first, before\n"))));
+        assert!(!manifest.takes(&first, None), "a listed record taken away");
+        // A change under way: either side of it.
+        assert!(manifest.takes(&second, None));
+        assert!(manifest.takes(&second, Some(record_digest("second\n"))));
+        // The first record under another's name.
+        assert!(!manifest.takes(&second, Some(record_digest("first\n"))));
+        // Not listed: taken only where there is none.
+        assert!(manifest.takes(&third, None));
+        assert!(!manifest.takes(&third, Some(record_digest("planted\n"))));
+    }
+
+    /// Verifies: REQ-VAULT-363. Technique: partition -- the manifest as
+    /// written, and each of its lines changed in turn, the MAC under
+    /// another key. Oracle: specification: nothing of a manifest is
+    /// believed before its MAC under the records' key, and a line changed
+    /// by hand is refused for it.
+    #[test]
+    fn a_manifest_reads_as_it_was_written_under_its_key_and_changed_it_is_refused() {
+        let key = records_key(5);
+        let manifest = two_records();
+        let written = manifest.written(&key).expect("written");
+        assert_eq!(Manifest::read(&written, &key), Ok(manifest));
+        assert!(written.starts_with("atomos person manifest\nanchored 41\nrecord "));
+        let refused = |result: Result<Manifest, Error>, word: &str| matches!(result, Err(Error::NotAPersonsKey(what)) if what.contains(word));
+        assert!(refused(Manifest::read(&written, &records_key(6)), "MAC"));
+        for (from, to) in [
+            ("anchored 41", "anchored 42"),
+            ("anchored 41\n", ""),
+            ("record ", "recorded "),
+            (" none ", " "),
+        ] {
+            let changed = written.replacen(from, to, 1);
+            assert!(
+                refused(Manifest::read(&changed, &key), "MAC"),
+                "{from:?} changed to {to:?}"
+            );
+        }
+        // Its last line no MAC's: refused before any MAC is made.
+        let untagged = written.replacen("\nmac ", "\ntag ", 1);
+        assert!(refused(
+            Manifest::read(&untagged, &key),
+            "does not end with its MAC's line"
+        ));
+        // Never anchored: no line of it.
+        let unanchored = Manifest::default();
+        let written = unanchored.written(&key).expect("written");
+        assert_eq!(written.lines().count(), 2);
+        assert_eq!(Manifest::read(&written, &key), Ok(unanchored));
+    }
+
+    /// Verifies: REQ-VAULT-363. Technique: partition and boundary -- each
+    /// line's shape the MAC covers: no MAC, another first line, an anchor
+    /// that is no count, a line no record's, a name no naming key gives, a
+    /// state no digest, none or three states, two the same, a record twice,
+    /// one record past the most. Oracle: specification: whatever the key
+    /// signed, a reader takes only a manifest of its shape.
+    #[test]
+    fn a_manifest_of_another_shape_is_refused_whatever_its_mac() {
+        use std::fmt::Write as _;
+        let key = records_key(5);
+        let signed = |lines: &str| {
+            format!(
+                "{lines}mac {}\n",
+                atomos_hexadecimal::encode(super::manifest_mac(&key, lines).expect("a MAC"))
+            )
+        };
+        // Letters among its digits, so that its upper case is another text.
+        let name = atomos_hexadecimal::encode([0xab; 32]);
+        let digest = atomos_hexadecimal::encode([9; 32]);
+        for (lines, says) in [
+            ("atomos person manifest\n".to_owned(), None),
+            ("atomos person manifests\n".to_owned(), Some("begin")),
+            (
+                "atomos person manifest\nanchored -1\n".to_owned(),
+                Some("no count"),
+            ),
+            (
+                "atomos person manifest\nanchored 1 \n".to_owned(),
+                Some("no count"),
+            ),
+            (
+                "atomos person manifest\nanchored 18446744073709551616\n".to_owned(),
+                Some("no count"),
+            ),
+            (
+                "atomos person manifest\nrecords x\n".to_owned(),
+                Some("no record's"),
+            ),
+            (
+                format!("atomos person manifest\nrecord {}\n", &name[1..]),
+                Some("no naming key"),
+            ),
+            (
+                format!("atomos person manifest\nrecord {}\n", name.to_uppercase()),
+                Some("no naming key"),
+            ),
+            (
+                format!("atomos person manifest\nrecord {name} {}\n", &digest[1..]),
+                Some("a state"),
+            ),
+            (
+                format!("atomos person manifest\nrecord {name}\n"),
+                Some("0 states"),
+            ),
+            (
+                format!("atomos person manifest\nrecord {name} none none\n"),
+                Some("2 states"),
+            ),
+            (
+                format!("atomos person manifest\nrecord {name} none {digest} {digest}\n"),
+                Some("3 states"),
+            ),
+            (
+                format!("atomos person manifest\nrecord {name} {digest}\nrecord {name} none\n"),
+                Some("twice"),
+            ),
+        ] {
+            let read = Manifest::read(&signed(&lines), &key);
+            match says {
+                None => assert!(read.is_ok(), "{lines:?}: {read:?}"),
+                Some(says) => assert!(
+                    matches!(&read, Err(Error::NotAPersonsKey(what)) if what.contains(says)),
+                    "{lines:?}: {read:?}"
+                ),
+            }
+        }
+        // No MAC's line at all, or not at the end.
+        for text in [
+            "atomos person manifest\n",
+            "",
+            "mac 00\n",
+            "atomos person manifest",
+        ] {
+            assert!(Manifest::read(text, &key).is_err(), "{text:?}");
+        }
+        // The most records, and one more.
+        let mut most = String::from("atomos person manifest\n");
+        for index in 0..=MOST_RECORDS {
+            let mut named = [0u8; 32];
+            named[..8].copy_from_slice(&u64::try_from(index).expect("few").to_be_bytes());
+            let _ = writeln!(most, "record {} none", atomos_hexadecimal::encode(named));
+            if index + 1 == MOST_RECORDS {
+                assert_eq!(
+                    Manifest::read(&signed(&most), &key).map(|read| read.records.len()),
+                    Ok(MOST_RECORDS)
+                );
+            }
+        }
+        assert!(matches!(
+            Manifest::read(&signed(&most), &key),
+            Err(Error::NotAPersonsKey(what)) if what.contains("more than")
+        ));
+        assert!(matches!(
+            Manifest::read(&"x".repeat(Manifest::LARGEST + 1), &key),
+            Err(Error::NotAPersonsKey(what)) if what.contains("longer")
+        ));
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
@@ -906,6 +1306,39 @@ mod tests {
             let written = names.written();
             prop_assert!(written.len() <= Names::LARGEST);
             prop_assert_eq!(Names::read(&written), Ok(names));
+        }
+
+        /// Verifies: REQ-VAULT-363. Technique: property. Oracle: relation.
+        ///
+        /// Any manifest of its shape -- an anchor or none, records of one
+        /// or two states apart -- written under a key reads back as itself
+        /// under that key, within its largest.
+        #[test]
+        fn a_manifest_written_is_the_manifest_read(
+            anchored in proptest::option::of(any::<u64>()),
+            records in prop::collection::btree_map(
+                any::<[u8; 32]>().prop_map(atomos_hexadecimal::encode),
+                prop_oneof![
+                    proptest::option::of(any::<[u8; 32]>()).prop_map(|state| vec![state]),
+                    (proptest::option::of(any::<[u8; 32]>()), any::<[u8; 32]>())
+                        .prop_filter("two apart", |(before, after)| *before != Some(*after))
+                        .prop_map(|(before, after)| vec![before, Some(after)]),
+                ],
+                0..8,
+            ),
+        ) {
+            let manifest = Manifest { anchored, records };
+            let key = records_key(3);
+            let written = manifest.written(&key).expect("written");
+            prop_assert!(written.len() <= Manifest::LARGEST);
+            prop_assert_eq!(Manifest::read(&written, &key), Ok(manifest));
+        }
+
+        /// Verifies: REQ-VAULT-363. Technique: property (robustness).
+        /// Oracle: crash freedom: any text is read or refused.
+        #[test]
+        fn any_text_is_read_as_a_manifest_or_refused(text in ".{0,400}") {
+            let _: Result<Manifest, Error> = Manifest::read(&text, &records_key(3));
         }
     }
 }

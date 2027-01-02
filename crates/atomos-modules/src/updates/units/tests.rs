@@ -15,13 +15,13 @@ use std::collections::BTreeMap;
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, CHECK_FAILED, ETCD_CREDENTIALS, FALLBACK,
-    FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE, REBOOT,
-    RECEIVER, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, RESTARTER, SLOT_RULES,
-    SLOTS, TRIAL_REASON, TRIAL_RESTART, push_socket, receiver_socket, writer,
+    FALLBACK_TIMER, FLOOR, HARDWARE, LAY, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE,
+    REBOOT, RECEIVER, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, RESTARTER,
+    SLOT_RULES, SLOTS, TRIAL_REASON, TRIAL_RESTART, push_socket, receiver_socket, writer,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::Legacy as _;
+use atomos_modulekit::module::{Legacy as _, Module as _};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
@@ -2403,6 +2403,137 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
             inside(words(&[PROGRAM, "marked-good"])),
             inside(words(&[PROGRAM, "floor", "clocked", "settable"]))
         ]
+    );
+}
+
+/// Requirement: decision 0094 as amended 2026-12-31, the coordinator's
+/// answer (d) to 03-ledgergeneration -- the first start of an installation
+/// lays atomos's NV indices where the installation's mark is on the ESP,
+/// and never in atomos Setup; before anything that is not atomos's runs --
+/// with no default dependencies, before `sysinit.target`, which every unit
+/// of systemd's default dependencies comes after -- and before the
+/// minimum's read and the keyring; after the TPM's device and every unit of systemd's that
+/// measures into a PCR or makes the storage key; confined, the ESP its one
+/// writable place, where the mark is taken away. Technique: inspection of
+/// the unit as written, on a machine pushed to and on one that is not.
+/// Oracle: systemd.unit(5)'s ordering, read off the lines.
+#[test]
+fn the_first_start_lays_the_indices_before_anything_that_is_not_atomos_s_runs() {
+    for pushed in [true, false] {
+        let rootfs = written(true, pushed);
+        let lay = unit(&rootfs, LAY);
+        assert_confined(LAY, &lay);
+        assert_eq!(
+            commands(&lay, "ExecStart"),
+            [inside(words(&[PROGRAM, "floor", "lay"]))]
+        );
+        for line in [
+            "DefaultDependencies=no",
+            "Type=oneshot",
+            "ConditionPathExists=/efi/EFI/ATOMOS/NV.NEW",
+            "DeviceAllow=/dev/tpmrm0 rw",
+            "ReadWritePaths=/efi",
+        ] {
+            assert!(has(&lay, line), "{line}:\n{lay}");
+        }
+        let (directive, value) = crate::systemd::outside_setup();
+        assert!(has(&lay, &format!("{directive}={value}")), "{lay}");
+        let before = listed(&lay, "Before");
+        for unit in [
+            "sysinit.target",
+            FLOOR,
+            atomos_config::schema::vault::KEYRING_UNIT,
+        ] {
+            assert!(before.contains(&unit.to_owned()), "{unit}:\n{lay}");
+        }
+        let after = listed(&lay, "After");
+        for unit in std::iter::once("tpm2.target").chain(crate::systemd::EARLY_TPM_UNITS) {
+            assert!(after.contains(&unit.to_owned()), "{unit}:\n{lay}");
+        }
+        assert_eq!(
+            link(&rootfs, &format!("{DIRECTORY}/sysinit.target.wants/{LAY}")),
+            Some(beside(LAY))
+        );
+    }
+}
+
+/// Verifies: REQ-VAULT-363, REQ-TPM-22. Requirement: decision 0094 as
+/// amended 2026-12-31 -- the lay is written on every machine whose indices
+/// are laid, by the condition `atomos test` stands in for the lay by
+/// (`atomos_test_image::fitting::lays_indices`): one that takes updates,
+/// and one that takes none whose vault opens at boot -- its keyring holds
+/// the device vault to its anchor --, `atomos-update` carried for it; and
+/// on no other. Technique: partition -- a machine signed for, one unsigned
+/// with a vault that opens at boot, one with neither. Oracle:
+/// specification: the steps' declared places, and the unit the lay's own
+/// step writes.
+#[test]
+fn the_lay_is_written_wherever_a_test_stands_in_for_it_and_nowhere_else() {
+    // A place is said without its leading slash (`Place::path`).
+    let path = format!("{DIRECTORY}/{LAY}");
+    let path = path.trim_start_matches('/');
+    let planned = |config: &Config| {
+        Updates
+            .steps(config, &Generated::default())
+            .expect("planned")
+    };
+    let declares = |steps: &[atomos_modulekit::step::Step]| {
+        steps.iter().any(|step| {
+            matches!(&step.writes, Some(atomos_modulekit::effects::Places::These(places))
+                if places.iter().any(|place| matches!(place, atomos_modulekit::effects::Place::Path(written) if *written == path)))
+        })
+    };
+    // A vault opens only where something references a secret in it: here
+    // the DynDNS key.
+    let vaulted = atomos_config::recommended::on(
+        "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: exposed\n",
+        "networks:\n  - network: wan\nvault:\n  unlock: passphrase\ndyndns:\n  rfc2136: \
+             ns1.example.net\n  key_name: office-update.example.net\n  key: vault:tsig\n",
+    )
+    .expect("it reads");
+    let neither = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    assert!(vaulted.published.is_none() && vaulted.vault_opened_at_boot().is_some());
+    assert!(neither.published.is_none() && neither.vault_opened_at_boot().is_none());
+    for (config, laid) in [
+        (&machine(false, false), true),
+        (&vaulted, true),
+        (&neither, false),
+    ] {
+        assert_eq!(declares(&planned(config)), laid, "{:?}", config.name);
+        assert_eq!(
+            Updates.runs(config, &atomos_programs::UPDATE),
+            laid,
+            "{:?}",
+            config.name
+        );
+    }
+    // Where the machine takes no updates, a step of its own writes the lay
+    // alone, as the updater's units write it.
+    let step = planned(&vaulted)
+        .into_iter()
+        .find(|step| step.inputs.contains_key(super::super::LAYS))
+        .expect("the lay's own step");
+    let mut image = Rootfs::new();
+    let (sources, written) = (Sources::new("."), Written::default());
+    Updates
+        .run(
+            &step,
+            &mut Build {
+                image: &mut image,
+                sources: &sources,
+                sandbox: &Refusing,
+                written: &written,
+            },
+        )
+        .expect("written");
+    let lay = unit(&image, LAY);
+    assert_eq!(
+        commands(&lay, "ExecStart"),
+        [inside(words(&[PROGRAM, "floor", "lay"]))]
+    );
+    assert_eq!(
+        link(&image, &format!("{DIRECTORY}/sysinit.target.wants/{LAY}")),
+        Some(beside(LAY))
     );
 }
 

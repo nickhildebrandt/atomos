@@ -866,7 +866,9 @@ pub const JOURNAL: Measured = Measured {
 /// The keyring, which opens the vault at boot, counted at its key
 /// derivation's moment, its peak, by the worst case of its parts
 /// ([`KEYRING_PARTS`]), each as it is and none with a quarter to spare
-/// (measurement 0240, amended 2027-01-01).
+/// (measurement 0240, amended 2027-01-01) -- where it keeps a device
+/// vault, the TPM's libraries its anchor is read with among the pages it
+/// maps (measurement 0240 as amended 2026-12-31).
 pub const KEYRING: Measured = Measured {
     name: "the keyring",
     units: &[crate::schema::vault::KEYRING_UNIT],

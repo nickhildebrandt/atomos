@@ -40,6 +40,19 @@
 //! after that. A write that fails leaves the held state and the file as
 //! they were -- an entry it replaced among them.
 //!
+//! **Held to its anchor in the TPM** (decision 0019, amended 2026-12-31;
+//! attack-r21-3): each file carries, under the seal over every line, the
+//! count its anchor -- the counter `NvIndex::DeviceVaultAnchor`, the
+//! keyring its one writer (`atomos_tpm::anchor`) -- was asked to reach as it
+//! was written: recorded one above the counter's before the write, and the
+//! counter raised to it once the file is synced. A file the counter has gone
+//! past -- a whole older copy put back, the TPM cleared, the counter raised
+//! from another system -- is behind it, and refused at the start
+//! ([`Refusal::Behind`]), never repaired; it is taken again only by an act
+//! that names its cause ([`Kept::anew`]). One whose anchor cannot be read is
+//! refused too ([`Refusal::Unanchored`]): no device vault is opened
+//! unheld.
+//!
 //! Beside it, for each entry it holds, an empty file in a directory of
 //! marks: what a unit's condition asks before it makes something the vault
 //! keeps -- so that the machine's SSH host key is made once, and never again
@@ -53,13 +66,17 @@ use std::path::{Path, PathBuf};
 
 use atomos_catalogue::Entry;
 use atomos_journal::message::keyring::{
-    KEYRING_DEVICE_VAULT_LOST, KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_NOT_KNOWN,
-    KEYRING_DEVICE_VAULT_NOT_MADE, KEYRING_DEVICE_VAULT_NOT_OPEN, KEYRING_DEVICE_VAULT_UNOPENED,
+    KEYRING_DEVICE_VAULT_BEHIND, KEYRING_DEVICE_VAULT_KEPT_ANEW, KEYRING_DEVICE_VAULT_LOST,
+    KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_NOT_KNOWN, KEYRING_DEVICE_VAULT_NOT_MADE,
+    KEYRING_DEVICE_VAULT_NOT_OPEN, KEYRING_DEVICE_VAULT_UNANCHORED, KEYRING_DEVICE_VAULT_UNOPENED,
 };
 use atomos_journal::{Priority, Said};
 use atomos_secret::Buffer;
 use atomos_syscall_process::file::regular;
-use atomos_syscall_process::replacement::{Attributes, Existing, Unflushed, replace};
+use atomos_syscall_process::replacement::{
+    Attributes, Existing, Name, Unflushed, directory_of, directory_synced, replace,
+};
+use atomos_tpm::anchor::{Anew, Holder, Next, Unheld};
 use atomos_vault::{DeviceVault, DeviceVaultKey, Vault};
 
 /// The device vault's file, in its directory on the pool.
@@ -110,15 +127,20 @@ pub enum Refusal {
     /// Its file is not there, and its pool's record does not hold it
     /// planned: made before, and lost. No backup puts it back: a device
     /// vault is never sent and never put back (D-20261230-0900), and what an
-    /// earlier image sent of it is never restored; a new install plans a new
-    /// one on its new pool.
+    /// earlier image sent of it is never restored. A new installation
+    /// plans a new one on its new pool, and on the same TPM its making is
+    /// refused as behind the earlier installation's anchor until installing
+    /// renews the anchors under the TPM's owner authorization
+    /// (REQ-VAULT-374; 06-tpmownerauth, roadmap M4.64).
     #[error(
         "the device vault at {} is not there, and its pool's record does not hold it planned: \
          made before, what it kept -- this machine's SSH host key, its router pair's \
          certificates -- is lost, and no new one is made in its place (D-20261225-0413-3). The \
          SSH server and what takes its keys from the device vault are held, everything else \
-         runs, and the machine is reached at its console. No backup puts it back; installing the \
-         machine anew makes a new one",
+         runs, and the machine is reached at its console. No backup puts it back. A new \
+         installation on this TPM is refused as behind while the earlier installation's \
+         anchors stand: installing renews them only under the TPM's owner authorization, which \
+         06-tpmownerauth (roadmap M4.64) brings and no installation holds yet",
         path.display()
     )]
     Lost {
@@ -189,9 +211,66 @@ pub enum Refusal {
         /// Why, said whole.
         why: String,
     },
+    /// Its file is behind its anchor in the TPM -- a whole older copy put
+    /// back, the TPM cleared, or the counter raised from another system --
+    /// and is never repaired: taken again only by the recovery act that
+    /// names its cause ([`Kept::anew`]); no act gives it up
+    /// (D-20261231-1910-2). A new installation on the same TPM is refused so
+    /// too -- its device vault made anew, behind the earlier installation's
+    /// anchor --, until installing renews the anchors under the TPM's owner
+    /// authorization (REQ-VAULT-374; 06-tpmownerauth, roadmap M4.64).
+    #[error(
+        "the device vault at {} is behind its anchor in the TPM ({why}), so nothing in it is \
+         given or kept, and it is never repaired. The SSH server and what takes its keys from \
+         the device vault are held, everything else runs, and the machine is reached at its \
+         console. Find out who put the file back or cleared the TPM. The way back is the \
+         machine's recovery under the administrator's key, whose act names the cause and takes \
+         it again. A new installation on this TPM is refused the same way while the earlier \
+         installation's anchors stand: installing renews them only under the TPM's owner \
+         authorization, which 06-tpmownerauth (roadmap M4.64) brings and no installation holds \
+         yet",
+        path.display()
+    )]
+    Behind {
+        /// The file.
+        path: PathBuf,
+        /// The count it carries and the counter's, as they were read.
+        why: String,
+    },
+    /// Its anchor in the TPM could not be read, begun or raised -- an index
+    /// missing, another's, or the TPM refusing --: no device vault is
+    /// opened unheld by its anchor.
+    #[error(
+        "the device vault at {} is not held to its anchor in the TPM ({why}), so nothing in it \
+         is given or kept. The SSH server and what takes its keys from the device vault are \
+         held, everything else runs, and the machine is reached at its console. No start of \
+         its own is a way back; the way back is the machine's recovery under the \
+         administrator's key, which waits on the recovery's blocks. A new installation on this \
+         TPM is refused the same way while any of the earlier installation's anchors stands: \
+         installing renews them only under the TPM's owner authorization, which \
+         06-tpmownerauth (roadmap M4.64) brings and no installation holds yet",
+        path.display()
+    )]
+    Unanchored {
+        /// The file.
+        path: PathBuf,
+        /// What the TPM, or the reading of it, said.
+        why: String,
+    },
 }
 
 impl Refusal {
+    /// The device vault at `path` refused as its anchor's holder said:
+    /// behind, or unheld.
+    fn held(path: &Path, unheld: &Unheld) -> Self {
+        let path = path.to_owned();
+        let why = atomos_error::said(unheld);
+        match unheld {
+            Unheld::Behind { .. } | Unheld::Spent { .. } => Self::Behind { path, why },
+            Unheld::Unanchored(_) => Self::Unanchored { path, why },
+        }
+    }
+
     /// The catalogue's message it is said as: one per refusal, so that the
     /// alert and the unit's status tell them apart by its name, never by a
     /// field (decision 0256).
@@ -203,6 +282,8 @@ impl Refusal {
             Self::NotOpen { .. } => &KEYRING_DEVICE_VAULT_NOT_OPEN,
             Self::NotKnown { .. } => &KEYRING_DEVICE_VAULT_NOT_KNOWN,
             Self::Unopened { .. } => &KEYRING_DEVICE_VAULT_UNOPENED,
+            Self::Behind { .. } => &KEYRING_DEVICE_VAULT_BEHIND,
+            Self::Unanchored { .. } => &KEYRING_DEVICE_VAULT_UNANCHORED,
         }
     }
 }
@@ -260,6 +341,23 @@ pub enum Failure {
         #[source]
         source: std::io::Error,
     },
+    /// Its file is written -- holding what a keep was given, or made where
+    /// its pool's record planned it -- and its anchor in the TPM could not
+    /// be begun or raised to the count the file carries: kept all the same,
+    /// and the next start or write does it.
+    #[error(
+        "the device vault at {} is written, and its anchor in the TPM could not be raised to \
+         the count it carries: the next start or write raises it",
+        path.display()
+    )]
+    Unraised {
+        /// The file.
+        path: PathBuf,
+        /// What the TPM said, boxed: the TPM's errors are large, and a
+        /// failure is passed back by every call that keeps.
+        #[source]
+        source: Box<atomos_tpm::anchor::Unanchored>,
+    },
     /// A name is in both halves, which one of them must give up.
     #[error(
         "{names} {verb} both in the vault this image was built with and in this machine's \
@@ -305,7 +403,10 @@ impl Failure {
     /// and held, and only the directory's sync or a mark left undone.
     #[must_use]
     pub fn is_kept(&self) -> bool {
-        matches!(self, Self::Unflushed { .. } | Self::Unmarked { .. })
+        matches!(
+            self,
+            Self::Unflushed { .. } | Self::Unmarked { .. } | Self::Unraised { .. }
+        )
     }
 }
 
@@ -337,6 +438,29 @@ pub struct Kept {
     marks: Option<PathBuf>,
     /// Whether the start's verdict was asked ([`Kept::decide`]).
     decided: bool,
+    /// Its anchor in the TPM, the keyring its one writer: what a file is
+    /// held to and raises.
+    anchor: Box<dyn Holder>,
+    /// The device vault refused as behind its anchor, as it was opened:
+    /// what an act that names its cause takes again ([`Kept::anew`]).
+    behind: Option<DeviceVault>,
+    /// What the newest copy left undone, done before the next copy.
+    owed: Owed,
+}
+
+/// What a copy written left undone, for the next copy to do first.
+#[derive(Debug, Clone, Copy, Default)]
+struct Owed {
+    /// What a copy written whole asked of its anchor, and the TPM did not
+    /// do: done before the next copy, so that a TPM that refused once
+    /// leaves no copy refused while the keyring runs.
+    raise: Option<Next>,
+    /// Whether the newest copy's directory could not be synced
+    /// ([`Failure::Unflushed`]): synced before the next copy's anchor is
+    /// read, whose taking raises the counter to the count that copy
+    /// carries -- or a power cut alone could leave the disk holding the
+    /// copy before it, behind a counter raised past it.
+    sync: bool,
 }
 
 impl std::fmt::Debug for Kept {
@@ -358,12 +482,16 @@ impl std::fmt::Debug for Kept {
 }
 
 impl Kept {
-    /// Opens the device vault at `place` with `key`, and refuses it where a
-    /// name in it is one `vault` holds. Marks each entry it holds in
-    /// `marks`, the directory made even where it holds none. Where its file
-    /// is not there, it is neither opened nor made: [`Kept::is_undecided`]
-    /// until the start says ([`Kept::make`], [`Kept::decide`]). In memory, it
-    /// is made empty.
+    /// Opens the device vault at `place` with `key`, held to its anchor in
+    /// the TPM, `anchor` -- a raise an earlier write left undone done --, and
+    /// refuses it where a name in it is one `vault` holds. Marks each entry
+    /// it holds in `marks`, the directory made even where it holds none.
+    /// Where its file is not there, it is neither opened nor made:
+    /// [`Kept::is_undecided`] until the start says ([`Kept::make`],
+    /// [`Kept::decide`]). Where its file is behind its anchor, or the anchor
+    /// does not read, it is refused for this start ([`Refusal::Behind`],
+    /// [`Refusal::Unanchored`]). In memory, it is made empty, and nothing
+    /// anchors it: nothing of it outlives the boot to be put back.
     ///
     /// Once it is open, nothing fails the open but its marks.
     ///
@@ -377,7 +505,34 @@ impl Kept {
         key: DeviceVaultKey,
         vault: &Vault,
         marks: Option<PathBuf>,
+        mut anchor: Box<dyn Holder>,
     ) -> Result<Self, Failure> {
+        let (half, behind) = Self::opening(place, key, vault, anchor.as_mut())?;
+        let kept = Self {
+            half,
+            marks,
+            decided: false,
+            anchor,
+            behind,
+            owed: Owed::default(),
+        };
+        if matches!(kept.half, Half::Open { .. }) {
+            kept.opened_marks()?;
+        }
+        Ok(kept)
+    }
+
+    /// The device vault at `place` opened with `key` and held to `anchor`,
+    /// as [`Kept::open`] and [`Kept::placed`] open it alike -- the one way a
+    /// file is opened, so that none is opened unheld by its anchor --: open,
+    /// not there yet, or refused as its anchor says, beside the file
+    /// refused as behind it.
+    fn opening(
+        place: Place,
+        key: DeviceVaultKey,
+        vault: &Vault,
+        anchor: &mut dyn Holder,
+    ) -> Result<(Half, Option<DeviceVault>), Failure> {
         let device_vault = match &place {
             Place::Memory => DeviceVault::create(key).map_err(|source| Failure::Vault {
                 path: PathBuf::from("memory"),
@@ -391,14 +546,11 @@ impl Kept {
                     })?
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    return Ok(Self {
-                        half: Half::Undecided {
-                            path: path.clone(),
-                            key,
-                        },
-                        marks,
-                        decided: false,
-                    });
+                    let half = Half::Undecided {
+                        path: path.clone(),
+                        key,
+                    };
+                    return Ok((half, None));
                 }
                 Err(source) => {
                     return Err(Failure::File {
@@ -408,6 +560,13 @@ impl Kept {
                 }
             },
         };
+        if let Place::File(path) = &place
+            && let Err(unheld) = atomos_tpm::anchor::taken(anchor, Some(device_vault.anchored()))
+        {
+            let refusal = Refusal::held(path, &unheld);
+            let behind = matches!(refusal, Refusal::Behind { .. }).then_some(device_vault);
+            return Ok((Half::Refused(refusal), behind));
+        }
         let both: Vec<String> = device_vault
             .names()
             .filter(|name| vault.holds(name))
@@ -416,48 +575,58 @@ impl Kept {
         if !both.is_empty() {
             return Err(Failure::BothHalves { names: both });
         }
-        let kept = Self {
-            half: Half::Open {
+        Ok((
+            Half::Open {
                 device_vault,
                 place,
             },
-            marks,
-            decided: false,
-        };
-        kept.opened_marks()?;
-        Ok(kept)
+            None,
+        ))
     }
 
     /// The device vault refused at this start for `refusal`: it holds
-    /// nothing and keeps nothing, and leaves no marks.
+    /// nothing and keeps nothing, and leaves no marks. Its anchor, `anchor`,
+    /// is never asked.
     #[must_use]
-    pub fn refused(refusal: Refusal, marks: Option<PathBuf>) -> Self {
+    pub fn refused(refusal: Refusal, marks: Option<PathBuf>, anchor: Box<dyn Holder>) -> Self {
         Self {
             half: Half::Refused(refusal),
             marks,
             decided: false,
+            anchor,
+            behind: None,
+            owed: Owed::default(),
         }
     }
 
     /// The device vault a pool keeps in `directory`, not opened yet: its
     /// pool's mount had not ended as the keyring started. It holds nothing,
     /// keeps nothing and leaves no marks until it is [`Kept::placed`], which
-    /// opens it with `key`.
+    /// opens it with `key`, held to `anchor` as [`Kept::open`] holds it.
     #[must_use]
-    pub fn unplaced(directory: PathBuf, key: DeviceVaultKey, marks: Option<PathBuf>) -> Self {
+    pub fn unplaced(
+        directory: PathBuf,
+        key: DeviceVaultKey,
+        marks: Option<PathBuf>,
+        anchor: Box<dyn Holder>,
+    ) -> Self {
         Self {
             half: Half::Unplaced { directory, key },
             marks,
             decided: false,
+            anchor,
+            behind: None,
+            owed: Owed::default(),
         }
     }
 
     /// Places the device vault where it is now, where it is not placed yet:
     /// opened in its directory where that is on its pool as `pooled` finds
     /// it -- or not there yet, to be told apart ([`Kept::is_undecided`]) --,
-    /// and refused where it is not: not open ([`Refusal::NotOpen`]) where
-    /// the directory is not on its pool, never kept in memory in its place;
-    /// unopened ([`Refusal::Unopened`]) where its file did not open, a name
+    /// held to its anchor as [`Kept::open`] holds it ([`Refusal::Behind`],
+    /// [`Refusal::Unanchored`]) --, and refused where it is not: not open
+    /// ([`Refusal::NotOpen`]) where the directory is not on its pool, never
+    /// kept in memory in its place; unopened ([`Refusal::Unopened`]) where its file did not open, a name
     /// in both halves among the causes, checked against `vault`. Asked by
     /// the start's two units, each ordered after the job of the device
     /// vault's mount; one placed is never placed again. Whether it is placed
@@ -476,14 +645,20 @@ impl Kept {
             && pooled(&directory)
         {
             let path = directory.join(FILE);
-            match Self::open(Place::File(path.clone()), key, vault, self.marks.clone()) {
-                Ok(opened) => self.half = opened.half,
-                Err(failure) => {
-                    self.half = Half::Refused(Refusal::Unopened {
-                        path,
-                        why: atomos_error::said(&failure),
-                    });
+            let opened = Self::opening(Place::File(path.clone()), key, vault, self.anchor.as_mut());
+            let marked = opened.and_then(|(half, behind)| {
+                self.half = half;
+                self.behind = behind;
+                match self.half {
+                    Half::Open { .. } => self.opened_marks(),
+                    _ => Ok(()),
                 }
+            });
+            if let Err(failure) = marked {
+                self.half = Half::Refused(Refusal::Unopened {
+                    path,
+                    why: atomos_error::said(&failure),
+                });
             }
         }
         true
@@ -512,7 +687,7 @@ impl Kept {
                 path: PathBuf::new(),
             }),
         );
-        let (half, made) = made_once(half);
+        let (half, made) = made_once(half, self.anchor.as_mut(), &mut self.owed);
         self.half = half;
         let said = made?;
         self.opened_marks()?;
@@ -690,9 +865,12 @@ impl Kept {
     ///
     /// # Errors
     ///
-    /// What putting one in or writing the file said: the held state and the
-    /// file are then as they were, every entry it was to replace among them;
-    /// [`Kept::shut`]'s failure where it is not open. [`Failure::Unflushed`]
+    /// What putting one in or writing the file said -- among it
+    /// [`Failure::File`] where the directory an earlier keep could not sync
+    /// does not sync now, nothing asked of the anchor then: the held state
+    /// and the file are then as they were, every entry it was to replace
+    /// among them; [`Kept::shut`]'s failure where it is not open.
+    /// [`Failure::Unflushed`]
     /// and [`Failure::Unmarked`] alone come after the file is replaced
     /// ([`Failure::is_kept`]): they are kept, written and held then, and
     /// only the directory's sync or a mark is left undone.
@@ -710,18 +888,62 @@ impl Kept {
             }
             Half::Refused(refusal) => return Err(Failure::Refused(refusal.clone())),
         };
+        let path = match &*place {
+            Place::File(path) => Some(path.clone()),
+            Place::Memory => None,
+        };
+        let at = || path.clone().unwrap_or_else(|| PathBuf::from("memory"));
         let next = device_vault
             .with_entries(entries.iter().map(|(name, secret)| (name, *secret)))
-            .map_err(|source| Failure::Vault {
-                path: match &*place {
-                    Place::File(path) => path.clone(),
-                    Place::Memory => PathBuf::from("memory"),
-                },
+            .map_err(|source| Failure::Vault { path: at(), source })?;
+        // Anchored before it is written, one count above the counter's: a
+        // file whose counter went past it since it was opened is behind,
+        // refused from now on.
+        if let (Some(path), true) = (&path, self.owed.sync) {
+            directory_synced(Name::path(directory_of(path))).map_err(|source| Failure::File {
+                path: path.clone(),
                 source,
             })?;
-        let written = match &*place {
-            Place::File(path) => replaced(path, &next, Existing::Replaced),
-            Place::Memory => Ok(()),
+            self.owed.sync = false;
+        }
+        if let (Some(path), Some(owed)) = (&path, self.owed.raise) {
+            atomos_tpm::anchor::raised(self.anchor.as_mut(), owed).map_err(|unanchored| {
+                Failure::Refused(Refusal::Unanchored {
+                    path: path.clone(),
+                    why: atomos_error::said(&unanchored),
+                })
+            })?;
+            self.owed.raise = None;
+        }
+        let anchored = match &path {
+            Some(path) => {
+                match atomos_tpm::anchor::next(
+                    self.anchor.as_mut(),
+                    Some(device_vault.anchored()),
+                    None,
+                ) {
+                    Ok(anchored) => Some(anchored),
+                    Err(unheld) => {
+                        let refusal = Refusal::held(path, &unheld);
+                        if matches!(refusal, Refusal::Behind { .. })
+                            && let Half::Open { device_vault, .. } =
+                                std::mem::replace(&mut self.half, Half::Refused(refusal.clone()))
+                        {
+                            self.behind = Some(device_vault);
+                        }
+                        return Err(Failure::Refused(refusal));
+                    }
+                }
+            }
+            None => None,
+        };
+        let next = match anchored {
+            Some(anchored) => next.anchored_at(anchored.count),
+            None => next,
+        };
+        let written = match &path {
+            Some(path) => replaced(path, &next, Existing::Replaced),
+            None => Ok(()),
         };
         let written = match written {
             Err(failure) if !failure.is_kept() => return Err(failure),
@@ -730,10 +952,88 @@ impl Kept {
         // The file holds the next state: so does the keyring now, and the
         // state before goes, its keys wiped as they go.
         *device_vault = next;
+        let raised = match (anchored, &path) {
+            (Some(anchored), Some(path)) => raised_after(
+                self.anchor.as_mut(),
+                (path, &written),
+                anchored,
+                &mut self.owed,
+            ),
+            _ => Ok(()),
+        };
         let marked = entries
             .iter()
             .try_for_each(|(name, _)| self.mark(name.as_ref()));
-        written.and(marked)
+        written.and(raised).and(marked)
+    }
+
+    /// Takes the device vault refused as behind its anchor again, by the
+    /// act `cause` names -- the machine recovered under the administrator's
+    /// key that recovers it, never the reader's own finding --: its file
+    /// written anew under the counter as it stands, recorded as the begin
+    /// of a counter never begun ([`atomos_tpm::anchor::next`]), and opened.
+    /// What there is to say: the device vault kept anew, by whose act, as a
+    /// warning, and what was left undone beside it. Nothing where it is not
+    /// refused as behind: a device vault open, or not placed yet, stays as
+    /// it is, and one refused for another cause stays refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Refused`] with its refusal where it is refused for
+    /// another cause; what writing the file or reading the anchor said:
+    /// it stays refused then.
+    pub fn anew(&mut self, cause: &Anew) -> Result<Vec<Said>, Failure> {
+        // Refused as behind, with the file it read: a refusal with no file
+        // read has nothing to take again, and stays as it is.
+        let (path, behind) = match (&self.half, self.behind.take()) {
+            (Half::Refused(Refusal::Behind { path, .. }), Some(behind)) => (path.clone(), behind),
+            (Half::Refused(refusal), _) => return Err(Failure::Refused(refusal.clone())),
+            (Half::Open { .. } | Half::Undecided { .. } | Half::Unplaced { .. }, _) => {
+                return Ok(Vec::new());
+            }
+        };
+        let anchored = match atomos_tpm::anchor::next(
+            self.anchor.as_mut(),
+            Some(behind.anchored()),
+            Some(cause),
+        ) {
+            Ok(anchored) => anchored,
+            Err(unheld) => {
+                self.behind = Some(behind);
+                return Err(Failure::Refused(Refusal::held(&path, &unheld)));
+            }
+        };
+        let next = behind.anchored_at(anchored.count);
+        let written = replaced(&path, &next, Existing::Replaced);
+        if let Err(failure) = &written
+            && !failure.is_kept()
+        {
+            self.behind = Some(next);
+            return written.map(|()| Vec::new());
+        }
+        let mut said = vec![(
+            Priority::Warning,
+            &KEYRING_DEVICE_VAULT_KEPT_ANEW,
+            format!(
+                "the device vault at {} was behind its anchor in the TPM, and is taken again by \
+                 {cause}",
+                path.display()
+            ),
+        )];
+        let raised = raised_after(
+            self.anchor.as_mut(),
+            (&path, &written),
+            anchored,
+            &mut self.owed,
+        );
+        said_beside(written, &mut said);
+        said_beside(raised, &mut said);
+        self.half = Half::Open {
+            device_vault: next,
+            place: Place::File(path),
+        };
+        self.opened_marks()?;
+        Ok(said)
     }
 
     /// The names it holds; none where it is not open.
@@ -779,11 +1079,52 @@ impl Kept {
     }
 }
 
-/// [`Kept::make`] of `half`: the half after it, and what there is to say
-/// or why it was not made. A device vault that could not be made is
-/// refused for the rest of this start ([`Refusal::NotMade`]); its pool's
-/// record still holds it planned, so the next start makes it.
-fn made_once(half: Half) -> (Half, Result<Vec<Said>, Failure>) {
+/// What the copy at `path` asks of its anchor -- `anchored`, the count it
+/// carries -- done once it is `written`: only where it was written whole,
+/// its directory synced, so that no counter goes past a copy a power cut
+/// could still take back. A copy whose directory's sync failed raises
+/// nothing now, and is `owed` its sync: the next write syncs its directory
+/// before it reads the anchor, and the next start that reads it raises as
+/// it takes it. One the TPM did not raise for is `owed` its raise, done
+/// before the next copy.
+///
+/// # Errors
+///
+/// [`Failure::Unraised`] where the TPM did not do it: the copy is kept all
+/// the same.
+fn raised_after(
+    anchor: &mut dyn Holder,
+    (path, written): (&Path, &Result<(), Failure>),
+    anchored: Next,
+    owed: &mut Owed,
+) -> Result<(), Failure> {
+    owed.sync = matches!(written, Err(Failure::Unflushed { .. }));
+    written.as_ref().map_or(Ok(()), |&()| {
+        atomos_tpm::anchor::raised(anchor, anchored).map_err(|source| {
+            owed.raise = Some(anchored);
+            Failure::Unraised {
+                path: path.to_owned(),
+                source: Box::new(source),
+            }
+        })
+    })
+}
+
+/// [`Kept::make`] of `half`, its anchor in the TPM held by `anchor`: the
+/// half after it, and what there is to say or why it was not made. Its
+/// anchor is begun first, where it never was -- so that its first file
+/// records a count of the counter's own, one above the begin, and never the
+/// begin itself ([`atomos_tpm::anchor::next`]) -- and raised to that count
+/// once the file is written. A device vault that could not be made is refused for the
+/// rest of this start ([`Refusal::NotMade`]); its pool's record still holds
+/// it planned, so the next start makes it. One whose anchor counted past a
+/// file never made, or does not read, is refused as its anchor's holder
+/// says ([`Refusal::Behind`], [`Refusal::Unanchored`]).
+fn made_once(
+    half: Half,
+    anchor: &mut dyn Holder,
+    owed: &mut Owed,
+) -> (Half, Result<Vec<Said>, Failure>) {
     let (path, key) = match half {
         Half::Undecided { path, key } => (path, key),
         // Never made before it is placed: the record's word comes after.
@@ -802,8 +1143,15 @@ fn made_once(half: Half) -> (Half, Result<Vec<Said>, Failure>) {
             why: atomos_error::said(failure),
         })
     };
+    let anchored = match atomos_tpm::anchor::next(anchor, None, None) {
+        Ok(anchored) => anchored,
+        Err(unheld) => {
+            let refusal = Refusal::held(&path, &unheld);
+            return (Half::Refused(refusal.clone()), Err(refusal.into()));
+        }
+    };
     let device_vault = match DeviceVault::create(key) {
-        Ok(device_vault) => device_vault,
+        Ok(device_vault) => device_vault.anchored_at(anchored.count),
         Err(source) => {
             let failure = Failure::Vault {
                 path: path.clone(),
@@ -820,7 +1168,9 @@ fn made_once(half: Half) -> (Half, Result<Vec<Said>, Failure>) {
         return (refused, written.map(|()| Vec::new()));
     }
     let mut said = vec![(Priority::Info, &KEYRING_DEVICE_VAULT_MADE, made(&path))];
+    let raised = raised_after(anchor, (&path, &written), anchored, owed);
     said_beside(written, &mut said);
+    said_beside(raised, &mut said);
     (
         Half::Open {
             device_vault,

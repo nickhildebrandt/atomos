@@ -156,6 +156,11 @@ fn the_keyring_answers_the_reconciler_s_own_request_for_a_line_s_password() {
                     directory: at.path().join("pool"),
                 },
                 None,
+                // Its anchor, never asked while it stays refused.
+                Box::new(atomos_tpm::anchor::OnDevice {
+                    device: atomos_cryptography::tpm::Device::Kernel,
+                    anchor: atomos_tpm::anchor::Anchor::DEVICE_VAULT,
+                }),
             ))),
             table: atomos_keyring::credentials::Table::default(),
         },

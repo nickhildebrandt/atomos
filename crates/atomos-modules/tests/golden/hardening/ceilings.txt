@@ -285,10 +285,6 @@ atomos-kea@zurich-office.service 2.0
     IPAddressDeny
     AmbientCapabilities
 atomos-keyring-ended.service 0.4
-atomos-keyring.service 0.7
-    UserOrDynamicUser
-    ProtectProc
-    RestrictAddressFamilies_AF_UNIX
 atomos-keyring.service 0.9
     UserOrDynamicUser
     ProtectProc
@@ -555,6 +551,8 @@ atomos-trim-system.service 1.5
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
+atomos-update-lay.service 1.1
+    UserOrDynamicUser
 atomos-vault-opened.service 0.7
     UserOrDynamicUser
 atomos-wake.service 0.9

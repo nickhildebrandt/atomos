@@ -13,7 +13,7 @@ use atomos_vault::Vault;
 use super::{Fault, a_vault, directory};
 use crate::cut::{cut_off, torn};
 use crate::holding::holds_exactly;
-use crate::made::opened_or_made;
+use crate::made::{anchor_at, opened_or_made};
 
 /// What befalls a keep among a model's steps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +181,8 @@ fn stepped_through(
             fault.injected(&file);
         }
         let before = std::fs::read(&file).expect("the device vault's file");
+        let anchor = anchor_at(&file);
+        let anchored_before = std::fs::read(&anchor).expect("its anchor");
         let outcome = kept.keep(&handed);
         let kept_now = match (befalls, outcome) {
             (Befalls::Fault(fault), outcome) => {
@@ -196,6 +198,11 @@ fn stepped_through(
             (Befalls::Nothing, Ok(())) => true,
             (Befalls::Cut { named, staged }, Ok(())) => {
                 cut(&file, &before, named, staged);
+                // A cut before the new file had its name came before its
+                // raise, too: the anchor as it was.
+                if !named {
+                    std::fs::write(&anchor, &anchored_before).expect("its anchor as it was");
+                }
                 kept = open().map_err(|failure| {
                     TestCaseError::fail(format!(
                         "the start after a cut ({befalls:?}): {}",

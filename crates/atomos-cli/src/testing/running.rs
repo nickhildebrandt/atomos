@@ -108,10 +108,7 @@ fn stand_in(
     asked: &Asked<'_>,
     (way, carried): (Option<atomos_config::schema::vault::Unlock>, &Carried),
 ) -> Result<Option<Vec<u8>>, Error> {
-    let needs = |way, claims: &str| {
-        atomos_test_image::fitting::stands_in_for_setup(way)
-            || atomos_test_image::fitting::takes_updates(claims)
-    };
+    let needs = atomos_test_image::fitting::lays_indices;
     let neighbours = asked.neighbours.iter();
     sealing(
         asked.building.programs,

@@ -498,6 +498,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-device-vault-not-open`](#keyring-device-vault-not-open) | `atomos-keyring` | The device vault is not open, as its pool is not open |
 | [`keyring-device-vault-not-made`](#keyring-device-vault-not-made) | `atomos-keyring` | The device vault could not be made at this start |
 | [`keyring-device-vault-not-known`](#keyring-device-vault-not-known) | `atomos-keyring` | The device vault is not known at this start, as its pool's record was not told |
+| [`keyring-device-vault-behind`](#keyring-device-vault-behind) | `atomos-keyring` | The device vault is behind its anchor in the TPM, and refused |
+| [`keyring-device-vault-unanchored`](#keyring-device-vault-unanchored) | `atomos-keyring` | The device vault's anchor in the TPM could not be read, and the device vault is refused |
+| [`keyring-device-vault-kept-anew`](#keyring-device-vault-kept-anew) | `atomos-keyring` | The device vault behind its anchor was taken again by the act named |
 | [`keyring-device-vault-gate-open`](#keyring-device-vault-gate-open) | `atomos-keyring` | The device vault is kept, and what takes from it starts |
 | [`keyring-device-vault-gate-shut`](#keyring-device-vault-gate-shut) | `atomos-keyring` | The device vault is refused at this start, and nothing failed |
 | [`keyring-device-vault-gate-unanswered`](#keyring-device-vault-gate-unanswered) | `atomos-keyring` | The keyring did not answer the device vault's gate |
@@ -572,6 +575,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-store-key-handed`](#login-store-key-handed) | `atomos-login` | A person's store key is handed to their store |
 | [`login-store-key-not-handed`](#login-store-key-not-handed) | `atomos-login` | A person's store key could not be handed to their store |
 | [`login-store-key-not-opened`](#login-store-key-not-opened) | `atomos-login` | A person's store key could not be opened or made |
+| [`login-record-not-listed`](#login-record-not-listed) | `atomos-login` | A person's record is not the one the manifest lists, and is refused |
+| [`login-records-unanchored`](#login-records-unanchored) | `atomos-login` | The persons' records are behind their anchor in the TPM, and are refused |
 | [`login-store-key-resealed`](#login-store-key-resealed) | `atomos-login` | A person's store key is sealed anew under their changed password |
 | [`login-store-key-set-aside`](#login-store-key-set-aside) | `atomos-login` | A person's store key is set aside, and a new one made |
 | [`login-store-key-previous-wrong`](#login-store-key-previous-wrong) | `atomos-login` | A password given as the one before opened nothing of a store key |
@@ -1030,6 +1035,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`minimum-pass-not-kept`](#minimum-pass-not-kept) | `atomos-update` | The check of the minimum could not keep its pass |
 | [`minimum-in-force`](#minimum-in-force) | `atomos-update` | The version that runs is held to the minimum version |
 | [`minimum-ahead-of-clock`](#minimum-ahead-of-clock) | `atomos-update` | The minimum version is ahead of the clock |
+| [`indices-laid`](#indices-laid) | `atomos-update` | atomos's NV indices are laid at the first start |
+| [`indices-found-at-first-start`](#indices-found-at-first-start) | `atomos-update` | The mark of a first start is found where the TPM holds atomos's indices |
+| [`indices-not-laid`](#indices-not-laid) | `atomos-update` | atomos's NV indices are not laid at the first start |
+| [`indices-mark-left`](#indices-mark-left) | `atomos-update` | The mark of a first start is not taken away |
 | [`minimum-raised`](#minimum-raised) | `atomos-update` | The minimum version is raised |
 | [`version-below-minimum`](#version-below-minimum) | `atomos-update` | The version that runs is below the minimum version |
 | [`version-below-last-marked-good`](#version-below-last-marked-good) | `atomos-update` | The version that runs is below the last version marked good |
@@ -7022,7 +7031,7 @@ The keyring keeps what the machine makes itself -- its SSH host key, its router 
 
 ### What to do
 
-No backup puts it back: a device vault is never sent to the site's backup hub, and atomos restore never restores one. Installing the machine anew makes a new one. Until then the machine serves no SSH, and its administrators reach it at its console.
+No backup puts it back: a device vault is never sent to the site's backup hub, and atomos restore never restores one. A new installation on this TPM is refused as behind while the earlier installation's anchors stand: installing renews them only under the TPM's owner authorization, which 06-tpmownerauth (roadmap M4.64) brings and no installation holds yet. Until then the machine serves no SSH, and its administrators reach it at its console.
 
 ## keyring-device-vault-unopened
 
@@ -7072,6 +7081,42 @@ The file the entry names is not there, and the machine's storage gave no answer 
 
 Read the journal of atomos-device-vault-record.service at this start, which says why, mend that, and start the machine again. Nothing is lost by this alone: restore nothing over the device vault before it is known.
 
+## keyring-device-vault-behind
+
+**The device vault is behind its anchor in the TPM, and refused.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ec574fe0995b403faf913f845fbd3278`
+
+### What it says
+
+The device vault's file carries the count its anchor in the TPM was asked to reach when it was written, under the seal over every line, and the TPM's counter has gone past it: the file is an older copy put back, the TPM was cleared, or the counter was raised from another system. Nothing in it is given or kept, and it is never repaired: the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
+
+### What to do
+
+Find out who put the file back or cleared the TPM. The way back is the machine's recovery under the administrator's key, whose act names the cause and takes the device vault again. A new installation on this TPM is refused the same way while the earlier installation's anchors stand: installing renews them only under the TPM's owner authorization, which 06-tpmownerauth (roadmap M4.64) brings and no installation holds yet. Until then, the device vault stays refused.
+
+## keyring-device-vault-unanchored
+
+**The device vault's anchor in the TPM could not be read, and the device vault is refused.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=94144cfb86f54ae9818683024c7a4c00`
+
+### What it says
+
+The keyring holds the device vault's file to its anchor in the TPM, a counter the installation's first start lays, before anything in it is given or kept. The counter or the record of its begin is missing -- taken away, or never laid by the installation -- or another's, or the TPM refused: the entry says which. The SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
+
+### What to do
+
+Read the entry, which names the index or the TPM's refusal. A missing index is what someone holding the TPM's owner right leaves, and no start lays it again. The way back is the machine's recovery under the administrator's key, which waits on the recovery's blocks. A new installation on this TPM is refused the same way while any of the earlier installation's anchors stands: installing renews them only under the TPM's owner authorization, which 06-tpmownerauth (roadmap M4.64) brings and no installation holds yet. Until then, the device vault stays refused.
+
+## keyring-device-vault-kept-anew
+
+**The device vault behind its anchor was taken again by the act named.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2fbf1964fb194327af9ecc88790c19da`
+
+### What it says
+
+The device vault's file was behind its anchor in the TPM, and an act that names its cause -- the machine recovered under the administrator's key -- took it again: its file is written anew under the counter as it stands, and what it held is given and kept again. The entry names the act and the key.
+
+### What to do
+
+Nothing, where the act named is one an administrator took. Otherwise find out who holds the administrator's key.
+
 ## keyring-device-vault-gate-open
 
 **The device vault is kept, and what takes from it starts.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a9ace1b7040148fe9d9110c45da38b5a`
@@ -7114,7 +7159,7 @@ Read the keyring's entries of this start, which say why it does not answer.
 
 ### What it says
 
-The keyring wrote the device vault's file whole and holds what it kept -- a vault it made, or a router pair member's certificate -- and then could not flush the file's directory to the disk, or could not mark an entry: the entry says which. A crash before the directory reaches the disk may undo the write; the next start says so then.
+The keyring wrote the device vault's file whole and holds what it kept -- a vault it made, or a router pair member's certificate -- and then could not flush the file's directory to the disk, could not mark an entry, or could not raise its anchor in the TPM to the count the file carries: the entry says which. A crash before the directory reaches the disk may undo the write; the next start says so then, and raises an anchor left behind.
 
 ### What to do
 
@@ -7959,6 +8004,30 @@ A person's password was right, and their store key was neither opened nor made: 
 ### What to do
 
 Where the TPM is in lockout, wait out its recovery time and unlock the screen again; otherwise mend what the entry names.
+
+## login-record-not-listed
+
+**A person's record is not the one the manifest lists, and is refused.** · Said by `atomos-login` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=6ef344f212f74dd4843a9c55c648f859`
+
+### What it says
+
+The login daemon holds every person's record to the manifest beside the records, which lists the SHA-256 of each record's text under a MAC of the persons' records' key. This record's text is in no state the manifest lists: a copy from before -- a record put back after a password change among it -- or one moved from another person's name. It is refused before any password is tried with it, and nothing is repaired; the person's session runs without their store key. The entry names the account and the record's file.
+
+### What to do
+
+Find who laid the file there. Put the record back as the manifest lists it, from where it was taken; otherwise the person's way back is their recovery code.
+
+## login-records-unanchored
+
+**The persons' records are behind their anchor in the TPM, and are refused.** · Said by `atomos-login` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=cfe49d30a1cf449fb5159a8b70501c34`
+
+### What it says
+
+The persons' records' manifest carries the count its anchor in the TPM was asked to reach as it was last written. It is behind the counter -- a copy of the records put back, the TPM cleared, the counter raised from another system --, or carries a count while the counter was never begun, or its MAC is not the persons' records' key's, or the key was not handed by the keyring, or the anchor could not be read. Every record is refused, and nothing is repaired; persons' sessions run without their store keys. The entry names why.
+
+### What to do
+
+Where the machine was recovered on a cleared or a new chip, the act that recovers it under the administrator's key keeps the records anew; where the key was not handed, see the keyring's journal. Otherwise find who put the records back: nothing opens them until the machine is recovered so. A new installation on this TPM is refused the same way while the earlier installation's anchors stand: installing renews them only under the TPM's owner authorization, which 06-tpmownerauth (roadmap M4.64) brings and no installation holds yet.
 
 ## login-store-key-resealed
 
@@ -13477,6 +13546,54 @@ The TPM holds a minimum version after tomorrow, by a clock its keeper set: its c
 ### What to do
 
 Find what counted the TPM's counter ahead. Nothing lowers it: wait for its day, or install the machine again with another TPM.
+
+## indices-laid
+
+**atomos's NV indices are laid at the first start.** · Said by `atomos-update` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=22a58e6f77db4c5dbc8a30be21999db4`
+
+### What it says
+
+The installation's mark was on the ESP, and the TPM held none of atomos's indices: they are laid, as every way that makes a machine lays them -- the minimum counted to the day of the installed version, the record of the last version marked good written beside it, and every store's anchor defined and left for the store's making to begin (decision 0094). The mark is taken away. The entry names the counts.
+
+### What to do
+
+Nothing.
+
+## indices-found-at-first-start
+
+**The mark of a first start is found where the TPM holds atomos's indices.** · Said by `atomos-update` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=f2774168e7ea41cd90c64100e7473a10`
+
+### What it says
+
+The installation's mark that atomos's NV indices are to be laid was on the ESP, and the TPM holds an index at one of atomos's handles: the machine was laid already. Nothing is laid over what the TPM holds, and the mark is taken away. The ESP is not signed: the mark was put back by whoever held the disk, or a restart came after the lay and before the mark went. The entry names the index found.
+
+### What to do
+
+Where the machine was not just installed and its first start cut off, find who wrote the ESP: a store whose anchor the TPM no longer holds as it was is refused by its own holder all the same.
+
+## indices-not-laid
+
+**atomos's NV indices are not laid at the first start.** · Said by `atomos-update` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=6f556ebdd4a440c6b1dd5b93a1141ce7`
+
+### What it says
+
+The installation's mark was on the ESP, and the indices were not laid: the version that runs said no day, or the TPM refused or did not answer -- among it an owner hierarchy whose authorization another system set. The mark is left, and the next start lays them; until then the minimum is not read and every store held to an anchor is refused (decision 0094). The entry names the cause.
+
+### What to do
+
+Where the TPM's owner hierarchy holds an authorization atomos was not given, clear the TPM in the firmware's setup and start the machine again.
+
+## indices-mark-left
+
+**The mark of a first start is not taken away.** · Said by `atomos-update` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=228c1d26c4f542499fe4337fbe1f4ba7`
+
+### What it says
+
+atomos's NV indices are laid, or were laid already, and the installation's mark on the ESP could not be taken away. The next start finds the indices laid, lays nothing, and takes it away then. The entry names the file and the cause.
+
+### What to do
+
+Check the ESP: whether it is mounted writable at `/efi`, and whether its file system is whole.
 
 ## minimum-raised
 

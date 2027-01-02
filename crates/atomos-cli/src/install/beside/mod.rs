@@ -480,22 +480,23 @@ fn staged(esp: &mut Editor<'_>, files: &Files<'_>) -> Result<(), atomos_fat::edi
 }
 
 /// Every file of `files` put in place, each before what starts it: the
-/// settings and the machine's ID, the installation's mark that the
-/// machine's SSH host key is to be made, the version's UKI, its system
-/// entry, systemd-boot under `EFI/ATOMOS/`, and the fallback path's last --
-/// what was there before becomes `EFI/ATOMOS/previous.efi`, by its
+/// settings and the machine's ID, the installation's marks -- the SSH host
+/// key to be made, the NV indices to be laid --, the version's UKI, its
+/// system entry, systemd-boot under `EFI/ATOMOS/`, and the fallback path's
+/// last -- what was there before becomes `EFI/ATOMOS/previous.efi`, by its
 /// clusters, and the one that was that given back.
 ///
-/// The mark is laid as on every disk atomos installs
-/// ([`disk::HOST_KEY_TO_MAKE`]): installing is installing anew, whose first
-/// start makes a key where none is sealed on the ESP, and a start that
-/// opens a key sealed there takes the mark away (roadmap M4.276).
+/// The marks are laid as on every disk atomos installs ([`disk::MARKS`]):
+/// installing is installing anew, whose first start makes a key where none
+/// is sealed on the ESP (roadmap M4.276) and lays the indices, and takes
+/// each mark away as it does what the mark says.
 fn committed(esp: &mut Editor<'_>, files: &Files<'_>) -> Result<(), atomos_fat::edit::Error> {
     esp.renamed(STAGED_SETTINGS, super::SETTINGS_ON_THE_ESP, None)?;
     if files.id.is_some() {
         esp.renamed(STAGED_ID, atomos_init::esp::ID_FILE, None)?;
     }
     esp.put(disk::HOST_KEY_TO_MAKE, disk::HOST_KEY_TO_MAKE_SAYS)?;
+    esp.put(disk::INDICES_TO_LAY, disk::INDICES_TO_LAY_SAYS)?;
     esp.renamed(STAGED_UKI, files.uki.0, None)?;
     let [(system, _)] = files.entries;
     esp.renamed(STAGED_SYSTEM_ENTRY, system, None)?;
@@ -1275,12 +1276,11 @@ pub(crate) mod tests {
             Some(b"hostname: laptop\n".to_vec())
         );
         assert_eq!(read("EFI/ATOMOS/MACHINE.ID").expect("made").len(), 33);
-        // The installation's mark: its first start makes the SSH host key
-        // (roadmap M4.276).
-        assert_eq!(
-            read(disk::HOST_KEY_TO_MAKE),
-            Some(disk::HOST_KEY_TO_MAKE_SAYS.to_vec())
-        );
+        // The installation's marks: its first start makes the SSH host key
+        // (roadmap M4.276) and lays the NV indices.
+        for (mark, says) in disk::MARKS {
+            assert_eq!(read(mark), Some(says.to_vec()), "{mark}");
+        }
         assert_eq!(
             read("EFI/BOOT/BOOTX64.EFI"),
             Some(windows),
@@ -1971,8 +1971,8 @@ pub(crate) mod tests {
         // The previous one's 1946 clusters given back; the UKI's 2037, the
         // four other new files', the system entry's taken, and those of the
         // entries' two directories, `loader` and `loader/entries`; and the
-        // installation's mark and its directory, EFI/ATOMOS/ssh.
-        assert_eq!(esp.clusters() - esp.in_use(), 1143 + 1946 - 2037 - 7 - 2);
+        // installation's two marks and the host key's directory, EFI/ATOMOS/ssh.
+        assert_eq!(esp.clusters() - esp.in_use(), 1143 + 1946 - 2037 - 7 - 3);
     }
 
     /// The laptop's ESP on `disk` taken out on its own into `to`, as its
@@ -2139,10 +2139,10 @@ pub(crate) mod tests {
     #[test]
     fn an_esp_too_small_even_so_is_refused_before_a_byte_is_written() {
         // Exact in clusters: the previous UKI's 1946 given back, the new
-        // files take 100 more -- the UKI's 2037, four others' and the system
-        // entry's, the entries' two directories, and the installation's mark
-        // and its directory -- with 99 free refused, with 100 installed.
-        for (left, fits) in [(99, false), (100, true)] {
+        // files take 101 more -- the UKI's 2037, four others' and the system
+        // entry's, the entries' two directories, the installation's two marks
+        // and the host key's directory -- with 100 free refused, 101 installed.
+        for (left, fits) in [(100, false), (101, true)] {
             let directory = tempfile::tempdir().expect("a directory");
             let (place, settings) = laptop(
                 directory.path(),
@@ -2165,8 +2165,8 @@ pub(crate) mod tests {
             }
             assert_eq!(
                 done.expect_err("no room").to_string(),
-                "the EFI System Partition has 99 free clusters of 4096 bytes, and installing \
-                 takes 100 more at its most -- each new file written whole before what it \
+                "the EFI System Partition has 100 free clusters of 4096 bytes, and installing \
+                 takes 101 more at its most -- each new file written whole before what it \
                  replaces is given back, and what EFI/atomos/previous.efi held given back \
                  first: nothing has been written. Make room on it, or install onto a disk of \
                  its own"

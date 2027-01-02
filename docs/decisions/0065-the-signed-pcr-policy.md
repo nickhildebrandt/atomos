@@ -312,7 +312,14 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 >   owner's authorization is empty -- is the price of keeping the TPM from
 >   the process that talks to the network. That any member of `tss` can so
 >   count the minimum version's counter ahead is older than this role and a
->   finding of its own, not closed here. A role grants the device and the
+>   finding of its own, not closed here. Amended 2026-12-31 (REQ-VAULT-363,
+>   the block ledgergeneration): the keyring where it keeps a device vault
+>   (`DeviceVaultKeeper`), whichever way the vault opens -- it holds the
+>   device vault to its anchor, a counter in the TPM it reads and raises as
+>   it keeps each copy ([decision 0019](0019-the-vault-sealed-whole.md)), so
+>   that without the device a machine whose vault a passphrase or the
+>   hypervisor opens refuses its device vault at every start; where the TPM
+>   opens the vault, its opener's role grants the same. A role grants the device and the
 >   group `tss`; whether a program may hold one stays the program manifest's
 >   to say. Today the signer's unit and the keyring's opener of the vault's
 >   passphrase are written through their roles; the units that still open

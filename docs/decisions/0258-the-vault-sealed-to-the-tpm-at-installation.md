@@ -45,7 +45,8 @@ machine has a start PIN, and what is encrypted, each dataset once);
 D-20261230-0028-3 (the coordinator, 2026-12-30: what atomos claims against
 theft); [0304](0304-the-boot-side-heals-itself.md) (proposed: the seal and
 its wraps kept in the machine record, each ESP's in its copies; the
-record's key derived from the unlock key under `atomos machine record`)
+record's key derived from the unlock key under `atomos machine record`); the block 03-ledgergeneration, 2026-12-31 (attack-r35-2:
+the TPM's room for atomos's counters, and their wear, [below](#amended-2026-12-31-ledgergeneration-the-tpms-room-and-a-counters-wear))
 
 > **Amended 2026-12-29** (roadmap M4.60, REQ-BOOT-124, REQ-VAULT-113,
 > REQ-VAULT-117; the brief `earlywindow`; decision
@@ -858,6 +859,104 @@ What stands of this record is unchanged: one sealed secret, K; the seal
 made once by atomos Setup on every ESP; the keyring's opening of it; the
 early key derived from K and kept nowhere.
 
+## Amended 2026-12-31 (ledgergeneration): the TPM's room, and a counter's wear
+
+What a thief who holds the disk, and comes back to it, can bring back
+(attack-r35-2; `~/tcc/offload-logs/attack-r35-probe-keyless.log`): on the
+image's own OpenZFS 2.4.5, with the pool's key unloaded, an older state
+comes back three ways, each with rc 0 -- a raw copy taken at a first visit
+and put back at a second; a rollback to a snapshot, one the holder took
+without the key among them; and `zpool import -T <txg>`, a rewind of
+the whole pool with no snapshot, at least nine transaction groups back on a
+pool just exported. What the TPM's counters hold against it: the machine's
+device vault and the persons' records are held to anchors of their own
+(REQ-VAULT-363; decision 0019 and decision 0316 as amended this day), each
+a monotonic counter and the record of its begin, raised as the store is
+written; the pools' record gets one index for the machine (04-poolsgeneration,
+the coordinator's answer (c) to 03-ledgergeneration). A count written only
+when a store changes does not see a rewind within the window since its
+last write: a `-T` rewind that stays between two writes brings back no
+store the counter has passed.
+
+**The room.** The PC Client Platform TPM Profile (PTP) 1.07 §4.6.4 holds a
+TPM to at least 6 NV indices of the type `TPM_NT_COUNTER`, and §4.6.2 to 68
+indices and 11026 bytes of NV memory. Every machine that lays atomos's
+indices lays all of `NvIndex::ALL`, whatever its kind (the one lay; the
+first start's since decision 0094's amendment of 2026-12-31). With this
+block, 9 indices, 4 of them counters: `Minimum` (`0x01A70001`, decision
+0094), `LedgerAnchor` (`0x01A70003`, the brake's), `PersonsAnchor`
+(`0x01A70010`) and `DeviceVaultAnchor` (`0x01A70012`). Under the
+coordinator's rulings of 2026-12-31 -- 47-tablefloor's counter goes,
+04-olddiskimage is withdrawn, the sites' member is out of `NvIndex::ALL`
+and the acceptor's goes with 47-sitecut, 04-poolsgeneration's one list
+takes the pool-side stores' lines, this block's two among them at that
+block's landing -- the queue's counters are, one by one:
+
+| Counter | Handle | Whose |
+| --- | --- | --- |
+| `Minimum` | `0x01A70001` | decision 0094 |
+| `LedgerAnchor` | `0x01A70003` | the brake's, until 61-machinerecord2 moves it onto the machine's record |
+| `RecordAnchor` | `0x01A7000A` | 61-machinerecord |
+| `G` | `0x01A7000C` | 00-sealroot's gate |
+| `PersonsAnchor` | `0x01A70010` | this block, until 04-poolsgeneration's list takes its line; the handle stays reserved |
+| `DeviceVaultAnchor` | `0x01A70012` | this block, the same |
+| the one list's | the next handle no block names, after `0x01A70013` | 04-poolsgeneration |
+| "Setup starts" | named by no brief yet; or `G`'s own count | 06-setuprescue2 (item 5 of 06-setuprescue) |
+
+So on every machine: 7, 6 once `LedgerAnchor` goes, until
+04-poolsgeneration lands with its list, which takes this block's two; then
+6, 5 once `LedgerAnchor` goes -- and one
+fewer of each where "Setup starts" is `G`'s own count -- against the 6 the
+profile guarantees, some of which the platform may hold. A chip that holds
+too few refuses the definition of the counter past its room, and the
+machine's indices are then not laid: the first start says so and keeps its
+mark. Nothing here narrows the sum further; it is the coordinator's to
+settle. The records beside the counters, fewer than twenty indices of the
+68 in all, hold a few bytes each, far below the profile's memory. Read
+on 2026-12-31 with `TPM2_GetCapability` (tpm2-tools' `tpm2_getcap`) on a
+build host (atomos-build15): its swtpm 0.7.1 (spec revision 1.64), the TPM
+every test machine starts with, holds `TPM_PT_NV_COUNTERS_AVAIL` 25
+(`0x19`) with none defined, `TPM_PT_NV_INDEX_MAX` 2048 bytes and
+`TPM_PT_NV_BUFFER_MAX` 1024, and leaves `TPM_PT_NV_COUNTERS_MAX` at 0,
+which says no limit of its own; the profile names no property for the
+free NV memory, and none was read. The hardware scope's one named chip,
+the test laptop's Nuvoton NPCT75x (firmware 7.2.3.1, decision 0291), was
+read on the laptop by QA on 2027-01-01 at 00:44 with one
+`TPM2_GetCapability` without a session, no write (the coordinator's ruling
+of 2027-01-01 on this block's decision 6, (b)): its specification revision
+1.59; `TPM_PT_NV_COUNTERS_AVAIL` 11, with `TPM_PT_NV_COUNTERS` 5 defined
+already -- by whom the reading does not say: the firmware, the other
+system on that laptop, or atomos; `TPM_PT_NV_COUNTERS_MAX` 0, no fixed
+maximum, the NV pool alone bounding them (Part 2); `TPM_PT_NV_INDEX_MAX`
+2048 bytes, `TPM_PT_NV_BUFFER_MAX` 1024, 16 NV indices defined and
+`TPM_PT_NV_ORDERLY_COUNT` 255. So that chip has room for 11 counters more
+beside what it already holds, against atomos's 6. It is one measured chip,
+not a guarantee: the design does not lean on it. The bound is the
+profile's 6 counters, and the coordinator's ruling of that night
+(acts-next item 9) brings the whole machine to 6 at most; until then a
+chip with less room says so, as above.
+
+**The wear.** The profile defines no NV endurance. Its §4.6.2 says, in
+its informative comment, that "a TPM specification does not define the
+required lifetime, or endurance, of the NV memory" and that the profile
+"defines endurance of TPM NV in terms of the minimum amount of data
+written to a TPM over its lifetime"; its normative requirements there
+(items 1 to 3) then set room alone -- at least 68 NV indices with 11026
+bytes of data, 6896 bytes for persistent objects, public keys optional --
+and no amount of data written, no count of writes and no lifetime. The
+errata 1.1 to the profile change nothing of §4.6.2. The TPM library leaves
+the rate to the TPM: it may refuse an NV update with `TPM_RC_NV_RATE`, the
+rate "TPM dependent", and says by `TPM_PT_NV_WRITE_RECOVERY` how long until
+the next (Part 1, version 185, §34.6); a counter of high update rates is
+its orderly, hybrid index (§34.2.4), written to NV at a modulus of its own.
+No endurance figure is cited, and none is needed for what is adopted (the
+coordinator's ruling of 2027-01-01): a counter is raised as its store is
+written -- the device vault as an entry is kept, the persons' records as a
+record is made, sealed anew or set aside, twice each change -- a handful of
+writes a day. A count raised at each clean stop, which would see a short
+rewind, is not adopted: its wear cannot be stated against a figure no
+specification gives.
+
 ## Open
 
 - The full form held to `atomos-init`'s header check before it replaces the
@@ -873,3 +972,9 @@ early key derived from K and kept nowhere.
   received and not only at the start (roadmap M20.7), and what a device
   that is revoked has already read (M20.8).
 - The minimum version in the sealing policy (M9.19, decision 0078).
+- Whether a count at each clean stop can close the short rewind
+  (attack-r35-2): no specification gives an NV endurance to reckon it by
+  (the wear, above).
+- atomos's counters, 7 (6 once `LedgerAnchor` goes) until
+  04-poolsgeneration's list takes this block's two, 6 (5) after, against
+  the 6 `TPM_NT_COUNTER` indices the PTP guarantees (the room, above).

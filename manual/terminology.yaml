@@ -729,6 +729,10 @@
   also: [generation, epoch, term]
   explained: foundations/availability/quorum-and-consensus.md
 
+- term: store's anchor
+  definition: The counter in a machine's TPM that a store on its disk -- the device vault, the persons' records -- is held to, each copy carrying the count it asked the counter to reach, so that a copy put back behind the counter is refused; a count of the TPM's choosing, and never a generation.
+  also: [anchor, anti-rollback counter]
+
 - term: RTO
   definition: The recovery time objective, the time within which an activity or the system it needs is to be resumed after a disruption.
   also: [recovery time objective]

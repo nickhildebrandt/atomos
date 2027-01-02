@@ -689,14 +689,16 @@ fn fitted_as_installed(
     // atomos (decision 0258 as amended 2026-12-23): every device's vault
     // opens with its own key, which the installation makes
     // (D-20261224-0120) -- sealed to the TPM, or wrapped under the image's
-    // key a passphrase gives. Where it takes updates, for Setup's definition
-    // of atomos's NV indices as well, the minimum counted to the day of the
-    // version installed (decision 0094 as amended 2026-12-26).
+    // key a passphrase gives. Where it takes updates or its vault opens at
+    // boot, for Setup's definition of atomos's NV indices as well, the
+    // minimum counted to the day of the version installed (decision 0094 as
+    // amended 2026-12-26; REQ-VAULT-363: the keyring holds the device vault
+    // to its anchor).
     let way = its_vault_opens(source)
         .filter(|way| atomos_test_image::fitting::stands_in_for_setup(Some(*way)));
-    let updated = takes_updates(bytes);
-    let stand_in = (way.is_some() || updated)
-        .then(|| std::fs::read(shipped("atomos-test-setup")).expect("the stand-in"));
+    let laid_indices = lays_indices(way, bytes);
+    let stand_in =
+        laid_indices.then(|| std::fs::read(shipped("atomos-test-setup")).expect("the stand-in"));
     let installed = || {
         installed.map_or_else(
             || {
@@ -718,7 +720,7 @@ fn fitted_as_installed(
                 setup: stand_in.as_deref().zip(way),
                 provisioning: stand_in
                     .as_deref()
-                    .filter(|_| updated)
+                    .filter(|_| laid_indices)
                     .map(|program| (program, installed())),
                 laid,
                 road,
@@ -1890,13 +1892,15 @@ pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
     .expect("DER")
 }
 
-/// Whether the machine of the UKI `uki` takes updates, by the claims it
-/// carries, as `atomos test` decides it
-/// ([`atomos_test_image::fitting::takes_updates`]).
-pub(crate) fn takes_updates(uki: &[u8]) -> bool {
+/// Whether a test stands in for atomos Setup's lay of atomos's NV indices
+/// on the machine of the UKI `uki`, its vault opening `way` at boot: by the
+/// claims it carries and the way, as `atomos test` decides it
+/// ([`atomos_test_image::fitting::lays_indices`]).
+pub(crate) fn lays_indices(way: Option<atomos_config::schema::vault::Unlock>, uki: &[u8]) -> bool {
     let claims = atomos_image::uki::carried(uki, atomos_image::uki::Section::Claims)
         .unwrap_or_else(|why| panic!("the image's claims: {why}"));
-    atomos_test_image::fitting::takes_updates(
+    atomos_test_image::fitting::lays_indices(
+        way,
         std::str::from_utf8(claims).expect("the image's claims are text"),
     )
 }

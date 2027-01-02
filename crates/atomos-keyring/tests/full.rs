@@ -34,7 +34,7 @@ use atomos_test_harness::{Arguments, Failed, Threads, Trial};
 use atomos_vault::Vault;
 
 use crate::holding::holds_exactly;
-use crate::made::opened_or_made;
+use crate::made::{kept_apart, opened_or_made};
 
 /// The pool's size: four pages, the device vault's file well within it.
 const POOL: &str = "size=16k,mode=0700";
@@ -200,7 +200,7 @@ fn filled(at: &Path) -> std::path::PathBuf {
 /// system's `ENOSPC` said with the file, nothing left in its directory; the
 /// next start, with room again, makes it.
 fn a_making_on_a_full_pool_makes_nothing_and_the_next_start_with_room_makes_it(at: &Path) {
-    use atomos_keyring::device_vault::{Failure, Kept, Refusal};
+    use atomos_keyring::device_vault::{Failure, Refusal};
     use atomos_testkit::faults::Tree;
 
     let passphrase = SecretBox::new("a long passphrase".to_owned().into_boxed_str());
@@ -209,13 +209,19 @@ fn a_making_on_a_full_pool_makes_nothing_and_the_next_start_with_room_makes_it(a
     let file = at.join(device_vault::FILE);
     let filler = filled(at);
     let before = Tree::of(at);
-    let mut kept = Kept::open(
-        Place::File(file.clone()),
-        vault.device_vault_key().expect("a key"),
-        &vault,
-        None,
-    )
-    .expect("not there yet");
+    // Its anchor apart from the pool, as a TPM's counter is: begun, the
+    // full pool leaves it, and the copy it would anchor is not written.
+    let chip = atomos_testkit::shallow::directory("keyring-full-anchor").expect("a directory");
+    let anchor = chip.path().join("anchor");
+    let open = || {
+        kept_apart(
+            Place::File(file.clone()),
+            vault.device_vault_key().expect("a key"),
+            &vault,
+            &anchor,
+        )
+    };
+    let mut kept = open().expect("not there yet");
     let refused = kept.make().expect_err("no room");
     assert!(
         matches!(&refused, Failure::File { path, source }
@@ -230,23 +236,11 @@ fn a_making_on_a_full_pool_makes_nothing_and_the_next_start_with_room_makes_it(a
     assert_eq!(Tree::of(at), before, "nothing left");
 
     std::fs::remove_file(&filler).expect("the filler gone");
-    let (made, _) = opened_or_made(
-        Place::File(file.clone()),
-        vault.device_vault_key().expect("a key"),
-        &vault,
-        None,
-    )
-    .expect("made at the next start");
+    let mut made = open().expect("not there yet");
+    made.make().expect("made at the next start");
     assert!(made.is_empty());
     assert!(holds_exactly(
-        &opened_or_made(
-            Place::File(file),
-            vault.device_vault_key().expect("a key"),
-            &vault,
-            None
-        )
-        .expect("opened")
-        .0,
+        &open().expect("opened"),
         &BTreeMap::<&str, &[u8]>::new()
     ));
 }

@@ -744,6 +744,7 @@ enable atomos-time.service
 enable atomos-time.socket
 
 # The units the updates module runs:
+enable atomos-update-lay.service
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
 enable systemd-boot-check-no-failures.service
 

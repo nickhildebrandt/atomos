@@ -3,8 +3,8 @@
 //! The minimum version, the record of the last version marked good beside
 //! it and the velocity brake's ledger anchor held to a software TPM
 //! (decisions 0078, 0094 and 0097; roadmap M18.4): the program's modes as
-//! the units run them -- `floor check`, `floor record`, `floor raise`, `floor held`,
-//! `brake anchor` -- through `atomos-tpm`, on a TPM atomos Setup
+//! the units run them -- `floor lay`, `floor check`, `floor record`, `floor raise`,
+//! `floor held`, `brake anchor` -- through `atomos-tpm`, on a TPM atomos Setup
 //! provisioned (`atomos_tpm::nv::lay`, the one call): read,
 //! recorded, raised and begun as asked, and never defined, taken away or
 //! lowered; what Setup did not define said, an index of another program's
@@ -867,6 +867,11 @@ fn indices_defined_and_never_written_are_said_for_what_they_are() {
         kept.anchor_asked(Asked::Raise(5)),
         Err(Unkept::Unbegun)
     ));
+    // A begin whose record the TPM does not hold is the TPM's refusal.
+    let refused = kept
+        .anchor_asked(Asked::Begin)
+        .expect_err("the record of the begin is missing");
+    assert!(matches!(refused, Unkept::Tpm(_)), "{refused:?}");
     drop(kept);
     // The record of no version: the first start marked good writes it.
     let machine = Machine::new(None);
@@ -876,4 +881,127 @@ fn indices_defined_and_never_written_are_said_for_what_they_are() {
         holding(&emulator, NvIndex::Proven, &policy),
         Held::Written(count(running().number()))
     );
+}
+
+/// Where the installation's mark lies under `machine`'s root: on its ESP.
+fn mark_on(machine: &Machine) -> std::path::PathBuf {
+    machine
+        .root()
+        .join(atomos_update::machine::ESP)
+        .join(atomos_image::disk::INDICES_TO_LAY)
+}
+
+/// The installation's mark laid on `machine`'s ESP, as every disk atomos
+/// lays out with a system carries it.
+fn marked(machine: &Machine) {
+    machine.write(
+        &format!(
+            "{}/{}",
+            atomos_update::machine::ESP,
+            atomos_image::disk::INDICES_TO_LAY
+        ),
+        atomos_image::disk::INDICES_TO_LAY_SAYS,
+    );
+}
+
+/// Verifies: REQ-TPM-22. Requirement: decision 0094 as amended 2026-12-31
+/// -- a first start that lays nothing leaves the installation's mark for
+/// the next, and fails its unit. Technique: partition -- a version of no
+/// day, an image that says no version, a TPM that does not answer. Oracle:
+/// specification: the mark is there after each, and nothing ends well.
+#[test]
+fn a_first_start_that_lays_nothing_leaves_the_mark_for_the_next() {
+    let machine = Machine::new(None);
+    let context = reaching_no_tpm(&machine);
+    marked(&machine);
+    // The TPM does not answer.
+    assert_eq!(ran(&context, &["floor", "lay"]), 1);
+    assert!(mark_on(&machine).is_file());
+    // A version of no day -- of a thirteenth month --, one that is no
+    // version, and none at all: nothing is asked of the TPM.
+    for says in [
+        "NAME=\"atomos\"\nIMAGE_VERSION=20261301t0800z\n",
+        "NAME=\"atomos\"\nIMAGE_VERSION=nightly\n",
+        "NAME=\"atomos\"\n",
+    ] {
+        machine.says(says);
+        assert_eq!(ran(&context, &["floor", "lay"]), 1, "{says}");
+        assert!(mark_on(&machine).is_file(), "{says}");
+    }
+}
+
+/// The context of a run on `machine` that reaches no TPM, on today.
+fn reaching_no_tpm(machine: &Machine) -> Context {
+    Context {
+        root: machine.root().to_path_buf(),
+        today: today(),
+        idle: Timeout::Answer.duration(),
+        credentials: None,
+        clocks: atomos_update::braked::Clocks::read,
+        boottime: atomos_update::braked::boottime,
+        peak: common::held,
+        clock: common::clock(true),
+        kernel: common::kernel_agrees,
+        tpm: common::NO_TPM,
+        trigger: None,
+        floor_read: atomos_update::program::read_the_tpm,
+        manager: atomos_journal::notify::Systemd::default(),
+        boot: None,
+    }
+}
+
+/// Verifies: REQ-TPM-22. Requirement: decision 0094 as amended 2026-12-31
+/// and the coordinator's answer (d) to 03-ledgergeneration -- the first
+/// start of an installation lays atomos's NV indices once, by the one lay,
+/// the minimum counted to the version that runs, and takes the mark away;
+/// a mark put back lays nothing over what the TPM holds; a TPM whose owner
+/// hierarchy another system closed lays nothing and keeps the mark; a mark
+/// that cannot be taken away fails the unit. Technique: state transition.
+/// Oracle: the TPM's own reading of each index, held to its Name.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_first_start_lays_the_indices_once_and_takes_the_mark_away() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    let machine = Machine::new(None);
+    let context = on_the_emulator(&machine, &emulator, today());
+    marked(&machine);
+    assert_eq!(ran(&context, &["floor", "lay"]), 0);
+    assert!(!mark_on(&machine).exists(), "the mark is taken away");
+    let at = count(running().number());
+    assert_eq!(holding(&emulator, NvIndex::Minimum, &[]), Held::Written(at));
+    let policy = proven_policy(&emulator);
+    assert_eq!(
+        holding(&emulator, NvIndex::Proven, &policy),
+        Held::Written(at)
+    );
+    for index in [NvIndex::DeviceVaultAnchor, NvIndex::PersonsAnchor] {
+        assert_eq!(holding(&emulator, index, &[]), Held::Unwritten, "{index}");
+    }
+    // The mark put back, under a later version: nothing laid over what
+    // the TPM holds, and the mark taken away again.
+    marked(&machine);
+    machine.says("NAME=\"atomos\"\nIMAGE_VERSION=20261230t0800z\n");
+    assert_eq!(ran(&context, &["floor", "lay"]), 0);
+    assert!(!mark_on(&machine).exists());
+    assert_eq!(holding(&emulator, NvIndex::Minimum, &[]), Held::Written(at));
+    // A mark that cannot be taken away: the unit fails, and says so.
+    std::fs::create_dir_all(mark_on(&machine).join("held")).expect("made");
+    assert_eq!(ran(&context, &["floor", "lay"]), 1);
+    // A TPM whose owner hierarchy another system closed: nothing laid,
+    // the mark left for the next start.
+    let other = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let closed = tpm_in(other.path());
+    closed.tool("tpm2_changeauth", &["-c", "o", "another-system-s"]);
+    let fresh = Machine::new(None);
+    marked(&fresh);
+    assert_eq!(
+        ran(
+            &on_the_emulator(&fresh, &closed, today()),
+            &["floor", "lay"]
+        ),
+        1
+    );
+    assert!(mark_on(&fresh).is_file());
+    assert_eq!(holding(&closed, NvIndex::Minimum, &[]), Held::Absent);
 }

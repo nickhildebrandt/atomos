@@ -594,9 +594,22 @@ decision that keeps it. The table is written from the register.
 - **Every owner can read every secret**, and the Git history keeps
   every older value. Removing an owner stops future reads; it does not
   take back what they could read. Change the secrets they knew.
-- **A vault file replaced whole by an older copy still opens.** The seal over
-  the file notices a line changed, not the whole file rolled back; Git's
-  history is the record of which copy is current.
+- **A project's vault file replaced whole by an older copy still opens.** The
+  seal over the file notices a line changed, not the whole file rolled back;
+  Git's history is the record of which copy is current.
+- **A machine's device vault, and its persons' records, refuse an older copy
+  put back.** Each is held to a counter in the machine's TPM, its anchor,
+  raised as the store is written. An older copy put back -- the file alone,
+  or the whole disk imaged and written back -- reads behind its anchor and
+  is refused, said in the journal, and never repaired: the SSH server and
+  what takes its keys from the device vault are held, and a person's record
+  put back after a password change does not open with the old password.
+  The way back is the machine's recovery under the administrator's key. A
+  new installation on the same TPM is refused the same way while the
+  earlier installation's counters stand: installing does not yet renew
+  them, which takes the TPM's owner authorization at installation, planned.
+  A TPM cleared, or a counter raised from another system, reads the same
+  way.
 - **Every image signed for a machine opens its seals**, an older one too,
   until atomos keeps the lowest version a machine accepts in the TPM itself.
 - **Any key in a machine's firmware db can replace its IPE policy.** The
@@ -637,12 +650,15 @@ decision that keeps it. The table is written from the register.
   the first start writes nothing, and the keyring opens the seal at every
   start before the system starts. No passphrase is asked for on the
   machine. A vault that no longer opens -- another Secure Boot state,
-  another TPM -- is recovered through atomos Setup from the escrow; without
-  one, it stays shut until the machine is installed anew, and what its
-  encrypted pools hold is lost. Today only the stand-in for Setup that
-  `atomos test` lays in a test machine installs that way; atomos Setup seals
-  once roadmap M8.30 is built, and until then every installer refuses a
-  machine whose vault opens at boot.
+  another TPM -- is recovered through atomos Setup from the escrow;
+  without one, it stays shut, and what its encrypted pools hold is lost. A
+  new installation starts over on another TPM; on the same TPM -- another
+  Secure Boot state -- its device vault and persons' records are refused
+  while the earlier installation's counters stand, until installing renews
+  them under the TPM's owner authorization, which is planned. Today only
+  the stand-in for Setup that `atomos test` lays in a test machine
+  installs that way; atomos Setup seals once roadmap M8.30 is built, and
+  until then every installer refuses a machine whose vault opens at boot.
 
 ## Related
 

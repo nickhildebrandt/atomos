@@ -193,51 +193,55 @@ fn the_stand_in_is_laid_only_where_the_vault_opens_at_boot() {
     assert_eq!(super::laid_for(Some(program), None), None);
 }
 
-/// Verifies: REQ-TPM-22. Technique: partition -- a machine that takes
-/// updates and one that takes none; a UKI that names a version of a
-/// day, one that names none. Oracle: specification: Setup's definition
-/// of the NV indices is stood in for only where the machine takes
-/// updates, the minimum counted to its version's own day.
+/// Verifies: REQ-TPM-22, REQ-VAULT-363. Technique: partition -- a
+/// machine that takes updates, one whose vault opens at boot, one that
+/// needs neither; a UKI that names a version of a day, one that names
+/// none. Oracle: specification: Setup's NV indices are stood in for
+/// where updates or a vault at boot need them, the minimum to its day.
 #[test]
-fn setup_s_nv_indices_are_stood_in_for_only_where_the_machine_takes_updates() {
+fn setup_s_nv_indices_are_stood_in_for_where_updates_or_a_vault_at_boot_need_them() {
     use atomos_config::schema::vault::Unlock;
     let setup = Some(&b"the stand-in"[..]);
     let updated = "base:hostname\tgw\nupdates:floor\tthe minimum\n";
+    let plain = "base:hostname\tgw\n";
     let uki = crate::testing::enrolling::tests::an_image_released(
         "ID=atomos\nIMAGE_VERSION=20261226t1200z\n",
         "quiet",
     );
     let day = atomos_update::floor::day_of("20261226t1200z").expect("a day");
+    let laid = Some((
+        &b"the stand-in"[..],
+        atomos_image::floor::count(day.number()),
+    ));
+    assert_eq!(super::provisioned_for(setup, None, (updated, &uki)), laid);
+    for way in [Unlock::Tpm, Unlock::Passphrase, Unlock::Hypervisor] {
+        assert_eq!(
+            super::provisioned_for(setup, Some(way), (plain, &uki)),
+            laid
+        );
+    }
+    assert_eq!(super::provisioned_for(setup, None, (plain, &uki)), None);
+    assert_eq!(super::provisioned_for(None, None, (updated, &uki)), None);
+    let unversioned = crate::testing::enrolling::tests::an_image_released("ID=atomos\n", "quiet");
     assert_eq!(
-        super::provisioned_for(setup, (updated, &uki)),
-        Some((
-            &b"the stand-in"[..],
-            atomos_image::floor::count(day.number())
-        ))
-    );
-    assert_eq!(
-        super::provisioned_for(setup, ("base:hostname\tgw\n", &uki)),
+        super::provisioned_for(setup, None, (updated, &unversioned)),
         None
     );
-    assert_eq!(super::provisioned_for(None, (updated, &uki)), None);
-    let unversioned = crate::testing::enrolling::tests::an_image_released("ID=atomos\n", "quiet");
-    assert_eq!(super::provisioned_for(setup, (updated, &unversioned)), None);
     // Both stand-ins, each where the machine needs it: the device's own
     // key where its vault opens at boot, the NV indices where it takes
-    // updates.
+    // updates or its vault opens at boot.
     let mut carried = wired("", updated, Vec::new());
     carried.image.uki = uki;
-    let provisioning = super::provisioned_for(setup, (updated, &carried.image.uki));
-    assert!(provisioning.is_some());
     assert_eq!(
         super::stand_ins_for(setup, Some(Unlock::Passphrase), &carried),
-        (setup.zip(Some(Unlock::Passphrase)), provisioning)
+        (setup.zip(Some(Unlock::Passphrase)), laid)
     );
+    assert_eq!(super::stand_ins_for(setup, None, &carried), (None, laid));
+    carried.claims = String::from(plain);
     assert_eq!(
-        super::stand_ins_for(setup, None, &carried),
-        (None, provisioning)
+        super::stand_ins_for(setup, Some(Unlock::Tpm), &carried),
+        (setup.zip(Some(Unlock::Tpm)), laid)
     );
-    carried.claims = String::from("base:hostname\tgw\n");
     assert_eq!(super::stand_ins_for(setup, None, &carried), (None, None));
 }
 

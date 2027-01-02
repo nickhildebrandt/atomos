@@ -129,6 +129,9 @@ atomos-config = { workspace = true }
 # a feature for the tests alone, which no program is built with
 # (C-CRYPTO-3's `testing-only`).
 atomos-cryptography = { features = ["tpm-emulator"], workspace = true }
+# The device vault's anchor as a TPM of the test's own holds it: its
+# readings and what is asked of it (tests/made).
+atomos-ledger = { workspace = true }
 # The crashes of a power cut, injected before each step of the device
 # vault's one writer (CONTRIBUTING.md §5d rule 52): tests/faults.rs.
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

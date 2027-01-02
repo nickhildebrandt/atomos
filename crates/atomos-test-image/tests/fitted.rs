@@ -2137,7 +2137,7 @@ fn a_test_stands_in_for_setup_s_nv_indices_where_the_machine_takes_updates() {
     // defined by the stand-in, as Setup defines them, before the minimum is
     // read and the brake's anchor kept -- the program laid once beside the
     // seal's stand-in where both are asked for.
-    use atomos_config::schema::update::{BRAKE_CLOCK, FLOOR};
+    use atomos_config::schema::update::{BRAKE_CLOCK, FLOOR, LAY};
     let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
     let layer = |setup, provisioning| {
         let tested = atomos_test_image::tested(
@@ -2164,7 +2164,7 @@ fn a_test_stands_in_for_setup_s_nv_indices_where_the_machine_takes_updates() {
         .expect("the stand-in's unit");
     for line in [
         "DefaultDependencies=no".to_owned(),
-        format!("Before={FLOOR} {BRAKE_CLOCK} atomos-test-setup.service sysinit.target"),
+        format!("Before={LAY} {FLOOR} {BRAKE_CLOCK} atomos-test-setup.service sysinit.target"),
         "Type=oneshot".to_owned(),
         format!("Slice={}", atomos_test_world::TEST_SLICE),
         format!(

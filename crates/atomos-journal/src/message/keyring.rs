@@ -663,9 +663,12 @@ messages! {
                       started, and everything else runs. The machine is reached at its \
                       console.",
         remedy: "No backup puts it back: a device vault is never sent to the site's \
-                 backup hub, and atomos restore never restores one. Installing the \
-                 machine anew makes a new one. Until then the machine serves no SSH, \
-                 and its administrators reach it at its console.",
+                 backup hub, and atomos restore never restores one. A new installation \
+                 on this TPM is refused as behind while the earlier installation's \
+                 anchors stand: installing renews them only under the TPM's owner \
+                 authorization, which 06-tpmownerauth (roadmap M4.64) brings and no \
+                 installation holds yet. Until then the machine serves no SSH, and its \
+                 administrators reach it at its console.",
         finding: None,
     };
 
@@ -756,6 +759,79 @@ messages! {
         finding: None,
     };
 
+    /// The device vault's file is behind its anchor in the TPM: a copy put
+    /// back, refused.
+    KEYRING_DEVICE_VAULT_BEHIND = {
+        id: "keyring-device-vault-behind",
+        message_id: 0xec57_4fe0_995b_403f_af91_3f84_5fbd_3278,
+        kind: Operational,
+        category: Security,
+        title: "The device vault is behind its anchor in the TPM, and refused",
+        explanation: "The device vault's file carries the count its anchor in the TPM was \
+                      asked to reach when it was written, under the seal over every line, \
+                      and the TPM's counter has gone past it: the file is an older copy \
+                      put back, the TPM was cleared, or the counter was raised from \
+                      another system. Nothing in it is given or kept, and it is never \
+                      repaired: the SSH server and every unit that takes its keys from \
+                      the device vault, or hands it something to keep, is not started, \
+                      and everything else runs. The machine is reached at its console.",
+        remedy: "Find out who put the file back or cleared the TPM. The way back is the \
+                 machine's recovery under the administrator's key, whose act names the \
+                 cause and takes the device vault again. A new installation on this TPM \
+                 is refused the same way while the earlier installation's anchors stand: \
+                 installing renews them only under the TPM's owner authorization, which \
+                 06-tpmownerauth (roadmap M4.64) brings and no installation holds yet. \
+                 Until then, the device vault stays refused.",
+        finding: None,
+    };
+
+    /// The device vault's anchor in the TPM could not be read, begun or
+    /// raised.
+    KEYRING_DEVICE_VAULT_UNANCHORED = {
+        id: "keyring-device-vault-unanchored",
+        message_id: 0x9414_4cfb_86f5_4ae9_8186_8302_4c7a_4c00,
+        kind: Operational,
+        category: Security,
+        title: "The device vault's anchor in the TPM could not be read, and the device \
+                  vault is refused",
+        explanation: "The keyring holds the device vault's file to its anchor in the TPM, \
+                      a counter the installation's first start lays, before \
+                      anything in it is given or kept. The counter or the record of its \
+                      begin is missing -- taken away, or never laid by the installation -- or \
+                      another's, or the TPM refused: the entry says which. The SSH server \
+                      and every unit that takes its keys from the device vault, or hands \
+                      it something to keep, is not started, and everything else runs. \
+                      The machine is reached at its console.",
+        remedy: "Read the entry, which names the index or the TPM's refusal. A missing \
+                 index is what someone holding the TPM's owner right leaves, and no start \
+                 lays it again. The way back is the machine's recovery under the \
+                 administrator's key, which waits on the recovery's blocks. A new \
+                 installation on this TPM is refused the same way while any of the earlier \
+                 installation's anchors stands: installing renews them only under the \
+                 TPM's owner authorization, which 06-tpmownerauth (roadmap M4.64) brings \
+                 and no installation holds yet. Until then, the device vault stays \
+                 refused.",
+        finding: None,
+    };
+
+    /// The device vault behind its anchor was kept anew, by the act the
+    /// entry names.
+    KEYRING_DEVICE_VAULT_KEPT_ANEW = {
+        id: "keyring-device-vault-kept-anew",
+        message_id: 0x2fbf_1964_fb19_4327_af9e_cc88_790c_19da,
+        kind: Operational,
+        category: Security,
+        title: "The device vault behind its anchor was taken again by the act named",
+        explanation: "The device vault's file was behind its anchor in the TPM, and an act \
+                      that names its cause -- the machine recovered under the \
+                      administrator's key -- took it again: its file is written anew \
+                      under the counter as it stands, and what it held is given and kept \
+                      again. The entry names the act and the key.",
+        remedy: "Nothing, where the act named is one an administrator took. Otherwise find \
+                 out who holds the administrator's key.",
+        finding: None,
+    };
+
     /// The device vault's gate found the device vault kept.
     KEYRING_DEVICE_VAULT_GATE_OPEN = {
         id: "keyring-device-vault-gate-open",
@@ -813,10 +889,11 @@ messages! {
         title: "The device vault was written, and something was left undone",
         explanation: "The keyring wrote the device vault's file whole and holds what it \
                       kept -- a vault it made, or a router pair member's certificate \
-                      -- and then could not flush the file's directory to the disk, or \
-                      could not mark an entry: the entry says which. A crash before the \
-                      directory reaches the disk may undo the write; the next start \
-                      says so then.",
+                      -- and then could not flush the file's directory to the disk, \
+                      could not mark an entry, or could not raise its anchor in the TPM \
+                      to the count the file carries: the entry says which. A crash \
+                      before the directory reaches the disk may undo the write; the \
+                      next start says so then, and raises an anchor left behind.",
         remedy: "Read the entries before this one, which say why the pool refused -- \
                  full, or failing -- and mend that.",
         finding: None,

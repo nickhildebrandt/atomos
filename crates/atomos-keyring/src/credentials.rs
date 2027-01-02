@@ -50,6 +50,14 @@
 //! pool\tatomos-pool-key-data.service\tkey\tdata
 //! ```
 //!
+//! and `persons` the login daemon the persons' records' key (decision 0316
+//! as amended 2026-12-31), derived from the vault and stored nowhere, which
+//! authenticates the manifest of every person's record on the machine:
+//!
+//! ```text
+//! persons\tatomos-login.service\tpersons-records-key
+//! ```
+//!
 //! A unit a template's -- `atomos-update-receive@.service`, whose instances
 //! systemd starts one for each connection a socket accepts, each named for
 //! its connection -- is given to every instance of it (decision 0098): an
@@ -98,6 +106,10 @@ pub const ISSUED: &str = "issued/";
 /// What the entries a pool's key is given as begin with, the pool's name
 /// after it: a name with a slash in it, which no vault's entry can have.
 pub const POOL_KEY: &str = "pool/";
+
+/// The entry the persons' records' key is given as: a name with a slash in
+/// it, which no vault's entry can have.
+pub const PERSONS_KEY: &str = "persons/records";
 
 /// The entry the key of the pool `pool` is given as (Q-131).
 #[must_use]
@@ -249,6 +261,22 @@ impl Table {
         Ok(())
     }
 
+    /// `unit` given the key `entry` the keyring derives as its credential
+    /// `credential`, each name held to what a unit and a credential can be
+    /// called, as `malformed` says a line that is not.
+    fn handed(
+        &mut self,
+        unit: &str,
+        credential: &str,
+        entry: String,
+        malformed: &dyn Fn(String) -> Malformed,
+    ) -> Result<(), Malformed> {
+        unit_name(unit).map_err(|error| malformed(said(&error)))?;
+        credential_name(credential).map_err(|error| malformed(said(&error)))?;
+        self.give(unit, credential, entry)
+            .map_err(|error| malformed(said(&error)))
+    }
+
     /// Adds the lines of one file, `file` its name for what it says.
     ///
     /// # Errors
@@ -322,15 +350,15 @@ impl Table {
                     self.peers.insert(entry, ((*authority).to_owned(), names));
                 }
                 ["pool", unit, credential, pool] => {
-                    unit_name(unit).map_err(|error| malformed(said(&error)))?;
-                    credential_name(credential).map_err(|error| malformed(said(&error)))?;
                     // A pool's name as the configuration gives one: the
                     // project's one name rule, one DNS label at most.
                     if !atomos_dns::name::is_name(pool, atomos_dns::name::LONGEST_LABEL) {
                         return Err(malformed(format!("{pool:?} is no pool's name")));
                     }
-                    self.give(unit, credential, pool_key_as(pool))
-                        .map_err(|error| malformed(said(&error)))?;
+                    self.handed(unit, credential, pool_key_as(pool), &malformed)?;
+                }
+                ["persons", unit, credential] => {
+                    self.handed(unit, credential, PERSONS_KEY.to_owned(), &malformed)?;
                 }
                 ["keep", unit, entry] => {
                     unit_name(unit).map_err(|error| malformed(said(&error)))?;
@@ -341,8 +369,9 @@ impl Table {
                     return Err(malformed(
                         "a line is `give` or `take`, a unit, a credential and an entry, `keep`, \
                          a unit and an entry, `issue`, a unit, two credentials, an entry and \
-                         names, `peer`, a unit, three credentials, an entry and names, or `pool`, \
-                         a unit, a credential and a pool, apart by tabs"
+                         names, `peer`, a unit, three credentials, an entry and names, `pool`, a \
+                         unit, a credential and a pool, or `persons`, a unit and a credential, \
+                         apart by tabs"
                             .to_owned(),
                     ));
                 }
@@ -868,6 +897,43 @@ mod tests {
                 "given twice",
             ),
             ("pool\ta.service\tkey\n", "a line is"),
+        ] {
+            let refused = Table::default().read("t", line).expect_err("refused");
+            assert!(
+                refused.to_string().contains(why),
+                "{line}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
+    /// Verifies: REQ-VAULT-363. Technique: partition. Oracle:
+    /// specification: a `persons` line gives its unit the persons' records'
+    /// key under its credential, an entry no vault holds; a line of another
+    /// shape is refused where it is.
+    #[test]
+    fn a_table_says_which_unit_is_given_the_persons_records_key() {
+        let mut table = Table::default();
+        table
+            .read(
+                "desktop",
+                "persons\tatomos-login.service\tpersons-records-key\n",
+            )
+            .expect("a table");
+        assert_eq!(
+            table.given("atomos-login.service", "persons-records-key"),
+            Some(super::PERSONS_KEY)
+        );
+        assert!(atomos_vault::usable_name(super::PERSONS_KEY).is_err());
+        for (line, why) in [
+            ("persons\tatomos-login\tkey\n", "no unit's name"),
+            ("persons\ta.service\ta/b\n", "no credential's name"),
+            ("persons\ta.service\n", "a line is"),
+            ("persons\ta.service\tkey\textra\n", "a line is"),
+            (
+                "persons\ta.service\tkey\npersons\ta.service\tkey\n",
+                "is given twice",
+            ),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");
             assert!(

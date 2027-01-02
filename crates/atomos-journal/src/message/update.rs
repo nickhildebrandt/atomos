@@ -431,6 +431,77 @@ messages! {
         finding: None,
     };
 
+    /// atomos's NV indices were laid at the first start of an installation.
+    INDICES_LAID = {
+        id: "indices-laid",
+        message_id: 0x22a5_8e6f_77db_4c5d_bc8a_30be_2199_9db4,
+        kind: Operational,
+        category: Security,
+        title: "atomos's NV indices are laid at the first start",
+        explanation: "The installation's mark was on the ESP, and the TPM held none of \
+                      atomos's indices: they are laid, as every way that makes a machine lays \
+                      them -- the minimum counted to the day of the installed version, the \
+                      record of the last version marked good written beside it, and every \
+                      store's anchor defined and left for the store's making to begin \
+                      (decision 0094). The mark is taken away. The entry names the counts.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The installation's mark was on the ESP where the TPM holds atomos's
+    /// indices already.
+    INDICES_FOUND = {
+        id: "indices-found-at-first-start",
+        message_id: 0xf277_4168_e7ea_41cd_90c6_4100_e747_3a10,
+        kind: Operational,
+        category: Security,
+        title: "The mark of a first start is found where the TPM holds atomos's indices",
+        explanation: "The installation's mark that atomos's NV indices are to be laid was on \
+                      the ESP, and the TPM holds an index at one of atomos's handles: the \
+                      machine was laid already. Nothing is laid over what the TPM holds, and \
+                      the mark is taken away. The ESP is not signed: the mark was put back by \
+                      whoever held the disk, or a restart came after the lay and before the \
+                      mark went. The entry names the index found.",
+        remedy: "Where the machine was not just installed and its first start cut off, find \
+                 who wrote the ESP: a store whose anchor the TPM no longer holds as it was is \
+                 refused by its own holder all the same.",
+        finding: None,
+    };
+
+    /// atomos's NV indices were not laid at the first start.
+    INDICES_NOT_LAID = {
+        id: "indices-not-laid",
+        message_id: 0x6f55_6ebd_d4a4_40c6_b1dd_5b93_a114_1ce7,
+        kind: Operational,
+        category: Security,
+        title: "atomos's NV indices are not laid at the first start",
+        explanation: "The installation's mark was on the ESP, and the indices were not laid: \
+                      the version that runs said no day, or the TPM refused or did not answer \
+                      -- among it an owner hierarchy whose authorization another system set. \
+                      The mark is left, and the next start lays them; until then the minimum \
+                      is not read and every store held to an anchor is refused (decision \
+                      0094). The entry names the cause.",
+        remedy: "Where the TPM's owner hierarchy holds an authorization atomos was not \
+                 given, clear the TPM in the firmware's setup and start the machine again.",
+        finding: None,
+    };
+
+    /// The installation's mark could not be taken away after the lay.
+    INDICES_MARK_LEFT = {
+        id: "indices-mark-left",
+        message_id: 0x228c_1d26_c4f5_4249_9fe4_337f_be1f_4ba7,
+        kind: Operational,
+        category: Security,
+        title: "The mark of a first start is not taken away",
+        explanation: "atomos's NV indices are laid, or were laid already, and the \
+                      installation's mark on the ESP could not be taken away. The next start \
+                      finds the indices laid, lays nothing, and takes it away then. The entry \
+                      names the file and the cause.",
+        remedy: "Check the ESP: whether it is mounted writable at `/efi`, and whether its \
+                 file system is whole.",
+        finding: None,
+    };
+
     /// The minimum version was raised to the day of the version that runs.
     MINIMUM_RAISED = {
         id: "minimum-raised",

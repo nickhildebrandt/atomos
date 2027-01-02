@@ -16,22 +16,27 @@
 //! that followed no shutdown, read as the daemon reads it. Each test needs
 //! `swtpm` and `tpm2-tools`.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tpm::Device;
+use atomos_ledger::anchor::Reading;
 use atomos_login::offline::{Held, OFFLINE, Offline, gate};
-use atomos_login::store_key::{Keys, Machine, NAMES, Opened, Resealed, Sealer as _};
-use atomos_secret::{KEY, Key, SecretString};
+use atomos_login::store_key::{
+    Anchored, Error, Keys, MANIFEST, Machine, NAMES, Opened, Resealed, Sealer as _,
+};
+use atomos_secret::{KEY, Key, SecretBox, SecretString};
 use atomos_testkit::tpm::{Emulator, PARENTS};
+use atomos_tpm::anchor::{Anchor, Anew, Chip, Holder as _, OnDevice};
 
-/// A machine's TPM started in `directory`, its storage parent kept, its
-/// dictionary-attack protection's figures as REQ-VAULT-98 sets a
-/// machine's -- 32 failures, one healed every 900 s, a lockout of a day;
-/// the reference's own lockout of three would hold the daemon's guesses at
-/// two -- but its lockout authorization left empty, as another system's
-/// setup may leave it; and the daemon's TPM on it, at the floor of the
-/// derivation's cost.
+/// A machine's TPM started in `directory`, its storage parent kept,
+/// atomos's indices laid, its dictionary-attack protection's figures as
+/// REQ-VAULT-98 sets a machine's -- 32 failures, one healed every 900 s,
+/// a lockout of a day; the reference's own lockout of three would hold the
+/// daemon's guesses at two -- but its lockout authorization left empty,
+/// as another system's setup may leave it; and the daemon's TPM on it,
+/// at the floor of the derivation's cost.
 fn tpm_of_a_machine(directory: &Path) -> (Emulator, Machine) {
     std::fs::create_dir_all(directory).expect("a directory");
     let emulator = Emulator::started(directory);
@@ -41,6 +46,10 @@ fn tpm_of_a_machine(directory: &Path) -> (Emulator, Machine) {
         &["-s", "-n", "32", "-t", "900", "-l", "86400"],
     );
     let machine = daemon_s_tpm(&emulator);
+    // atomos's indices as the machine's install lays them, the persons'
+    // records' anchor among them: the one call that lays them.
+    atomos_tpm::nv::lay(machine.device, 1, &atomos_monotonic::Moved::default())
+        .expect("the indices laid");
     (emulator, machine)
 }
 
@@ -80,14 +89,27 @@ fn counted_failures(emulator: &Emulator) -> u32 {
 }
 
 /// The daemon's keys over `machine`, the records in `directory`'s
-/// `persons` and the tries at the TPM in its `attempts`, as each start of
-/// the daemon opens them at `now`.
+/// `persons`, held to their anchor in its TPM under the records' key, and
+/// the tries at the TPM in its `attempts`, as each start of the daemon
+/// opens them at `now`.
 fn daemon_at(directory: &Path, machine: Machine, now: u64) -> Keys {
     let attempts = directory.join("attempts");
     std::fs::create_dir_all(&attempts).expect("the place of attempts");
     let (lines, unread) = Offline::open(&attempts.join(OFFLINE), now);
     assert!(unread.is_none(), "the line reads");
-    Keys::new(directory.join("persons"), lines, Box::new(machine))
+    let anchor = OnDevice {
+        device: machine.device,
+        anchor: Anchor::PERSONS,
+    };
+    Keys::new(
+        directory.join("persons"),
+        lines,
+        Box::new(machine),
+        Anchored {
+            key: Ok(SecretBox::new(Box::new(RECORDS))),
+            anchor: Box::new(anchor),
+        },
+    )
 }
 
 /// The daemon's keys over `machine`, as [`daemon_at`] opens them at the
@@ -100,6 +122,10 @@ fn daemon(directory: &Path, machine: Machine) -> Keys {
 fn account(uid: u32) -> String {
     format!("p{uid}")
 }
+
+/// The persons' records' key of these tests' machines, as the keyring
+/// hands it.
+const RECORDS: [u8; KEY] = [9; KEY];
 
 /// S, as `secret`, R, derives it.
 fn store_key_of(secret: &Key) -> [u8; KEY] {
@@ -211,10 +237,103 @@ fn the_daemon_s_keys_on_a_tpm_count_each_wrong_password_once() {
     assert_eq!(counted_failures(&emulator), base + 2);
 }
 
+/// Every file in `directory`, by its name.
+fn files(directory: &Path) -> BTreeMap<String, Vec<u8>> {
+    std::fs::read_dir(directory)
+        .expect("listed")
+        .map(|entry| {
+            let entry = entry.expect("an entry");
+            let name = entry.file_name().into_string().expect("a name");
+            (name, std::fs::read(entry.path()).expect("read"))
+        })
+        .collect()
+}
+
+/// Of `kept`, what differs from what `directory` holds now put back:
+/// the manifest where `manifest`, the records else; the names of what
+/// was put back.
+fn put_back(directory: &Path, kept: &BTreeMap<String, Vec<u8>>, manifest: bool) -> Vec<String> {
+    let now = files(directory);
+    kept.iter()
+        .filter(|(name, text)| {
+            (name.as_str() == MANIFEST) == manifest && now.get(*name) != Some(text)
+        })
+        .map(|(name, text)| {
+            std::fs::write(directory.join(name), text).expect("put back");
+            name.clone()
+        })
+        .collect()
+}
+
+/// Verifies: REQ-VAULT-363. Technique: scenario -- the breaker of
+/// attack-r21-3. Oracle: observation, the TPM's own count of failures.
+///
+/// A person's record put back after their password was changed does not
+/// open with the password before: the copy is not one the manifest lists,
+/// and is refused before the password is tried, the TPM counting nothing;
+/// the manifest put back beside it is behind its anchor in the TPM, and
+/// refused as well -- by a daemon started again too, as the anchor is the
+/// TPM's. The record as the change left it put back opens with the new
+/// password.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_record_put_back_after_a_password_change_does_not_open_with_the_old_password() {
+    let directory = atomos_testkit::shallow::directory("login-back").expect("a directory");
+    let (emulator, _) = tpm_of_a_machine(&directory.path().join("tpm"));
+    let start = || daemon(directory.path(), daemon_s_tpm(&emulator));
+    let keys = start();
+    let key = opened_key(
+        keys.opened(1000, &account(1000), &typed("before"), 1)
+            .expect("made"),
+    )
+    .expect("a key");
+    let persons = directory.path().join("persons");
+    let before = files(&persons);
+    let Resealed::Kept(kept) = keys
+        .resealed(1000, &account(1000), &typed("before"), &typed("after"), 2)
+        .expect("resealed")
+    else {
+        panic!("sealed anew");
+    };
+    assert_eq!(*kept.expose_secret(), key);
+    let after = files(&persons);
+    let base = counted_failures(&emulator);
+
+    assert_eq!(put_back(&persons, &before, false).len(), 1, "the record");
+    let refused = keys
+        .opened(1000, &account(1000), &typed("before"), 3)
+        .expect_err("refused");
+    assert!(matches!(refused, Error::Unlisted { .. }), "{refused:?}");
+    assert_eq!(put_back(&persons, &before, true), [MANIFEST]);
+    let refused = keys
+        .opened(1000, &account(1000), &typed("before"), 4)
+        .expect_err("refused");
+    assert!(matches!(refused, Error::Unanchored { .. }), "{refused:?}");
+    drop(keys);
+    let keys = start();
+    let refused = keys
+        .opened(1000, &account(1000), &typed("before"), 5)
+        .expect_err("refused");
+    assert!(matches!(refused, Error::Unanchored { .. }), "{refused:?}");
+    assert_eq!(counted_failures(&emulator), base, "no password tried");
+
+    assert_eq!(put_back(&persons, &after, false).len(), 1);
+    assert_eq!(put_back(&persons, &after, true), [MANIFEST]);
+    assert_eq!(
+        opened_key(
+            keys.opened(1000, &account(1000), &typed("after"), 6)
+                .expect("opened")
+        ),
+        Some(key)
+    );
+}
+
 /// Verifies: REQ-SECRETS-82. Technique: fault-injection, scenario. Oracle: observation.
 ///
 /// A machine's records brought to another TPM -- a mainboard replaced --:
-/// the naming key is that TPM's own word another's, and whose each record
+/// behind its anchor, refused until the machine's recovery on the new chip
+/// keeps them anew (REQ-VAULT-363); then the naming key is that TPM's own
+/// word another's, and whose each record
 /// is nobody can say any more; the first login sets the naming key and
 /// every record aside, makes a new naming key and its own record, and is
 /// told; the next person's login makes theirs. The new TPM counts no
@@ -237,6 +356,18 @@ fn records_another_tpm_made_are_set_aside_and_no_failure_counted() {
     });
     let later = daemon(directory.path(), brought_to);
     let base = counted_failures(&after);
+    // The records behind the new TPM's anchor, never begun: refused, until
+    // the machine's recovery on the new chip names its cause.
+    assert!(matches!(
+        later.opened(1000, &account(1000), &typed("before"), 2),
+        Err(Error::Unanchored { .. })
+    ));
+    later
+        .anew(&Anew::Recovered {
+            chip: Chip::New,
+            by: "SHA256:administrator".to_owned(),
+        })
+        .expect("kept anew");
 
     let Opened::Replaced(new, aside) = later
         .opened(1000, &account(1000), &typed("before"), 2)
@@ -491,4 +622,86 @@ fn the_gate_is_four_where_the_lockout_authorization_is_empty_and_28_where_it_is_
     // alone: tries go again.
     emulator.tool("tpm2_dictionarylockout", &["-c", "-p", LOCKOUT]);
     assert_eq!(counted_failures(&emulator), 0);
+}
+
+/// Verifies: REQ-VAULT-363. Technique: scenario -- a new installation on
+/// the same TPM. Oracle: observation -- the daemon's refusal, the new
+/// installation's records' directory, and the TPM's own reading of the
+/// persons' records' anchor.
+///
+/// A machine installed anew on the TPM an earlier installation laid and
+/// counted the persons' records' anchor on: its first start finds the
+/// anchors and lays nothing over them, and the new installation's first
+/// login, over no records at all, is refused as records behind their
+/// anchor (`login-records-unanchored`): no record and no manifest is
+/// written -- the naming key alone, its own --, and the anchor stays at the
+/// earlier installation's count --
+/// until installing renews the anchors under the TPM's owner authorization
+/// (REQ-VAULT-374; 06-tpmownerauth turns this test, the coordinator's
+/// ruling 2 on review2 of 03-ledgergeneration, decision 1).
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_new_installation_on_the_same_tpm_refuses_its_first_login_until_the_anchors_are_renewed() {
+    let directory = atomos_testkit::shallow::directory("login-anew").expect("a directory");
+    let (emulator, machine) = tpm_of_a_machine(&directory.path().join("tpm"));
+    let earlier = directory.path().join("earlier");
+    let keys = daemon(&earlier, machine);
+    opened_key(
+        keys.opened(1000, &account(1000), &typed("before"), 1)
+            .expect("made"),
+    )
+    .expect("a key");
+    drop(keys);
+    let mut anchor = OnDevice {
+        device: daemon_s_tpm(&emulator).device,
+        anchor: Anchor::PERSONS,
+    };
+    let counted = anchor.read().expect("read");
+    assert!(matches!(counted, Reading::Counted(_)), "{counted:?}");
+    let installed = daemon_s_tpm(&emulator);
+    let first =
+        atomos_tpm::nv::first_start(installed.device, 1, &atomos_monotonic::Moved::default())
+            .expect("asked");
+    assert!(
+        matches!(first, atomos_tpm::nv::FirstStart::Found(_)),
+        "{first:?}"
+    );
+    let anew = directory.path().join("anew");
+    let keys = daemon(&anew, installed);
+    for now in [2, 3] {
+        let refused = keys
+            .opened(1000, &account(1000), &typed("before"), now)
+            .expect_err("refused");
+        assert!(matches!(refused, Error::Unanchored { .. }), "{refused:?}");
+    }
+    drop(keys);
+    // Nothing of the records written: no record made for the first login,
+    // no manifest -- the naming key alone, the new installation's own,
+    // sealed to its TPM, which names a record before it is looked for.
+    let written = match std::fs::read_dir(anew.join("persons")) {
+        Ok(entries) => entries
+            .map(|entry| {
+                let name = entry.expect("an entry").file_name();
+                name.into_string().expect("a name")
+            })
+            .collect::<Vec<_>>(),
+        Err(error) => {
+            assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::NotFound,
+                "{}",
+                atomos_error::said(&error)
+            );
+            Vec::new()
+        }
+    };
+    assert!(
+        written.iter().all(|name| name == NAMES),
+        "nothing but the naming key written: {written:?}"
+    );
+    assert_eq!(
+        anchor.read().expect("read"),
+        counted,
+        "the anchor as it was"
+    );
 }

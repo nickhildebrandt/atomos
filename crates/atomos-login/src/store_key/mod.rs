@@ -22,6 +22,24 @@
 //! never two for one person. Never escrowed: nobody but the person opens
 //! R, an administrator neither (C1, D-20261224-0120-4).
 //!
+//! **Held to their anchor in the TPM** (decision 0316 as amended
+//! 2026-12-31; attack-r21-3): beside the records lies their manifest
+//! ([`MANIFEST`], `atomos_tpm::person::Manifest`), which lists for each
+//! record the digest of its file, under a MAC with the persons' records'
+//! key -- derived from the machine's unlock key by the keyring, which
+//! opens it, and handed to this daemon alone as its credential
+//! [`RECORDS_KEY`] --, and the count its anchor in the TPM, the counter
+//! `NvIndex::PersonsAnchor` this daemon alone raises, was asked to reach.
+//! A record whose file the manifest does not list -- put back from before
+//! a change of password, moved under another person's name, planted -- is
+//! refused before its password is tried ([`Error::Unlisted`]); a manifest
+//! put back, or one whose anchor does not read, refuses every record
+//! ([`Error::Unanchored`]). A change of a record lists the file before and
+//! after it, writes the file, then lists the one after alone, each list
+//! anchored as it is written (`atomos_tpm::anchor::next`, `raised`): a
+//! change cut off anywhere leaves a record the manifest takes, and nothing
+//! put back is taken.
+//!
 //! **The naming key** is made with the first record and sealed by this
 //! TPM; where its file is gone or does not open while records lie beside
 //! it, the daemon says so and touches nothing -- it never makes a new key
@@ -61,6 +79,8 @@
 //! is sent; the store answers that it took it. S is in secret memory in
 //! this daemon and in the store, never in ordinary memory between them.
 
+mod manifest;
+
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read as _, Write as _};
 use std::os::fd::OwnedFd;
@@ -81,8 +101,10 @@ use atomos_syscall_process::bounded;
 use atomos_syscall_process::file::{At, READ_UNFOLLOWED, openat};
 use atomos_syscall_process::replacement::{self, Attributes, Existing};
 use atomos_systemd_client::manager::{self, Instance, JobRemoved, Mode};
+use atomos_tpm::anchor::Holder;
 use atomos_tpm::person::{self, Kept, Names};
 
+use self::manifest::Held as Anchoring;
 use crate::offline::{Held, Offline, Tried};
 
 /// The store's unit, of which the person's is an instance by their user id
@@ -101,6 +123,32 @@ pub const DIRECTORY: &str = "/var/lib/atomos-persons";
 
 /// The name of the naming key's file, beside the records.
 pub const NAMES: &str = "names";
+
+/// The name of the records' manifest, beside them.
+pub const MANIFEST: &str = "manifest";
+
+/// The credential the persons' records' key is handed to this daemon as,
+/// by the keyring (`LoadCredential=`), in `$CREDENTIALS_DIRECTORY`.
+pub const RECORDS_KEY: &str = "persons-records-key";
+
+/// What holds the persons' records to their anchor: the persons' records'
+/// key, handed by the keyring -- or why it was not --, and the anchor in
+/// the TPM, this daemon its one writer.
+pub struct Anchored {
+    /// The persons' records' key, or why it was not handed.
+    pub key: Result<Key, String>,
+    /// The anchor.
+    pub anchor: Box<dyn Holder>,
+}
+
+impl std::fmt::Debug for Anchored {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Anchored")
+            .field("keyed", &self.key.is_ok())
+            .finish_non_exhaustive()
+    }
+}
 
 /// What a file set aside is named after, before the second it was set
 /// aside at: its own name, then this.
@@ -242,6 +290,38 @@ pub enum Error {
     /// not made (`crate::offline`).
     #[error("the try was not made, as it could not be counted")]
     Uncounted(#[source] Unkept),
+    /// The persons' records are not held to their anchor in the TPM: the
+    /// manifest behind it -- put back, the TPM cleared, the counter raised
+    /// from another system --, the anchor not read, or the records' key not
+    /// handed. No record is opened, made or changed, and nothing is
+    /// repaired: the way back is the machine's recovery under the
+    /// administrator's key, which takes the records again as a recorded
+    /// act.
+    #[error(
+        "the persons' records in {} are not held to their anchor in the TPM ({why}): no \
+         record is opened, made or changed. The way back is the machine's recovery under the \
+         administrator's key, which takes them again as a recorded act",
+        place.display()
+    )]
+    Unanchored {
+        /// The directory of the records.
+        place: PathBuf,
+        /// What the anchor, the manifest or the key said.
+        why: String,
+    },
+    /// The record's file is in no state the manifest lists: put back from
+    /// before a change, moved under another person's name, or planted --
+    /// refused before its password is tried, and never repaired.
+    #[error(
+        "the record {} is not the one the persons' manifest lists -- put back from before a \
+         change of its password, moved from another person's name, or planted --: it is not \
+         opened, and its password is not tried",
+        place.display()
+    )]
+    Unlisted {
+        /// The record's file.
+        place: PathBuf,
+    },
     /// The naming key's file is gone, or does not open, while records lie
     /// beside it: nothing is touched, and no new key made.
     #[error(
@@ -320,6 +400,9 @@ pub struct Keys {
     /// daemon's run: held while their record is opened, made, sealed anew
     /// or set aside.
     persons: Mutex<BTreeMap<u32, Arc<Mutex<Person>>>>,
+    /// The records' key and their anchor: held while the manifest is read
+    /// or a change of it is written, after a person's lock where both are.
+    anchored: Mutex<Anchoring>,
 }
 
 /// What the daemon remembers of a person while it runs.
@@ -342,15 +425,24 @@ impl std::fmt::Debug for Keys {
 impl Keys {
     /// Every person's record, their files in `directory` -- [`DIRECTORY`]
     /// on a machine -- sealed and opened by `sealer`, every try at it
-    /// weighed by `offline`.
+    /// weighed by `offline`, and held to their anchor by `anchored`.
     #[must_use]
-    pub fn new(directory: PathBuf, offline: Offline, sealer: Box<dyn Sealer>) -> Self {
+    pub fn new(
+        directory: PathBuf,
+        offline: Offline,
+        sealer: Box<dyn Sealer>,
+        anchored: Anchored,
+    ) -> Self {
         Self {
             directory,
             sealer,
             offline,
             naming: Mutex::new(None),
             persons: Mutex::new(BTreeMap::new()),
+            anchored: Mutex::new(Anchoring {
+                anchored,
+                owed: None,
+            }),
         }
     }
 
@@ -390,7 +482,7 @@ impl Keys {
             person.unopened = false;
             return Ok(Opened::Replaced(self.made(&name, password)?, aside));
         }
-        let Some(kept) = self.kept(&name)? else {
+        let Some(kept) = self.listed(&name)? else {
             return self.made(&name, password).map(Opened::Key);
         };
         if person.unopened {
@@ -475,7 +567,7 @@ impl Keys {
             person.unopened = false;
             return Ok(Resealed::Replaced(self.made(&name, current)?, aside));
         }
-        let Some(kept) = self.kept(&name)? else {
+        let Some(kept) = self.listed(&name)? else {
             person.unopened = false;
             return self.made(&name, current).map(Resealed::Kept);
         };
@@ -489,11 +581,10 @@ impl Keys {
         };
         let resealed = match opened {
             Ok(secret) => {
-                self.write(
-                    &name,
-                    &self.sealer.seal(&secret, current)?,
-                    Existing::Replaced,
-                )?;
+                let sealed = self.sealer.seal(&secret, current)?;
+                self.changed(&[(name.as_str(), Some(sealed.as_str()))], || {
+                    self.write(&name, &sealed, Existing::Replaced)
+                })?;
                 Resealed::Kept(store_key(&secret)?)
             }
             Err(error) if wrong(&error) => return Ok(Resealed::Wrong),
@@ -524,7 +615,7 @@ impl Keys {
         let held = self.person(uid);
         let mut person = held.lock().unwrap_or_else(PoisonError::into_inner);
         let (name, renamed) = self.record(uid, now)?;
-        let made = match (renamed, self.kept(&name)?) {
+        let made = match (renamed, self.listed(&name)?) {
             (Some(aside), _) => (self.made(&name, current)?, Some(aside)),
             (None, Some(_)) => self
                 .replaced(&name, current, now)
@@ -543,7 +634,7 @@ impl Keys {
         password: &SecretString,
         now: u64,
     ) -> Result<(Key, PathBuf), Error> {
-        let aside = self.set_aside(name, now)?;
+        let aside = self.changed(&[(name, None)], || self.moved_aside(name, now))?;
         let key = self.made(name, password)?;
         Ok((key, aside))
     }
@@ -578,10 +669,21 @@ impl Keys {
         match self.sealer.naming(&names) {
             Ok(key) => Ok((key, None)),
             Err(error) if foreign(&error) => {
-                for record in self.records()? {
-                    self.set_aside(&record, now)?;
-                }
-                let aside = self.set_aside(NAMES, now)?;
+                // Every record beside it set aside, as the directory holds
+                // them; those the manifest lists taken out of it as they go.
+                let records = self.records()?;
+                let listed = self.listed_records()?;
+                let changes: Vec<_> = records
+                    .iter()
+                    .filter(|record| listed.contains(record))
+                    .map(|record| (record.as_str(), None))
+                    .collect();
+                self.changed(&changes, || {
+                    records
+                        .iter()
+                        .try_for_each(|record| self.moved_aside(record, now).map(drop))
+                })?;
+                let aside = self.moved_aside(NAMES, now)?;
                 Ok((self.new_naming()?, Some(aside)))
             }
             Err(error) => {
@@ -590,9 +692,13 @@ impl Keys {
         }
     }
 
-    /// The records in the directory not set aside: every file but the
-    /// naming key's, those set aside and the hidden ones a replacement
-    /// leaves.
+    /// Every record the directory holds, as it lists them: any file but
+    /// the hidden ones a replacement leaves, the naming key's, the
+    /// manifest and those set aside.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kept`] where the directory could not be listed.
     fn records(&self) -> Result<Vec<String>, Error> {
         let unread = |source| Error::Kept {
             place: self.directory.clone(),
@@ -603,7 +709,11 @@ impl Keys {
         for entry in std::fs::read_dir(&self.directory).map_err(unread)? {
             let name = entry.map_err(unread)?.file_name();
             let name = name.to_string_lossy();
-            if !name.starts_with('.') && !name.starts_with(NAMES) && !name.contains(SET_ASIDE) {
+            if !name.starts_with('.')
+                && !name.starts_with(NAMES)
+                && name != MANIFEST
+                && !name.contains(SET_ASIDE)
+            {
                 records.push(name.into_owned());
             }
         }
@@ -645,10 +755,17 @@ impl Keys {
         }
     }
 
-    /// The text of the file `name`, where there is one.
+    /// The text of the record or naming key's file `name`, where there is
+    /// one.
     fn kept(&self, name: &str) -> Result<Option<String>, Error> {
+        self.kept_within(name, Kept::LARGEST)
+    }
+
+    /// The text of the file `name`, where there is one, read no further
+    /// than `largest` bytes and one more.
+    fn kept_within(&self, name: &str, largest: usize) -> Result<Option<String>, Error> {
         let place = self.directory.join(name);
-        let text = match read_bounded(&place) {
+        let text = match read_bounded(&place, largest) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(source) => {
@@ -667,11 +784,10 @@ impl Keys {
     /// refused, never written over the first.
     fn made(&self, name: &str, password: &SecretString) -> Result<Key, Error> {
         let secret = person::new_key()?;
-        self.write(
-            name,
-            &self.sealer.seal(&secret, password)?,
-            Existing::Refused,
-        )?;
+        let sealed = self.sealer.seal(&secret, password)?;
+        self.changed(&[(name, Some(sealed.as_str()))], || {
+            self.write(name, &sealed, Existing::Refused)
+        })?;
         store_key(&secret)
     }
 
@@ -694,7 +810,7 @@ impl Keys {
     /// at: renamed in one step by the one replacement, never over a name
     /// that is taken (`RENAME_NOREPLACE`), so that nothing set aside before
     /// is overwritten and the record is never under both names or none.
-    fn set_aside(&self, name: &str, now: u64) -> Result<PathBuf, Error> {
+    fn moved_aside(&self, name: &str, now: u64) -> Result<PathBuf, Error> {
         let place = self.directory.join(name);
         let aside = self.directory.join(format!("{name}{SET_ASIDE}{now}"));
         replacement::moved(
@@ -753,11 +869,11 @@ fn made_directory(directory: &Path) -> Result<(), Error> {
 
 /// The text of the file at `place`, read through the one bounded read
 /// (`atomos_syscall_process::bounded`) and refused where it is longer than
-/// a record is: opened through no link at its name and without waiting
+/// `largest`: opened through no link at its name and without waiting
 /// (`READ_UNFOLLOWED`), and read only where its descriptor says it is a
 /// file -- a link or a named pipe planted there is refused, never followed
 /// or waited on, so that it hangs no login (attack-r21).
-fn read_bounded(place: &Path) -> Result<String, std::io::Error> {
+fn read_bounded(place: &Path, largest: usize) -> Result<String, std::io::Error> {
     use std::os::unix::ffi::OsStrExt as _;
     let path = std::ffi::CString::new(place.as_os_str().as_bytes())?;
     let file = std::fs::File::from(
@@ -769,7 +885,7 @@ fn read_bounded(place: &Path) -> Result<String, std::io::Error> {
             "something other than a file lies at its name",
         ));
     }
-    bounded::read_text(file, u64::try_from(Kept::LARGEST).unwrap_or(u64::MAX))
+    bounded::read_text(file, u64::try_from(largest).unwrap_or(u64::MAX))
         .map_err(std::io::Error::from)
 }
 
@@ -1015,6 +1131,7 @@ fn reached(place: &Path) -> Result<OwnedFd, Errno> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::os::unix::fs::PermissionsExt as _;
     use std::os::unix::net::UnixStream;
     use std::path::{Path, PathBuf};
@@ -1026,6 +1143,7 @@ mod tests {
     use atomos_dbus::message::Message;
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::value::Value;
+    use atomos_ledger::anchor::{Asked, Reading};
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_peer::Roots;
     use atomos_secret::{KEY, Key, SecretBox, SecretString};
@@ -1033,10 +1151,11 @@ mod tests {
     use atomos_syscall::net;
     use atomos_testkit::bus::{self, Bus, Configuration, Service};
     use atomos_testkit::timeout::Timeout;
+    use atomos_tpm::anchor::{Anew, Chip, Holder};
 
     use super::{
-        HANDING, Hand as _, Held, Keys, Lockout, NAMES, Offline, Opened, Resealed, Sealer, Stores,
-        TAKEN, Unhanded, handed, handed_over, place, started,
+        Anchored, HANDING, Hand as _, Held, Keys, Lockout, MANIFEST, NAMES, Offline, Opened,
+        Resealed, Sealer, Stores, TAKEN, Unhanded, handed, handed_over, place, started,
     };
 
     /// The TPM as these tests stand it in, the machine's alike for every
@@ -1047,7 +1166,7 @@ mod tests {
     /// does, every opening a wrong password made, none healed until the
     /// test says.
     #[derive(Default)]
-    struct StandIn {
+    pub(super) struct StandIn {
         opened: AtomicUsize,
         counting: bool,
         failures: AtomicU32,
@@ -1160,13 +1279,54 @@ mod tests {
         }
     }
 
+    /// The persons' records' anchor as a TPM of the test's own holds it:
+    /// never begun, begun at the first record, raised as asked; shared by
+    /// every daemon a test starts on one directory, as one machine's TPM
+    /// is ([`ANCHORS`]).
+    struct Counted(Arc<Mutex<Option<Reading>>>);
+
+    impl Holder for Counted {
+        fn read(&mut self) -> Result<Reading, atomos_tpm::Error> {
+            let reading = *self.0.lock().expect("not poisoned");
+            Ok(reading.unwrap_or(Reading::Undefined))
+        }
+
+        fn asked(&mut self, asked: Asked) -> Result<(), atomos_tpm::anchor::Unanchored> {
+            let mut reading = self.0.lock().expect("not poisoned");
+            *reading = match asked {
+                Asked::Nothing => *reading,
+                Asked::Begin => Some(Reading::Begun(500)),
+                Asked::Raise(count) => Some(Reading::Counted(count)),
+            };
+            Ok(())
+        }
+    }
+
+    /// Each directory's anchor, by the directory the records lie in.
+    static ANCHORS: Mutex<BTreeMap<PathBuf, Arc<Mutex<Option<Reading>>>>> =
+        Mutex::new(BTreeMap::new());
+
+    /// The records' key of these tests' machine.
+    const RECORDS: [u8; KEY] = [5; KEY];
+
+    /// What holds the records in `directory` to their anchor: the records'
+    /// key, and the directory's counter ([`Counted`]).
+    pub(super) fn anchored(directory: &Path) -> Anchored {
+        let mut anchors = ANCHORS.lock().expect("not poisoned");
+        let anchor = anchors.entry(directory.to_path_buf()).or_default();
+        Anchored {
+            key: Ok(SecretBox::new(Box::new(RECORDS))),
+            anchor: Box::new(Counted(Arc::clone(anchor))),
+        }
+    }
+
     /// How a file another TPM made begins, for [`StandIn`].
     const ANOTHER_TPM_S: &str = "another TPM's";
 
     /// The second the tests set a file aside at.
-    const NOW: u64 = 7;
+    pub(super) const NOW: u64 = 7;
 
-    fn password(text: &str) -> SecretString {
+    pub(super) fn password(text: &str) -> SecretString {
         SecretString::from(text)
     }
 
@@ -1180,19 +1340,19 @@ mod tests {
     /// hidden file beside the records in `directory`, which the records'
     /// listing passes over as it passes over a replacement's leftovers; on
     /// a machine it lies in a place of its own (`crate::offline::OFFLINE`).
-    fn lines(directory: &Path) -> Offline {
+    pub(super) fn lines(directory: &Path) -> Offline {
         Offline::open(&directory.join(".offline"), NOW).0
     }
 
     /// What `text`, the password PAM took, does to the key of the person
     /// `uid` at the tests' second.
-    fn signed_in(keys: &Keys, uid: u32, text: &str) -> Result<Opened, super::Error> {
+    pub(super) fn signed_in(keys: &Keys, uid: u32, text: &str) -> Result<Opened, super::Error> {
         keys.opened(uid, &account(uid), &password(text), NOW)
     }
 
     /// What `previous`, a password before, does to the key of the person
     /// `uid`, under `current`, at `now`.
-    fn guessed(
+    pub(super) fn guessed(
         keys: &Keys,
         uid: u32,
         previous: &SecretString,
@@ -1202,20 +1362,32 @@ mod tests {
         keys.resealed(uid, &account(uid), previous, current, now)
     }
 
-    fn keys(directory: &Path) -> Keys {
+    pub(super) fn keys(directory: &Path) -> Keys {
         Keys::new(
             directory.to_path_buf(),
             lines(directory),
             Box::new(StandIn::default()),
+            anchored(directory),
         )
     }
 
     /// The record of `uid` in `directory`: named by the MAC of its user id
     /// under the naming key the stand-in wrote.
-    fn record(directory: &Path, uid: u32) -> PathBuf {
+    pub(super) fn record(directory: &Path, uid: u32) -> PathBuf {
         let names = std::fs::read_to_string(directory.join(NAMES)).expect("the naming key");
         let naming = StandIn::default().naming(&names).expect("a naming key");
         directory.join(atomos_tpm::person::record_name(&naming, uid).expect("named"))
+    }
+
+    /// `text` written as the record of `uid` in `keys`'s directory and
+    /// listed in its manifest, as the daemon writes a record: one of the
+    /// test's own making, taken as the daemon's.
+    fn planted(keys: &Keys, uid: u32, text: &str) {
+        let (name, _) = keys.record(uid, NOW).expect("named");
+        keys.changed(&[(name.as_str(), Some(text))], || {
+            keys.write(&name, text, super::Existing::Replaced)
+        })
+        .expect("planted");
     }
 
     /// S as `secret`, R, derives it.
@@ -1226,7 +1398,7 @@ mod tests {
     }
 
     /// The key `opened` holds: none where the password opened nothing.
-    fn key(opened: Opened) -> Option<[u8; KEY]> {
+    pub(super) fn key(opened: Opened) -> Option<[u8; KEY]> {
         match opened {
             Opened::Key(key) => Some(*key.expose_secret()),
             Opened::Changed => None,
@@ -1236,14 +1408,14 @@ mod tests {
     }
 
     /// The key person 1000's `text` opens.
-    fn opened(keys: &Keys, text: &str) -> [u8; KEY] {
+    pub(super) fn opened(keys: &Keys, text: &str) -> [u8; KEY] {
         key(signed_in(keys, 1000, text).expect("opened")).expect("a key")
     }
 
     /// What the password before did: the key kept, none where it was
     /// wrong, the new key and where the file was set aside, or the wait.
     #[derive(Debug, PartialEq, Eq)]
-    enum Done {
+    pub(super) enum Done {
         Kept([u8; KEY]),
         Wrong,
         Replaced([u8; KEY], PathBuf),
@@ -1251,7 +1423,7 @@ mod tests {
     }
 
     /// [`Done`] of what `resealed` says.
-    fn resealed(resealed: Resealed) -> Done {
+    pub(super) fn resealed(resealed: Resealed) -> Done {
         match resealed {
             Resealed::Kept(key) => Done::Kept(*key.expose_secret()),
             Resealed::Wrong => Done::Wrong,
@@ -1279,7 +1451,12 @@ mod tests {
     fn a_first_login_makes_the_record_which_later_logins_open_in_a_file_nobody_else_reads() {
         let directory = tempfile::tempdir().expect("a directory");
         let place = directory.path().join("persons");
-        let keys = Keys::new(place.clone(), lines(&place), Box::new(StandIn::default()));
+        let keys = Keys::new(
+            place.clone(),
+            lines(&place),
+            Box::new(StandIn::default()),
+            anchored(&place),
+        );
         let first = opened(&keys, "right");
         assert_ne!(first, [0; KEY]);
         assert_eq!(opened(&keys, "right"), first);
@@ -1308,7 +1485,10 @@ mod tests {
             .filter(|name| !name.starts_with('.'))
             .collect();
         names.sort();
-        assert_eq!(names.len(), 3, "{names:?}");
+        // The naming key, the two records, and the manifest that lists
+        // them.
+        assert_eq!(names.len(), 4, "{names:?}");
+        assert!(names.iter().any(|name| name == MANIFEST), "{names:?}");
         // Shown, the keys say where they are, nothing of the TPM.
         let shown = format!("{keys:?}");
         assert!(shown.starts_with("Keys { directory: \""), "{shown}");
@@ -1338,6 +1518,7 @@ mod tests {
                 go: Mutex::new(going),
                 sealer: StandIn::default(),
             }),
+            anchored(&place),
         );
         let racing = std::thread::spawn(move || {
             signed_in(&second, 1000, "slow")
@@ -1409,6 +1590,163 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-363. Technique: scenario -- attack-r21-3's
+    /// breaker. Oracle: specification, and the stand-in TPM's count of
+    /// openings.
+    ///
+    /// A person's record put back after their password was changed is no
+    /// state the manifest lists, and is refused before any password is
+    /// tried with it -- at a login, under the password before, or not
+    /// known --; the manifest put back beside it is behind its anchor, and
+    /// refused, by a daemon started again too; a record moved to another
+    /// person's name is refused; a manifest under another key is refused.
+    /// The files as the change left them open with the password after.
+    #[test]
+    fn a_record_or_its_manifest_put_back_is_refused_before_a_password_is_tried() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let place = directory.path();
+        let sealer = Arc::new(StandIn::default());
+        let daemon = || {
+            Keys::new(
+                place.to_path_buf(),
+                lines(place),
+                Box::new(Shared(Arc::clone(&sealer))),
+                anchored(place),
+            )
+        };
+        let keys = daemon();
+        let first = opened(&keys, "before");
+        let file = record(place, 1000);
+        let manifest = place.join(MANIFEST);
+        let read = |at: &Path| std::fs::read(at).expect("read");
+        let before = (read(&file), read(&manifest));
+        assert_eq!(
+            resealed(
+                guessed(&keys, 1000, &password("before"), &password("after"), NOW)
+                    .expect("resealed")
+            ),
+            Done::Kept(first)
+        );
+        let after = (read(&file), read(&manifest));
+        let tried = sealer.opened.load(Ordering::SeqCst);
+        let unlisted = |result: Result<(), super::Error>| matches!(result, Err(super::Error::Unlisted { place }) if place == file);
+
+        std::fs::write(&file, &before.0).expect("put back");
+        assert!(unlisted(signed_in(&keys, 1000, "before").map(drop)));
+        assert!(unlisted(
+            guessed(&keys, 1000, &password("before"), &password("now"), NOW).map(drop)
+        ));
+        assert!(unlisted(
+            keys.forgotten(1000, &password("now"), NOW).map(drop)
+        ));
+        std::fs::write(&manifest, &before.1).expect("put back");
+        for keys in [&keys, &daemon()] {
+            let refused = signed_in(keys, 1000, "before").map(drop);
+            assert!(
+                matches!(&refused, Err(super::Error::Unanchored { why, .. }) if why.contains("behind")),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(
+            sealer.opened.load(Ordering::SeqCst),
+            tried,
+            "no password tried"
+        );
+        assert_eq!(
+            std::fs::read(&file).expect("left"),
+            before.0,
+            "never repaired"
+        );
+
+        std::fs::write(&file, &after.0).expect("as it was");
+        std::fs::write(&manifest, &after.1).expect("as it was");
+        assert_eq!(opened(&keys, "after"), first);
+        // Moved to another person's name: refused.
+        let other = record(place, 1001);
+        std::fs::copy(&file, &other).expect("copied");
+        let refused = signed_in(&keys, 1001, "after").map(drop);
+        assert!(
+            matches!(&refused, Err(super::Error::Unlisted { place }) if *place == other),
+            "{refused:?}"
+        );
+        std::fs::remove_file(&other).expect("taken away");
+        // Under another key: refused.
+        let elsewhere = Keys::new(
+            place.to_path_buf(),
+            lines(place),
+            Box::new(Shared(Arc::clone(&sealer))),
+            Anchored {
+                key: Ok(SecretBox::new(Box::new([6; KEY]))),
+                ..anchored(place)
+            },
+        );
+        let refused = signed_in(&elsewhere, 1000, "after").map(drop);
+        assert!(
+            matches!(&refused, Err(super::Error::Unanchored { .. })),
+            "{refused:?}"
+        );
+        // No key handed: refused, and said why.
+        let unhanded = Keys::new(
+            place.to_path_buf(),
+            lines(place),
+            Box::new(Shared(Arc::clone(&sealer))),
+            Anchored {
+                key: Err("not handed".to_owned()),
+                ..anchored(place)
+            },
+        );
+        let refused = signed_in(&unhanded, 1000, "after").map(drop);
+        assert!(
+            matches!(&refused, Err(super::Error::Unanchored { why, .. }) if why == "not handed"),
+            "{refused:?}"
+        );
+        assert_eq!(opened(&keys, "after"), first);
+    }
+
+    /// Verifies: REQ-VAULT-363. Technique: state transition -- the records
+    /// behind their anchor, kept anew by the recovery's cause. Oracle:
+    /// specification: refused until the act that names the cause keeps the
+    /// manifest anew as it is -- a record it does not list still refused
+    /// --; nothing kept anew without the records' key.
+    #[test]
+    fn records_behind_their_anchor_are_kept_anew_by_the_recovery_s_cause_alone() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let place = directory.path();
+        let keys = keys(place);
+        let first = opened(&keys, "right");
+        let manifest = place.join(MANIFEST);
+        let before = std::fs::read(&manifest).expect("the manifest");
+        signed_in(&keys, 1001, "other").expect("made");
+        std::fs::write(&manifest, &before).expect("put back");
+        assert!(matches!(
+            signed_in(&keys, 1000, "right"),
+            Err(super::Error::Unanchored { .. })
+        ));
+        let cause = Anew::Recovered {
+            chip: Chip::Known,
+            by: "SHA256:administrator".to_owned(),
+        };
+        let unhanded = Keys::new(
+            place.to_path_buf(),
+            lines(place),
+            Box::new(StandIn::default()),
+            Anchored {
+                key: Err("not handed".to_owned()),
+                ..anchored(place)
+            },
+        );
+        assert!(matches!(
+            unhanded.anew(&cause),
+            Err(super::Error::Unanchored { .. })
+        ));
+        keys.anew(&cause).expect("kept anew");
+        assert_eq!(opened(&keys, "right"), first);
+        assert!(matches!(
+            signed_in(&keys, 1001, "other"),
+            Err(super::Error::Unlisted { .. })
+        ));
+    }
+
     /// The answer of the person `uid` to the question for the password
     /// before, `previous`, at `now`, their current password `after`.
     fn before(keys: &Keys, uid: u32, previous: &str, now: u64) -> Done {
@@ -1437,6 +1775,7 @@ mod tests {
                 directory.path().to_path_buf(),
                 lines(directory.path()),
                 Box::new(Shared(Arc::clone(&sealer))),
+                anchored(directory.path()),
             )
         };
         let keys = start();
@@ -1497,6 +1836,7 @@ mod tests {
             directory.path().to_path_buf(),
             lines(directory.path()),
             Box::new(Shared(Arc::clone(&sealer))),
+            anchored(directory.path()),
         );
         let first = opened(&keys, "before");
         signed_in(&keys, 1001, "after").expect("made");
@@ -1578,6 +1918,7 @@ mod tests {
                 go: Mutex::new(going),
                 sealer: StandIn::counting_from(24),
             }),
+            anchored(directory.path()),
         ));
         for uid in [1000, 1001] {
             signed_in(&keys, uid, "before").expect("made");
@@ -1657,7 +1998,12 @@ mod tests {
         )
         .expect("moved");
         std::os::unix::fs::symlink(&moved, &names).expect("a link planted");
-        let again = super::Keys::new(place.clone(), lines(&place), Box::new(StandIn::default()));
+        let again = super::Keys::new(
+            place.clone(),
+            lines(&place),
+            Box::new(StandIn::default()),
+            anchored(&place),
+        );
         assert_eq!(refused(signed_in(&again, 1000, "right")), "read");
         assert!(mine_at.is_file(), "left as it is");
     }
@@ -1676,6 +2022,7 @@ mod tests {
             directory.path().to_path_buf(),
             lines(directory.path()),
             Box::new(Shared(Arc::clone(&sealer))),
+            anchored(directory.path()),
         );
         let first = opened(&keys, "before");
         let file = record(directory.path(), 1000);
@@ -1857,6 +2204,7 @@ mod tests {
                 directory.path().to_path_buf(),
                 lines(directory.path()),
                 Box::new(Shared(Arc::clone(&sealer))),
+                anchored(directory.path()),
             );
             let mut model = Model {
                 current: String::from("password 0"),
@@ -1891,7 +2239,7 @@ mod tests {
         signed_in(&keys, 999, "any").expect("made");
         for (uid, previous) in [(1000, false), (1001, true)] {
             let file = record(directory.path(), uid);
-            std::fs::write(&file, format!("{ANOTHER_TPM_S} {uid}\n")).expect("written");
+            planted(&keys, uid, &format!("{ANOTHER_TPM_S} {uid}\n"));
             let done = if previous {
                 resealed(
                     guessed(&keys, uid, &password("before"), &password("now"), NOW)
@@ -2008,7 +2356,10 @@ mod tests {
                         .file_name()
                         .map(|name| name.to_string_lossy().into_owned());
                     name.is_some_and(|name| {
-                        !name.starts_with('.') && name != NAMES && !name.contains(".locked-")
+                        !name.starts_with('.')
+                            && name != NAMES
+                            && name != MANIFEST
+                            && !name.contains(".locked-")
                     })
                 })
                 .collect();
@@ -2027,8 +2378,14 @@ mod tests {
         let place = directory.path().join("persons");
         let refused = |result: Result<(), super::Error>| match result {
             Err(super::Error::Kept { what, .. }) => what,
-            Err(super::Error::Tpm(_)) => "the TPM",
-            Err(super::Error::Unnamed { .. } | super::Error::Uncounted(_)) => "else",
+            Err(error) => {
+                assert!(
+                    matches!(error, super::Error::Tpm(_)),
+                    "{}",
+                    atomos_error::said(&error)
+                );
+                "the TPM"
+            }
             Ok(()) => "nothing",
         };
         // The tries' lines kept apart from the records, which are refused.
@@ -2037,6 +2394,7 @@ mod tests {
                 place.to_path_buf(),
                 lines(directory.path()),
                 Box::new(StandIn::default()),
+                anchored(place),
             )
         };
         let keys = at(&place);
@@ -2090,7 +2448,7 @@ mod tests {
         );
         // A record that is no person's: the TPM's refusal said, the
         // password before tried or not, and nothing set aside.
-        std::fs::write(record(&place, 1002), "other\n").expect("written");
+        planted(&keys, 1002, "other\n");
         assert_eq!(
             refused(signed_in(&keys, 1002, "right").map(drop)),
             "the TPM"
@@ -2162,6 +2520,7 @@ mod tests {
                 go: Mutex::new(going),
                 sealer: StandIn::default(),
             }),
+            anchored(directory.path()),
         ));
         let slow = std::thread::spawn({
             let keys = Arc::clone(&keys);

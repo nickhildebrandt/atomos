@@ -519,6 +519,76 @@ X-AtomosExposure=1.6
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=a reader's fault or Secure Boot turned off is said at every start, on every machine
+== /etc/systemd/system/atomos-update-lay.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-lay service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Lay atomos's NV indices in this machine's TPM at its first start
+DefaultDependencies=no
+Conflicts=shutdown.target
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service
+Before=sysinit.target atomos-update-floor.service atomos-keyring.service shutdown.target
+ConditionPathExists=/efi/EFI/ATOMOS/NV.NEW
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-update floor lay
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+SupplementaryGroups=tss
+RuntimeDirectory=atomos-update-floor
+RuntimeDirectoryPreserve=yes
+ReadWritePaths=/efi
+TimeoutStartSec=1200s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/tpmrm0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
+UMask=0077
+DevicePolicy=closed
+NoExecPaths=%t/atomos-update-floor /efi
+X-AtomosExposure=1.1
+
+[Install]
+WantedBy=sysinit.target
+X-AtomosStartedBecause=the first start of an installation lays atomos's NV indices before anything that is not atomos's runs
 == /etc/systemd/system/atomos-update-push-a.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-push-a service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1116,6 +1186,7 @@ AssertPathExists=/run/atomos-update-floor/held
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Upholds=atomos-update-receive@lan.socket
+== /etc/systemd/system/sysinit.target.wants/atomos-update-lay.service  link to ../atomos-update-lay.service, 0777, 0:0
 == /etc/systemd/system/systemd-boot-check-no-failures.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: systemd-boot-check-no-failures.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1233,6 +1304,7 @@ enable atomos-update-fallback.service
 enable atomos-update-fallback.timer
 enable atomos-update-floor.service
 enable atomos-update-hardware.service
+enable atomos-update-lay.service
 enable atomos-update-push-a.socket
 enable atomos-update-push-b.socket
 enable atomos-update-raise.service

@@ -532,7 +532,7 @@ X-AtomosExposure=0.4
 [Unit]
 Description=Open this machine's vault and hold it
 Wants=systemd-tmpfiles-setup.service keyboard-setup.service
-After=dbus.service systemd-tmpfiles-setup.service atomos-early-unlock.service keyboard-setup.service
+After=dbus.service systemd-tmpfiles-setup.service tpm2.target atomos-early-unlock.service keyboard-setup.service
 Before=systemd-ask-password-wall.service
 OnFailure=atomos-keyring-ended.service
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
@@ -553,6 +553,7 @@ Group=root
 X-AtomosManagerByBus=it restarts a unit whose credential it renewed (TryRestartUnit), and answers NetworkManager, over the system bus
 PrivateUsers=yes
 X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process the kernel names by its pidfd
+SupplementaryGroups=tss
 RuntimeDirectory=atomos-keyring
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run:noexec
@@ -570,7 +571,7 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
-PrivateDevices=yes
+DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -601,7 +602,7 @@ ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 NoExecPaths=/run/systemd/ask-password -/var/lib/atomos-keyring/vault
-X-AtomosExposure=0.7
+X-AtomosExposure=0.9
 
 [Install]
 WantedBy=multi-user.target
@@ -864,6 +865,7 @@ enable atomos-time.service
 enable atomos-time.socket
 
 # The units the updates module runs:
+enable atomos-update-lay.service
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
 enable systemd-boot-check-no-failures.service
 

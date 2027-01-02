@@ -33,7 +33,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
 
 use crate::holding::holds_exactly;
-use crate::made::opened_or_made;
+use crate::made::{anchor_at, kept_apart, kept_open, opened_or_made};
 
 /// The entry these tests keep.
 const ENTRY: &str = "ssh_host_ed25519_key";
@@ -62,7 +62,7 @@ fn pool(topic: &str) -> tempfile::TempDir {
 /// The device vault at `file` opened as a start opens it, `marks` its
 /// marks' directory.
 fn opened(file: &Path, vault: &Vault, marks: Option<PathBuf>) -> Result<Kept, Failure> {
-    Kept::open(
+    kept_open(
         Place::File(file.to_owned()),
         vault.device_vault_key().expect("a key"),
         vault,
@@ -387,7 +387,20 @@ fn a_making_the_directory_refuses_leaves_nothing_and_the_next_start_makes_it() {
     let at = temporary.path();
     let file = at.join(device_vault::FILE);
     let before = Tree::of(at);
-    let mut kept = opened(&file, &vault, None).expect("not there yet");
+    // Its anchor apart from the directory, as a TPM's counter is: begun,
+    // the directory refusing leaves it, and the copy it would anchor is
+    // not written.
+    let chip = atomos_testkit::shallow::directory("keyring-unmade-anchor").expect("a directory");
+    let anchor = chip.path().join("anchor");
+    let open = || {
+        kept_apart(
+            Place::File(file.clone()),
+            vault.device_vault_key().expect("a key"),
+            &vault,
+            &anchor,
+        )
+    };
+    let mut kept = open().expect("not there yet");
     assert!(kept.is_undecided());
     let unwritable = ReadOnly::of([at.to_owned()]).expect("its directory unwritable");
     let failure = kept.make().expect_err("not made");
@@ -405,13 +418,8 @@ fn a_making_the_directory_refuses_leaves_nothing_and_the_next_start_makes_it() {
     }
     assert_eq!(Tree::of(at), before, "nothing left");
 
-    let (mut next, said) = opened_or_made(
-        Place::File(file.clone()),
-        vault.device_vault_key().expect("a key"),
-        &vault,
-        None,
-    )
-    .expect("made at the next start");
+    let mut next = open().expect("not there yet");
+    let said = next.make().expect("made at the next start");
     assert_eq!(said_names(&said), [KEYRING_DEVICE_VAULT_MADE.id]);
     next.keep(&[(ENTRY, &Buffer::from(SECRET))]).expect("kept");
     assert_eq!(
@@ -419,6 +427,13 @@ fn a_making_the_directory_refuses_leaves_nothing_and_the_next_start_makes_it() {
         [Path::new(device_vault::FILE)]
     );
     assert_eq!(holding(at, SECRET), Vec::<std::path::PathBuf>::new());
+}
+
+/// Whether `name`, below a pool's directory, is the file the test's own TPM
+/// keeps the device vault's anchor in ([`anchor_at`]): the TPM's, which
+/// outlives what the pool holds, and never the pool's.
+fn the_tpm_s(name: &Path) -> bool {
+    name == anchor_at(Path::new(device_vault::FILE))
 }
 
 /// The catalogue's names of what was said, in order.
@@ -536,7 +551,11 @@ fn old_or_new(
             .file_name()
             .and_then(OsStr::to_str)
             .is_some_and(|name| name.starts_with(STAGING_PREFIX));
-        if name != Path::new(device_vault::FILE) && !name.starts_with("marks") && !own {
+        if name != Path::new(device_vault::FILE)
+            && !name.starts_with("marks")
+            && !own
+            && !the_tpm_s(name)
+        {
             return Err(format!("{} beside the device vault", name.display()));
         }
     }

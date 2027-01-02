@@ -854,6 +854,18 @@ pub fn takes_updates(claims: &str) -> bool {
         .any(|id| id == atomos_config::schema::update::FLOOR_CLAIM)
 }
 
+/// Whether a test stands in for atomos Setup's lay of atomos's NV indices
+/// ([`TestFitting::provisioning`]) on a machine whose vault opens `unlock`
+/// at boot and whose claims are `claims`: where its vault opens at boot --
+/// the keyring then holds its device vault to its anchor in the TPM, and
+/// refuses it where the index is missing (REQ-VAULT-363) -- or where it
+/// takes updates ([`takes_updates`]). Decided here once, for `atomos test`
+/// and the acceptance tests alike.
+#[must_use]
+pub fn lays_indices(unlock: Option<atomos_config::schema::vault::Unlock>, claims: &str) -> bool {
+    stands_in_for_setup(unlock) || takes_updates(claims)
+}
+
 /// What the stand-in for atomos Setup says once the seal is on the ESP, as
 /// the machine starts again, as the console shows it: the name of its
 /// message, [`TEST_SETUP_INSTALLED`](atomos_journal::message::test_setup::TEST_SETUP_INSTALLED),
@@ -1237,6 +1249,23 @@ mod tests {
         ] {
             assert!(!super::takes_updates(&claims), "{claims:?}");
         }
+    }
+
+    /// Verifies: REQ-TPM-22, REQ-VAULT-363. Technique: decision table --
+    /// a vault opening at boot or not, against updates taken or not.
+    /// Oracle: specification: the indices are laid wherever either holds,
+    /// and nowhere else.
+    #[test]
+    fn the_indices_are_laid_where_a_vault_opens_at_boot_or_updates_are_taken() {
+        use atomos_config::schema::update::FLOOR_CLAIM;
+        use atomos_config::schema::vault::Unlock;
+        let updated = format!("{FLOOR_CLAIM}\tread it\n");
+        for unlock in [Unlock::Tpm, Unlock::Hypervisor, Unlock::Passphrase] {
+            assert!(super::lays_indices(Some(unlock), ""), "{unlock:?}");
+            assert!(super::lays_indices(Some(unlock), &updated), "{unlock:?}");
+        }
+        assert!(super::lays_indices(None, &updated));
+        assert!(!super::lays_indices(None, "net:up\tip link\n"));
     }
 
     /// Verifies: REQ-TPM-19, REQ-TPM-22. Technique: partition -- both

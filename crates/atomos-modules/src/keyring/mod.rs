@@ -770,6 +770,11 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str, networks: bool) -> S
     // ([`bus_directory`]).
     service.after.push(TMPFILES.to_owned());
     service.wants.push(TMPFILES.to_owned());
+    // After the TPM the firmware names where a device vault is kept, which
+    // its anchor is read from; the TPM's way is already ([`holding`]).
+    if device_vault && way != Unlock::Tpm {
+        service.after.push("tpm2.target".to_owned());
+    }
     // The device vault's mount neither waited for nor wanted: the keyring
     // answers the vault the image carries from its start, NetworkManager's
     // secrets among it, and places the device vault once the start's two
@@ -937,8 +942,14 @@ fn manifest(way: Unlock, device_vault: bool, keyboard: &str) -> ProgramManifest 
         way,
     );
     program.directories.runtime = vec![name.to_owned()];
-    // A `/dev` of its own where it is granted no device: the TPM's way
-    // grants it the TPM.
+    if device_vault {
+        // The device vault held to its anchor in the TPM, whichever way the
+        // vault opens (REQ-VAULT-363): without the TPM, every start refuses
+        // the device vault as unanchored.
+        program = TpmRole::DeviceVaultKeeper.granted(program);
+    }
+    // A `/dev` of its own where it is granted no device: the TPM's way and
+    // a device vault's anchor grant it the TPM.
     program.private_devices = program.devices.is_empty();
     // The unlock key the early unit opened the vault with, where there is
     // one, given on its socket in its runtime directory (Q-399, decision

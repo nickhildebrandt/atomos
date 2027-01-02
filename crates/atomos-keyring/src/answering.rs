@@ -150,6 +150,12 @@ fn kept_at_start(
     journal: &mut dyn Journal,
 ) -> Result<Kept, Failure> {
     let key = vault.device_vault_key()?;
+    // Its anchor in the TPM, which a file is held to as it is placed;
+    // never asked in memory.
+    let anchor = Box::new(atomos_tpm::anchor::OnDevice {
+        device: atomos_cryptography::tpm::Device::Kernel,
+        anchor: atomos_tpm::anchor::Anchor::DEVICE_VAULT,
+    });
     Ok(match kept_in {
         // A machine with no pool keeps nothing, as it is meant to (Q-114).
         None => {
@@ -159,9 +165,9 @@ fn kept_at_start(
                 "this machine has no pool: what it keeps -- its SSH host key -- is kept in \
                  memory, and is gone when it stops (Q-114)",
             );
-            Kept::open(Place::Memory, key, vault, marks)?
+            Kept::open(Place::Memory, key, vault, marks, anchor)?
         }
-        Some(directory) => Kept::unplaced(directory.to_owned(), key, marks),
+        Some(directory) => Kept::unplaced(directory.to_owned(), key, marks, anchor),
     })
 }
 

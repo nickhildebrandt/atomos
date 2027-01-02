@@ -196,6 +196,72 @@ pub(crate) fn never_makes_anew_a_device_vault_it_lost(at: &Path) {
     not_known_once_its_record_is_garbled(at, (machine, port), &root, (&own, &file));
 }
 
+/// Attack-r21-3 and acts-r21's whole-disk case (REQ-VAULT-363; decision
+/// 0019 as amended 2026-12-31): the pooled machine built in `at`, its disk
+/// imaged before its first start. That start creates its pool, makes the
+/// device vault -- its anchor in the TPM begun, then raised to the count
+/// the file carries -- and keeps the SSH host key in it, raising it again.
+/// The image written back, as whoever holds the disk can, and the machine
+/// started again: its pool made anew and the device vault planned, the
+/// making finds the counter counted past its begin, where no store was ever
+/// made, and refuses the device vault as behind its anchor -- said by its
+/// own message, the claim `vault:device_vault_kept` and the SSH claims
+/// failed and no other, the SSH server held by its condition, never
+/// started ([`held_without_its_device_vault`]) -- and never makes a new
+/// one the copy put back would hand a host key from. The breaker, a
+/// making that takes no reading of the anchor -- `taken` dropped from
+/// `Kept::open` or `next` from the making --, makes a device vault at the
+/// second start and serves SSH, and fails this.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+pub(crate) fn refuses_a_whole_disk_put_back_behind_its_anchor(at: &Path) {
+    let file = format!("{}/vault", atomos_config::schema::vault::DEVICE_VAULT_MOUNT);
+    let own = super::pooled::pooled_built(at);
+    let image = at.join("before-the-first-start.qcow2");
+    std::fs::copy(started_from(at), &image).expect("the disk imaged before its first start");
+    let (mut machine, port) = started_again(at, "first", &own, &[]);
+    let (_, first) = summary_of_the_start("first", &machine, &[]);
+    assert_eq!(
+        first.matches(DEVICE_VAULT_MADE).count(),
+        1,
+        "the first start did not make the device vault once:\n{}",
+        tail(&first)
+    );
+    let root = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    as_root(port, &root, "sync");
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("the machine did not power off: {why}"));
+    drop(machine);
+
+    // The whole disk written back from its image: the TPM as the first
+    // start left it.
+    std::fs::copy(&image, started_from(at)).expect("the image written back");
+    let failing: Vec<&str> = DEVICE_VAULT_REFUSED.iter().map(|(id, _)| *id).collect();
+    let (mut machine, port) = started_again(at, "written-back", &own, &failing);
+    let (_, said) = summary_of_the_start("written-back", &machine, &DEVICE_VAULT_REFUSED);
+    let behind = format!("[keyring-device-vault-behind] the device vault at {file}");
+    assert!(
+        said.contains(&behind),
+        "the device vault was not refused as behind its anchor ({behind}):\n{}",
+        tail(&said)
+    );
+    assert!(
+        !said.contains("[keyring-device-vault-made]"),
+        "a device vault was made over a counter that counted past its begin:\n{}",
+        tail(&said)
+    );
+    if let Err(why) = held_without_its_device_vault(&said, &machine, port, &root) {
+        panic!("the start whose disk was written back was not held: {why}");
+    }
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("the machine did not power off: {why}"));
+}
+
 /// The pooled machine built in `at`, running as `machine` reached through
 /// `port` as root by `root`'s key with its device vault open, its pool's
 /// record garbled ([`GARBLED`]) and the device vault's file `file` removed,
