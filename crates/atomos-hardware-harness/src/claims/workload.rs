@@ -91,6 +91,7 @@ use atomos_syscall::uinput::{
     KEY_SPACE, KEY_W, KEY_Z,
 };
 use atomos_syscall_process::Errno;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 
@@ -107,7 +108,6 @@ use crate::overview::{Stroke, pressed, tapped};
 use crate::pace::{Pace, Wall};
 use crate::seat;
 use crate::session;
-use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 /// What the claims trace to.
 pub const REQUIREMENTS: [&str; 6] = ["SP-20", "SP-11", "M22.750", "M22.33", "0263", "0343"];
@@ -992,6 +992,7 @@ mod tests {
         Event, KEY_ENTER, KEY_ESCAPE, KEY_L, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_M, KEY_P, KEY_S,
         KEY_W,
     };
+    use atomos_test_record::{Conclusion, Unit, Verdict};
 
     use super::{
         POWER, Scene, Workload, key_of, laid_out, measured, profile, removed, run, saved_whole,
@@ -1003,7 +1004,6 @@ mod tests {
     use crate::injection::{self, Blanks, Drive, Placing, Recording, Touching, Typing, Watching};
     use crate::machine::Machine;
     use crate::pace::Pace;
-    use atomos_test_record::{Conclusion, Unit, Verdict};
 
     /// Verifies: M22.750's keys. Technique: equivalence classes of
     /// characters. Oracle: `input-event-codes.h`'s letter rows.

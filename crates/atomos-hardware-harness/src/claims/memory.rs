@@ -39,9 +39,8 @@
 
 use std::time::Duration;
 
-use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
-
 use atomos_quantity_notation::{Memory, Notation};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::machine::Machine;

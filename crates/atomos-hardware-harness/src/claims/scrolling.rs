@@ -32,6 +32,7 @@
 use std::time::Duration;
 
 use atomos_session_driver::input::{fingers_down, fingers_moved, fingers_up};
+use atomos_test_record::Conclusion;
 
 use super::gestures::{self, FRAME, Gesture, Step};
 use super::resize::{Fault, Front, in_front};
@@ -39,7 +40,6 @@ use super::workload::Played;
 use crate::command::Settings;
 use crate::injection::Touching;
 use crate::machine::Machine;
-use atomos_test_record::Conclusion;
 
 /// The claim's word.
 pub const CLAIM: &str = "scrolling";

@@ -89,6 +89,7 @@
 
 use atomos_journal::message::compositor::Dmabuf;
 use atomos_programs::{CALCULATOR, Program};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::app_memory::{self, Gpu};
 use super::gpu::{self, Drawing, Grown};
@@ -100,7 +101,6 @@ use crate::memory;
 use crate::pace::{Pace, Wall};
 use crate::session;
 use crate::starts::{self, App};
-use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "dmabuf";
@@ -566,6 +566,7 @@ mod tests {
         COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED, COMPOSITOR_DRAWS_IN_SOFTWARE,
         COMPOSITOR_DRAWS_ON_THE_GPU,
     };
+    use atomos_test_record::{Measure, Unit, Verdict};
     use proptest::prelude::*;
 
     use super::{
@@ -582,7 +583,6 @@ mod tests {
     use crate::pace::Pace;
     use crate::session::COMPOSITOR;
     use crate::starts::{App, apps_slice, kit};
-    use atomos_test_record::{Measure, Unit, Verdict};
 
     /// The laptop's GPU, as `drm-pdev` names it.
     const LAPTOP: &str = "0000:00:02.0";

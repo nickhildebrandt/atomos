@@ -5087,7 +5087,7 @@ inherited from the workspace, each by the crate it is:
   person reads each verdict in (roadmap M3.338), and
   `atomos-terminal-text`, by which another's text on a TAP line is one
   quoted value (§6b), alone of this project: each format's writer and its
-  reader in one crate (ci/formats.tsv, C-FORMATS-1). It is the one record
+  reader in one crate (ci/technologies.tsv, C-TECHNOLOGIES-1). It is the one record
   of a claim's verdict, which the hardware harness writes on a machine
   under test, the CI's driver reads without the product and without a
   library of the machine (decision 0200), and `atomos test` keeps of a run

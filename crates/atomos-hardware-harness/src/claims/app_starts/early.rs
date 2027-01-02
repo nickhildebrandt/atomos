@@ -14,13 +14,13 @@
 use std::time::Duration;
 
 use atomos_frametrace::suites::ms;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::{Presentations, Shaders};
 use crate::launcher::{self, Launched, Launches, Unseen};
 use crate::machine::Machine;
 use crate::manager::Units;
 use crate::starts::{self, Alone, App, Cache, Person, apps_slice};
-use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 /// How long the overview is given before the dock is clicked in the early
 /// starts ([`early`]): the half second a person's click may come after
@@ -132,11 +132,12 @@ pub fn early<U: Units + Launches, P: Presentations>(
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
     use crate::claims::app_starts::tests::{Disturbed, INSTANCE, Played, Shown, app, laid_out};
     use crate::launcher;
     use crate::machine::Machine;
     use crate::starts::{App, Person};
-    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
     /// The early starts of `apps` after a run of `shaders` that came to
     /// `verdict`, on a laid-out machine whose manager, launcher and

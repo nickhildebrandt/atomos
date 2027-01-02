@@ -170,6 +170,9 @@ atomos-syscall = { workspace = true }
 # one seeded stream, which the restore claim draws its files from
 # (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
+# A claim's conclusion, the one record of its verdict, written as the JSON
+# line `cargo xtask machine` reads (decision 0263).
+atomos-test-record = { workspace = true }
 # The firmware's variables, read at their one place: what `capture
 # variables` keeps and the claims hold the machine's start to.
 atomos-uefi-variables = { workspace = true }
@@ -177,9 +180,6 @@ atomos-uefi-variables = { workspace = true }
 # Varlink client atomos has (decision 0202), for the measured workloads'
 # records.
 atomos-varlink = { workspace = true }
-# A claim's conclusion, the one record of its verdict, written as the JSON
-# line `cargo xtask machine` reads (decision 0263).
-atomos-test-record = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

@@ -46,6 +46,7 @@ use std::time::Duration;
 
 use atomos_programs::Role;
 use atomos_syscall_process::Errno;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::claims::renderer;
 use crate::claims::resize::{self, Front, Screen};
@@ -58,7 +59,6 @@ use crate::manager::{self, Manager, Spawns, Units};
 use crate::memory;
 use crate::overview;
 use crate::session;
-use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 /// The file that drops the kernel's clean page cache when `3` is written
 /// to it: a cold start's. A page some process maps is not dropped.
@@ -934,6 +934,8 @@ fn others(machine: &Machine, slice: &str, ours: &[&str]) -> Vec<u32> {
 pub(crate) mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::{Conclusion, Verdict};
+
     use super::{Alone, App, Cache, Reading, alone, opened, screen_of};
     use crate::claims::resize::{Front, Screen};
     use crate::injection::{self, Drive, Placing, Typing};
@@ -942,7 +944,6 @@ pub(crate) mod tests {
     use crate::manager::tests::{Played, played};
     use crate::manager::{Spawns, Units};
     use crate::session::COMPOSITOR;
-    use atomos_test_record::{Conclusion, Verdict};
 
     /// What [`Keys`] refuses.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]

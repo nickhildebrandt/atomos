@@ -85,8 +85,8 @@
 //!
 //! [`suite`] reads what people's own test suites report -- JUnit's XML,
 //! CTRF 0.4 and TAP 14 -- so that each format has its writer and its
-//! reader in this one crate (ci/formats.tsv, C-FORMATS-1; coretech-r25): the test daemon
-//! reads a person's suite's report by it.
+//! reader in this one crate (ci/technologies.tsv, C-TECHNOLOGIES-1;
+//! coretech-r25): the test daemon reads a person's suite's report by it.
 //!
 //! ## The QEMU part
 //!

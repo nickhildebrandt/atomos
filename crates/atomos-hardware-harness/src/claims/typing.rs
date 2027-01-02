@@ -33,13 +33,13 @@
 use std::time::Duration;
 
 use atomos_syscall_process::random::Seeded;
+use atomos_test_record::Conclusion;
 
 use super::resize::{Fault, Front, in_front};
 use super::workload::{Played, key_of};
 use crate::command::Settings;
 use crate::injection::Typing;
 use crate::machine::Machine;
-use atomos_test_record::Conclusion;
 
 /// The claim's word.
 pub const CLAIM: &str = "typing";

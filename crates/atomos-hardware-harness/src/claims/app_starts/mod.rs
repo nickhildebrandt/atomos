@@ -97,6 +97,7 @@ use atomos_frametrace::suites::{
 };
 use atomos_node::journal::file::Entry;
 use atomos_statistics::{Level, QuantileSequence, Sample};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::gpu;
 use super::resize::Screen;
@@ -111,7 +112,6 @@ use crate::memory;
 use crate::pace::Wall;
 use crate::session;
 use crate::starts::{self, Alone, App, Cache, Occupied, Person, apps_slice, kit};
-use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 pub mod early;
 
@@ -1359,6 +1359,7 @@ pub(crate) mod tests {
 
     use atomos_frametrace::suites::{FirstPresented, phases};
     use atomos_node::journal::file::Entry;
+    use atomos_test_record::{Measure, Unit, Verdict};
 
     use super::{
         Ending, Instances, Journal, KPROBE_EVENTS, Kernel, Presentations, Reading, Recording,
@@ -1371,7 +1372,6 @@ pub(crate) mod tests {
     use crate::memory::{CGROUP, pressure};
     use crate::session::COMPOSITOR;
     use crate::starts::{App, Cache, DROP_CACHES, Person, apps_slice};
-    use atomos_test_record::{Measure, Unit, Verdict};
 
     /// The run the tests play: its process's ID.
     const RUN: u32 = 4242;
