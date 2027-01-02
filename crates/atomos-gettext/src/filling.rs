@@ -44,6 +44,16 @@ pub(crate) const ISOLATE: char = '\u{2068}';
 /// The end of an isolate (POP DIRECTIONAL ISOLATE).
 pub(crate) const POP: char = '\u{2069}';
 
+/// The characters that begin an isolate (UAX 9, BD8): LEFT-TO-RIGHT
+/// ISOLATE, RIGHT-TO-LEFT ISOLATE and [`ISOLATE`].
+const INITIATORS: [char; 3] = ['\u{2066}', '\u{2067}', ISOLATE];
+
+/// The characters that end a paragraph (UAX 9, `Bidi_Class` B), and with
+/// it every isolate, embedding and override open in it (X8).
+const SEPARATORS: [char; 7] = [
+    '\n', '\r', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2029}',
+];
+
 /// `template` with each placeholder replaced by its value, in one pass: a
 /// value is never read for placeholders itself, so text a person typed
 /// cannot become one.
@@ -57,6 +67,8 @@ pub fn filled<S: AsRef<str>>(template: &str, values: &[S]) -> String {
 /// alone -- so that a value of one direction keeps its order inside text of
 /// the other: a Latin file name inside Arabic, or a Hebrew one inside
 /// English, which plain gettext output gets wrong (UAX 9, section 2.7).
+/// A value's own isolates are balanced inside its isolate ([`balanced`]),
+/// so that no value ends it early or leaves it open.
 pub(crate) fn fill<S: AsRef<str>>(template: &str, values: &[S], isolated: bool) -> String {
     let mut written = String::with_capacity(template.len());
     let mut next = values.iter();
@@ -68,7 +80,7 @@ pub(crate) fn fill<S: AsRef<str>>(template: &str, values: &[S], isolated: bool) 
         match value {
             Some(Filled::Value(value)) if isolated => {
                 written.push(ISOLATE);
-                written.push_str(&value);
+                balanced(&value, &mut written);
                 written.push(POP);
             }
             Some(Filled::Value(value)) => written.push_str(&value),
@@ -79,6 +91,47 @@ pub(crate) fn fill<S: AsRef<str>>(template: &str, values: &[S], isolated: bool) 
     }
     written.push_str(rest);
     written
+}
+
+/// `value` appended to `written` with its own isolates balanced, so that
+/// it neither ends nor outlasts the isolate [`fill`] sets it in: a
+/// [`POP`] that closes none of the value's own isolates is left out, as it
+/// would close the value's (UAX 9, BD9), and each isolate the value leaves
+/// open is closed at its end, as the value's [`POP`] would close that one
+/// instead and leave the value's open over the rest of the template. An
+/// embedding or override the value leaves open needs nothing: the value's
+/// [`POP`] ends it (X6a). A paragraph's end in the value ends the value's
+/// isolate with everything else open (X8), so what follows it, and the
+/// template after the value, would stand in no isolate: the value's own
+/// isolates and its isolate are closed before each of [`SEPARATORS`] (a
+/// carriage return and the line feed after it one), and its isolate opened
+/// again after it. A window title is text a person or a program chose,
+/// and the template's words keep their order around it.
+fn balanced(value: &str, written: &mut String) {
+    let mut open = 0_usize;
+    let mut characters = value.chars().peekable();
+    while let Some(character) = characters.next() {
+        if SEPARATORS.contains(&character) {
+            written.extend(std::iter::repeat_n(POP, open + 1));
+            written.push(character);
+            if character == '\r' {
+                written.extend(characters.next_if_eq(&'\n'));
+            }
+            written.push(ISOLATE);
+            open = 0;
+            continue;
+        }
+        if INITIATORS.contains(&character) {
+            open += 1;
+        } else if character == POP {
+            let Some(fewer) = open.checked_sub(1) else {
+                continue;
+            };
+            open = fewer;
+        }
+        written.push(character);
+    }
+    written.extend(std::iter::repeat_n(POP, open));
 }
 
 /// What a placeholder is replaced by: a value, or a percent sign.
@@ -283,6 +336,53 @@ mod tests {
         }
     }
 
+    /// Verifies: R9.2. Technique: boundary -- a value holding a stray PDI
+    /// before an override it leaves open (a window title in the close
+    /// dialog's "“%s” is not responding"), an isolate it leaves open, two
+    /// nested, one closed with a PDI to spare, and values of two lines.
+    /// Oracle: UAX 9 (BD9, X6a, X8): each of the value's own isolates is
+    /// closed inside the value's, a PDI that closes none of them is left
+    /// out, an override needs nothing, and the value's isolate is closed
+    /// before a paragraph's end and opened again after it.
+    #[test]
+    fn a_value_s_own_isolates_neither_end_nor_outlast_its_isolate() {
+        let rows: [(&str, &str); 7] = [
+            ("abc\u{2069}\u{202e}xyz", "\u{2068}abc\u{202e}xyz\u{2069}"),
+            ("a\u{2066}b", "\u{2068}a\u{2066}b\u{2069}\u{2069}"),
+            (
+                "\u{2067}\u{2068}x\u{2069}",
+                "\u{2068}\u{2067}\u{2068}x\u{2069}\u{2069}\u{2069}",
+            ),
+            (
+                "\u{2066}a\u{2069}\u{2069}b",
+                "\u{2068}\u{2066}a\u{2069}b\u{2069}",
+            ),
+            ("\u{202e}x", "\u{2068}\u{202e}x\u{2069}"),
+            ("a\nb", "\u{2068}a\u{2069}\n\u{2068}b\u{2069}"),
+            (
+                "\u{2066}a\r\n\u{202e}b\u{2029}",
+                "\u{2068}\u{2066}a\u{2069}\u{2069}\r\n\u{2068}\u{202e}b\u{2069}\u{2029}\u{2068}\u{2069}",
+            ),
+        ];
+        for (value, expected) in rows {
+            assert_eq!(super::fill("%s", &[value], true), expected, "{value:?}");
+        }
+        // Not laid out, a value is written as it is.
+        assert_eq!(filled("%s", &["a\u{2069}b"]), "a\u{2069}b");
+    }
+
+    /// The levels the user interface's one bidirectional algorithm gives
+    /// the bytes `range` of `text`, set left to right: `range` laid out as
+    /// a line of the paragraph it begins in.
+    fn levels(text: &str, range: std::ops::Range<usize>) -> Vec<u8> {
+        use atomos_text::bidirectional::{Direction, Paragraphs};
+        Paragraphs::new(text, Some(Direction::LeftToRight))
+            .line(range)
+            .into_iter()
+            .map(|run| run.level)
+            .collect()
+    }
+
     #[test]
     fn a_value_is_never_read_for_placeholders() {
         assert_eq!(filled("%s then %s", &["%s", "x"]), "%s then x");
@@ -301,6 +401,24 @@ mod tests {
             let written = filled(&template, &values);
             let percent = template.matches('%').count();
             prop_assert!(percent > 0 || written == template);
+        }
+
+        /// Whatever isolates, embeddings, overrides and paragraphs' ends a
+        /// value holds, opened or closed, the template's words around it
+        /// keep their paragraph's level, and so their order.
+        ///
+        /// Verifies: R9.2. Technique: property. Oracle: UAX 9, run on the
+        /// tree's one table of bidirectional classes (atomos-text).
+        #[test]
+        fn the_template_s_words_keep_their_order_around_any_value(
+            value in "[a\u{5d0} \u{2066}-\u{2069}\u{202a}-\u{202e}\n\r\u{85}\u{2029}]{0,12}",
+        ) {
+            let template = "\u{201c}%s\u{201d} is not responding";
+            let text = super::fill(template, &[value.as_str()], true);
+            let after = text.rfind('\u{201d}').unwrap_or_default();
+            let before = levels(&text, 0..'\u{201c}'.len_utf8());
+            let words = levels(&text, after..text.len());
+            prop_assert!(before.iter().chain(&words).all(|level| *level == 0), "{text:?}");
         }
     }
 }
