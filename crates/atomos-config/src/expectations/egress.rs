@@ -10,7 +10,9 @@
 
 use super::firewall::{nft_ruleset, without_rules};
 use super::networks::{kea_subnet_file, kea_unit};
-use super::{Argv, Breaker, Check, Expectation, Level, NameFrom, Origin, quoted};
+use super::{
+    Argv, Breaker, Check, Expectation, Level, NameFrom, Origin, quoted, told_the_view_over,
+};
 use crate::egress::{self, Signal};
 use crate::filtering::{UNFORWARDED_COUNTED, UNFORWARDED_SET};
 use crate::protocols::{DENIED_OUTWARD, registered};
@@ -197,7 +199,10 @@ fn encrypted(config: &Config, network: &Network) -> Vec<Expectation> {
 /// The names `network`'s resolver answers absent (REQ-NET-609): Firefox's
 /// canary, and a proxy's and an IPv6 router's under the domain its clients
 /// search first, asked as a client there asks them. Broken by the name
-/// answered with an address in the network's view instead.
+/// answered with an address in the network's view instead, told by the
+/// test daemon over the resolver's control socket, and mended by the zone
+/// set again as it was written ([`told_the_view_over`]): no image carries
+/// Debian's `unbound-control` (decision 0313).
 fn absent(config: &Config, network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
     let Some(instance) = &config.domain else {
@@ -214,34 +219,25 @@ fn absent(config: &Config, network: &Network) -> Vec<Expectation> {
     );
     asked
         .into_iter()
-        .map(|absent| {
-            let (view, zone) = (quoted(name), quoted(&format!("{absent}.")));
-            let record = quoted(&format!("{absent}. 300 IN A {ANSWERED_INSTEAD}"));
-            Expectation {
-                breaker: Breaker::Commands {
-                    breaks: format!(
-                        "unbound-control view_local_zone_remove {view} {zone} && unbound-control \
-                         view_local_data {view} {record}"
-                    ),
-                    mends: format!(
-                        "unbound-control view_local_data_remove {view} {zone} && unbound-control \
-                         view_local_zone {view} {zone} always_nxdomain"
-                    ),
-                    outcome: atomos_test_world::answer::Outcome::Otherwise,
-                },
-                id: format!("networks:absent/{name}/{absent}"),
-                level: Level::Four,
-                origin: Origin::placed("networks.name", &network.name),
-                check: Check::Resolves(NameFrom {
-                    network: name.clone(),
-                    on: name.clone(),
-                    name: absent,
-                    address: None,
-                    dnssec: false,
-                    answered: false,
-                    at: None,
-                }),
-            }
+        .map(|absent| Expectation {
+            breaker: told_the_view_over(
+                name,
+                &absent,
+                Some(ANSWERED_INSTEAD),
+                Some(egress::ABSENT_ZONE),
+            ),
+            id: format!("networks:absent/{name}/{absent}"),
+            level: Level::Four,
+            origin: Origin::placed("networks.name", &network.name),
+            check: Check::Resolves(NameFrom {
+                network: name.clone(),
+                on: name.clone(),
+                name: absent,
+                address: None,
+                dnssec: false,
+                answered: false,
+                at: None,
+            }),
         })
         .collect()
 }
