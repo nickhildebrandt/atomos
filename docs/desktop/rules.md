@@ -1786,6 +1786,23 @@ never leaves the app's process.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §14; M12.7 | in force | performance.time-behaviour | major | test: scenario, boundary |
+- **R12.7** *(added 2027-01-01, after the Text Editor held its reads to a
+  file's size alone -- standard input and a location of no size against
+  no bound, a gzip unpacked past any -- and gave a line of any length to
+  one paragraph of its view, which measurement 0202 found to cost about
+  170 bytes and half a microsecond a keystroke a character: a one-line
+  file of 10 MB would ask 1.7 GB: codequality-r21-1.)* A text whose
+  longest line is longer than the app's line bound -- one constant of its
+  model, its figure and why stated beside it -- opens read-only, its lines
+  wrapped for display at that bound, and the page says so with the
+  longest line's length; its bytes are kept and saved as read, never as
+  wrapped. What a read hands a document is counted as it is read, against
+  one bound, whatever the source: a file, standard input or a location
+  whose file system tells no size.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.130; [0202](../measurements/0202-the-text-editor-s-large-file-thresholds.md); [0614](../measurements/0614-the-text-editor-s-line-bound.md) | in force | performance.resource-utilisation | major | test: boundary, property, fault-injection |
 
 ## 13. Errors
 
@@ -5792,7 +5809,7 @@ meets it by the library's components (decision 0393).)*
 | R9.1-R9.10 | §1, §6, §7, §5d rules 32 and 55 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS the desktop's one list, each language complete; the tests' own locale; every language drawn with the image's faces, in one order by language; every main window drawn in a lengthened pseudo-locale; every quantity by the one writer; one text type and one domain type in `atomos-gettext` |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named, by construction on the library; roles and states; an error said in words; keyboard reach; the tree of names and roles held to a golden; announcements and R11.6 withdrawn (decision 0393) |
-| R12.1-R12.6 | §14 | async on GLib's main context in desktop crates, on the library's executor for apps on it; results matched three ways; tasks cancelled, by dropping their handle on the library; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`, and no UI state in one on the library, as it is `!Send`; a read into a text view written aside and moved in once ended, between its frames and its layout |
+| R12.1-R12.7 | §14 | async on GLib's main context in desktop crates, on the library's executor for apps on it; results matched three ways; tasks cancelled, by dropping their handle on the library; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`, and no UI state in one on the library, as it is `!Send`; a read into a text view written aside and moved in once ended, between its frames and its layout; what a read hands a text counted against one bound as it is read, and a line past the app's bound shown wrapped, read-only, saved as read |
 | R13.1-R13.4 | §6, §6b, §5d rules 27 and 39 | errors said once at the window's boundary, as messages of the journal's catalogue; the command line through GApplication; what GTK and the libraries under it say, in the program's journal |
 | R14.1 | decision 0041 | a desktop process on GTK speaks D-Bus through GDBus on its main loop |
 | R14.2 | decision 0041 | proposed: the amendment that allows it; on the library, `atomos-dbus` without blocking (decision 0393) |

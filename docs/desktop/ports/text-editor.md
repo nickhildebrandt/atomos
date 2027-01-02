@@ -324,6 +324,44 @@ outlives the session's own switches (item 48). No earlier format is read
   `document::LARGEST` bytes (400 MB) is refused before it is read, with
   GtkSourceView's own `TOO_BIG` error naming its size and the largest,
   which the info bar shows.
+- What a read hands a document is counted as it is read, against
+  `document::LARGEST`, whatever it reads (the desktop's rule R12.7,
+  roadmap M12.130): the text GtkSourceView's loader writes into the read's
+  buffer -- a file's, standard input's, a location's whose file system
+  tells no size, a gzip's as it is unpacked --, the bytes the document
+  reads itself through GIO for a conversion or to show their codes, and
+  the text they become -- what ISO 8859-1 or the codes grow it to counted
+  before it is built. Past it the read is stopped, the loader
+  cancelled, and refused with `TOO_BIG` and what was read; the text stays
+  as it was (R12.6). A file's size refuses it before a byte is read only
+  where the size is told. Upstream read standard input and any file its
+  size let pass whole.
+- A line longer than `weight::LINE_BOUND` characters, the model's one
+  bound on a line shown (R12.7), is broken every `LINE_BOUND` characters
+  as the read moves the text in (`weight::Wrapping`), and where the
+  breaks stand is kept (`weight::Wrapped`): the document is in the
+  large-file mode `Wrapped`, whose banner says it is read-only and
+  wrapped with its longest line's length and has no button, for only a
+  read ends it; a language chosen meanwhile is kept for the session. No
+  edit goes in but a read's, so the breaks stay where they were put; the
+  draft, a save to its file and a copy elsewhere write the text as it
+  was read, the breaks taken out (`Document::saved_text`, and a copy
+  without them that GtkSourceView's saver writes). Ctrl+C, cut and
+  copy-all copy the text as read; a position given or shown is the
+  file's -- the command line's `file:LINE:COL`, the go-to-line bar, the
+  cursor's line and column on the page and in the status bar, a column
+  there counted in characters, as a line shown in parts has no column on
+  screen -- and a selection's count leaves the breaks out
+  (`Document::read_place`). Still open (M12.130): a search across a break
+  finds nothing and the gutter's numbers count the lines shown, both left
+  to the editor's own view (09-uiporteditor1), which wraps without breaks;
+  the primary selection (a middle click) and drag and drop carry the
+  breaks; a paste may put a line past the bound into a document that is
+  not wrapped, the bound being a read's; a save holds a second copy of
+  the text while it writes. GTK lays a line out whole as one paragraph;
+  upstream gave it a line of any length, which measurement 0202 found to
+  cost about 170 bytes a character held and half a microsecond a
+  character a keystroke.
 - A text is shown once it is read (the desktop's rule R12.6, measurement
   0418; the coordinator's decision of 2026-12-26 on the review of block
   largefilewindow). Every read -- a file's, a draft's, standard input's,

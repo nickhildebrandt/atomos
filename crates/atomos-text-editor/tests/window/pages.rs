@@ -593,7 +593,8 @@ fn long_failure() {
 fn fallback() {
     let scratch = scratch();
     let window = window();
-    let mut contents = b"ascii ".repeat(4000);
+    // Lines of 6,000 characters, within the line bound (R12.7).
+    let mut contents = [b"ascii ".repeat(1000), b"\n".to_vec()].concat().repeat(4);
     contents.extend_from_slice(b"\ncaf\xe9 \x81\n");
     let path = scratch.path().join("mixed.txt");
     std::fs::write(&path, &contents).unwrap_or_else(|error| panic!("{}", said(&error)));

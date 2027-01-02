@@ -17,8 +17,9 @@ mod imp;
 use adw::prelude::*;
 use atomos_desktop_kit::label;
 use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_PRINTED;
+use atomos_quantity_notation::Count;
 use atomos_text_editor_model::arguments::Target;
-use atomos_text_editor_model::{encoding, path, position};
+use atomos_text_editor_model::{encoding, path, position, weight};
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
@@ -421,11 +422,14 @@ impl Page {
         banner.set_revealed(read_only);
     }
 
-    /// Shows the document's large-file mode as it changes: in
-    /// it, the matching brackets not highlighted and the map hidden, and a
-    /// banner over the text saying why, whose button leaves the mode (R13.2:
-    /// a banner for a state that lasts); outside it, both as the page's
-    /// settings say. The banner is made the first time it is needed.
+    /// Shows the document's large-file mode as it changes: in it, the
+    /// matching brackets not highlighted and the map hidden, and a banner
+    /// over the text saying why, whose button leaves the mode (R13.2: a
+    /// banner for a state that lasts) -- a wrapped text's says that it is
+    /// read-only, with its longest line's length, and has no button, for
+    /// only a read ends its mode (the desktop's rule R12.7); outside it,
+    /// both as the page's settings say. The banner is made the first time
+    /// it is needed.
     fn update_large_file_mode(&self) {
         let imp = self.imp();
         let document = self.document();
@@ -440,7 +444,6 @@ impl Page {
         self.map().set_visible(mode.is_none() && settings.show_map);
         let banner = imp.large_file_banner.get_or_init(|| {
             let banner = adw::Banner::new("");
-            label::set_banner_button(&banner, messages::HIGHLIGHT_ANYWAY, translated);
             banner.connect_button_clicked(glib::clone!(
                 #[weak(rename_to = page)]
                 self,
@@ -450,10 +453,28 @@ impl Page {
                 .insert_child_after(&banner, Some(&*imp.info_revealer));
             banner
         });
-        banner.set_title(&translated(match mode {
-            Some(LargeFileMode::LongLine) => messages::LONG_LINES,
-            _ => messages::LARGE_DOCUMENT,
-        }));
+        match mode {
+            Some(LargeFileMode::Wrapped(longest)) => {
+                let notation = atomos_desktop_kit::numbers::notation();
+                banner.set_title(&messages::counted(
+                    messages::WRAPPED_LINES,
+                    longest,
+                    &[
+                        &Count(longest).written(&notation),
+                        &Count(weight::LINE_BOUND).written(&notation),
+                    ],
+                ));
+                label::remove_banner_button(banner);
+            }
+            Some(LargeFileMode::LongLine) => {
+                banner.set_title(&translated(messages::LONG_LINES));
+                label::set_banner_button(banner, messages::HIGHLIGHT_ANYWAY, translated);
+            }
+            Some(LargeFileMode::Large) | None => {
+                banner.set_title(&translated(messages::LARGE_DOCUMENT));
+                label::set_banner_button(banner, messages::HIGHLIGHT_ANYWAY, translated);
+            }
+        }
         banner.set_revealed(mode.is_some());
     }
 
@@ -474,13 +495,28 @@ impl Page {
         }
     }
 
-    /// The cursor's position from the document, its column counted on
-    /// screen, tabs at their width (upstream's visual column).
+    /// Where `iter` stands, its line and column counted from one, as the
+    /// page shows a position: its column counted on screen, tabs at their
+    /// width (upstream's visual column); in a text shown wrapped, its place
+    /// in the text as it was read, its column counted in characters, as a
+    /// line shown in parts has no column on screen (the desktop's rule
+    /// R12.7, [`Document::read_place`]).
+    #[must_use]
+    pub fn position_of(&self, iter: &gtk::TextIter) -> (u32, u32) {
+        let document = self.document();
+        let counted = |index: u64| u32::try_from(index).unwrap_or(u32::MAX).saturating_add(1);
+        if document.is_wrapped() {
+            let place = document.read_place(iter);
+            return (counted(place.line), counted(place.column));
+        }
+        let line = u32::try_from(iter.line()).unwrap_or(0).saturating_add(1);
+        (line, self.view().visual_column(iter).saturating_add(1))
+    }
+
+    /// The cursor's position from the document ([`Self::position_of`]).
     fn update_position(&self) {
         let document = self.document();
-        let iter = document.iter_at_mark(&document.get_insert());
-        let line = u32::try_from(iter.line()).unwrap_or(0).saturating_add(1);
-        let column = self.view().visual_column(&iter).saturating_add(1);
+        let (line, column) = self.position_of(&document.iter_at_mark(&document.get_insert()));
         let text = filled(
             messages::POSITION,
             &[&line.to_string(), &column.to_string()],
@@ -498,9 +534,7 @@ impl Page {
             return;
         }
         let document = self.document();
-        let iter = document.iter_at_mark(&document.get_insert());
-        let line = u32::try_from(iter.line()).unwrap_or(0).saturating_add(1);
-        let column = self.view().visual_column(&iter).saturating_add(1);
+        let (line, column) = self.position_of(&document.iter_at_mark(&document.get_insert()));
         self.position_label().show(line, column);
     }
 
@@ -1001,12 +1035,10 @@ impl Page {
         }
     }
 
-    /// Copies the whole text to the clipboard.
+    /// Copies the whole text to the clipboard, a wrapped text's as it was
+    /// read (the desktop's rule R12.7).
     pub fn copy_all(&self) {
-        let document = self.document();
-        let (start, end) = document.bounds();
-        self.clipboard()
-            .set_text(&document.text(&start, &end, false));
+        self.clipboard().set_text(&self.document().text_as_read());
     }
 }
 
