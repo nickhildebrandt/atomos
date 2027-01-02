@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/parser.rs`; moved from the parser's module, the
-//! execution context made inside the node's lending of its parse tree, and its
-//! items documented.
+//! execution context made over the parse tree the node reference holds, and
+//! its items documented.
 //!
 //! The parser's entry points that parse source text and evaluate it -- at the top level, as a
 //! command substitution or as a sourced file -- and the expansion of an argument list. They
@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use super::{Block, BlockType, CancelBehaviour, EvalRes, Parser};
 use crate::{
-    ast::{self, Node},
+    ast::{self, Castable, Node},
     builtins::STATUS_ILLEGAL_CMD,
     common::CancelChecker,
     complete::CompletionList,
@@ -173,7 +173,7 @@ impl Parser {
     ///
     /// If `block_type` is neither `Top` nor `Subst`, or the node is neither a statement nor a
     /// job list, which is the caller's error.
-    pub fn eval_node<T: Node>(
+    pub fn eval_node<T: Node + Castable>(
         &mut self,
         node: &NodeRef<T>,
         block_io: &IoChain,
@@ -239,11 +239,12 @@ impl Parser {
             (ld.exec_count, ld.status_count)
         };
         let (prev_exec_count, prev_status_count) = exec_counts(op_ctx);
-        // Execute in a new execution context, which holds the parsed source lent with the node.
-        let (reason, execution_cancel_signal) = node.within(|pstree, node| {
+        // Execute in a new execution context, which borrows the parsed source the node
+        // reference holds, and the node from it, and seeks the nodes it keeps from it on.
+        let (reason, execution_cancel_signal) = {
             use ast::Kind::{JobList, Statement};
-            let mut execution_ctx = ExecutionContext::new(pstree, block_io.clone());
-            let reason = match node.kind() {
+            let mut execution_ctx = ExecutionContext::at(node, block_io.clone());
+            let reason = match (**node).kind() {
                 Statement(node) => execution_ctx.eval_statement(op_ctx, node, Some(scope_block)),
                 JobList(node) => execution_ctx.eval_job_list(op_ctx, node, scope_block),
                 _ => unreachable!(
@@ -251,7 +252,7 @@ impl Parser {
                 ),
             };
             (reason, execution_ctx.cancel_signal())
-        });
+        };
         let (new_exec_count, new_status_count) = exec_counts(op_ctx);
 
         drop(restore_current_node);
