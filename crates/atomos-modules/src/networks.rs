@@ -864,7 +864,7 @@ fn observer_manifest() -> atomos_program_manifest::ProgramManifest {
 /// [`Error::Unsupported`] where a provider's address is no IP address, or
 /// its hardware address none: a mistake of the project's assembly, which
 /// tells a client its provider's served address and its socket; and where
-/// a network's name is no interface's ([`systemfile::interface`]).
+/// a network's name is no interface's (`systemfile::interface`).
 pub fn observed(
     config: &Config,
 ) -> Result<Option<atomos_node::isolation::settings::Settings>, Error> {
@@ -1004,7 +1004,7 @@ fn overlap_manifest() -> atomos_program_manifest::ProgramManifest {
 /// # Errors
 ///
 /// [`Error::Unsupported`] where a way out's or a tunnel's name is no
-/// interface's ([`systemfile::interface`]).
+/// interface's (`systemfile::interface`).
 pub fn overlapping(
     config: &Config,
 ) -> Result<Option<atomos_node::overlap::settings::Settings>, Error> {
