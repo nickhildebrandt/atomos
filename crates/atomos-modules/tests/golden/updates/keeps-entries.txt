@@ -1195,7 +1195,6 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-update-floor
 X-AtomosExposure=1.3
 
 [Install]
@@ -1361,7 +1360,7 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-update-restart /efi
+NoExecPaths=/efi
 X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-push-b.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-push-b service.
@@ -1453,7 +1452,7 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-update-restart /efi
+NoExecPaths=/efi
 X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-raise.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-raise service.
@@ -1654,7 +1653,6 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-update-receiving
 X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-update-receive@lan.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-receive service.

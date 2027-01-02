@@ -106,7 +106,6 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-early
 X-AtomosExposure=0.9
 == /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
 # Written by atomos: the atomos-keyring service.
@@ -185,7 +184,6 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-keyring
 X-AtomosExposure=0.9
 
 [Install]

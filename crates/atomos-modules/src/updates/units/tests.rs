@@ -1057,11 +1057,15 @@ fn the_units_that_ask_etcd_load_k3s_s_files_by_path_with_a_default_beside_each()
     for name in [ADMISSION, REJOIN] {
         assert_eq!(declared(name), renewal, "{name}");
     }
+    // Its runtime directory lies below its own `/run`, mounted `noexec`:
+    // nothing there is executable, and no `NoExecPaths=` names it
+    // (`atomos_program_manifest::written_places_unexecuted`).
     let admission = unit(&rootfs, ADMISSION);
     assert!(
-        admission.contains("\nNoExecPaths=%t/atomos-update-admission\n"),
+        admission.contains("\nTemporaryFileSystem=/run:noexec\n"),
         "{admission}"
     );
+    assert!(!admission.contains("NoExecPaths=%t/"), "{admission}");
     // And the renewal, which that claim copies, starts nothing as its
     // run ends, whatever it ends with: a copy of it started by hand
     // takes no step of the updater's.

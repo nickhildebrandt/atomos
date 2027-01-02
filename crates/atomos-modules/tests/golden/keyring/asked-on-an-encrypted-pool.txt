@@ -470,7 +470,7 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-early /run/systemd/ask-password
+NoExecPaths=/run/systemd/ask-password
 X-AtomosExposure=0.7
 == /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
 # Written by atomos: the atomos-keyring service.
@@ -545,7 +545,7 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-keyring /run/systemd/ask-password -/var/lib/atomos-keyring/vault
+NoExecPaths=/run/systemd/ask-password -/var/lib/atomos-keyring/vault
 X-AtomosExposure=0.7
 
 [Install]
@@ -624,7 +624,6 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-pools-phase
 X-AtomosExposure=1.0
 == /etc/systemd/system/atomos-vault-opened.service  file, 0644, 0:0
 # Written by atomos: the atomos-vault-opened service.
