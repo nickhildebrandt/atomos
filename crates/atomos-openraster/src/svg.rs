@@ -1229,12 +1229,12 @@ mod tests {
     }
 
     fn read_ok(text: &str) -> Drawing {
-        read(text.as_bytes(), &Limits::default())
+        read(text.as_bytes(), &Limits::new(1 << 30))
             .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
     }
 
     fn refusal(text: &str) -> String {
-        atomos_error::said(&read(text.as_bytes(), &Limits::default()).expect_err("refused"))
+        atomos_error::said(&read(text.as_bytes(), &Limits::new(1 << 30)).expect_err("refused"))
     }
 
     fn red(opacity: f64) -> Paint {
@@ -1469,7 +1469,7 @@ mod tests {
         );
         let few = Limits {
             figures: 3,
-            ..Limits::default()
+            ..Limits::new(1 << 30)
         };
         let spent = |body: &str| read(drawing_of(body).as_bytes(), &few).map(|_| ());
         assert!(spent("<g/><path d=\"M 0 0\"/>").is_ok(), "exactly three");

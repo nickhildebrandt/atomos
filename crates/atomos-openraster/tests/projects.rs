@@ -17,7 +17,7 @@ use atomos_openraster::limits::Limits;
 use atomos_openraster::stack::{Node, Properties};
 use atomos_openraster::{Error, Loaded, Notice, Project, read, write};
 
-use crate::common::{grey, loaded, picture, project, written};
+use crate::common::{LIMITS, grey, loaded, padded, padded_project, picture, project, written};
 
 /// `bytes` read under `limits`, or the test fails with why.
 fn loaded_with<'a>(bytes: &'a [u8], limits: &Limits) -> Loaded<'a> {
@@ -29,9 +29,9 @@ fn refusal_with(bytes: &[u8], limits: &Limits) -> String {
     atomos_error::said(&read(bytes, limits).expect_err("refused"))
 }
 
-/// The refusal of `bytes` under the default limits.
+/// The refusal of `bytes` under [`LIMITS`].
 fn refusal(bytes: &[u8]) -> String {
-    refusal_with(bytes, &Limits::default())
+    refusal_with(bytes, &LIMITS)
 }
 
 /// The line and the column, from one, of the first start tag of the XML
@@ -463,7 +463,7 @@ fn an_entry_that_says_it_expands_past_deflates_ratio_is_refused() {
 fn each_bound_of_the_reader_is_held_and_named() {
     let bytes = written(&project());
     let with = |change: &dyn Fn(&mut Limits)| {
-        let mut limits = Limits::default();
+        let mut limits = LIMITS;
         change(&mut limits);
         refusal_with(&bytes, &limits)
     };
@@ -476,7 +476,7 @@ fn each_bound_of_the_reader_is_held_and_named() {
             &bytes,
             &Limits {
                 layers: 5,
-                ..Limits::default()
+                ..LIMITS
             }
         )
         .notices
@@ -494,47 +494,188 @@ fn each_bound_of_the_reader_is_held_and_named() {
     );
     let wide = replaced(&bytes, "data/3.png", Some(&picture(65, 1, |_, _| [0; 4])));
     assert_eq!(
-        refusal_with(
-            &wide,
-            &Limits {
-                side: 64,
-                ..Limits::default()
-            }
-        ),
+        refusal_with(&wide, &Limits { side: 64, ..LIMITS }),
         "the project's picture `data/3.png` is 65 by 1 pixels, and a side may have 64 at the most"
     );
-    // The pictures decode to 4 x (32 x 16 + 64 x 48 x 2 + 8 x 8 + 64 x 48 x 3)
-    // bytes; the mask counts as a picture too.
-    let all = 4 * (32 * 16 + 64 * 48 + 64 * 48 + 8 * 8 + 64 * 48 + 64 * 48 + 64 * 48);
+    // What reading the sample holds, each charged to the one figure before
+    // it is held: its file; its two deflated documents, the stack and the
+    // caption's drawing, expanded; and its pictures decoded, 4 x (32 x 16 +
+    // 64 x 48 x 2 + 8 x 8 + 64 x 48 x 3) bytes, the mask a picture too. The
+    // stored pictures are borrowed from the file, and charge nothing more.
+    let length = bytes.len() as u64;
+    let listed = entries(&bytes);
+    let expanded = |name: &str| {
+        listed
+            .iter()
+            .find(|entry| entry.0 == name)
+            .map(|entry| entry.1.len() as u64)
+            .expect("the entry")
+    };
+    let stack = expanded("stack.xml");
     assert_eq!(
-        loaded_with(
-            &bytes,
-            &Limits {
-                pixel_bytes: all,
-                ..Limits::default()
-            }
+        listed
+            .iter()
+            .filter(|entry| entry.2)
+            .map(|entry| entry.0.as_str())
+            .collect::<Vec<_>>(),
+        ["stack.xml", "data/1.svg"]
+    );
+    let decoded = 4 * (32 * 16 + 64 * 48 + 64 * 48 + 8 * 8 + 64 * 48 + 64 * 48 + 64 * 48);
+    let all = length + stack + expanded("data/1.svg") + decoded;
+    assert_eq!(loaded_with(&bytes, &Limits::new(all)).notices.len(), 0);
+    // The thumbnail's pixels are the last charge.
+    let thumbnail = 4 * 64 * 48;
+    assert_eq!(
+        refusal_with(&bytes, &Limits::new(all - 1)),
+        format!(
+            "the project's entry `Thumbnails/thumbnail.png` is more than its reading may still \
+             hold, its pixels decoded: {thumbnail} bytes asked of a budget of {}, where {} are \
+             left",
+            all - 1,
+            thumbnail - 1
         )
-        .notices
-        .len(),
-        0
+    );
+    // The file is the first.
+    assert_eq!(
+        refusal_with(&bytes, &Limits::new(length - 1)),
+        format!(
+            "the project's file is more than its reading may hold: {length} bytes asked of a \
+             budget of {}, where {} are left",
+            length - 1,
+            length - 1
+        )
+    );
+    // The stack, deflated, is the second: charged before it is expanded.
+    let sizes: u64 = listed.iter().map(|entry| entry.1.len() as u64).sum();
+    assert!(
+        sizes < length + stack,
+        "the archive says it holds no more than the figure"
     );
     assert_eq!(
-        with(&|limits| limits.pixel_bytes = all - 1),
+        refusal_with(&bytes, &Limits::new(length + stack - 1)),
         format!(
-            "the project's pictures decode to more than the {} bytes they may",
-            all - 1
+            "the project's entry `stack.xml` is more than its reading may still hold, its data \
+             expanded: {stack} bytes asked of a budget of {}, where {} are left",
+            length + stack - 1,
+            stack - 1
         )
     );
     assert!(with(&|limits| limits.entries = 10).starts_with(
         "the project's archive is refused: the ZIP archive holds more than the 10 entries"
     ));
-    assert!(
-        with(&|limits| limits.entry_bytes = 100)
-            .starts_with("the project's archive is refused: the ZIP archive's entry")
+}
+
+/// Verifies: REQ-FORMAT-316, REQ-FORMAT-71. Technique: boundary. Oracle:
+/// specification.
+///
+/// The file of codequality-r19's finding h3-1 at the bound itself: every
+/// picture -- two layers, the composite, the thumbnail -- a deflated PNG of
+/// one pixel carrying zeros beside its header. One byte past the most
+/// atomos reads a picture of its header to, the first picture read is
+/// refused by name before a byte past its header is expanded, as one of
+/// two gibibytes is -- the
+/// finding's file of 8.3 MB; at it, the file is read. What it expands to
+/// is charged to the one figure and refused at the entry that would pass
+/// it; the archive's own bounds are that figure; and an original, a file
+/// of any format, is charged as a picture is.
+#[test]
+fn a_picture_past_what_its_header_can_need_is_refused_by_name_before_it_is_expanded() {
+    // Its image data a scanline of a filter byte and a grey byte, taken
+    // twice over, the allowance chosen for deflating it, and the 16 MiB
+    // allowance beside it.
+    let most: u64 = 2 * (1 + 1) + (16 << 20);
+    let (_, base) = padded(0);
+    let at = u32::try_from(most - base).expect("a padding");
+    let bomb = |padding| {
+        padded_project(
+            &[(padding, true), (padding, true)],
+            (padding, true),
+            (padding, true),
+        )
+    };
+    assert_eq!(
+        refusal(&bomb(at + 1)),
+        format!(
+            "the project's picture `data/1.png` is {} bytes, where a picture of its header may \
+             be {most} at the most",
+            most + 1
+        )
+    );
+    let bound = bomb(at);
+    assert_eq!(loaded(&bound).project.merged.len() as u64, most);
+    // Charged in the order it is read: the file, the stack expanded, then
+    // each picture's pixel, four bytes decoded, and its expansion; the
+    // thumbnail's last.
+    let length = bound.len() as u64;
+    let stack = entry(&bound, "stack.xml").len() as u64;
+    let all = length + stack + 4 * (4 + most);
+    assert_eq!(loaded_with(&bound, &Limits::new(all)).notices.len(), 0);
+    assert_eq!(
+        refusal_with(&bound, &Limits::new(all - 1)),
+        format!(
+            "the project's entry `Thumbnails/thumbnail.png` is more than its reading may still \
+             hold, its data expanded: {most} bytes asked of a budget of {}, where {} are left",
+            all - 1,
+            most - 1
+        )
+    );
+    // What the archive says it holds, held to the figure before any of it
+    // is read: every entry together, and each.
+    assert_eq!(
+        refusal_with(&bound, &Limits::new(2 * most)),
+        format!(
+            "the project's archive is refused: the ZIP archive's entries are larger together \
+             than the {} bytes they may be",
+            2 * most
+        )
     );
     assert_eq!(
-        with(&|limits| limits.expanded_bytes = 1000),
-        "the project's archive is refused: the ZIP archive's entries are larger together than the 1000 bytes they may be"
+        refusal_with(&bound, &Limits::new(most - 1)),
+        format!(
+            "the project's archive is refused: the ZIP archive's entry `mergedimage.png` is \
+             larger than the {} bytes it may be",
+            most - 1
+        )
+    );
+    // The sample's original, four MiB deflated: charged after the file,
+    // the stack, the caption's pixels and drawing and the photo's pixels.
+    let sample = written(&project());
+    let original = vec![0; 4 << 20];
+    let rebuilt: Vec<(String, Vec<u8>, bool)> = entries(&sample)
+        .into_iter()
+        .map(|(name, data, deflated)| {
+            if name == "data/2.original.jpg" {
+                (name, original.clone(), true)
+            } else {
+                (name, data, deflated)
+            }
+        })
+        .collect();
+    let heavy = archive(
+        &rebuilt
+            .iter()
+            .map(|(name, data, deflated)| (name.as_str(), data.as_slice(), *deflated))
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(
+        loaded(&heavy).notices.len(),
+        0,
+        "read where the figure holds it"
+    );
+    let before = heavy.len() as u64
+        + entry(&heavy, "stack.xml").len() as u64
+        + 4 * 32 * 16
+        + entry(&heavy, "data/1.svg").len() as u64
+        + 4 * 64 * 48;
+    let short = before + (4 << 20) - 1;
+    assert_eq!(
+        refusal_with(&heavy, &Limits::new(short)),
+        format!(
+            "the project's entry `data/2.original.jpg` is more than its reading may still hold, \
+             its data expanded: {} bytes asked of a budget of {short}, where {} are left",
+            4 << 20,
+            (4 << 20) - 1
+        )
     );
 }
 
@@ -542,7 +683,7 @@ fn each_bound_of_the_reader_is_held_and_named() {
 fn each_bound_of_the_documents_is_held_and_named() {
     let bytes = written(&project());
     let with = |change: &dyn Fn(&mut Limits)| {
-        let mut limits = Limits::default();
+        let mut limits = LIMITS;
         change(&mut limits);
         refusal_with(&bytes, &limits)
     };
@@ -567,7 +708,7 @@ fn each_bound_of_the_documents_is_held_and_named() {
             &bytes,
             &Limits {
                 documents_bytes: both,
-                ..Limits::default()
+                ..LIMITS
             }
         )
         .notices
@@ -585,7 +726,7 @@ fn each_bound_of_the_documents_is_held_and_named() {
             &bytes,
             &Limits {
                 figures: 8,
-                ..Limits::default()
+                ..LIMITS
             }
         )
         .notices
@@ -610,7 +751,7 @@ fn each_bound_of_the_documents_is_held_and_named() {
             &crowded,
             &Limits {
                 layers: 5,
-                ..Limits::default()
+                ..LIMITS
             }
         ),
         format!(
@@ -726,6 +867,11 @@ fn a_picture_that_is_not_what_its_place_requires_is_refused() {
     assert_eq!(thumbnail(picture(1, 257, |_, _| [0; 4])), not_a_thumbnail);
     assert_eq!(thumbnail(deep(1, 1)), not_a_thumbnail);
     assert_eq!(thumbnail(interlaced()), not_a_thumbnail);
+    // Judged by its header before the rest is read: a header alone, which
+    // has no end, is refused as no thumbnail.
+    let mut header = picture(257, 1, |_, _| [0; 4]);
+    header.truncate(8 + 12 + 13);
+    assert_eq!(thumbnail(header), not_a_thumbnail);
     assert_eq!(
         loaded(&replaced(
             &bytes,
@@ -836,7 +982,7 @@ fn what_the_reader_would_refuse_is_not_written() {
     let refused_with = |project: &Project<'_>, limits: &Limits| {
         atomos_error::said(&write(project, limits).expect_err("refused"))
     };
-    let refused = |project: &Project<'_>| refused_with(project, &Limits::default());
+    let refused = |project: &Project<'_>| refused_with(project, &LIMITS);
     let reopened = "the project written would not be opened again: ";
     let mut broken = empty();
     broken.merged = Cow::Borrowed(b"no picture");
@@ -864,14 +1010,14 @@ fn what_the_reader_would_refuse_is_not_written() {
             &project(),
             &Limits {
                 layers: 4,
-                ..Limits::default()
+                ..LIMITS
             }
         ),
         format!(
             "{reopened}the project's layer stack is refused: the layer stack holds more than the 4 layers and groups it may"
         )
     );
-    let unwritten = write(&broken, &Limits::default()).expect_err("refused");
+    let unwritten = write(&broken, &LIMITS).expect_err("refused");
     assert!(
         matches!(&unwritten, Error::Unreadable(cause) if matches!(**cause, Error::Png { .. })),
         "{}",
@@ -885,7 +1031,7 @@ fn what_the_reader_would_refuse_is_not_written() {
     if let Node::Layer(caption) = &mut quoted.stack.nodes[0] {
         caption.properties.name = "'".repeat(1_400_000);
     }
-    let outgrown = write(&quoted, &Limits::default()).expect_err("refused");
+    let outgrown = write(&quoted, &LIMITS).expect_err("refused");
     assert!(
         matches!(&outgrown, Error::Unreadable(cause)
             if matches!(&**cause, Error::Document { name, limit: 8_388_608 } if name == "stack.xml")),
@@ -896,9 +1042,8 @@ fn what_the_reader_would_refuse_is_not_written() {
 
 #[test]
 fn a_layer_the_reader_would_refuse_is_not_written() {
-    let refused = |project: &Project<'_>| {
-        atomos_error::said(&write(project, &Limits::default()).expect_err("refused"))
-    };
+    let refused =
+        |project: &Project<'_>| atomos_error::said(&write(project, &LIMITS).expect_err("refused"));
     let reopened = "the project written would not be opened again: ";
     let layered = |change: &dyn Fn(&mut Project<'static>)| {
         let mut project = project();

@@ -13,7 +13,7 @@ use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use atomos_archive::zip::{Civil, Encryption, Error, Header, Kind, Method, System, Writer};
-use atomos_archive_read::limits::Limits;
+use atomos_archive_read::limits::{Budget, Limits};
 use atomos_archive_read::zip::{self, Entry, Error as ReadError};
 use proptest::prelude::*;
 
@@ -38,7 +38,9 @@ fn contents(bytes: &[u8]) -> BTreeMap<String, (Entry, Vec<u8>)> {
         .entries
         .into_iter()
         .map(|entry| {
-            let data = entry.contents(&mut input).expect("its data");
+            let data = entry
+                .contents(&mut input, &mut Budget::new(u64::MAX))
+                .expect("its data");
             (entry.name.clone(), (entry, data))
         })
         .collect()
@@ -344,7 +346,9 @@ fn an_entry_past_four_gibibytes_is_written_read_and_copied_in_zip64() {
     );
     assert!(read.entries[2].local > u64::from(u32::MAX));
     assert_eq!(
-        read.entries[2].contents(&mut store).expect("its data"),
+        read.entries[2]
+            .contents(&mut store, &mut Budget::new(u64::MAX))
+            .expect("its data"),
         b"after"
     );
     // Copied as it is stored, into an archive of its own.
@@ -358,7 +362,9 @@ fn an_entry_past_four_gibibytes_is_written_read_and_copied_in_zip64() {
     assert_eq!(again.entries.len(), 3);
     assert_eq!(again.entries[1].size, size);
     assert_eq!(
-        again.entries[2].contents(&mut copied).expect("its data"),
+        again.entries[2]
+            .contents(&mut copied, &mut Budget::new(u64::MAX))
+            .expect("its data"),
         b"after"
     );
 }

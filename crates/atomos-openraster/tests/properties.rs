@@ -10,7 +10,6 @@ mod common;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use atomos_openraster::limits::Limits;
 use atomos_openraster::stack::{Composite, Group, Layer, Node, Properties, Resolution, Stack};
 use atomos_openraster::svg::{
     self, Cap, Drawing, Figure, Join, Paint, Point, Segment, Shape, Style, Text,
@@ -19,7 +18,7 @@ use atomos_openraster::{Content, Editable, Original, Project, read, write};
 use atomos_testkit::floats;
 use proptest::prelude::*;
 
-use crate::common::{grey, picture, written};
+use crate::common::{LIMITS, grey, picture, written};
 
 /// Text XML holds, with what it must escape among it.
 fn text() -> impl Strategy<Value = String> {
@@ -304,7 +303,7 @@ proptest! {
     fn a_project_written_reads_back_as_itself_and_is_the_same_bytes_each_time(project in project()) {
         let bytes = written(&project);
         prop_assert_eq!(written(&project), bytes.clone());
-        let read = read(&bytes, &Limits::default()).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
+        let read = read(&bytes, &LIMITS).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
         prop_assert_eq!(read.project, project);
         prop_assert_eq!(read.notices, []);
     }
@@ -313,7 +312,7 @@ proptest! {
     fn a_drawing_written_reads_back_as_itself(drawing in drawing()) {
         let text = svg::write(&drawing).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
         prop_assert_eq!(svg::write(&drawing), Ok(text.clone()));
-        let read = svg::read(text.as_bytes(), &Limits::default()).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
+        let read = svg::read(text.as_bytes(), &LIMITS).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
         prop_assert_eq!(read, drawing);
     }
 
@@ -328,9 +327,9 @@ proptest! {
         }
         // Either is an answer; a file read is one the writer writes, and
         // written it reads back the same.
-        if let Ok(loaded) = read(&bytes, &Limits::default()) {
-            let again = write(&loaded.project, &Limits::default()).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
-            let reread = read(&again, &Limits::default()).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
+        if let Ok(loaded) = read(&bytes, &LIMITS) {
+            let again = write(&loaded.project, &LIMITS).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
+            let reread = read(&again, &LIMITS).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
             prop_assert_eq!(reread.project, loaded.project);
         }
     }

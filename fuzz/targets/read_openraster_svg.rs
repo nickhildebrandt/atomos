@@ -13,13 +13,13 @@ use atomos_openraster::svg;
 
 /// One run: the bytes read, and a drawing read written and read again.
 fn exercise(data: &[u8]) {
-    let Ok(read) = svg::read(data, &Limits::default()) else {
+    let Ok(read) = svg::read(data, &Limits::new(256 << 20)) else {
         return;
     };
     let written = svg::write(&read).unwrap_or_else(|error| {
         panic!("a drawing read is written: {}", atomos_error::said(&error))
     });
-    let again = svg::read(written.as_bytes(), &Limits::default()).unwrap_or_else(|error| {
+    let again = svg::read(written.as_bytes(), &Limits::new(256 << 20)).unwrap_or_else(|error| {
         panic!("a drawing written is read: {}", atomos_error::said(&error))
     });
     assert_eq!(again, read, "a drawing written back reads the same");

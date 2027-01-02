@@ -1,14 +1,16 @@
 # 0135 -- tar and ZIP are atomos's own
 
-**Date:** 2026-12-20 · **Status:** amended 2026-12-28 (a member of a
-kind with no data its header alone, a size readers part ways over
-refused); amended 2026-12-27 (§7, the one checked name of an archive's
-member); amended 2026-12-25 (a member described once); amended
-2026-12-24 (the bounded decoder; the readers a crate of their own); accepted (the owner, 2026-12-20:
-tar and
-ZIP written by atomos itself, replacing the `tar` and `zip` crates; deflate
-through Debian's zlib by `flate2`, as [decision 0039](0039-linked-against-debian.md)
-has it) · **Amends:** [0114](0114-the-archive-manager-reads-archives-in-rust.md)'s
+**Date:** 2026-12-20 · **Status:** amended 2027-01-02 (a caller's budget
+of what it holds, charged before an entry is read whole); amended
+2026-12-28 (a member of a kind with no data its header alone, a size
+readers part ways over refused); amended 2026-12-27 (§7, the one checked
+name of an archive's member); amended 2026-12-25 (a member described
+once); amended 2026-12-24 (the bounded decoder; the readers a crate of
+their own); accepted (the owner, 2026-12-20: tar and ZIP written by
+atomos itself, replacing the `tar` and `zip` crates; deflate through
+Debian's zlib by `flate2`, as
+[decision 0039](0039-linked-against-debian.md) has it) · **Amends:**
+[0114](0114-the-archive-manager-reads-archives-in-rust.md)'s
 crates, [0007](0007-initial-dependencies.md)'s `tar` · **Paragraphs:** §4,
 §5, §7 · **Measured:**
 [0124](../measurements/0124-the-archive-formats-against-tar-and-zip.md) ·
@@ -21,8 +23,11 @@ member described once, M24.83); the codecowners block (2026-12-25,
 below: the common `ar` format read by `atomos-archive-read`, and the
 CRC-32 `atomos-crc`'s); block membernames (2026-12-27: §7, the one
 checked name of an archive's member, M12.117; the coordinator's ruling
-S2 of 2026-12-27 20:03); and block tarbodyless (2026-12-28: §1, a
-member of a kind with no data its header alone, M4.269)
+S2 of 2026-12-27 20:03); block tarbodyless (2026-12-28: §1, a
+member of a kind with no data its header alone, M4.269); and block
+entrycharged2 (2027-01-02: a caller's budget of what it holds, charged
+before a ZIP entry is read whole, and an entry's first bytes alone,
+M22.853; the finding codequality-r19-2)
 
 > **Amended 2026-12-24** (roadmap M4.171, block boundeddecoder): the
 > compression around an archive, and a ZIP entry's deflate, bzip2 and
@@ -69,6 +74,17 @@ member of a kind with no data its header alone, M4.269)
 > `atomos-archive`'s), a writer the writers' alone. The formats the Archive
 > Manager reads next -- ISO 9660, UDF, 7z, RAR, cpio and the rest (roadmap
 > M12.29, M12.30, M12.27) -- are readers of `atomos-archive-read` too.
+>
+> **Amended 2027-01-02** (block entrycharged2, roadmap M22.853; the
+> finding codequality-r19-2): beside item 6's one set of bounds, which
+> hold what an archive says it holds, a caller's `limits::Budget` holds
+> what its reader holds: ZIP's `Entry::contents` and `Entry::bytes` take
+> one, charging an entry's size before a byte of it is read and holding
+> it in exactly that (a stored entry `bytes` borrows charges nothing), so
+> that no caller holds an entry whole without a figure of its own; a
+> caller that holds its entries one at a time gives each a budget of its
+> own. `Entry::head` reads an entry's first bytes alone, uncharged, for a
+> caller that judges it -- a picture's header -- before it holds it.
 
 ## Context
 

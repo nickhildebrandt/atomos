@@ -1497,7 +1497,14 @@ fn rewritten(zip: &[u8]) -> Vec<u8> {
     let mut writer =
         atomos_archive::zip::Writer::new(std::io::Cursor::new(Vec::new())).expect("a writer");
     for entry in &archive.entries {
-        let mut contents = entry.contents(&mut input).expect("its file");
+        // Each file of the test's own module zip held alone, to its own
+        // size: the input is the test's, and the budget refuses nothing.
+        let mut contents = entry
+            .contents(
+                &mut input,
+                &mut atomos_archive_read::limits::Budget::new(entry.size),
+            )
+            .expect("its file");
         if entry.name.ends_with("/README.md") {
             for byte in &mut contents {
                 *byte ^= 1;

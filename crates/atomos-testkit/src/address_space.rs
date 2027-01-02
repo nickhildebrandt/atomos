@@ -14,6 +14,14 @@
 //! stacks and arenas -- so that the room is the work's own, whatever the
 //! build maps (a build measured for coverage maps more). What the work had
 //! begun last, written before it began, is the test's to say with the end.
+//!
+//! The process allocates from the C library's one main arena alone
+//! ([`ONE_ARENA`]): the test harness runs a test on a thread of its own,
+//! and glibc gives such a thread an arena of its own, reserving its 64 MiB
+//! whole when the thread first allocates -- before the bound -- and growing
+//! into that reservation by `mprotect`, which the address space's limit
+//! does not hold. The main arena grows by `brk` and `mmap`, which it
+//! holds, so that every allocation of the work counts against its room.
 
 use std::ffi::OsStr;
 use std::process::Output;
@@ -24,10 +32,15 @@ use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use crate::run::{Error, Run};
 use crate::timeout::Timeout;
 
+/// The C library's setting that [`alone`] starts the process with: one
+/// arena for every thread, the main one (glibc's `glibc.malloc.arena_max`).
+pub const ONE_ARENA: (&str, &str) = ("GLIBC_TUNABLES", "glibc.malloc.arena_max=1");
+
 /// This test binary run for the test `test` alone, on one thread, with
-/// `variable` set to `value` and its output not held back by the test
-/// harness, to its end within `within` of its own time: what it said on
-/// both its streams together, as a terminal shows them, and its status.
+/// `variable` set to `value`, its allocations from one arena
+/// ([`ONE_ARENA`]) and its output not held back by the test harness, to
+/// its end within `within` of its own time: what it said on both its
+/// streams together, as a terminal shows them, and its status.
 ///
 /// # Errors
 ///
@@ -49,6 +62,7 @@ pub fn alone(
     let output = Run::new("/proc/self/exe")
         .args(["--exact", test, "--test-threads=1", "--nocapture"])
         .env(variable, value)
+        .env(ONE_ARENA.0, ONE_ARENA.1)
         .timeout(within)
         .stderr_to_stdout()
         .output()?;
@@ -145,6 +159,40 @@ mod tests {
     /// [`a_hard_limit_below_the_room_is_kept_and_bounds`] whose hard limit
     /// is lowered first.
     const HARD_BELOW: &str = "ATOMOS_TESTKIT_ADDRESS_SPACE_HARD_BELOW";
+
+    /// The variable that makes this binary the bounded process of
+    /// [`an_allocation_of_the_test_s_thread_is_held_to_the_room`].
+    const THREAD: &str = "ATOMOS_TESTKIT_ADDRESS_SPACE_THREAD";
+
+    /// Verifies: roadmap M12.112. Technique: boundary. Oracle: specification.
+    ///
+    /// In the process [`alone`] starts, the test's own thread -- where a
+    /// test's work runs -- is held to the room: 24 MiB asked of a room of
+    /// 16 MiB is refused after a freed buffer of 30 MiB has raised the C
+    /// library's threshold for mapping a buffer apart, so that the 24 MiB
+    /// would come from an arena, which a thread's own would grow unheld
+    /// inside the 64 MiB it reserved before the bound.
+    #[test]
+    fn an_allocation_of_the_test_s_thread_is_held_to_the_room() {
+        if std::env::var_os(THREAD).is_some() {
+            drop(std::hint::black_box(vec![1u8; 30 << 20]));
+            bound(16 << 20).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let mut past: Vec<u8> = Vec::new();
+            let refused = past.try_reserve_exact(24 << 20).is_err();
+            println!("PAST THE ROOM REFUSED {refused}");
+            return;
+        }
+        let output = alone(
+            "address_space::tests::an_allocation_of_the_test_s_thread_is_held_to_the_room",
+            THREAD,
+            "1",
+            Timeout::Start,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{}: {said}", output.status);
+        assert!(said.contains("PAST THE ROOM REFUSED true"), "{said}");
+    }
 
     /// Verifies: roadmap M12.112. Technique: decision-table. Oracle: specification.
     ///

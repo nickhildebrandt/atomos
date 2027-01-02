@@ -1,6 +1,10 @@
 # 0248 -- The image editor's project file is OpenRaster with atomos's namespace, read strictly through atomos's own ZIP
 
-**Date:** 2026-12-21 · **Status:** accepted by the coordinator,
+**Date:** 2026-12-21 · **Status:** amended 2027-01-02 (item 6's three
+figures one its caller sets; a picture judged by its header before it is
+expanded); amended 2026-12-28 (the place type names a refused value's
+kind); amended 2026-12-27 (the place type a crate of its own); amended
+2026-12-24 (`atomos-xml` no longer a leaf); accepted by the coordinator,
 2026-12-22 · **Paragraphs:** §4, §5, §7 · rulebook R22.6 · roadmap
 M22.119 · **Builds on:**
 [0135](0135-tar-and-zip-are-atomos-s-own.md) (the one ZIP),
@@ -9,7 +13,15 @@ M22.119 · **Builds on:**
 namespace of atomos's identifiers) · **Amends:**
 [0224](0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) (eSCL's
 documents read by `atomos-xml`, not by quick-xml into the crate's own
-tree: `atomos-escl` now depends on `atomos-xml`; see item 8)
+tree: `atomos-escl` now depends on `atomos-xml`; see item 8) ·
+**Amended by:** the coordinator's rulings on block scannerstrict
+(2026-12-24: `atomos-xml` depends on `atomos-yaml` for the place type
+alone), block jsonadopt (2026-12-27: the place type is
+`atomos-text-location`) and block jsonwithheld (2026-12-28: it names a
+refused value's kind); and block entrycharged2 (2027-01-02: item 6's
+figures one, `memory_bytes`, its caller sets; a picture judged by its
+header before it is expanded; roadmap M22.853, the finding
+codequality-r19-2), each below
 
 > **Amended 2026-12-24** (block scannerstrict, its review's finding 1;
 > the coordinator's ruling): `atomos-xml` is no longer a leaf. It depends
@@ -38,6 +50,24 @@ tree: `atomos-escl` now depends on `atomos-xml`; see item 8)
 > implements serde's errors names a refused value in place of the value
 > (C-SECRET-1) -- and depends for it on `serde_core` alone, serde's data
 > model without its derive and without std.
+>
+> **Amended 2027-01-02** (block entrycharged2, roadmap M22.853; the
+> finding codequality-r19-2): item 6's 4 GiB of decoded pixels, 2 GiB an
+> entry and 8 GiB in all are one figure, `Limits::memory_bytes`, which
+> the caller sets from what it has -- the helper its address space less
+> its own frames -- and which has no default. Charged to it before each
+> is held: the file, every entry expanded (`atomos-archive-read`'s
+> `Entry::bytes` and `Entry::contents` take the caller's `Budget`, so
+> that no caller holds an entry without a figure) and every picture's
+> decoded pixels; what one entry and every entry together may expand to
+> is that figure too. A picture's header is read from its first bytes
+> before the rest is expanded, and the picture held to the most atomos
+> reads a picture of that header to -- its image data twice over, an
+> allowance chosen above what deflate's longest code makes of it, and 16
+> MiB for the chunks beside it; a bound of atomos's, which a PNG valid
+> by its specification may pass and is then refused -- so that a PNG of
+> one pixel carrying gibibytes is refused by name, not ended by the
+> helper's bound. Item 6 and item 1's `Entry::bytes` read with this.
 
 ## Context
 

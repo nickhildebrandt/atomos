@@ -12,6 +12,7 @@ use atomos_archive_decoder::{Decoder, PRESET_MEMORY};
 use atomos_archive_methods::Deflate;
 
 use super::{Entry, Error, Method};
+use crate::limits::Budget;
 
 /// Data held to a size and a CRC-32: it hands on no byte past the size,
 /// and fails, as [`io::ErrorKind::InvalidData`], where the data ends before
@@ -130,16 +131,49 @@ impl Entry {
         Ok(self.checked(inner))
     }
 
-    /// Its data from `input` whole, as [`Entry::data`] reads it.
+    /// The first `length` bytes of its data from `input`, or all of it
+    /// where it is shorter, read as [`Entry::data`] reads it: what a caller
+    /// judges an entry by -- a picture's header -- before it holds the
+    /// entry whole. Its CRC-32 is checked only where the data is shorter
+    /// than `length`, since it sums the whole data.
     ///
     /// # Errors
     ///
-    /// What [`Entry::data`] says, and [`Error::Contents`] for data that
-    /// does not decode, or not to what the directory says.
-    pub fn contents(&self, input: &mut (impl Read + Seek)) -> Result<Vec<u8>, Error> {
-        let mut out = Vec::new();
+    /// As [`Entry::contents`], but for the budget, which a head is not
+    /// charged to: it is at most `length` bytes, the caller's own figure.
+    pub fn head(&self, input: &mut (impl Read + Seek), length: usize) -> Result<Vec<u8>, Error> {
+        let mut head = Vec::new();
         self.data(input)?
-            .read_to_end(&mut out)
+            .take(length as u64)
+            .read_to_end(&mut head)
+            .map_err(|error| self.failed(error))?;
+        Ok(head)
+    }
+
+    /// Its data from `input` whole, as [`Entry::data`] reads it, its size
+    /// charged to `budget` before a byte of it is read, and read into a
+    /// buffer of exactly that size: the data is held to the size, so what
+    /// is held is what was charged.
+    ///
+    /// # Errors
+    ///
+    /// What [`Entry::data`] says; [`Error::Budget`] where its size is more
+    /// than `budget` has left, and [`Error::Contents`] for data that does
+    /// not decode, or not to what the directory says.
+    pub fn contents(
+        &self,
+        input: &mut (impl Read + Seek),
+        budget: &mut Budget,
+    ) -> Result<Vec<u8>, Error> {
+        let mut data = self.data(input)?;
+        budget.charge(self.size).map_err(|spent| Error::Budget {
+            name: self.name.clone(),
+            spent,
+        })?;
+        // A size no address space of this machine holds reserves nothing,
+        // and the read fails as memory does.
+        let mut out = Vec::with_capacity(usize::try_from(self.size).unwrap_or(0));
+        data.read_to_end(&mut out)
             .map_err(|error| self.failed(error))?;
         Ok(out)
     }
@@ -149,16 +183,24 @@ impl Entry {
     /// is stored: an archive of pictures held in memory, whose entries are
     /// stored because a picture is compressed already, is then held once,
     /// not twice. The borrowed bytes are held to the size and the CRC-32 as
-    /// [`Checked`] holds them.
+    /// [`Checked`] holds them, and charge `budget` nothing: they are the
+    /// caller's already. Data that is expanded is charged to it as
+    /// [`Entry::contents`] charges it.
     ///
     /// # Errors
     ///
     /// What [`Entry::contents`] says; [`Error::Short`] where the stored
     /// bytes lie beyond `archive`, and [`Error::Contents`] where they are not
     /// the size or do not sum to the CRC-32 the directory names.
-    pub fn bytes<'a>(&self, archive: &'a [u8]) -> Result<Cow<'a, [u8]>, Error> {
+    pub fn bytes<'a>(
+        &self,
+        archive: &'a [u8],
+        budget: &mut Budget,
+    ) -> Result<Cow<'a, [u8]>, Error> {
         if self.method != Method::Stored || self.encryption.is_some() {
-            return self.contents(&mut io::Cursor::new(archive)).map(Cow::Owned);
+            return self
+                .contents(&mut io::Cursor::new(archive), budget)
+                .map(Cow::Owned);
         }
         let stored = usize::try_from(self.at)
             .ok()

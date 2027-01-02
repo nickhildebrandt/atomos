@@ -4204,6 +4204,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-read",
+ "atomos-checksum",
  "atomos-cryptography",
  "atomos-error",
  "atomos-hexadecimal",

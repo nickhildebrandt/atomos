@@ -36,6 +36,7 @@ use std::collections::BTreeSet;
 use std::io::{Read, Seek};
 use std::time::SystemTime;
 
+use atomos_archive_read::limits::Budget;
 use atomos_archive_read::zip;
 use atomos_security_documents::osv::{self, Record};
 
@@ -102,7 +103,9 @@ pub fn read(
         newest: None,
     };
     for entry in &archive.entries {
-        let contents = entry.contents(input)?;
+        // Each record is held alone, dropped before the next is read: a
+        // budget of its own, the most OSV's reader reads of one.
+        let contents = entry.contents(input, &mut Budget::new(super::LARGEST))?;
         let record = osv::read(&contents).map_err(|error| Error::Record {
             name: entry.name.clone(),
             error,

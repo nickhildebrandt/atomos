@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 use atomos_archive::zip::{Header, Kind, Method, Writer};
+use atomos_archive_read::limits::Budget;
 use atomos_archive_read::zip::{self, Entry};
 
 use crate::limits::Limits;
@@ -71,8 +72,9 @@ struct Reading<'a, 'l> {
     /// The names referred to so far: each is read once at the most, so
     /// that what the archive expands to bounds what its reading holds.
     referenced: BTreeSet<String>,
-    /// What decoding the pictures read so far would still be allowed.
-    budget: u64,
+    /// What the reading may still hold: the one figure, less the file,
+    /// every entry expanded and every picture decoded so far.
+    budget: Budget,
     /// What the documents read so far would still be allowed.
     documents: u64,
     /// What the drawings read so far may still hold.
@@ -88,7 +90,7 @@ impl<'a> Reading<'a, '_> {
     /// The entry `name`, which the stack refers to, taken: a name of a
     /// file inside the archive, held, a file's, compressed as OpenRaster
     /// allows, and referred to nowhere else.
-    fn entry(&mut self, name: &str) -> Result<&Entry, Error> {
+    fn entry(&mut self, name: &str) -> Result<Entry, Error> {
         if !inside(name) {
             return Err(Error::Name(abridged(name)));
         }
@@ -105,19 +107,34 @@ impl<'a> Reading<'a, '_> {
         if !self.referenced.insert(name.to_owned()) {
             return Err(Error::Shared(abridged(name)));
         }
-        Ok(entry)
+        Ok(entry.clone())
+    }
+
+    /// The bytes of `entry`, borrowed where it is stored, its expansion
+    /// charged to the budget where it is not.
+    fn held(&mut self, entry: &Entry) -> Result<Cow<'a, [u8]>, Error> {
+        entry
+            .bytes(self.input, &mut self.budget)
+            .map_err(|error| match error {
+                zip::Error::Budget { name, spent } => Error::Memory {
+                    name,
+                    what: "its data expanded",
+                    spent,
+                },
+                error => Error::Archive(error),
+            })
     }
 
     /// The bytes of the file `name`.
     fn file(&mut self, name: &str) -> Result<Cow<'a, [u8]>, Error> {
-        let input = self.input;
-        Ok(self.entry(name)?.bytes(input)?)
+        let entry = self.entry(name)?;
+        self.held(&entry)
     }
 
     /// The bytes of the document `name`, held to a document's size and
     /// to what the documents may still be before it is expanded.
     fn document(&mut self, name: &str) -> Result<Cow<'a, [u8]>, Error> {
-        let (input, limits) = (self.input, self.limits);
+        let limits = self.limits;
         let entry = self.entry(name)?;
         if entry.size > limits.document_bytes as u64 {
             return Err(Error::Document {
@@ -125,25 +142,54 @@ impl<'a> Reading<'a, '_> {
                 limit: limits.document_bytes,
             });
         }
-        let size = entry.size;
-        self.documents = self.documents.checked_sub(size).ok_or(Error::Documents {
-            limit: limits.documents_bytes,
-        })?;
-        Ok(self.entries[name].bytes(input)?)
+        self.documents = self
+            .documents
+            .checked_sub(entry.size)
+            .ok_or(Error::Documents {
+                limit: limits.documents_bytes,
+            })?;
+        self.held(&entry)
     }
 
-    /// The picture `name`: its bytes and its header, its framing checked,
-    /// its sides held to the limit and what decoding it costs to the
-    /// budget.
-    fn picture(&mut self, name: &str) -> Result<(Cow<'a, [u8]>, png::Header), Error> {
-        let bytes = self.file(name)?;
-        let header = framed(name, &bytes, self.limits.side)?;
-        self.budget = self
-            .budget
-            .checked_sub(header.decoded_bytes())
-            .ok_or(Error::Pixels {
-                limit: self.limits.pixel_bytes,
+    /// The picture `name`, judged by its header before it is expanded: the
+    /// header read from its first bytes, its sides held to the limit, what
+    /// its place requires of it asked of `fits`, its size held to the most
+    /// atomos reads a picture of that header to
+    /// ([`png::Header::file_bytes`]: a bound of atomos's, which a PNG valid
+    /// by its specification may pass), and what decoding it costs charged
+    /// to the budget; then its bytes, its expansion charged too, and its
+    /// framing checked whole.
+    fn picture(
+        &mut self,
+        name: &str,
+        fits: impl FnOnce(png::Header) -> Result<(), Error>,
+    ) -> Result<(Cow<'a, [u8]>, png::Header), Error> {
+        let entry = self.entry(name)?;
+        let head = entry.head(&mut Cursor::new(self.input), png::HEAD)?;
+        let refused = |source| Error::Png {
+            name: name.to_owned(),
+            source,
+        };
+        let header = png::head(&head).map_err(refused)?;
+        sided(name, header, self.limits.side)?;
+        fits(header)?;
+        let most = header.file_bytes();
+        if entry.size > most {
+            return Err(Error::Overlong {
+                name: name.to_owned(),
+                size: entry.size,
+                most,
+            });
+        }
+        self.budget
+            .charge(header.decoded_bytes())
+            .map_err(|spent| Error::Memory {
+                name: name.to_owned(),
+                what: "its pixels decoded",
+                spent,
             })?;
+        let bytes = self.held(&entry)?;
+        png::read(&bytes).map_err(refused)?;
         Ok((bytes, header))
     }
 
@@ -165,7 +211,7 @@ impl<'a> Reading<'a, '_> {
     /// The layer `layer`, its files resolved: its pixels, and what makes
     /// it editable where its digest says atomos rendered them.
     fn layer(&mut self, layer: Layer<Files>) -> Result<Layer<Content<'a>>, Error> {
-        let (pixels, header) = self.picture(&layer.content.source)?;
+        let (pixels, header) = self.picture(&layer.content.source, |_| Ok(()))?;
         let editable = match layer.content.extension {
             Some(extension)
                 if extension.rendered == Some(atomos_cryptography::digest::content(&pixels)) =>
@@ -211,11 +257,7 @@ impl<'a> Reading<'a, '_> {
         };
         let mask = match &extension.mask {
             None => None,
-            Some(name) => {
-                let (bytes, mask) = self.picture(name)?;
-                masks(name, mask, header)?;
-                Some(bytes)
-            }
+            Some(name) => Some(self.picture(name, |mask| masks(name, mask, header))?.0),
         };
         let drawing = match &extension.drawing {
             None => None,
@@ -241,13 +283,8 @@ impl<'a> Reading<'a, '_> {
     }
 }
 
-/// The header of the picture `bytes`, the entry `name`: its framing
-/// checked and its sides held to `side`.
-fn framed(name: &str, bytes: &[u8], side: u32) -> Result<png::Header, Error> {
-    let header = png::read(bytes).map_err(|source| Error::Png {
-        name: name.to_owned(),
-        source,
-    })?;
+/// Whether the picture `name`, of `header`, has its sides within `side`.
+fn sided(name: &str, header: png::Header, side: u32) -> Result<(), Error> {
     if header.width > side || header.height > side {
         return Err(Error::Side {
             name: name.to_owned(),
@@ -256,7 +293,7 @@ fn framed(name: &str, bytes: &[u8], side: u32) -> Result<png::Header, Error> {
             limit: side,
         });
     }
-    Ok(header)
+    Ok(())
 }
 
 /// The format an original's name `name` says: the extension after its
@@ -322,6 +359,8 @@ fn thumbnail(name: &str, header: png::Header) -> Result<(), Error> {
 ///
 /// [`Error`], naming the entry and what is wrong with it.
 pub fn read<'a>(input: &'a [u8], limits: &Limits) -> Result<Loaded<'a>, Error> {
+    let mut budget = Budget::new(limits.memory_bytes);
+    budget.charge(input.len() as u64).map_err(Error::Large)?;
     let archive = zip::read(&mut Cursor::new(input), &limits.archive())?;
     let first = archive.entries.first().ok_or(Error::Mimetype)?;
     if first.name != "mimetype"
@@ -331,7 +370,8 @@ pub fn read<'a>(input: &'a [u8], limits: &Limits) -> Result<Loaded<'a>, Error> {
     {
         return Err(Error::Mimetype);
     }
-    if first.bytes(input)?.as_ref() != MIMETYPE {
+    // Stored, it is borrowed, and charges nothing.
+    if first.bytes(input, &mut budget)?.as_ref() != MIMETYPE {
         return Err(Error::Mimetype);
     }
     let mut reading = Reading {
@@ -343,7 +383,7 @@ pub fn read<'a>(input: &'a [u8], limits: &Limits) -> Result<Loaded<'a>, Error> {
             .map(|entry| (entry.name.clone(), entry))
             .collect(),
         referenced: BTreeSet::from(["mimetype".to_owned()]),
-        budget: limits.pixel_bytes,
+        budget,
         documents: limits.documents_bytes as u64,
         figures: svg::Budget::new(limits.figures),
         stale: BTreeSet::new(),
@@ -353,9 +393,8 @@ pub fn read<'a>(input: &'a [u8], limits: &Limits) -> Result<Loaded<'a>, Error> {
     let (stack, notices) = stack::read(&text, limits)?;
     reading.notices = notices;
     let nodes = reading.nodes(stack.nodes)?;
-    let (merged, _) = reading.picture(MERGED)?;
-    let (thumbnail_bytes, header) = reading.picture(THUMBNAIL)?;
-    thumbnail(THUMBNAIL, header)?;
+    let (merged, _) = reading.picture(MERGED, |_| Ok(()))?;
+    let (thumbnail_bytes, _) = reading.picture(THUMBNAIL, |header| thumbnail(THUMBNAIL, header))?;
     let unreferenced = reading
         .entries
         .values()
@@ -491,8 +530,10 @@ impl<'p> Plan<'p> {
 /// allow -- is no file a person could open again, and is not written. A
 /// project read from a file near a document's bound may be written larger
 /// than it was read -- every default said, every character escaped -- and
-/// is then refused so, by name. The tree is written as deep as it nests:
-/// a tree read is at most [`Limits::depth`] deep.
+/// is then refused so, by name; so may one read near
+/// [`Limits::memory_bytes`], its deflated entries written stored. The tree
+/// is written as deep as it nests: a tree read is at most
+/// [`Limits::depth`] deep.
 ///
 /// # Errors
 ///

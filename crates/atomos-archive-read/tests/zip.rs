@@ -17,7 +17,7 @@ use std::io::{Cursor, Read};
 use atomos_archive::zip::{
     Encryption, Error as WriteError, Header, Kind, Method, Stored, System, Writer,
 };
-use atomos_archive_read::limits::Limits;
+use atomos_archive_read::limits::{Budget, Limits};
 use atomos_archive_read::zip::{self, Entry, Error};
 use proptest::prelude::*;
 
@@ -42,7 +42,9 @@ fn contents(bytes: &[u8]) -> BTreeMap<String, (Entry, Vec<u8>)> {
         .entries
         .into_iter()
         .map(|entry| {
-            let data = entry.contents(&mut input).expect("its data");
+            let data = entry
+                .contents(&mut input, &mut Budget::new(u64::MAX))
+                .expect("its data");
             (entry.name.clone(), (entry, data))
         })
         .collect()
@@ -170,12 +172,14 @@ fn every_method_7_zip_writes_is_listed_and_the_two_read_here_decode() {
         let mut input = Cursor::new(&bytes);
         if matches!(method, Method::Deflated | Method::Stored) {
             assert_eq!(
-                lines.contents(&mut input).expect("its data"),
+                lines
+                    .contents(&mut input, &mut Budget::new(u64::MAX))
+                    .expect("its data"),
                 self::lines(),
                 "{archive}"
             );
         } else {
-            let refused = lines.contents(&mut input);
+            let refused = lines.contents(&mut input, &mut Budget::new(u64::MAX));
             assert!(
                 matches!(&refused, Err(Error::Method { method: said, .. }) if *said == method),
                 "{archive}: {refused:?}"
@@ -215,7 +219,7 @@ fn an_encrypted_entry_is_listed_with_its_encryption_and_its_data_refused() {
             "{archive}"
         );
         assert_eq!(entry.encryption, Some(encryption), "{archive}");
-        let refused = entry.contents(&mut Cursor::new(&bytes));
+        let refused = entry.contents(&mut Cursor::new(&bytes), &mut Budget::new(u64::MAX));
         assert!(
             matches!(&refused, Err(Error::Encrypted { encryption: said, .. }) if *said == encryption),
             "{archive}: {refused:?}"
@@ -302,7 +306,7 @@ proptest! {
         let mut input = Cursor::new(&bytes);
         if let Ok(archive) = zip::read(&mut input, &Limits::default()) {
             for entry in &archive.entries {
-                let _ = entry.contents(&mut input);
+                let _ = entry.contents(&mut input, &mut Budget::new(u64::MAX));
             }
         }
     }
@@ -327,7 +331,7 @@ proptest! {
         let mut input = Cursor::new(&bytes);
         if let Ok(archive) = zip::read(&mut input, &Limits::default()) {
             for entry in &archive.entries {
-                let _ = entry.contents(&mut input);
+                let _ = entry.contents(&mut input, &mut Budget::new(u64::MAX));
             }
         }
     }
@@ -366,15 +370,21 @@ fn a_stored_entry_is_borrowed_from_the_archive_and_held_to_its_sum() {
         .expect("written");
     let bytes = writer.finish().expect("finished").into_inner();
     let archive = listed(&bytes);
-    let borrowed = archive.entries[0].bytes(&bytes).expect("its bytes");
+    let borrowed = archive.entries[0]
+        .bytes(&bytes, &mut Budget::new(u64::MAX))
+        .expect("its bytes");
     assert!(matches!(
         borrowed,
         std::borrow::Cow::Borrowed(b"stored bytes")
     ));
-    let owned = archive.entries[1].bytes(&bytes).expect("its bytes");
+    let owned = archive.entries[1]
+        .bytes(&bytes, &mut Budget::new(u64::MAX))
+        .expect("its bytes");
     assert!(matches!(&owned, std::borrow::Cow::Owned(data) if *data == lines()));
     // Beyond the bytes handed in, and summing to another CRC-32.
-    let short = archive.entries[0].bytes(&bytes[..40]).expect_err("short");
+    let short = archive.entries[0]
+        .bytes(&bytes[..40], &mut Budget::new(u64::MAX))
+        .expect_err("short");
     assert!(
         matches!(short, Error::Short("entry")),
         "{}",
@@ -382,7 +392,9 @@ fn a_stored_entry_is_borrowed_from_the_archive_and_held_to_its_sum() {
     );
     let at = usize::try_from(archive.entries[0].at).expect("an offset");
     let changed = patched(&bytes, at, b"S");
-    let error = archive.entries[0].bytes(&changed).expect_err("changed");
+    let error = archive.entries[0]
+        .bytes(&changed, &mut Budget::new(u64::MAX))
+        .expect_err("changed");
     assert_eq!(
         error.to_string(),
         "the ZIP archive's entry `stored` is not the CRC-32 its directory names"
@@ -395,22 +407,28 @@ fn a_stored_entry_is_borrowed_from_the_archive_and_held_to_its_sum() {
     ] {
         let mut made = archive.entries[0].clone();
         made.size = made.size.checked_add_signed(change).expect("a size");
-        let held = made.bytes(&bytes).expect_err("held");
+        let held = made
+            .bytes(&bytes, &mut Budget::new(u64::MAX))
+            .expect_err("held");
         assert_eq!(
             held.to_string(),
             format!("the ZIP archive's entry `stored` {why}")
         );
-        let read = made.contents(&mut Cursor::new(&bytes)).expect_err("held");
+        let read = made
+            .contents(&mut Cursor::new(&bytes), &mut Budget::new(u64::MAX))
+            .expect_err("held");
         assert_eq!(held.to_string(), read.to_string());
     }
     let changed_read = archive.entries[0]
-        .contents(&mut Cursor::new(&changed))
+        .contents(&mut Cursor::new(&changed), &mut Budget::new(u64::MAX))
         .expect_err("changed");
     assert_eq!(error.to_string(), changed_read.to_string());
     // A deflated entry is read as `contents` reads it: cut short, its
     // deflate stream ends before it says it does, and is damaged data, not
     // a failure to read.
-    let cut = archive.entries[1].bytes(&bytes[..60]).expect_err("cut");
+    let cut = archive.entries[1]
+        .bytes(&bytes[..60], &mut Budget::new(u64::MAX))
+        .expect_err("cut");
     assert!(
         matches!(cut, Error::Contents { .. }),
         "{}",
@@ -422,6 +440,97 @@ fn a_stored_entry_is_borrowed_from_the_archive_and_held_to_its_sum() {
             "the ZIP archive's entry `{}` does not decode",
             archive.entries[1].name
         )
+    );
+}
+
+/// Verifies: REQ-FORMAT-315. Technique: boundary. Oracle: specification.
+///
+/// An entry read whole is charged its size before a byte of it is read,
+/// and held in exactly that: the budget's last byte takes it, one byte
+/// fewer refuses it by name and charges nothing. A stored entry borrowed
+/// charges nothing; read into memory, it is charged too. Its head is read
+/// uncharged, its first bytes alone, or all of it, checked, where it is
+/// shorter.
+#[test]
+fn an_entry_held_whole_is_charged_its_size_to_its_reader_s_budget_first() {
+    let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+    let stored = Header {
+        method: Method::Stored,
+        ..Header::file("stored")
+    };
+    writer
+        .put(&stored, &mut &b"stored bytes"[..], 12)
+        .expect("written");
+    writer
+        .put(
+            &Header::file("deflated"),
+            &mut &lines()[..],
+            lines().len() as u64,
+        )
+        .expect("written");
+    let bytes = writer.finish().expect("finished").into_inner();
+    let archive = listed(&bytes);
+    let (stored, deflated) = (&archive.entries[0], &archive.entries[1]);
+    let size = deflated.size;
+    let mut budget = Budget::new(size + 12);
+    let held = deflated
+        .contents(&mut Cursor::new(&bytes), &mut budget)
+        .expect("its data");
+    assert_eq!(held, lines());
+    assert_eq!(held.capacity(), held.len(), "held in what was charged");
+    assert_eq!(budget.left(), 12);
+    let borrowed = stored.bytes(&bytes, &mut budget).expect("its bytes");
+    assert_eq!(&*borrowed, b"stored bytes");
+    assert_eq!(budget.left(), 12, "a borrowed entry charges nothing");
+    let copied = stored
+        .contents(&mut Cursor::new(&bytes), &mut budget)
+        .expect("its data");
+    assert_eq!(copied, b"stored bytes");
+    assert_eq!(budget.left(), 0);
+    let mut short = Budget::new(size - 1);
+    let refused = deflated
+        .bytes(&bytes, &mut short)
+        .expect_err("past the budget");
+    assert_eq!(
+        atomos_error::said(&refused),
+        format!(
+            "the ZIP archive's entry `deflated` is more than its reader may still hold: \
+             {size} bytes asked of a budget of {}, where {} are left",
+            size - 1,
+            size - 1
+        )
+    );
+    assert_eq!(short.left(), size - 1, "a refused entry charges nothing");
+    assert_eq!(
+        deflated
+            .head(&mut Cursor::new(&bytes), 5)
+            .expect("its head"),
+        lines()[..5]
+    );
+    assert_eq!(
+        stored.head(&mut Cursor::new(&bytes), 6).expect("its head"),
+        b"stored"
+    );
+    assert_eq!(
+        stored
+            .head(&mut Cursor::new(&bytes), 100)
+            .expect("all of it"),
+        b"stored bytes"
+    );
+    let at = usize::try_from(stored.at).expect("an offset");
+    let changed = patched(&bytes, at, b"S");
+    assert_eq!(
+        stored
+            .head(&mut Cursor::new(&changed), 6)
+            .expect("a head its sum is not asked of"),
+        b"Stored"
+    );
+    assert_eq!(
+        stored
+            .head(&mut Cursor::new(&changed), 13)
+            .expect_err("the whole data, summed")
+            .to_string(),
+        "the ZIP archive's entry `stored` is not the CRC-32 its directory names"
     );
 }
 
@@ -708,7 +817,7 @@ fn an_entry_is_found_by_its_whole_name_alone_and_a_climbing_name_is_only_a_name(
     let found = archive.named("Face/unhinted/Face.ttf").expect("found");
     assert_eq!(
         found
-            .contents(&mut Cursor::new(&climbing))
+            .contents(&mut Cursor::new(&climbing), &mut Budget::new(u64::MAX))
             .expect("its data"),
         b"face"
     );
@@ -726,7 +835,7 @@ fn an_entry_is_found_by_its_whole_name_alone_and_a_climbing_name_is_only_a_name(
     let licence = archive.named("../OFL.txt").expect("a name like another");
     assert_eq!(
         licence
-            .contents(&mut Cursor::new(&climbing))
+            .contents(&mut Cursor::new(&climbing), &mut Budget::new(u64::MAX))
             .expect("its data"),
         b"licence"
     );
@@ -1079,7 +1188,7 @@ fn data_that_is_not_what_its_directory_says_is_refused_as_it_is_read() {
     let (a, b) = (&archive.entries[0], &archive.entries[1]);
     // A changed byte: not the CRC-32.
     let changed = patched(&bytes, usize::try_from(a.at).expect("small"), b"A");
-    let refused = a.contents(&mut Cursor::new(&changed));
+    let refused = a.contents(&mut Cursor::new(&changed), &mut Budget::new(u64::MAX));
     assert!(
         matches!(
             refused,
@@ -1094,7 +1203,7 @@ fn data_that_is_not_what_its_directory_says_is_refused_as_it_is_read() {
     let at = usize::try_from(b.at).expect("small");
     let broken = patched(&bytes, at, &[0xff; 4]);
     assert!(matches!(
-        b.contents(&mut Cursor::new(&broken)),
+        b.contents(&mut Cursor::new(&broken), &mut Budget::new(u64::MAX)),
         Err(Error::Contents {
             why: "does not decode",
             ..
@@ -1106,7 +1215,7 @@ fn data_that_is_not_what_its_directory_says_is_refused_as_it_is_read() {
         ..a.clone()
     };
     assert!(matches!(
-        longer.contents(&mut Cursor::new(&bytes)),
+        longer.contents(&mut Cursor::new(&bytes), &mut Budget::new(u64::MAX)),
         Err(Error::Contents {
             why: "ends before the size its directory names",
             ..
@@ -1117,7 +1226,7 @@ fn data_that_is_not_what_its_directory_says_is_refused_as_it_is_read() {
         ..a.clone()
     };
     assert!(matches!(
-        shorter.contents(&mut Cursor::new(&bytes)),
+        shorter.contents(&mut Cursor::new(&bytes), &mut Budget::new(u64::MAX)),
         Err(Error::Contents {
             why: "goes on past the size its directory names",
             ..
@@ -1130,7 +1239,7 @@ fn data_that_is_not_what_its_directory_says_is_refused_as_it_is_read() {
         ..b.clone()
     };
     assert!(matches!(
-        inflating.contents(&mut Cursor::new(&bytes)),
+        inflating.contents(&mut Cursor::new(&bytes), &mut Budget::new(u64::MAX)),
         Err(Error::Contents {
             why: "goes on past the size its directory names",
             ..
@@ -1138,11 +1247,14 @@ fn data_that_is_not_what_its_directory_says_is_refused_as_it_is_read() {
     ));
     // A disk that fails under it.
     assert!(matches!(
-        a.contents(&mut common::Failing),
+        a.contents(&mut common::Failing, &mut Budget::new(u64::MAX)),
         Err(Error::Read(_))
     ));
     let failing = common::FailingAfter::new(&bytes, a.at + 2);
-    assert!(matches!(a.contents(&mut { failing }), Err(Error::Read(_))));
+    assert!(matches!(
+        a.contents(&mut { failing }, &mut Budget::new(u64::MAX)),
+        Err(Error::Read(_))
+    ));
     // Read in pieces, and an empty one.
     let mut input = Cursor::new(&bytes);
     let mut data = a.data(&mut input).expect("its data");
@@ -1325,7 +1437,7 @@ fn every_strength_of_winzip_s_aes_and_pkware_s_strong_encryption_is_named() {
     let read = listed(&strong);
     assert_eq!(read.entries[0].encryption, Some(Encryption::Strong));
     assert!(matches!(
-        read.entries[0].contents(&mut Cursor::new(&strong)),
+        read.entries[0].contents(&mut Cursor::new(&strong), &mut Budget::new(u64::MAX)),
         Err(Error::Encrypted {
             encryption: Encryption::Strong,
             ..

@@ -677,8 +677,13 @@ fn member(url: &str, archive: &[u8], entry: &Entry) -> Result<Vec<u8>, Error> {
             .iter()
             .find(|candidate| candidate.name == name)
             .ok_or_else(|| refused("no such member".to_owned()))?;
+        // No more than the size the manifest pins: a larger member is
+        // refused before it is expanded.
         return found
-            .contents(&mut input)
+            .contents(
+                &mut input,
+                &mut atomos_archive_read::limits::Budget::new(entry.size),
+            )
             .map_err(|error| refused(atomos_error::said(&error)));
     }
     if Packing::of(url) == Some(Packing::TarGz) {

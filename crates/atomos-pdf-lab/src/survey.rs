@@ -286,10 +286,13 @@ fn members(
             let mut input = Cursor::new(archive);
             let read = atomos_archive_read::zip::read(&mut input, &limits)
                 .map_err(|error| unread(atomos_error::said(&error)))?;
+            // Every member kept is held until the survey has them all:
+            // together no more than their archive may be fetched as.
+            let mut budget = atomos_archive_read::limits::Budget::new(MOST_ARCHIVE_BYTES);
             for entry in read.entries {
                 if entry.kind == atomos_archive::zip::Kind::File && wanted(&entry.name) {
                     let bytes = entry
-                        .contents(&mut input)
+                        .contents(&mut input, &mut budget)
                         .map_err(|error| unread(atomos_error::said(&error)))?;
                     members.push((entry.name, bytes));
                 }

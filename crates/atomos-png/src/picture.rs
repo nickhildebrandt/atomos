@@ -198,9 +198,9 @@ pub fn read(png: &[u8], largest: u32) -> Result<Pixels, Error> {
             filter,
         });
     }
-    let channels: usize = match (depth, colour, interlace) {
-        (DEPTH, RGB, 0) => 3,
-        (DEPTH, RGB_AND_OPACITY, 0) => 4,
+    let (channels, bits): (usize, u32) = match (depth, colour, interlace) {
+        (DEPTH, RGB, 0) => (3, 24),
+        (DEPTH, RGB_AND_OPACITY, 0) => (4, 32),
         _ => {
             return Err(Error::Unread {
                 depth,
@@ -236,8 +236,8 @@ pub fn read(png: &[u8], largest: u32) -> Result<Pixels, Error> {
     }
     let stride = width as usize * channels;
     // Each row's filter and its pixels: no more, refused at the byte past
-    // them by the one bounded decoder. Within u64 by the bound on each side.
-    let expected = u64::from(height) * (u64::from(width) * channels as u64 + 1);
+    // them by the one bounded decoder.
+    let expected = crate::filtered_bytes(width, height, bits, false);
     let bounds = Bounds {
         expanded_bytes: expected,
         memory_bytes: PRESET_MEMORY,

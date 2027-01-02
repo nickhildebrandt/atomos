@@ -32,12 +32,17 @@
 //!
 //! An entry's data is read by [`Entry::data`]: stored and deflated --
 //! Debian's zlib -- held to the size and the CRC-32 its directory names
-//! ([`Checked`]). Another method's bytes are [`Entry::raw`], for the
-//! caller's decoder and the same check. An encrypted entry is listed with
-//! its encryption and its data refused: reading it waits for the
-//! sandboxed archive reader (roadmap M12.29). An entry's method,
-//! encryption, system, kind and time, and the format's numbers, are
-//! `atomos_archive::zip`'s, which its writer writes by.
+//! ([`Checked`]). Data held whole, by [`Entry::contents`] or
+//! [`Entry::bytes`], is charged to the caller's
+//! [`Budget`](crate::limits::Budget) before a byte of it is read, so that
+//! no caller holds an entry without a figure of its own; its first bytes
+//! alone, by [`Entry::head`], are what a caller judges it by first.
+//! Another method's bytes are [`Entry::raw`], for the caller's decoder and
+//! the same check. An encrypted entry is listed with its encryption and
+//! its data refused: reading it waits for the sandboxed archive reader
+//! (roadmap M12.29). An entry's method, encryption, system, kind and time,
+//! and the format's numbers, are `atomos_archive::zip`'s, which its writer
+//! writes by.
 
 mod data;
 mod names;
@@ -50,7 +55,7 @@ use atomos_archive::zip::layout::{
 };
 use atomos_archive::zip::{Civil, Encryption, Kind, Method, Stored, System};
 
-use crate::limits::{DEFLATE_RATIO, Limits};
+use crate::limits::{DEFLATE_RATIO, Limits, Spent};
 
 pub use data::Checked;
 
@@ -168,6 +173,17 @@ pub enum Error {
         name: String,
         /// Its method.
         method: Method,
+    },
+    /// An entry's data asked for whole that is more than its reader may
+    /// still hold: its size refused by the reader's
+    /// [`Budget`](crate::limits::Budget) before any of it was read.
+    #[error("the ZIP archive's entry `{name}` is more than its reader may still hold")]
+    Budget {
+        /// The entry.
+        name: String,
+        /// The charge the budget refused.
+        #[source]
+        spent: Spent,
     },
     /// An entry's data that does not decode, or not to what its directory
     /// says.

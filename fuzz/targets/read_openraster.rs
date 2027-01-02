@@ -14,23 +14,39 @@
 
 use atomos_openraster::{Error, limits::Limits};
 
+/// What a reading may hold: what a run can afford beside the fuzzer's own,
+/// so that the budget refuses an input before the process's memory does.
+const LIMITS: Limits = Limits::new(256 << 20);
+
 /// One run: the bytes read, and a project read written and read again.
 fn exercise(data: &[u8]) {
-    let Ok(loaded) = atomos_openraster::read(data, &Limits::default()) else {
+    let Ok(loaded) = atomos_openraster::read(data, &LIMITS) else {
         return;
     };
-    let written = match atomos_openraster::write(&loaded.project, &Limits::default()) {
+    let written = match atomos_openraster::write(&loaded.project, &LIMITS) {
         Ok(written) => written,
         // Its text escaped as XML escapes it -- an apostrophe six bytes
-        // where it was one -- a document grows past what the reader opens.
+        // where it was one -- a document grows past what the reader opens;
+        // and every entry stored, the file a project read near the budget
+        // is written as, or what its archive says it holds, may pass it.
         Err(Error::Unreadable(cause))
-            if matches!(*cause, Error::Document { .. } | Error::Documents { .. }) =>
+            if matches!(
+                *cause,
+                Error::Document { .. }
+                    | Error::Documents { .. }
+                    | Error::Large(_)
+                    | Error::Memory { .. }
+                    | Error::Archive(
+                        atomos_archive_read::zip::Error::Expanded { .. }
+                            | atomos_archive_read::zip::Error::Large { .. }
+                    )
+            ) =>
         {
             return;
         }
         Err(error) => panic!("a project read is written: {}", atomos_error::said(&error)),
     };
-    let again = atomos_openraster::read(&written, &Limits::default()).unwrap_or_else(|error| {
+    let again = atomos_openraster::read(&written, &LIMITS).unwrap_or_else(|error| {
         panic!("a project written is read: {}", atomos_error::said(&error))
     });
     assert_eq!(

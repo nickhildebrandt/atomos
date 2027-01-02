@@ -926,12 +926,12 @@ mod tests {
     }
 
     fn read_ok(text: &str) -> (Stack<Files>, Vec<Notice>) {
-        read(text.as_bytes(), &Limits::default())
+        read(text.as_bytes(), &Limits::new(1 << 30))
             .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
     }
 
     fn refusal(text: &str) -> String {
-        atomos_error::said(&read(text.as_bytes(), &Limits::default()).expect_err("refused"))
+        atomos_error::said(&read(text.as_bytes(), &Limits::new(1 << 30)).expect_err("refused"))
     }
 
     fn files(source: &str) -> Files {
@@ -1211,7 +1211,7 @@ mod tests {
         let limits = Limits {
             layers: 3,
             depth: 4,
-            ..Limits::default()
+            ..Limits::new(1 << 30)
         };
         let three = stack_of("<layer src=\"a\"/><stack><layer src=\"b\"/></stack>");
         assert!(read(three.as_bytes(), &limits).is_ok());
@@ -1231,7 +1231,7 @@ mod tests {
         ));
         let larger = Limits {
             document_bytes: 10,
-            ..Limits::default()
+            ..Limits::new(1 << 30)
         };
         assert!(matches!(
             read(three.as_bytes(), &larger),

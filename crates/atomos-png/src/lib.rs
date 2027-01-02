@@ -33,10 +33,17 @@
 //! its rows inflated by the one bounded decoder and deflated by zlib
 //! (decision 0251 as amended 2026-12-27); a picture from anyone else is the
 //! decode helper's (decision 0247).
+//!
+//! [`filtered_bytes`] says what a picture's image data inflates to, from
+//! its header's figures alone, for a reader that judges a PNG before it
+//! holds the rest.
 
 #![forbid(unsafe_code)]
 
 pub mod picture;
+mod scanlines;
+
+pub use scanlines::filtered_bytes;
 
 /// The signature every PNG begins with (section 5.2).
 pub const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];

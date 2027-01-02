@@ -14,12 +14,12 @@ use atomos_openraster::stack;
 
 /// One run: the bytes read, and a stack read written and read again.
 fn exercise(data: &[u8]) {
-    let Ok((read, _)) = stack::read(data, &Limits::default()) else {
+    let Ok((read, _)) = stack::read(data, &Limits::new(256 << 20)) else {
         return;
     };
     let written = stack::write(&read)
         .unwrap_or_else(|error| panic!("a stack read is written: {}", atomos_error::said(&error)));
-    let (again, notices) = stack::read(written.as_bytes(), &Limits::default())
+    let (again, notices) = stack::read(written.as_bytes(), &Limits::new(256 << 20))
         .unwrap_or_else(|error| panic!("a stack written is read: {}", atomos_error::said(&error)));
     assert_eq!(again, read, "a stack written back reads the same");
     assert_eq!(notices, [], "a stack written leaves nothing to pass over");

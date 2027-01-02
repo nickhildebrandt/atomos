@@ -19,9 +19,32 @@
 //! cropped screenshot kept what it was cropped from (aCropalypse,
 //! CVE-2023-21036) -- and no animation, whose frames a viewer and an
 //! editor would show differently.
+//!
+//! A picture's header is read from its first [`HEAD`] bytes alone
+//! ([`head`]), before the rest is expanded or walked, and says the most
+//! atomos reads the whole file to ([`Header::file_bytes`]): its image
+//! data taken twice over, an allowance chosen above what deflate's longest
+//! code makes of it, and a stated allowance for the chunks beside it. That
+//! is a bound of atomos's, not of PNG's: a PNG valid by its specification
+//! may be longer -- empty stored blocks of deflate, image data chunks of
+//! no bytes, more than the allowance of text or Exif beside the picture --
+//! and is refused as past it. A PNG of one pixel that carries two
+//! gibibytes is refused by its size before a byte past its header is
+//! read.
 
 /// The largest a side may be: 2^31 - 1 pixels (section 11.2.1).
 const LARGEST_SIDE: u32 = 0x7fff_ffff;
+
+/// The bytes a PNG's header ends at: the signature's eight, and the
+/// header's chunk, its data's thirteen framed by twelve (sections 5.2,
+/// 5.3 and 11.2.1).
+pub const HEAD: usize = 8 + 12 + 13;
+
+/// What a PNG may hold beside its image data: 16 MiB, for its signature,
+/// its header, its palette and its end, the ancillary chunks -- a colour
+/// profile of kilobytes to a few megabytes, text and Exif of a few
+/// kilobytes -- and the framing of image data cut into many small chunks.
+pub const ALLOWANCE: u64 = 16 << 20;
 
 /// How a PNG's samples make a pixel (section 6.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +62,16 @@ pub enum Colour {
 }
 
 impl Colour {
+    /// The samples a pixel of this colour has (section 6.1).
+    fn samples(self) -> u32 {
+        match self {
+            Self::Grey | Self::Indexed => 1,
+            Self::GreyAlpha => 2,
+            Self::Rgb => 3,
+            Self::RgbAlpha => 4,
+        }
+    }
+
     /// The colour of the colour type `code`, none for a type PNG has not.
     fn of(code: u8) -> Option<Self> {
         match code {
@@ -87,6 +120,27 @@ impl Header {
     pub fn decoded_bytes(&self) -> u64 {
         let sample = if self.depth == 16 { 2 } else { 1 };
         (u64::from(self.width) * u64::from(self.height)).saturating_mul(4 * sample)
+    }
+
+    /// The most bytes atomos reads a picture of this header to -- a bound
+    /// of atomos's choosing, which a PNG valid by its specification may
+    /// pass (empty deflate blocks or image data chunks, ancillary chunks
+    /// past [`ALLOWANCE`]): its image data, each scanline's filter byte and
+    /// its pixels ([`atomos_png::filtered_bytes`]), taken twice over -- the
+    /// allowance chosen for deflating it: every byte a literal of
+    /// deflate's longest code, fifteen bits (RFC 1951, section 3.2.7), is
+    /// under two bytes, which leaves a sixteenth for the blocks' headers
+    /// and the chunks' framing -- and [`ALLOWANCE`] beside it. It
+    /// saturates at `u64::MAX`, more than any budget.
+    #[must_use]
+    pub fn file_bytes(&self) -> u64 {
+        let filtered = atomos_png::filtered_bytes(
+            self.width,
+            self.height,
+            u32::from(self.depth) * self.colour.samples(),
+            self.interlaced,
+        );
+        filtered.saturating_mul(2).saturating_add(ALLOWANCE)
     }
 }
 
@@ -167,6 +221,30 @@ fn next<'a>(
         .map_err(|error| walked(error, length))
 }
 
+/// The header of the PNG `input` begins with: its signature and its first
+/// chunk, which must be its header, read from the walk `chunks` over it.
+fn first(chunks: &mut atomos_png::Chunks<'_>, input: &[u8]) -> Result<Header, Error> {
+    let first = next(chunks, input.len())?;
+    if &first.kind != b"IHDR" {
+        return Err(Error::Header {
+            why: "its first chunk is not its header",
+        });
+    }
+    header(first.data)
+}
+
+/// The header of a PNG whose first bytes are `input` -- [`HEAD`] of them
+/// hold it -- read and checked, its chunk's CRC-32 among it, and nothing
+/// after it: what a reader judges a picture by before it holds the rest.
+///
+/// # Errors
+///
+/// [`Error`], naming what of the signature or the header is wrong; a PNG
+/// whose bytes end before its header does has no end.
+pub fn head(input: &[u8]) -> Result<Header, Error> {
+    first(&mut atomos_png::read(input)?, input)
+}
+
 /// The header `data`, an `IHDR` chunk's, says.
 fn header(data: &[u8]) -> Result<Header, Error> {
     let refused = |why| Err(Error::Header { why });
@@ -210,13 +288,7 @@ fn header(data: &[u8]) -> Result<Header, Error> {
 /// [`Error`], naming what of the framing is wrong.
 pub fn read(input: &[u8]) -> Result<Header, Error> {
     let mut chunks = atomos_png::read(input)?;
-    let first = next(&mut chunks, input.len())?;
-    if &first.kind != b"IHDR" {
-        return Err(Error::Header {
-            why: "its first chunk is not its header",
-        });
-    }
-    let header = header(first.data)?;
+    let header = first(&mut chunks, input)?;
     let order = |kind: [u8; 4], why| Error::Order {
         kind: String::from_utf8_lossy(&kind).into_owned(),
         why,
@@ -307,7 +379,7 @@ enum Data {
 mod tests {
     use atomos_png::SIGNATURE;
 
-    use super::{Colour, Error, Header, read};
+    use super::{ALLOWANCE, Colour, Error, Header, read};
 
     fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
         atomos_png::framed(kind, data).expect("a chunk")
@@ -334,6 +406,39 @@ mod tests {
         chunks.push(chunk(*b"IDAT", &[1, 2, 3]));
         chunks.push(chunk(*b"IEND", &[]));
         png(&chunks)
+    }
+
+    /// Verifies: REQ-FORMAT-316. Technique: equivalence -- each colour
+    /// type, at a depth it takes. Oracle: specification -- a picture of
+    /// three by two is two scanlines, each a filter byte and its pixels'
+    /// bits filled to a byte, taken twice over, beside the allowance.
+    #[test]
+    fn the_most_a_picture_is_read_to_counts_the_samples_of_its_colour() {
+        let most = |colour, depth, interlaced| {
+            Header {
+                width: 3,
+                height: 2,
+                depth,
+                colour,
+                interlaced,
+            }
+            .file_bytes()
+                - ALLOWANCE
+        };
+        // A row of 3 pixels at 8 bits: 1 + 3 bytes, two rows, twice over.
+        assert_eq!(most(Colour::Grey, 8, false), 2 * 2 * (1 + 3));
+        // At 4 bits, the row's 12 bits fill 2 bytes.
+        assert_eq!(most(Colour::Indexed, 4, false), 2 * 2 * (1 + 2));
+        assert_eq!(most(Colour::GreyAlpha, 8, false), 2 * 2 * (1 + 6));
+        assert_eq!(most(Colour::GreyAlpha, 16, false), 2 * 2 * (1 + 12));
+        assert_eq!(most(Colour::Rgb, 8, false), 2 * 2 * (1 + 9));
+        assert_eq!(most(Colour::RgbAlpha, 16, false), 2 * 2 * (1 + 24));
+        // Adam7 of 3 by 2: passes 1, 4 and 6 a pixel each, pass 7 a row of
+        // three, the rest empty -- four scanlines of four-byte pixels.
+        assert_eq!(
+            most(Colour::RgbAlpha, 8, true),
+            2 * ((1 + 4) + (1 + 4) + (1 + 4) + (1 + 12))
+        );
     }
 
     #[test]

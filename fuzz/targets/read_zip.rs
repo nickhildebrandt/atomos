@@ -2,12 +2,13 @@
 
 //! A ZIP archive, as the Archive Manager and the vulnerability scan read one
 //! (§7: every parser boundary): its end, ZIP64's, its central directory and
-//! each local header held to it, then every entry's data -- stored or
-//! inflated, held to its size and CRC-32 -- as far as it goes: the reader
-//! answers or refuses, never panics, and stops. And as a build takes one
-//! file of a release's archive (`atomos_engine::download::entry_of`): each
-//! entry found again by its whole name, the one it is, and its data
-//! streamed out no further than its size and one byte.
+//! each local header held to it, then every entry's head and its data --
+//! stored or inflated, held to its size and CRC-32, charged to a budget --
+//! as far as it goes: the reader answers or refuses, never panics, and
+//! stops. And as a build takes one file of a release's archive
+//! (`atomos_engine::download::entry_of`): each entry found again by its
+//! whole name, the one it is, and its data streamed out no further than
+//! its size and one byte.
 //!
 //! Its input comes from a file the Archive Manager opens, OSV's archive of
 //! advisories and a font project's release archive. Its seeds are archives
@@ -20,7 +21,7 @@
 
 use std::io::{Cursor, Read as _};
 
-use atomos_archive_read::limits::Limits;
+use atomos_archive_read::limits::{Budget, Limits};
 use atomos_archive_read::zip;
 
 fn exercise(data: &[u8]) {
@@ -33,8 +34,13 @@ fn exercise(data: &[u8]) {
     };
     let mut archive = Cursor::new(data);
     if let Ok(read) = zip::read(&mut archive, &limits) {
+        // Every entry held whole, each charged to one budget, a part of the
+        // archive's bound, so that the charge refuses as well as passes;
+        // and each one's head, as a reader judges an entry first.
+        let mut budget = Budget::new(limits.expanded_bytes / 2);
         for entry in &read.entries {
-            let _ = entry.contents(&mut archive);
+            let _ = entry.head(&mut archive, 64);
+            let _ = entry.contents(&mut archive, &mut budget);
         }
         for entry in &read.entries {
             let found = read.named(&entry.name);

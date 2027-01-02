@@ -50,6 +50,85 @@ impl Limits {
     }
 }
 
+/// What a caller may still hold in memory of entries' data read whole: a
+/// figure of its own, charged with an entry's size before its data is read
+/// into memory -- [`crate::zip::Entry::contents`] and
+/// [`crate::zip::Entry::bytes`] take one, so that no caller holds an entry
+/// without saying what it may hold. The archive's [`Limits`] bound what
+/// the archive says it holds; a budget bounds what its reader holds, every
+/// entry it keeps and whatever else the caller charges to the same figure
+/// -- a picture's decoded pixels beside its file. A caller that holds its
+/// entries one at a time, each dropped before the next, gives each a
+/// budget of its own.
+///
+/// It is neither `Clone` nor `Copy`: a copy charged in its place would
+/// leave the caller's figure as it was, so the one budget is lent, never
+/// duplicated --
+///
+/// ```compile_fail,E0382
+/// use atomos_archive_read::limits::Budget;
+/// let budget = Budget::new(1);
+/// let copy = budget;
+/// let _ = (budget.left(), copy.left());
+/// ```
+///
+/// -- where the same lines with the copy lent instead compile (the test
+/// `a_budget_is_lent_and_never_copied_and_its_twin_compiles`).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Budget {
+    /// The figure it began with.
+    limit: u64,
+    /// What is left of it.
+    left: u64,
+}
+
+impl Budget {
+    /// A budget of `limit` bytes, none of them charged.
+    #[must_use]
+    pub const fn new(limit: u64) -> Self {
+        Self { limit, left: limit }
+    }
+
+    /// The figure it began with.
+    #[must_use]
+    pub const fn limit(&self) -> u64 {
+        self.limit
+    }
+
+    /// What is left of it.
+    #[must_use]
+    pub const fn left(&self) -> u64 {
+        self.left
+    }
+
+    /// `bytes` charged, where that many are left; where not, nothing is
+    /// charged.
+    ///
+    /// # Errors
+    ///
+    /// [`Spent`], for more bytes than are left.
+    pub fn charge(&mut self, bytes: u64) -> Result<(), Spent> {
+        self.left = self.left.checked_sub(bytes).ok_or(Spent {
+            asked: bytes,
+            left: self.left,
+            limit: self.limit,
+        })?;
+        Ok(())
+    }
+}
+
+/// A charge a [`Budget`] refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{asked} bytes asked of a budget of {limit}, where {left} are left")]
+pub struct Spent {
+    /// The bytes asked.
+    pub asked: u64,
+    /// The bytes left.
+    pub left: u64,
+    /// The figure the budget began with.
+    pub limit: u64,
+}
+
 /// The most deflate expands: 258 bytes from a code of a bit, 1032 from a
 /// byte (RFC 1951's longest match by its shortest code). No deflated stream
 /// expands further, so a ZIP entry that says it does is a lie, whatever
@@ -83,7 +162,43 @@ impl Default for Limits {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFLATE_RATIO, Limits};
+    use super::{Budget, DEFLATE_RATIO, Limits, Spent};
+
+    /// Verifies: REQ-FORMAT-315. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_budget_is_charged_what_is_left_and_refuses_one_byte_more() {
+        let mut budget = Budget::new(10);
+        assert_eq!(budget.charge(4), Ok(()));
+        assert_eq!((budget.limit(), budget.left()), (10, 6));
+        assert_eq!(
+            budget.charge(7),
+            Err(Spent {
+                asked: 7,
+                left: 6,
+                limit: 10
+            })
+        );
+        assert_eq!(budget.left(), 6, "a refused charge charges nothing");
+        assert_eq!(budget.charge(6), Ok(()));
+        assert_eq!(budget.left(), 0);
+        assert_eq!(budget.charge(0), Ok(()));
+        assert_eq!(
+            atomos_error::said(&budget.charge(1).expect_err("spent")),
+            "1 bytes asked of a budget of 10, where 0 are left"
+        );
+    }
+
+    /// The compiling twin of [`Budget`]'s `compile_fail` example: the
+    /// budget lent rather than copied, so that the example is refused for
+    /// the copy alone (stable rustdoc checks no error's code). Verifies:
+    /// REQ-FORMAT-315. Technique: example. Oracle: specification.
+    #[test]
+    fn a_budget_is_lent_and_never_copied_and_its_twin_compiles() {
+        let mut budget = Budget::new(1);
+        let lent = &mut budget;
+        assert_eq!(lent.charge(1), Ok(()));
+        assert_eq!((budget.left(), budget.limit()), (0, 1));
+    }
 
     #[test]
     fn a_name_is_held_to_its_bound_and_no_further() {

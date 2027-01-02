@@ -11,14 +11,25 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::io::Cursor;
+use std::io::{Cursor, Read};
 
+use atomos_archive::zip::{Header, Method, Writer};
 use atomos_openraster::limits::Limits;
-use atomos_openraster::stack::{Composite, Group, Layer, Node, Properties, Resolution, Stack};
+use atomos_openraster::stack::{
+    Composite, Files, Group, Layer, Node, Properties, Resolution, Stack,
+};
 use atomos_openraster::svg::{
     Cap, Drawing, Figure, IDENTITY, Join, Paint, Point, Segment, Shape, Style, Text,
 };
 use atomos_openraster::{Content, Editable, Loaded, Original, Project, read};
+
+/// What the tests' readings may hold: a gibibyte, far past what any of
+/// their projects holds but where a test says its own.
+pub(crate) const MEMORY: u64 = 1 << 30;
+
+/// The limits the tests read and write under: [`MEMORY`], and every other
+/// bound at its stated figure.
+pub(crate) const LIMITS: Limits = Limits::new(MEMORY);
 
 /// The colour of a pixel of the sample's photo at `x`, `y`.
 pub(crate) fn photo(x: u32, y: u32) -> [u8; 4] {
@@ -284,14 +295,108 @@ pub(crate) fn project() -> Project<'static> {
     }
 }
 
-/// `project` written under the default limits.
+/// `project` written under [`LIMITS`].
 pub(crate) fn written(project: &Project<'_>) -> Vec<u8> {
-    atomos_openraster::write(project, &Limits::default())
+    atomos_openraster::write(project, &LIMITS)
         .unwrap_or_else(|error| panic!("written: {}", atomos_error::said(&error)))
 }
 
-/// `bytes` read under the default limits, or the test fails with why.
+/// `bytes` read under [`LIMITS`], or the test fails with why.
 pub(crate) fn loaded(bytes: &[u8]) -> Loaded<'_> {
-    read(bytes, &Limits::default())
-        .unwrap_or_else(|error| panic!("read: {}", atomos_error::said(&error)))
+    read(bytes, &LIMITS).unwrap_or_else(|error| panic!("read: {}", atomos_error::said(&error)))
+}
+
+/// The bytes of a PNG's signature and its header's chunk: where a private
+/// chunk goes in [`padded`].
+const HEAD: usize = 8 + 12 + 13;
+
+/// A PNG of one pixel of eight-bit grey with a private ancillary chunk
+/// `zeRo` of `padding` zeros after its header -- a PNG every reader takes,
+/// each CRC-32 summed -- as a stream that never holds the zeros, and its
+/// length: what the project's reader must judge by its header before it
+/// holds it.
+pub(crate) fn padded(padding: u32) -> (impl Read, u64) {
+    let png = grey(1, 1, |_, _| 0);
+    let (head, rest) = png.split_at(HEAD);
+    let zeros = [0; 1 << 12];
+    let mut register = atomos_checksum::IEEE.update(!0, b"zeRo");
+    let mut left = usize::try_from(padding).expect("a length");
+    while left > 0 {
+        let part = left.min(zeros.len());
+        register = atomos_checksum::IEEE.update(register, &zeros[..part]);
+        left -= part;
+    }
+    let mut before = head.to_vec();
+    before.extend(padding.to_be_bytes());
+    before.extend(b"zeRo");
+    let mut after = (!register).to_be_bytes().to_vec();
+    after.extend_from_slice(rest);
+    let length = (before.len() + after.len()) as u64 + u64::from(padding);
+    let stream = Cursor::new(before)
+        .chain(std::io::repeat(0).take(u64::from(padding)))
+        .chain(Cursor::new(after));
+    (stream, length)
+}
+
+/// A project file of a layer for each of `layers`, one pixel each, beside
+/// its composite `merged` and its `thumbnail`: every picture [`padded`] by
+/// its figure and deflated where its flag says, the layers named
+/// `data/<n>.png` in the stack's order and read first, written in the
+/// order the writer writes a project.
+pub(crate) fn padded_project(
+    layers: &[(u32, bool)],
+    merged: (u32, bool),
+    thumbnail: (u32, bool),
+) -> Vec<u8> {
+    let nodes = (1..=layers.len())
+        .map(|n| {
+            Node::Layer(Layer {
+                properties: named(&format!("{n}")),
+                x: 0,
+                y: 0,
+                content: Files {
+                    source: format!("data/{n}.png"),
+                    extension: None,
+                },
+            })
+        })
+        .collect();
+    let stack = atomos_openraster::stack::write(&Stack {
+        width: 1,
+        height: 1,
+        resolution: None,
+        nodes,
+    })
+    .unwrap_or_else(|error| panic!("a stack: {}", atomos_error::said(&error)));
+    let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+    let mut put = |name: &str, data: &mut dyn Read, size: u64, deflated: bool| {
+        let header = Header {
+            mtime: None,
+            method: if deflated {
+                Method::Deflated
+            } else {
+                Method::Stored
+            },
+            ..Header::file(name)
+        };
+        writer
+            .put(&header, data, size)
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+    };
+    put("mimetype", &mut &b"image/openraster"[..], 16, false);
+    put("stack.xml", &mut stack.as_bytes(), stack.len() as u64, true);
+    let names = [
+        "mergedimage.png".to_owned(),
+        "Thumbnails/thumbnail.png".to_owned(),
+    ]
+    .into_iter()
+    .chain((1..=layers.len()).map(|n| format!("data/{n}.png")));
+    let pictures = [merged, thumbnail]
+        .into_iter()
+        .chain(layers.iter().copied());
+    for (name, (padding, deflated)) in names.zip(pictures) {
+        let (mut stream, length) = padded(padding);
+        put(&name, &mut stream, length, deflated);
+    }
+    writer.finish().expect("finished").into_inner()
 }

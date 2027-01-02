@@ -32,11 +32,15 @@
 //! refused, and an encrypted entry where it is read -- the `mimetype` must
 //! come first, stored, and say what it must; only the names the stack
 //! refers to are read, each a name of a file inside the archive, and each
-//! once; every PNG's framing is checked and its header read before any
-//! picture is decoded ([`png`]), and the pictures together held to a
-//! budget of decoded bytes; the documents are read by atomos's one XML
-//! reader (`atomos-xml`), without a document type, each held to its size
-//! and its depth and all of them to a budget of bytes.
+//! once; every PNG's header is read from its first bytes and the picture
+//! held to the most atomos reads a picture of that header to -- a bound
+//! of atomos's, not of PNG's -- before the rest is expanded,
+//! and its framing checked before any picture is decoded ([`png`]); what
+//! the reading holds -- the file, every entry expanded, every picture
+//! decoded -- is charged to one figure its caller sets before it is held;
+//! the documents are read by atomos's one XML reader (`atomos-xml`),
+//! without a document type, each held to its size and its depth and all
+//! of them to a budget of bytes.
 //!
 //! **Writing reads back**: [`write()`] hands over only a file [`read`] takes
 //! under the same limits, so that no project is saved that cannot be
@@ -55,6 +59,8 @@ mod numbers;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+
+use atomos_archive_read::limits::Spent;
 
 pub use container::{read, write};
 
@@ -234,11 +240,34 @@ pub enum Error {
         /// The bound.
         limit: u32,
     },
-    /// Pictures that decode to more than the budget.
-    #[error("the project's pictures decode to more than the {limit} bytes they may")]
-    Pixels {
-        /// The bound.
-        limit: u64,
+    /// A file larger than its reading may hold.
+    #[error("the project's file is more than its reading may hold")]
+    Large(#[source] Spent),
+    /// An entry expanded, or a picture decoded, past what the reading may
+    /// still hold: refused before it is.
+    #[error("the project's entry `{name}` is more than its reading may still hold, {what}")]
+    Memory {
+        /// The entry.
+        name: String,
+        /// What of it was charged: its data expanded, or its pixels decoded.
+        what: &'static str,
+        /// The charge the reading's budget refused.
+        #[source]
+        spent: Spent,
+    },
+    /// A picture larger than atomos reads a picture of its header to
+    /// ([`png::Header::file_bytes`]): a bound of atomos's, which a PNG
+    /// valid by its specification may pass.
+    #[error(
+        "the project's picture `{name}` is {size} bytes, where a picture of its header may be {most} at the most"
+    )]
+    Overlong {
+        /// The entry.
+        name: String,
+        /// Its size.
+        size: u64,
+        /// The most atomos reads a picture of its header to.
+        most: u64,
     },
     /// A picture that is not what its place requires.
     #[error("the project's picture `{name}` {why}")]

@@ -37,6 +37,9 @@ atomos-xml = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The CRC-32 of a padded PNG's chunk, summed over zeros a test streams and
+# never holds: the workspace's one CRC-32, PNG's and ZIP's.
+atomos-checksum = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A float a property test draws from a range, by the testkit's one way

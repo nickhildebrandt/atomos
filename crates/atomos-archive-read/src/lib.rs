@@ -35,7 +35,8 @@
 //!   entries, a name's length, metadata read into memory, what an archive
 //!   may expand to, how far one entry may expand per byte it stores, a
 //!   decoder's memory and a set's volumes. The `ar` reader copies and
-//!   expands nothing, and holds none of them.
+//!   expands nothing, and holds none of them. Beside them, the budget a
+//!   caller holds the ZIP entries it reads whole to ([`limits::Budget`]).
 //!
 //! A reader believes no byte it has not checked: a header's checksum, a
 //! number's digits, a record's length, a local header against its central
