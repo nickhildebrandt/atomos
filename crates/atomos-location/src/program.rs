@@ -54,8 +54,8 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::message::location::{
     LOCATION_CALLER_REFUSED, LOCATION_LOOKUP_FAILED, LOCATION_LOOKUP_WITHOUT_SERVICE,
-    LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_SERVICE_STARTED, LOCATION_SERVICE_STOPPED,
-    LOCATION_SESSION_STARTED,
+    LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_OFFSET_NOT_MOVED, LOCATION_SERVICE_STARTED,
+    LOCATION_SERVICE_STOPPED, LOCATION_SESSION_STARTED,
 };
 use atomos_revocation::machine::Renewal;
 use atomos_secret::SecretString;
@@ -274,37 +274,77 @@ pub type Look = Arc<dyn Fn(&[u8]) -> Result<Answer, crate::asking::Error> + Send
 /// A lookup's answer, as its thread hands it to the loop.
 type Answered = (Ask, Result<Answer, crate::asking::Error>);
 
-/// The offset kept at `path`, moved on to `hour` (hours since 1970), and
-/// written back there: drawn afresh where none is kept or what is kept
-/// does not read -- said in `journal`, since an application could average
-/// the answers of two offsets.
+/// The offset kept at `path`, moved on to `hour` (`moved_on`); or, where
+/// none is kept or what is kept does not read, one drawn afresh and kept
+/// there -- the latter said in `journal`, since an application could
+/// average the answers of two offsets. A fresh one is served only once it
+/// is kept, so that a start after a write refused cannot draw a second
+/// offset; one that was kept is served whether or not it could be moved,
+/// so that a start on a full place needs no room (startsonfullplace).
 ///
 /// # Errors
 ///
-/// What the machine's randomness, or the file's write, fails with.
+/// What the machine's randomness, the file's read other than its absence,
+/// or a fresh offset's write fails with.
 pub fn kept_offset(
     path: &std::path::Path,
     hour: u64,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Offset, std::io::Error> {
     let entropy = entropy()?;
-    let offset = match std::fs::read_to_string(path) {
+    let unread = match std::fs::read_to_string(path) {
         Ok(text) => match Offset::read(&text) {
-            Ok(offset) => offset.at(hour, entropy),
-            Err(error) => {
-                journal.say(
-                    Priority::Warning,
-                    &LOCATION_OFFSET_DRAWN_AFRESH,
-                    format_args!("the kept offset is drawn afresh: {}", said(&error)),
-                );
-                Offset::drawn(hour, entropy)
-            }
+            Ok(kept) => return Ok(moved_on(kept, hour, entropy, path, journal)),
+            Err(error) => Some(error),
         },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Offset::drawn(hour, entropy),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
+    let offset = Offset::drawn(hour, entropy);
     keep(path, &offset)?;
+    // Said once it answers: a fresh offset not kept answers nobody.
+    if let Some(error) = unread {
+        journal.say(
+            Priority::Warning,
+            &LOCATION_OFFSET_DRAWN_AFRESH,
+            format_args!("the kept offset is drawn afresh: {}", said(&error)),
+        );
+    }
     Ok(offset)
+}
+
+/// `kept`, the offset kept at `path`, moved on to `hour` by `entropy` and
+/// kept there where it moved -- nothing written where it stands as it is.
+/// Where the moved one cannot be kept, that is said in `journal` and `kept`
+/// goes on standing, unmoved, until the next hour tries again
+/// ([`Offset::standing_at`]): an application is answered by the offset it
+/// was answered by before, never by one the disk does not hold, which a
+/// start after it could not find again.
+fn moved_on(
+    kept: Offset,
+    hour: u64,
+    entropy: [u8; 16],
+    path: &std::path::Path,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Offset {
+    let moved = kept.at(hour, entropy);
+    if moved == kept {
+        return kept;
+    }
+    match keep(path, &moved) {
+        Ok(()) => moved,
+        Err(error) => {
+            journal.say(
+                Priority::Warning,
+                &LOCATION_OFFSET_NOT_MOVED,
+                format_args!(
+                    "the offset stands unmoved, since it could not be kept: {}",
+                    said(&error)
+                ),
+            );
+            kept.standing_at(hour)
+        }
+    }
 }
 
 /// `offset` written to `path`, readable by the service alone, whole or
@@ -398,7 +438,8 @@ pub enum Stopped {
     /// The socket could not be made not to wait.
     #[error("the socket could not be made not to wait")]
     Blocking(#[source] std::io::Error),
-    /// The offset could not be moved on to the hour and kept.
+    /// The machine's randomness, which moves the offset on to the hour,
+    /// could not be read.
     #[error("the offset could not be moved on")]
     Moved(#[source] std::io::Error),
     /// The wait for the socket, the pipe and the connections failed.
@@ -455,10 +496,8 @@ fn served(
         let boot = boot_time();
         let hour = hour_of(SystemTime::now());
         if hour > service.offset().hour() {
-            let moved = service
-                .offset()
-                .at(hour, entropy().map_err(Stopped::Moved)?);
-            keep(&running.offset, &moved).map_err(Stopped::Moved)?;
+            let entropy = entropy().map_err(Stopped::Moved)?;
+            let moved = moved_on(*service.offset(), hour, entropy, &running.offset, journal);
             service.moved(moved);
         }
         for out in service.step(boot) {

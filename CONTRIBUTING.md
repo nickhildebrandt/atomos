@@ -11185,6 +11185,35 @@ where their writer marks them.
   -- growth driven by time, the allocator's retention and the process's
   size, kernel and GPU memory, real hardware -- over hours of the whole
   session.
+- **A program that keeps something starts on its full place** (roadmap
+  M0.804). A start that only needs what is there writes nothing, or says
+  its write's failure and goes on; only what a later act stores is
+  refused. A sync of what is clean and a removal need no room
+  (measurement 0595), but a write of what the program already holds --
+  its key again, its offset again, by the one replacement, which stages
+  a new name -- fails on a full place, and a start that refused for it
+  would take a person's secrets, or a machine's service, away for want of
+  one block. One rule in the kit holds it, never a test per program:
+  `atomos_testkit::full_place`. Its table (`KEPT`) names every program of
+  atomos's table of programs that keeps a place -- a unit's
+  `StateDirectory=` or `CacheDirectory=`, a place of the person's home,
+  one it is told, the ESP, the pool -- and `KEEPS_NOTHING` every other
+  service, so that a new service, a place the state model keeps on a
+  pool or a place of the home a session's program writes is red until it
+  is in one of them; each row is its program's own target `full_place`'s,
+  which holds its rows to the table. A row lays what the program keeps by its own writer,
+  on a file system of a few megabytes in a user and a mount namespace of
+  the test's own, fills it to its last block and its last name -- proved
+  by one byte and one name more refused -- and starts the program there
+  by the library's function its `main` calls for the steps of its start
+  that touch the place, never a reader beside them, so that a write put
+  into those steps is started by the row too -- and asks it one thing it
+  holds. A place a process cannot
+  fill -- the ESP PID 1 reads, the pool -- is held by the one QEMU test
+  that starts a machine on a full ESP and a full pool
+  (`full_place::MACHINE`); a program that starts only for an act of a
+  person's -- an update, a backup -- is named as such, since its act
+  stores and may be refused.
 
 ### The accuracy statement
 

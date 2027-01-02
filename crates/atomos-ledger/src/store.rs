@@ -340,7 +340,13 @@ impl Directory {
 /// `syncfs(2)` answer for one (`EIO`, `ENOSPC`, `EDQUOT`), or a name given
 /// whose directory's sync failed after ([`Unflushed`]). Any other answer --
 /// a name taken, a file where a directory goes -- leaves nothing written
-/// that a sync did not take, and the store goes on.
+/// that a sync did not take, and the store goes on. A full place alone is
+/// no such answer: the sync of a clean file, of a clean directory and of
+/// one a name was taken from answers 0 on OpenZFS at its quota, on ext4 and
+/// on FAT with no block left (measurement 0595), so an `ENOSPC` from a sync
+/// is a write before it that did not reach the disk, and an open of a store on a full
+/// place -- its lock there, nothing staged, the root synced ([`Store::held`])
+/// -- starts.
 fn unsynced(error: &io::Error) -> bool {
     Unflushed::is(error)
         || Errno::from_io_error(error)

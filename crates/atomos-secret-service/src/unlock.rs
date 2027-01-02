@@ -139,9 +139,10 @@ impl From<store::Error> for Error {
 /// needs no more than -- and proven on the disk only before the first
 /// change sealed under it is kept ([`Kept::proven`]), so that a start on
 /// a full home writes nothing (secretsroom) but the sweep of a stopped
-/// start's staged copy, whose failure on a full home is
-/// 03-startsonfullplace's, and nothing is sealed under a key that may not
-/// be on the disk (assurance-r6-1).
+/// start's staged copy -- a name taken away and its directory synced,
+/// neither of which asks a full home for room (measurement 0595), held by
+/// `atomos-secret-service`'s target `full_place` -- and nothing is sealed
+/// under a key that may not be on the disk (assurance-r6-1).
 #[derive(Debug)]
 pub struct Kept {
     /// The key.

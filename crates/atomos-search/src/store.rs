@@ -32,8 +32,12 @@
 use std::io::Write as _;
 use std::path::Path;
 
+use atomos_journal::Priority;
+use atomos_journal::field::{Field, Personal};
+use atomos_journal::message::search::SEARCH_KEPT_INDEX_UNREAD;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
+use crate::follower::Say;
 use crate::names::{Kind, Names, Node, ROOT, is_name};
 
 /// What a file of the index starts with.
@@ -168,6 +172,33 @@ pub fn keep(names: &Names, path: &Path) -> Result<(), std::io::Error> {
         Existing::Replaced,
         |mut file| file.write_all(&bytes),
     )
+}
+
+/// The names kept at `path` by the last session, as the service's start
+/// reads them before it answers: none where there are none or they are
+/// refused, which is said by `say`. It writes nothing: a start on a full
+/// home reads what it kept there as on any other (REQ-FILE-13), and the
+/// index is kept again only by the follower, after its first walk.
+#[must_use]
+pub fn kept(path: &Path, say: Say<'_>) -> Option<Names> {
+    let refused = match std::fs::read(path) {
+        Ok(bytes) => match read(&bytes) {
+            Ok(names) => return Some(names),
+            Err(error) => atomos_error::said(&error),
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => atomos_error::said(&error),
+    };
+    say(
+        Priority::Notice,
+        &SEARCH_KEPT_INDEX_UNREAD,
+        &format!(
+            "the index kept by the last session is not read, and the home is walked before it \
+             answers: {refused}"
+        ),
+        &[Field::new(crate::follower::PATH, &Personal(path))],
+    );
+    None
 }
 
 #[cfg(test)]

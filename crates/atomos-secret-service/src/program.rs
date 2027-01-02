@@ -80,7 +80,7 @@ use atomos_serving::{Caps, Place, Served, Serving};
 use atomos_syscall_process::kept::Directory;
 
 use crate::service::{Caller, Outcome, Program, Service};
-use crate::store;
+use crate::store::{self, Store};
 use crate::transfer::Peer;
 use crate::unlock;
 
@@ -401,8 +401,7 @@ fn serving(
     atomos_syscall::process::set_dumpable(false)
         .map_err(std::io::Error::from)
         .map_err(Error::Undumpable)?;
-    let kept = made(&places.data, "data")?;
-    let (key, store) = unlock::kept(&kept, &places.data, now()).map_err(Error::had)?;
+    let (kept, key, store) = opened(&places.data, now())?;
     let mut bus = Connection::open(&places.bus, PATIENCE).map_err(|source| Error::Unreached {
         address: places.bus.clone(),
         source,
@@ -493,6 +492,25 @@ fn keeping(
     mut key: unlock::Kept,
 ) -> impl FnMut(&[u8]) -> Result<(), store::Error> + 'static {
     move |bytes: &[u8]| store::keep(bytes, &data, key.proven(&kept)?)
+}
+
+/// What the provider's start opens in `directory`, its data place, at
+/// `now`, before it answers a client: the directory made the person's
+/// alone where it is not there and opened as its kept place, its key found
+/// or made ([`unlock::kept`]) and its store opened under it
+/// ([`Store::open`]). Where the key is there, it writes nothing but the
+/// sweep of a stopped start's copy of the key -- a name taken away and its
+/// directory synced, which a full home answers (measurement 0595) -- so
+/// that a start on a full home serves what it kept there (REQ-FILE-13).
+///
+/// # Errors
+///
+/// [`Error`]: a directory not the person's alone, a key that cannot be
+/// read or made, or a store that does not open under it.
+pub fn opened(directory: &Path, now: u64) -> Result<(Directory, unlock::Kept, Store), Error> {
+    let kept = made(directory, "data")?;
+    let (key, store) = unlock::kept(&kept, directory, now).map_err(Error::had)?;
+    Ok((kept, key, store))
 }
 
 /// `directory`, the provider's `role` directory, the person's alone: made

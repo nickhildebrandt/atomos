@@ -1537,16 +1537,20 @@ const TAKEN_BETWEEN: &str =
 /// meanwhile, said as a name taken whether the file system answers EEXIST
 /// or ENOTEMPTY -- built for the host and handed to the pooled machine,
 /// run by root with its temporary directory on a dataset of its own below
-/// the pool's root, made there and destroyed again. Atomos's own data lies
-/// on OpenZFS; the build hosts' disks hold XFS and tmpfs.
-pub(crate) fn a_move_s_place_taken_between_is_refused_on_openzfs(at: &Path) {
-    let tests = a_crate_s_library_tests(at, "atomos-syscall-process");
+/// the pool's root, made there and destroyed again: `tests`, built in `at`
+/// ([`a_crate_s_library_tests`]), on the machine reached through `port` as
+/// root by `root`. Atomos's own data lies on OpenZFS; the build hosts'
+/// disks hold XFS and tmpfs.
+pub(crate) fn a_move_s_place_taken_between_is_refused_on_openzfs(
+    port: u16,
+    root: &Path,
+    tests: &[u8],
+) {
     let limit = Timeout::Scenario.duration().as_secs();
-    let (_machine, port, root, _) = booted_on_its_pool(at);
     let (ran, said) = handed_as(
         "root",
         port,
-        &root,
+        root,
         &format!(
             "zfs create -o mountpoint=/root/replaced data/atomos-replaced && \
              stat -f -c 'FILE SYSTEM %T' /root/replaced && \
@@ -1555,7 +1559,7 @@ pub(crate) fn a_move_s_place_taken_between_is_refused_on_openzfs(at: &Path) {
              --exact {TAKEN_BETWEEN} --test-threads=1; ended=$?; \
              zfs destroy -r data/atomos-replaced; rm -f /root/replacement-tests; exit $ended"
         ),
-        &tests,
+        tests,
     );
     assert!(
         ran && said.contains("FILE SYSTEM zfs")

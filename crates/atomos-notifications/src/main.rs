@@ -50,8 +50,8 @@ use atomos_directories::{Base, Directories};
 use atomos_event_loop::{EventLoop, Generic, PostAction, Signals};
 use atomos_journal::Priority;
 use atomos_journal::message::notifications::{
-    NOTIFICATIONS_NOT_SERVED, NOTIFICATIONS_RECORD_NOT_READ, NOTIFICATIONS_RECORD_NOT_WRITTEN,
-    NOTIFICATIONS_RECORD_WRITTEN_AGAIN, NOTIFICATIONS_SERVING, NOTIFICATIONS_STOPPING,
+    NOTIFICATIONS_NOT_SERVED, NOTIFICATIONS_RECORD_NOT_WRITTEN, NOTIFICATIONS_RECORD_WRITTEN_AGAIN,
+    NOTIFICATIONS_SERVING, NOTIFICATIONS_STOPPING,
 };
 use atomos_notifications::caller;
 use atomos_notifications::command_line::COMMAND_LINE;
@@ -204,18 +204,7 @@ fn run() -> Result<Infallible, Error> {
     let address = address::of_the_process(Bus::Session)?;
     let directories = Directories::of_this_process();
     let state = directories.base(Base::State).map_err(Error::NoState)?;
-    let path = record::path(state);
-    let store = record::load(&path).unwrap_or_else(|error| {
-        atomos_journal::say(
-            Priority::Warning,
-            &NOTIFICATIONS_RECORD_NOT_READ,
-            format_args!(
-                "{}; starting with no notifications",
-                atomos_error::said(&error)
-            ),
-        );
-        Store::default()
-    });
+    let (path, store) = record::started(state);
     let mut bus = Connection::open(&address, CALL)?;
     for name in NAMES {
         if bus.request_name(name, DO_NOT_QUEUE, CALL)? != PRIMARY {

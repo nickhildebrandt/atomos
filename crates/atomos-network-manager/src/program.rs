@@ -1815,8 +1815,12 @@ pub fn bound(
 /// Layer U as the service starts with it: on a machine where persons sit
 /// -- one with a profiles' directory, `store` --, the profiles it keeps,
 /// each file it cannot read said, joined again as `retained` says, a
-/// checkpoint that was open rolled back and said; empty elsewhere.
-fn profiles_at(
+/// checkpoint that was open rolled back and said; empty elsewhere. It
+/// writes nothing: a start on a full place takes up the profiles it kept
+/// there as on any other (REQ-FILE-13), and a profile is kept only as a
+/// person keeps it, a later act.
+#[must_use]
+pub fn profiles_at(
     store: Option<&Profiles>,
     retained: &Retained,
     plan: &Plan,

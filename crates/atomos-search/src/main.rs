@@ -36,9 +36,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_directories::Directories;
 use atomos_journal::entry::Entry;
 use atomos_journal::field::{Field, Personal};
-use atomos_journal::message::search::{
-    SEARCH_KEPT_INDEX_UNREAD, SEARCH_NOT_SERVING, SEARCH_SERVING,
-};
+use atomos_journal::message::search::{SEARCH_NOT_SERVING, SEARCH_SERVING};
 use atomos_journal::{Journal, Priority, Stream};
 use atomos_search::command_line::COMMAND_LINE;
 use atomos_search::follower;
@@ -176,7 +174,7 @@ fn served() -> Result<(), Error> {
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
         .min(WALKERS);
-    let index = Arc::new(RwLock::new(match kept_names(&kept) {
+    let index = Arc::new(RwLock::new(match store::kept(&kept, &say) {
         Some(names) => Index::kept(home, names, threads),
         None => Index::new(home, Names::new(), threads),
     }));
@@ -221,27 +219,4 @@ fn served() -> Result<(), Error> {
     });
     served?;
     Ok(followed?)
-}
-
-/// The names kept at `kept` by the last session; none where there are none
-/// or they are refused, which is said.
-fn kept_names(kept: &Path) -> Option<Names> {
-    let refused = match std::fs::read(kept) {
-        Ok(bytes) => match store::read(&bytes) {
-            Ok(names) => return Some(names),
-            Err(error) => atomos_error::said(&error),
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(error) => atomos_error::said(&error),
-    };
-    say(
-        Priority::Notice,
-        &SEARCH_KEPT_INDEX_UNREAD,
-        &format!(
-            "the index kept by the last session is not read, and the home is walked before it \
-             answers: {refused}"
-        ),
-        &[Field::new(follower::PATH, &Personal(kept))],
-    );
-    None
 }

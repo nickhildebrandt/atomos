@@ -73,6 +73,26 @@ messages! {
         finding: None,
     };
 
+    /// The offset could not be moved on to the hour and kept, and stands.
+    LOCATION_OFFSET_NOT_MOVED = {
+        id: "location-offset-not-moved",
+        message_id: 0xec65_51ee_ad29_43a8_a82c_d15d_8108_8876,
+        kind: Operational,
+        category: Reliability,
+        title: "The location service's offset stands unmoved",
+        explanation: "The location service moves its offset on each hour and \
+                      keeps it in its state directory before it answers by \
+                      it. The moved offset could not be kept, for the reason \
+                      the entry says -- the place full, as a rule -- so the \
+                      offset kept goes on answering, unmoved, and the next \
+                      hour tries again: an application is answered by the \
+                      offset it was answered by before, never by one the disk \
+                      does not hold.",
+        remedy: "Make room where /var/lib/atomos-location is kept, or read \
+                 the cause.",
+        finding: None,
+    };
+
     /// The service's loop stopped before its idle time was over.
     LOCATION_SERVICE_STOPPED = {
         id: "location-service-stopped",
@@ -83,13 +103,12 @@ messages! {
         explanation: "The location service serves until nobody asked for a \
                       minute. It stopped before, for the reason the entry \
                       says: the pipe its lookups wake it by or its socket \
-                      could not be set up, the offset could not be moved on to \
-                      the hour and kept, or the wait for its socket failed. \
+                      could not be set up, the machine's randomness that moves \
+                      the offset on to the hour could not be read, or the wait \
+                      for its socket failed. \
                       Every session it held ended; systemd starts it again at \
                       the next connection.",
-        remedy: "Where the offset could not be kept, see that \
-                 /var/lib/atomos-location can be written. Otherwise read the \
-                 cause, and report it where it stays.",
+        remedy: "Read the cause, and report it where it stays.",
         finding: None,
     };
 

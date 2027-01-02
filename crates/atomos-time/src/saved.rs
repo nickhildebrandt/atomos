@@ -252,6 +252,17 @@ pub fn moment(at: SystemTime) -> Moment {
     Moment::of_nanoseconds_since_1970(nanoseconds)
 }
 
+/// What the program's start finds at `path`: the time saved there, as
+/// [`read`] reads it, and then the moment `now` reads, which
+/// `Synchroniser::started` raises the clock by. It writes nothing: a start
+/// on a full place reads the time it saved there as on any other
+/// (REQ-FILE-13), and the time is saved again only once the clock is
+/// synchronised ([`Saver`]).
+pub fn found(path: &Path, now: fn() -> SystemTime) -> (Result<Option<Moment>, Error>, Moment) {
+    let saved = read(path);
+    (saved, moment(now()))
+}
+
 /// The time saved, as `synchronise` saves it: while the clock is
 /// synchronised, every [`SAVED_EVERY`] at most, and once more as it stops.
 ///

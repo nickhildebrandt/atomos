@@ -52,6 +52,7 @@ use crate::acceptance::device_vault_lost::{
 };
 use crate::acceptance::device_vault_remade::makes_no_device_vault_where_its_file_went_missing;
 use crate::acceptance::founding_lost::founds_nothing_on_empty_data_after_its_data_are_lost;
+use crate::acceptance::full_places::the_replacement_s_premises_hold_on_the_machine_s_file_systems;
 use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, machine_own, with_ssh_forwarded};
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::machine_id_lost::never_makes_anew_an_id_it_lost;
@@ -61,8 +62,7 @@ use crate::acceptance::pooled::asked_again::{
     AT_THE_FLAGSHIP_S_SHAPE, ATTACKED, attacks_asked_again_measured,
 };
 use crate::acceptance::pooled::{
-    LOADED, ORDINARY, a_move_s_place_taken_between_is_refused_on_openzfs,
-    answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
+    LOADED, ORDINARY, answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
     drafts::draft_writes_measured, imports_its_own_pool_after_its_power_is_cut,
     installer_s_refusal_held_where_zfs_is, its_pool_created_during_a_stop_is_whole_or_made_anew,
     keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
@@ -280,13 +280,17 @@ fn a_machine_with_a_pool_answers_the_backup_s_calls_as_openzfs_was_recorded() {
 }
 
 #[test]
-fn a_move_onto_a_place_another_writer_filled_is_refused_on_a_machine_s_pool() {
+fn a_move_onto_a_filled_place_is_refused_and_a_machine_starts_on_full_places() {
     // The fallback of a move that replaces nothing (replacement.rs, the
     // file systems without RENAME_NOREPLACE) held on OpenZFS, where
     // atomos's own data lies: a directory filled meanwhile is a name
     // taken, as a person's replace says it, whatever rename(2) answers.
     let _machines = qemu::declared(pooled(1, ORDINARY.memory));
-    a_move_s_place_taken_between_is_refused_on_openzfs(&workspace());
+    // And on a dataset whose quota is met, a full ext4 and a full FAT: a
+    // sync of what nothing changed and a name taken away answer none, as
+    // a start on a full place asks them; and the machine, its ESP and its
+    // pool full, starts again, nothing failing (startsonfullplace).
+    the_replacement_s_premises_hold_on_the_machine_s_file_systems(&workspace());
 }
 
 /// Verifies: REQ-FILE-2, REQ-VAULT-57, REQ-TEST-270. Technique: fault-injection. Oracle: specification.

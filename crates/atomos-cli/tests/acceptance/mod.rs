@@ -54,6 +54,7 @@ pub(crate) mod faces;
 pub(crate) mod founding_lost;
 pub(crate) mod frames;
 pub(crate) mod full_home;
+pub(crate) mod full_places;
 pub(crate) mod gestures;
 pub(crate) mod graphics_device;
 pub(crate) mod halted;

@@ -24,8 +24,8 @@ use atomos_error::said;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_journal::message::location::{
     LOCATION_CALLER_REFUSED, LOCATION_LOOKUP_FAILED, LOCATION_LOOKUP_WITHOUT_SERVICE,
-    LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_SERVICE_NOT_STARTED, LOCATION_SERVICE_STARTED,
-    LOCATION_SERVICE_STOPPED, LOCATION_SESSION_STARTED,
+    LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_OFFSET_NOT_MOVED, LOCATION_SERVICE_NOT_STARTED,
+    LOCATION_SERVICE_STARTED, LOCATION_SESSION_STARTED,
 };
 use atomos_journal::{Priority, Recording};
 use atomos_json::{Map, Value, json};
@@ -1062,7 +1062,7 @@ fn the_service_holds_its_bounds_and_says_too_many() {
 }
 
 #[test]
-fn the_offset_is_moved_on_to_the_hour_and_kept_or_the_loop_ends() {
+fn the_offset_is_moved_on_to_the_hour_and_kept_or_stands_and_is_said() {
     let stale = Offset::drawn(0, [7; 16]);
     let served = Served::start(Service::new(stale), None, None);
     let (code, said, directory) = served.ended();
@@ -1070,17 +1070,17 @@ fn the_offset_is_moved_on_to_the_hour_and_kept_or_the_loop_ends() {
     let kept = std::fs::read_to_string(directory.path().join("offset")).expect("the kept offset");
     let kept = Offset::read(&kept).expect("an offset");
     assert_eq!(kept.hour(), hour_of(SystemTime::now()));
-    // Where it cannot be kept, the loop ends: no answer is given with an
-    // offset it may draw afresh at its next start.
+    // Where it cannot be kept, the loop goes on answering by the offset as
+    // it stood -- the one its start found kept, never one the disk does not
+    // hold -- says so once, and tries again the next hour.
     let nowhere = PathBuf::from("/nonexistent/atomos-location/offset");
     let served = Served::start(Service::new(stale), None, Some(nowhere));
     let (code, said, _directory) = served.ended();
-    assert_eq!(code, 1);
-    assert_eq!(said.said(), [LOCATION_SERVICE_STOPPED.id], "{said:?}");
-    let stopped = texts(&said, &LOCATION_SERVICE_STOPPED, Priority::Error);
-    // Its cause: the offset not moved on, as the loop's error says it.
+    assert_eq!(code, 0, "{said:?}");
+    assert_eq!(said.said(), [LOCATION_OFFSET_NOT_MOVED.id], "{said:?}");
+    let unmoved = texts(&said, &LOCATION_OFFSET_NOT_MOVED, Priority::Warning);
     assert!(
-        stopped[0].starts_with("the offset could not be moved on: "),
+        unmoved[0].starts_with("the offset stands unmoved, since it could not be kept: "),
         "{said:?}"
     );
 }
@@ -1297,8 +1297,13 @@ fn the_offset_is_kept_across_starts_and_drawn_afresh_only_where_none_reads() {
     );
     assert_eq!(mode & 0o777, 0o600);
     assert_eq!(journal, Recording::default());
-    // Kept: the same in the same hour, moved on in a later one.
+    // Kept: the same in the same hour, and nothing written -- the file the
+    // one replacement would have put in its place is the one there, its
+    // inode the same -- moved on in a later one.
+    let inode = || std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&path).expect("kept"));
+    let written = inode();
     assert_eq!(kept_offset(&path, 100, &mut journal).expect("kept"), first);
+    assert_eq!(inode(), written);
     let later = kept_offset(&path, 103, &mut journal).expect("moved on");
     assert_eq!(later.hour(), 103);
     assert_ne!(later, first);
@@ -1315,6 +1320,47 @@ fn the_offset_is_kept_across_starts_and_drawn_afresh_only_where_none_reads() {
     // What cannot be read at all: refused.
     let mut journal = Recording::default();
     assert!(kept_offset(directory.path(), 104, &mut journal).is_err());
+}
+
+/// Verifies: REQ-FILE-13. Technique: fault-injection. Oracle:
+/// specification -- a place that takes no new name: the offset kept
+/// answers, unmoved and said, and a fresh one is never answered unkept.
+#[test]
+fn an_offset_kept_stands_where_its_move_cannot_be_kept_and_a_fresh_one_is_refused() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("offset");
+    let mut journal = Recording::default();
+    let first = kept_offset(&path, 100, &mut journal).expect("drawn");
+    // A place that takes no new name, as a full one: the move on to a later
+    // hour cannot be kept, so the offset kept answers, unmoved, said -- and
+    // the file holds it still. And one with none kept there: a fresh offset
+    // is never answered by unkept.
+    let empty = tempfile::tempdir().expect("another directory");
+    let closed = atomos_testkit::read_only::ReadOnly::of([
+        directory.path().to_owned(),
+        empty.path().to_owned(),
+    ])
+    .expect("closed");
+    let standing = kept_offset(&path, 103, &mut journal);
+    let held = std::fs::read_to_string(&path).expect("the offset kept");
+    let mut refused = Recording::default();
+    let fresh = kept_offset(&empty.path().join("offset"), 103, &mut refused);
+    drop(closed);
+    let standing = standing.expect("served unmoved");
+    assert_eq!(standing.draw(), first.draw());
+    assert_eq!(standing.hour(), 103);
+    assert_eq!(Offset::read(&held).expect("reads"), first);
+    assert_eq!(journal.said(), [LOCATION_OFFSET_NOT_MOVED.id]);
+    assert_eq!(
+        texts(&journal, &LOCATION_OFFSET_NOT_MOVED, Priority::Warning).len(),
+        1
+    );
+    assert!(fresh.is_err());
+    assert_eq!(refused, Recording::default());
+    // Room again: the next hour moves it on from where it stood.
+    let moved = kept_offset(&path, 104, &mut Recording::default()).expect("moved on");
+    assert_eq!(moved.hour(), 104);
+    assert_ne!(moved.draw(), first.draw());
 }
 
 #[test]

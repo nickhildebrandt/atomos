@@ -132,6 +132,17 @@ impl Offset {
         }
     }
 
+    /// The offset as it stands, said to stand at `hour` where that is
+    /// later than its own: what is served where a move on to `hour` could
+    /// not be kept, so that it is moved again from `hour` on, not at once.
+    #[must_use]
+    pub fn standing_at(self, hour: u64) -> Self {
+        Self {
+            hour: hour.max(self.hour),
+            ..self
+        }
+    }
+
     /// Its draw north and east, in standard deviations.
     #[must_use]
     pub fn draw(&self) -> (f64, f64) {

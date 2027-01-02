@@ -28,6 +28,8 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use atomos_journal::Priority;
+use atomos_journal::message::notifications::NOTIFICATIONS_RECORD_NOT_READ;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 #[cfg(doc)]
@@ -304,6 +306,30 @@ pub fn load(path: &Path) -> Result<Store, Error> {
     }
     let text = step(io::read_to_string(file), "read")?;
     read(&text).map_err(|source| Error::Malformed { source })
+}
+
+/// The record's path under `state`, the person's `$XDG_STATE_HOME`, and
+/// the store kept there, as the service's start reads it before it takes
+/// its names on the bus: a file that cannot be read is said and the store
+/// starts empty, to be replaced by the next write. It writes nothing: a
+/// start on a full home serves what it kept there as on any other
+/// (REQ-FILE-13), and the record is written only as a notification comes
+/// or goes.
+#[must_use]
+pub fn started(state: &Path) -> (PathBuf, Store) {
+    let path = path(state);
+    let store = load(&path).unwrap_or_else(|error| {
+        atomos_journal::say(
+            Priority::Warning,
+            &NOTIFICATIONS_RECORD_NOT_READ,
+            format_args!(
+                "{}; starting with no notifications",
+                atomos_error::said(&error)
+            ),
+        );
+        Store::default()
+    });
+    (path, store)
 }
 
 /// `store` written to `path` whole, its content replaced

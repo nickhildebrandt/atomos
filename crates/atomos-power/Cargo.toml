@@ -25,6 +25,13 @@ kind = "own"
 harness = false
 name = "stop"
 
+# Each place it keeps, filled to its last block and its last name, and it
+# started there: its `main` enters a user and a mount namespace and fills
+# each place before any test's thread is made (atomos_testkit::full_place).
+[[test]]
+harness = false
+name = "full_place"
+
 [dependencies]
 # Its command line's tree, by which it reads its words and answers `--help`
 # and `--version` (D-20261223-0659-4).

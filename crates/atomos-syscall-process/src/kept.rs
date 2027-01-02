@@ -472,7 +472,12 @@ impl Directory {
     }
 
     /// The file `name` in it taken away, and the directory synced after,
-    /// so that it stays away after a cut power.
+    /// so that it stays away after a cut power. Neither needs room: on a
+    /// place with no block left -- OpenZFS at its quota, also where a
+    /// snapshot keeps the block the name held, OpenZFS whose pool is full,
+    /// ext4 and FAT full -- the unlink and the sync after it answer 0
+    /// (measurement 0595), so a start that takes a name away starts on a
+    /// full place.
     ///
     /// # Errors
     ///
@@ -502,7 +507,10 @@ impl Directory {
 
     /// Every file in it whose name begins with `prefix` -- a replacement's
     /// own name, which a writer stopped between its two names left --
-    /// taken away, the directory synced after; the names taken away.
+    /// taken away, the directory synced after; the names taken away. It
+    /// asks a full place no room, as [`removed`](Self::removed) does not
+    /// (measurement 0595): a start that sweeps starts on a full place, and
+    /// a sweep that failed met a disk that failed.
     ///
     /// # Errors
     ///
@@ -546,7 +554,12 @@ impl Directory {
     }
 
     /// The directory synced: every name given or taken away in it on the
-    /// disk ([`directory_synced`]).
+    /// disk ([`directory_synced`]). A sync asks no room of its own: on a
+    /// full place -- OpenZFS at its quota or its pool full, ext4 and FAT
+    /// with no block left -- the sync of a clean directory, of the root and of one a name was
+    /// taken from answers 0 (measurement 0595); an `ENOSPC` from it says
+    /// that something written before it could not be written back, never
+    /// that a sync of what nothing changed wants room.
     ///
     /// # Errors
     ///

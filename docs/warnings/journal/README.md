@@ -538,6 +538,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`location-service-not-started`](#location-service-not-started) | `atomos-location` | The location service could not start |
 | [`location-service-started`](#location-service-started) | `atomos-location` | The location service started |
 | [`location-offset-drawn-afresh`](#location-offset-drawn-afresh) | `atomos-location` | The location service drew its offset afresh |
+| [`location-offset-not-moved`](#location-offset-not-moved) | `atomos-location` | The location service's offset stands unmoved |
 | [`location-service-stopped`](#location-service-stopped) | `atomos-location` | The location service stopped with a failure |
 | [`location-lookup-without-service`](#location-lookup-without-service) | `atomos-location` | A lookup was asked of no lookup service |
 | [`location-lookup-failed`](#location-lookup-failed) | `atomos-location` | A lookup of where the machine is failed |
@@ -7552,17 +7553,29 @@ The location service coarsens the position it gives an application granted an ap
 
 Nothing, where the file was damaged once. Where it happens at every start, see that /var/lib/atomos-location can be written and keeps what is written.
 
+## location-offset-not-moved
+
+**The location service's offset stands unmoved.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ec6551eead2943a8a82cd15d81088876`
+
+### What it says
+
+The location service moves its offset on each hour and keeps it in its state directory before it answers by it. The moved offset could not be kept, for the reason the entry says -- the place full, as a rule -- so the offset kept goes on answering, unmoved, and the next hour tries again: an application is answered by the offset it was answered by before, never by one the disk does not hold.
+
+### What to do
+
+Make room where /var/lib/atomos-location is kept, or read the cause.
+
 ## location-service-stopped
 
 **The location service stopped with a failure.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c00614b040714f959c68633037c51a62`
 
 ### What it says
 
-The location service serves until nobody asked for a minute. It stopped before, for the reason the entry says: the pipe its lookups wake it by or its socket could not be set up, the offset could not be moved on to the hour and kept, or the wait for its socket failed. Every session it held ended; systemd starts it again at the next connection.
+The location service serves until nobody asked for a minute. It stopped before, for the reason the entry says: the pipe its lookups wake it by or its socket could not be set up, the machine's randomness that moves the offset on to the hour could not be read, or the wait for its socket failed. Every session it held ended; systemd starts it again at the next connection.
 
 ### What to do
 
-Where the offset could not be kept, see that /var/lib/atomos-location can be written. Otherwise read the cause, and report it where it stays.
+Read the cause, and report it where it stays.
 
 ## location-lookup-without-service
 

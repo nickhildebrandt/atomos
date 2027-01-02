@@ -30,6 +30,13 @@ serves = ["de.ts13.atomos.Login"]
 [package.metadata.atomos.origin]
 kind = "own"
 
+# Each place it keeps, filled to its last block and its last name, and it
+# started there: its `main` enters a user and a mount namespace and fills
+# each place before any test's thread is made (atomos_testkit::full_place).
+[[test]]
+harness = false
+name = "full_place"
+
 [dependencies]
 # The persons' lines of passwd(5), read by the one reader of them
 # (decision 0290).

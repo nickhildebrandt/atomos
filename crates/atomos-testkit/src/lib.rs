@@ -207,6 +207,7 @@ pub mod evidence;
 pub mod executable;
 pub mod faults;
 pub mod floats;
+pub mod full_place;
 pub mod golden;
 pub mod heard;
 pub mod held_journald;

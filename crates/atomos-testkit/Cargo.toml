@@ -42,6 +42,13 @@ name = "card"
 harness = false
 name = "rooted"
 
+# The table of every program of atomos's that keeps a place, held whole
+# against the programs, the state model and the home's places
+# (full_place); each row is its program's own target's.
+[[test]]
+harness = false
+name = "full_places"
+
 [dependencies]
 # A package's files told apart by kind, as the build's reader of its data.tar
 # gives them, and the ZIP archives the scan's tests are published, by

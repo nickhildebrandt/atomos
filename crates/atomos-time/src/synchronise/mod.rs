@@ -1532,10 +1532,7 @@ pub fn synchronise(
     }
     synchroniser.started(
         atomos_time_record::waiting::synchronisation(),
-        (
-            saved::read(&context.saved),
-            saved::moment(SystemTime::now()),
-        ),
+        saved::found(&context.saved, SystemTime::now),
         journal,
     );
     journal.say(

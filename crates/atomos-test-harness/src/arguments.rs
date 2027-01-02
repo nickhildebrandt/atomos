@@ -247,8 +247,10 @@ impl Arguments {
     }
 
     /// Whether `name` is chosen: held by a filter, or none given; and held
-    /// by no `--skip`.
-    pub(crate) fn chooses(&self, name: &str) -> bool {
+    /// by no `--skip`. What a target asks that prepares each test it runs
+    /// before the run, and none it leaves out.
+    #[must_use]
+    pub fn chooses(&self, name: &str) -> bool {
         (self.filters.is_empty() || self.filters.iter().any(|filter| self.matches(name, filter)))
             && !self.skipped.iter().any(|filter| self.matches(name, filter))
     }
