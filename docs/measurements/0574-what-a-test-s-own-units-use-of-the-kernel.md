@@ -154,7 +154,9 @@ measurement did not see opened -- the claim `hardening:bluetooth/no_socket`
 the kernel's `EAFNOSUPPORT` is its witness, where the unit's own filter,
 answering as the kernel does, is none. It is named by the kernel's word
 in the unit alone, never a family of the manifest's list or one a
-project's service is granted.
+project's service is granted. Its families and the daemon's count of the
+kernel's answer under its filter are one list since the coordinator's
+ruling of that day, (a): `atomos_program_manifest::facts::claims_passed`.
 
 **What the baseline's other walls refuse,** each seen:
 

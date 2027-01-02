@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use atomos_error::said;
+use atomos_program_manifest::facts;
 use atomos_syscall::net::{AddressFamily, SocketType, socket};
 use atomos_syscall_process::Errno;
 
@@ -51,10 +52,13 @@ pub(super) fn absent(path: &Path) -> Answer {
 }
 
 /// Whether the kernel has no address family numbered `family`: `socket(2)`
-/// of it answers `EAFNOSUPPORT`. Asked only outside every system call
-/// filter, which answers `EAFNOSUPPORT` for a family it refuses too: the
-/// asking thread's own `status`, [`STATUS`] on a machine, says whether one
-/// holds.
+/// of it answers `EAFNOSUPPORT`. Asked outside every system call filter,
+/// or under the claims' unit's, which answers `EAFNOSUPPORT` for every
+/// family it refuses too and passes the families of
+/// [`facts::claims_passed`] to the kernel: under a filter, the answer for
+/// one of those alone is the kernel's (the coordinator's ruling of
+/// 2027-01-02, (a)). The asking thread's own `status`, [`STATUS`] on a
+/// machine, says whether a filter holds.
 pub(super) fn family_unsupported(status: &Path, family: u16) -> Answer {
     let status = match std::fs::read_to_string(status) {
         Ok(status) => status,
@@ -68,7 +72,8 @@ pub(super) fn family_unsupported(status: &Path, family: u16) -> Answer {
         }
     };
     let made = socket(AddressFamily::from_raw(family), SocketType::RAW, None).map(drop);
-    judged(family, filtering(&status), made)
+    let passed = facts::claims_passed().any(|number| number == u32::from(family));
+    judged(family, filtering(&status).map(|mode| (mode, passed)), made)
 }
 
 /// The mode the `Seccomp:` line of a process's `status` names where it is
@@ -87,13 +92,17 @@ fn filtering(status: &str) -> Option<String> {
 }
 
 /// What the answer to `socket(2)` of `family`, `made`, says, asked under
-/// the filter `filtered` names, if any: the kernel has not the family
-/// where, under none, it refused it with `EAFNOSUPPORT`.
-fn judged(family: u16, filtered: Option<String>, made: Result<(), Errno>) -> Answer {
-    if let Some(mode) = filtered {
+/// the filter `filtered` names, if any, with whether that filter passes
+/// the family to the kernel: the kernel has not the family where it
+/// refused it with `EAFNOSUPPORT`, under no filter or one that passes the
+/// family; under one that does not, the filter's own answer is no
+/// witness.
+fn judged(family: u16, filtered: Option<(String, bool)>, made: Result<(), Errno>) -> Answer {
+    if let Some((mode, false)) = filtered {
         return Answer::Failed(format!(
             "the daemon runs under a system call filter (Seccomp: {mode}), which answers \
-             EAFNOSUPPORT as the kernel does, so its answer for family {family} is no witness"
+             EAFNOSUPPORT as the kernel does for a family it does not pass, and family \
+             {family} is none it passes, so its answer is no witness"
         ));
     }
     match made {
@@ -117,6 +126,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_error::said;
+    use atomos_program_manifest::facts;
     use atomos_syscall::net::AddressFamily;
     use atomos_syscall_process::Errno;
 
@@ -165,22 +175,22 @@ mod tests {
         );
         assert_eq!(filtering("Name:\ttestd\n"), Some("unknown".to_owned()));
 
+        let unsupported = Answer::Ok(value(format!(
+            "socket(2) of family 31: {}",
+            said(&Errno::AFNOSUPPORT)
+        )));
+        assert_eq!(judged(31, None, Err(Errno::AFNOSUPPORT)), unsupported);
+        let failed = |filtered: Option<(String, bool)>, made: Result<(), Errno>| match judged(
+            31, filtered, made,
+        ) {
+            Answer::Failed(why) => why,
+            other => panic!("{other:?}"),
+        };
         assert_eq!(
-            judged(31, None, Err(Errno::AFNOSUPPORT)),
-            Answer::Ok(value(format!(
-                "socket(2) of family 31: {}",
-                said(&Errno::AFNOSUPPORT)
-            )))
-        );
-        let failed =
-            |filtered: Option<String>, made: Result<(), Errno>| match judged(31, filtered, made) {
-                Answer::Failed(why) => why,
-                other => panic!("{other:?}"),
-            };
-        assert_eq!(
-            failed(Some("2".to_owned()), Err(Errno::AFNOSUPPORT)),
+            failed(Some(("2".to_owned(), false)), Err(Errno::AFNOSUPPORT)),
             "the daemon runs under a system call filter (Seccomp: 2), which answers \
-             EAFNOSUPPORT as the kernel does, so its answer for family 31 is no witness"
+             EAFNOSUPPORT as the kernel does for a family it does not pass, and family 31 \
+             is none it passes, so its answer is no witness"
         );
         assert_eq!(
             failed(None, Ok(())),
@@ -191,6 +201,41 @@ mod tests {
             "{}",
             failed(None, Err(Errno::PERM))
         );
+    }
+
+    /// Verifies: REQ-PERIPHERAL-133 under the coordinator's ruling of
+    /// 2027-01-02, (a) (2): under the claims' unit's filter, which passes
+    /// Bluetooth's family to the kernel, the kernel's `EAFNOSUPPORT` is a
+    /// witness, and a socket made or another refusal still fails; a family
+    /// the unit does not pass stays no witness whatever is answered.
+    /// Technique: decision-table. Oracle: specification (socket(2),
+    /// systemd.exec(5) `RestrictAddressFamilies=`).
+    #[test]
+    fn under_the_claims_unit_s_filter_a_family_it_passes_alone_is_witnessed() {
+        assert!(facts::claims_passed().any(|number| number == 31));
+        assert!(
+            !facts::claims_passed().any(|number| number == u32::from(AddressFamily::VSOCK.raw()))
+        );
+        let walled = |passed: bool, made: Result<(), Errno>| {
+            judged(31, Some(("2".to_owned(), passed)), made)
+        };
+        assert_eq!(
+            walled(true, Err(Errno::AFNOSUPPORT)),
+            Answer::Ok(value(format!(
+                "socket(2) of family 31: {}",
+                said(&Errno::AFNOSUPPORT)
+            )))
+        );
+        assert!(matches!(walled(true, Ok(())), Answer::Failed(why)
+                if why == "socket(2) of family 31 made a socket: the kernel has the family"));
+        assert!(matches!(walled(true, Err(Errno::PERM)), Answer::Failed(why)
+                if why.starts_with("socket(2) of family 31 was refused with ")));
+        for made in [Err(Errno::AFNOSUPPORT), Ok(()), Err(Errno::PERM)] {
+            assert!(
+                matches!(walled(false, made), Answer::Failed(why) if why.ends_with("is no witness")),
+                "{made:?}"
+            );
+        }
     }
 
     /// Verifies: REQ-PERIPHERAL-133. Technique: scenario. Oracle:
