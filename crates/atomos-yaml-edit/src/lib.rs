@@ -32,9 +32,9 @@
 //! atomos command that reads a configuration of the directory, or writes
 //! there, finishes ([`recovered`]); a file a person changed in between
 //! refuses it, named, and is left to them. A project's directory comes from
-//! a repository, so everything the editor writes there is sealed under a
-//! key of the running user's own ([`Keyring`]), and what does not open
-//! under it is foreign: never honoured, never taken away, and said.
+//! a repository, so everything the editor writes there is tagged under a
+//! key of the running user's own ([`Keyring`]), and what its tag does not
+//! hold under is foreign: never honoured, never taken away, and said.
 //!
 //! An entry added to a file, its comment and every other byte kept:
 //!
@@ -793,9 +793,9 @@ pub enum Error {
         /// What is wrong with it.
         why: &'static str,
     },
-    /// The key journals are sealed under, or its directory, is refused.
+    /// The key journals are tagged under, or its directory, is refused.
     #[error(
-        "{path}: {why} -- it is the key atomos seals what it writes beside a file with, and is to \
+        "{path}: {why} -- it is the key atomos tags what it writes beside a file with, and is to \
          be a file of 32 bytes at mode 0600 in a directory at 0700, both the running user's own, \
          as atomos makes it: put that right, or remove it and the next write makes a new one"
     )]
@@ -805,9 +805,9 @@ pub enum Error {
         /// Why it is refused.
         why: key::Refusal,
     },
-    /// The key journals are sealed under could not be read or made.
+    /// The key journals are tagged under could not be read or made.
     #[error(
-        "{path}: the key atomos seals what it writes beside a file with could not be read or made"
+        "{path}: the key atomos tags what it writes beside a file with could not be read or made"
     )]
     Unkeyed {
         /// The key's file, or its directory.
@@ -816,17 +816,17 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The machine's cryptography made no seal: no randomness, or no
-    /// cipher.
-    #[error("atomos could not seal what it writes beside a file")]
-    Unsealed(#[from] atomos_cryptography::seal::Error),
-    /// The key its journals are sealed under was not made: no randomness.
-    #[error("atomos could not make the key it seals what it writes beside a file with")]
+    /// The machine's cryptography made no tag: no randomness for a
+    /// write's nonce, or no MAC.
+    #[error("atomos could not tag what it writes beside a file")]
+    Untaggable(#[source] atomos_cryptography::Refused),
+    /// The key its journals are tagged under was not made: no randomness.
+    #[error("atomos could not make the key it tags what it writes beside a file with")]
     Unmade(#[from] atomos_cryptography::random::Unmade),
     /// Nothing says where the running user's state is, which holds the key
-    /// journals are sealed under.
+    /// journals are tagged under.
     #[error(
-        "atomos keeps the key it seals what it writes beside a file with in the user's state \
+        "atomos keeps the key it tags what it writes beside a file with in the user's state \
          directory, and knows none"
     )]
     Stateless(#[source] atomos_directories::Error),
@@ -845,10 +845,54 @@ pub enum Error {
     },
 }
 
+impl From<atomos_cryptography::mac::Refused> for Error {
+    /// No tag was made: said as the MAC said it.
+    fn from(refused: atomos_cryptography::mac::Refused) -> Self {
+        Self::Untaggable(refused.why)
+    }
+}
+
+impl From<atomos_cryptography::random::Unavailable> for Error {
+    /// No nonce was drawn for a write's name: said as the generator said
+    /// it.
+    fn from(unavailable: atomos_cryptography::random::Unavailable) -> Self {
+        Self::Untaggable(unavailable.why)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::policy::keys::KeyKind;
+    use atomos_cryptography::{mac, random};
+
     use super::operations::Planned;
     use super::{Error, Operation, Path, Placement, Value, read};
+
+    /// Verifies: REQ-CONFIG-735. Technique: error guessing -- the
+    /// cryptography refusing what a tag needs: its MAC key, asked of a kind
+    /// the register derives none for, and the generator, unavailable for a
+    /// write's nonce. Oracle: the error's own words, the cause said under
+    /// them, never a tag taken for made.
+    #[test]
+    fn a_tag_the_cryptography_refuses_is_said_untaggable_with_its_cause() {
+        let key = atomos_secret::SecretBox::new(Box::new([7; atomos_secret::KEY]));
+        let refused = || {
+            mac::Key::derived(KeyKind::Pool, &key, b"atomos edit tag")
+                .expect_err("a pool's key is no MAC's")
+        };
+        for error in [
+            Error::from(refused()),
+            Error::from(random::Unavailable { why: refused().why }),
+        ] {
+            let said = atomos_error::said(&error);
+            assert!(matches!(error, Error::Untaggable(_)), "{said}");
+            assert!(
+                said.starts_with("atomos could not tag what it writes beside a file")
+                    && said.contains("a key derived for a MAC of a kind"),
+                "{said}"
+            );
+        }
+    }
 
     /// Verifies: decision 0101. Technique: state transition. Oracle: specification.
     /// State transitions of an entry put: absent, it is inserted at its

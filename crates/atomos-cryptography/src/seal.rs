@@ -720,13 +720,13 @@ mod tests {
         }
     }
 
-    /// Verifies: the seal agrees with Project Wycheproof on every case of
-    /// a 256-bit key -- the valid ones sealed and opened to their bytes,
-    /// each invalid one (a tag changed where an incomplete check passes it)
-    /// refused. Among them the empty messages (the vault's seal over
-    /// nothing, Q-100; CVE-2026-45446, an empty message's tag, fixed in
-    /// OpenSSL 3.5.7): three sealed, and ten with a bit of their tag
-    /// flipped, each bound to 16 bytes of associated data, refused.
+    /// Verifies: the seal agrees with Project Wycheproof on every case of a
+    /// 256-bit key -- the valid ones sealed and opened to their bytes, each
+    /// invalid one (a tag changed where an incomplete check passes it)
+    /// refused. Among them the empty messages (the vault's last line was
+    /// one until 2027-01-01, Q-100; CVE-2026-45446, an empty message's tag,
+    /// fixed in OpenSSL 3.5.7): three sealed, and ten with a bit of their
+    /// tag flipped, each bound to 16 bytes of associated data, refused.
     /// Technique: specification-based, published vectors with invalid
     /// cases. Oracle: Wycheproof's `aes_gcm_siv_test.json`.
     #[test]
@@ -804,8 +804,9 @@ mod tests {
 
     #[test]
     fn a_seal_over_nothing_is_held_to_what_it_is_bound_to_and_to_its_tag() {
-        // The vault's seal over every line seals nothing, bound to the lines
-        // (Q-100): the tag is all there is of it, and has to be checked.
+        // A seal over nothing, bound to what it vouches for, as the vault's
+        // last line was until 2027-01-01 (Q-100): the tag is all there is of
+        // it, and has to be checked.
         let sealed = seal(&key(1), &[], b"every line").expect("sealed");
         assert!(unseal(&key(1), &sealed, b"every line").is_ok());
         assert!(unseal(&key(1), &sealed, b"every line but one").is_err());
@@ -891,8 +892,8 @@ mod tests {
     }
 
     /// Verifies: the time of a seal and of its opening, over 4 KiB and over
-    /// nothing (the vault's seal over every line, Q-100), said for
-    /// measurement 0421. Technique: measurement, seven rounds of 20,000
+    /// nothing (as the vault's last line was until 2027-01-01, Q-100), said
+    /// for measurement 0421. Technique: measurement, seven rounds of 20,000
     /// calls each. Oracle: the median round on the thread's own time (the
     /// clock less its waits for a processor).
     #[test]

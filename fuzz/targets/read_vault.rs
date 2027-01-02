@@ -2,7 +2,7 @@
 
 //! A vault's file as atomos reads it before any key is derived (§7: every
 //! parser boundary; M0.17): its header, the Argon2id parameters and salt in
-//! it, the sealed master key, each entry's name and sealed value, the seal.
+//! it, the sealed master key, each entry's name and sealed value, the tag.
 //! The file is committed beside the project and may be anyone's; the reading
 //! ends in the names or in an error. What comes after -- the key derived
 //! with a gibibyte of memory -- is not run here: a header that parses is all

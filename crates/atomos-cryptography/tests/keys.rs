@@ -411,12 +411,17 @@ fn each_generator_refuses_a_kind_of_another_algorithm_by_the_policy_s_words() {
         unmade,
         [
             KeyKind::Recovery,
+            KeyKind::ProjectVaultTag,
+            KeyKind::MachineVaultTag,
             KeyKind::DeviceUnlock,
+            KeyKind::RuntimeVaultTag,
             KeyKind::RuntimeVaultOpening,
             KeyKind::Pool,
             KeyKind::EarlyDatasets,
+            KeyKind::MachineRecord,
             KeyKind::SshHost,
-            KeyKind::JournalAnchor
+            KeyKind::JournalAnchor,
+            KeyKind::EditorJournalTag
         ]
     );
 }

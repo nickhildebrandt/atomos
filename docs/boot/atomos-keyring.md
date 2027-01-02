@@ -115,9 +115,11 @@ what it says:
     ever kept in memory in its place;
   - **unopened** (`keyring-device-vault-unopened`), where it is on its pool
     and its file there does not open as it is placed -- made by another
-    vault, changed since it was written, unreadable, or holding a name the
-    vault the image carries holds too: nothing is written over it, and the
-    record's act is answered the refusal, never `lost`;
+    vault, changed since it was written, unreadable, holding a name the
+    vault the image carries holds too, or written by a development build
+    before 2027-01-01, which no later build reads and which only installing
+    the machine again mends: nothing is written over it, and the record's
+    act is answered the refusal, never `lost`;
   - **not made** (`keyring-device-vault-not-made`), where the making failed
     at this start: the record still holds it planned, and the next start
     makes it;

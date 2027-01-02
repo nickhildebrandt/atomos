@@ -180,7 +180,7 @@ pub(crate) fn db_pair_laid(keys: &Path, (key, certificate): (&str, &str)) -> (St
 }
 
 /// The state directory every `atomos` the tests start keeps its state in
-/// (`XDG_STATE_HOME`): the journal key atomos seals what it writes beside a
+/// (`XDG_STATE_HOME`): the journal key atomos tags what it writes beside a
 /// file under (decision 0101), in a directory of the build's tests' own --
 /// never the home of the person or the gate running the tests, which
 /// another program may have made first, as the CI's driver once made

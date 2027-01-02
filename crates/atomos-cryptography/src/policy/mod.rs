@@ -96,7 +96,8 @@ pub enum Purpose {
     Passphrases,
     /// A key from another key.
     KeyDerivation,
-    /// A MAC, where a protocol asks for one.
+    /// A MAC: atomos's own keyed integrity, and where a protocol asks for
+    /// one.
     Mac,
     /// Randomness.
     Randomness,
@@ -330,7 +331,10 @@ impl Profile {
             ),
             Self::Password(_) => "Argon2id".to_owned(),
             Self::KeyDerivation(derivation) => format!("HKDF-{}", derivation.digest.word()),
-            Self::Mac(mac) => format!("HMAC-{}, where a protocol asks", mac.digest.word()),
+            Self::Mac(mac) => format!(
+                "HMAC-{}, atomos's own keyed integrity and where a protocol asks",
+                mac.digest.word()
+            ),
             Self::Digest(digest) => digest.word().to_owned(),
             Self::Randomness => "OpenSSL's DRBG".to_owned(),
             Self::TlsClients => format!(
@@ -420,11 +424,14 @@ impl Profile {
                 derivation.scalar.word()
             )),
             Self::Mac(mac) => Some(format!(
-                "a key of at least {} bits, atomos's own of {} bytes by its type; one whose \
-                 length a protocol fixes taken at that length (EX-5), a TSIG secret held to {} \
-                 bytes where it is read: {MAC_KEYS_A_PROTOCOL_FIXES}; compared in constant time; \
-                 {}-bit tags, or HMAC-{}'s or HMAC-{}'s where a protocol names that digest; \
-                 truncated where the protocol truncates them",
+                "a key of at least {} bits, atomos's own of {} bytes by its type -- for its own \
+                 keyed integrity derived by HKDF for that use alone from the key the data \
+                 belongs to, under a label of its own; one whose length a protocol fixes taken \
+                 at that length (EX-5), a TSIG secret held to {} bytes where it is read: \
+                 {MAC_KEYS_A_PROTOCOL_FIXES}; compared in constant time; {}-bit tags, or \
+                 HMAC-{}'s or HMAC-{}'s where a protocol names that digest; truncated where the \
+                 protocol truncates them, and to 128 bits in the configuration editor's write \
+                 names",
                 mac.floor,
                 atomos_secret::KEY,
                 mac.floor / 8,
@@ -702,7 +709,8 @@ pub struct DerivationProfile {
     pub scalar: Digest,
 }
 
-/// How atomos makes a MAC, where a protocol asks for one: HMAC.
+/// How atomos makes a MAC, its own keyed integrity and where a protocol
+/// asks for one: HMAC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MacProfile {
     /// The digest HMAC runs over.
@@ -1077,9 +1085,9 @@ pub const KEY_DERIVATION: DerivationProfile = DerivationProfile {
     scalar: Digest::Sha384,
 };
 
-/// How atomos makes a MAC where a protocol asks for one: HMAC-SHA-256
-/// (RFC 2104), TSIG's (RFC 8945), and HMAC-SHA-384 or HMAC-SHA-512 where
-/// the protocol names that digest.
+/// How atomos makes a MAC, its own keyed integrity and where a protocol
+/// asks for one: HMAC-SHA-256 (RFC 2104), TSIG's (RFC 8945), and
+/// HMAC-SHA-384 or HMAC-SHA-512 where the protocol names that digest.
 pub const MAC: MacProfile = MacProfile {
     digest: Digest::Sha256,
     floor: 256,
@@ -2059,15 +2067,18 @@ const PURPOSES: [Row; 38] = [
     },
     Row {
         purpose: Purpose::Mac,
-        primary: "HMAC-SHA-256, where a protocol asks",
-        parameters: "a key of at least 256 bits, atomos's own of 32 bytes by its type; one whose \
-                     length a protocol fixes taken at that length (EX-5), a TSIG secret held to 32 \
-                     bytes where it is read: a TSIG secret a DNS provider gives (atomos-dyndns, \
-                     and atomos-testd's provider), SigV4's chain from AWS4 and a secret access key \
-                     (atomos-s3), TLS 1.3's finished key for a PSK binder (the link's fuzz \
-                     harness), TPM 2.0's KDFa and credential integrity (tpm_credential); compared \
-                     in constant time; 256-bit tags, or HMAC-SHA-384's or HMAC-SHA-512's where a \
-                     protocol names that digest; truncated where the protocol truncates them",
+        primary: "HMAC-SHA-256, atomos's own keyed integrity and where a protocol asks",
+        parameters: "a key of at least 256 bits, atomos's own of 32 bytes by its type -- for \
+                     its own keyed integrity derived by HKDF for that use alone from the key the \
+                     data belongs to, under a label of its own; one whose length a protocol fixes \
+                     taken at that length (EX-5), a TSIG secret held to 32 bytes where it is read: \
+                     a TSIG secret a DNS provider gives (atomos-dyndns, and atomos-testd's \
+                     provider), SigV4's chain from AWS4 and a secret access key (atomos-s3), TLS \
+                     1.3's finished key for a PSK binder (the link's fuzz harness), TPM 2.0's KDFa \
+                     and credential integrity (tpm_credential); compared in constant time; \
+                     256-bit tags, or HMAC-SHA-384's or HMAC-SHA-512's where a protocol names \
+                     that digest; truncated where the protocol truncates them, and to 128 bits \
+                     in the configuration editor's write names",
         sources: &["RFC 2104", "RFC 8945"],
         exception: Some(Exception::Ex5),
         status: Status::Held(Profile::Mac(&MAC)),

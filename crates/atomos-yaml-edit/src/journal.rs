@@ -23,16 +23,16 @@
 //! per file, `<path> <name> <before> <after>`, the path and the name in
 //! hexadecimal -- a path may hold any byte -- and each digest in
 //! hexadecimal, or `-` where there was or is to be no file; and last
-//! `seal <seal>`, the seal of everything before it, of the directory it is
-//! in and of its write's name, under the running user's journal key (the
+//! `tag <tag>`, the tag of everything before it, of the directory it is in
+//! and of its write's name, under the running user's journal key (the
 //! module `key`), in hexadecimal.
 //!
 //! A project's directory comes from a repository, so whatever is there
 //! under a name the editor writes may be anyone's: recovery honours only
 //! what the editor wrote for the running user. Every such name carries its
-//! write's name, `<pid>-<n>-<seal>`, which only the user's key seals; a
-//! name whose seal does not open, a file that is no regular file of the
-//! user's own, and a journal whose own seal does not open are *foreign*:
+//! write's name, `<pid>-<n>-<nonce and tag>`, which only the user's key
+//! tags; a name whose tag does not hold, a file that is no regular file of
+//! the user's own, and a journal whose own tag does not hold are *foreign*:
 //! left as they are, read no further, and answered, for the command to say.
 //! A journal that is the user's own is honoured only where it is bound to
 //! its directory and to its own write -- its first file in the directory it
@@ -58,7 +58,7 @@ use atomos_syscall_process::bounded;
 use atomos_syscall_process::locked::{Locked, Untaken, Unwaited};
 
 use super::Error;
-use super::key::{JournalKey, Keyring, SEALED};
+use super::key::{JournalKey, Keyring, TAG};
 use super::replace::{Disk, System};
 
 /// What every name the editor writes beside a file begins with.
@@ -68,11 +68,11 @@ pub(super) const PREFIX: &str = ".atomos-edit.";
 /// a form, as none is written before 1.0 (Q-535).
 const HEADER: &str = "atomos-edit-journal";
 
-/// What the journal's last line begins with, its seal after it.
-const SEAL: &str = "seal ";
+/// What the journal's last line begins with, its tag after it.
+const TAGGED: &str = "tag ";
 
-/// What a journal's seal is bound to before its directory: no seal of a
-/// name opens as one of a journal.
+/// What a journal's tag is made over before its directory: no tag of a
+/// name holds as one of a journal.
 const BOUND: &[u8] = b"atomos edit journal\0";
 
 /// The largest file recovery reads, a journal or a file one names: 16 MiB,
@@ -123,7 +123,7 @@ impl Recorded {
     }
 }
 
-/// What a journal's seal vouches for: that it is the text `text` the write
+/// What a journal's tag vouches for: that it is the text `text` the write
 /// `id` wrote in `directory`, a canonical path. Neither a directory nor a
 /// name holds a NUL byte, so no two of them are bound to the same bytes.
 fn about(directory: &Path, id: &[u8], text: &[u8]) -> Vec<u8> {
@@ -139,14 +139,14 @@ fn about(directory: &Path, id: &[u8], text: &[u8]) -> Vec<u8> {
 }
 
 /// `text`, as the write `id` writes a journal in `directory`, a canonical
-/// path: then its seal under `key`, on a line of its own.
-pub(super) fn sealed_text(
+/// path: then its tag under `key`, on a line of its own.
+pub(super) fn tagged_text(
     key: &JournalKey,
     (directory, id): (&Path, &str),
     mut text: String,
 ) -> Result<String, Error> {
-    let seal = key.sealed(&about(directory, id.as_bytes(), text.as_bytes()))?;
-    let _ = writeln!(text, "{SEAL}{}", atomos_hexadecimal::encode(seal));
+    let tag = key.tag(&about(directory, id.as_bytes(), text.as_bytes()))?;
+    let _ = writeln!(text, "{TAGGED}{}", atomos_hexadecimal::encode(tag));
     Ok(text)
 }
 
@@ -161,7 +161,7 @@ impl Journal {
         self.files.iter().map(|file| file.path.as_path())
     }
 
-    /// The journal's text, without its seal: what [`Journal::read`] reads.
+    /// The journal's text, without its tag: what [`Journal::read`] reads.
     #[must_use]
     pub fn written(&self) -> String {
         let mut text = format!("{HEADER}\n");
@@ -185,17 +185,17 @@ impl Journal {
     }
 
     /// The journal as the write `id` writes it in `directory`, a canonical
-    /// path: its text, then its seal under `key`.
+    /// path: its text, then its tag under `key`.
     ///
     /// # Errors
     ///
-    /// [`Error::Unsealed`], where nothing could be sealed.
-    pub fn sealed(&self, key: &JournalKey, directory: &Path, id: &str) -> Result<String, Error> {
-        sealed_text(key, (directory, id), self.written())
+    /// [`Error::Untaggable`], where no tag could be made.
+    pub fn tagged(&self, key: &JournalKey, directory: &Path, id: &str) -> Result<String, Error> {
+        tagged_text(key, (directory, id), self.written())
     }
 
     /// The text of the journal `bytes`, which the write `id` wrote in
-    /// `directory`, a canonical path, where its seal opens under `key`: all
+    /// `directory`, a canonical path, where its tag holds under `key`: all
     /// of it before its last line. None where it does not -- and nothing of
     /// it is read further.
     #[must_use]
@@ -211,13 +211,12 @@ impl Journal {
             .rposition(|byte| *byte == b'\n')
             .map_or(0, |at| at + 1);
         let (text, line) = lines.split_at(last);
-        let seal: [u8; SEALED] =
-            atomos_hexadecimal::decode(line.strip_prefix(SEAL.as_bytes())?).ok()?;
-        key.opens(&seal, &about(directory, id, text))
-            .then_some(text)
+        let tag: [u8; TAG] =
+            atomos_hexadecimal::decode(line.strip_prefix(TAGGED.as_bytes())?).ok()?;
+        key.holds(&tag, &about(directory, id, text)).then_some(text)
     }
 
-    /// The journal at `path` whose text, without its seal, is `bytes`.
+    /// The journal at `path` whose text, without its tag, is `bytes`.
     ///
     /// # Errors
     ///
@@ -378,7 +377,7 @@ pub struct Recovered {
     /// Every file a write cut short gave its new text, finished.
     pub finished: Vec<PathBuf>,
     /// Every file under a name the editor writes that is not what it wrote
-    /// for the running user -- a name or a journal whose seal does not open
+    /// for the running user -- a name or a journal whose tag does not hold
     /// under the user's key, another user's file, no regular file: left as
     /// it is, and read no further.
     pub foreign: Vec<PathBuf>,
@@ -693,7 +692,7 @@ pub(super) fn recovered_on(
     let key = keyring.read()?;
     for name in &names {
         let path = directory.join(name);
-        // A name the user's key did not seal -- or no key, under which
+        // A name the user's key did not tag -- or no key, under which
         // nothing was written -- is none of the editor's for them.
         let ours = kind(name)
             .zip(key.as_ref())
@@ -878,7 +877,7 @@ mod tests {
 
     use super::{
         HEADER, Journal, Kind, Recorded, Recovered, kind, recovered_locked, recovered_on,
-        sealed_text,
+        tagged_text,
     };
     use crate::key::{JournalKey, Keyring};
     use crate::{Error, replace::System};
@@ -934,7 +933,7 @@ mod tests {
         }
 
         /// The journal `journal` of the write `id` written in `directory`,
-        /// sealed, under the name `ending` gives it.
+        /// tagged, under the name `ending` gives it.
         fn wrote(
             &self,
             directory: &Path,
@@ -945,7 +944,7 @@ mod tests {
             let path = directory.join(format!(".atomos-edit.{id}.{ending}"));
             std::fs::write(
                 &path,
-                journal.sealed(&self.key, &canonical, id).expect("sealed"),
+                journal.tagged(&self.key, &canonical, id).expect("tagged"),
             )
             .expect("written");
             path
@@ -1021,7 +1020,7 @@ mod tests {
     }
 
     #[test]
-    fn a_journal_s_seal_opens_only_under_its_key_its_directory_and_its_write() {
+    fn a_journal_s_tag_holds_only_under_its_key_its_directory_and_its_write() {
         fn opened<'a>(
             key: &JournalKey,
             directory: &str,
@@ -1036,33 +1035,33 @@ mod tests {
             None,
             (Some("x"), None),
         )]);
-        let sealed = journal
-            .sealed(&key, Path::new("/p"), "1-1-x")
-            .expect("sealed");
-        let (text, seal) = sealed.split_at(journal.written().len());
-        assert!(seal.starts_with("seal ") && seal.ends_with('\n'), "{seal}");
+        let tagged = journal
+            .tagged(&key, Path::new("/p"), "1-1-x")
+            .expect("tagged");
+        let (text, tag) = tagged.split_at(journal.written().len());
+        assert!(tag.starts_with("tag ") && tag.ends_with('\n'), "{tag}");
         assert_eq!(
-            opened(&key, "/p", "1-1-x", sealed.as_bytes()),
+            opened(&key, "/p", "1-1-x", tagged.as_bytes()),
             Some(text.as_bytes())
         );
         // Another key, directory or write; a byte of the text changed; the
-        // seal shortened, gone, or not the last line.
+        // tag shortened, gone, or not the last line.
         let other = JournalKey::generated().expect("another key");
-        assert_eq!(opened(&other, "/p", "1-1-x", sealed.as_bytes()), None);
-        assert_eq!(opened(&key, "/q", "1-1-x", sealed.as_bytes()), None);
-        assert_eq!(opened(&key, "/p", "1-1-y", sealed.as_bytes()), None);
-        let changed = sealed.replacen("/p/a", "/p/b", 1).replacen(
+        assert_eq!(opened(&other, "/p", "1-1-x", tagged.as_bytes()), None);
+        assert_eq!(opened(&key, "/q", "1-1-x", tagged.as_bytes()), None);
+        assert_eq!(opened(&key, "/p", "1-1-y", tagged.as_bytes()), None);
+        let changed = tagged.replacen("/p/a", "/p/b", 1).replacen(
             &atomos_hexadecimal::encode("/p/a"),
             &atomos_hexadecimal::encode("/p/b"),
             1,
         );
         assert_eq!(opened(&key, "/p", "1-1-x", changed.as_bytes()), None);
         for broken in [
-            format!("{}\n", &sealed[..sealed.len() - 3]),
+            format!("{}\n", &tagged[..tagged.len() - 3]),
             text.to_owned(),
-            format!("{sealed}{text}"),
-            sealed.trim_end().to_owned(),
-            format!("{text}seal zz\n"),
+            format!("{tagged}{text}"),
+            tagged.trim_end().to_owned(),
+            format!("{text}tag zz\n"),
         ] {
             assert_eq!(
                 opened(&key, "/p", "1-1-x", broken.as_bytes()),
@@ -1070,8 +1069,8 @@ mod tests {
                 "{broken}"
             );
         }
-        // A seal alone vouches for an empty text.
-        let alone = sealed_text(&key, (Path::new("/p"), "1-1-x"), String::new()).expect("sealed");
+        // A tag alone vouches for an empty text.
+        let alone = tagged_text(&key, (Path::new("/p"), "1-1-x"), String::new()).expect("tagged");
         assert_eq!(
             opened(&key, "/p", "1-1-x", alone.as_bytes()),
             Some(&b""[..])
@@ -1201,8 +1200,10 @@ mod tests {
     fn a_write_s_name_is_the_user_s_only_under_their_key() {
         let (one, other) = (User::new(), User::new());
         let id = one.id();
-        let (number, seal) = id.rsplit_once('-').expect("a seal");
-        assert_eq!(seal.len(), 56, "{id}");
+        // Its number, then its nonce's 96 bits and its tag's 128 in
+        // hexadecimal.
+        let (number, named) = id.rsplit_once('-').expect("a nonce and a tag");
+        assert_eq!(named.len(), 56, "{id}");
         assert!(
             number.starts_with(&format!("{}-", std::process::id())),
             "{id}"
@@ -1210,12 +1211,17 @@ mod tests {
         assert!(one.key.owns(id.as_bytes()));
         assert!(!other.key.owns(id.as_bytes()));
         assert_ne!(one.id(), one.id());
-        // Its number changed, its seal changed or cut, or none.
-        let renumbered = format!("1{number}-{seal}");
-        let resealed = format!("{number}-{}", "0".repeat(56));
+        // Its number changed, its nonce or its tag changed or cut, or none.
+        let renumbered = format!("1{number}-{named}");
+        let retagged = format!("{number}-{}", "0".repeat(56));
+        let (nonce, tag) = named.split_at(24);
+        let renonced = format!("{number}-{}{tag}", "0".repeat(24));
+        let untagged = format!("{number}-{nonce}{}", "0".repeat(32));
         for forged in [
             renumbered.as_str(),
-            resealed.as_str(),
+            retagged.as_str(),
+            renonced.as_str(),
+            untagged.as_str(),
             &id[..id.len() - 2],
             number,
             "",
@@ -1277,7 +1283,7 @@ mod tests {
         let (at, user) = (directory_of_its_own(), User::new());
         std::fs::write(at.path().join("vault.yaml"), "kept").expect("written");
         let canonical = std::fs::canonicalize(at.path()).expect("a directory");
-        // Sealed under another user's key, under a name of the form the
+        // Tagged under another user's key, under a name of the form the
         // editor gives: every digest fits, and nothing of it is the user's.
         let another = User::new();
         let id = another.id();
@@ -1325,7 +1331,7 @@ mod tests {
         );
         assert_eq!(names(state.path()), Vec::<String>::new());
         // The user's own name over a journal whose text was changed after
-        // it was sealed: no seal of theirs vouches for it.
+        // it was tagged: no tag of theirs vouches for it.
         let own = user.id();
         let journal = journal_of(
             at.path(),
@@ -1491,11 +1497,11 @@ mod tests {
             atomos_error::said(&error)
         );
         assert!(at.path().join("a").exists());
-        // The user's own, sealed, and no journal: the crash is real, and
+        // The user's own, tagged, and no journal: the crash is real, and
         // the read refused.
         std::fs::write(
             &journal,
-            sealed_text(
+            tagged_text(
                 &user.key,
                 (
                     &std::fs::canonicalize(outside.path()).expect("a directory"),
@@ -1503,7 +1509,7 @@ mod tests {
                 ),
                 "no journal\n".to_owned(),
             )
-            .expect("sealed"),
+            .expect("tagged"),
         )
         .expect("written");
         let error = user.recovered(outside.path()).expect_err("refused");
@@ -1794,7 +1800,7 @@ mod tests {
             ],
         );
         user.wrote(at.path(), (&id, "journal.partial"), &journal);
-        // One of theirs cut short as it was written -- its seal never
+        // One of theirs cut short as it was written -- its tag never
         // written -- and a file of another write's, which its journal is
         // to finish or take away.
         std::fs::write(
@@ -1912,21 +1918,21 @@ mod tests {
             bytes in prop::collection::vec(any::<u8>(), 0..300),
         ) {
             let key = JournalKey::generated().expect("a key");
-            let mut sealed = b"atomos-edit-journal\n".to_vec();
-            sealed.extend(&bytes);
-            sealed.extend(format!("\nseal {}\n", "0".repeat(56)).as_bytes());
-            for read in [&bytes[..], &sealed[..]] {
+            let mut tagged = b"atomos-edit-journal\n".to_vec();
+            tagged.extend(&bytes);
+            tagged.extend(format!("\ntag {}\n", "0".repeat(64)).as_bytes());
+            for read in [&bytes[..], &tagged[..]] {
                 prop_assert_eq!(
                     Journal::authenticated(&key, Path::new("/p"), b"1-1-x", read),
                     None
                 );
                 prop_assert!(!key.owns(read));
             }
-            // What the key seals opens, whatever its text.
+            // What the key tags holds, whatever its text.
             let text = format!("{}\n", String::from_utf8_lossy(&bytes));
-            let sealed = sealed_text(&key, (Path::new("/p"), "1-1-x"), text.clone()).expect("sealed");
+            let tagged = tagged_text(&key, (Path::new("/p"), "1-1-x"), text.clone()).expect("tagged");
             prop_assert_eq!(
-                Journal::authenticated(&key, Path::new("/p"), b"1-1-x", sealed.as_bytes()),
+                Journal::authenticated(&key, Path::new("/p"), b"1-1-x", tagged.as_bytes()),
                 Some(text.as_bytes())
             );
         }

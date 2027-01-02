@@ -7,18 +7,20 @@
 //! a journal, a new text beside a file -- may be anyone's: a committed
 //! journal whose digests fit the files would otherwise rewrite them on the
 //! next read, past every review of the commit. So everything the editor
-//! writes there is sealed under a key only the user who runs atomos holds:
-//! every name it writes beside a file carries a seal of the write's number
-//! ([`JournalKey::identity`]), and every journal ends with a seal of its
-//! directory, its write and its text (`Journal::sealed`). What does not
-//! open under the key is not atomos's for this user: recovery leaves it as
+//! writes there is tagged under a key only the user who runs atomos holds:
+//! every name it writes beside a file carries a tag of the write's number
+//! ([`JournalKey::identity`]), and every journal ends with a tag of its
+//! directory, its write and its text (`Journal::tagged`). What does not
+//! hold under the key is not atomos's for this user: recovery leaves it as
 //! it is, reads no further, and says so.
 //!
-//! The seal is the policy's own (`atomos_cryptography::seal`,
-//! AES-256-GCM-SIV, RFC 8452) over nothing, bound to what it vouches for:
-//! the cryptography standard keeps HMAC for the protocols that dictate it,
-//! and atomos's own integrity is an AEAD or a signature. Its random nonce
-//! makes every write's name one no other writer can foresee.
+//! The tag is atomos's own keyed integrity, in its one construction
+//! (D-20270101-1108-6): HMAC-SHA-256 under the key HKDF-SHA-256 derives
+//! from the user's key under `atomos edit tag` (`mac::Key::derived`),
+//! never under that key itself. A write's name carries a nonce of 96
+//! random bits beside its number, which its tag covers, so that no other
+//! writer foresees it; the tag there is the MAC's first 128 bits (RFC 2104
+//! section 5), as long as the name's tag was before.
 //!
 //! The key is 32 random bytes from the private generator, in
 //! `atomos/journal.key` in the user's state directory as
@@ -39,8 +41,9 @@ use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use atomos_cryptography::mac;
 use atomos_cryptography::policy::keys::KeyKind;
-use atomos_cryptography::{random, seal};
+use atomos_cryptography::random;
 use atomos_directories::{Base, Directories};
 use atomos_secret::{KEY, credential};
 
@@ -49,15 +52,29 @@ use super::Error;
 /// The key's file, in the directory atomos keeps its state in.
 const FILE: &str = "journal.key";
 
-/// What a seal of a write's number is bound to before the number: no seal
-/// of a journal opens as one of a name, nor the other way.
+/// What the key the editor's tags are made under is derived under, from
+/// the user's key (D-20270101-1108-6).
+const TAG_LABEL: &[u8] = b"atomos edit tag";
+
+/// What a tag of a write's number is made over before the number: no tag
+/// of a journal holds as one of a name, nor the other way.
 const NAME: &[u8] = b"atomos edit name\0";
 
-/// How long a seal is: its nonce and its tag.
-pub(super) const SEALED: usize = seal::NONCE + seal::TAG;
+/// How long a journal's tag is: HMAC-SHA-256's, whole.
+pub(super) const TAG: usize = mac::LENGTH;
+
+/// How long a write's nonce is, in its name: 96 random bits.
+const NONCE: usize = 12;
+
+/// How long the tag in a write's name is: the MAC's first 128 bits.
+const NAME_TAG: usize = 16;
+
+/// How long what follows a write's number in its name is, in bytes: its
+/// nonce and its tag.
+const NAMED: usize = NONCE + NAME_TAG;
 
 /// The number that makes each write of the process its own within it; the
-/// process's ID makes it its own beside other processes, and the seal's
+/// process's ID makes it its own beside other processes, and the name's
 /// random nonce beside every writer at all.
 static NUMBERED: AtomicUsize = AtomicUsize::new(0);
 
@@ -94,8 +111,8 @@ pub enum Refusal {
     },
 }
 
-/// The key everything the editor writes beside a file is sealed under:
-/// the running user's own.
+/// The key everything the editor writes beside a file is tagged under, by
+/// the key derived from it: the running user's own.
 pub struct JournalKey(atomos_secret::Key);
 
 impl std::fmt::Debug for JournalKey {
@@ -124,24 +141,34 @@ impl JournalKey {
         Ok(Self(random::key(KeyKind::EditorJournal)?))
     }
 
-    /// The seal of `about` under this key: its nonce and its tag.
-    pub(super) fn sealed(&self, about: &[u8]) -> Result<Vec<u8>, Error> {
-        Ok(seal::seal(&self.0, &[], about)?)
+    /// The key its tags are made under: HMAC-SHA-256 under the key
+    /// HKDF-SHA-256 derives from this one under [`TAG_LABEL`].
+    fn tagging(&self) -> Result<mac::Key, mac::Refused> {
+        mac::Key::derived(KeyKind::EditorJournalTag, &self.0, TAG_LABEL)
     }
 
-    /// Whether `sealed` is a seal of `about` under this key.
-    pub(super) fn opens(&self, sealed: &[u8], about: &[u8]) -> bool {
-        seal::unseal(&self.0, sealed, about).is_ok_and(|plain| plain.expose_secret().is_empty())
+    /// The tag of `about` under this key, whole.
+    pub(super) fn tag(&self, about: &[u8]) -> Result<[u8; TAG], Error> {
+        Ok(self.tagging()?.sign(about)?)
+    }
+
+    /// Whether `tag` is the tag of `about` under this key, compared in
+    /// constant time.
+    pub(super) fn holds(&self, tag: &[u8; TAG], about: &[u8]) -> bool {
+        self.tagging()
+            .and_then(|tagging| tagging.verify::<TAG>(about, tag))
+            .unwrap_or(false)
     }
 
     /// The name of a write of its own, which every name the write gives a
-    /// file beside its place carries: `<pid>-<n>-<seal>`, the seal of
-    /// `<pid>-<n>` under this key in hexadecimal -- 96 random bits and a
-    /// tag of 128 that nobody without the key makes.
+    /// file beside its place carries: `<pid>-<n>-<nonce and tag>`, in
+    /// hexadecimal 96 random bits and the first 128 bits of the tag of
+    /// `<pid>-<n>` and them under this key, which nobody without the key
+    /// makes.
     ///
     /// # Errors
     ///
-    /// [`Error::Unsealed`], where nothing could be sealed.
+    /// [`Error::Untaggable`], where no nonce was drawn or no tag made.
     pub fn identity(&self) -> Result<String, Error> {
         // Ordering: Relaxed -- a sequence that makes names unique; the read-modify-write
         // alone yields distinct values, and no other data is published through it.
@@ -150,21 +177,36 @@ impl JournalKey {
             std::process::id(),
             NUMBERED.fetch_add(1, Ordering::Relaxed)
         );
-        let sealed = self.sealed(&[NAME, number.as_bytes()].concat())?;
-        Ok(format!("{number}-{}", atomos_hexadecimal::encode(sealed)))
+        let nonce: [u8; NONCE] = random::public_array()?;
+        let tag: [u8; NAME_TAG] = self
+            .tagging()?
+            .sign_truncated(&[NAME, number.as_bytes(), &nonce].concat())?;
+        Ok(format!(
+            "{number}-{}{}",
+            atomos_hexadecimal::encode(nonce),
+            atomos_hexadecimal::encode(tag)
+        ))
     }
 
     /// Whether `id`, the name of a write as a name beside a file carries
     /// it, is one [`JournalKey::identity`] gave under this key.
     pub(super) fn owns(&self, id: &[u8]) -> bool {
-        let Some((number, sealed)) = std::str::from_utf8(id)
+        let Some((number, named)) = std::str::from_utf8(id)
             .ok()
             .and_then(|id| id.rsplit_once('-'))
         else {
             return false;
         };
-        atomos_hexadecimal::decode::<[u8; SEALED]>(sealed)
-            .is_ok_and(|seal| self.opens(&seal, &[NAME, number.as_bytes()].concat()))
+        let Ok(named) = atomos_hexadecimal::decode::<[u8; NAMED]>(named) else {
+            return false;
+        };
+        let (nonce, tag) = named.split_at(NONCE);
+        self.tagging()
+            .and_then(|tagging| {
+                tagging
+                    .verify_truncated::<NAME_TAG>(&[NAME, number.as_bytes(), nonce].concat(), tag)
+            })
+            .unwrap_or(false)
     }
 }
 
@@ -242,7 +284,7 @@ impl Keyring {
     /// Nothing that says where the user's state is ([`Error::Stateless`]),
     /// a key or its directory refused ([`Error::Key`]), one that cannot
     /// be read or made ([`Error::Unkeyed`]), or no randomness to make it of
-    /// ([`Error::Unsealed`]).
+    /// ([`Error::Unmade`]).
     pub fn made(&self) -> Result<JournalKey, Error> {
         if let Some(key) = self.read()? {
             return Ok(key);
@@ -358,10 +400,11 @@ mod tests {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::{Path, PathBuf};
 
+    use atomos_cryptography::mac;
     use atomos_directories::{Directories, Variable};
     use atomos_secret::credential;
 
-    use super::{JournalKey, Keyring, Refusal, checked};
+    use super::{JournalKey, Keyring, Refusal, TAG, checked};
     use crate::Error;
 
     /// A state directory of the test's own.
@@ -391,6 +434,38 @@ mod tests {
     /// The bytes of `key`, as a test compares two.
     fn bytes(key: &JournalKey) -> [u8; 32] {
         *key.0.expose_secret()
+    }
+
+    /// Verifies: REQ-CONFIG-735; D-20270101-1108-6, decision 0101 ("Written
+    /// whole"). Technique: known answer. Oracle: an independent
+    /// computation, Python's standard `hmac` and `hashlib` (HKDF-SHA-256 of
+    /// RFC 5869 with no salt, then HMAC-SHA-256), of the key `[7; 32]`: a
+    /// journal's tag and a write's name are HMAC-SHA-256 under the key
+    /// derived under `atomos edit tag`, never under the user's key itself;
+    /// a name's tag is the MAC's first 128 bits, and a name changed in one
+    /// digit is no write's.
+    #[test]
+    fn the_editor_s_tags_are_hmac_sha256_under_a_key_derived_by_its_label() {
+        let key = JournalKey(atomos_secret::SecretBox::new(Box::new([7; 32])));
+        let about = b"atomos edit journal\0/p\x001-1-x\0text\n";
+        let tag = key.tag(about).expect("tagged");
+        assert_eq!(
+            atomos_hexadecimal::encode(tag),
+            "d000c0460abf58f65af786e60c4f1565c85353b5b9f0e55b069b955fbc8cc0ae"
+        );
+        assert!(key.holds(&tag, about));
+        let itself: [u8; TAG] = mac::Key::new(&key.0)
+            .and_then(|itself| itself.sign(about))
+            .expect("signed");
+        assert_eq!(
+            atomos_hexadecimal::encode(itself),
+            "09ed04ed804ee0174855a3e12b14f85c6717a98de97e26abc3fdbc4794f6894b"
+        );
+        assert!(!key.holds(&itself, about));
+        let name = "1-2-000102030405060708090a0bd085b61e405a322ddfe1ebc59cd5c4a5";
+        assert!(key.owns(name.as_bytes()));
+        assert!(!key.owns(name.replace("1-2-", "1-3-").as_bytes()));
+        assert!(!key.owns(name.replace("c4a5", "c4a4").as_bytes()));
     }
 
     #[test]
@@ -694,7 +769,7 @@ mod tests {
         let error = nowhere.made().expect_err("nowhere");
         assert_eq!(
             atomos_error::said(&error),
-            "atomos keeps the key it seals what it writes beside a file with in the user's state \
+            "atomos keeps the key it tags what it writes beside a file with in the user's state \
              directory, and knows none: neither XDG_STATE_HOME nor HOME names an absolute path"
         );
         assert_eq!(

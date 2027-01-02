@@ -22,12 +22,12 @@ note[write-finished]: a write that a crash cut short was finished as its journal
 
 A write of several files records them first in a journal beside the first,
 `.atomos-edit.<id>.journal`, with the digest of what each held and of what
-it is to hold, sealed under a key of the user's own
+it is to hold, tagged under a key of the user's own
 ([decision 0101](../decisions/0101-the-configuration-editor.md)).
 From the moment the journal is in place the write is the whole of it: the
 next atomos command that reads a configuration of that directory, or writes
 there, gives each file that still holds what it held its new text, and
-takes the journal away. Only a journal sealed under the key of the user who
+takes the journal away. Only a journal tagged under the key of the user who
 runs the command is finished; any other is left, and said as
 [`write-foreign`](write-foreign.md). Done silently, a person would not know that the
 command they ran before did not end as it said; so it is said, once.

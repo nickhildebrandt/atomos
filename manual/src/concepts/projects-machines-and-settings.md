@@ -241,7 +241,7 @@ warning `write-finished`. Where a file of the write was changed by hand in
 between, the command refuses to finish it and names the file and the
 journal: restore the files from the repository, then remove the journal.
 
-The journal is sealed with a key of your own, kept outside the project in
+The journal is tagged with a key of your own, kept outside the project in
 `${XDG_STATE_HOME:-~/.local/state}/atomos/journal.key`. A journal, or a file
 under a name atomos writes, that a repository brought along or another user
 left, is never acted on and never removed: atomos says it once, with the

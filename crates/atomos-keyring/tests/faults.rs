@@ -280,15 +280,16 @@ fn flipped(field: &str, at: impl FnOnce(usize) -> usize) -> String {
 
 /// Verifies: REQ-VAULT-18, REQ-VAULT-19, REQ-VAULT-249. Technique:
 /// fault-injection -- a bit of the device vault's file changed in each part
-/// of what is sealed in it: the wrapped master key's nonce, key and tag, the
-/// entry's nonce and tag, the seal's tag; and the file opened with another
+/// of what guards it: the wrapped master key's nonce, key and tag, the
+/// entry's nonce and tag, the file's tag; and the file opened with another
 /// image's key, which opens nothing. Oracle: specification (decision 0012:
 /// the master key wrapped and every entry sealed with AES-256-GCM-SIV, a
-/// fresh nonce before, the tag after; Q-315): each is refused before
-/// anything is opened, said naming the file, no secret in what is said,
-/// nothing written or marked; the file back as it was opens holding what it
-/// held. The random source failing as a nonce is drawn is not given here:
-/// the world cannot fail `getrandom(2)` for one process.
+/// fresh nonce before, the tag after, the file's last line its HMAC-SHA-256
+/// tag; Q-315, D-20270101-1108-6): each is refused before anything is
+/// opened, said naming the file, no secret in what is said, nothing written
+/// or marked; the file back as it was opens holding what it held. The random
+/// source failing as a nonce is drawn is not given here: the world cannot
+/// fail `getrandom(2)` for one process.
 #[test]
 fn a_device_vault_with_its_sealed_parts_changed_or_another_key_opens_nothing() {
     use atomos_cryptography::seal::NONCE;
@@ -306,7 +307,7 @@ fn a_device_vault_with_its_sealed_parts_changed_or_another_key_opens_nothing() {
         .expect("the entry's line");
     let last_line = lines.len() - 1;
     let (name, sealed) = lines[entry].split_once('\t').expect("an entry");
-    let seal = lines[last_line].strip_prefix("sealed ").expect("the seal");
+    let tag = lines[last_line].strip_prefix("tag ").expect("the tag");
     // The file with its line `at_line` written as `text`.
     let with = |at_line: usize, text: String| {
         lines
@@ -339,8 +340,8 @@ fn a_device_vault_with_its_sealed_parts_changed_or_another_key_opens_nothing() {
             with(entry, format!("{name}\t{}", flipped(sealed, last))),
         ),
         (
-            "the seal's tag",
-            with(last_line, format!("sealed {}", flipped(seal, last))),
+            "the file's tag",
+            with(last_line, format!("tag {}", flipped(tag, last))),
         ),
     ];
     let marks = at.join("marks");

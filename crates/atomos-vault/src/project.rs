@@ -5,8 +5,9 @@
 //! key, with no passphrase shared among them.
 //!
 //! The entries are sealed with the vault's key as a machine's vault seals
-//! them (AES-256-GCM-SIV, each bound to its name), and the file is sealed
-//! whole with it (decision 0019). What is new is how the key is kept: not
+//! them (AES-256-GCM-SIV, each bound to its name), and the file ends with
+//! its tag under a key derived from it, as a machine's vault does (decision
+//! 0019, D-20270101-1108-6). What is new is how the key is kept: not
 //! under a passphrase but once for each administrator, encrypted to their
 //! public key ([`crate::administrator`], decision 0060). The file is
 //! committed in the project's repository, and nothing else keeps it.
@@ -19,7 +20,7 @@
 //! shop-key\t4Rt…\tgenerated active@1767…  <- its first generation, active since
 //! shop-key#2\tq8W…\tgenerated staged@17…  <- its second, staged since
 //! compartment machines/gw01 Zp2…         <- a compartment, its body sealed
-//! sealed 8kQw…                            <- every line above, sealed
+//! tag 8kQw…                               <- every line above, tagged
 //! ```
 //!
 //! The private keys the project keeps are in its compartments
@@ -279,8 +280,8 @@ pub struct Sealed {
     entries: BTreeMap<String, Entry>,
     /// The compartments, each its body sealed.
     compartments: BTreeMap<Compartment, Vec<u8>>,
-    /// The seal over the whole file, and what it was made over.
-    seal: (Vec<u8>, Vec<u8>),
+    /// The tag over the whole file, and what it was made over.
+    tag: format::Tag,
 }
 
 impl Sealed {
@@ -392,7 +393,7 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
     let mut anchor = None;
     let mut lines: BTreeMap<String, Vec<Line>> = BTreeMap::new();
     let mut compartments = BTreeMap::new();
-    let mut seal = None;
+    let mut tag = None;
     for raw in written.split_inclusive('\n') {
         let at = start;
         start += raw.len();
@@ -407,15 +408,16 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
             first = false;
             continue;
         }
-        if seal.is_some() {
+        if tag.is_some() {
             return Err(damaged(
-                "there is something after the seal, which is the last line".to_owned(),
+                "there is something after the tag, which is the last line".to_owned(),
             ));
         }
-        if let Some(sealed) = line.strip_prefix(format::SEAL) {
-            let sealed = atomos_cryptography::base64::decode_unpadded(sealed)
-                .map_err(|_| damaged("the seal is not base64".to_owned()))?;
-            seal = Some((sealed, format::covered(&written[..at])));
+        if line.starts_with(format::FORMER_SEAL) {
+            return Err(format::former_seal(&written[at..]));
+        }
+        if let Some(written_tag) = line.strip_prefix(format::TAG) {
+            tag = Some(format::tag_read(written_tag, &written[..at])?);
             continue;
         }
         if compartment_read(line, &mut compartments)? {
@@ -463,10 +465,10 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
     if first {
         return Err(damaged(format!("the first line is not {MAGIC:?}")));
     }
-    let seal = seal.ok_or_else(|| {
+    let tag = tag.ok_or_else(|| {
         damaged(
-            "a vault ends with its seal, and this one does not: it was cut short, or the seal \
-             was taken away"
+            "a vault ends with its tag, and this one does not: it was cut short, or the tag was \
+             taken away"
                 .to_owned(),
         )
     })?;
@@ -480,13 +482,13 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
         anchor,
         entries,
         compartments,
-        seal,
+        tag,
     })
 }
 
 /// Whether `line` is a compartment's, read into `compartments` where it is.
 /// Any other line after a compartment's is refused: the compartments come
-/// last, before the seal.
+/// last, before the tag.
 fn compartment_read(
     line: &str,
     compartments: &mut BTreeMap<Compartment, Vec<u8>>,
@@ -501,7 +503,7 @@ fn compartment_read(
     }
     if !compartments.is_empty() {
         return Err(damaged(
-            "a line comes after a compartment, and the compartments come last, before the seal"
+            "a line comes after a compartment, and the compartments come last, before the tag"
                 .to_owned(),
         ));
     }
@@ -697,7 +699,8 @@ fn marks(kept: Kept, generated: bool) -> Option<String> {
 
 /// A project's vault, open.
 pub struct Vault {
-    /// The key its entries and its seal are made with.
+    /// The key its entries are sealed with, which its tag's key is derived
+    /// from.
     key: SecretBox<[u8; KEY]>,
     /// The key, for each administrator.
     recipients: BTreeMap<String, Stanza>,
@@ -744,13 +747,13 @@ impl Vault {
     }
 
     /// Open a vault with an administrator's key -- only if every line is the
-    /// one its seal was made over.
+    /// one its tag was made over.
     ///
     /// # Errors
     ///
     /// [`Error::Recipient`] where it is not encrypted to `key`;
     /// [`Error::Damaged`] where the line that is does not open, or the file
-    /// is no vault; [`Error::Unsealed`] where a line was changed.
+    /// is no vault; [`Error::Altered`] where a line was changed.
     pub fn open(written: &str, key: &PrivateKey) -> Result<Self, Error> {
         let file = read(written)?;
         let fingerprint = key.public().map_err(|error| said(&error))?.fingerprint();
@@ -763,8 +766,9 @@ impl Vault {
         let opened = recipient::unwrap(key, stanza).ok_or_else(|| Error::Damaged {
             what: format!("the line for {fingerprint} does not open with that key"),
         })?;
-        let (sealed, over) = &file.seal;
-        seal::unseal(&opened, sealed, over).map_err(|seal::Shut| Error::Unsealed)?;
+        if !format::TagKey::of(KeyKind::ProjectVaultTag, &opened)?.holds(&file.tag)? {
+            return Err(Error::Altered);
+        }
         Ok(Self {
             key: opened,
             recipients: file.recipients,
@@ -1163,12 +1167,11 @@ impl Vault {
 
     /// The vault as it is written down: its recipients in the order of
     /// their fingerprints, its entries in the order of their names, and the
-    /// seal over every line, made afresh.
+    /// tag over every line.
     ///
     /// # Errors
     ///
-    /// [`Error::Unusable`] if the machine cannot produce a nonce for the
-    /// seal.
+    /// [`Error::Unusable`] if the tag could not be made.
     pub fn written(&self) -> Result<String, Error> {
         let mut out = format!("{MAGIC}\n");
         for (fingerprint, stanza) in &self.recipients {
@@ -1218,8 +1221,7 @@ impl Vault {
                 out.push_str(part);
             }
         }
-        let sealed = seal::seal(&self.key, &[], &format::covered(&out))?;
-        Ok(format::with_seal(out, &sealed))
+        format::TagKey::of(KeyKind::ProjectVaultTag, &self.key)?.tagged(out)
     }
 
     /// Its key encrypted to every one of `administrators`.
@@ -1445,7 +1447,7 @@ mod tests {
             .collect();
         assert!(matches!(
             Vault::open(&without, &admins[0]),
-            Err(Error::Unsealed)
+            Err(Error::Altered)
         ));
         // A recipient line whose key does not open.
         let mut lines: Vec<String> = written.lines().map(str::to_owned).collect();
@@ -1478,15 +1480,15 @@ mod tests {
         assert!(!opened.remove("isp"));
     }
 
-    /// A recipient's line and a seal, of a vault written for one key: what
+    /// A recipient's line and a tag, of a vault written for one key: what
     /// a damaged vault's text is made of.
-    fn recipient_and_seal() -> (String, String) {
+    fn recipient_and_tag() -> (String, String) {
         let admins = keys(1);
         let vault = Vault::create(&public(&admins)).expect("made");
         let good = vault.written().expect("written");
         let recipient = good.lines().nth(1).expect("a recipient").to_owned();
-        let seal = good.lines().last().expect("the seal").to_owned();
-        (recipient, seal)
+        let tag = good.lines().last().expect("the tag").to_owned();
+        (recipient, tag)
     }
 
     /// `text` refused as damaged, saying `said`.
@@ -1506,59 +1508,59 @@ mod tests {
     // of the three shapes, all `generated` or none.
     #[test]
     fn what_is_no_generation_s_line_says_what_about_it_is_not() {
-        let (recipient, seal) = recipient_and_seal();
+        let (recipient, tag) = recipient_and_tag();
         for (text, said) in [
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tmade\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tmade\n{tag}\n"),
                 "says after its value \"made\", where",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated made@1\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated made@1\n{tag}\n"),
                 "says after its value \"made\"",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated active@01\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated active@01\n{tag}\n"),
                 "the instant \"01\"",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated active@1 x\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated active@1 x\n{tag}\n"),
                 "\"x\" more",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated active\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated active\n{tag}\n"),
                 "\"active\" with no instant",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated retired@1\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated retired@1\n{tag}\n"),
                 "\"retired\"",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tactive@1\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tactive@1\n{tag}\n"),
                 "says after its value \"active@1\"",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\t\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\t\n{tag}\n"),
                 "says after its value \"\"",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp#1\tAAAA\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp#1\tAAAA\n{tag}\n"),
                 "names no later generation",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp#02\tAAAA\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp#02\tAAAA\n{tag}\n"),
                 "names no later generation",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp#x\tAAAA\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp#x\tAAAA\n{tag}\n"),
                 "names no later generation",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\nisp#2\tAAAA\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\nisp#2\tAAAA\n{tag}\n"),
                 "its generations 1 active, 2 active",
             ),
             (
                 format!(
-                    "{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated superseded@1\nisp#2\tAAAA\n{seal}\n"
+                    "{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated superseded@1\nisp#2\tAAAA\n{tag}\n"
                 ),
                 "on some of its lines, not all",
             ),
@@ -1569,54 +1571,69 @@ mod tests {
 
     #[test]
     fn what_is_no_project_vault_says_what_about_it_is_not() {
-        let (recipient, seal) = recipient_and_seal();
+        let (recipient, tag) = recipient_and_tag();
         for (text, said) in [
             (String::new(), "first line"),
             ("atomos vault?\n".to_owned(), "first line"),
-            (format!("{MAGIC}\n{seal}\nmore\n"), "after the seal"),
-            (format!("{MAGIC}\nsealed !!\n"), "seal is not base64"),
+            (format!("{MAGIC}\n{tag}\nmore\n"), "after the tag"),
+            (format!("{MAGIC}\ntag !!\n"), "tag is not base64"),
             (
-                format!("{MAGIC}\nisp\tAAAA\n{recipient}\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\ntag AAAA\n"),
+                "the tag is 3 bytes long, where a tag is 32",
+            ),
+            (
+                format!("{MAGIC}\nisp\tAAAA\n{recipient}\n{tag}\n"),
                 "after an entry",
             ),
             (
-                format!("{MAGIC}\nrecipient SHA256:x y\n{seal}\n"),
+                format!("{MAGIC}\nrecipient SHA256:x y\n{tag}\n"),
                 "fingerprint, the share",
             ),
             (
-                format!("{MAGIC}\nrecipient MD5:x y z\n{seal}\n"),
+                format!("{MAGIC}\nrecipient MD5:x y z\n{tag}\n"),
                 "not a key's fingerprint",
             ),
             (
-                format!("{MAGIC}\nrecipient SHA256:x !! z\n{seal}\n"),
+                format!("{MAGIC}\nrecipient SHA256:x !! z\n{tag}\n"),
                 "not base64",
             ),
             (
-                format!("{MAGIC}\n{recipient}\n{recipient}\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\n{recipient}\n{tag}\n"),
                 "twice",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nno tab here\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nno tab here\n{tag}\n"),
                 "neither a recipient",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\t!!\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\t!!\n{tag}\n"),
                 "is not base64",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\nisp\tAAAA\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\nisp\tAAAA\n{tag}\n"),
                 "in it twice",
             ),
-            (format!("{MAGIC}\n{recipient}\n"), "ends with its seal"),
-            (format!("{MAGIC}\n{seal}\n"), "encrypted to nobody"),
+            (format!("{MAGIC}\n{recipient}\n"), "ends with its tag"),
+            (format!("{MAGIC}\n{tag}\n"), "encrypted to nobody"),
         ] {
             damaged_saying(&text, said);
         }
         assert!(matches!(
-            read(&format!("{MAGIC}\n{recipient}\nNOT A NAME\tAAAA\n{seal}\n")),
+            read(&format!("{MAGIC}\n{recipient}\nNOT A NAME\tAAAA\n{tag}\n")),
             Err(Error::Name { .. })
         ));
         assert!(matches!(Vault::create(&[]), Err(Error::Unusable { .. })));
+        // A project's vault that ends with a seal, as an atomos before
+        // ended one, is said for what it is (decision 0082), never damage.
+        assert!(matches!(
+            read(&format!("{MAGIC}\n{recipient}\nsealed AAAA\n")),
+            Err(Error::Untagged)
+        ));
+        // One anywhere but last is no vault of before: damage.
+        assert!(matches!(
+            read(&format!("{MAGIC}\n{recipient}\nsealed AAAA\n{tag}\n")),
+            Err(Error::Damaged { .. })
+        ));
     }
 
     // Technique: state transition through the vault's own steps; oracle:
@@ -1954,27 +1971,30 @@ mod tests {
     #[test]
     fn a_compartment_s_line_out_of_its_place_or_unread_is_no_vault() {
         let recipient = "recipient SHA256:x AAAA AAAA";
-        let seal = "sealed AAAA";
+        let tag = format!(
+            "tag {}",
+            atomos_cryptography::base64::encode_unpadded(&[0; atomos_cryptography::mac::LENGTH])
+        );
         let line = "compartment machines/gw AAAA";
         for (text, said) in [
             (
-                format!("{MAGIC}\n{recipient}\ncompartment machines/gw\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\ncompartment machines/gw\n{tag}\n"),
                 "not a name and a sealed body",
             ),
             (
-                format!("{MAGIC}\n{recipient}\ncompartment keys AAAA\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\ncompartment keys AAAA\n{tag}\n"),
                 "no compartment's name",
             ),
             (
-                format!("{MAGIC}\n{recipient}\ncompartment machines/gw !!\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\ncompartment machines/gw !!\n{tag}\n"),
                 "the compartment machines/gw's body is not base64",
             ),
             (
-                format!("{MAGIC}\n{recipient}\n{line}\n{line}\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\n{line}\n{line}\n{tag}\n"),
                 "the compartment machines/gw is in it twice",
             ),
             (
-                format!("{MAGIC}\n{recipient}\ncompartment machines/gw AAAA\nisp\tAAAA\n{seal}\n"),
+                format!("{MAGIC}\n{recipient}\ncompartment machines/gw AAAA\nisp\tAAAA\n{tag}\n"),
                 "the compartments come last",
             ),
         ] {
@@ -2004,6 +2024,7 @@ mod tests {
             prop_oneof![
                 Just(MAGIC.to_owned()),
                 "recipient SHA256:[A-Za-z0-9+/]{0,8} [A-Za-z0-9+/]{0,8} [A-Za-z0-9+/]{0,8}",
+                "tag [A-Za-z0-9+/]{0,48}",
                 "sealed [A-Za-z0-9+/]{0,40}",
                 "[a-z0-9_-]{0,12}\t[A-Za-z0-9+/]{0,40}(\tgenerated)?",
                 "[a-z0-9_-]{1,12}(#[0-9]{1,3})?\t[A-Za-z0-9+/]{0,40}\t(generated )?(staged|active|superseded|retired)@[0-9]{1,4}",
@@ -2097,11 +2118,11 @@ mod tests {
         let rekeyed = opened.rekeyed(&publics[..1]).expect("rekeyed");
         let again = Vault::open(&rekeyed.written().expect("written"), &held[0]).expect("opens");
         assert_eq!(again.anchor().expect("reads"), Some(anchor.clone()));
-        // Its line changed is a vault unsealed.
+        // Its line changed is a vault altered.
         let changed = written.replacen("anchor ", "anchor A", 1);
         assert!(matches!(
             Vault::open(&changed, &held[0]),
-            Err(Error::Unsealed | Error::Damaged { .. })
+            Err(Error::Altered | Error::Damaged { .. })
         ));
         assert_eq!(anchor.differences(&anchor), Vec::<String>::new());
     }
@@ -2131,7 +2152,13 @@ mod tests {
             ),
             (vec![MAGIC, recipient, "anchor !!", entry], "not base64"),
         ] {
-            let text = format!("{}\nsealed AAAA\n", shuffled.join("\n"));
+            let text = format!(
+                "{}\ntag {}\n",
+                shuffled.join("\n"),
+                atomos_cryptography::base64::encode_unpadded(
+                    &[0; atomos_cryptography::mac::LENGTH]
+                )
+            );
             let error = read(&text).expect_err("refused");
             assert!(
                 error.to_string().contains(said),

@@ -99,7 +99,8 @@ anyone who knows a hash append data and compute the hash of the longer
 message without knowing the key, which is called *length extension*.
 HMAC (RFC 2104) avoids this by hashing twice with the key padded in two
 different ways. HMAC-SHA-256 is the usual message authentication code
-where a protocol does not bring its own.
+where a protocol does not bring its own. What it computes is called a
+*tag*.
 
 ## Hash trees
 
@@ -186,6 +187,12 @@ in the log with a path of a few dozen hashes.
 - A release lists the SHA-256 of each of its files in one file, which the
   release key signs, as [Verify a release](../../releases/verify-a-release.md)
   shows.
+- Where atomos checks that a file it wrote is the file it reads back -- a
+  vault, the journal of a write to a project's files -- the file ends with
+  an HMAC-SHA-256 tag. Its key is never the file's own key but one
+  HKDF-SHA-256 derives from it for that tag alone, as [Key
+  agreement](key-agreement.md) explains of derived keys, so that no key
+  serves two purposes.
 
 ## Specifications
 

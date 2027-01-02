@@ -9,12 +9,12 @@
 use atomos_secret::{Key, SecretBox};
 use proptest::prelude::*;
 
-use super::{KEY, Opening, SALT, Salt, Sealing, TAG, Unopened, derived};
+use super::{KEY, OneTimeKey, Opening, SALT, Salt, TAG, Unopened, derived};
 
-/// A sealing under the key `key`, as [`Sealing::new`] would make one whose
-/// derivation gave it.
-fn keyed(key: [u8; KEY]) -> Sealing {
-    Sealing {
+/// A one-time key of the bytes `key`, as [`OneTimeKey::new`] would make
+/// one whose derivation gave it.
+fn keyed(key: [u8; KEY]) -> OneTimeKey {
+    OneTimeKey {
         key: SecretBox::new(Box::new(key)),
         salt: Salt([0; SALT]),
     }
@@ -52,8 +52,8 @@ fn the_key_is_hkdf_sha_384_extracted_under_the_salt_and_expanded_under_the_label
 
 #[test]
 fn each_sealing_draws_a_salt_of_its_own_and_so_a_key_of_its_own() {
-    let first = Sealing::new(&long_lived(), b"atomos example v1").expect("made");
-    let second = Sealing::new(&long_lived(), b"atomos example v1").expect("made");
+    let first = OneTimeKey::new(&long_lived(), b"atomos example v1").expect("made");
+    let second = OneTimeKey::new(&long_lived(), b"atomos example v1").expect("made");
     assert_ne!(first.salt(), second.salt());
     let (one, two) = (*first.salt(), *second.salt());
     let sealed = [
@@ -89,7 +89,7 @@ fn a_thing_shorter_than_a_tag_opens_nothing() {
 fn neither_a_sealing_nor_an_opening_prints_its_key() {
     let sealing = keyed([0x5a; KEY]);
     let printed = format!("{sealing:?}");
-    assert!(printed.starts_with("Sealing { salt: Salt("), "{printed}");
+    assert!(printed.starts_with("OneTimeKey { salt: Salt("), "{printed}");
     assert!(!printed.contains("90, 90"), "{printed}");
     let opening =
         Opening::new(&long_lived(), b"atomos example v1", &Salt::read([0; SALT])).expect("derived");
@@ -122,7 +122,7 @@ proptest! {
         aad in proptest::collection::vec(any::<u8>(), 0..64),
         label in proptest::collection::vec(any::<u8>(), 1..64),
     ) {
-        let sealing = Sealing::new(&long_lived(), &label).expect("made");
+        let sealing = OneTimeKey::new(&long_lived(), &label).expect("made");
         let salt = *sealing.salt();
         let sealed = sealing.seal(&aad, &plain).expect("sealed");
         prop_assert_eq!(sealed.len(), plain.len() + TAG);
@@ -149,7 +149,7 @@ proptest! {
         flip in 1..=u8::MAX,
     ) {
         let mut label = b"atomos example v1".to_vec();
-        let sealing = Sealing::new(&long_lived(), &label).expect("made");
+        let sealing = OneTimeKey::new(&long_lived(), &label).expect("made");
         let mut salt = *sealing.salt().bytes();
         let mut sealed = sealing.seal(&aad, &plain).expect("sealed");
         let mut aad = aad;

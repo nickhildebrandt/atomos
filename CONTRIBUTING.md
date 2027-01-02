@@ -1934,6 +1934,18 @@ handshake, which offers what the policy refuses (OpenSSL's security level
 nought), is its module `tls::audit`, compiled only with its feature
 `audit`, which the test daemon alone enables and names.
 
+**atomos's own keyed integrity is one construction** (D-20270101-1108-6):
+where atomos checks that bytes it wrote are the bytes it reads back -- a
+vault's last line, what the configuration editor writes beside a file, the
+machine record -- it makes an HMAC-SHA-256 tag by `mac::Key::derived`,
+under the key HKDF-SHA-256 derives from the key the data belongs to under a
+label of that use alone, a `KeyKind` row of its own (purpose `Mac`,
+derived) -- never under the key itself, and never an AEAD over nothing.
+What such a line carries is a **tag**; **seal** is the TPM's word, a key
+sealed to a policy of the machine's state. The AEAD modules (`seal`,
+`one_seal`, `object`) and the texts that say a value is sealed under a key
+keep the word until a rename of their own.
+
 **Enforcement:** the `contract` stage's job `contract/cryptography`
 (`atomos_conformance::cryptography`, run by the CI's driver) holds the rule
 on what `cargo metadata --all-features` resolved for both workspaces -- not
@@ -2760,7 +2772,7 @@ can test.
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
 | `atomos-yaml` | atomos's own YAML reader: the subset every configuration and settings file is written in, read by one grammar into events with their places for the editor and the substitution of variables, and through serde into typed values, every refusal at its line and column in the file's terms |
 | `atomos-json` | JSON read and written through serde, adopted from serde_json (roadmap M3.104): a value and its map, the macro that builds one, every reader and writer the workspace calls -- a float read to the double nearest it -- and RFC 8785's canonical form, of strings and integers within I-JSON's exact range, read back exactly; atomos's one JSON |
-| `atomos-yaml-edit` | atomos's own editor of a YAML file a person also edits (decision 0101): seven operations, each one replacement of a range of the text in the file's own style, laid out from atomos-yaml's events and proved by reading the result again, and every file of a change put in place together or none, through a journal sealed under a key of the user's own |
+| `atomos-yaml-edit` | atomos's own editor of a YAML file a person also edits (decision 0101): seven operations, each one replacement of a range of the text in the file's own style, laid out from atomos-yaml's events and proved by reading the result again, and every file of a change put in place together or none, through a journal tagged under a key of the user's own |
 | `atomos-jsonpath` | RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time |
 | `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
 | `atomos-grafana` | Grafana's formats as atomos writes and reads them (roadmap M5.167): the uids atomos gives, file provisioning of data sources and dashboards, the settings people's dashboards rely on, dashboards of schema v2 written as Grafana 13's resource files, and a person's dashboard file of the classic model or of schema v2 read as hostile input, checked against what it may name and rewritten -- the one generator of Grafana's formats, which the plane's pages (M7.23) extend |
@@ -12261,7 +12273,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 
    | ID | Requirement | Source | Status | Quality | Level | Verified by |
    | --- | --- | --- | --- | --- | --- | --- |
-   | `REQ-VAULT-30` | If a line under a vault's seal is changed, added, taken away or put back from another version of the file, then the vault shall refuse to open and use nothing of it. | [0019](docs/decisions/0019-the-vault-sealed-whole.md) | in force | security.integrity | critical | test: partition, property |
+   | `REQ-VAULT-30` | If a line above a vault's tag is changed, added, taken away or put back from another version of the file, then the vault shall refuse to open and use nothing of it. | [0019](docs/decisions/0019-the-vault-sealed-whole.md) | in force | security.integrity | critical | test: partition, property |
 
    - **ID**: `REQ-`, the area's name in capitals, a number, claimed with
      `claim-number.sh REQ-<AREA>`. A number is never given twice.

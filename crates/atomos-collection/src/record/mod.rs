@@ -21,7 +21,7 @@
 //! says of a record's length only its step (passwordmanagerdesign §4.4).
 
 use atomos_cryptography::Refused;
-use atomos_cryptography::one_seal::{Opening, Sealing};
+use atomos_cryptography::one_seal::{OneTimeKey, Opening};
 use atomos_secret::Buffer;
 
 use crate::batch::{RecordKind, Sealed, VERSION};
@@ -90,7 +90,7 @@ pub fn seal(key: &CollectionKey, place: &Place, content: &[u8]) -> Result<Sealed
             length: content.len(),
         });
     }
-    let sealing = Sealing::new(key.key(), &label(place, key)).map_err(Unsealed::Refused)?;
+    let sealing = OneTimeKey::new(key.key(), &label(place, key)).map_err(Unsealed::Refused)?;
     let salt = *sealing.salt();
     let mut padded = Buffer::new();
     padded.resize(padded_length(content.len()));

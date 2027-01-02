@@ -158,11 +158,11 @@ How the nonce is chosen is therefore a design decision of its own:
 ## Where atomos uses it
 
 - Every value in the vault is sealed with AES-256-GCM-SIV under a random
-  96-bit nonce, its entry's name bound as associated data, and the file
-  ends with a seal over every line before it, as
+  96-bit nonce, its entry's name bound as associated data, as
   [Trust and keys](../../concepts/trust-and-keys.md) explains. The cipher
   was chosen because it stays safe when the same random nonce comes up
-  twice.
+  twice. The file's last line is no AEAD but a MAC, its tag, as
+  [Hashes and hash trees](hashes-and-hash-trees.md) explains.
 - A WireGuard tunnel encrypts every packet with ChaCha20-Poly1305, its
   counter as the nonce, as [Connect sites and devices with WireGuard](../../guides/networking/connect-with-wireguard.md)
   sets up.

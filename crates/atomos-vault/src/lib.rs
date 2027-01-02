@@ -26,12 +26,15 @@
 //! $argon2id$v=19$m=131072,t=3,p=4$c29tZSBzYWx0
 //! IhVn…                       <- the master key, wrapped
 //! wlan_office\t3sT…           <- one line per entry: name, tab, sealed value
-//! sealed 8kQw…                <- every line above, sealed with the master key
+//! tag 8kQw…                   <- every line above, tagged under a key of its own
 //! ```
 //!
 //! The last line is [decision 0019](../../../docs/decisions/0019-the-vault-sealed-whole.md):
 //! without it, an entry put back from an older version of the file opened as
-//! well as it ever did.
+//! well as it ever did. It is the file's tag, HMAC-SHA-256 under a key HKDF
+//! derives from the master key under `atomos vault tag`, never the master
+//! key itself: atomos's own keyed integrity, in its one construction
+//! (D-20270101-1108-6).
 //!
 //! ## What this crate does not do
 //!
@@ -216,7 +219,7 @@ impl Vault {
     /// # Errors
     ///
     /// [`Error`], and the one a caller acts on differently is
-    /// [`Error::Passphrase`]: everything else, [`Error::Unsealed`] included, is
+    /// [`Error::Passphrase`]: everything else, [`Error::Altered`] included, is
     /// a file that is wrong rather than a person who typed the wrong thing.
     pub fn open(written: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
         let file = format::read(written)?;
@@ -277,7 +280,7 @@ impl Vault {
         Ok(Self {
             header: file.key.header().clone(),
             unlock: device,
-            keyed: Keyed::sealed_whole(key, file, Error::AnotherMaster)?,
+            keyed: Keyed::whole(key, file, KeyKind::MachineVaultTag, Error::AnotherMaster)?,
         })
     }
 
@@ -329,7 +332,12 @@ impl Vault {
                 Self {
                     header,
                     unlock: device,
-                    keyed: Keyed::sealed_whole(opened, file, Error::AnotherMaster)?,
+                    keyed: Keyed::whole(
+                        opened,
+                        file,
+                        KeyKind::MachineVaultTag,
+                        Error::AnotherMaster,
+                    )?,
                 },
                 index,
             ));
@@ -674,7 +682,7 @@ impl DeviceVault {
     /// # Errors
     ///
     /// [`Error::Foreign`] where `key` does not open it: another vault built
-    /// the image that made it. [`Error::Unsealed`] and [`Error::Damaged`] for
+    /// the image that made it. [`Error::Altered`] and [`Error::Damaged`] for
     /// a file that is wrong.
     pub fn open(written: &str, key: DeviceVaultKey) -> Result<Self, Error> {
         let file = format::read_device(written)?;
@@ -769,16 +777,16 @@ impl Keyed {
     /// The entries of a build-time vault's file read -- its master key
     /// sealed after its header, the one passphrase-sealed key record --
     /// its master key opened with `wrapping`, `wrong` where that does not,
-    /// and only if every line is the one its seal was made over.
+    /// and only if every line is the one its tag was made over.
     fn open(file: format::File<SealedKey>, wrapping: &Key, wrong: Error) -> Result<Self, Error> {
         let master = file.key.open(wrapping).map_err(|seal::Shut| wrong)?;
-        Self::sealed_whole(master, file, Error::Unsealed)
+        Self::whole(master, file, KeyKind::MachineVaultTag, Error::Altered)
     }
 
     /// The entries of a device vault's file read -- its master key sealed
     /// against its first line, in the size [`format::read_device`] holds it
     /// to -- unwrapped with `wrapping`, `wrong` where that does not, and
-    /// only if every line is the one its seal was made over.
+    /// only if every line is the one its tag was made over.
     fn open_device(
         file: format::File<Vec<u8>>,
         wrapping: &Key,
@@ -791,17 +799,25 @@ impl Keyed {
         let master = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
             key.copy_from_slice(master.expose_secret());
         });
-        Self::sealed_whole(master, file, Error::Unsealed)
+        Self::whole(master, file, KeyKind::RuntimeVaultTag, Error::Altered)
     }
 
     /// The entries of `file` under `master`, only if every line is the one
-    /// its seal was made over with it: `unsealed` where not.
-    fn sealed_whole<K>(master: Key, file: format::File<K>, unsealed: Error) -> Result<Self, Error> {
+    /// its tag was made over under the tag key of `kind` `master` gives:
+    /// `altered` where not.
+    fn whole<K>(
+        master: Key,
+        file: format::File<K>,
+        kind: KeyKind,
+        altered: Error,
+    ) -> Result<Self, Error> {
         // The whole file, before any of it is trusted: an entry put back from
         // an older version of the vault opens with its name as well as it ever
-        // did, and only a seal over every line says it is not this vault's
+        // did, and only a tag over every line says it is not this vault's
         // (Q-100).
-        seal::unseal(&master, &file.seal.sealed, &file.seal.over).map_err(|seal::Shut| unsealed)?;
+        if !format::TagKey::of(kind, &master)?.holds(&file.tag)? {
+            return Err(altered);
+        }
         Ok(Self {
             master,
             entries: file.entries,
@@ -834,30 +850,34 @@ impl Keyed {
     }
 
     /// The build-time vault's file: its master key sealed under `wrapping`
-    /// after `header`, and every line sealed whole ([`Keyed::sealed`]).
+    /// after `header`, and every line tagged ([`Keyed::tagged`]).
     fn written(&self, header: &Header, wrapping: &Key) -> Result<String, Error> {
         let key = SealedKey::seal(header.clone(), wrapping, &self.master)?;
-        self.sealed(format::write(format::head(&key), &self.entries))
+        self.tagged(
+            KeyKind::MachineVaultTag,
+            format::write(format::head(&key), &self.entries),
+        )
     }
 
     /// A device vault's file: its master key sealed under `wrapping`
-    /// against its first line, and every line sealed whole
-    /// ([`Keyed::sealed`]).
+    /// against its first line, and every line tagged ([`Keyed::tagged`]).
     fn written_device(&self, wrapping: &Key) -> Result<String, Error> {
         let wrapped = seal::seal(
             wrapping,
             self.master.expose_secret().as_slice(),
             format::DEVICE_MAGIC.as_bytes(),
         )?;
-        self.sealed(format::write(format::device_head(&wrapped), &self.entries))
+        self.tagged(
+            KeyKind::RuntimeVaultTag,
+            format::write(format::device_head(&wrapped), &self.entries),
+        )
     }
 
-    /// `lines` ended with a seal made over every one of them with the
-    /// master key, so that nobody without the key can change, add, take
+    /// `lines` ended with their tag under the tag key of `kind` the master
+    /// key gives, so that nobody without the key can change, add, take
     /// away or put back a line (Q-100).
-    fn sealed(&self, lines: String) -> Result<String, Error> {
-        let sealed = seal::seal(&self.master, &[], &format::covered(&lines))?;
-        Ok(format::with_seal(lines, &sealed))
+    fn tagged(&self, kind: KeyKind, lines: String) -> Result<String, Error> {
+        format::TagKey::of(kind, &self.master)?.tagged(lines)
     }
 }
 
@@ -867,7 +887,8 @@ mod tests {
 
     use atomos_cryptography::base64::encode_unpadded;
     use atomos_cryptography::password::{Cost, Header};
-    use atomos_cryptography::{derive, random, seal};
+    use atomos_cryptography::policy::keys::KeyKind;
+    use atomos_cryptography::{derive, mac, random, seal};
     use atomos_secret::{Buffer, KEY, Key, SecretBox};
 
     use crate::format;
@@ -889,8 +910,10 @@ mod tests {
     }
 
     /// A vault file whose passphrase opens a master key of `master`'s
-    /// bytes, its one entry `isp` sealed with `entry`'s key and the seal over
-    /// every line with the master key.
+    /// bytes, its one entry `isp` sealed with `entry`'s key and the tag over
+    /// every line under the key the master key gives under `atomos vault
+    /// tag` -- made by the cryptography's MAC itself, apart from the vault's
+    /// own tag key.
     fn crafted(master: &[u8], entry: &Key) -> String {
         let sealed =
             |key: &Key, plain: &[u8], about: &[u8]| seal::seal(key, plain, about).expect("sealed");
@@ -906,8 +929,11 @@ mod tests {
         entries.insert("isp".to_owned(), sealed(entry, b"hunter2", b"isp"));
         let lines = format::write(head(&header, &wrapped), &entries);
         let key = SecretBox::new(Box::new(<[u8; KEY]>::try_from(master).unwrap_or([0; KEY])));
-        let over = sealed(&key, &[], &format::covered(&lines));
-        format::with_seal(lines, &over)
+        let tag: [u8; mac::LENGTH] =
+            mac::Key::derived(KeyKind::MachineVaultTag, &key, b"atomos vault tag")
+                .and_then(|tagging| tagging.sign(lines.as_bytes()))
+                .expect("tagged");
+        format::with_tag(lines, &tag)
     }
 
     #[test]
@@ -930,7 +956,7 @@ mod tests {
         let header = Header::fresh(Cost::FLOOR).expect("a salt");
         let wrapped = random::public_array::<72>().expect("bytes");
         let lines = format::write(head(&header, &wrapped), &BTreeMap::new());
-        let file = format::with_seal(lines, &[0; 28]);
+        let file = format::with_tag(lines, &[0; mac::LENGTH]);
         for passphrase in ["the passphrase", "another"] {
             let opened = Vault::open(&file, &phrase(passphrase));
             assert!(

@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A MAC, where a protocol asks for one: HMAC (RFC 2104) over the digest
-//! the policy names, [`policy::MAC`] -- HMAC-SHA-256, which TSIG (RFC 8945
-//! section 6) requires every implementation to have -- or, where a protocol
-//! fixes the digest, its row of the policy ([`Key::over`]: TPM 2.0's
-//! `KDFa` and a credential's integrity under the name algorithm's digest,
-//! TLS 1.3's PSK binder under its suite's). atomos's own integrity is an
-//! AEAD or a signature; this is for the protocols that fix it.
+//! A MAC: HMAC (RFC 2104) over the digest the policy names, [`policy::MAC`]
+//! -- HMAC-SHA-256, which TSIG (RFC 8945 section 6) requires every
+//! implementation to have -- or, where a protocol fixes the digest, its row
+//! of the policy ([`Key::over`]: TPM 2.0's `KDFa` and a credential's
+//! integrity under the name algorithm's digest, TLS 1.3's PSK binder under
+//! its suite's).
+//!
+//! **atomos's own keyed integrity is this MAC, in one construction**
+//! (D-20270101-1108-6): where atomos proves to itself alone that data it
+//! wrote is its own -- a vault's last line, the configuration editor's
+//! names and journals, the machine record's copies -- the data carries a
+//! tag, HMAC-SHA-256 under a key HKDF-SHA-256 derives for that use alone
+//! from the key the data belongs to, under a label of its own
+//! ([`Key::derived`]): never an AEAD over an empty text, and never the key
+//! that encrypts the data. A signature stays for what others verify.
 //!
 //! A key is at least 256 bits, as the policy's row says: one of atomos's
 //! own -- drawn, or written into a vault by atomos -- is
@@ -19,22 +27,25 @@
 //! length is not any length: a TSIG secret is held to [`FLOOR`] where it
 //! is read (REQ-CRYPTO-166).
 //!
-//! The one route of every HMAC a protocol names in atomos (the HMAC
+//! The one route of every HMAC in atomos, a protocol's or its own (the HMAC
 //! inside a key derivation function OpenSSL computes whole, such as HKDF,
-//! is that function's): a key is made once, as an OpenSSL MAC context
-//! keyed under its digest, and each message's MAC is made on a duplicate
-//! of that context. What a message costs is OpenSSL's copy of the keyed
-//! context, with that copy's own allocations; no key object, signer or
-//! fetch is made for it. A tag is written into an array of the
-//! length the caller's protocol fixes: the MAC whole, or its first bytes
-//! where the protocol truncates it (RFC 2104 section 5), and it is compared
-//! in constant time.
+//! is that function's): a key is made once, as an OpenSSL MAC context keyed
+//! under its digest, and each message's MAC is made on a duplicate of that
+//! context. What a message costs is OpenSSL's copy of the keyed context,
+//! with that copy's own allocations; no key object, signer or fetch is made
+//! for it. A tag is written into an array of the length the caller fixes:
+//! the MAC whole, or its first bytes where a protocol truncates it or
+//! atomos's own use keeps fewer (RFC 2104 section 5; the configuration
+//! editor's write names keep 128 bits), and it is compared in constant
+//! time.
 
 use atomos_openssl::mac::MacCtx;
 use atomos_openssl::md::MAX_LENGTH;
-use atomos_secret::Zeroize;
+use atomos_secret::{SecretBox, Zeroize};
 
+use crate::derive;
 use crate::digest::Sha2;
+use crate::policy::keys::{KeyKind, Origin};
 use crate::policy::{self, Digest, MacProfile};
 use crate::secret;
 
@@ -79,7 +90,8 @@ impl From<Refused> for crate::Refused {
     }
 }
 
-/// A key a peer shares, over its digest: a MAC context keyed once.
+/// A key a peer shares, or one atomos derives for its own keyed integrity,
+/// over its digest: a MAC context keyed once.
 pub struct Key {
     /// The digest HMAC runs over.
     digest: Digest,
@@ -129,6 +141,41 @@ impl Key {
     /// [`Refused`], where OpenSSL would not hold it.
     pub fn new(secret: &atomos_secret::Key) -> Result<Self, Refused> {
         Self::of(secret.expose_secret(), policy::MAC)
+    }
+
+    /// The key of atomos's own keyed integrity for one use, of `kind`: the
+    /// policy's HMAC-SHA-256 ([`Key::new`]) under the [`atomos_secret::KEY`]
+    /// bytes HKDF-SHA-256 derives from `from` under `label`
+    /// ([`derive::subkey`]), wiped once the context is keyed -- never
+    /// `from` itself, which encrypts or derives what else it is for. `kind`
+    /// is the register's row of the key: one derived from another for a MAC
+    /// ([`Origin::Derived`], [`policy::Purpose::Mac`]), so that no such key
+    /// is made that the register does not hold.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`], where `kind` is no MAC key derived from another, or the
+    /// derivation or OpenSSL refused.
+    pub fn derived(
+        kind: KeyKind,
+        from: &atomos_secret::Key,
+        label: &[u8],
+    ) -> Result<Self, Refused> {
+        let row = kind.row();
+        if row.purpose != policy::Purpose::Mac || !matches!(row.origin, Origin::Derived(_)) {
+            return Err(Refused {
+                why: crate::Refused::policy(
+                    "a key derived for a MAC of a kind the register neither derives from another \
+                     key nor has MAC",
+                ),
+            });
+        }
+        let mut derivation = Ok(());
+        let subkey = SecretBox::init_with_mut(|subkey: &mut [u8; atomos_secret::KEY]| {
+            derivation = derive::subkey(from.expose_secret(), label, subkey);
+        });
+        derivation.map_err(|underived| Refused { why: underived.why })?;
+        Self::new(&subkey)
     }
 
     /// The key whose secret is `secret`, of the length a protocol fixes,
@@ -433,6 +480,7 @@ mod tests {
 
     use super::{Key, LENGTH, Refused};
     use crate::digest::Sha2;
+    use crate::policy::keys::KeyKind;
     use crate::policy::{self, Digest};
 
     /// The route every MAC of atomos took before this module keyed a
@@ -852,6 +900,82 @@ mod tests {
         last[atomos_secret::KEY - 1] ^= 1;
         let other = Key::new(&atomos_secret::SecretBox::new(Box::new(last))).expect("a key");
         assert_ne!(whole(&own, b"m"), whole(&other, b"m"));
+    }
+
+    /// Verifies: D-20270101-1108-6 (atomos's own keyed integrity).
+    /// Technique: partition. Oracle: an independent implementation of RFC
+    /// 5869 and RFC 2104 -- Python's `hmac` and `hashlib`, the machine
+    /// record's known answer (`atomos-vault`'s `record.rs`):
+    /// `hmac.new(hkdf(bytes([7]*32), b"atomos machine record"), message,
+    /// sha256)`.
+    ///
+    /// A key derived for one use MACs under HKDF-SHA-256 of the key it is
+    /// derived from and its label, and never as that key itself: the key
+    /// of the same 32 bytes, and the same key under another label, make
+    /// other MACs.
+    #[test]
+    fn a_derived_key_macs_under_hkdf_of_its_key_and_label_and_never_as_that_key() {
+        let from = atomos_secret::SecretBox::new(Box::new([7; atomos_secret::KEY]));
+        let message = b"atomos record\n\0\0";
+        let derived =
+            Key::derived(KeyKind::MachineRecord, &from, b"atomos machine record").expect("derived");
+        let tag: [u8; LENGTH] = derived.sign(message).expect("signed");
+        assert_eq!(
+            atomos_hexadecimal::encode(tag),
+            "5e02b51ba3d88334d43c8210e71d2bd8c9683ca10c0ceb205f917cedd76b931b"
+        );
+        assert_eq!(derived.digest(), policy::MAC.digest);
+        let itself: [u8; LENGTH] = Key::new(&from)
+            .and_then(|key| key.sign(message))
+            .expect("signed");
+        assert_ne!(tag, itself);
+        let relabelled: [u8; LENGTH] =
+            Key::derived(KeyKind::MachineRecord, &from, b"atomos machine recore")
+                .and_then(|key| key.sign(message))
+                .expect("signed");
+        assert_ne!(tag, relabelled);
+    }
+
+    /// Verifies: D-20270101-1108-6, roadmap M4.62 (a key is made by its
+    /// kind). Technique: property over every kind of the register.
+    /// Oracle: the register's rows.
+    ///
+    /// A key is derived for a MAC exactly where its kind is one the
+    /// register derives from another key and has MAC; every other kind --
+    /// a MAC's key drawn, a key derived for a disk -- is refused by name.
+    #[test]
+    fn a_key_is_derived_for_a_mac_only_of_a_kind_the_register_derives_for_one() {
+        let from = atomos_secret::SecretBox::new(Box::new([7; atomos_secret::KEY]));
+        let mut derived = Vec::new();
+        for kind in KeyKind::ALL {
+            let row = kind.row();
+            let its = row.purpose == policy::Purpose::Mac
+                && matches!(row.origin, super::Origin::Derived(_));
+            match Key::derived(kind, &from, b"a label") {
+                Ok(_) => {
+                    assert!(its, "{kind:?}");
+                    derived.push(kind);
+                }
+                Err(refused) => {
+                    assert!(!its, "{kind:?}");
+                    assert_eq!(
+                        refused.why.to_string(),
+                        "a key derived for a MAC of a kind the register neither derives from \
+                         another key nor has MAC"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            derived,
+            [
+                KeyKind::ProjectVaultTag,
+                KeyKind::MachineVaultTag,
+                KeyKind::RuntimeVaultTag,
+                KeyKind::MachineRecord,
+                KeyKind::EditorJournalTag,
+            ]
+        );
     }
 
     /// Verifies: REQ-CRYPTO-281. Technique: partition. Oracle: specification.

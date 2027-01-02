@@ -263,8 +263,8 @@ was begun, and a replica or its log not there is a ledger **lost**: both
 commands refuse it as an error until it is put back from the newest copy
 the project keeps. A replica the vault keeps no seed for is trusted by
 nothing, and refused as well. `atomos journal verify` reads whether a
-ledger was begun from the vault it opened, whose seal breaks where a name
-was edited out, and refuses a broken seal. `atomos ledger list` reads it
+ledger was begun from the vault it opened, whose tag breaks where a name
+was edited out, and refuses a broken tag. `atomos ledger list` reads it
 from the names a vault keeps in the clear; where those keep no seed and no
 replica is there, it says it cannot tell a ledger never begun from a name
 taken out, and that `atomos journal verify` can.

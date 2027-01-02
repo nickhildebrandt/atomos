@@ -197,6 +197,18 @@ with:
   admin init` writes the founder's vault and the file in one such write,
   and every other file `atomos admin` and `atomos init` write -- a public
   key, the vault alone, a `.gitignore` -- goes through the same writer.
+  *Amended 2027-01-01* (vaultmac; D-20270101-1108-6, codequality-r12-9):
+  what the writer puts beside a file is *tagged*, not sealed, by atomos's
+  own keyed integrity -- HMAC-SHA-256 under the key HKDF-SHA-256 derives
+  from the user's key under the label `atomos edit tag`
+  (`mac::Key::derived`), never under that key itself. A write is named
+  `<pid>-<n>-<nonce and tag>`: a 96-bit random nonce and the first 128 bits
+  of the tag of `<pid>-<n>` and the nonce, so a name is as long and as
+  unforeseeable as before; a journal ends with `tag <tag>`, the whole tag
+  over what the seal covered. Above, "sealed" reads as tagged and "opens" as
+  holds. A name or a journal of before is foreign, as one of another user is
+  (no compatibility before 1.0, decision 0082); a write cut short across the
+  change is finished by hand.
 - **Refused rather than guessed.** Several documents, anchors and aliases,
   merge keys, tags, a key that is not a single value, a key that is a
   null, a key written twice, a carriage return, a file the reader refuses
@@ -318,7 +330,10 @@ third-party code is linked.
   protocols whose peer dictates it (EX-5), and atomos's own integrity is an
   AEAD or a signature; the policy's seal over an empty text is that AEAD,
   with nothing new in the crate. A signature would vouch to others, and
-  nobody but the user who wrote the journal ever checks it.
+  nobody but the user who wrote the journal ever checks it. *Amended
+  2027-01-01* (D-20270101-1108-6): taken -- atomos's own keyed integrity is
+  HMAC-SHA-256 in one construction, under a key derived for the use alone,
+  and the policy's seal is no longer used as a MAC.
 - **Recovery trusting a journal bound to its directory and to the digests
   of the files**, as built first: the digests are anyone's to compute, so a
   committed journal could be bound by construction.

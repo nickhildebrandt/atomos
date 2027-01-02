@@ -10,8 +10,9 @@ use std::collections::BTreeMap;
 
 use atomos_cryptography::base64::{decode_unpadded, encode_unpadded};
 use atomos_cryptography::password::{self, Cost, SealedKey};
-use atomos_cryptography::{random, seal};
-use atomos_secret::KEY;
+use atomos_cryptography::policy::keys::KeyKind;
+use atomos_cryptography::{mac, random, seal};
+use atomos_secret::{KEY, Key};
 
 /// The first line of every vault, which is how one is recognised. What it is,
 /// not which atomos wrote it: a vault carries no version (§13a).
@@ -22,17 +23,25 @@ pub(crate) const MAGIC: &str = "atomos vault";
 /// against its header.
 pub(crate) const DEVICE_MAGIC: &str = "atomos device vault";
 
-/// What the last line of a vault starts with: its seal, over every
-/// line above it. A space, which an entry line never has before its tab, so the
-/// seal can never be read as an entry -- whatever an entry is called.
-pub(crate) const SEAL: &str = "sealed ";
+/// What the last line of a vault starts with: its tag, over every line
+/// above it. A space, which an entry line never has before its tab, so the
+/// tag can never be read as an entry -- whatever an entry is called.
+pub(crate) const TAG: &str = "tag ";
+
+/// What the last line of a vault of an atomos before started with: a seal
+/// under the master key itself, AES-256-GCM-SIV over nothing. Such a vault
+/// is refused as it is read, before any key is derived, and nothing
+/// converts it (decision 0082; decision 0012 as amended 2027-01-01).
+pub(crate) const FORMER_SEAL: &str = "sealed ";
+
+/// What the key a vault's tag is made under is derived under, from the key
+/// its entries are encrypted with (D-20270101-1108-6): so that the tag is
+/// made under no key that encrypts, and no other use of that key gives its
+/// key.
+pub(crate) const TAG_LABEL: &[u8] = b"atomos vault tag";
 
 /// The size of a wrapped master key: the seal's nonce, the key and the tag.
 pub(crate) const WRAPPED: usize = seal::NONCE + KEY + seal::TAG;
-
-/// What the seal is computed over, before the lines: so that it can never be
-/// taken for an entry's own seal, whose associated data is the entry's name.
-const SEALED_AS: &[u8] = b"atomos vault seal\n";
 
 /// What separates an entry's name from what it holds.
 ///
@@ -171,14 +180,24 @@ pub enum Error {
         why: &'static str,
     },
 
-    /// The file is not what its seal was made over.
+    /// The file is not what its tag was made over.
     #[error(
-        "the vault does not match its own seal: a line in it was changed, added, taken away, or \
+        "the vault does not match its own tag: a line in it was changed, added, taken away, or \
          put back from another version of the file. Nothing in it is used, because which line \
          is not what it says cannot be told. Restore the vault from a copy that opens, or set \
          the entries again in a new one (Q-100)"
     )]
-    Unsealed,
+    Altered,
+
+    /// A vault that ends with a seal, as an atomos before ended one,
+    /// where a vault ends with its tag (D-20270101-1108-6): not read
+    /// (decision 0082). Told apart from damage, for it is none.
+    #[error(
+        "this vault ends with a seal, as an atomos before ended one, where a vault ends with its \
+         tag, and no vault of an atomos before is read (decision 0082): read its entries with \
+         the atomos that wrote it, make the vault anew with this one, and set them again"
+    )]
+    Untagged,
 
     /// A device vault the key it was given does not open: another unlock
     /// key made it -- another device's, or another vault's (Q-128).
@@ -242,7 +261,7 @@ pub enum Error {
 
 /// A vault as it was read, before anything is opened: its master key as
 /// it is kept -- `K`, a [`SealedKey`] after the build-time vault's header,
-/// or a device vault's sealed bytes -- its entries and its seal.
+/// or a device vault's sealed bytes -- its entries and its tag.
 ///
 /// No `Debug`: it holds the wrapped key and every ciphertext, which the vault's
 /// own `Debug` keeps out of logs for a reason.
@@ -251,23 +270,63 @@ pub(crate) struct File<K> {
     pub(crate) key: K,
     /// The entries, still sealed, by name.
     pub(crate) entries: BTreeMap<String, Vec<u8>>,
-    /// The seal over the whole file.
-    pub(crate) seal: Seal,
+    /// The tag over the whole file.
+    pub(crate) tag: Tag,
 }
 
-/// A vault's seal, and the text it was made over.
-pub(crate) struct Seal {
-    /// The nonce and the tag.
-    pub(crate) sealed: Vec<u8>,
-    /// Every line above it, as written, under [`SEALED_AS`].
+/// A vault's tag, and the text it was made over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Tag {
+    /// The tag, as long as HMAC-SHA-256's.
+    pub(crate) tag: [u8; mac::LENGTH],
+    /// Every line above it, as written.
     pub(crate) over: Vec<u8>,
 }
 
-/// What a seal is made over, for a vault's lines above it.
-pub(crate) fn covered(lines: &str) -> Vec<u8> {
-    let mut over = SEALED_AS.to_vec();
-    over.extend_from_slice(lines.as_bytes());
-    over
+/// The tag `written`, its last line after [`TAG`], over the text `over`:
+/// refused, said, where it is no base64 of a tag's length.
+pub(crate) fn tag_read(written: &str, over: &str) -> Result<Tag, Error> {
+    let damaged = |what: String| Error::Damaged { what };
+    let bytes =
+        decode_unpadded(written).map_err(|_| damaged("the tag is not base64".to_owned()))?;
+    let tag = <[u8; mac::LENGTH]>::try_from(bytes.as_slice()).map_err(|_| {
+        damaged(format!(
+            "the tag is {} bytes long, where a tag is {}",
+            bytes.len(),
+            mac::LENGTH
+        ))
+    })?;
+    Ok(Tag {
+        tag,
+        over: over.as_bytes().to_vec(),
+    })
+}
+
+/// The key a vault's tag is made under: the policy's HMAC-SHA-256 under
+/// the key HKDF-SHA-256 derives from the key the vault's entries are
+/// encrypted with, under [`TAG_LABEL`] (`mac::Key::derived`) -- never that
+/// key itself (D-20270101-1108-6).
+pub(crate) struct TagKey(mac::Key);
+
+impl TagKey {
+    /// The tag key of the vault whose entries are encrypted under `key`, of
+    /// `kind`: the register's row of a machine's vault's, a runtime vault's
+    /// or the project vault's.
+    pub(crate) fn of(kind: KeyKind, key: &Key) -> Result<Self, Error> {
+        Ok(Self(mac::Key::derived(kind, key, TAG_LABEL)?))
+    }
+
+    /// `lines` ended with their tag under this key.
+    pub(crate) fn tagged(&self, lines: String) -> Result<String, Error> {
+        let tag: [u8; mac::LENGTH] = self.0.sign(lines.as_bytes())?;
+        Ok(with_tag(lines, &tag))
+    }
+
+    /// Whether `tag` is the tag of the lines it was read under, under this
+    /// key: compared in constant time.
+    pub(crate) fn holds(&self, tag: &Tag) -> Result<bool, Error> {
+        Ok(self.0.verify::<{ mac::LENGTH }>(&tag.over, &tag.tag)?)
+    }
 }
 
 impl From<password::Error> for Error {
@@ -325,10 +384,19 @@ impl From<seal::Error> for Error {
     }
 }
 
+impl From<mac::Refused> for Error {
+    /// No tag was made or checked: said as the MAC said it.
+    fn from(error: mac::Refused) -> Self {
+        Self::Unusable {
+            what: atomos_error::said(&error),
+        }
+    }
+}
+
 /// A build-time vault's file read into its parts: its first line, then its
 /// master key sealed after its header -- the one passphrase-sealed key
 /// record, [`SealedKey`], read by its one reader --, then its entries and
-/// its seal. Its header is read for its shape here, so that a file that
+/// its tag. Its header is read for its shape here, so that a file that
 /// cannot work says so before anybody is asked for a passphrase.
 pub(crate) fn read(written: &str) -> Result<File<SealedKey>, Error> {
     let damaged = |what: &str| Error::Damaged {
@@ -342,12 +410,12 @@ pub(crate) fn read(written: &str) -> Result<File<SealedKey>, Error> {
     let header = next().ok_or_else(|| damaged("there is no header line"))?;
     let sealed = next().ok_or_else(|| damaged("there is no master key line"))?;
     let key = SealedKey::read_lines(header, sealed)?;
-    let (entries, seal) = entries(written, lines)?;
-    Ok(File { key, entries, seal })
+    let (entries, tag) = entries(written, lines)?;
+    Ok(File { key, entries, tag })
 }
 
 /// A device vault's file read into its parts: its first line, then its
-/// master key sealed against that line, then its entries and its seal.
+/// master key sealed against that line, then its entries and its tag.
 pub(crate) fn read_device(written: &str) -> Result<File<Vec<u8>>, Error> {
     let damaged = |what: &str| Error::Damaged {
         what: what.to_owned(),
@@ -371,15 +439,15 @@ pub(crate) fn read_device(written: &str) -> Result<File<Vec<u8>>, Error> {
             ),
         });
     }
-    let (entries, seal) = entries(written, lines)?;
+    let (entries, tag) = entries(written, lines)?;
     Ok(File {
         key: wrapped,
         entries,
-        seal,
+        tag,
     })
 }
 
-/// Each line of `written` with where it starts, so that the seal can be
+/// Each line of `written` with where it starts, so that the tag can be
 /// checked over exactly the text above it.
 fn lines(written: &str) -> impl Iterator<Item = (usize, &str)> {
     written
@@ -391,31 +459,30 @@ fn lines(written: &str) -> impl Iterator<Item = (usize, &str)> {
         })
 }
 
-/// The entries and the seal of the lines left of `written`.
+/// The entries and the tag of the lines left of `written`.
 fn entries<'a>(
     written: &str,
     lines: impl Iterator<Item = (usize, &'a str)>,
-) -> Result<(BTreeMap<String, Vec<u8>>, Seal), Error> {
+) -> Result<(BTreeMap<String, Vec<u8>>, Tag), Error> {
     let damaged = |what: &str| Error::Damaged {
         what: what.to_owned(),
     };
     let mut entries = BTreeMap::new();
-    let mut seal = None;
+    let mut tag = None;
     for (number, (start, line)) in lines.enumerate() {
         if line.is_empty() {
             continue;
         }
-        if seal.is_some() {
+        if tag.is_some() {
             return Err(damaged(
-                "there is something after the seal, which is the last line",
+                "there is something after the tag, which is the last line",
             ));
         }
-        if let Some(written_seal) = line.strip_prefix(SEAL) {
-            seal = Some(Seal {
-                sealed: decode_unpadded(written_seal)
-                    .map_err(|_| damaged("the seal is not base64"))?,
-                over: covered(&written[..start]),
-            });
+        if line.starts_with(FORMER_SEAL) {
+            return Err(former_seal(&written[start..]));
+        }
+        if let Some(written_tag) = line.strip_prefix(TAG) {
+            tag = Some(tag_read(written_tag, &written[..start])?);
             continue;
         }
         let (name, sealed_entry) = line.split_once(SEPARATOR).ok_or_else(|| Error::Damaged {
@@ -433,13 +500,28 @@ fn entries<'a>(
             });
         }
     }
-    let seal = seal.ok_or_else(|| {
+    let tag = tag.ok_or_else(|| {
         damaged(
-            "a vault ends with its seal, and this one does not: it was cut short, or the seal \
-             was taken away",
+            "a vault ends with its tag, and this one does not: it was cut short, or the tag was \
+             taken away",
         )
     })?;
-    Ok((entries, seal))
+    Ok((entries, tag))
+}
+
+/// What a line that begins as a seal of an atomos before says, `rest` the
+/// text from it on: a vault of an atomos before where it is the last line,
+/// as that seal was ([`Error::Untagged`]), and damage anywhere else.
+pub(crate) fn former_seal(rest: &str) -> Error {
+    if rest.lines().skip(1).all(str::is_empty) {
+        Error::Untagged
+    } else {
+        Error::Damaged {
+            what: "a line begins as the seal an atomos before ended a vault with, and is not \
+                   the last"
+                .to_owned(),
+        }
+    }
 }
 
 /// A build-time vault's lines above its entries: its first line, and its
@@ -454,8 +536,8 @@ pub(crate) fn device_head(wrapped: &[u8]) -> String {
     format!("{DEVICE_MAGIC}\n{}\n", encode_unpadded(wrapped))
 }
 
-/// A vault's lines as they are written down, all but the seal: `head`,
-/// then its entries. What the seal is made over, and what [`with_seal`]
+/// A vault's lines as they are written down, all but the tag: `head`,
+/// then its entries. What the tag is made over, and what [`with_tag`]
 /// ends.
 pub(crate) fn write(head: String, entries: &BTreeMap<String, Vec<u8>>) -> String {
     let mut out = head;
@@ -471,10 +553,10 @@ pub(crate) fn write(head: String, entries: &BTreeMap<String, Vec<u8>>) -> String
     out
 }
 
-/// A vault's lines, ended with the seal made over them.
-pub(crate) fn with_seal(mut lines: String, seal: &[u8]) -> String {
-    lines.push_str(SEAL);
-    lines.push_str(&encode_unpadded(seal));
+/// A vault's lines, ended with `tag`, the tag made over them.
+pub(crate) fn with_tag(mut lines: String, tag: &[u8]) -> String {
+    lines.push_str(TAG);
+    lines.push_str(&encode_unpadded(tag));
     lines.push('\n');
     lines
 }
@@ -514,10 +596,15 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_cryptography::password::{self, Cost, Header, SealedKey};
+    use atomos_cryptography::policy::keys::KeyKind;
     use atomos_cryptography::{random, seal};
     use atomos_secret::{KEY, SecretBox};
 
-    use super::{Error, MAGIC, WRAPPED, head, read, usable_name, with_seal, write};
+    use super::{Error, MAGIC, WRAPPED, head, read, usable_name, with_tag, write};
+
+    /// A tag of the length a tag is, where a case is about what is around
+    /// it.
+    const A_TAG: [u8; atomos_cryptography::mac::LENGTH] = [3; atomos_cryptography::mac::LENGTH];
 
     #[test]
     fn what_the_cryptography_refused_is_said_in_the_vault_s_words() {
@@ -588,7 +675,7 @@ mod tests {
 
         let key = a_key();
         let lines = write(head(&key), &entries);
-        let written = with_seal(lines.clone(), &[3u8; 40]);
+        let written = with_tag(lines.clone(), &A_TAG);
         let read_lines: Vec<&str> = written.lines().collect();
         assert_eq!(read_lines[0], MAGIC);
         assert_eq!(read_lines[1], key.header().to_string());
@@ -604,35 +691,35 @@ mod tests {
             "in name order: {written}"
         );
         assert!(read_lines[4].starts_with("second\t"), "{written}");
-        // And the seal last, over every line above it.
-        assert!(read_lines[5].starts_with("sealed "), "{written}");
+        // And the tag last, over every line above it.
+        assert!(read_lines[5].starts_with("tag "), "{written}");
 
         let back = read(&written).expect("read back");
         assert_eq!(back.entries.len(), 2);
         assert_eq!(back.entries["first"], vec![1u8; 8]);
         assert_eq!(back.key, key);
-        assert_eq!(back.seal.sealed, vec![3u8; 40]);
-        assert_eq!(back.seal.over, super::covered(&lines));
+        assert_eq!(back.tag.tag, A_TAG);
+        assert_eq!(back.tag.over, lines.as_bytes());
 
         // An empty line -- the one an editor leaves at the end -- is read
         // past, and the file is the same (metamorphic: the file with one
-        // more line's end after its seal reads as it did; the oracle is the
+        // more line's end after its tag reads as it did; the oracle is the
         // file read without it).
         let ended = read(&format!("{written}\n")).expect("read past its empty line");
         assert_eq!(ended.entries, back.entries);
         assert_eq!(ended.key, back.key);
-        assert_eq!(ended.seal.sealed, back.seal.sealed);
-        assert_eq!(ended.seal.over, back.seal.over);
+        assert_eq!(ended.tag.tag, back.tag.tag);
+        assert_eq!(ended.tag.over, back.tag.over);
 
-        // Without its seal it is no vault: nothing is read that a seal does
+        // Without its tag it is no vault: nothing is read that a tag does
         // not cover.
-        let Err(unsealed) = read(&lines) else {
-            panic!("a vault with no seal");
+        let Err(untagged) = read(&lines) else {
+            panic!("a vault with no tag");
         };
         assert!(
-            unsealed.to_string().contains("ends with its seal"),
+            untagged.to_string().contains("ends with its tag"),
             "{}",
-            atomos_error::said(&unsealed)
+            atomos_error::said(&untagged)
         );
     }
 
@@ -643,6 +730,10 @@ mod tests {
         let sealed = atomos_cryptography::base64::encode_unpadded(&[0u8; WRAPPED]);
         let header = "$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA";
         let head = format!("atomos vault\n{header}");
+        let tag = format!(
+            "tag {}",
+            atomos_cryptography::base64::encode_unpadded(&A_TAG)
+        );
         for (broken, expected) in [
             ("something else entirely\n".to_owned(), "first line"),
             ("atomos vault 2\n".to_owned(), "first line"),
@@ -661,22 +752,23 @@ mod tests {
             ),
             (
                 format!("{head}\n{sealed}\nname\tAAAA\n"),
-                "ends with its seal, and this one does not",
+                "ends with its tag, and this one does not",
             ),
             (
-                format!("{head}\n{sealed}\nsealed AAAA\nname\tAAAA\n"),
-                "something after the seal",
+                format!("{head}\n{sealed}\n{tag}\nname\tAAAA\n"),
+                "something after the tag",
+            ),
+            (format!("{head}\n{sealed}\ntag not!\n"), "tag is not base64"),
+            (
+                format!("{head}\n{sealed}\ntag AAAA\n"),
+                "the tag is 3 bytes long, where a tag is 32",
             ),
             (
-                format!("{head}\n{sealed}\nsealed not!\n"),
-                "seal is not base64",
-            ),
-            (
-                format!("{head}\nAAAA\nsealed AAAA\n"),
+                format!("{head}\nAAAA\n{tag}\n"),
                 "sealed in 3 bytes, where one is sealed in 60",
             ),
             (
-                format!("{head}\n{sealed}\nname\tAAAA\nname\tAAAA\nsealed AAAA\n"),
+                format!("{head}\n{sealed}\nname\tAAAA\nname\tAAAA\n{tag}\n"),
                 "in it twice",
             ),
         ] {
@@ -689,6 +781,111 @@ mod tests {
                 atomos_error::said(&error)
             );
         }
+    }
+
+    /// Verifies: REQ-VAULT-369; D-20270101-1108-6 (a vault's last line is
+    /// its tag, by the one construction of atomos's keyed integrity).
+    /// Technique: partition. Oracle: an independent implementation of RFC
+    /// 5869 and RFC 2104 -- Python's `hmac` and `hashlib`:
+    /// `hmac.new(hkdf(bytes([5]*32), b"atomos vault tag"), lines, sha256)`,
+    /// and the same under the key's own bytes.
+    ///
+    /// The tag is HMAC-SHA-256 under the key HKDF derives from the vault's
+    /// key under `atomos vault tag` -- never under that key itself -- over
+    /// every line above it, and holds for those lines alone.
+    #[test]
+    fn a_vault_s_tag_is_hmac_sha256_under_a_key_derived_from_its_own_by_its_label() {
+        assert_eq!(super::TAG_LABEL, b"atomos vault tag");
+        let vault_key = SecretBox::new(Box::new([5; KEY]));
+        let key = super::TagKey::of(KeyKind::MachineVaultTag, &vault_key).expect("derived");
+        let lines = "atomos vault\nevery line above\n";
+        let tagged = key.tagged(lines.to_owned()).expect("tagged");
+        let (above, last) = tagged.split_at(lines.len());
+        assert_eq!(above, lines);
+        let tag = super::tag_read(
+            last.strip_prefix("tag ")
+                .and_then(|tag| tag.strip_suffix('\n'))
+                .expect("its last line"),
+            lines,
+        )
+        .expect("a tag");
+        assert_eq!(
+            atomos_hexadecimal::encode(tag.tag),
+            "4bf99fb04864828d9a53ff96562ebdcf170e695bf96083632c9e8cef5284b91e"
+        );
+        // Under the vault's key itself, the tag would be
+        // 82daf94d81ba496015aff8ab9d19595c15f2d0959140d7bbc9b9779233a4be1b.
+        assert_ne!(
+            atomos_hexadecimal::encode(tag.tag),
+            "82daf94d81ba496015aff8ab9d19595c15f2d0959140d7bbc9b9779233a4be1b"
+        );
+        assert_eq!(key.holds(&tag).ok(), Some(true));
+        // Over any other lines, or any other byte of it, it holds no more.
+        let mut other =
+            super::tag_read(&super::encode_unpadded(&tag.tag), "atomos vault\n").expect("a tag");
+        assert_eq!(key.holds(&other).ok(), Some(false));
+        other.over = lines.as_bytes().to_vec();
+        other.tag[0] ^= 1;
+        assert_eq!(key.holds(&other).ok(), Some(false));
+        // A key of a kind the register derives for no vault's tag is none,
+        // said as the MAC said it.
+        let Err(refused) = super::TagKey::of(KeyKind::Pool, &vault_key) else {
+            panic!("a pool's key made a vault's tag key");
+        };
+        assert!(
+            matches!(&refused, Error::Unusable { what }
+                if what.starts_with("a key derived for a MAC of a kind the register")),
+            "{refused:?}"
+        );
+    }
+
+    /// Verifies: REQ-VAULT-372; decision 0082, decision 0012 as amended
+    /// 2027-01-01. Technique: partition, by the kind of vault. Oracle:
+    /// specification.
+    ///
+    /// A vault that ends with a seal, as every vault of an atomos before
+    /// this one did, is said for what it is as it is read -- before a
+    /// passphrase is asked or a key derived -- whether it is a machine's
+    /// vault or a device's, and never taken for damage or a wrong key.
+    #[test]
+    fn a_vault_ended_by_a_seal_is_refused_as_an_atomos_before_s_as_it_is_read() {
+        let sealed_before = format!(
+            "sealed {}",
+            atomos_cryptography::base64::encode_unpadded(&[9; 28])
+        );
+        let build_time = format!(
+            "{}{sealed_before}\n",
+            write(head(&a_key()), &BTreeMap::new())
+        );
+        let device = format!(
+            "{}{sealed_before}\n",
+            write(super::device_head(&[1; WRAPPED]), &BTreeMap::new())
+        );
+        for refused in [
+            read(&build_time).map(|_| ()),
+            super::read_device(&device).map(|_| ()),
+        ] {
+            let Err(error) = refused else {
+                panic!("a vault ended by a seal was read");
+            };
+            let said = atomos_error::said(&error);
+            assert!(matches!(error, Error::Untagged), "{said}");
+            assert!(
+                said.contains("ends with a seal, as an atomos before ended one")
+                    && said.contains("decision 0082"),
+                "{said}"
+            );
+        }
+        // A seal of before anywhere but last is no vault of before: damage.
+        let inside = format!(
+            "{}{sealed_before}\ntag {}\n",
+            write(head(&a_key()), &BTreeMap::new()),
+            atomos_cryptography::base64::encode_unpadded(&A_TAG)
+        );
+        let Err(Error::Damaged { what }) = read(&inside).map(|_| ()) else {
+            panic!("a seal of before inside a vault was not said as damage");
+        };
+        assert!(what.contains("is not the last"), "{what}");
     }
 
     #[test]
@@ -746,7 +943,7 @@ mod tests {
         use proptest::prelude::*;
 
         use crate::format::{
-            DEVICE_MAGIC, Error, MAGIC, WRAPPED, device_head, head, read, read_device, with_seal,
+            DEVICE_MAGIC, Error, MAGIC, WRAPPED, device_head, head, read, read_device, with_tag,
             write,
         };
 
@@ -755,6 +952,7 @@ mod tests {
         fn line() -> impl Strategy<Value = String> {
             prop_oneof![
                 Just(MAGIC.to_owned()),
+                "tag [A-Za-z0-9+/=]{0,48}",
                 "sealed [A-Za-z0-9+/=]{0,40}",
                 "\\$argon2id\\$v=19\\$m=[0-9]{1,7},t=[0-9]{1,2},p=[0-9]{1,2}\\$[A-Za-z0-9+/]{0,30}",
                 "[A-Za-z0-9+/=]{0,80}",
@@ -778,7 +976,7 @@ mod tests {
                 size in (0..2 * WRAPPED).prop_filter("another size", |size| *size != WRAPPED),
             ) {
                 let lines = write(device_head(&vec![1; size]), &BTreeMap::new());
-                let read = read_device(&with_seal(lines, &[5u8; 40]));
+                let read = read_device(&with_tag(lines, &super::A_TAG));
                 let expected = format!("sealed in {size} bytes, where one is sealed in {WRAPPED}");
                 prop_assert!(
                     matches!(&read, Err(Error::Damaged { what }) if what.contains(&expected)),
@@ -795,13 +993,13 @@ mod tests {
                 ),
             ) {
                 let key = super::a_key();
-                let file = read(&with_seal(write(head(&key), &entries), &[5u8; 40]))
+                let file = read(&with_tag(write(head(&key), &entries), &super::A_TAG))
                     .expect("it reads back");
                 prop_assert_eq!(file.key, key);
                 prop_assert_eq!(file.entries, entries.into_iter().collect::<BTreeMap<_, _>>());
             }
 
-            /// Verifies: REQ-VAULT-51, REQ-VAULT-54. Technique: partition,
+            /// Verifies: REQ-VAULT-370, REQ-VAULT-54. Technique: partition,
             /// property. Oracle: specification (decision 0033 as amended
             /// 2026-12-25: a device vault's first line is `atomos device
             /// vault`, and a file is read as one kind of vault alone). A
@@ -822,9 +1020,9 @@ mod tests {
                 ],
                 wrapped in prop::collection::vec(any::<u8>(), WRAPPED),
             ) {
-                let written = with_seal(
+                let written = with_tag(
                     write(device_head(&wrapped), &BTreeMap::new()),
-                    &[5u8; 40],
+                    &super::A_TAG,
                 );
                 let (_, rest) = written.split_once('\n').expect("a first line");
                 let read = read_device(&format!("{first}\n{rest}"));

@@ -5,30 +5,31 @@
 //! `atomos machine record`, a constant of this code, held as an HMAC-SHA-256
 //! key -- derived, never kept, as the early key is, so that only a start
 //! whose vault opened tags or verifies a copy, and two devices never share
-//! the key (D-20261224-0120).
+//! the key (D-20261224-0120). The register's kind of it is
+//! `KeyKind::MachineRecord`.
 //!
-//! The tag is a MAC, not an AEAD or a signature (decision 0074's `mac` row
-//! names HMAC for the protocols that fix it): the record's copies are
-//! tagged again at every write under one long-lived key, which a nonce-based
-//! AEAD's tag would need a nonce kept unique across every ESP for, and the
-//! one who verifies is the one who tags, so that a signature's public half
-//! would buy nothing. The format and which copy counts are
-//! `atomos-machine-record`'s; this module derives and uses the key alone.
+//! The tag is a MAC, not an AEAD or a signature: atomos's own keyed
+//! integrity is HMAC under a key derived for its use alone
+//! (`mac::Key::derived`, D-20270101-1108-6), and a signature's public half
+//! would buy nothing where the one who verifies is the one who tags. The
+//! format and which copy counts are `atomos-machine-record`'s; this module
+//! derives and uses the key alone.
 
 use atomos_cryptography::mac;
-use atomos_secret::Key;
+use atomos_cryptography::policy::keys::KeyKind;
 
 use crate::format::Error;
 use crate::unlock::UnlockKey;
 
 /// What the record's key is derived under, from the unlock key.
-const RECORD_LABEL: &[u8] = b"atomos machine record";
+pub(crate) const RECORD_LABEL: &[u8] = b"atomos machine record";
 
 /// The length of a tag: HMAC-SHA-256's.
 pub const RECORD_TAG: usize = mac::LENGTH;
 
-/// The machine record's key: never printed, and wiped when it goes.
-pub struct RecordKey(Key);
+/// The machine record's key, keyed as the library holds an HMAC key: never
+/// printed, and its secret wiped once it is keyed.
+pub struct RecordKey(mac::Key);
 
 impl std::fmt::Debug for RecordKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -46,14 +47,11 @@ impl RecordKey {
     /// [`Error::Unusable`] if the derivation refuses, which it does for no
     /// key of this length.
     pub fn of(unlock: &UnlockKey) -> Result<Self, Error> {
-        unlock
-            .derived_under(RECORD_LABEL, "the machine record's key")
-            .map(Self)
-    }
-
-    /// The key as the library holds an HMAC key.
-    fn mac(&self) -> Result<mac::Key, mac::Refused> {
-        mac::Key::new(&self.0)
+        Ok(Self(mac::Key::derived(
+            KeyKind::MachineRecord,
+            unlock.key(),
+            RECORD_LABEL,
+        )?))
     }
 
     /// The tag of `message`, a copy's head and body: its HMAC-SHA-256,
@@ -63,7 +61,7 @@ impl RecordKey {
     ///
     /// [`mac::Refused`], where the library would not compute the MAC.
     pub fn tag(&self, message: &[u8]) -> Result<[u8; RECORD_TAG], mac::Refused> {
-        self.mac()?.sign::<RECORD_TAG>(message)
+        self.0.sign::<RECORD_TAG>(message)
     }
 
     /// Whether `tag` is the tag of `message` under this key, compared in
@@ -73,7 +71,7 @@ impl RecordKey {
     ///
     /// [`mac::Refused`], where the library would not compute the MAC.
     pub fn holds(&self, message: &[u8], tag: &[u8; RECORD_TAG]) -> Result<bool, mac::Refused> {
-        self.mac()?.verify::<RECORD_TAG>(message, tag)
+        self.0.verify::<RECORD_TAG>(message, tag)
     }
 }
 

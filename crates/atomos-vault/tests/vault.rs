@@ -216,13 +216,13 @@ fn an_entry_moved_to_another_name_does_not_open() {
     let (_, written) = two_entries();
     let swapped = written.replace("wlan_office\t", "wlan_elsewhere\t");
 
-    // The vault as a whole says so first: it is not what its seal was made
+    // The vault as a whole says so first: it is not what its tag was made
     // over.
     let Err(error) = Vault::open(&swapped, &phrase("a long passphrase")) else {
         panic!("a renamed line opened");
     };
     assert!(
-        matches!(error, Error::Unsealed),
+        matches!(error, Error::Altered),
         "{}",
         atomos_error::said(&error)
     );
@@ -241,7 +241,7 @@ fn a_secret_that_was_edited_stops_being_a_secret() {
         panic!("an edited line opened");
     };
     assert!(
-        matches!(error, Error::Unsealed),
+        matches!(error, Error::Altered),
         "{}",
         atomos_error::said(&error)
     );
@@ -251,7 +251,7 @@ fn a_secret_that_was_edited_stops_being_a_secret() {
 fn an_entry_put_back_from_an_older_version_does_not_open() {
     // Q-100: each entry is sealed with its own name, so a line from git
     // history for the same name opened as well as it ever did -- a password
-    // rotated because it leaked came back, and nothing noticed. The seal over
+    // rotated because it leaked came back, and nothing noticed. The tag over
     // the whole file is what notices.
     let (mut vault, before) = two_entries();
     vault
@@ -272,7 +272,7 @@ fn an_entry_put_back_from_an_older_version_does_not_open() {
         panic!("the leaked password came back");
     };
     assert!(
-        matches!(error, Error::Unsealed),
+        matches!(error, Error::Altered),
         "{}",
         atomos_error::said(&error)
     );
@@ -304,20 +304,20 @@ fn a_line_taken_away_or_added_stops_the_vault_opening() {
             panic!("an edited vault opened:\n{edited}");
         };
         assert!(
-            matches!(error, Error::Unsealed),
+            matches!(error, Error::Altered),
             "{}",
             atomos_error::said(&error)
         );
     }
 
-    // A vault without its seal is no vault at all, and says so before
+    // A vault without its tag is no vault at all, and says so before
     // anybody is asked for a passphrase.
-    let unsealed: String = written
+    let untagged: String = written
         .split_inclusive('\n')
-        .filter(|line| !line.starts_with("sealed "))
+        .filter(|line| !line.starts_with("tag "))
         .collect();
     assert!(matches!(
-        Vault::names(&unsealed),
+        Vault::names(&untagged),
         Err(Error::Damaged { .. })
     ));
 }
@@ -555,7 +555,7 @@ fn a_machine_s_device_vault_opens_with_the_vault_it_was_built_with() {
 }
 
 #[test]
-fn a_device_vault_is_sealed_whole_as_the_vault_is() {
+fn a_device_vault_is_tagged_whole_as_the_vault_is() {
     let (vault, _) = two_entries();
     let key = || vault.device_vault_key().expect("a key");
     let device_vault = DeviceVault::create(key())
@@ -572,7 +572,7 @@ fn a_device_vault_is_sealed_whole_as_the_vault_is() {
     let second = device_vault.written().expect("written");
 
     // An entry put back from the first file into the second, a line taken
-    // away, and the seal taken away: none of them open.
+    // away, and the tag taken away: none of them open.
     let older = first
         .lines()
         .find(|line| line.starts_with("ssh_host_ed25519_key\t"))
@@ -596,17 +596,17 @@ fn a_device_vault_is_sealed_whole_as_the_vault_is() {
             panic!("an edited device vault opened:\n{edited}");
         };
         assert!(
-            matches!(error, Error::Unsealed),
+            matches!(error, Error::Altered),
             "{}",
             atomos_error::said(&error)
         );
     }
-    let unsealed: String = second
+    let untagged: String = second
         .split_inclusive('\n')
-        .filter(|line| !line.starts_with("sealed "))
+        .filter(|line| !line.starts_with("tag "))
         .collect();
     assert!(matches!(
-        DeviceVault::open(&unsealed, key()),
+        DeviceVault::open(&untagged, key()),
         Err(Error::Damaged { .. })
     ));
     let opened = DeviceVault::open(&second, key()).expect("the file as written opens");
@@ -1163,7 +1163,7 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
 fn the_pinned_administrator_key_opens_the_pinned_project_vault_and_its_anchor() {
     // An administrator's key file in encrypted PKCS#8 and a project's vault
     // encrypted to that key and anchored to it (fixtures/known/): the key
-    // opens under its passphrase, the recipient's wrapping and the seal give
+    // opens under its passphrase, the recipient's wrapping and the tag give
     // every entry back -- the generated one said generated -- and the anchor
     // names the key as founder and administrator.
     use atomos_vault::administrator::PrivateKey;
@@ -1193,4 +1193,127 @@ fn the_pinned_administrator_key_opens_the_pinned_project_vault_and_its_anchor() 
             ..project::Anchor::default()
         })
     );
+}
+
+/// `written` with its last line's tag changed in the one byte `at`.
+fn tag_flipped(written: &str, at: usize) -> String {
+    let (lines, last) = written
+        .trim_end_matches('\n')
+        .rsplit_once('\n')
+        .expect("a last line");
+    let mut tag =
+        atomos_cryptography::base64::decode_unpadded(last.strip_prefix("tag ").expect("the tag"))
+            .expect("base64");
+    tag[at] ^= 0x01;
+    format!(
+        "{lines}\ntag {}\n",
+        atomos_cryptography::base64::encode_unpadded(&tag)
+    )
+}
+
+/// Verifies: REQ-VAULT-369, REQ-VAULT-370, REQ-VAULT-371; decision 0019 (a
+/// vault whole or nothing), D-20270101-1108-6. Technique: partition, by the
+/// kind of vault and the byte of its tag. Oracle: specification.
+///
+/// A vault -- a machine's, a device's, a project's -- whose last line, its
+/// tag, is changed in one byte, its first or its last, opens nothing and
+/// says so, and the file as written opens: the tag is checked before
+/// anything of the vault is trusted.
+#[test]
+fn a_vault_whose_tag_is_changed_in_one_byte_opens_nothing() {
+    use atomos_vault::administrator::PrivateKey;
+    use atomos_vault::project;
+
+    let (vault, written) = two_entries();
+    let passphrase = phrase("a long passphrase");
+    let device_vault = DeviceVault::create(vault.device_vault_key().expect("a key"))
+        .and_then(|made| made.with_entries([("another", &secret(b"x"))]))
+        .expect("a device vault");
+    let device_written = device_vault.written().expect("written");
+    // The project's vault as written is the pinned one: a project's vault
+    // is written only through the command line's guard.
+    let administrator = PrivateKey::read(
+        include_str!("fixtures/known/administrator.key"),
+        &phrase("the administrator's passphrase before the move"),
+    )
+    .expect("the key opens");
+    let project_written = include_str!("fixtures/known/project.vault");
+    assert!(Vault::open(&written, &passphrase).is_ok());
+    assert!(DeviceVault::open(&device_written, vault.device_vault_key().expect("a key")).is_ok());
+    assert!(project::Vault::open(project_written, &administrator).is_ok());
+    for at in [0, atomos_cryptography::mac::LENGTH - 1] {
+        let refusals = [
+            Vault::open(&tag_flipped(&written, at), &passphrase).map(|_| ()),
+            DeviceVault::open(
+                &tag_flipped(&device_written, at),
+                vault.device_vault_key().expect("a key"),
+            )
+            .map(|_| ()),
+            project::Vault::open(&tag_flipped(project_written, at), &administrator).map(|_| ()),
+        ];
+        for refused in refusals {
+            assert!(
+                matches!(refused, Err(Error::Altered)),
+                "byte {at}: {refused:?}"
+            );
+        }
+    }
+}
+
+/// Each pinned file's seal, as the vault of the tree before
+/// D-20270101-1108-6 wrote its last line, and its tag, as `retag.py`
+/// (`fixtures/known/README.md`) wrote it that day from the same lines.
+const PINNED_LAST_LINES: [(&str, &str, &str); 3] = [
+    (
+        include_str!("fixtures/known/operator.vault"),
+        "6bRIeB2gyV3tUx9dAie8Leegt/DibunJqI32Xw",
+        "lgDiAnwEy7TrwsyN4AdGfOvLhjC1/fWyMrBjkm98nug",
+    ),
+    (
+        include_str!("fixtures/known/operator.device"),
+        "yARV2+MaHKn86+NR4u8u+lIfX8WEJudUhuUzoQ",
+        "HX930JBkajrbq2xSFeteeTP7nCDnbQimY2fIIHeFx28",
+    ),
+    (
+        include_str!("fixtures/known/project.vault"),
+        "QxRqDvbVQQq9aYKm8rmrS4lXq/in/KDjCN9VIw",
+        "S1sxLa4mBPrk9XnOGitbftgdk219l75YMwVrOL6fyzE",
+    ),
+];
+
+/// Verifies: REQ-VAULT-369, REQ-VAULT-372; D-20270101-1108-6, decision
+/// 0082. Technique: known answer. Oracle: an independent writer --
+/// `retag.py`, Python's `hmac` and `hashlib` (`fixtures/known/README.md`),
+/// never this tree.
+///
+/// Each pinned file ends with the tag the independent writer made (and the
+/// tests above open each of them under it, the tag checked first), and the
+/// same lines ended with the seal the vault wrote before are said as a
+/// vault of an atomos before as they are read.
+#[test]
+fn the_pinned_files_end_with_the_tags_an_independent_writer_made() {
+    use atomos_vault::project;
+
+    for (file, sealed, tagged) in PINNED_LAST_LINES {
+        let (lines, last) = file
+            .trim_end_matches('\n')
+            .rsplit_once('\n')
+            .expect("a last line");
+        assert_eq!(last, format!("tag {tagged}"));
+        let before = format!("{lines}\nsealed {sealed}\n");
+        let read = if lines.starts_with("atomos project vault\n") {
+            project::read(&before).map(|_| ())
+        } else if lines.starts_with("atomos device vault\n") {
+            DeviceVault::open(
+                &before,
+                Vault::open(PINNED_LAST_LINES[0].0, &phrase(KNOWN))
+                    .and_then(|vault| vault.device_vault_key())
+                    .expect("a key"),
+            )
+            .map(|_| ())
+        } else {
+            Vault::names(&before).map(|_| ())
+        };
+        assert!(matches!(read, Err(Error::Untagged)), "{read:?}");
+    }
 }

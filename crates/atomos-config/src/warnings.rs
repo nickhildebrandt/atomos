@@ -517,7 +517,7 @@ entries! {
     MIRROR_PASSED_OVER = "mirror-passed-over", Security, Operational, Operation, None,
         "A mirror of Debian's archive gave an answer the build did not take";
     /// A file beside a configuration under a name the editor writes that
-    /// it did not write for the running user -- its seal does not open
+    /// it did not write for the running user -- its tag does not hold
     /// under their journal key, or it is no regular file of theirs -- left
     /// as it is and never honoured: a project's directory comes from a
     /// repository (decision 0101).

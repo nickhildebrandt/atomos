@@ -189,8 +189,8 @@ fn journal_of(
     );
     let journal = atomos_yaml_edit::Journal::read(Path::new("journal"), text.as_bytes())
         .expect("a journal")
-        .sealed(key, directory, id)
-        .expect("sealed");
+        .tagged(key, directory, id)
+        .expect("tagged");
     std::fs::write(
         directory.join(format!(".atomos-edit.{id}.journal")),
         journal,

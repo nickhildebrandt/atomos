@@ -25,11 +25,11 @@ next command can finish it after a crash ([decision
 project's directory comes from a repository, so a journal there could be
 anyone's: one committed with digests that fit the files would rewrite the
 vault or the project's file on the next read, past every review of the
-commit. So everything atomos's writer puts beside a file is sealed under a
+commit. So everything atomos's writer puts beside a file is tagged under a
 key of the user's own, `$XDG_STATE_HOME/atomos/journal.key` (or
-`~/.local/state/atomos/journal.key`): every name it writes carries a seal of
-its write, and every journal ends with a seal of its directory, its write
-and its text. What does not open under the user's key -- or is another
+`~/.local/state/atomos/journal.key`): every name it writes carries a tag of
+its write, and every journal ends with a tag of its directory, its write
+and its text. What does not hold under the user's key -- or is another
 user's file, a link, a directory -- is never honoured, never taken away and
 never in the way of a write.
 

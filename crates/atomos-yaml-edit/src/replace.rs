@@ -380,7 +380,7 @@ struct Held {
 }
 
 /// The journal of `replacements`, whose new texts are written under
-/// `staged` by the write `id`, sealed under `key`, written beside the first
+/// `staged` by the write `id`, tagged under `key`, written beside the first
 /// under its partial name and synced.
 fn journaled(
     disk: &impl Disk,
@@ -406,10 +406,10 @@ fn journaled(
         mode: 0o600,
         owner: None,
     };
-    // Sealed to the directory as recovery names it: the canonical one its
+    // Tagged to the directory as recovery names it: the canonical one its
     // first file's absolute path is in.
     let canonical = files[0].path.parent().unwrap_or(at).to_owned();
-    let journal = Journal::of(files).sealed(key, &canonical, id)?;
+    let journal = Journal::of(files).tagged(key, &canonical, id)?;
     let file = disk
         .written(&partial, journal.as_bytes(), access)
         .map_err(|source| Error::Unwritten {
@@ -1195,8 +1195,8 @@ mod tests {
         let name = format!(".atomos-edit.{id}.journal");
         std::fs::write(
             directory.join(&name),
-            crate::journal::sealed_text(&key, (&directory, &id), "no journal\n".to_owned())
-                .expect("sealed"),
+            crate::journal::tagged_text(&key, (&directory, &id), "no journal\n".to_owned())
+                .expect("tagged"),
         )
         .expect("written");
         let error = replaced_on(
@@ -1218,7 +1218,7 @@ mod tests {
         let (at, user) = (directory_of_its_own(), User::new());
         // A journal that is no journal, and new texts under every name a
         // writer of the same process could think of next: none is the one
-        // this write gives, which carries a seal nobody foresees.
+        // this write gives, which carries a tag nobody foresees.
         let mut planted = vec![".atomos-edit.1-1.journal".to_owned()];
         for number in 0..4 {
             planted.push(format!(
@@ -1305,7 +1305,7 @@ mod tests {
         let path = directory.join(format!(".atomos-edit.{id}.journal"));
         std::fs::write(
             &path,
-            journal.sealed(&key, &directory, &id).expect("sealed"),
+            journal.tagged(&key, &directory, &id).expect("tagged"),
         )
         .expect("written");
         std::fs::write(
@@ -1494,7 +1494,7 @@ mod tests {
     /// The half a write stopped between its two files leaves in `files`:
     /// the first new, the second as it was, the journal and the second's
     /// new text beside it -- each under a name of the write's, which the
-    /// key `keyring` holds seals.
+    /// key `keyring` holds tags.
     fn half_written(files: &Path, keyring: &Keyring) {
         assert_eq!(
             std::fs::read_to_string(files.join("a")).expect("read"),

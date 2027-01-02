@@ -8,15 +8,29 @@ test rewrites pins nothing.
 
 | File | What it is | What it pins |
 | --- | --- | --- |
-| `operator.vault` | an operator's vault at the floor's cost, two entries | the unlock key by Argon2id, the master key's wrapping under the key HKDF derives from it, each entry's seal, the seal over every line |
-| `operator.device` | a device vault under the key the vault's unlock key derives for it | the device vault's key, derived by HKDF from the unlock key |
+| `operator.vault` | an operator's vault at the floor's cost, two entries | the unlock key by Argon2id, the master key's wrapping under the key HKDF derives from it, each entry's seal, the tag over every line |
+| `operator.device` | a device vault under the key the vault's unlock key derives for it | the device vault's key, derived by HKDF from the unlock key, and its tag over every line |
 | `operator.keys` | the early key and the pool key of `tank` the unlock key derives, and the pool key of `tank` and the early key a device's own unlock key derives | each by HKDF under its label |
 | `operator.master` | the operator's vault's master key wrapped under a device's own unlock key, 32 bytes of `0x44` | the device's master wrap: the key HKDF derives from the device's key, AES-256-GCM-SIV bound to the wrap's first line |
 | `administrator.key` | an administrator's key file, encrypted PKCS#8 (scrypt, AES-256-CBC) under its passphrase | the key file's read |
-| `project.vault` | a project's vault for that administrator, one entry generated, anchored to the key as founder and administrator | the recipient's wrapping, the entries' seals, the anchor's seal |
+| `project.vault` | a project's vault for that administrator, one entry generated, anchored to the key as founder and administrator | the recipient's wrapping, the entries' seals, the anchor's seal, the tag over every line |
 
 Every secret is a test's own, made for these files, and no project has
 them.
+
+On 2027-01-01 a vault's last line became its tag (D-20270101-1108-6):
+HMAC-SHA-256 under the key HKDF-SHA-256 derives from the vault's own key
+under `atomos vault tag`, over every line above it, in place of the seal
+under the vault's key itself. The last line of `operator.vault`,
+`operator.device` and `project.vault` was written again that day by
+`python3 retag.py` beside `siv.py`, below -- Python's `hmac` and `hashlib`
+for the HKDF and the tag, and for opening the vaults' keys OpenSSL's
+command line and Python's `cryptography` 43 as `repin_device.py` did --
+never by the tree it pins. It checked each file's old seal under the key
+it opened before it wrote the tag; no other line changed. The project
+vault's key is the one Python's `cryptography` opened its stanza to,
+pinned in `atomos-cryptography`'s `age.rs`. `tests/vault.rs` holds each
+file's old seal and new tag.
 
 The operator's files and the administrator's key were written on
 2026-12-14 by the vault at commit `f5fd66de`: an independent writer, before
@@ -350,4 +364,56 @@ assert keys["pool tank"] == hkdf(K, b"atomos pool tank").hex()
 assert keys["device pool tank"] == hkdf(D, b"atomos pool tank").hex()
 assert keys["device early"] == hkdf(D, b"atomos early key").hex()
 print("checked: the old wrapping and seal, the master wrap, the four keys", file=sys.stderr)
+```
+
+`retag.py`, of 2027-01-01:
+
+```python
+# The known answers' last lines written again on 2027-01-01, when a vault's
+# last line became its tag (D-20270101-1108-6): HMAC-SHA-256 under the key
+# HKDF-SHA-256 derives from the vault's key under b"atomos vault tag", over
+# every line above it -- both by Python's hmac and hashlib. The vaults' keys
+# are opened as repin_device.py opened them (OpenSSL's command line for
+# Argon2id, Python's cryptography for AES-256-GCM-SIV); the project vault's
+# is the one Python's cryptography opened its stanza to
+# (atomos-cryptography's age.rs, its test of the pinned project vault). Each
+# file's old seal is checked under its key by siv.py before the tag is
+# written.
+from siv import seal_empty_tag
+import base64, hashlib, hmac, subprocess, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV
+KNOWN = "the passphrase of a vault written before the move"
+PROJECT = bytes.fromhex("f2ede98408e83e02fb26700735f342f70e0316c82899d748d9e29bb8696fe921")
+def b64d(t): return base64.b64decode(t + "=" * (-len(t) % 4))
+def b64e(b): return base64.b64encode(b).decode().rstrip("=")
+def hkdf(k, info):
+    prk = hmac.new(b"\0" * 32, k, hashlib.sha256).digest()
+    return hmac.new(prk, info + b"\x01", hashlib.sha256).digest()
+def retag(name, key):
+    lines = open(name).read().split("\n")
+    assert lines[-1] == "" and lines[-2].startswith("sealed ")
+    body = "\n".join(lines[:-2]) + "\n"
+    old = b64d(lines[-2][len("sealed "):])
+    assert seal_empty_tag(key, old[:12], b"atomos vault seal\n" + body.encode()) == old[12:]
+    tag = hmac.new(hkdf(key, b"atomos vault tag"), body.encode(), hashlib.sha256).digest()
+    open(name, "w").write(body + "tag " + b64e(tag) + "\n")
+    print(name, "old", lines[-2][len("sealed "):], "new", b64e(tag))
+lines = open("operator.vault").read().split("\n")
+assert lines[0] == "atomos vault"
+header = lines[1]
+_, name, ver, params, salt = header.split("$")
+p = dict(x.split("=") for x in params.split(","))
+out = subprocess.run(["openssl", "kdf", "-keylen", "32", "-kdfopt", "pass:" + KNOWN, "-kdfopt", "hexsalt:" + b64d(salt).hex(),
+    "-kdfopt", "iter:" + p["t"], "-kdfopt", "memcost:" + p["m"], "-kdfopt", "lanes:" + p["p"], "ARGON2ID"], capture_output=True, text=True, check=True).stdout
+K = bytes.fromhex(out.strip().replace(":", ""))
+wrapped = b64d(lines[2])
+master = AESGCMSIV(hkdf(K, b"atomos vault wrapping")).decrypt(wrapped[:12], wrapped[12:], header.encode())
+LINE = b"atomos device vault"
+rlines = open("operator.device").read().split("\n")
+assert rlines[0] == LINE.decode()
+rwrapped = b64d(rlines[1])
+rmaster = AESGCMSIV(hkdf(K, LINE)).decrypt(rwrapped[:12], rwrapped[12:], LINE)
+retag("operator.vault", master)
+retag("operator.device", rmaster)
+retag("project.vault", PROJECT)
 ```

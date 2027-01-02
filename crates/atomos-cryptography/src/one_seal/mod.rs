@@ -10,31 +10,32 @@
 //! long-lived seal's AES-256-GCM-SIV ([`crate::seal`]) has nothing to
 //! resist here.
 //!
-//! **Each key seals once, by its type.** A [`Sealing`] is made with its
-//! salt drawn inside it ([`Sealing::new`]: there is no parameter for one),
-//! and [`Sealing::seal`] takes it by value: the derived key goes into its
-//! one sealing call and cannot be named again, so no second seal under it
-//! compiles, and no function here takes a key and a nonce. The caller
-//! binds the salt into its associated data ([`Sealing::salt`]) before it
-//! seals; a sealed thing changed -- re-based, merged -- is sealed anew,
-//! under a new [`Sealing`] and so a new salt and key.
+//! **Each key seals once, by its type.** A [`OneTimeKey`] is made with
+//! its salt drawn inside it ([`OneTimeKey::new`]: there is no parameter
+//! for one), and [`OneTimeKey::seal`] takes it by value: the derived key
+//! goes into its one sealing call and cannot be named again, so no second
+//! seal under it compiles, and no function here takes a key and a nonce.
+//! The caller binds the salt into its associated data
+//! ([`OneTimeKey::salt`]) before it seals; a sealed thing changed --
+//! re-based, merged -- is sealed anew, under a new [`OneTimeKey`] and so a
+//! new salt and key.
 //!
 //! ```compile_fail,E0382
 //! // A sealing's key seals once: a second seal does not compile.
-//! use atomos_cryptography::one_seal::Sealing;
+//! use atomos_cryptography::one_seal::OneTimeKey;
 //! use atomos_secret::Key;
 //! let long_lived = Key::default();
-//! let sealing = Sealing::new(&long_lived, b"atomos example v1").expect("derived");
+//! let sealing = OneTimeKey::new(&long_lived, b"atomos example v1").expect("derived");
 //! let first = sealing.seal(b"bound", b"once").expect("sealed");
 //! let second = sealing.seal(b"bound", b"twice").expect("sealed");
 //! ```
 //!
 //! ```
 //! // Sealed once, opened under the same long-lived key, label and salt.
-//! use atomos_cryptography::one_seal::{Opening, Sealing};
+//! use atomos_cryptography::one_seal::{Opening, OneTimeKey};
 //! use atomos_secret::Key;
 //! let long_lived = Key::default();
-//! let sealing = Sealing::new(&long_lived, b"atomos example v1")?;
+//! let sealing = OneTimeKey::new(&long_lived, b"atomos example v1")?;
 //! let salt = *sealing.salt();
 //! let sealed = sealing.seal(salt.bytes(), b"a secret")?;
 //! let opened = Opening::new(&long_lived, b"atomos example v1", &salt)?
@@ -103,24 +104,24 @@ impl Salt {
 pub struct Unopened;
 
 /// A key derived for one seal, and the salt it was derived under: made
-/// only by [`Sealing::new`], which draws the salt, and spent by
-/// [`Sealing::seal`].
-pub struct Sealing {
+/// only by [`OneTimeKey::new`], which draws the salt, and spent by
+/// [`OneTimeKey::seal`].
+pub struct OneTimeKey {
     key: SecretBox<[u8; KEY]>,
     salt: Salt,
 }
 
-impl std::fmt::Debug for Sealing {
+impl std::fmt::Debug for OneTimeKey {
     /// Its salt alone: nothing of its key is printed.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("Sealing")
+            .debug_struct("OneTimeKey")
             .field("salt", &self.salt)
             .finish_non_exhaustive()
     }
 }
 
-impl Sealing {
+impl OneTimeKey {
     /// A key for one seal, derived from `from` under `label` and a salt
     /// drawn here: HKDF-SHA-384, the salt extracted with, the label
     /// expanded under.
@@ -187,8 +188,8 @@ impl std::fmt::Debug for Opening {
 }
 
 impl Opening {
-    /// The key `from` derives under `label` and `salt`, as [`Sealing::new`]
-    /// derived it.
+    /// The key `from` derives under `label` and `salt`, as
+    /// [`OneTimeKey::new`] derived it.
     ///
     /// # Errors
     ///

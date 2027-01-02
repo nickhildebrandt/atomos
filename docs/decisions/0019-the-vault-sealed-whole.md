@@ -52,6 +52,22 @@ sealed 8kQw…                <- every line above, sealed with the master key
   reads them, and cannot check the seal — it trusts nothing of a vault but the
   names it holds.
 
+*Amended 2027-01-01* (vaultmac; D-20270101-1108-6, codequality-r12-9): the
+last line is the vault's **tag**, no longer a seal. It reads `tag` and a
+space and, in base64 without padding, HMAC-SHA-256 of every line above it
+as they are written, under the key HKDF-SHA-256 (RFC 5869) derives from the
+master key under the label `atomos vault tag` -- never under the master key
+itself, which also wraps every entry. An AEAD over nothing was an AEAD used
+as a MAC; atomos's own keyed integrity is `mac::Key`, in that one
+construction, and the word seal is the TPM's. The line still cannot be an
+entry: it starts with `tag` and a space. The device vault's and the
+project's vault's last lines are tags the same way, each under a key kind
+of its own in the register (`machine-vault-tag`, `runtime-vault-tag`,
+`project-vault-tag`). A vault that ends with `sealed` is one of an atomos
+before: refused as it is read, naming
+[decision 0082](0082-no-compatibility-before-1-0.md), and nothing converts
+it ([0012](0012-the-vault-format.md) as amended).
+
 ## Alternatives
 
 **A write counter in each entry's associated data**, kept in the header. Catches

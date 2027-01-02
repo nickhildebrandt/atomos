@@ -16,7 +16,7 @@ Everything atomos does is a command of one program, `atomos`. There is no
 daemon and no configuration of the tool itself: a command reads the
 project you point it at. What it keeps of its own is the build cache, which
 [The build cache](the-build-cache.md) explains, and one key,
-`${XDG_STATE_HOME:-~/.local/state}/atomos/journal.key`, which seals the
+`${XDG_STATE_HOME:-~/.local/state}/atomos/journal.key`, which tags the
 journal of a write to a project's files, as [Projects, machines and
 settings](projects-machines-and-settings.md) explains.
 

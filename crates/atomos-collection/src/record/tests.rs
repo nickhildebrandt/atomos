@@ -4,7 +4,7 @@
 //! alone, padded to its step, each seal under a key of its own (A19's
 //! fixes: the salt drawn inside, every seal anew).
 
-use atomos_cryptography::one_seal::{Sealing, TAG as TAG_LENGTH};
+use atomos_cryptography::one_seal::{OneTimeKey, TAG as TAG_LENGTH};
 use proptest::prelude::*;
 
 use super::{LONGEST, Place, STEP, Unopened, Unsealed, bound, label, open, seal};
@@ -123,7 +123,7 @@ fn a_record_whose_padding_is_not_the_form_s_does_not_open() {
     set[..4].copy_from_slice(&8_u32.to_be_bytes());
     set[STEP - 1] = 1;
     for padded in [vec![0; 3], past, more, set] {
-        let sealing = Sealing::new(key.key(), &label(&place(), &key)).expect("made");
+        let sealing = OneTimeKey::new(key.key(), &label(&place(), &key)).expect("made");
         let salt = *sealing.salt();
         let sealed = Sealed {
             record: place().record,

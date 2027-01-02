@@ -27,9 +27,12 @@
 //! under a template, the journal's anchor; a secret drawn by
 //! [`crate::random::private`], which is for secrets no row names -- NTS's
 //! cookie keys and the Secret portal's secrets among them, whose purposes
-//! the standard has no row for yet. [`KeyKind::Probe`], a test's key of an
-//! algorithm it names, is made only where the feature `probe` is on, which
-//! a dev-dependency alone turns on (C-CRYPTO-3).
+//! the standard has no row for yet, and an administrator's seed, which
+//! `atomos-vault` draws and derives the administrator's keys from (roadmap
+//! M4.19), until roadmap M4.20 gives it and its keys their kinds.
+//! [`KeyKind::Probe`], a test's key of an algorithm it names, is made only
+//! where the feature `probe` is on, which a dev-dependency alone turns on
+//! (C-CRYPTO-3).
 //!
 //! Q-489 puts private keys in three homes alone -- people, the project's
 //! vault, a machine's TPM. A key made at every start and kept nowhere at
@@ -724,6 +727,24 @@ register! {
         revocation: "made anew as an administrator is removed",
         loss: "wrapped to every administrator and the recovery key: lost only with all of them",
     },
+    /// The key of the project vault's tag, its last line over every line
+    /// above it: derived from the vault's key under `atomos vault tag`
+    /// wherever the vault is opened or written, and kept nowhere.
+    ProjectVaultTag = "project-vault-tag" => KeyRow {
+        what: "the key of the project vault's tag",
+        class: Class::SymmetricAuthentication,
+        holder: Holder::Project,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Mac,
+        origin: Origin::Derived(KeyKind::ProjectVault),
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("derived again wherever the vault is opened or written"),
+        revocation: "with the project vault's key",
+        loss: "derived again from the project vault's key",
+    },
     /// A machine vault's key, which seals what the machine's image
     /// carries.
     MachineVault = "machine-vault" => KeyRow {
@@ -743,6 +764,24 @@ register! {
         },
         revocation: "the machine installed anew from a vault made anew",
         loss: VAULT_ENTRY_LOST,
+    },
+    /// The key of a machine vault's tag, its last line over every line
+    /// above it: derived from the vault's key under `atomos vault tag`
+    /// wherever the vault is opened or written, and kept nowhere.
+    MachineVaultTag = "machine-vault-tag" => KeyRow {
+        what: "the key of a machine vault's tag",
+        class: Class::SymmetricAuthentication,
+        holder: Holder::Machine,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Mac,
+        origin: Origin::Derived(KeyKind::MachineVault),
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("derived again wherever the vault is opened or written"),
+        revocation: "with the machine vault's key",
+        loss: "derived again from the machine vault's key",
     },
     /// The passphrase a machine's image's vault is opened with: typed by a
     /// person, or handed over by the hypervisor, and handed to the
@@ -806,7 +845,27 @@ register! {
         lifetime: Lifetime::Life,
         rotation: Rotation::Never("it lives as long as the machine's pool"),
         revocation: "the pool made anew",
-        loss: "what the machine made for itself is made again",
+        loss: "what the machine made for itself is lost, and nothing is made in its place: \
+               installing the machine again makes a new one (D-20261225-0413-3)",
+    },
+    /// The key of a machine's runtime vault's tag, its last line over every
+    /// line above it: derived from the runtime vault's key under `atomos
+    /// vault tag` wherever the vault is opened or written, and kept
+    /// nowhere.
+    RuntimeVaultTag = "runtime-vault-tag" => KeyRow {
+        what: "the key of a machine's runtime vault's tag",
+        class: Class::SymmetricAuthentication,
+        holder: Holder::Machine,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Mac,
+        origin: Origin::Derived(KeyKind::RuntimeVault),
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("derived again wherever the vault is opened or written"),
+        revocation: "with the runtime vault's key",
+        loss: "derived again from the runtime vault's key",
     },
     /// The key a machine's runtime vault is opened with, derived from the
     /// device's unlock key at every start (`atomos device vault`).
@@ -855,6 +914,25 @@ register! {
         copies: &[],
         moving: None,
         purpose: Purpose::DiskEncryption,
+        origin: Origin::Derived(KeyKind::DeviceUnlock),
+        lifetime: Lifetime::Start,
+        rotation: Rotation::Itself("derived again at every start"),
+        revocation: "with the device's unlock key",
+        loss: "derived again from the device's unlock key, which its escrow keeps",
+    },
+    /// The key the machine record's copies are tagged under (decision 0304
+    /// §3): derived from the device's unlock key at every start (`atomos
+    /// machine record`), kept nowhere, so that only a start whose vault
+    /// opened tags or verifies a copy.
+    MachineRecord = "machine-record" => KeyRow {
+        what: "the key of the machine record's tags",
+        class: Class::SymmetricAuthentication,
+        holder: Holder::Machine,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Mac,
         origin: Origin::Derived(KeyKind::DeviceUnlock),
         lifetime: Lifetime::Start,
         rotation: Rotation::Itself("derived again at every start"),
@@ -1406,22 +1484,41 @@ register! {
         revocation: "the TPM cleared",
         loss: "made anew in the TPM",
     },
-    /// The key the editor seals what it writes for a person with
-    /// (decision 0101).
+    /// A person's editor key, the one the key the editor tags what it writes
+    /// for them under is derived from (decision 0101). Its purpose is the
+    /// MAC it is kept for, though no MAC is made under it itself.
     EditorJournal = "editor-journal" => KeyRow {
-        what: "the key the editor seals what it writes for a person with",
-        class: Class::DataEncryption,
+        what: "a person's editor key",
+        class: Class::SymmetricAuthentication,
         holder: Holder::Person,
         home: Home::Person,
         kept: &[Place::PersonHome],
         copies: &[],
         moving: None,
-        purpose: Purpose::LongLivedAead,
+        purpose: Purpose::Mac,
         origin: Origin::Made,
         lifetime: Lifetime::Life,
         rotation: Rotation::Itself("made anew where its file is removed"),
         revocation: "its file removed",
-        loss: "made anew; what it sealed is no longer taken as atomos's",
+        loss: "made anew; what it tagged is no longer taken as atomos's",
+    },
+    /// The key the editor tags what it writes for a person under: derived
+    /// from the person's editor key under `atomos edit tag` wherever the
+    /// editor writes or recovers, and kept nowhere (decision 0101).
+    EditorJournalTag = "editor-journal-tag" => KeyRow {
+        what: "the key the editor tags what it writes for a person under",
+        class: Class::SymmetricAuthentication,
+        holder: Holder::Person,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Mac,
+        origin: Origin::Derived(KeyKind::EditorJournal),
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("derived again wherever the editor writes or recovers"),
+        revocation: "with the person's editor key",
+        loss: "derived again from the person's editor key",
     },
     /// The key a person's secrets are sealed under by atomos's Secret
     /// Service (decision 0242).

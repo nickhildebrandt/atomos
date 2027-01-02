@@ -159,6 +159,75 @@ fn a_device_vault_is_opened_where_it_is_as_it_is_placed_and_never_in_memory_in_i
     assert!(!marks.exists());
 }
 
+/// Verifies: REQ-VAULT-372; decision 0082, D-20270101-1108-6. Requirement:
+/// the coordinator's ruling of 2027-01-01 23:42 -- a device vault an
+/// earlier development build wrote, ended by its seal, is refused as it is
+/// placed, its file left byte for byte as it was, nothing made in its place
+/// and nothing marked, and said once: which file, and that the machine is
+/// to be installed again -- never the remedy of reading it with the build
+/// that wrote it, which no start can follow. Technique: state transition
+/// -- placed, its verdict asked twice, its making asked. Oracle: the
+/// ruling's words, the catalogue message's beside them, and the file's
+/// bytes.
+#[test]
+fn a_device_vault_an_earlier_build_wrote_is_refused_and_left_as_it_is() {
+    let temporary = directory("former");
+    let at = temporary.path();
+    let vault = a_vault();
+    kept_before(at, &vault);
+    let file = at.join(device_vault::FILE);
+    let tagged = std::fs::read_to_string(&file).expect("written");
+    let (lines, _tag) = tagged
+        .trim_end_matches('\n')
+        .rsplit_once('\n')
+        .expect("its lines and its tag");
+    // As a build before the change ended it: its 28 bytes of seal.
+    let former = format!("{lines}\nsealed {}\n", "A".repeat(38));
+    std::fs::write(&file, &former).expect("written as before");
+
+    let marks = at.join("marks-former");
+    let mut kept = unplaced(at, &vault, &marks);
+    assert!(kept.placed(|_| true, &vault));
+    let Some(Refusal::Unopened { path, why }) = kept.refusal().cloned() else {
+        panic!("not refused as unopened: {kept:?}");
+    };
+    assert_eq!(path, file);
+    assert!(
+        why.contains(&format!("the device vault at {}", file.display()))
+            && why.contains("is to be installed again")
+            && why.contains("decision 0082")
+            && !why.contains("read its entries"),
+        "{why}"
+    );
+    let refusal = kept.refusal().cloned().expect("refused");
+    // The catalogue's words beside it say the same: an earlier build among
+    // the causes, and no start as its remedy -- installing the machine again.
+    let message = refusal.message();
+    assert!(
+        message
+            .explanation
+            .contains("a development build of atomos before 2027-01-01"),
+        "{}",
+        message.explanation
+    );
+    assert!(
+        message
+            .remedy
+            .contains("an earlier development build wrote is mended by no start")
+            && message.remedy.contains("install the machine again"),
+        "{}",
+        message.remedy
+    );
+    assert_eq!(kept.decide(), Err((refusal.clone(), true)), "said once");
+    assert_eq!(kept.decide(), Err((refusal, false)), "and not again");
+    assert!(kept.make().is_err() && !kept.holds(HOST_KEY) && !marks.exists());
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("there"),
+        former,
+        "left byte for byte"
+    );
+}
+
 /// What a keyring at a socket named `name` in `at` -- opened as `open` --
 /// answers, its device vault `kept` placed by `pooled`, the test standing
 /// in `unit`: the socket, the socket systemd is told the keyring's status

@@ -579,7 +579,7 @@
   explained: foundations/boot/tpm.md
 
 - term: sealing
-  definition: Storing a secret under the TPM with a policy, so that the TPM releases it only while the policy's conditions hold.
+  definition: Storing a secret under the TPM with a policy, so that the TPM releases it only while the policy's conditions hold; atomos's encryption modules and the texts about them still say a value is sealed under a key until they are renamed, and the line that shows a file of atomos's own unchanged is no seal but its tag, a message authentication code.
   also: [seal, unseal]
   explained: foundations/boot/tpm.md
 

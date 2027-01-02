@@ -46,8 +46,8 @@ wireguard_server	9aQ…
 ```
 
 (The first line is `atomos vault` today, with no number, and the file ends with
-the seal [decision 0019](0019-the-vault-sealed-whole.md) added: a file atomos
-reads back carries no version, §13a.)
+the line [decision 0019](0019-the-vault-sealed-whole.md) added, its tag since
+2027-01-01: a file atomos reads back carries no version, §13a.)
 
 Four things follow from it being text with one entry per line, and all four are
 the reason:
@@ -110,6 +110,16 @@ read from the header. The file's lines are unchanged; a vault wrapped before
 opens with no passphrase and is made again (no compatibility before 1.0,
 decision 0082). The known answers were written again by an independent
 writer (`crates/atomos-vault/tests/fixtures/known/README.md`).
+
+*Amended 2027-01-01* (vaultmac; D-20270101-1108-6, codequality-r12-9): the
+file's last line is its **tag**, `tag` and a space and HMAC-SHA-256 of every
+line above it, under the key HKDF-SHA-256 derives from the master key under
+`atomos vault tag` ([0019](0019-the-vault-sealed-whole.md) as amended). A
+vault that ends with the seal of before is refused by that line as the file
+is read, before any key is derived, saying it is a vault of an atomos
+before; nothing converts it (decision 0082). The known answers were written
+again by an independent writer, the old and the new tag of each in the
+test's text.
 
 Each entry is sealed with **its own name as associated data**, and the master
 key is sealed with **the whole header line as associated data**. So:

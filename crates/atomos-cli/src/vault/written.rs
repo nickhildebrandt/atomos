@@ -1684,9 +1684,9 @@ mod tests {
     }
 
     /// Technique: fault injection -- the race the review named: the copies
-    /// read without the lock, an entry deleted through the guard by another
-    /// command, then the vault read. Oracle: what reads as lacking without
-    /// the lock is judged again under it and found in step.
+    /// read without the lock, an entry deleted and another put through the
+    /// guard by another command, then the vault read. Oracle: what reads as
+    /// lacking without the lock is judged again under it and found in step.
     #[test]
     fn a_write_between_the_two_reads_without_the_lock_is_judged_again_under_it() {
         let (_at, project, _theirs, key) = a_project_s_vault();
@@ -1695,6 +1695,7 @@ mod tests {
         let mut guard = Guard::taken(&project).expect("taken");
         let mut vault = guard.opened_with(&key).expect("it opens");
         assert!(vault.remove("x"));
+        vault.put("y", &secret("2")).expect("put");
         guard.write(&vault).expect("written meanwhile");
         drop(guard);
         let now = vault_of(&project);
@@ -1702,6 +1703,41 @@ mod tests {
             read_first.standing(&project, Some(&now)).expect("judged"),
             Standing::Lacking { .. }
         ));
+        judged(&project, (read_first, Some(now))).expect("in step under the lock");
+    }
+
+    /// Verifies: D-20270101-1108-6 (a vault's tag is its lines' alone).
+    /// Technique: fault injection -- the same race, the write meanwhile an
+    /// entry deleted and nothing else: the vault it leaves is the copy
+    /// written before that entry, byte for byte. Oracle: without the lock
+    /// it reads as that copy put back; under the lock, where the guard's
+    /// newest copy is that very text, it is in step, and so judged.
+    #[test]
+    fn a_delete_between_the_two_reads_reads_as_put_back_and_is_in_step_under_the_lock() {
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        let before = vault_of(&project);
+        put(&project, &key, "x", "1").expect("written");
+        let read_first = Written::read(&beside(&project)).expect("read");
+        let mut guard = Guard::taken(&project).expect("taken");
+        let mut vault = guard.opened_with(&key).expect("it opens");
+        assert!(vault.remove("x"));
+        guard.write(&vault).expect("written meanwhile");
+        drop(guard);
+        let now = vault_of(&project);
+        assert_eq!(now, before, "the copy written before x, byte for byte");
+        assert!(matches!(
+            read_first.standing(&project, Some(&now)).expect("judged"),
+            Standing::Older { there: true, .. }
+        ));
+        let guard = Guard::taken(&project).expect("taken");
+        assert_eq!(
+            guard
+                .written
+                .standing(&project, guard.read.as_deref())
+                .expect("judged under the lock"),
+            Standing::InStep
+        );
+        drop(guard);
         judged(&project, (read_first, Some(now))).expect("in step under the lock");
     }
 

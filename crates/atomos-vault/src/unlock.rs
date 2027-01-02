@@ -174,6 +174,14 @@ impl UnlockKey {
         self.0.expose_secret()
     }
 
+    /// The key itself, for a derivation the cryptography makes whole: the
+    /// machine record's key ([`mac::Key::derived`]).
+    ///
+    /// [`mac::Key::derived`]: atomos_cryptography::mac::Key::derived
+    pub(crate) fn key(&self) -> &Key {
+        &self.0
+    }
+
     /// The key the vault's master key is wrapped with.
     pub(crate) fn wrapping(&self) -> Result<Key, Error> {
         self.derived_under(WRAPPING_LABEL, "the vault's wrapping key")
@@ -310,6 +318,7 @@ mod tests {
             (crate::DEVICE_LABEL, KeyKind::RuntimeVaultOpening),
             (crate::POOL_LABEL, KeyKind::Pool),
             (crate::early::EARLY_LABEL, KeyKind::EarlyDatasets),
+            (crate::record::RECORD_LABEL, KeyKind::MachineRecord),
         ];
         let unlock = UnlockKey::unsealed(&[7; UNLOCK_KEY]).expect("32 bytes");
         let mut seen = vec![*unlock.wrapping().expect("derived").expose_secret()];

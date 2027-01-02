@@ -6949,11 +6949,11 @@ No backup puts it back: a device vault is never sent to the site's backup hub, a
 
 ### What it says
 
-The keyring opened the device vault once its pool's mount had ended, and its file, which the entry names, did not open: it was made by another vault, changed since it was written, unreadable, or holds a name the vault the image carries holds too. Nothing is made in its place, and nothing of it is lost: the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
+The keyring opened the device vault once its pool's mount had ended, and its file, which the entry names, did not open: it was made by another vault, changed since it was written, unreadable, holds a name the vault the image carries holds too, or was written by a development build of atomos before 2027-01-01, whose form no later build reads. Nothing is made in its place, and nothing of it is lost: the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
 
 ### What to do
 
-Read the cause the entry names. A name in both halves is taken out of the vault the configuration is built with; a file that cannot be read is read again once its disk is mended. Then start the machine again.
+Read the cause the entry names. A name in both halves is taken out of the vault the configuration is built with; a file that cannot be read is read again once its disk is mended; then start the machine again. A device vault an earlier development build wrote is mended by no start: install the machine again.
 
 ## keyring-device-vault-not-open
 

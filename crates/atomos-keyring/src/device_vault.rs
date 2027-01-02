@@ -295,6 +295,24 @@ pub enum Failure {
         /// The directory configured for it.
         directory: PathBuf,
     },
+    /// Its file ends with the seal a development build of atomos wrote
+    /// before 2027-01-01, where a device vault ends with its tag
+    /// (D-20270101-1108-6): no form of before is read (decision 0082), and
+    /// the file is left as it is -- never made anew in silence, for what
+    /// the machine made for itself, its SSH host key among it, never
+    /// changes by itself (the coordinator's ruling of 2027-01-01 23:42).
+    /// No remedy at the start reads it: the machine is installed again.
+    #[error(
+        "the device vault at {} ends with the seal a development build of atomos wrote before \
+         2027-01-01, where a device vault ends with its tag, and no device vault of an earlier \
+         build is read (decision 0082): this machine was installed by such a build, and is to \
+         be installed again. The file is left as it is",
+        path.display()
+    )]
+    Former {
+        /// The file.
+        path: PathBuf,
+    },
     /// It is refused at this start.
     #[error(transparent)]
     Refused(#[from] Refusal),
@@ -370,8 +388,9 @@ impl Kept {
     /// # Errors
     ///
     /// [`Failure`]: a file that cannot be read, a device vault another
-    /// vault made or that was changed, a name in both halves, a mark not
-    /// made.
+    /// vault made or that was changed, one an earlier build wrote
+    /// ([`Failure::Former`], its file left as it is), a name in both
+    /// halves, a mark not made.
     pub fn open(
         place: Place,
         key: DeviceVaultKey,
@@ -384,12 +403,13 @@ impl Kept {
                 source,
             })?,
             Place::File(path) => match written(path) {
-                Ok(written) => {
-                    DeviceVault::open(&written, key).map_err(|source| Failure::Vault {
+                Ok(written) => DeviceVault::open(&written, key).map_err(|source| match source {
+                    atomos_vault::Error::Untagged => Failure::Former { path: path.clone() },
+                    source => Failure::Vault {
                         path: path.clone(),
                         source,
-                    })?
-                }
+                    },
+                })?,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     return Ok(Self {
                         half: Half::Undecided {
