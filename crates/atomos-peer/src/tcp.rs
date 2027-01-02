@@ -212,8 +212,8 @@ impl Sockets for Kernel {
         let mut buffer = vec![0_u8; ANSWERED_IN];
         let mut found = Vec::new();
         loop {
-            let (copied, whole) =
-                atomos_syscall::net::recv(&self.socket, &mut buffer, RecvFlags::TRUNC)?;
+            let came = atomos_syscall::net::recv(&self.socket, &mut buffer, RecvFlags::TRUNC)?;
+            let (copied, whole) = (came.length, came.full_length);
             if whole > copied {
                 return Err(std::io::Error::other(format!(
                     "a netlink datagram of {whole} bytes, longer than the {copied} it was read \

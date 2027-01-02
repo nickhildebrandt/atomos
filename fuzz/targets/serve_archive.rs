@@ -65,10 +65,16 @@ fn answered(channel: &OwnedFd, request: &Request) -> Vec<Vec<u8>> {
     let mut buffer = vec![0; MAXIMUM_MESSAGE];
     let mut messages = Vec::new();
     loop {
-        let (put, came) = recv(channel, &mut buffer, RecvFlags::TRUNC).expect("an answer");
-        assert!(came > 0, "the reader ended a request without answering it");
-        assert_eq!(put, came, "an answer longer than a message");
-        let message = buffer[..put].to_vec();
+        let came = recv(channel, &mut buffer, RecvFlags::TRUNC).expect("an answer");
+        assert!(
+            came.full_length > 0,
+            "the reader ended a request without answering it"
+        );
+        assert_eq!(
+            came.length, came.full_length,
+            "an answer longer than a message"
+        );
+        let message = buffer[..came.length].to_vec();
         let answers = Answer::read_message(&message).expect("answers that read");
         let ending = answers.iter().position(|answer| {
             matches!(

@@ -674,7 +674,7 @@ fn the_wait_with_no_bound_ends_well_only_once_the_service_says_synchronised() {
 fn asked(client: &OwnedFd, request: &[u8]) -> Option<Reply> {
     send(client, request).expect("sent");
     let mut reply = [0_u8; 32];
-    let (put, _) = recv(client, &mut reply, RecvFlags::empty()).ok()?;
+    let put = recv(client, &mut reply, RecvFlags::empty()).ok()?.length;
     (put > 0).then(|| Reply::read(&reply[..put]).expect("a reply"))
 }
 
@@ -778,7 +778,7 @@ fn the_steerer_closes_a_stranger_s_connection_unanswered() {
         let client = connected(&opened);
         let sent = send(&client, &Request::Release.written());
         let mut reply = [0_u8; 32];
-        let answer = recv(&client, &mut reply, RecvFlags::empty()).map(|(put, _)| put);
+        let answer = recv(&client, &mut reply, RecvFlags::empty()).map(|came| came.length);
         atomos_syscall::net::shutdown(&listener, atomos_syscall::net::Shutdown::Both)
             .expect("shut");
         assert_eq!(steering.join().expect("ends"), ExitCode::FAILURE);
@@ -891,8 +891,8 @@ fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
         let mut reply = [0_u8; 32];
         let answer = recv(&client, &mut reply, RecvFlags::DONTWAIT)
             .ok()
-            .filter(|(put, _)| *put > 0)
-            .map(|(put, _)| Reply::read(&reply[..put]).expect("a reply"));
+            .filter(|came| came.length > 0)
+            .map(|came| Reply::read(&reply[..came.length]).expect("a reply"));
         let said = String::from_utf8(journal).expect("text");
         let outcome = match (
             answer,

@@ -102,13 +102,17 @@ mod tests {
 
     use super::{Error, getaddrinfo};
 
-    // Requirement: item 6 of the brief httpsclient (coretech-r17) -- the C
-    // library's resolver is asked itself, an address written as one its
-    // own answer on the port asked, and a failure kept by its code.
-    // Technique: equivalence partition -- IPv4 and IPv6 written, a name
-    // the C library's `files` source answers from /etc/hosts, a name
-    // RFC 6761 reserves as never there, and each code mapped alone.
-    // Oracle: getaddrinfo(3), gai_strerror(3) and RFC 6761 section 6.4.
+    /// Requirement: item 6 of the brief httpsclient (coretech-r17) -- the C
+    /// library's resolver is asked itself, an address written as one its
+    /// own answer on the port asked, and a failure kept by its code; and
+    /// SC-14, the list the library hands over read to its end and freed,
+    /// each address copied out.
+    ///
+    /// Verifies: SC-14
+    /// Technique: equivalence partition -- IPv4 and IPv6 written, a name
+    /// the C library's `files` source answers from /etc/hosts, a name
+    /// RFC 6761 reserves as never there, and each code mapped alone.
+    /// Oracle: getaddrinfo(3), `gai_strerror(3)` and RFC 6761 section 6.4.
     #[test]
     fn the_resolver_answers_an_address_and_a_name_and_keeps_its_failure_by_code() {
         assert_eq!(

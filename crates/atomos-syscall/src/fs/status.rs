@@ -160,13 +160,6 @@ impl Statx {
     pub const fn device(&self) -> u64 {
         libc::makedev(self.stx_dev_major, self.stx_dev_minor)
     }
-
-    /// The device the file is, where it is one, as stat(2)'s `st_rdev`
-    /// says it.
-    #[must_use]
-    pub const fn represented_device(&self) -> u64 {
-        libc::makedev(self.stx_rdev_major, self.stx_rdev_minor)
-    }
 }
 
 impl From<libc::statx> for Statx {
@@ -547,7 +540,10 @@ mod tests {
             assert_eq!(statx.stx_gid.as_raw(), stat.st_gid);
             assert_eq!(u32::from(statx.stx_mode), stat.st_mode);
             assert_eq!(statx.device(), stat.st_dev);
-            assert_eq!(statx.represented_device(), stat.st_rdev);
+            assert_eq!(
+                libc::makedev(statx.stx_rdev_major, statx.stx_rdev_minor),
+                stat.st_rdev
+            );
             assert_eq!(i64::from(statx.stx_blksize), stat.st_blksize);
             assert_eq!(statx.stx_atime, times.last_access);
             assert_eq!(statx.stx_mtime, times.last_modification);
@@ -581,7 +577,7 @@ mod tests {
             .expect("asked");
         assert_eq!((null.stx_rdev_major, null.stx_rdev_minor), (1, 3));
         assert_eq!(
-            null.represented_device(),
+            libc::makedev(null.stx_rdev_major, null.stx_rdev_minor),
             super::stat("/dev/null").expect("asked").st_rdev
         );
     }

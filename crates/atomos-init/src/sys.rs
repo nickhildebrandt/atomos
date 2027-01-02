@@ -241,17 +241,20 @@ pub(crate) fn readable(socket: impl AsFd, longest: Duration) -> Result<bool, io:
 }
 
 /// Every one of the kernel's announcements waiting on `socket`, read into
-/// `buffer` and handed to `each`, until none waits or the socket ended.
+/// `buffer` by `receive` -- the kernel's socket by `uevent::received`,
+/// which says the sender the reader takes only the kernel as -- and handed
+/// to `each`, until none waits or the socket ended.
 ///
 /// # Errors
 ///
 /// Whatever the kernel said.
 pub(crate) fn queued(
+    receive: uevent::Receive,
     socket: impl AsFd,
     buffer: &mut [u8],
     each: impl FnMut(&Heard<'_>),
 ) -> Result<(), io::Error> {
-    Ok(uevent::for_each_queued(socket, buffer, each)?)
+    Ok(uevent::for_each_queued(receive, socket, buffer, each)?)
 }
 
 /// Make a directory the root, and put the working directory inside it:

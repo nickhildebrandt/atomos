@@ -5,8 +5,8 @@
 //! clock's steering, `clock_adjtime`, is atomos's own (decision 0125).
 //!
 //! The kernel's clocks, timers that a descriptor becomes readable at, and
-//! the wall clock steered: `clock_gettime(2)`, `clock_settime(2)`,
-//! `timerfd_create(2)` and `clock_adjtime(2)`.
+//! the wall clock steered: `clock_gettime(2)`, `timerfd_create(2)` and
+//! `clock_adjtime(2)`.
 //!
 //! The kernel keeps the wall clock's discipline itself -- the frequency it
 //! runs at, the error it is said to have, whether it is synchronised and a
@@ -387,7 +387,10 @@ impl Timex {
 /// [`Errno::INVAL`] for a length of more seconds than a `time_t` holds.
 fn stepped_by(step: Timespec) -> Result<libc::timeval, Errno> {
     const NANOSECONDS: i128 = 1_000_000_000;
-    let total = i128::from(step.tv_sec) * NANOSECONDS + i128::from(step.tv_nsec);
+    // An `i64` of seconds in nanoseconds is far within an `i128`.
+    let total = i128::from(step.tv_sec)
+        .saturating_mul(NANOSECONDS)
+        .saturating_add(i128::from(step.tv_nsec));
     Ok(libc::timeval {
         tv_sec: i64::try_from(total.div_euclid(NANOSECONDS)).map_err(|_| Errno::INVAL)?,
         tv_usec: i64::try_from(total.rem_euclid(NANOSECONDS)).map_err(|_| Errno::INVAL)?,
@@ -400,14 +403,13 @@ fn stepped_by(step: Timespec) -> Result<libc::timeval, Errno> {
 /// for every program that asks whether the clock is set -- the time
 /// service's wait and the updater, which judges a version's day by the
 /// clock (§5d rule 28).
-pub const MOST_ERROR: i64 = 1_000_000;
+pub(crate) const MOST_ERROR: i64 = 1_000_000;
 
 /// Whether a reading of the clock's discipline says it is set: not marked
 /// unsynchronised (`STA_UNSYNC`), and its maximum error, in microseconds,
-/// within [`MOST_ERROR`]. The kernel's standard word, which `timedatectl`
-/// and `systemd-time-wait-sync` read too; in atomos the time service's
-/// steerer and chrony each mark it only from a source that proved who it
-/// is.
+/// within a second. The kernel's standard word, which `timedatectl` and
+/// `systemd-time-wait-sync` read too; in atomos the time service's steerer
+/// and chrony each mark it only from a source that proved who it is.
 #[must_use]
 pub const fn synchronised(unsynchronised: bool, maximum_error: i64) -> bool {
     !unsynchronised && maximum_error >= 0 && maximum_error <= MOST_ERROR
@@ -423,8 +425,9 @@ impl Timex {
     /// The write that marks the clock whose status word reads `status`
     /// with `mark` -- none (synchronised, no leap second ahead), `STA_INS`,
     /// `STA_DEL` or `STA_UNSYNC`: the word alone (`ADJ_STATUS`), the bits a
-    /// mark says ([`TimexStatus::MARKS`]) replaced by `mark` and every other
-    /// bit as read -- the kernel's own discipline among them. A clock
+    /// mark says -- `STA_UNSYNC`, `STA_INS`, `STA_DEL` -- replaced by `mark`
+    /// and every other bit as read -- the kernel's own discipline among
+    /// them. A clock
     /// marked unsynchronised announces no leap second. The one way the
     /// clock is marked (§5d rule 28): by the time service's steerer, and by
     /// the test daemon for a claim that needs the clock not set.
@@ -442,7 +445,7 @@ impl TimexStatus {
     /// The bits that mark the clock's synchronisation and a leap second
     /// ahead -- `STA_UNSYNC`, `STA_INS`, `STA_DEL` -- which a mark
     /// ([`Timex::marking`]) replaces.
-    pub const MARKS: Self = Self::UNSYNC.union(Self::INS).union(Self::DEL);
+    pub(crate) const MARKS: Self = Self::UNSYNC.union(Self::INS).union(Self::DEL);
 }
 
 /// The clock's state, as `clock_adjtime(2)` returns it: whether a leap
@@ -534,21 +537,6 @@ fn length_of(read: Timespec) -> Option<Duration> {
         .filter(|nanoseconds| *nanoseconds < 1_000_000_000);
     Some(Duration::new(seconds?, nanoseconds?))
 }
-
-/// `clock_settime(2)`: `clock` set to `time` -- of the four, only
-/// [`ClockId::Realtime`] may be.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::INVAL`] for the monotonic and boot
-/// clocks, which are never set, or nanoseconds out of range;
-/// [`Errno::PERM`] for a process's processor time, which no call resets,
-/// and without `CAP_SYS_TIME` in the initial user namespace -- the wall
-/// clock is the machine's, never a namespace's.
-pub fn clock_settime(clock: ClockId, time: Timespec) -> Result<(), Errno> {
-    raw::time::clock_settime(clockid(clock), &time.raw())
-}
-
 /// The C library's number for `clock`.
 const fn clockid(clock: ClockId) -> libc::clockid_t {
     match clock {

@@ -20,7 +20,7 @@ const LAY: &str = "--locked run --quiet --package atomos-manual-build -- build s
 /// answers the check and the laying as each run tells it, each saying what
 /// the real one says: the check a note where it ends 0 and the refusal of
 /// a sysroot that is not there otherwise, the laying its note where it
-/// ends 0; the clippy stage's job of its own, which compiles, passes; and,
+/// ends 0; the clippy stage's jobs of its own, which compile, pass; and,
 /// unrecorded, the sanitizers' targets' check: a graph of no package, and
 /// their check passed.
 struct SysrootStandIn {
@@ -95,27 +95,41 @@ fn a_sysroot_is_laid_before_any_job_that_compiles() {
     // programs stood in for ([`SysrootStandIn`]). Oracle: what cargo was
     // asked, in its order, the exit status and what is said.
     let stand_in = SysrootStandIn::new();
-    // The compositor's protocol code held to no reachable panic: the job
-    // of the clippy stage that compiles.
-    let panics = format!("--locked {}\n", atomos_ci::plan::WAYLAND_PANICS.join(" "));
+    // The crates held free of reachable panics: the jobs of the clippy
+    // stage that compile, a row each. They start side by side, so the
+    // lines they ask come in either order after the sysroot's: held to
+    // the table's rows as a set.
+    let mut panics: Vec<String> = atomos_ci::plan::PANIC_FREE
+        .iter()
+        .map(|row| format!("--locked {}", row.arguments().join(" ")))
+        .collect();
+    panics.sort_unstable();
+    let panics_after = |asked: &str, before: &str| {
+        let Some(rest) = asked.strip_prefix(before) else {
+            panic!("{before:?} first: {asked:?}");
+        };
+        let mut lines: Vec<String> = rest.lines().map(str::to_owned).collect();
+        lines.sort_unstable();
+        assert_eq!(lines, panics, "{asked:?}");
+    };
     let ran = |arguments: &[&str], answers| stand_in.ran(arguments, answers);
     let (check_then_lay, failing) = (format!("{CHECK}{LAY}"), ("1", "1"));
 
     // No component pinned: nothing checked or laid, and the stage runs.
     let (said, cargo_asked) = ran(&["test", "clippy"], failing);
     assert_eq!(said.code, Some(0), "{said:?}");
-    assert_eq!(cargo_asked, panics);
+    panics_after(cargo_asked.as_str(), "");
 
     stand_in.pinned();
     // Found laid by the check: nothing laid, and the stage runs after.
     let (said, cargo_asked) = ran(&["test", "clippy"], ("0", "1"));
     assert_eq!(said.code, Some(0), "{said:?}");
-    assert_eq!(cargo_asked, format!("{CHECK}{panics}"));
+    panics_after(cargo_asked.as_str(), CHECK);
     assert!(said.all().contains("== clippy"), "{said:?}");
     // Not laid: laid, said by the laying alone, then the stage runs.
     let (said, cargo_asked) = ran(&["test", "clippy"], ("1", "0"));
     assert_eq!(said.code, Some(0), "{said:?}");
-    assert_eq!(cargo_asked, format!("{check_then_lay}{panics}"));
+    panics_after(cargo_asked.as_str(), check_then_lay.as_str());
     assert!(said.all().contains("== clippy"), "{said:?}");
     assert!(
         said.errors.contains("note: laid the sysroot at /s"),

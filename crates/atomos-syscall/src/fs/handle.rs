@@ -23,16 +23,19 @@ use crate::raw;
 /// most [`FileHandle::LONGEST`] of them.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileHandle {
-    kind: i32,
+    pub(crate) kind: i32,
     bytes: Vec<u8>,
 }
 
 impl FileHandle {
-    /// The most bytes a handle has (`MAX_HANDLE_SZ`).
+    /// The most bytes a handle has (`MAX_HANDLE_SZ`). Called outside this
+    /// crate by the fuzz target `read_fanotify_events`.
     pub const LONGEST: usize = raw::fs::HANDLE_BYTES;
 
     /// A handle of its type and bytes, as an event of fanotify(7) carries
-    /// one; none where the bytes are longer than any handle is.
+    /// one; none where the bytes are longer than any handle is. Called
+    /// outside this crate by atomos-search's unit tests of `changes` and
+    /// `names` and its test `index`.
     #[must_use]
     pub fn new(kind: i32, bytes: &[u8]) -> Option<Self> {
         (bytes.len() <= Self::LONGEST).then(|| Self {
@@ -54,22 +57,15 @@ impl FileHandle {
         // file by its handle -- overlayfs, as a rule -- gives too.
         let (handle, mount) =
             raw::fs::name_to_handle_at(file.as_fd(), libc::AT_HANDLE_FID.cast_unsigned())?;
-        let length = usize::try_from(handle.length)
-            .unwrap_or(usize::MAX)
-            .min(Self::LONGEST);
+        // The length the kernel said, held to the room it was given.
+        let length = usize::try_from(handle.length).unwrap_or(usize::MAX);
         Ok((
             Self {
                 kind: handle.kind,
-                bytes: handle.bytes[..length].to_vec(),
+                bytes: handle.bytes.iter().copied().take(length).collect(),
             },
             mount,
         ))
-    }
-
-    /// The file system's type of handle (`handle_type`).
-    #[must_use]
-    pub const fn kind(&self) -> i32 {
-        self.kind
     }
 
     /// The handle's bytes (`f_handle`).
@@ -133,7 +129,7 @@ mod tests {
         let (other, _) = FileHandle::of(opened(&second)).expect("a handle");
         assert_ne!(other, handle);
         assert_eq!(
-            FileHandle::new(handle.kind(), handle.bytes()),
+            FileHandle::new(handle.kind, handle.bytes()),
             Some(handle.clone())
         );
     }

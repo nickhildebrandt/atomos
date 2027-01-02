@@ -6,16 +6,17 @@
 //! netlink(7): the kernel's own sockets, their address and the protocols
 //! atomos speaks over them.
 
-pub mod audit;
 pub mod udev;
 pub mod uevent;
 
 use std::os::fd::{AsFd, OwnedFd};
+use std::time::Duration;
 
 use atomos_syscall_process::Errno;
 
 use super::address::{Encoded, SocketAddress, sealed};
-use super::{AddressFamily, Protocol, Waiting};
+use super::{AddressFamily, Came, Protocol, RecvFlags, Waiting};
+use crate::event::{PollFd, PollFlags};
 use crate::raw;
 
 /// `NETLINK_ROUTE`: the kernel's links, addresses, routes and rules
@@ -40,7 +41,8 @@ pub const KOBJECT_UEVENT: Protocol = Protocol::of(libc::NETLINK_KOBJECT_UEVENT);
 pub const GENERIC: Protocol = Protocol::of(libc::NETLINK_GENERIC);
 
 /// `NETLINK_AUDIT`: the kernel's audit subsystem, its status asked by a
-/// process that holds `CAP_AUDIT_CONTROL` ([`audit`]).
+/// process that holds `CAP_AUDIT_CONTROL` (`atomos_netlink::audit`, by
+/// [`asked`]).
 pub const AUDIT: Protocol = Protocol::of(libc::NETLINK_AUDIT);
 
 /// A switch of a netlink socket's own (netlink(7), level `SOL_NETLINK`).
@@ -84,17 +86,6 @@ pub fn set_switch(socket: impl AsFd, switch: Switch, on: bool) -> Result<(), Err
         switch.raw(),
         &libc::c_int::from(on),
     )
-}
-
-/// `getsockopt(SOL_NETLINK)` of `switch`: whether it is on.
-///
-/// # Errors
-///
-/// What the kernel answered: `EOPNOTSUPP` on a socket of IPv4 or IPv6, whose
-/// `ip_getsockopt` refuses a level not its own so.
-pub fn switch(socket: impl AsFd, switch: Switch) -> Result<bool, Errno> {
-    let on: libc::c_int = raw::net::getsockopt(socket.as_fd(), libc::SOL_NETLINK, switch.raw())?;
-    Ok(on != 0)
 }
 
 /// `setsockopt(NETLINK_ADD_MEMBERSHIP)`: the socket made a member of the
@@ -143,12 +134,6 @@ impl SocketAddrNetlink {
     pub const fn port(&self) -> u32 {
         self.port
     }
-
-    /// The multicast groups, one bit each for the first 32.
-    #[must_use]
-    pub const fn groups(&self) -> u32 {
-        self.groups
-    }
 }
 
 /// `socket(2)` of a netlink socket of `protocol`: a datagram socket of the
@@ -164,6 +149,37 @@ pub fn socket(protocol: Protocol, waiting: Waiting) -> Result<OwnedFd, Errno> {
         libc::SOCK_RAW | libc::SOCK_CLOEXEC | waiting.bits(),
         protocol.0.cast_signed(),
     )
+}
+
+/// `request`, netlink's frame of a question, sent to the kernel on a new
+/// socket of `protocol`, and the first datagram the socket receives after
+/// it put in `answer`, waited for `patience` at most: a question whose
+/// answer the kernel sends from a thread of its own after it took the
+/// request -- the audit family's status (`atomos_netlink::audit`), which a
+/// caller frames and reads by `atomos-netlink`; a refusal comes at once.
+///
+/// # Errors
+///
+/// What the kernel answered -- `EPROTONOSUPPORT` for a protocol it has not,
+/// and the errors of sending and receiving --, and [`Errno::TIMEDOUT`]
+/// where nothing came within `patience`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "sends a caller's netlink question to the kernel, a netlink request (ci/raw-datagram-senders.tsv), and waits for the answer by atomos-syscall's own wait, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+)]
+pub fn asked(
+    protocol: Protocol,
+    request: &[u8],
+    answer: &mut [u8],
+    patience: Duration,
+) -> Result<Came, Errno> {
+    let socket = socket(protocol, Waiting::Returns)?;
+    crate::net::sendto(&socket, request, &SocketAddrNetlink::new(0, 0))?;
+    let mut watched = [PollFd::new(&socket, PollFlags::IN)];
+    if crate::event::poll(&mut watched, Some(&patience.into()))? == 0 {
+        return Err(Errno::TIMEDOUT);
+    }
+    crate::net::recv(&socket, answer, RecvFlags::empty())
 }
 
 impl sealed::Sealed for SocketAddrNetlink {}
@@ -233,12 +249,21 @@ mod tests {
         let address = crate::net::getsockname(&socket).expect("its address");
         let read = SocketAddrNetlink::try_from(address).expect("a netlink address");
         assert_ne!(read.port(), 0);
-        assert_eq!(read.groups(), 1);
+        assert_eq!(read, SocketAddrNetlink::new(read.port(), 1));
         let other =
             crate::net::SocketAddrAny::read(&[2, 0, 0, 22, 127, 0, 0, 1]).expect("an IPv4 address");
         assert!(SocketAddrNetlink::try_from(other).is_err());
         let short = crate::net::SocketAddrAny::read(&16_u16.to_ne_bytes()).expect("a family");
         assert!(SocketAddrNetlink::try_from(short).is_err());
+    }
+
+    /// `getsockopt(SOL_NETLINK)` of `switch`: whether the kernel says it is
+    /// on -- `EOPNOTSUPP` on a socket of IPv4 or IPv6, whose
+    /// `ip_getsockopt` refuses a level not its own.
+    fn switched(socket: impl std::os::fd::AsFd, switch: Switch) -> Result<bool, Errno> {
+        let on: libc::c_int =
+            crate::raw::net::getsockopt(socket.as_fd(), libc::SOL_NETLINK, switch.raw())?;
+        Ok(on != 0)
     }
 
     /// Verifies: REQ-SYSCALL-104. Technique: state-transition. Oracle: observation.
@@ -252,11 +277,11 @@ mod tests {
             Switch::StrictCheck,
             Switch::CappedAcknowledgement,
         ] {
-            assert_eq!(super::switch(&socket, switch), Ok(false), "{switch:?}");
+            assert_eq!(switched(&socket, switch), Ok(false), "{switch:?}");
             super::set_switch(&socket, switch, true).expect("set");
-            assert_eq!(super::switch(&socket, switch), Ok(true), "{switch:?}");
+            assert_eq!(switched(&socket, switch), Ok(true), "{switch:?}");
             super::set_switch(&socket, switch, false).expect("cleared");
-            assert_eq!(super::switch(&socket, switch), Ok(false), "{switch:?}");
+            assert_eq!(switched(&socket, switch), Ok(false), "{switch:?}");
         }
         // A socket of no netlink has no such option: IPv4's refuses it as
         // `ip_setsockopt` and `ip_getsockopt` each refuse a level not their
@@ -272,7 +297,7 @@ mod tests {
             Err(Errno::NOPROTOOPT)
         );
         assert_eq!(
-            super::switch(&datagram, Switch::StrictCheck),
+            switched(&datagram, Switch::StrictCheck),
             Err(Errno::OPNOTSUPP)
         );
     }
@@ -350,14 +375,20 @@ mod tests {
         // A buffer too small for the answer: the peek says how large the
         // datagram is and leaves it, the read takes it whole.
         let mut small = [0_u8; 16];
-        let (put, came) = crate::net::recv(&socket, &mut small, RecvFlags::PEEK | RecvFlags::TRUNC)
+        let peeked = crate::net::recv(&socket, &mut small, RecvFlags::PEEK | RecvFlags::TRUNC)
             .expect("peeked");
-        assert_eq!(put, small.len());
+        assert_eq!(peeked.length, small.len());
+        assert!(peeked.data_cut, "{peeked:?}");
+        let came = peeked.full_length;
         assert!(came > small.len(), "{came}");
         let mut whole = vec![0_u8; came];
         assert_eq!(
             crate::net::recv(&socket, &mut whole, RecvFlags::empty()),
-            Ok((came, came))
+            Ok(crate::net::Came {
+                length: came,
+                full_length: came,
+                data_cut: false
+            })
         );
         assert_eq!(&whole[..16], &small);
     }
@@ -382,5 +413,47 @@ mod tests {
             super::socket(crate::net::Protocol::of(32), Waiting::Blocks).map(drop),
             Err(Errno::PROTONOSUPPORT)
         );
+    }
+
+    /// A netlink message's header of `kind` with `flags`, numbered 1,
+    /// carrying nothing.
+    fn header(kind: u16, flags: u16) -> Vec<u8> {
+        [
+            &16_u32.to_ne_bytes()[..],
+            &kind.to_ne_bytes(),
+            &flags.to_ne_bytes(),
+            &1_u32.to_ne_bytes(),
+            &0_u32.to_ne_bytes(),
+        ]
+        .concat()
+    }
+
+    /// Verifies: M4.97 (every wait has a bound), REQ-SYSCALL-104.
+    /// Technique: boundary (no answer within no patience; an answer within
+    /// the bound) and the kernel itself as the oracle. Oracle:
+    /// specification -- netlink(7): a message without `NLM_F_REQUEST` is
+    /// none the kernel answers, so nothing comes and the wait ends at its
+    /// bound alone; `AUDIT_GET`, a request, is answered with the status, or
+    /// refused at once without `CAP_AUDIT_CONTROL` (`EPERM`) or outside the
+    /// first user namespace (`ECONNREFUSED`).
+    #[test]
+    fn a_question_is_answered_within_its_bound_or_said_unanswered() {
+        let mut answer = [0_u8; 256];
+        assert_eq!(
+            super::asked(
+                ROUTE,
+                &header(18, 0),
+                &mut answer,
+                std::time::Duration::ZERO
+            ),
+            Err(Errno::TIMEDOUT)
+        );
+        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+        let came = super::asked(AUDIT, &header(1000, 1), &mut answer, patience).expect("an answer");
+        // An answer, a status or a refusal, of the kernel's: a message of
+        // the question's number.
+        let answered = answer.get(..came.length).expect("within the buffer");
+        assert!(answered.len() >= 16, "{answered:?}");
+        assert_eq!(answered.get(8..12), Some(&1_u32.to_ne_bytes()[..]));
     }
 }

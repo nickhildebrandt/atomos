@@ -1021,9 +1021,9 @@ fn kernel_answer(lookup: &Lookup) -> Result<Result<KernelRoute, atomos_netlink::
     let mut buffer = vec![0u8; PART];
     let mut found = None;
     loop {
-        let (copied, whole) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::TRUNC)
+        let came = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::TRUNC)
             .map_err(|error| atomos_error::said(&error))?;
-        let copied = held_whole(copied, whole).map_err(|error| atomos_error::said(&error))?;
+        let copied = held_whole(came).map_err(|error| atomos_error::said(&error))?;
         let heard = answer.read(&buffer[..copied], |message: RouteNetlinkMessage| {
             found = found.take().or_else(|| routed(message));
         });

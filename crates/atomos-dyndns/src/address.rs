@@ -111,7 +111,7 @@ impl Watch {
         // look at the interface and nothing else). Announcements made
         // meanwhile wait in the socket, and end it at once.
         let heard = Uninterrupted::new(&self.socket, patience).received(|socket| {
-            Ok(atomos_syscall::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
+            Ok(atomos_syscall::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.length)
         });
         match heard {
             Err(error) if !waited_out(&error) => return Err(error),
@@ -180,7 +180,7 @@ pub fn of_interface(name: &InterfaceName) -> Result<Vec<Ipv4Addr>, std::io::Erro
         let mut found = Vec::new();
         loop {
             let received = socket.received(|socket| {
-                Ok(atomos_syscall::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
+                Ok(atomos_syscall::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.length)
             })?;
             if read(&mut answer, &buffer[..received], index, &mut found)
                 .map_err(std::io::Error::other)?

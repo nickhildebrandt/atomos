@@ -2057,7 +2057,7 @@ fn unread(socket: &impl std::os::fd::AsFd) -> bool {
             atomos_syscall::net::RecvFlags::PEEK | atomos_syscall::net::RecvFlags::DONTWAIT,
         )
     })
-    .is_ok_and(|(came, _)| came > 0)
+    .is_ok_and(|came| came.length > 0)
 }
 
 #[test]

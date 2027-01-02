@@ -605,7 +605,7 @@ fn probe(arguments: &[String]) -> ! {
     };
     let _ = channel.answer(said.as_bytes(), &[]);
     let mut byte = [0_u8; 1];
-    while matches!(recv(channel, &mut byte, RecvFlags::empty()), Ok((came, _)) if came > 0) {}
+    while matches!(recv(channel, &mut byte, RecvFlags::empty()), Ok(came) if came.length > 0) {}
     std::process::exit(0);
 }
 
@@ -972,8 +972,8 @@ fn answer_on(channel: &OwnedFd) -> Result<Vec<u8>, String> {
             return Err(format!("no piece within {WAIT:?}"));
         }
         let came = match recv(channel, &mut buffer, RecvFlags::empty()) {
-            Ok((0, _)) => return Err("the channel closed".to_owned()),
-            Ok((came, _)) => came,
+            Ok(came) if came.length == 0 => return Err("the channel closed".to_owned()),
+            Ok(came) => came.length,
             Err(error) => return Err(atomos_error::said(&error)),
         };
         match Pieces::read(&buffer[..came]) {

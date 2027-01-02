@@ -85,7 +85,7 @@ pub const CLIPPY_PRODUCT: &str = "target/clippy-product";
 /// the fuzz workspace without that flag.
 pub const CLIPPY_FUZZ: &str = "target/clippy-fuzz";
 
-/// clippy's pass over the compositor's protocol code ([`WAYLAND_PANICS`]),
+/// clippy's pass over the compositor's protocol code ([`PANIC_FREE_WAYLAND`]),
 /// with its own lints (`-D clippy::indexing_slicing -D clippy::panic`): a
 /// job's own [`Need::build`], not one of [`Need::own`], as clippy's
 /// arguments are part of cargo's fingerprint of every crate it checks
@@ -103,6 +103,15 @@ pub const CLIPPY_PANICS: &str = "target/clippy-panics";
 /// before the contract could start (block stage2split, 2027-01-01). The
 /// driver hands it to the job as `CARGO_TARGET_DIR`.
 pub const RUSTDOC_EDITED: &str = "target/rustdoc-edited";
+
+/// clippy's pass over the kernel's interface ([`PANIC_FREE_SYSCALL`]), with
+/// lints of its own (`-D clippy::arithmetic_side_effects` beside the
+/// protocol code's two): a directory of the job's own for the reason
+/// [`CLIPPY_PANICS`] is one -- another set of lints is another fingerprint
+/// of every crate it checks, so that in [`CLIPPY_PANICS`] the two passes
+/// would check each other's crates again in every run. The driver hands it
+/// to the job as `CARGO_TARGET_DIR`.
+pub const CLIPPY_PANICS_SYSCALL: &str = "target/clippy-panics-syscall";
 
 /// Where the coverage stage builds, from the repository's root, whatever
 /// `CARGO_TARGET_DIR` says: the directory `ci/legacy.sh`'s
@@ -369,7 +378,7 @@ pub struct Need {
     /// builds in: clippy's lints over the product's code and over the fuzz
     /// workspace ([`CLIPPY_PRODUCT`], [`CLIPPY_FUZZ`]), passes of the
     /// script's job; a job of its own has its directory as its
-    /// [`Need::build`] ([`CLIPPY_PANICS`]).
+    /// [`Need::build`] (each row's of [`PANIC_FREE`]).
     pub own: &'static [&'static str],
 }
 
@@ -983,23 +992,6 @@ pub const PASSWORD_LISTS: Need = Need {
     own: &[],
 };
 
-/// What clippy's pass over the compositor's protocol code
-/// ([`WAYLAND_PANICS`]) needs: one core, its own build directory
-/// ([`CLIPPY_PANICS`]), and a gibibyte -- the most its group held in two
-/// checks in a new directory was 0.75 GiB with the page cache its build
-/// wrote, its largest process 431 MiB, and 68 MiB checked again with
-/// nothing changed (atomos-build21, 2026-12-30, block clippypanicsdir), not
-/// the 8 GiB of the clippy stage's workspace passes, which would hold back
-/// the jobs planned after it while it runs beside the contract's build.
-pub const WAYLAND_PANICS_NEED: Need = Need {
-    cores: 1,
-    memory: GIB,
-    tests: Tests::None,
-    build: Some(CLIPPY_PANICS),
-    alone: false,
-    own: &[],
-};
-
 /// What the manual's check in a browser needs ([`docbuild::Job::ManualBrowser`]):
 /// one core, and two gibibytes for Chromium's processes beside the
 /// check's, whose group peaked at 909 MiB over three looks at the manual
@@ -1135,12 +1127,87 @@ pub const LOOM_CRATES: [&str; 4] = [
     "atomos-testkit",
 ];
 
-/// What cargo is asked for the compositor's protocol code's panics: the
-/// lints that refuse an index or a slice that may panic, and `panic!`, on
+/// A row of [`PANIC_FREE`]: crates the clippy stage holds free of a panic
+/// a byte they read may reach, by lints of their own, in a job and a
+/// build directory of their own. One clippy call takes one set of `-D`
+/// lints for all its crates, and its arguments are part of cargo's
+/// fingerprint of every crate it checks (`CLIPPY_ARGS`), so a row is a set
+/// of crates held to the same lints, never a crate alone; crates held to
+/// other lints are another row, with another directory. Every site a lint
+/// finds is rewritten -- `get`, `first_chunk`, a `checked_*` form -- never
+/// allowed away: a crate root sets no lint level of its own (decision
+/// 0286), so the gate asks it, as the clippy stage asks the product's code
+/// for `unwrap` and `expect`. Other crates join the table as their blocks
+/// make them clean (archreview-r104 R104-18 item 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PanicFree {
+    /// The name of its job within the clippy stage, `clippy/<job>`, and so
+    /// of the job's log.
+    pub job: &'static str,
+    /// The crates it checks, each asked as `-p <crate>`: their libraries
+    /// alone (`--lib`), none of the crates they depend on (`--no-deps`).
+    pub crates: &'static [&'static str],
+    /// The lints its crates are held to, each asked as `-D <lint>`, an
+    /// error.
+    pub lints: &'static [&'static str],
+    /// Its job's build directory, from the repository's root, which no
+    /// other job writes and the driver hands the job as `CARGO_TARGET_DIR`.
+    pub build: &'static str,
+}
+
+impl PanicFree {
+    /// What cargo is asked: clippy over the row's crates' libraries alone,
+    /// every lint of the row an error --
+    /// `clippy -p <crate>... --no-deps --lib -- -D <lint>...`.
+    #[must_use]
+    pub fn arguments(&self) -> Vec<String> {
+        let mut arguments = vec!["clippy".to_owned()];
+        for name in self.crates {
+            arguments.extend(["-p".to_owned(), (*name).to_owned()]);
+        }
+        arguments.extend(["--no-deps", "--lib", "--"].map(str::to_owned));
+        for lint in self.lints {
+            arguments.extend(["-D".to_owned(), (*lint).to_owned()]);
+        }
+        arguments
+    }
+
+    /// What its job does: clippy, handed [`PanicFree::arguments`].
+    #[must_use]
+    pub fn work(&self) -> Work {
+        Work::Cargo {
+            arguments: self.arguments(),
+        }
+    }
+
+    /// What its job needs: one core, its own build directory
+    /// ([`PanicFree::build`]), and a gibibyte -- for the protocol code's row
+    /// the most its group held in two checks in a new directory was 0.75 GiB
+    /// with the page cache its build wrote, its largest process 431 MiB,
+    /// and 68 MiB checked again with nothing changed (atomos-build21,
+    /// 2026-12-30, block clippypanicsdir); the kernel's interface's row is
+    /// given the protocol code's figure until its own is measured. Not the
+    /// 8 GiB of the clippy stage's workspace passes, which would hold back
+    /// the jobs planned after it while it runs beside the contract's build.
+    #[must_use]
+    pub const fn need(&self) -> Need {
+        Need {
+            cores: 1,
+            memory: GIB,
+            tests: Tests::None,
+            build: Some(self.build),
+            alone: false,
+            own: &[],
+        }
+    }
+}
+
+/// The compositor's protocol code's row of [`PANIC_FREE`]: the lints that
+/// refuse an index or a slice that may panic, and `panic!`, on
 /// `atomos-wayland`'s own code and on the server's side of the wire,
 /// `atomos-wayland-server` (roadmap M22.5), alone -- a client's request
-/// reaches all of it, and though a panic there ends only that client (the porting
-/// record's F-15), it is a defect a hostile client may reach. The
+/// reaches all of it, and though a panic there ends only that client (the
+/// porting record's F-15), it is a defect a hostile client may reach. The
 /// `harness` feature's reference compositor and wire client are left out:
 /// they serve the fuzz targets alone, under which any panic is a crash.
 ///
@@ -1151,23 +1218,47 @@ pub const LOOM_CRATES: [&str; 4] = [
 /// M22.8 and archreview-r21 R21-11 item 6 apply them to the protocol's
 /// code: what a client sends is read with `get` and iterators, never an
 /// index the protocol does not bound; class C, the compiler's lints the
-/// construction that leaves no such index written. A crate root sets no
-/// lint level of its own (decision 0286), so the gate asks it, as the
-/// clippy stage asks the product's code for `unwrap` and `expect`.
-pub const WAYLAND_PANICS: [&str; 12] = [
-    "clippy",
-    "-p",
-    "atomos-wayland",
-    "-p",
-    "atomos-wayland-server",
-    "--no-deps",
-    "--lib",
-    "--",
-    "-D",
-    "clippy::indexing_slicing",
-    "-D",
-    "clippy::panic",
-];
+/// construction that leaves no such index written.
+pub const PANIC_FREE_WAYLAND: PanicFree = PanicFree {
+    job: "wayland-panics",
+    crates: &["atomos-wayland", "atomos-wayland-server"],
+    lints: &["clippy::indexing_slicing", "clippy::panic"],
+    build: CLIPPY_PANICS,
+};
+
+/// The kernel's interface's row of [`PANIC_FREE`]: the protocol code's two
+/// lints, and the one that refuses arithmetic that may overflow, on
+/// `atomos-syscall` and `atomos-syscall-process`. They turn the lengths,
+/// counts and times the kernel writes into Rust values, and every program
+/// links them; under the shipped profile (`overflow-checks = true`,
+/// `panic = "abort"`) an index, a slice or an overflow a byte can reach
+/// aborts the whole program, not a request (archreview-r104 R104-18 item
+/// 5, the block syscallbounds).
+///
+/// Its rule, as the job's failure says it (decision 0279's draft of
+/// classes, until the registry of rules lands): CONTRIBUTING §6's "no
+/// `panic!` outside tests", as archreview-r104 R104-18 item 5 applies it
+/// to the readers of what the kernel writes: a length, a count or a time
+/// the kernel wrote is read with `get`, `first_chunk` and a `checked_*`
+/// form, never an index, a slice or an operator the reader has not
+/// bounded; class C, the compiler's lints the construction that leaves
+/// none written.
+pub const PANIC_FREE_SYSCALL: PanicFree = PanicFree {
+    job: "syscall-panics",
+    crates: &["atomos-syscall", "atomos-syscall-process"],
+    lints: &[
+        "clippy::indexing_slicing",
+        "clippy::panic",
+        "clippy::arithmetic_side_effects",
+    ],
+    build: CLIPPY_PANICS_SYSCALL,
+};
+
+/// The crates the clippy stage holds free of reachable panics, a job a
+/// row ([`PanicFree`]), planned in this order: the compositor's protocol
+/// code ([`PANIC_FREE_WAYLAND`]) and the kernel's interface
+/// ([`PANIC_FREE_SYSCALL`]).
+pub const PANIC_FREE: [PanicFree; 2] = [PANIC_FREE_WAYLAND, PANIC_FREE_SYSCALL];
 
 /// The driver's own jobs of the deps stage, beside the script's: the
 /// rules of dependencies, the graph, what is shipped, cargo-deny over the
@@ -1361,23 +1452,25 @@ pub(crate) fn jobs_of(
         // Beside the script's tests, the repetition of the release
         // programs' build.
         Stage::Effect => beside_the_tests(stage, tier, machine, &job, vec![legacy(arguments)]),
-        // The compositor's protocol code held to no panic a client may
-        // reach (WAYLAND_PANICS), two crates checked in a directory of their
-        // own (WAYLAND_PANICS_NEED), its lints a configuration of its own,
-        // and the script's lints of the workspace. Holding no lock on the
-        // target directory, it starts as the stage starts, beside the
-        // contract's build there and the script's passes, wherever the
-        // allotment finds its core and its gibibyte free beside them. The
-        // crates first, so that the allotment starts them first: built, they
-        // are checked in half a second, before the script's first pass can
-        // fail (7 s at the least, buildspeed-r3, 2026-12-29), and where the
-        // contract is planned before it, as in the tiers, the script's
-        // passes wait minutes for its build in the target directory. Only a
-        // run without --keep-going whose script starts at once and fails
-        // while the crates' first check in a new directory runs (13.7 s and
-        // 39.7 s on two build VMs, 2026-12-30) ends that check: the stage is
-        // then kept in no history, as a stage is kept only once each of its
-        // jobs ended, and the crates are checked again in the next run.
+        // The crates held free of reachable panics (PANIC_FREE), a job a
+        // row in the table's order, each row's crates checked in a
+        // directory of their own (PanicFree::need), its lints a
+        // configuration of its own, and the script's lints of the
+        // workspace. Holding no lock on the target directory, each starts as
+        // the stage starts, beside the contract's build there and the
+        // script's passes, wherever the allotment finds its core and its
+        // gibibyte free beside them. The rows first, so that the allotment
+        // starts them first: built, the protocol code's crates are checked
+        // in half a second, before the script's first pass can fail (7 s at
+        // the least, buildspeed-r3, 2026-12-29), and where the contract is
+        // planned before it, as in the tiers, the script's passes wait
+        // minutes for its build in the target directory. Only a run without
+        // --keep-going whose script starts at once and fails while a row's
+        // first check in a new directory runs (13.7 s and 39.7 s for the
+        // protocol code's on two build VMs, 2026-12-30) ends that check: the
+        // stage is then kept in no history, as a stage is kept only once
+        // each of its jobs ended, and the crates are checked again in the
+        // next run.
         // Beside them, the sanitizers' targets checked where the change
         // touches what their builds are made by, in the sanitizers' own
         // directory, a configuration of its own (crate::sanitizers::checked);
@@ -1388,13 +1481,11 @@ pub(crate) fn jobs_of(
         // each pass would find the other's crates changed and build them
         // again in every run.
         Stage::Clippy => {
-            let panics = WAYLAND_PANICS.map(str::to_owned).to_vec();
-            vec![
-                job(
-                    "wayland-panics",
-                    Work::Cargo { arguments: panics },
-                    WAYLAND_PANICS_NEED,
-                ),
+            let mut jobs: Vec<Job> = PANIC_FREE
+                .iter()
+                .map(|row| job(row.job, row.work(), row.need()))
+                .collect();
+            jobs.extend([
                 job(
                     "sanitizer-targets",
                     Work::SanitizerTargets,
@@ -1406,7 +1497,8 @@ pub(crate) fn jobs_of(
                     needed.building_in(crate::refusals::BUILD),
                 ),
                 legacy(arguments),
-            ]
+            ]);
+            jobs
         }
         // The driver's alone since the block flakesbase, rounds of its own.
         Stage::Flakes => vec![job("rounds", Work::Flakes, needed)],

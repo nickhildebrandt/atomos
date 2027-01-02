@@ -354,9 +354,9 @@ mod tests {
         };
         let held = atomos_syscall::net::socket(family, SocketType::STREAM, None).expect("a socket");
         atomos_syscall::net::bind(&held, &at).expect("bound");
-        let at = atomos_syscall::net::getsockname(&held)
-            .and_then(SocketAddr::try_from)
-            .expect("its address");
+        let at =
+            SocketAddr::try_from(atomos_syscall::net::getsockname(&held).expect("its address"))
+                .expect("an IP address");
         (held, at)
     }
 
@@ -370,9 +370,9 @@ mod tests {
             .expect("a socket");
         atomos_syscall::net::bind(&listener, &address(0)).expect("bound");
         atomos_syscall::net::listen(&listener, 1).expect("listening");
-        let at = atomos_syscall::net::getsockname(&listener)
-            .and_then(SocketAddr::try_from)
-            .expect("its address");
+        let at =
+            SocketAddr::try_from(atomos_syscall::net::getsockname(&listener).expect("its address"))
+                .expect("an IP address");
         let filled = [
             TcpStream::connect(at).expect("the first in its queue"),
             TcpStream::connect(at).expect("the second in its queue"),

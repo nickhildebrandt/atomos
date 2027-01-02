@@ -80,14 +80,17 @@ pub struct CapabilitySets {
 ///
 /// What the kernel answered.
 pub fn capabilities() -> Result<CapabilitySets, Errno> {
-    let [low, high] = raw::thread::capget()?;
-    let set = |index: usize| {
-        CapabilitySet::from_bits_retain(u64::from(low[index]) | u64::from(high[index]) << 32)
+    let [
+        [low_effective, low_permitted, low_inheritable],
+        [high_effective, high_permitted, high_inheritable],
+    ] = raw::thread::capget()?;
+    let set = |low: u32, high: u32| {
+        CapabilitySet::from_bits_retain(u64::from(low) | u64::from(high) << 32)
     };
     Ok(CapabilitySets {
-        effective: set(0),
-        permitted: set(1),
-        inheritable: set(2),
+        effective: set(low_effective, high_effective),
+        permitted: set(low_permitted, high_permitted),
+        inheritable: set(low_inheritable, high_inheritable),
     })
 }
 

@@ -141,7 +141,7 @@ pub struct Idle {
 /// tick count and the clock each round down -- is none.
 fn idle_of(seconds: i64, uptime: Duration) -> Result<Option<Duration>, Errno> {
     let idle = Duration::from_secs(u64::try_from(seconds).map_err(|_| Errno::INVAL)?);
-    Ok((idle <= uptime + Duration::from_secs(1)).then_some(idle))
+    Ok((idle.saturating_sub(uptime) <= Duration::from_secs(1)).then_some(idle))
 }
 
 /// The request [`get_idle`] makes of a unit (`PPPIOCGIDLE64`): what a

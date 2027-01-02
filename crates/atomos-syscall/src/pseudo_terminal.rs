@@ -17,7 +17,7 @@ use crate::fs::{Mode, OFlags};
 use crate::raw;
 
 /// The multiplexer a pseudo-terminal is opened through (pts(4)).
-pub const MULTIPLEXER: &str = "/dev/ptmx";
+pub(crate) const MULTIPLEXER: &str = "/dev/ptmx";
 
 /// A pseudo-terminal: its controlling side, and the number of the side a
 /// program reads as its terminal, `/dev/pts/<number>`.

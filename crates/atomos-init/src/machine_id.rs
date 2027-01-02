@@ -237,20 +237,25 @@ pub(crate) struct Unloaded {
 pub(crate) struct Kernel {
     socket: OwnedFd,
     buffer: Vec<u8>,
+    receive: uevent::Receive,
 }
 
 impl Kernel {
     /// Listening from now on.
     fn listening() -> Result<Self, Error> {
         let socket = sys::announcements().map_err(|why| Error::Unheard { why })?;
-        Ok(Self::over(socket))
+        Ok(Self::over(socket, uevent::received))
     }
 
-    /// Hearing what comes on `socket`, whose reads do not wait.
-    fn over(socket: OwnedFd) -> Self {
+    /// Hearing what comes on `socket`, whose reads do not wait, each read
+    /// by `receive`: the kernel's socket by `uevent::received`, whose reader
+    /// takes only what the kernel sent; a test's play of the kernel's
+    /// datagrams on a socket pair by the test's own.
+    fn over(socket: OwnedFd, receive: uevent::Receive) -> Self {
         Self {
             socket,
             buffer: vec![0; uevent::LONGEST],
+            receive,
         }
     }
 }
@@ -269,7 +274,7 @@ impl arrival::Announcements for Kernel {
             }
             let ready = Instant::now();
             let (mut look, mut ended) = (false, false);
-            sys::queued(&self.socket, &mut self.buffer, |heard| {
+            sys::queued(self.receive, &self.socket, &mut self.buffer, |heard| {
                 ended |= *heard == Heard::Ended;
                 look |= arrival::calls_for_a_look(heard);
             })
@@ -2507,7 +2512,10 @@ mod tests {
     fn played() -> (std::os::unix::net::UnixDatagram, Kernel) {
         let (sent, heard) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
         heard.set_nonblocking(true).expect("not waiting");
-        (sent, Kernel::over(heard.into()))
+        (
+            sent,
+            Kernel::over(heard.into(), atomos_testkit::uevent::played),
+        )
     }
 
     #[test]
@@ -2644,7 +2652,7 @@ mod tests {
         let (written, read) = std::os::unix::net::UnixStream::pair().expect("a pair");
         read.set_nonblocking(true).expect("not waiting");
         written.shutdown(std::net::Shutdown::Write).expect("shut");
-        let ended = Kernel::over(read.into()).heard(deadline);
+        let ended = Kernel::over(read.into(), atomos_testkit::uevent::played).heard(deadline);
         assert_eq!(
             ended.map_err(|error| error.to_string()),
             Err(
@@ -2656,7 +2664,8 @@ mod tests {
         // byte in it, readable whoever else holds its other end.
         let (pipe, mut writer) = std::io::pipe().expect("a pipe");
         std::io::Write::write_all(&mut writer, b"x").expect("written");
-        let failed = Kernel::over(pipe.into()).heard(deadline);
+        let failed = Kernel::over(pipe.into(), atomos_syscall::net::netlink::uevent::received)
+            .heard(deadline);
         assert!(matches!(failed, Err(Error::Unheard { .. })), "{failed:?}");
     }
 

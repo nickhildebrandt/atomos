@@ -124,6 +124,7 @@ pub trait Waiting {
 pub struct Kernel {
     announcements: OwnedFd,
     buffer: Vec<u8>,
+    receive: uevent::Receive,
     timer: OwnedFd,
     spacing: Spacing,
 }
@@ -138,22 +139,25 @@ impl Kernel {
     /// [`Error::Timer`] where it makes no timer.
     pub fn open() -> Result<Self, Error> {
         let socket = uevent::listen(Blocking::Returns, &WATCHED).map_err(Error::Listen)?;
-        Self::over(socket)
+        Self::over(socket, uevent::received)
     }
 
     /// Announcements that come on `announcements`, a socket that does not
-    /// wait.
+    /// wait, each read by `receive`: the kernel's socket by
+    /// `uevent::received`, a test's play of the kernel's datagrams by its
+    /// own.
     ///
     /// # Errors
     ///
     /// [`Error::Timer`], where the kernel makes no timer.
-    pub fn over(announcements: OwnedFd) -> Result<Self, Error> {
+    pub fn over(announcements: OwnedFd, receive: uevent::Receive) -> Result<Self, Error> {
         let timer =
             atomos_syscall::time::timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::NONBLOCK)
                 .map_err(Error::Timer)?;
         Ok(Self {
             announcements,
             buffer: vec![0; uevent::LONGEST],
+            receive,
             timer,
             spacing: Spacing::new(SPACING),
         })
@@ -161,13 +165,16 @@ impl Kernel {
 
     /// Every announcement waiting, read: what they make due.
     fn drained(&mut self) -> Result<Wake, Error> {
-        let [round, listing] =
-            uevent::drain(&self.announcements, &mut self.buffer, [&WATCHED, &LISTED]).map_err(
-                |unheard| match unheard {
-                    Unheard::Ended => Error::Ended,
-                    Unheard::Failed(errno) => Error::Wait(errno),
-                },
-            )?;
+        let [round, listing] = uevent::drain(
+            self.receive,
+            &self.announcements,
+            &mut self.buffer,
+            [&WATCHED, &LISTED],
+        )
+        .map_err(|unheard| match unheard {
+            Unheard::Ended => Error::Ended,
+            Unheard::Failed(errno) => Error::Wait(errno),
+        })?;
         Ok(Wake { round, listing })
     }
 }
@@ -275,7 +282,7 @@ mod tests {
     use atomos_syscall::event::PollFlags;
     use atomos_syscall::net::netlink::uevent;
     use atomos_testkit::timeout::Timeout;
-    use atomos_testkit::uevent::announcement;
+    use atomos_testkit::uevent::{announcement, played};
 
     use super::{Error, Kernel, NOTIFIED, SPACING, WATCHED, Waiting, Wake};
 
@@ -289,7 +296,10 @@ mod tests {
     fn told() -> (Kernel, UnixDatagram) {
         let (ours, theirs) = UnixDatagram::pair().expect("a pair");
         ours.set_nonblocking(true).expect("not waiting");
-        (Kernel::over(OwnedFd::from(ours)).expect("a timer"), theirs)
+        (
+            Kernel::over(OwnedFd::from(ours), played).expect("a timer"),
+            theirs,
+        )
     }
 
     /// What `said`, told on a socket of its own, makes due.
@@ -418,14 +428,14 @@ mod tests {
     fn an_ended_or_failed_socket_ends_the_wait() {
         let (written, read) = UnixStream::pair().expect("a pair");
         written.shutdown(std::net::Shutdown::Write).expect("shut");
-        let mut ended = Kernel::over(OwnedFd::from(read)).expect("a timer");
+        let mut ended = Kernel::over(OwnedFd::from(read), played).expect("a timer");
         let failed = ended.wait(&[], None).expect_err("ended");
         assert!(matches!(failed, Error::Ended), "{failed:?}");
         assert_eq!(failed.to_string(), "the kernel's announcements ended");
         // A pipe with a byte in it: readable, and no socket.
         let (pipe, mut writer) = std::io::pipe().expect("a pipe");
         writer.write_all(b"x").expect("written");
-        let mut piped = Kernel::over(OwnedFd::from(pipe)).expect("a timer");
+        let mut piped = Kernel::over(OwnedFd::from(pipe), played).expect("a timer");
         let failed = piped.wait(&[], None).expect_err("no socket");
         assert_eq!(
             failed.to_string(),
@@ -520,7 +530,7 @@ mod tests {
         }
         let held = ours.recv(&mut [0; 1]).expect_err("none queued").kind();
         assert_eq!(held, std::io::ErrorKind::WouldBlock);
-        let mut kernel = Kernel::over(OwnedFd::from(ours)).expect("a timer");
+        let mut kernel = Kernel::over(OwnedFd::from(ours), played).expect("a timer");
         // The wakes before the one that made a round due, of as many as a
         // supply's each could make: each would have been a supply's.
         let watching = std::thread::spawn(move || {

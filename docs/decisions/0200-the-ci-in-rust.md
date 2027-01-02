@@ -1164,6 +1164,13 @@ jobserver. So:
   `target/clippy-panics`, which the driver hands it as `CARGO_TARGET_DIR`:
   in the target directory its lints made the workspace's pass check 302
   crates again in every warm stage 2 (buildspeed-r3, 2026-12-29).
+  *Amended 2027-01-01 (M4.185, block syscallbounds; archreview-r104
+  R104-18 item 5):* that job is one row of a table of the crates held free
+  of reachable panics (`atomos_ci::plan::PANIC_FREE`), each row its crates,
+  its lints, its job and a directory of its own; the second row,
+  atomos-syscall and atomos-syscall-process with
+  `-D clippy::arithmetic_side_effects` beside the two, builds in
+  `target/clippy-panics-syscall`.
 - **Places of its own for each test job.** Two test jobs side by side run
   the same tests at once (the affected tests and coverage): each runs in a
   temporary directory and a home of its own below the run's temporary

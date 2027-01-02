@@ -161,19 +161,6 @@ pub(crate) fn splice(
     })
 }
 
-/// `tee(2)`: up to `length` bytes of the pipe `from` copied into the pipe
-/// `to`, none taken out of `from`.
-pub(crate) fn tee(
-    from: BorrowedFd<'_>,
-    to: BorrowedFd<'_>,
-    length: usize,
-    flags: u32,
-) -> Result<usize, Errno> {
-    // SAFETY: SC-2 for both descriptors; SC-16 for the length and the
-    // flags, integers the kernel checks.
-    counted(unsafe { libc::tee(from.as_raw_fd(), to.as_raw_fd(), length, flags) })
-}
-
 /// `sendfile(2)`: up to `count` bytes of `from`, at `offset` or, where
 /// none is given, at its own offset, written to `to`.
 pub(crate) fn sendfile(

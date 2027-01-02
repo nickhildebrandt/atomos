@@ -74,11 +74,19 @@ pub fn fchownat(
     group: Option<Gid>,
     flags: AtFlags,
 ) -> Result<(), Errno> {
-    let owner = owner.map_or(UNCHANGED, Uid::as_raw);
-    let group = group.map_or(UNCHANGED, Gid::as_raw);
+    let (owner, group) = raw_ids(owner, group);
     path.with_c_str(|path| {
         raw::fs::fchownat(directory.raw_directory(), path, owner, group, flags.bits())
     })
+}
+
+/// `owner` and `group` as `fchownat(2)` takes them: each ID as it is, and
+/// one left as it is -- none -- as [`UNCHANGED`].
+fn raw_ids(owner: Option<Uid>, group: Option<Gid>) -> (u32, u32) {
+    (
+        owner.map_or(UNCHANGED, Uid::as_raw),
+        group.map_or(UNCHANGED, Gid::as_raw),
+    )
 }
 
 #[cfg(test)]
@@ -375,16 +383,16 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SYSCALL-109. Technique: boundary (the largest ID, the
-    /// one chown(2) reads as "unchanged", and the one below it; nought).
+    /// Verifies: REQ-SYSCALL-109. Technique: boundary (nought, the
+    /// largest ID below the one chown(2) reads as "unchanged", and none).
     /// Oracle: specification -- `(uid_t) -1` names no user and `(gid_t) -1`
-    /// no group: neither is an ID, so an ID is given or left by an
-    /// `Option`, never by that number, which is refused as `EINVAL`.
+    /// no group: an ID is given as the number it is, and left by an
+    /// `Option`, which alone reaches the kernel as that number.
     #[test]
-    fn the_number_that_means_unchanged_is_no_id() {
-        assert_eq!(Uid::new(u32::MAX), Err(Errno::INVAL));
-        assert_eq!(Gid::new(u32::MAX), Err(Errno::INVAL));
-        assert_eq!(Uid::new(0).map(Uid::as_raw), Ok(0));
-        assert_eq!(Gid::new(u32::MAX - 1).map(Gid::as_raw), Ok(u32::MAX - 1));
+    fn the_number_that_means_unchanged_is_said_by_none_alone() {
+        let (root, largest) = (Uid::from_raw(0), Gid::from_raw(u32::MAX - 1));
+        assert_eq!(super::raw_ids(Some(root), Some(largest)), (0, u32::MAX - 1));
+        assert_eq!(super::raw_ids(None, None), (u32::MAX, u32::MAX));
+        assert_eq!(super::raw_ids(Some(root), None), (0, u32::MAX));
     }
 }

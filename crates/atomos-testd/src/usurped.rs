@@ -88,10 +88,11 @@ fn asked(arguments: &[String], socket_at: &Path, out: &mut impl Write) -> Result
     connect(&connection, &address).map_err(failed)?;
     for (what, kind, first) in requests(seconds.saturating_mul(NANOSECONDS)) {
         send(&connection, &written(kind, first)).map_err(failed)?;
-        let mut reply = [0; MESSAGE + 1];
-        let (put, came) = recv(&connection, &mut reply, RecvFlags::TRUNC).map_err(failed)?;
-        let whole = (came == MESSAGE).then(|| &reply[..put.min(MESSAGE)]);
-        let reply = whole.ok_or_else(|| format!("{what}: an answer of {came} bytes"))?;
+        let mut reply = [0; MESSAGE];
+        let came = recv(&connection, &mut reply, RecvFlags::TRUNC).map_err(failed)?;
+        let whole = (came.length == MESSAGE && !came.data_cut).then_some(&reply[..]);
+        let reply =
+            whole.ok_or_else(|| format!("{what}: an answer of {} bytes", came.full_length))?;
         writeln!(out, "{what}: {}", read(reply)).map_err(|error| atomos_error::said(&error))?;
     }
     Ok(())

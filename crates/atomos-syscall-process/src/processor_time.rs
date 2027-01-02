@@ -36,9 +36,9 @@ pub struct Process {
 /// sums pass `u64`.
 #[must_use]
 pub fn process(stat: &str) -> Option<Process> {
-    let opened = stat.find('(')?;
-    let closed = stat.rfind(')')?;
-    let name = stat.get(opened + 1..closed)?.to_owned();
+    let (_, opened) = stat.split_once('(')?;
+    let (name, _) = opened.rsplit_once(')')?;
+    let name = name.to_owned();
     // The four fields, as the one reader of a `stat` line reads them.
     let ticks = |field| crate::proc_pid::stat_number(stat, field);
     Some(Process {

@@ -198,8 +198,12 @@ pub const MOST_MILLISECONDS: u32 = 0x7fff_ffff;
 /// one -- usbfs reads nought as no bound -- and at most
 /// [`MOST_MILLISECONDS`].
 #[must_use]
-pub fn milliseconds(timeout: Duration) -> u32 {
-    let whole = timeout.as_millis() + u128::from(!timeout.subsec_nanos().is_multiple_of(1_000_000));
+pub(crate) fn milliseconds(timeout: Duration) -> u32 {
+    // The longest `Duration` is far within a `u128` of milliseconds: the
+    // one added never saturates.
+    let whole = timeout.as_millis().saturating_add(u128::from(
+        !timeout.subsec_nanos().is_multiple_of(1_000_000),
+    ));
     u32::try_from(whole)
         .unwrap_or(MOST_MILLISECONDS)
         .clamp(1, MOST_MILLISECONDS)

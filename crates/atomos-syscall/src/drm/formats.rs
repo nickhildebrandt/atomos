@@ -23,8 +23,8 @@
 
 use atomos_syscall_process::Errno;
 
-/// `struct drm_format_modifier_blob`'s size: six `__u32`s.
-const HEADER: usize = 24;
+/// `struct drm_format_modifier_blob`'s size in `__u32`s.
+const HEADER: usize = 6;
 
 /// `struct drm_format_modifier`'s size: the bitmask, the offset and its
 /// padding, and the modifier.
@@ -45,20 +45,24 @@ impl FormatModifiers {
     /// version 0, places its formats or its entries past its end, or has
     /// an entry whose bitmask names a format past the list's end.
     pub fn read(bytes: &[u8]) -> Result<Self, Errno> {
-        let header: &[u8; HEADER] = bytes.first_chunk().ok_or(Errno::INVAL)?;
-        let field = |index: usize| {
-            u32::from_ne_bytes([
-                header[index * 4],
-                header[index * 4 + 1],
-                header[index * 4 + 2],
-                header[index * 4 + 3],
-            ])
-        };
-        if field(0) == 0 {
+        let header: [[u8; 4]; HEADER] = *bytes
+            .as_chunks::<4>()
+            .0
+            .first_chunk::<HEADER>()
+            .ok_or(Errno::INVAL)?;
+        let [
+            version,
+            _,
+            format_count,
+            format_offset,
+            entry_count,
+            entry_offset,
+        ] = header.map(u32::from_ne_bytes);
+        if version == 0 {
             return Err(Errno::INVAL);
         }
-        let formats = region(bytes, field(3), field(2), 4)?;
-        let entries = region(bytes, field(5), field(4), ENTRY)?;
+        let formats = region(bytes, format_offset, format_count, 4)?;
+        let entries = region(bytes, entry_offset, entry_count, ENTRY)?;
         let mut read: Vec<(u32, Vec<u64>)> = formats
             .as_chunks::<4>()
             .0
@@ -69,15 +73,17 @@ impl FormatModifiers {
             let mask = u64::from_ne_bytes(eight(&entry[..8]));
             let offset = u32::from_ne_bytes([entry[8], entry[9], entry[10], entry[11]]);
             let modifier = u64::from_ne_bytes(eight(&entry[16..24]));
+            // The formats from the offset on, one for each bit of the mask:
+            // none where the offset is past the list, as is one no usize
+            // holds.
+            let from = usize::try_from(offset).unwrap_or(usize::MAX);
+            let mut named = read.get_mut(from..).unwrap_or_default().iter_mut();
             for bit in 0..u64::BITS {
+                let format = named.next();
                 if mask & (1 << bit) == 0 {
                     continue;
                 }
-                // An index no usize holds is past the list as well.
-                let (_, modifiers) = usize::try_from(u64::from(offset) + u64::from(bit))
-                    .ok()
-                    .and_then(|index| read.get_mut(index))
-                    .ok_or(Errno::INVAL)?;
+                let (_, modifiers) = format.ok_or(Errno::INVAL)?;
                 if !modifiers.contains(&modifier) {
                     modifiers.push(modifier);
                 }

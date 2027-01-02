@@ -25,7 +25,6 @@ prctl
 pread64
 prlimit64
 read
-recvfrom
 recvmsg
 rseq
 rt_sigaction

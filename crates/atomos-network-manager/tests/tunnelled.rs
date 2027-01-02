@@ -178,8 +178,9 @@ fn answered(destination: &str, from: Option<(u32, &str)>) -> Result<(u32, Prefix
     let mut buffer = vec![0; 64 * 1024];
     let mut found = None;
     loop {
-        let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
-            .expect("the kernel's answer, queued before this receive");
+        let size = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
+            .expect("the kernel's answer, queued before this receive")
+            .length;
         let heard = answer.read(&buffer[..size], |message: RouteNetlinkMessage| {
             if let RouteNetlinkMessage::NewRoute(message) = message {
                 found = found.or_else(|| read_route(&message));

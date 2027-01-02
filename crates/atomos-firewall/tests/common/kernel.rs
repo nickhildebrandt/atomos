@@ -47,8 +47,9 @@ pub(crate) fn tables() -> Vec<Table> {
     let mut buffer = vec![0; 64 * 1024];
     let mut read = Vec::new();
     loop {
-        let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
-            .expect("queued before this receive");
+        let size = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
+            .expect("queued before this receive")
+            .length;
         if answer
             .read(&buffer[..size], |NfTables::Table(table)| read.push(table))
             .expect("the tables")
@@ -90,8 +91,9 @@ pub(crate) fn commit_on(
     let mut answer = transaction.answer();
     let mut buffer = vec![0; 64 * 1024];
     loop {
-        let (size, _) = atomos_syscall::net::recv(socket, &mut buffer, RecvFlags::empty())
-            .expect("queued before this receive");
+        let size = atomos_syscall::net::recv(socket, &mut buffer, RecvFlags::empty())
+            .expect("queued before this receive")
+            .length;
         if answer.read(&buffer[..size])? == Heard::Acknowledged {
             return Ok(());
         }

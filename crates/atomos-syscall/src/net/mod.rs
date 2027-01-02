@@ -69,6 +69,8 @@ impl AddressFamily {
     pub const PPPOX: Self = Self::of(libc::AF_PPPOX);
     /// `AF_VSOCK`: a connection between a virtual machine and its host
     /// (vsock(7)), each end named by its machine's context ID and a port.
+    /// Called outside this crate by atomos-instance-listener's test
+    /// `program`.
     pub const VSOCK: Self = Self::of(libc::AF_VSOCK);
     /// `AF_BLUETOOTH`: Bluetooth's sockets, which no atomos machine has
     /// (decision 0406) -- named so that the kernel can be asked it has none.
@@ -322,7 +324,8 @@ pub fn shutdown_reading(socket: impl AsFd) -> Result<(), Errno> {
 /// `ioctl(SIOCOUTQ)`: what `socket` wrote that its peer has not taken
 /// yet. For a Unix stream socket it is the memory of the writes the peer
 /// has not read whole (unix(7); `unix_outq_len`, `net/unix/af_unix.c`):
-/// nought once the peer has read everything written.
+/// nought once the peer has read everything written. Called outside this
+/// crate by atomos-secret-service's test `program`.
 ///
 /// # Errors
 ///
@@ -447,24 +450,41 @@ pub fn packet_socket(
     Ok(socket)
 }
 
-/// `recv(2)`: what came, up to the buffer's length: how many bytes were
-/// put in the buffer, and the count the kernel returned, its full length --
-/// with [`RecvFlags::TRUNC`], on a datagram or a record socket, the whole
-/// datagram's or record's, more than the buffer where it cut it; otherwise
-/// the first. [`recvmsg`]'s [`Received`] says the same pair as `length`
-/// and `full_length`.
+/// What one [`recv`] or [`recvfrom`] received, as [`recvmsg`]'s
+/// [`Received`] and [`recvmmsg`](datagrams::recvmmsg)'s
+/// [`Datagram`](datagrams::Datagram) say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Came {
+    /// How many bytes were put in the buffer: at most its length.
+    pub length: usize,
+    /// The count the kernel returned. With [`RecvFlags::TRUNC`], on a
+    /// datagram or a record socket, the whole datagram's or record's
+    /// length, more than [`length`](Self::length) where the buffer could not
+    /// hold it (recv(2), `MSG_TRUNC`); otherwise `length`.
+    pub full_length: usize,
+    /// Whether the datagram or record was longer than the buffer, the rest
+    /// of it not put there -- discarded, unless the receive peeked
+    /// (`MSG_TRUNC` in the flags the kernel returned, recvmsg(2)). Said
+    /// with [`RecvFlags::TRUNC`] or without it.
+    pub data_cut: bool,
+}
+
+/// `recv(2)`, made as a `recvmsg(2)` without control data so that the
+/// kernel's flags say whether the buffer cut what came: how many bytes
+/// were put in the buffer, the count the kernel returned and the cut
+/// ([`Came`]).
 ///
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::AGAIN`] where nothing came and the
 /// receive does not wait.
-pub fn recv(
-    socket: impl AsFd,
-    buffer: &mut [u8],
-    flags: RecvFlags,
-) -> Result<(usize, usize), Errno> {
-    let (came, _) = raw::net::recvfrom(socket.as_fd(), buffer, flags.bits().cast_signed(), None)?;
-    Ok((came.min(buffer.len()), came))
+pub fn recv(socket: impl AsFd, buffer: &mut [u8], flags: RecvFlags) -> Result<Came, Errno> {
+    let came = raw::net::recvmsg_data(socket.as_fd(), buffer, flags.bits().cast_signed(), None)?;
+    Ok(Came {
+        length: came.full_length.min(buffer.len()),
+        full_length: came.full_length,
+        data_cut: came.flags & libc::MSG_TRUNC != 0,
+    })
 }
 
 /// `recvfrom(2)`: [`recv`], and the address it came from, where the
@@ -477,16 +497,23 @@ pub fn recvfrom(
     socket: impl AsFd,
     buffer: &mut [u8],
     flags: RecvFlags,
-) -> Result<(usize, usize, Option<SocketAddrAny>), Errno> {
+) -> Result<(Came, Option<SocketAddrAny>), Errno> {
     let mut bytes = [0_u8; LONGEST];
-    let (came, length) = raw::net::recvfrom(
+    let came = raw::net::recvmsg_data(
         socket.as_fd(),
         buffer,
         flags.bits().cast_signed(),
         Some(&mut bytes),
     )?;
-    let from = (length > 0).then(|| SocketAddrAny::written(bytes, length));
-    Ok((came.min(buffer.len()), came, from))
+    let from = (came.address > 0).then(|| SocketAddrAny::written(bytes, came.address));
+    Ok((
+        Came {
+            length: came.full_length.min(buffer.len()),
+            full_length: came.full_length,
+            data_cut: came.flags & libc::MSG_TRUNC != 0,
+        },
+        from,
+    ))
 }
 
 /// Which way of a socket [`shutdown`] ends.
@@ -540,6 +567,16 @@ mod tests {
         SocketAddrVsock, SocketType, Waiting, eth, ipproto, sockopt,
     };
     use crate::time::{ClockId, Timespec};
+
+    /// What a receive said: `length` bytes put, `full_length` counted,
+    /// and whether the buffer cut it.
+    fn came(length: usize, full_length: usize, data_cut: bool) -> super::Came {
+        super::Came {
+            length,
+            full_length,
+            data_cut,
+        }
+    }
 
     /// State transitions, oracle unix(7): a Unix stream socket's writes
     /// count as unsent until its peer has read them, part read is still
@@ -720,7 +757,7 @@ mod tests {
         let mut buffer = [0_u8; 8];
         assert_eq!(
             super::recv(&accepted, &mut buffer, RecvFlags::TRUNC),
-            Ok((5, 5))
+            Ok(came(5, 5, false))
         );
         assert_eq!(&buffer[..5], b"first");
         let received: Received =
@@ -762,7 +799,7 @@ mod tests {
         let mut buffer = [0_u8; 3];
         assert_eq!(
             super::recv(&accepted, &mut buffer, RecvFlags::empty()),
-            Ok((3, 3))
+            Ok(came(3, 3, false))
         );
         // A socket that does not listen accepts nothing, with or without
         // the address asked for.
@@ -829,12 +866,12 @@ mod tests {
         let mut buffer = [0_u8; 4];
         assert_eq!(
             super::recv(&theirs, &mut buffer, RecvFlags::empty()),
-            Ok((0, 0))
+            Ok(came(0, 0, false))
         );
         assert_eq!(super::send(&theirs, b"back"), Ok(4));
         assert_eq!(
             super::recv(&ours, &mut buffer, RecvFlags::empty()),
-            Ok((4, 4))
+            Ok(came(4, 4, false))
         );
         // A socket neither connected nor listening has nothing to shut.
         let lone = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
@@ -942,12 +979,12 @@ mod tests {
         // A record longer than the buffer is cut, and says how long it was.
         assert_eq!(
             super::recv(&other, &mut buffer, RecvFlags::TRUNC),
-            Ok((3, 5))
+            Ok(came(3, 5, true))
         );
         let mut buffer = [0_u8; 16];
         assert_eq!(
             super::recv(&other, &mut buffer, RecvFlags::TRUNC),
-            Ok((6, 6))
+            Ok(came(6, 6, false))
         );
         assert_eq!(&buffer[..6], b"second");
         // Whether a dropped end closes the other is not asked here: a
@@ -974,9 +1011,9 @@ mod tests {
         super::bind(&sender, &SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).expect("bound");
         assert_eq!(super::sendto(&sender, b"datagram", &at), Ok(8));
         let mut buffer = [0_u8; 4];
-        let (put, came, from) =
+        let (arrived, from) =
             super::recvfrom(&receiver, &mut buffer, RecvFlags::TRUNC).expect("received");
-        assert_eq!((put, came, &buffer), (4, 8, b"data"));
+        assert_eq!((arrived, &buffer), (came(4, 8, true), b"data"));
         assert_eq!(
             from.map(SocketAddr::try_from),
             Some(Ok(SocketAddr::try_from(
@@ -991,7 +1028,7 @@ mod tests {
         super::sendto(&sender, b"ab", &at).expect("sent");
         assert_eq!(
             super::recv(&receiver, &mut buffer, RecvFlags::empty()),
-            Ok((2, 2))
+            Ok(came(2, 2, false))
         );
     }
 
@@ -999,7 +1036,9 @@ mod tests {
     /// `net_recv_uninit_trunc` (`tests/net/recv_trunc.rs`), ported to
     /// [`super::recv`]. Oracle: rustix 1.1.7's recorded result:
     /// "Hello, World!!!" into five bytes gives "Hello" and 15 with
-    /// `MSG_TRUNC`, "Hello" and 5 without.
+    /// `MSG_TRUNC`, "Hello" and 5 without -- and recvmsg(2): `MSG_TRUNC` in
+    /// the returned flags says the cut either way, which `recv(2)` alone
+    /// cannot return.
     #[test]
     fn rustix_s_recv_trunc_case_gives_rustix_s_values() {
         let (sender, receiver) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
@@ -1008,13 +1047,13 @@ mod tests {
         sender.send(request).expect("sent");
         assert_eq!(
             super::recv(&receiver, &mut response, RecvFlags::TRUNC),
-            Ok((5, 15))
+            Ok(came(5, 15, true))
         );
         assert_eq!(&response, b"Hello");
         sender.send(request).expect("sent");
         assert_eq!(
             super::recv(&receiver, &mut response, RecvFlags::empty()),
-            Ok((5, 5))
+            Ok(came(5, 5, true))
         );
         assert_eq!(&response, b"Hello");
     }
@@ -1183,7 +1222,9 @@ mod tests {
             Ok(32)
         );
         let mut answer = vec![0_u8; 65536];
-        let (put, _) = super::recv(&socket, &mut answer, RecvFlags::empty()).expect("answered");
+        let put = super::recv(&socket, &mut answer, RecvFlags::empty())
+            .expect("answered")
+            .length;
         assert!(answer[..put].windows(3).any(|window| window == b"lo\0"));
         let diagnostics = super::socket(
             AddressFamily::NETLINK,

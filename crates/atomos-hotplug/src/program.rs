@@ -601,7 +601,7 @@ mod tests {
     fn a_flood_of_announcements_makes_at_most_one_round_each_spacing() {
         let (ours, theirs) = UnixDatagram::pair().expect("a pair");
         ours.set_nonblocking(true).expect("not waiting");
-        let kernel = Kernel::over(OwnedFd::from(ours));
+        let kernel = Kernel::over(OwnedFd::from(ours), atomos_testkit::uevent::played);
         let mut spacing = Spacing::new(SPACING);
         let usb = announcement("add", "/devices/usb1/1-2", "usb", &[]);
         theirs.send(&usb).expect("sent");

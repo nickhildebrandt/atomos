@@ -96,6 +96,10 @@ pub(crate) const TESTS: &[Test] = &[
         name: "a_vsock_port_below_1024_is_refused_without_the_capability",
         body: a_vsock_port_below_1024_is_refused_without_the_capability,
     },
+    Test {
+        name: "the_kernel_s_announcement_is_read_and_a_process_s_refused",
+        body: the_kernel_s_announcement_is_read_and_a_process_s_refused,
+    },
 ];
 
 /// The topic's child parts.
@@ -160,7 +164,93 @@ pub(crate) const PARTS: &[Part] = &[
         name: "vsock_reserved_refused",
         run: vsock_reserved_refused,
     },
+    Part {
+        name: "announcements_judged_by_sender",
+        run: announcements_judged_by_sender,
+    },
 ];
+
+/// Technique: partition (an announcement the kernel sent, a datagram a
+/// process sent to the kernel's group). Oracle: specification --
+/// netlink(7): a message the kernel sends carries the port nought, one a
+/// process sends its own; in a network namespace of a user namespace of
+/// its own the child holds `CAP_NET_ADMIN` and may send to the kernel's
+/// group of `NETLINK_KOBJECT_UEVENT`, as any user may make such a
+/// namespace -- so the kernel's announcements of the cards the child makes
+/// are read, and the child's own, in the kernel's form, refused by its port.
+/// Where they overran the socket's receive queue, the loss is said once
+/// and the first card's announcement is read after it (netlink(7),
+/// `ENOBUFS`).
+///
+/// Verifies: REQ-SYSCALL-93
+fn the_kernel_s_announcement_is_read_and_a_process_s_refused() -> Result<(), Failed> {
+    ran("announcements_judged_by_sender", Start::bare())?.passed()
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+)]
+fn announcements_judged_by_sender() -> Result<(), String> {
+    use atomos_syscall::net::netlink::uevent::{self, Heard, Matcher, Refusal};
+    use atomos_syscall::net::netlink::{self, KOBJECT_UEVENT, SocketAddrNetlink};
+    in_a_network_of_its_own()?;
+    let listener = uevent::listen(Waiting::Returns, &Matcher::Subsystem(&[b"net", b"block"]))
+        .map_err(|error| format!("a socket in the kernel's group: {}", said(&error)))?;
+    // The kernel announces each card it makes, before it answers the
+    // request that made them.
+    wire::made("uevent0", "uevent1")?;
+    let mut buffer = vec![0_u8; uevent::LONGEST];
+    let (mut cards, mut lost, mut other) = (0, false, None);
+    uevent::for_each_queued(uevent::received, &listener, &mut buffer, |heard| {
+        match heard {
+            Heard::Announced(announcement) => {
+                cards += usize::from(announcement.subsystem() == b"net");
+            }
+            // A wire's end has a queue each way for every processor, each
+            // announced after its card: on a machine of many, more than
+            // the socket's receive queue holds. The kernel says the
+            // overrun once (`ENOBUFS`), then the announcements it kept,
+            // the first card's the first of them.
+            Heard::Lost if !lost => lost = true,
+            heard => {
+                other.get_or_insert_with(|| format!("{heard:?}"));
+            }
+        }
+    })
+    .map_err(|error| format!("received: {}", said(&error)))?;
+    if let Some(other) = other {
+        return Err(format!("the kernel's datagram heard as {other}"));
+    }
+    check(cards >= 2 || (lost && cards >= 1), || {
+        format!("{cards} cards announced, of two, the receive queue overrun: {lost}")
+    })?;
+    let sender = netlink::socket(KOBJECT_UEVENT, Waiting::Returns)
+        .map_err(|error| format!("a uevent socket: {}", said(&error)))?;
+    let forged =
+        b"add@/devices/forged\0ACTION=add\0DEVPATH=/devices/forged\0SUBSYSTEM=block\0SEQNUM=7\0";
+    sendto(
+        &sender,
+        forged,
+        // The kernel's group, 1, which its announcements go to.
+        &SocketAddrNetlink::new(0, 1),
+    )
+    .map_err(|error| format!("sent to the kernel's group: {}", said(&error)))?;
+    let port = getsockname(&sender)
+        .ok()
+        .and_then(|address| SocketAddrNetlink::try_from(address).ok())
+        .map(|address| address.port())
+        .ok_or("the sender's port")?;
+    let mut heard = Vec::new();
+    uevent::for_each_queued(uevent::received, &listener, &mut buffer, |one| {
+        heard.push(format!("{one:?}"));
+    })
+    .map_err(|error| format!("received: {}", said(&error)))?;
+    let refused = format!("{:?}", Heard::Refused(Refusal::Sender { port }));
+    check(heard == [refused], || {
+        format!("the process's datagram from port {port} heard as {heard:?}")
+    })
+}
 
 /// This child in user, mount and network namespaces of its own.
 fn in_a_network_of_its_own() -> Result<(), String> {
@@ -196,7 +286,7 @@ fn loopback_heard() -> Result<(), String> {
     let socket = socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::ALL))
         .map_err(|error| format!("a packet socket: {}", said(&error)))?;
     let mut frame = [0_u8; 64];
-    let heard = recvfrom(&socket, &mut frame, RecvFlags::DONTWAIT).map(|(_, _, from)| from);
+    let heard = recvfrom(&socket, &mut frame, RecvFlags::DONTWAIT).map(|(_, from)| from);
     check(heard == Err(Errno::AGAIN), || format!("heard {heard:?}"))
 }
 
@@ -482,8 +572,9 @@ fn heard(socket: &OwnedFd, card: &str, what: &str) -> Result<Vec<u8>, String> {
         format!("nothing heard of {what} on {card}: {polled:?}")
     })?;
     let mut frame = vec![0_u8; 2048];
-    let (put, _) = recv(socket, &mut frame, RecvFlags::DONTWAIT)
-        .map_err(|error| format!("received: {}", said(&error)))?;
+    let put = recv(socket, &mut frame, RecvFlags::DONTWAIT)
+        .map_err(|error| format!("received: {}", said(&error)))?
+        .length;
     frame.truncate(put);
     Ok(frame)
 }

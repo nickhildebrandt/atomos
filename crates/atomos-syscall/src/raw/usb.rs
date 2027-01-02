@@ -29,47 +29,36 @@ use std::os::fd::{AsRawFd as _, BorrowedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::checked;
+use super::{IOC_NONE, IOC_READ, IOC_WRITE, checked, ioctl_request};
 
 /// `'U'`: the type byte of every usbfs request.
-const BASE: libc::Ioctl = 0x55;
-
-/// `_IOC_NONE`: a request without an argument.
-const NONE: libc::Ioctl = 0;
-
-/// `_IOC_WRITE`: a request whose argument the kernel reads.
-const WRITE: libc::Ioctl = 1;
-
-/// `_IOC_READ`: a request whose argument the kernel writes.
-const READ: libc::Ioctl = 2;
+const BASE: u8 = b'U';
 
 /// `USB_DIR_IN`: the bit of an endpoint's address, and of a control
 /// request's type, that says the device sends.
 pub(crate) const DIRECTION_IN: u8 = 0x80;
 
-/// `_IOC(direction, 'U', number, size)`, as `uinput`'s are made.
-pub(crate) const fn request(
-    direction: libc::Ioctl,
-    number: libc::Ioctl,
-    size: usize,
-) -> libc::Ioctl {
-    assert!(size < 1 << 14, "an argument too large for a request's size");
-    (direction << 30) | ((size as libc::Ioctl) << 16) | (BASE << 8) | number
+/// `_IOC(direction, 'U', number, size)`, by the crate's one encoder
+/// ([`ioctl_request`]), as `uinput`'s are made.
+pub(crate) const fn request(direction: libc::Ioctl, number: u8, size: usize) -> libc::Ioctl {
+    ioctl_request(direction, BASE, number, size)
 }
 
 /// `USBDEVFS_CONTROL`: `_IOWR('U', 0, struct usbdevfs_ctrltransfer)`.
-pub(crate) const CONTROL: libc::Ioctl = request(READ | WRITE, 0, size_of::<ControlTransfer>());
+pub(crate) const CONTROL: libc::Ioctl =
+    request(IOC_READ | IOC_WRITE, 0, size_of::<ControlTransfer>());
 /// `USBDEVFS_BULK`: `_IOWR('U', 2, struct usbdevfs_bulktransfer)`.
-pub(crate) const BULK: libc::Ioctl = request(READ | WRITE, 2, size_of::<BulkTransfer>());
+pub(crate) const BULK: libc::Ioctl = request(IOC_READ | IOC_WRITE, 2, size_of::<BulkTransfer>());
 /// `USBDEVFS_SETINTERFACE`: `_IOR('U', 4, struct usbdevfs_setinterface)`.
-pub(crate) const SET_INTERFACE: libc::Ioctl = request(READ, 4, size_of::<SetInterface>());
+pub(crate) const SET_INTERFACE: libc::Ioctl = request(IOC_READ, 4, size_of::<SetInterface>());
 /// `USBDEVFS_RELEASEINTERFACE`: `_IOR('U', 16, unsigned int)`.
-pub(crate) const RELEASE_INTERFACE: libc::Ioctl = request(READ, 16, size_of::<libc::c_uint>());
+pub(crate) const RELEASE_INTERFACE: libc::Ioctl = request(IOC_READ, 16, size_of::<libc::c_uint>());
 /// `USBDEVFS_RESET`: `_IO('U', 20)`.
-pub(crate) const RESET: libc::Ioctl = request(NONE, 20, 0);
+pub(crate) const RESET: libc::Ioctl = request(IOC_NONE, 20, 0);
 /// `USBDEVFS_DISCONNECT_CLAIM`: `_IOR('U', 27, struct
 /// usbdevfs_disconnect_claim)`.
-pub(crate) const DISCONNECT_CLAIM: libc::Ioctl = request(READ, 27, size_of::<DisconnectClaim>());
+pub(crate) const DISCONNECT_CLAIM: libc::Ioctl =
+    request(IOC_READ, 27, size_of::<DisconnectClaim>());
 
 /// `USBDEVFS_MAXDRIVERNAME`: a driver's name without its NUL.
 pub(crate) const DRIVER_NAME: usize = 255;

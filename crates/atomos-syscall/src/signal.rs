@@ -75,7 +75,10 @@ impl SignalSet {
 
     /// The signals in it, by their numbers, lowest first.
     fn numbers(self) -> impl Iterator<Item = i32> {
-        (1..=64).filter(move |number| self.members & (1 << (number - 1)) != 0)
+        (1..=64)
+            .zip(0..u64::BITS)
+            .filter(move |&(_, bit)| self.members & (1 << bit) != 0)
+            .map(|(number, _)| number)
     }
 
     /// The set as the C library holds it.
@@ -103,7 +106,11 @@ impl SignalSet {
     /// [`Signal::from_raw`] takes any number the kernel says.
     const fn bit(signal: Signal) -> Option<u64> {
         match signal.as_raw() {
-            number @ (1..=31 | 34..=64) => Some(1 << (number - 1)),
+            // Bit `number - 1`: the top bit turned `number` places on,
+            // which brings signal 1's round to bit nought.
+            number @ (1..=31 | 34..=64) => {
+                Some(1_u64.rotate_right(1).rotate_left(number.unsigned_abs()))
+            }
             _ => None,
         }
     }

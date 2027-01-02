@@ -49,6 +49,17 @@
 
 #![deny(unsafe_code)]
 
+// The one target: the seccomp table holds x86-64's system call numbers and
+// its filter checks `AUDIT_ARCH_X86_64`, the ioctl requests and layouts are
+// x86-64's with glibc, so a build for another target would compile and call
+// by wrong numbers. atomos runs on one machine type, an x86-64 PC (Q-405).
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu")))]
+compile_error!(
+    "atomos-syscall is built for x86_64-unknown-linux-gnu alone: atomos runs on one machine type, an \
+     x86-64 PC (Q-405), and the crate's system call numbers, ioctl requests and layouts are that \
+     target's"
+);
+
 pub mod bpf;
 pub mod device_mapper;
 pub mod dmabuf;

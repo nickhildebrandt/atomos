@@ -293,6 +293,102 @@ fn owned_long(returned: libc::c_long) -> Result<OwnedFd, Errno> {
     owned(libc::c_int::try_from(descriptor).map_err(|_| Errno::INVAL)?)
 }
 
+/// `_IOC_NONE`: a request of ioctl(2) without an argument.
+pub(crate) const IOC_NONE: libc::Ioctl = 0;
+
+/// `_IOC_WRITE`: a request whose argument the kernel reads.
+pub(crate) const IOC_WRITE: libc::Ioctl = 1;
+
+/// `_IOC_READ`: a request whose argument the kernel writes.
+pub(crate) const IOC_READ: libc::Ioctl = 2;
+
+/// `_IOC_SIZEBITS`: the bits a request has for its argument's size.
+const IOC_SIZE_BITS: u32 = 14;
+
+/// `_IOC(direction, kind, number, size)` of `asm-generic/ioctl.h`: a
+/// request of ioctl(2), its direction in the two bits from 30, its
+/// argument's size in the 14 from 16, the driver's type byte from 8 and
+/// the request's number from 0. The crate's one encoder of requests, not
+/// the C library's or libc's: every request the crate names is a constant
+/// of it. A size its 14 bits cannot hold would run into the direction's
+/// bits, and is refused -- at compile time, for every request is a
+/// constant.
+pub(crate) const fn ioctl_request(
+    direction: libc::Ioctl,
+    kind: u8,
+    number: u8,
+    size: usize,
+) -> libc::Ioctl {
+    assert!(
+        size < 1 << IOC_SIZE_BITS,
+        "an argument too large for a request's size"
+    );
+    (direction << 30)
+        | ((size as libc::Ioctl) << 16)
+        | ((kind as libc::Ioctl) << 8)
+        | number as libc::Ioctl
+}
+
+/// `BPF_LD | BPF_W | BPF_ABS`: a load at a fixed offset, of a word where
+/// no size's bits are added -- a socket filter's of the packet, a seccomp
+/// filter's of the call's `struct seccomp_data`.
+pub(crate) const BPF_LOAD_ABSOLUTE: u16 = 0x20;
+
+/// `BPF_JMP | BPF_JEQ | BPF_K`: a jump on what was loaded being a constant.
+pub(crate) const BPF_JUMP_IF_EQUAL: u16 = 0x15;
+
+/// `BPF_JMP | BPF_JGE | BPF_K`: a jump on what was loaded being at least a
+/// constant.
+pub(crate) const BPF_JUMP_IF_AT_LEAST: u16 = 0x35;
+
+/// `BPF_RET | BPF_K`: a constant answered.
+pub(crate) const BPF_RETURN: u16 = 0x06;
+
+/// One instruction of a classic BPF program, `struct sock_filter`, as a
+/// socket's filter and a seccomp filter alike hand it to the kernel: the
+/// crate's one encoding of it, beneath `net::filter::Instruction` and
+/// `seccomp::Instruction`, which say which kinds each makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct SockFilter {
+    /// `code`: the operation.
+    pub(crate) code: u16,
+    /// `jt`: the instructions passed over where a jump's comparison holds.
+    pub(crate) jump_if_true: u8,
+    /// `jf`: those passed over where it does not.
+    pub(crate) jump_if_false: u8,
+    /// `k`: the constant.
+    pub(crate) constant: u32,
+}
+
+impl SockFilter {
+    /// An instruction of its four fields.
+    pub(crate) const fn of(code: u16, constant: u32, jump_if_true: u8, jump_if_false: u8) -> Self {
+        Self {
+            code,
+            jump_if_true,
+            jump_if_false,
+            constant,
+        }
+    }
+
+    /// The instruction as the kernel reads it.
+    const fn raw(self) -> libc::sock_filter {
+        libc::sock_filter {
+            code: self.code,
+            jt: self.jump_if_true,
+            jf: self.jump_if_false,
+            k: self.constant,
+        }
+    }
+}
+
+/// A program of instructions as the kernel reads it.
+pub(crate) fn sock_filters(
+    program: impl IntoIterator<Item = SockFilter>,
+) -> Vec<libc::sock_filter> {
+    program.into_iter().map(SockFilter::raw).collect()
+}
+
 /// A value the C library takes a pointer to and fills, all zero until
 /// then (SC-4).
 fn zeroed<T: Zeroable>() -> T {
@@ -373,7 +469,27 @@ unsafe impl Zeroable for libc::ptp_sys_offset {}
 mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{checked, checked_long, counted, owned_long, returned};
+    use super::{
+        IOC_READ, IOC_WRITE, checked, checked_long, counted, ioctl_request, owned_long, returned,
+    };
+
+    /// Technique: boundary (the largest size the request's 14 bits hold,
+    /// and one more). Oracle: specification -- `_IOC` of
+    /// `asm-generic/ioctl.h`: `_IOC_SIZEBITS` is 14, and a size of
+    /// `1 << 14` would set the direction's low bit.
+    #[test]
+    fn a_request_holds_a_size_within_its_fourteen_bits() {
+        assert_eq!(
+            ioctl_request(IOC_READ | IOC_WRITE, b'd', 0xA0, (1 << 14) - 1),
+            0xFFFF_64A0
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "an argument too large for a request's size")]
+    fn a_size_past_a_request_s_fourteen_bits_is_refused() {
+        let _ = ioctl_request(IOC_READ | IOC_WRITE, b'd', 0xA0, 1 << 14);
+    }
 
     #[test]
     fn a_failed_result_is_the_errno_the_call_set() {

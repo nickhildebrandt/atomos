@@ -358,8 +358,8 @@ impl Announcements {
         let mut changed = false;
         loop {
             match atomos_syscall::net::recv(&self.socket, &mut self.buffer, RecvFlags::empty()) {
-                Ok((size, _)) => {
-                    changed |= heard(&self.buffer[..size]);
+                Ok(came) => {
+                    changed |= heard(&self.buffer[..came.length]);
                 }
                 Err(errno) if errno == Errno::AGAIN => return Ok(changed),
                 Err(errno) if errno == Errno::NOBUFS => changed = true,

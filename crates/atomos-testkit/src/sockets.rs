@@ -252,7 +252,7 @@ fn part<'a>(
 ) -> Result<&'a [u8], std::io::Error> {
     let length = received(
         atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC)
-            .map(|(_, length)| length),
+            .map(|came| came.full_length),
         sequence,
     )?;
     buffer

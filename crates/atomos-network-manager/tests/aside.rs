@@ -562,9 +562,10 @@ impl Fib {
         let mut answer = request.answer();
         let mut found = None;
         loop {
-            let (size, _) =
+            let size =
                 atomos_syscall::net::recv(&self.asking, &mut self.buffer, RecvFlags::empty())
-                    .expect("the kernel's answer, queued before this receive");
+                    .expect("the kernel's answer, queued before this receive")
+                    .length;
             let heard = answer.read(&self.buffer[..size], |message: RouteNetlinkMessage| {
                 if let RouteNetlinkMessage::NewRoute(message) = message {
                     found = found.or_else(|| read_route(&message));

@@ -6,9 +6,10 @@
 use proptest::prelude::*;
 
 use super::{
-    Asked, CLIPPY_FUZZ, CLIPPY_PANICS, CLIPPY_PRODUCT, CORES, COVERAGE, FLAKES, GIB, Job,
-    MANUAL_BROWSER, Need, OWN, RUSTDOC_EDITED, Set, TARGET, TESTS, Tests, Work, deps, gaps_written,
-    jobs_of, listed, need_of, needed, own, plan, rules_need, rules_threads,
+    Asked, CLIPPY_FUZZ, CLIPPY_PANICS, CLIPPY_PANICS_SYSCALL, CLIPPY_PRODUCT, CORES, COVERAGE,
+    FLAKES, GIB, Job, MANUAL_BROWSER, Need, OWN, PANIC_FREE, RUSTDOC_EDITED, Set, TARGET, TESTS,
+    Tests, Work, deps, gaps_written, jobs_of, listed, need_of, needed, own, plan, rules_need,
+    rules_threads,
 };
 use crate::allotment::Allotment;
 use crate::commits::Messages;
@@ -220,6 +221,76 @@ fn the_packages_a_change_edits_are_planned_first_in_a_directory_of_their_own() {
     );
 }
 
+/// Verifies: REQ-CI-774. Technique: equivalence partitioning by tier.
+/// Oracle: the table of the crates held free of reachable panics
+/// (archreview-r104 R104-18 item 5) -- each row a job of the clippy
+/// stage over its own crates with its own lints, in a directory of its
+/// own, first in the stage in the table's order.
+#[test]
+fn each_row_of_the_panic_free_crates_is_a_job_of_its_own() {
+    let large = machine(64, 128);
+    for tier in [Tier::Feature, Tier::Release] {
+        let planned = plan(
+            &Asked {
+                tier: Some(tier),
+                ..Asked::default()
+            },
+            &large,
+            Inputs::default(),
+        );
+        let job = |id: &str| {
+            planned
+                .jobs
+                .iter()
+                .find(|job| job.id() == id)
+                .unwrap_or_else(|| panic!("{id} planned in {tier:?}"))
+        };
+        // The crates held free of reachable panics, a job a row of the
+        // table, its own crates alone, each in a directory of its own:
+        // the compositor's protocol code, and the kernel's interface,
+        // held to overflow besides.
+        for (id, does, build) in [
+            (
+                "clippy/wayland-panics",
+                "cargo --locked clippy -p atomos-wayland -p atomos-wayland-server --no-deps \
+                 --lib -- -D clippy::indexing_slicing -D clippy::panic, started by the driver",
+                CLIPPY_PANICS,
+            ),
+            (
+                "clippy/syscall-panics",
+                "cargo --locked clippy -p atomos-syscall -p atomos-syscall-process --no-deps \
+                 --lib -- -D clippy::indexing_slicing -D clippy::panic -D \
+                 clippy::arithmetic_side_effects, started by the driver",
+                CLIPPY_PANICS_SYSCALL,
+            ),
+        ] {
+            let panics = job(id);
+            assert_eq!(panics.does(), does);
+            assert_eq!(panics.need.build, Some(build));
+            assert_eq!(panics.need.builds(), format!(", builds in {build}"));
+            // A gibibyte, not the workspace passes' 8.
+            assert_eq!(
+                (panics.need.cores, panics.need.memory),
+                (1, GIB),
+                "{id} in {tier:?}"
+            );
+            assert_eq!(panics.need.tests, Tests::None);
+        }
+        // In the table's order, first in the stage.
+        let clippy: Vec<&str> = planned
+            .jobs
+            .iter()
+            .filter(|job| job.stage == Stage::Clippy)
+            .map(|job| job.name)
+            .collect();
+        assert_eq!(
+            clippy.get(..PANIC_FREE.len()),
+            Some(&["wayland-panics", "syscall-panics"][..]),
+            "{tier:?}"
+        );
+    }
+}
+
 /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
 /// tier. Oracle: the stage table of CONTRIBUTING §10 -- stages 2 and 3 run
 /// the doc tests and replay the fuzz targets' corpora, stage 1 neither, and
@@ -260,23 +331,6 @@ fn stages_2_and_3_run_the_doc_tests_and_replay_the_corpora() {
             "rustdoc's tests on an eighth of the machine's cores"
         );
         assert_eq!(doctests.need.build, Some(TARGET));
-        // The compositor's protocol code held to no reachable panic, its
-        // own crates alone, in a directory of its own.
-        let panics = job("clippy/wayland-panics");
-        assert_eq!(
-            panics.does(),
-            "cargo --locked clippy -p atomos-wayland -p atomos-wayland-server --no-deps --lib \
-             -- -D clippy::indexing_slicing -D clippy::panic, started by the driver"
-        );
-        assert_eq!(panics.need.build, Some(CLIPPY_PANICS));
-        assert_eq!(panics.need.builds(), ", builds in target/clippy-panics");
-        // Its own measured gibibyte, not the workspace passes' 8.
-        assert_eq!(
-            (panics.need.cores, panics.need.memory),
-            (1, GIB),
-            "{tier:?}"
-        );
-        assert_eq!(panics.need.tests, Tests::None);
         let replay = job("replay/corpus");
         assert_eq!(replay.work, Work::Replay);
         assert_eq!(
@@ -1100,12 +1154,18 @@ fn the_plan_names_every_directory_a_stage_builds_in() {
         ", builds in target/mutation-copies"
     );
     // Each of clippy's configurations -- the workspace's pass, the
-    // product's, the fuzz workspace's and the protocol code's -- builds
-    // in a directory no other of them writes, so that none checks a
-    // crate again after another, the sanitizers' targets in theirs and
-    // the products' refusals in theirs;
-    // no other stage builds in clippy's, nor in the mutants' copies.
-    let clippy_own = [CLIPPY_PRODUCT, CLIPPY_FUZZ, CLIPPY_PANICS];
+    // product's, the fuzz workspace's and each row's of the crates held
+    // free of reachable panics -- builds in a directory no other of
+    // them writes, so that none checks a crate again after another, the
+    // sanitizers' targets in theirs and the products' refusals in
+    // theirs; no other stage builds in clippy's, nor in the mutants'
+    // copies.
+    let clippy_own = [
+        CLIPPY_PRODUCT,
+        CLIPPY_FUZZ,
+        CLIPPY_PANICS,
+        CLIPPY_PANICS_SYSCALL,
+    ];
     for tier in Tier::ALL {
         for stage in Stage::ALL {
             let need = need_of(stage, tier, &machine);
@@ -1123,11 +1183,12 @@ fn the_plan_names_every_directory_a_stage_builds_in() {
                         "target",
                         "target/clippy-fuzz",
                         "target/clippy-panics",
+                        "target/clippy-panics-syscall",
                         "target/clippy-product",
                         "target/clippy-refusals",
                         "target/sanitizers"
                     ],
-                    "{tier:?}: six directories, each another"
+                    "{tier:?}: seven directories, each another"
                 );
             } else {
                 if stage == Stage::Mutation {
@@ -1146,6 +1207,14 @@ fn the_plan_names_every_directory_a_stage_builds_in() {
             }
         }
     }
+}
+
+/// Verifies: REQ-CI-774. Technique: partition by clippy's jobs. Oracle:
+/// specification -- the plan says of each job the directories its
+/// cargo writes, each of clippy's configurations its own.
+#[test]
+fn each_of_clippy_s_jobs_says_the_directory_it_builds_in() {
+    let machine = machine(64, 128);
     let planned = plan(
         &Asked {
             tier: Some(Tier::Feature),
@@ -1172,6 +1241,11 @@ fn the_plan_names_every_directory_a_stage_builds_in() {
     assert_eq!(
         line("clippy/wayland-panics"),
         "1 core, 1\u{a0}GiB, builds in target/clippy-panics; named",
+        "{planned}"
+    );
+    assert_eq!(
+        line("clippy/syscall-panics"),
+        "1 core, 1\u{a0}GiB, builds in target/clippy-panics-syscall; named",
         "{planned}"
     );
     assert_eq!(

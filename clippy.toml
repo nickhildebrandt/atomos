@@ -107,11 +107,10 @@ disallowed-methods = [
     { path = "atomos_syscall::fs::fchmodat2", reason = "changes a file's bits by Linux 6.6's call, which the image's kernel has and a build machine's may not: the image's own commands alone (roadmap M24.31, decision 0125)", allow-invalid = true },
     # The userfaultfd of atomos-syscall, which holds atomos-syscall-process's
     # SC-20 to the kernel -- a shared mapping of a memory file sealed against
-    # writing is refused registration -- and which no program of an image opens:
-    # its crate's process test asks it on the build machines' kernel, and the
-    # test daemon's claim `desktop:fonts/mapped` is to ask it on the image's own
-    # (the coordinator's ruling of 2026-12-29 on SC-20).
-    { path = "atomos_syscall::userfaultfd::Userfaultfd::open", reason = "opens a userfaultfd, through which a process fills the pages of the ranges it registers: the tests that hold atomos-syscall-process's SC-20 to the kernel alone, never a program of an image but the test daemon (§3)", allow-invalid = true },
+    # writing is refused registration. One test may use it (the owner's uf-1,
+    # D-20261230-0015-6): atomos-syscall's system test alone, on the build
+    # machines' kernel; no program of the finished system gets it.
+    { path = "atomos_syscall::userfaultfd::Userfaultfd::open", reason = "opens a userfaultfd, through which a process fills the pages of the ranges it registers: atomos-syscall's system test alone, which holds atomos-syscall-process's SC-20 to the build machines' kernel; no program of the finished system gets it (the owner's uf-1, D-20261230-0015-6; §3)", allow-invalid = true },
     # The effective set of a thread that holds a capability permitted is made
     # by one way, set_effective_capabilities: emptied before the thread reads
     # what another sends it, raised for the steps that take the capability
@@ -312,8 +311,6 @@ disallowed-methods = [
     { path = "std::os::unix::net::UnixStream::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
     { path = "std::os::unix::net::UnixDatagram::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
     { path = "std::os::unix::net::UnixDatagram::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
-    { path = "socket2::Socket::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "socket2::Socket::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "atomos_syscall::net::sockopt::set_socket_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "atomos_cryptography::tls::Socket::set_read_timeout", reason = "Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "atomos_cryptography::tls::Socket::set_write_timeout", reason = "Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },

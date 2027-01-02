@@ -95,8 +95,7 @@ pub fn read(input: &[u8]) -> Result<Meminfo, Error> {
     // from another root than this machine's, and a check over every line
     // before would cost as the square of their number.
     let mut named = BTreeSet::new();
-    for (index, written) in input.split(|byte| *byte == b'\n').enumerate() {
-        let line = index + 1;
+    for (line, written) in (1_usize..).zip(input.split(|byte| *byte == b'\n')) {
         let (name, bytes) = entry(written).ok_or(Error::Malformed { line })?;
         if !named.insert(name.clone()) {
             return Err(Error::Repeated { line });
@@ -109,12 +108,14 @@ pub fn read(input: &[u8]) -> Result<Meminfo, Error> {
 /// A line's name and its size in bytes, none for a count; nothing where it
 /// is no line the kernel writes.
 fn entry(written: &[u8]) -> Option<(String, Option<u64>)> {
-    let colon = written.iter().position(|byte| *byte == b':')?;
-    let (name, rest) = (&written[..colon], &written[colon + 1..]);
+    let mut halves = written.splitn(2, |byte| *byte == b':');
+    let (name, mut rest) = (halves.next()?, halves.next()?);
     if name.is_empty() || !name.iter().all(u8::is_ascii_graphic) {
         return None;
     }
-    let rest = &rest[rest.iter().take_while(|byte| **byte == b' ').count()..];
+    while let [b' ', after @ ..] = rest {
+        rest = after;
+    }
     let (digits, kibibytes) = match rest.strip_suffix(b" kB") {
         Some(digits) => (digits, true),
         None => (rest, false),
@@ -131,14 +132,12 @@ fn entry(written: &[u8]) -> Option<(String, Option<u64>)> {
 /// The number decimal digits say, as the kernel writes one -- no zero
 /// before another digit -- within 64 bits; nothing for anything else.
 fn decimal(digits: &[u8]) -> Option<u64> {
-    if digits.is_empty()
-        || !digits.iter().all(u8::is_ascii_digit)
-        || (digits.len() > 1 && digits[0] == b'0')
-    {
+    if digits.is_empty() || (digits.len() > 1 && digits.starts_with(b"0")) {
         return None;
     }
     digits.iter().try_fold(0_u64, |value, digit| {
-        value.checked_mul(10)?.checked_add(u64::from(digit - b'0'))
+        let digit = char::from(*digit).to_digit(10)?;
+        value.checked_mul(10)?.checked_add(u64::from(digit))
     })
 }
 

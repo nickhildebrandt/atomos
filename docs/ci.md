@@ -439,11 +439,14 @@ listening system bus and holds that a job never reaches it. contract,
 clippy's workspace pass, docbuild, effect and package build in cargo's
 target directory; affected, mechanism and the release tier's flakes the
 test programs in `target/tests`, stage 2's flakes in `target/flakes`,
-clippy's pass over the compositor's protocol code in
-`target/clippy-panics`, the rustdoc stage in `target/rustdoc-edited`, each
-of which the driver hands them as `CARGO_TARGET_DIR`; coverage (`target/llvm-cov-continuous`), replay
-(`fuzz/target`, where fuzz builds plain the targets that saved a crash)
-and fuzz (`fuzz/target-afl`) each in one of their own,
+clippy's passes over the crates held free of reachable panics, one
+directory for each row of their table (`target/clippy-panics` for the
+compositor's protocol code, `target/clippy-panics-syscall` for the
+kernel's interface), the rustdoc stage in `target/rustdoc-edited`, each
+of which the driver hands them as `CARGO_TARGET_DIR`; coverage
+(`target/llvm-cov-continuous`), replay (`fuzz/target`, where fuzz builds
+plain the targets that saved a crash) and fuzz (`fuzz/target-afl`) each
+in one of their own,
 and mutation in a copy of the checkout for each three cores under
 `/var/tmp`; the rest build nothing. The plan names every directory a stage
 builds in. The release tier's coverage, which boots the machines of
@@ -476,8 +479,9 @@ configuration of its own -- flags or lints cargo writes into every crate's
 fingerprint, so that two in one directory would each build everything
 again after the other: clippy's pass over the product's code
 (`target/clippy-product`), its pass over the fuzz workspace with AFL's
-`--cfg fuzzing` (`target/clippy-fuzz`) and its job over the compositor's
-protocol code (`target/clippy-panics`) -- or where it is the test programs',
+`--cfg fuzzing` (`target/clippy-fuzz`) and its jobs over the crates held
+free of reachable panics (`target/clippy-panics`,
+`target/clippy-panics-syscall`) -- or where it is the test programs',
 which no other stage reads and which waited for the checks' builds before
 every test (stage2order, roadmap M0.344: on 2026-12-24 the affected tests
 started at 880 s of a 2,515 s run in the median), or where its selection

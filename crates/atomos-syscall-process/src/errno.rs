@@ -193,7 +193,8 @@ impl Errno {
         NAMES
             .binary_search_by_key(&self.0, |&(number, _)| number)
             .ok()
-            .map(|at| NAMES[at].1)
+            .and_then(|at| NAMES.get(at))
+            .map(|&(_, name)| name)
     }
 
     /// The kind of I/O error the number is.

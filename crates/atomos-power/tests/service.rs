@@ -57,7 +57,8 @@ struct Service {
 
 /// The kernel's announcements, as the test sends them on `heard`.
 fn kernel(heard: OwnedFd) -> Kernel {
-    Kernel::over(heard).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    Kernel::over(heard, atomos_testkit::uevent::played)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A stream pair: the test's end, and the service's.

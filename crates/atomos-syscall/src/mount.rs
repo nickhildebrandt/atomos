@@ -295,7 +295,9 @@ pub fn fsmount(context: impl AsFd, attributes: MountAttributes) -> Result<OwnedF
 /// directory. An absolute `target` is looked up from the root and
 /// `directory` is not consulted, as the call does with every `*at` name.
 /// A `directory` opened in another mount namespace's tree than the
-/// caller's is refused, as the call refuses a target there.
+/// caller's is refused, as the call refuses a target there. Called outside
+/// this crate by atomos-document-store's tests `mounted` and `service` and
+/// their common `served`.
 ///
 /// # Errors
 ///

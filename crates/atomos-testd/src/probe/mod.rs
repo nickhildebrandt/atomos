@@ -1851,8 +1851,8 @@ pub(super) fn handed_until(
         let mut ready = [PollFd::new(&socket, PollFlags::IN)];
         let woke = poll(&mut ready, Some(&timeout))?;
         if woke > 0 {
-            let (_, length) =
-                atomos_syscall::net::recv(&socket, &mut packet[..], RecvFlags::empty())?;
+            let length =
+                atomos_syscall::net::recv(&socket, &mut packet[..], RecvFlags::empty())?.length;
             if length == 0 {
                 return Ok(false);
             }

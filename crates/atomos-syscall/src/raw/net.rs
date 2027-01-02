@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/net/sockopt.rs`,
-//! `src/backend/libc/net/syscalls.rs`; `recvmmsg`, `sendmmsg`, the socket
-//! filters, `if_nameindex` and `getaddrinfo` are atomos's own.
+//! `src/backend/libc/net/syscalls.rs`; `recvmmsg`, the socket filters,
+//! `if_nameindex` and `getaddrinfo` are atomos's own.
 //!
 //! Sockets: made, bound, connected, listened on, accepted, sent and
 //! received on -- a message with its control messages among them -- their
@@ -169,34 +169,57 @@ pub(crate) fn send(socket: BorrowedFd<'_>, data: &[u8]) -> Result<usize, Errno> 
     })
 }
 
-/// `recvfrom(2)`, and the sender's address where `address` is given: how
-/// many bytes came, which may be more than the buffer with `MSG_TRUNC`,
-/// and the address's length.
-pub(crate) fn recvfrom(
+/// `recvmsg(2)` into `buffer` with no control data, and the sender's
+/// address into `address` where it is given: what `recv(2)` and
+/// `recvfrom(2)` receive, with the message's flags, which they do not
+/// return.
+pub(crate) fn recvmsg_data(
     socket: BorrowedFd<'_>,
     buffer: &mut [u8],
     flags: i32,
     address: Option<&mut [u8; crate::net::LONGEST]>,
-) -> Result<(usize, usize), Errno> {
-    let mut length = libc::socklen_t::try_from(crate::net::LONGEST).map_err(|_| Errno::INVAL)?;
-    let (pointer, length_pointer) = match address {
-        Some(address) => (address.as_mut_ptr().cast(), &raw mut length),
-        None => (std::ptr::null_mut(), std::ptr::null_mut()),
+) -> Result<Came, Errno> {
+    let mut vector = libc::iovec {
+        iov_base: buffer.as_mut_ptr().cast(),
+        iov_len: buffer.len(),
     };
-    // SAFETY: SC-2; SC-3 -- the buffer and its length, the count read
-    // clamped by the caller; SC-6 -- the address's buffer and its length,
-    // or two null pointers, which the call takes as "not asked for".
-    let received = counted(unsafe {
-        libc::recvfrom(
-            socket.as_raw_fd(),
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-            flags,
-            pointer,
-            length_pointer,
-        )
-    })?;
-    Ok((received, usize::try_from(length).unwrap_or(0)))
+    let mut message: libc::msghdr = zeroed();
+    if let Some(address) = address {
+        message.msg_name = address.as_mut_ptr().cast();
+        message.msg_namelen = length(address)?;
+    }
+    message.msg_iov = &raw mut vector;
+    message.msg_iovlen = 1;
+    // SAFETY: SC-2; SC-3 -- the one `iovec` is the buffer and its length,
+    // the count returned clamped by the caller; SC-4 -- a `msghdr` of this
+    // frame, borrowed for the call alone, with no control data, so that
+    // the kernel installs no descriptor; SC-6 -- the address's buffer and
+    // its length, which the call sets to what it wrote, clamped below, or
+    // a null name and a length of nought, which the call takes as "not
+    // asked for".
+    let received = counted(unsafe { libc::recvmsg(socket.as_raw_fd(), &raw mut message, flags) })?;
+    Ok(Came {
+        full_length: received,
+        address: usize::try_from(message.msg_namelen)
+            .unwrap_or(0)
+            .min(crate::net::LONGEST),
+        flags: message.msg_flags,
+    })
+}
+
+/// What a `recvmsg(2)` without control data said: the count the kernel
+/// returned -- more than the buffer's length with `MSG_TRUNC` on a datagram
+/// it cut, clamped by the caller before it indexes (SC-3) --, the length of
+/// the sender's address, and the message's flags, which say a cut
+/// (`MSG_TRUNC`) whatever the call asked.
+pub(crate) struct Came {
+    /// The count the kernel returned.
+    pub(crate) full_length: usize,
+    /// The sender's address's length, clamped to its buffer; nought where
+    /// none was asked for.
+    pub(crate) address: usize,
+    /// The message's flags.
+    pub(crate) flags: i32,
 }
 
 /// `sendmsg(2)` of `data`, with `descriptors` beside it as one
@@ -295,8 +318,9 @@ pub(crate) fn recvmsg(
             flags | libc::MSG_CMSG_CLOEXEC,
         )
     })?;
-    let written = message.msg_controllen.min(control.len());
-    let read = crate::net::message::ControlMessages::of(&control[..written]);
+    // What the kernel says it wrote, clamped to the buffer (SC-10).
+    control.truncate(message.msg_controllen);
+    let read = crate::net::message::ControlMessages::of(&control);
     let descriptors = read
         .numbers
         .into_iter()
@@ -328,7 +352,7 @@ pub(crate) fn sendmsg_vectored(
     socket: BorrowedFd<'_>,
     parts: &[std::io::IoSlice<'_>],
 ) -> Result<usize, Errno> {
-    let parts = &parts[..parts.len().min(MOST_PARTS)];
+    let parts = parts.get(..MOST_PARTS).unwrap_or(parts);
     let mut message: libc::msghdr = zeroed();
     // An `IoSlice` is a `struct iovec` on Unix, the standard library's
     // promise: the slice is the array the kernel reads.
@@ -344,7 +368,7 @@ pub(crate) fn sendmsg_vectored(
 /// `UIO_MAXIOV`: the most parts one `sendmsg(2)` takes.
 const MOST_PARTS: usize = 1024;
 
-/// The most messages one [`recvmmsg`] or [`sendmmsg`] makes room for.
+/// The most messages one [`recvmmsg`] makes room for.
 pub(crate) const MOST_MESSAGES: usize = 64;
 
 /// What `recvmmsg(2)` wrote of one message: the bytes that came, the
@@ -384,15 +408,19 @@ pub(crate) fn recvmmsg(
     control_size: usize,
     told: &mut [Told],
 ) -> Result<usize, Errno> {
-    if size == 0 || control_size == 0 {
+    // The rooms `data` and `control` hold: none of no bytes, refused.
+    let (Some(rooms), Some(controls)) = (
+        data.len().checked_div(size),
+        control.len().checked_div(control_size),
+    ) else {
         return Err(Errno::INVAL);
-    }
+    };
     let count = told
         .len()
         .min(MOST_MESSAGES)
-        .min(data.len() / size)
+        .min(rooms)
         .min(addresses.len())
-        .min(control.len() / control_size);
+        .min(controls);
     let mut vectors = [libc::iovec {
         iov_base: std::ptr::null_mut(),
         iov_len: 0,
@@ -455,65 +483,6 @@ pub(crate) fn recvmmsg(
         };
     }
     Ok(came)
-}
-
-/// One message [`sendmmsg`] sends: its bytes, the address it goes to and
-/// its control data, each in the kernel's form.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Outgoing<'a> {
-    /// What it carries.
-    pub(crate) data: &'a [u8],
-    /// Where it goes, an address's bytes (SC-6).
-    pub(crate) address: &'a [u8],
-    /// Its control data (SC-10), empty for none.
-    pub(crate) control: &'a [u8],
-}
-
-/// `sendmmsg(2)` with `MSG_DONTWAIT`: up to [`MOST_MESSAGES`] of
-/// `messages` sent in their order; how many went.
-pub(crate) fn sendmmsg(socket: BorrowedFd<'_>, messages: &[Outgoing<'_>]) -> Result<usize, Errno> {
-    let count = messages.len().min(MOST_MESSAGES);
-    let mut vectors = [libc::iovec {
-        iov_base: std::ptr::null_mut(),
-        iov_len: 0,
-    }; MOST_MESSAGES];
-    let mut headers: [libc::mmsghdr; MOST_MESSAGES] = std::array::from_fn(|_| libc::mmsghdr {
-        msg_hdr: zeroed(),
-        msg_len: 0,
-    });
-    for ((vector, header), message) in vectors
-        .iter_mut()
-        .zip(headers.iter_mut())
-        .zip(messages)
-        .take(count)
-    {
-        vector.iov_base = message.data.as_ptr().cast_mut().cast();
-        vector.iov_len = message.data.len();
-        header.msg_hdr.msg_name = message.address.as_ptr().cast_mut().cast();
-        header.msg_hdr.msg_namelen = length(message.address)?;
-        header.msg_hdr.msg_iov = std::ptr::from_mut(vector);
-        header.msg_hdr.msg_iovlen = 1;
-        if !message.control.is_empty() {
-            header.msg_hdr.msg_control = message.control.as_ptr().cast_mut().cast();
-            header.msg_hdr.msg_controllen = message.control.len();
-        }
-    }
-    let vlen = libc::c_uint::try_from(count).map_err(|_| Errno::INVAL)?;
-    // SAFETY: SC-2; SC-4 -- the `mmsghdr`s of this frame, `count` of them,
-    // each pointing at one message's data and its one `iovec`, its address
-    // and its control data, each borrowed for the call with its length,
-    // which the kernel only reads (it writes `msg_len` alone, a field of
-    // the frame's own headers); SC-6 for each address; SC-10 for each
-    // control data, written by `net::datagrams`.
-    let sent = checked(unsafe {
-        libc::sendmmsg(
-            socket.as_raw_fd(),
-            headers.as_mut_ptr(),
-            vlen,
-            libc::MSG_DONTWAIT,
-        )
-    })?;
-    Ok(usize::try_from(sent).unwrap_or(0).min(count))
 }
 
 /// `SO_ATTACH_REUSEPORT_CBPF` (the kernel's `asm-generic/socket.h`, 51),
@@ -593,8 +562,9 @@ pub(crate) unsafe trait OptionValue: Zeroable {}
 // IPV6_MULTICAST_IF, IPV6_MULTICAST_HOPS, SO_TIMESTAMPNS, TCP_KEEPIDLE and
 // TCP_KEEPINTVL, and the `unsigned int` of TCP_USER_TIMEOUT, of an `int`'s
 // size: the options `net::sockopt` reads and sets as one; of
-// SO_LOCK_FILTER, which `net::filter` sets; and of SO_BINDTOIFINDEX, which
-// `net::sockopt`'s tests read.
+// SO_LOCK_FILTER, which `net::filter` sets; of SO_BINDTOIFINDEX, which
+// `net::sockopt`'s tests read; and of IP_TOS, IPV6_TCLASS and UDP_SEGMENT,
+// which `net::datagrams`' tests set on the socket they send from.
 unsafe impl OptionValue for libc::c_int {}
 // SAFETY: SC-4 -- `struct timeval`, the type of SO_RCVTIMEO and
 // SO_SNDTIMEO.
@@ -709,7 +679,10 @@ pub(crate) fn getsockopt_groups(
             &raw mut length,
         )
     });
-    let said = usize::try_from(length).unwrap_or(0) / std::mem::size_of::<libc::gid_t>();
+    let said = usize::try_from(length)
+        .ok()
+        .and_then(|bytes| bytes.checked_div(std::mem::size_of::<libc::gid_t>()))
+        .unwrap_or(0);
     (returned.map(drop), said)
 }
 
@@ -773,7 +746,11 @@ pub(crate) fn interface_names() -> Result<Vec<(u32, Vec<u8>)>, Errno> {
         // by its NUL, read while the list lives.
         let name = unsafe { CStr::from_ptr(entry.if_name) };
         names.push((entry.if_index, name.to_bytes().to_vec()));
-        at += 1;
+        // The list ends with its empty entry long before a `usize` could.
+        let Some(next) = at.checked_add(1) else {
+            break;
+        };
+        at = next;
     }
     // SAFETY: SC-14 -- the list `if_nameindex` returned, freed once, after
     // its last read.

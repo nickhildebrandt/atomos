@@ -66,6 +66,16 @@
 
 pub mod accounting;
 pub mod bounded;
+// The one target: the error numbers' table of names is x86-64's, and the
+// crate's calls and layouts are that target's with glibc, so a build for
+// another target would compile and name errors wrongly. atomos runs on one
+// machine type, an x86-64 PC (Q-405).
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu")))]
+compile_error!(
+    "atomos-syscall-process is built for x86_64-unknown-linux-gnu alone: atomos runs on one machine \
+     type, an x86-64 PC (Q-405), and the crate's error numbers, calls and layouts are that target's"
+);
+
 pub mod control_group;
 mod errno;
 pub mod event;

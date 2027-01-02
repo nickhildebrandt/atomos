@@ -79,7 +79,7 @@ use std::time::Duration;
 
 use atomos_access::record::Mediator;
 use atomos_access::verdict::Grade;
-use atomos_syscall::net::netlink::audit;
+use atomos_netlink::audit;
 use atomos_syscall_process::Errno;
 use atomos_test_world::refusal::{self, Enforcer, Provoked, Record, Refusal, Seen as Said};
 
@@ -285,8 +285,8 @@ pub(crate) fn excused() -> BTreeSet<Refusal> {
 /// in its unit.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Places<'a> {
-    /// [`audit::status`].
-    pub(crate) status: fn(Duration) -> Result<audit::Status, Errno>,
+    /// [`crate::audit_status::audit_status`].
+    pub(crate) status: fn(Duration) -> Result<audit::Status, std::io::Error>,
     /// `journalctl`.
     pub(crate) journalctl: &'a str,
     /// [`RATE_LIMIT`].
@@ -311,7 +311,7 @@ pub(crate) struct Places<'a> {
 
 /// The machine this runs on.
 const MACHINE: Places<'static> = Places {
-    status: audit::status,
+    status: crate::audit_status::audit_status,
     journalctl: crate::journal::JOURNALCTL,
     rate_limit: RATE_LIMIT,
     audit_mode: AUDIT_MODE,
@@ -364,10 +364,10 @@ impl Reading {
     /// record still waiting for `kauditd` as the status was read is printed,
     /// and stored, by the time the journal is read.
     pub(crate) fn of(places: &Places<'_>) -> Self {
-        let status = (places.status)(STATUS_PATIENCE).map_err(|errno| {
+        let status = (places.status)(STATUS_PATIENCE).map_err(|error| {
             format!(
                 "the kernel's audit status could not be read (AUDIT_GET): {}",
-                atomos_error::said(&std::io::Error::from(errno))
+                atomos_error::said(&error)
             )
         });
         Self {
@@ -1370,7 +1370,7 @@ pub(crate) mod tests {
     use std::collections::BTreeSet;
 
     use atomos_access::record::Mediator;
-    use atomos_syscall::net::netlink::audit::Status;
+    use atomos_netlink::audit::Status;
     use atomos_test_world::refusal::{Provoked, Record, Refusal, Seen as Said};
 
     use super::{
@@ -2495,7 +2495,7 @@ pub(crate) mod tests {
         let logged = written("actions_logged", format!("{LOGGED}\n").as_bytes());
         let environ = written("environ", b"HOME=/\0SYSTEMD_LOG_SECCOMP=1\0TERM=linux\0");
         let places = Places {
-            status: |_| Err(atomos_syscall_process::Errno::PERM),
+            status: |_| Err(std::io::Error::from(atomos_syscall_process::Errno::PERM)),
             journalctl: &read,
             rate_limit: &rate_limit,
             audit_mode: "/nonexistent/audit",

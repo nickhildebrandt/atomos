@@ -263,12 +263,13 @@ pub(crate) fn table(family: u8, named: &str, dormant: bool) {
     let mut answer = table.answer();
     let mut buffer = vec![0; 4096];
     loop {
-        let (size, _) = atomos_syscall::net::recv(
+        let size = atomos_syscall::net::recv(
             &socket,
             &mut buffer,
             atomos_syscall::net::RecvFlags::empty(),
         )
-        .expect("the kernel's answer, queued within the send");
+        .expect("the kernel's answer, queued within the send")
+        .length;
         let heard = answer
             .read(&buffer[..size], |_: atomos_netlink::nftables::NfTables| {})
             .expect("the table made");
@@ -2058,12 +2059,13 @@ pub(crate) fn frame_heard(socket: &OwnedFd) -> Vec<u8> {
         "a frame within its timeout"
     );
     let mut buffer = vec![0; 2048];
-    let (taken, _) = atomos_syscall::net::recv(
+    let taken = atomos_syscall::net::recv(
         socket,
         &mut buffer,
         atomos_syscall::net::RecvFlags::DONTWAIT,
     )
-    .expect("a frame");
+    .expect("a frame")
+    .length;
     buffer.truncate(taken);
     buffer
 }

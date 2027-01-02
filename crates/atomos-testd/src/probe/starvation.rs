@@ -433,9 +433,10 @@ pub(crate) fn flood_discoveries(
 fn card_of_a_client(socket: impl AsFd, until: Instant) -> Result<SocketAddrAny, std::io::Error> {
     let mut frame = vec![0_u8; usize::from(u16::MAX)];
     while Instant::now() < until {
-        let (_, length, from) =
-            atomos_syscall::net::recvfrom(&socket, &mut frame[..], RecvFlags::DONTWAIT).or_else(
-                |error| {
+        let (length, from) =
+            atomos_syscall::net::recvfrom(&socket, &mut frame[..], RecvFlags::DONTWAIT)
+                .map(|(came, from)| (came.length, from))
+                .or_else(|error| {
                     if error == atomos_syscall_process::Errno::AGAIN {
                         #[expect(
                             clippy::disallowed_methods,
@@ -443,12 +444,11 @@ fn card_of_a_client(socket: impl AsFd, until: Instant) -> Result<SocketAddrAny, 
                                       event would be poll(2) on the socket, bounded by `until`"
                         )]
                         std::thread::sleep(Duration::from_millis(10));
-                        Ok((0, 0, None))
+                        Ok((0, None))
                     } else {
                         Err(error)
                     }
-                },
-            )?;
+                })?;
         if let (true, Some(from)) = (to_a_server(&frame[..length]), from) {
             return Ok(from);
         }

@@ -185,7 +185,8 @@ pub(super) fn connected(
             Waiting::Returns,
         )?;
         atomos_syscall::net::bind(&socket, &SocketAddrV4::new(from, 0))?;
-        let end = SocketAddrV4::try_from(atomos_syscall::net::getsockname(&socket)?)?;
+        let end = SocketAddrV4::try_from(atomos_syscall::net::getsockname(&socket)?)
+            .map_err(atomos_syscall::malformed::Unreadable::from)?;
         match atomos_syscall::net::connect(&socket, &to) {
             Ok(()) | Err(Errno::INPROGRESS) => begun.push((end, socket)),
             Err(_) => {}

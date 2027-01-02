@@ -737,8 +737,8 @@ fn received(channel: &OwnedFd, within: Duration) -> Option<Vec<u8>> {
     assert!(ready > 0, "nothing within {within:?}");
     let mut buffer = vec![0; answers::answer::MAXIMUM_ANSWER];
     match recv(channel, &mut buffer, RecvFlags::empty()) {
-        Ok((0, _)) | Err(_) => None,
-        Ok((put, _)) => Some(buffer[..put].to_vec()),
+        Ok(came) if came.length > 0 => Some(buffer[..came.length].to_vec()),
+        _ => None,
     }
 }
 

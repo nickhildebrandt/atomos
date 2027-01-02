@@ -12,7 +12,7 @@ use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{checked, owned};
+use super::{IOC_READ, IOC_WRITE, checked, ioctl_request, owned};
 
 /// `struct udmabuf_create`: the memfd, the flags, and the range of its
 /// pages the DMA-BUF is made of, as `linux/udmabuf.h` lays them out.
@@ -31,7 +31,7 @@ pub(crate) const UDMABUF_FLAGS_CLOEXEC: u32 = 0x01;
 /// `UDMABUF_CREATE`: `_IOW('u', 0x42, struct udmabuf_create)`, a request
 /// that writes nothing back, of the structure's own size.
 pub(crate) const UDMABUF_CREATE: libc::Ioctl =
-    (1 << 30) | ((size_of::<UdmabufCreate>() as libc::Ioctl) << 16) | (0x75 << 8) | 0x42;
+    ioctl_request(IOC_WRITE, b'u', 0x42, size_of::<UdmabufCreate>());
 
 /// `ioctl(UDMABUF_CREATE)` on `device`, `/dev/udmabuf`: the DMA-BUF the
 /// kernel made, owned (SC-5).
@@ -67,7 +67,7 @@ pub(crate) const SYNC_READ: u32 = 1;
 /// `DMA_BUF_IOCTL_EXPORT_SYNC_FILE`: `_IOWR('b', 2, struct
 /// dma_buf_export_sync_file)`, a request the kernel writes back to.
 pub(crate) const EXPORT_SYNC_FILE: libc::Ioctl =
-    (3 << 30) | ((size_of::<ExportSyncFile>() as libc::Ioctl) << 16) | (0x62 << 8) | 0x02;
+    ioctl_request(IOC_READ | IOC_WRITE, b'b', 2, size_of::<ExportSyncFile>());
 
 /// `ioctl(EXPORT_SYNC_FILE)` on `buffer`, a DMA-BUF: the
 /// sync file of the fences `flags` asks for, which the kernel makes

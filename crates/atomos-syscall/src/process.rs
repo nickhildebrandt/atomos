@@ -25,7 +25,10 @@ use crate::path::Argument;
 use crate::raw;
 use crate::raw::thread::IntegerOption;
 
-/// A user's ID.
+/// A user's ID, as the kernel said it (`getuid(2)`, a file's status):
+/// never `(uid_t) -1`, which names no user and which chown(2) reads as
+/// "leave the owner" -- [`fs::fchownat`](crate::fs::fchownat) is told that
+/// by `None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Uid(u32);
 
@@ -33,21 +36,6 @@ impl Uid {
     /// The user of an ID the kernel said.
     pub(crate) const fn from_raw(raw: u32) -> Self {
         Self(raw)
-    }
-
-    /// The user of the ID `raw` -- one a file or an account names.
-    ///
-    /// # Errors
-    ///
-    /// `EINVAL` for `u32::MAX`, `(uid_t) -1`, which names no user: chown(2)
-    /// reads it as "leave the owner", which [`fs::fchownat`](crate::fs::fchownat)
-    /// is told by `None`, never by an ID.
-    pub const fn new(raw: u32) -> Result<Self, Errno> {
-        if raw == u32::MAX {
-            Err(Errno::INVAL)
-        } else {
-            Ok(Self(raw))
-        }
     }
 
     /// The ID itself.
@@ -63,7 +51,8 @@ impl Uid {
     }
 }
 
-/// A group's ID.
+/// A group's ID, as the kernel said it: never `(gid_t) -1`, as a
+/// [`Uid`] is never a user's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Gid(u32);
 
@@ -71,20 +60,6 @@ impl Gid {
     /// The group of an ID the kernel said.
     pub(crate) const fn from_raw(raw: u32) -> Self {
         Self(raw)
-    }
-
-    /// The group of the ID `raw`.
-    ///
-    /// # Errors
-    ///
-    /// `EINVAL` for `u32::MAX`, `(gid_t) -1`, which names no group, as
-    /// [`Uid::new`] says of a user.
-    pub const fn new(raw: u32) -> Result<Self, Errno> {
-        if raw == u32::MAX {
-            Err(Errno::INVAL)
-        } else {
-            Ok(Self(raw))
-        }
     }
 
     /// The ID itself.
@@ -188,7 +163,8 @@ pub fn pidfd_ended(process: impl AsFd) -> Result<bool, Errno> {
 /// A thread another joined has left its code, and the kernel says it ended
 /// a moment later: this is the wait for that moment. A signal handled
 /// meanwhile ([`Errno::INTR`]) ends no wait: it is asked again for the
-/// time left.
+/// time left. Called outside this crate by atomos-realtime's test `held`
+/// and the common module of its tests.
 ///
 /// # Errors
 ///
@@ -278,6 +254,8 @@ pub fn getpid() -> Result<Pid, Errno> {
 /// process `process` names has open as `target`, close-on-exec. A number
 /// nobody owns as an `OwnedFd` -- one a C library hands out -- becomes an
 /// owned copy this way without being taken over: the kernel looks it up.
+/// Called outside this crate by the tests `program` of atomos-compositor
+/// and atomos-wake.
 ///
 /// # Errors
 ///
@@ -332,7 +310,9 @@ pub fn waitid_pidfd(
 /// only looks at a stopped child takes nothing from the one that reaps it.
 /// A stopped process runs no instruction of its own until it is continued
 /// or killed, so that nothing it does changes what it holds while that is
-/// read.
+/// read. Called outside this crate by atomos-compositor's test `program`,
+/// atomos-engine's unit tests of `watchdog`, atomos-testkit's unit tests of
+/// `run` and atomos-tui's test `prompt`.
 ///
 /// # Errors
 ///
@@ -470,7 +450,7 @@ pub enum SchedulingPolicy {
 
 impl SchedulingPolicy {
     /// Every policy.
-    pub const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Other,
         Self::Batch,
         Self::Idle,
@@ -542,8 +522,8 @@ pub fn sched_setscheduler(thread: Pid, scheduling: Scheduling) -> Result<(), Err
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::SRCH`] for no such thread.
-/// [`Errno::INVAL`] for a policy of none of [`SchedulingPolicy::ALL`],
-/// `SCHED_DEADLINE` among them, or a priority below nought, which the
+/// [`Errno::INVAL`] for a policy none of [`SchedulingPolicy`]'s variants
+/// names, `SCHED_DEADLINE` among them, or a priority below nought, which the
 /// kernel never says.
 pub fn sched_getscheduler(thread: Pid) -> Result<Scheduling, Errno> {
     let thread = thread.as_raw_nonzero().get();

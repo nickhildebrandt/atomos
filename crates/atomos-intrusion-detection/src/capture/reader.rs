@@ -160,12 +160,12 @@ impl Reader {
                 for frame in self.room.received() {
                     counters.frames += 1;
                     counters.bytes += frame.bytes.len() as u64;
-                    counters.cut += u64::from(frame.cut);
+                    counters.cut += u64::from(frame.data_cut);
                     visit(Received {
                         network: handed.network,
                         bytes: frame.bytes,
                         tag: frame.tag,
-                        cut: frame.cut,
+                        cut: frame.data_cut,
                         direction: direction(frame.from),
                     });
                 }

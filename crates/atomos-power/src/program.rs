@@ -249,6 +249,7 @@ pub const SUPPLIES: Matcher<'static> = Matcher::Subsystem(&[b"power_supply"]);
 pub struct Kernel {
     announcements: OwnedFd,
     buffer: Vec<u8>,
+    receive: uevent::Receive,
     /// What a wait for a time waits on: the boot clock counts the time
     /// suspended, which a wait's own timeout does not.
     timer: OwnedFd,
@@ -264,21 +265,26 @@ impl Kernel {
     /// [`Error::Listen`], where the kernel refuses.
     pub fn open() -> Result<Self, Error> {
         let socket = uevent::listen(Blocking::Returns, &SUPPLIES).map_err(Error::Listen)?;
-        Self::over(socket)
+        Self::over(socket, uevent::received)
     }
 
-    /// Announcements that come on `announcements`, which does not wait.
+    /// Announcements that come on `announcements`, which does not wait,
+    /// each read by `receive`: the kernel's socket, which [`Kernel::open`]
+    /// listens on, by `uevent::received`, whose reader takes only what the
+    /// kernel sent; a test's play of the kernel's datagrams on a socket
+    /// pair by the test's own.
     ///
     /// # Errors
     ///
     /// [`Error::Timer`], where the kernel makes no timer.
-    pub fn over(announcements: OwnedFd) -> Result<Self, Error> {
+    pub fn over(announcements: OwnedFd, receive: uevent::Receive) -> Result<Self, Error> {
         let timer =
             atomos_syscall::time::timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::NONBLOCK)
                 .map_err(Error::Timer)?;
         Ok(Self {
             announcements,
             buffer: vec![0; uevent::LONGEST],
+            receive,
             timer,
         })
     }
@@ -294,12 +300,16 @@ impl Kernel {
     /// [`Error::Ended`] where the socket ended, [`Error::Wait`] where it
     /// could not be read.
     fn drained(&mut self) -> Result<bool, Error> {
-        let [supply] = uevent::drain(&self.announcements, &mut self.buffer, [&SUPPLIES]).map_err(
-            |unheard| match unheard {
-                Unheard::Ended => Error::Ended,
-                Unheard::Failed(errno) => Error::Wait(errno),
-            },
-        )?;
+        let [supply] = uevent::drain(
+            self.receive,
+            &self.announcements,
+            &mut self.buffer,
+            [&SUPPLIES],
+        )
+        .map_err(|unheard| match unheard {
+            Unheard::Ended => Error::Ended,
+            Unheard::Failed(errno) => Error::Wait(errno),
+        })?;
         Ok(supply)
     }
 
@@ -1133,6 +1143,7 @@ mod tests {
 
     use atomos_journal::Priority;
     use atomos_syscall::net::netlink::uevent;
+    use atomos_testkit::uevent::played;
 
     use super::{Error, Kernel, told};
     use crate::critical::{HOLD, Turn};
@@ -1142,7 +1153,8 @@ mod tests {
     fn one_buffer_of_the_longest_announcement_is_kept_for_every_read() {
         let (sent, heard) = UnixDatagram::pair().expect("a pair of datagram sockets");
         heard.set_nonblocking(true).expect("reads that do not wait");
-        let mut kernel = Kernel::over(OwnedFd::from(heard)).expect("a timer of the boot clock");
+        let mut kernel =
+            Kernel::over(OwnedFd::from(heard), played).expect("a timer of the boot clock");
         let kept = (kernel.buffer.as_ptr(), uevent::LONGEST);
         let supply = b"change@/devices/LNXSYSTM:00/AC\0ACTION=change\0\
                        DEVPATH=/devices/LNXSYSTM:00/AC\0SUBSYSTEM=power_supply\0SEQNUM=4211\0";
@@ -1157,7 +1169,8 @@ mod tests {
     fn a_lost_or_unread_announcement_makes_the_supplies_be_read_and_an_end_ends() {
         let (sent, heard) = UnixDatagram::pair().expect("a pair of datagram sockets");
         heard.set_nonblocking(true).expect("reads that do not wait");
-        let mut kernel = Kernel::over(OwnedFd::from(heard)).expect("a timer of the boot clock");
+        let mut kernel =
+            Kernel::over(OwnedFd::from(heard), played).expect("a timer of the boot clock");
         let net =
             b"add@/devices/virtual/net/veth0\0ACTION=add\0DEVPATH=/devices/virtual/net/veth0\0\
                     SUBSYSTEM=net\0SEQNUM=4212\0";
@@ -1171,11 +1184,13 @@ mod tests {
         assert!(matches!(kernel.drained(), Ok(true)));
         let (written, read) = std::os::unix::net::UnixStream::pair().expect("a pair");
         written.shutdown(std::net::Shutdown::Write).expect("shut");
-        let mut ended = Kernel::over(OwnedFd::from(read)).expect("a timer of the boot clock");
+        let mut ended =
+            Kernel::over(OwnedFd::from(read), played).expect("a timer of the boot clock");
         assert!(matches!(ended.drained(), Err(Error::Ended)));
         let (pipe, mut writer) = std::io::pipe().expect("a pipe");
         std::io::Write::write_all(&mut writer, b"x").expect("written");
-        let mut piped = Kernel::over(OwnedFd::from(pipe)).expect("a timer of the boot clock");
+        let mut piped =
+            Kernel::over(OwnedFd::from(pipe), played).expect("a timer of the boot clock");
         assert!(matches!(piped.drained(), Err(Error::Wait(_))));
     }
 

@@ -12,7 +12,7 @@ use std::os::fd::{AsRawFd as _, BorrowedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::checked;
+use super::{IOC_READ, IOC_WRITE, checked, ioctl_request};
 
 /// `struct sync_fence_info`: one fence of a sync file -- its timeline's and
 /// driver's names, its status, and when it signalled.
@@ -42,7 +42,7 @@ pub(crate) struct SyncFileInfo {
 /// `SYNC_IOC_FILE_INFO`: `_IOWR('>', 4, struct sync_file_info)`, a request
 /// the kernel writes back to.
 pub(crate) const SYNC_IOC_FILE_INFO: libc::Ioctl =
-    (3 << 30) | ((size_of::<SyncFileInfo>() as libc::Ioctl) << 16) | (0x3e << 8) | 0x04;
+    ioctl_request(IOC_READ | IOC_WRITE, b'>', 4, size_of::<SyncFileInfo>());
 
 /// `ioctl(SYNC_IOC_FILE_INFO)` on `file`, a sync file: its status in
 /// `request`, and its fences in `fences`, as many as it holds; `request`

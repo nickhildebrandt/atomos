@@ -129,7 +129,7 @@ impl Exit {
     pub fn status(self) -> i32 {
         match self {
             Self::Code(code) => code,
-            Self::Signal(signal) => 128 + signal,
+            Self::Signal(signal) => 128_i32.saturating_add(signal),
         }
     }
 }
@@ -807,8 +807,11 @@ impl Started {
                     Source::Stop => stopped = true,
                     Source::Stream(index) => {
                         let grew = self.read(index)?;
-                        if grew && let Some(Some(tell)) = told.get_mut(index) {
-                            tell(&self.heard[index]);
+                        if grew
+                            && let Some(Some(tell)) = told.get_mut(index)
+                            && let Some(heard) = self.heard.get(index)
+                        {
+                            tell(heard);
                         }
                     }
                 }
@@ -866,23 +869,27 @@ impl Started {
         // Read straight into what is heard, past its end, and cut back to
         // what is kept: no buffer of its own each time. A read a signal's
         // handler interrupts is restarted (`SA_RESTART`).
-        let heard = &mut self.heard[index];
+        let Some(heard) = self.heard.get_mut(index) else {
+            return Ok(false);
+        };
         let start = heard.len();
-        heard.resize(start + CHUNK, 0);
+        heard.resize(start.saturating_add(CHUNK), 0);
         // A terminal's controlling side answers `EIO` once no process holds
         // its terminal side any more ([`Streams::Terminal`]): its end, as a
         // pipe's is a read of nought. A pipe never answers it.
-        let read = match self.streams[index]
-            .as_mut()
-            .map_or(Ok(0), |stream| stream.read(&mut heard[start..]))
-        {
+        let stream = self.streams.get_mut(index).and_then(Option::as_mut);
+        let read = match stream.map_or(Ok(0), |stream| {
+            stream.read(heard.get_mut(start..).unwrap_or_default())
+        }) {
             Err(error) if error.raw_os_error() == Some(Errno::IO.raw_os_error()) => Ok(0),
             read => read,
         };
         let room = kept.saturating_sub(start).min(*read.as_ref().unwrap_or(&0));
-        heard.truncate(start + room);
+        heard.truncate(start.saturating_add(room));
         if read? == 0 {
-            self.streams[index] = None;
+            if let Some(stream) = self.streams.get_mut(index) {
+                *stream = None;
+            }
             return Ok(false);
         }
         Ok(room > 0)

@@ -65,6 +65,8 @@ pub struct Plane {
 impl Plane {
     /// A plane described, not asked -- a recorded device's, or a test's:
     /// on `crtc`, able to be on `possible_crtcs`, scanning `formats` out.
+    /// Called outside this crate by atomos-hardware-harness's unit tests of
+    /// `capture::kms`.
     #[must_use]
     pub const fn new(crtc: Option<CrtcId>, possible_crtcs: CrtcMask, formats: Vec<u32>) -> Self {
         Self {
@@ -128,7 +130,7 @@ impl PropertyKind {
     /// The kind `flags` say: the legacy kinds by their bits, the extended
     /// ones by their number in bits 6 to 15.
     #[must_use]
-    pub const fn of(flags: u32) -> Self {
+    pub(crate) const fn of(flags: u32) -> Self {
         if flags & PROP_RANGE != 0 {
             Self::Range
         } else if flags & PROP_ENUM != 0 {
@@ -192,7 +194,8 @@ const PROP_ATOMIC: u32 = 0x8000_0000;
 impl Property {
     /// A property described, not asked -- a recorded device's, or a
     /// test's: `name`, its `DRM_MODE_PROP_*` `flags`, the `values` that
-    /// bound it and its `enumeration`'s entries.
+    /// bound it and its `enumeration`'s entries. Called outside this crate
+    /// by atomos-hardware-harness's unit tests of `capture::kms`.
     #[must_use]
     pub const fn new(
         name: String,
@@ -310,15 +313,10 @@ impl AtomicRequest {
     /// property of the same object is replaced.
     pub fn set(&mut self, object: impl Into<Object>, property: PropertyId, value: u64) {
         let object = object.into();
-        let index = self
-            .objects
-            .iter()
-            .position(|(id, _)| *id == object.id)
-            .unwrap_or_else(|| {
-                self.objects.push((object.id, Vec::new()));
-                self.objects.len() - 1
-            });
-        let properties = &mut self.objects[index].1;
+        let Some((_, properties)) = self.objects.iter_mut().find(|(id, _)| *id == object.id) else {
+            self.objects.push((object.id, vec![(property.0, value)]));
+            return;
+        };
         match properties.iter_mut().find(|(id, _)| *id == property.0) {
             Some(set) => set.1 = value,
             None => properties.push((property.0, value)),

@@ -18,10 +18,14 @@
 //! device's name may be any but a NUL and a slash.
 //!
 //! The kernel's group is the first, which any process may join (the
-//! protocol's `NL_CFG_F_NONROOT_RECV`), and which only a process holding
-//! `CAP_NET_ADMIN` over the socket's network namespace may send to: an
-//! announcement heard is the kernel's, or one root made. udev's group,
-//! the second, carries libudev's own form, read by [`super::udev`].
+//! protocol's `NL_CFG_F_NONROOT_RECV`). A process holding `CAP_NET_ADMIN`
+//! over the socket's network namespace may send to it too -- in a network
+//! namespace of a user namespace a user made, that user. So an
+//! announcement is taken as the kernel's only where the kernel sent it,
+//! from netlink's port nought; one a process sent, from its own port, is
+//! refused ([`Refusal::Sender`]), and so is one that says no netlink
+//! sender at all ([`Refusal::Unsent`]). udev's group, the second, carries
+//! libudev's own form, read by [`super::udev`].
 //!
 //! **What a listener hears** is said once, as a [`Matcher`]: a value its
 //! caller composes of a device's subsystem (one of a set), the start of its
@@ -43,18 +47,18 @@
 //! matched; an announcement lost to a burst (`ENOBUFS`), or one that could
 //! not be read, may have been any of them, and counts for each.
 
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::Errno;
 
 use super::{KOBJECT_UEVENT, SocketAddrNetlink};
 use crate::net::filter::{self as socket_filter, Filter, Instruction, Size};
-use crate::net::{RecvFlags, Waiting};
+use crate::net::{Came, RecvFlags, SocketAddrAny, Waiting};
 
 /// The kernel's multicast group of `NETLINK_KOBJECT_UEVENT`: its own
 /// announcements, which a process without privilege may hear.
-pub const KERNEL_GROUP: u32 = 1;
+pub(crate) const KERNEL_GROUP: u32 = 1;
 
 /// The longest announcement read whole: the kernel's fields fill at most
 /// its `UEVENT_BUFFER_SIZE`, 2048 bytes, and the header repeats the action
@@ -86,6 +90,7 @@ pub enum Action {
 
 impl Action {
     /// Every action the kernel announces, in `kobject_actions[]`'s order.
+    /// Called outside this crate by the fuzz target `read_kernel_uevent`.
     pub const ALL: [Self; 8] = [
         Self::Add,
         Self::Remove,
@@ -151,6 +156,16 @@ pub enum Refusal {
     /// `SEQNUM` is no decimal number of 64 bits.
     #[error("an announcement's SEQNUM is no number")]
     Sequence,
+    /// A process sent it, not the kernel: its netlink port is not nought.
+    #[error("a datagram on the kernel's group came from netlink port {port}, not from the kernel")]
+    Sender {
+        /// The sender's port.
+        port: u32,
+    },
+    /// It says no netlink sender, so no sender the kernel is known to be:
+    /// read from a socket of another family, or with no sender said.
+    #[error("a datagram said no netlink sender, so not the kernel")]
+    Unsent,
 }
 
 /// One announcement of the kernel's, read: its action, the device's path
@@ -179,21 +194,15 @@ impl<'a> Announcement<'a> {
         };
         let mut strings = ended.split(|byte| *byte == 0);
         let header = strings.next().unwrap_or_default();
-        let (action, devpath) = header
-            .iter()
-            .position(|byte| *byte == b'@')
-            .map(|at| (&header[..at], &header[at + 1..]))
+        let (action, devpath) = parted(header, b'@')
             .and_then(|(action, devpath)| Some((Action::named(action)?, devpath)))
             .filter(|(_, devpath)| devpath.starts_with(b"/"))
             .ok_or(Refusal::Header)?;
         let fields = strings
             .enumerate()
             .map(|(index, field)| {
-                field
-                    .iter()
-                    .position(|byte| *byte == b'=')
-                    .filter(|at| *at > 0)
-                    .map(|at| (&field[..at], &field[at + 1..]))
+                parted(field, b'=')
+                    .filter(|(key, _)| !key.is_empty())
                     .ok_or(Refusal::Field { index })
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
@@ -232,7 +241,9 @@ impl<'a> Announcement<'a> {
         self.action
     }
 
-    /// The device's path under `/sys`, from its slash.
+    /// The device's path under `/sys`, from its slash. Called outside
+    /// this crate by the fuzz target `read_kernel_uevent`, which holds it
+    /// to the bytes it was read from.
     #[must_use]
     pub const fn devpath(&self) -> &'a [u8] {
         self.devpath
@@ -244,7 +255,9 @@ impl<'a> Announcement<'a> {
         self.subsystem
     }
 
-    /// The kernel's count of the announcements it made, this one's.
+    /// The kernel's count of the announcements it made, this one's. Called
+    /// outside this crate by the fuzz target `read_kernel_uevent`, which
+    /// holds it to the `SEQNUM` field.
     #[must_use]
     pub const fn sequence(&self) -> u64 {
         self.sequence
@@ -260,11 +273,20 @@ impl<'a> Announcement<'a> {
     }
 
     /// Every field, `ACTION`, `DEVPATH`, `SUBSYSTEM` and `SEQNUM` among
-    /// them, as key and value in the order the kernel wrote them.
+    /// them, as key and value in the order the kernel wrote them. Called
+    /// outside this crate by the fuzz target `read_kernel_uevent`, which
+    /// writes the announcement again from them.
     #[must_use]
     pub fn fields(&self) -> &[(&'a [u8], &'a [u8])] {
         &self.fields
     }
+}
+
+/// `bytes` parted at their first `separator`: what comes before it and
+/// what after, the separator in neither; none where it is not there.
+fn parted(bytes: &[u8], separator: u8) -> Option<(&[u8], &[u8])> {
+    let mut parts = bytes.splitn(2, |&byte| byte == separator);
+    Some((parts.next()?, parts.next()?))
 }
 
 /// What one read of a socket of announcements gave.
@@ -278,9 +300,10 @@ pub enum Heard<'a> {
     /// in a burst, or one was longer than the buffer held. What they said
     /// is to be read where it is kept, in sysfs.
     Lost,
-    /// Nothing was read: the end of a stream a test announces on. A
-    /// netlink socket never ends; an empty datagram, which only a sender
-    /// holding `CAP_NET_ADMIN` could send, reads as an end too.
+    /// Nothing was read from the kernel's port: the end of a test's play
+    /// of the kernel's datagrams on a stream ([`heard`] handed the
+    /// kernel's sender and no bytes). A netlink socket never ends, and the
+    /// kernel sends no empty datagram.
     Ended,
 }
 
@@ -413,7 +436,7 @@ const LONGEST_COMPARISON: usize = 127;
 /// NUL, `DEVPATH=`, the path and its NUL -- the action and the path being
 /// the header's, `end` minus one bytes together.
 fn subsystem_after(end: u16) -> u32 {
-    2 * u32::from(end) + 17
+    u32::from(end).saturating_mul(2).saturating_add(17)
 }
 
 /// A program of a socket's filter as it is laid out: instructions, and
@@ -444,13 +467,17 @@ enum Place {
 impl Program {
     /// A place to jump to, named now and laid later.
     fn label(&mut self) -> usize {
+        let label = self.places.len();
         self.places.push(usize::MAX);
-        self.places.len() - 1
+        label
     }
 
     /// The place `label` laid here.
     fn place(&mut self, label: usize) {
-        self.places[label] = self.steps.len();
+        let here = self.steps.len();
+        if let Some(place) = self.places.get_mut(label) {
+            *place = here;
+        }
     }
 
     /// `instruction` laid.
@@ -473,8 +500,9 @@ impl Program {
                 // A label behind its jump is never laid; past the jumps'
                 // reach, the filter refuses it.
                 Step::On(label) => Instruction::jump(
-                    self.places[*label]
-                        .checked_sub(at + 1)
+                    self.places
+                        .get(*label)
+                        .and_then(|place| place.checked_sub(at.saturating_add(1)))
                         .and_then(|offset| u32::try_from(offset).ok())
                         .unwrap_or(u32::MAX),
                 ),
@@ -498,7 +526,7 @@ impl Program {
         } {
             chunks.push((size, offset, value));
             offset = offset.saturating_add(taken);
-            left = &left[usize::from(taken)..];
+            left = left.get(usize::from(taken)..).unwrap_or_default();
         }
         if chunks.len() > LONGEST_COMPARISON {
             self.on(then);
@@ -512,7 +540,8 @@ impl Program {
             });
             // Past the comparisons left and the unconditional jump to
             // `then`.
-            let past = u8::try_from(2 * (count - 1 - index) + 1).unwrap_or(u8::MAX);
+            let after = count.saturating_sub(index).saturating_sub(1);
+            let past = u8::try_from(after.saturating_mul(2).saturating_add(1)).unwrap_or(u8::MAX);
             self.push(Instruction::jump_if_equal(value, 0, past));
         }
         self.on(then);
@@ -526,7 +555,7 @@ impl Program {
     fn header_scanned(&mut self, then: usize) {
         const BYTES: [u32; 4] = [0xff00_0000, 0x00ff_0000, 0x0000_ff00, 0x0000_00ff];
         for word in 0..SCANNED_WORDS {
-            let first = SCANNED_FROM + 4 * word;
+            let first = SCANNED_FROM.saturating_add(word.saturating_mul(4));
             self.push(Instruction::load(Size::Word, first));
             // A byte set goes on to the next; a byte of nought to its own
             // setting of the index, two instructions each, past the tests
@@ -536,7 +565,9 @@ impl Program {
             self.push(Instruction::jump_if_any_set(BYTES[2], 0, 5));
             self.push(Instruction::jump_if_any_set(BYTES[3], 8, 6));
             for byte in 0..4 {
-                self.push(Instruction::set_index(subsystem_after(first + byte)));
+                self.push(Instruction::set_index(subsystem_after(
+                    first.saturating_add(byte),
+                )));
                 self.on(then);
             }
         }
@@ -567,7 +598,7 @@ impl Program {
             Matcher::Field(..) => self.on(kept),
             Matcher::All(each) => {
                 for (index, matcher) in each.iter().enumerate() {
-                    if index + 1 == each.len() {
+                    if index.saturating_add(1) == each.len() {
                         self.judged(matcher, kept, dropped);
                     } else {
                         let next = self.label();
@@ -581,7 +612,7 @@ impl Program {
             }
             Matcher::Any(each) => {
                 for (index, matcher) in each.iter().enumerate() {
-                    if index + 1 == each.len() {
+                    if index.saturating_add(1) == each.len() {
                         self.judged(matcher, kept, dropped);
                     } else {
                         let next = self.label();
@@ -605,7 +636,7 @@ impl Program {
             self.push(Instruction::load(Size::Byte, at));
             self.push(Instruction::jump_if_equal(u32::from(b'@'), 1, 0));
             self.on(after);
-            self.compared(Place::At(at + 1), start, kept);
+            self.compared(Place::At(at.saturating_add(1)), start, kept);
             self.on(dropped);
             self.place(after);
         }
@@ -619,7 +650,8 @@ impl Program {
     fn subsystem_judged(&mut self, names: &[&[u8]], kept: usize, dropped: usize) {
         const KEY: &[u8] = b"SUBSYSTEM=";
         let longest = names.iter().map(|name| name.len()).max().unwrap_or(0);
-        let needed = u32::try_from(KEY.len() + longest + 1).unwrap_or(u32::MAX);
+        let needed =
+            u32::try_from(KEY.len().saturating_add(longest).saturating_add(1)).unwrap_or(u32::MAX);
         // The bytes past the index: more than any packet holds where it is
         // past the end, as the subtraction wraps.
         self.push(Instruction::load_length());
@@ -760,14 +792,14 @@ pub(super) enum Judged<'h> {
 struct KernelGroup;
 
 impl Group for KernelGroup {
-    type Received = (usize, usize);
+    type Received = (Came, Option<SocketAddrAny>);
     type Heard<'b> = Heard<'b>;
 
     fn heard(
-        received: Result<(usize, usize), Errno>,
+        received: Result<(Came, Option<SocketAddrAny>), Errno>,
         buffer: &[u8],
     ) -> Result<Option<Heard<'_>>, Errno> {
-        heard(received, buffer)
+        sorted(received, buffer)
     }
 
     fn judged<'h>(heard: &'h Heard<'_>) -> Judged<'h> {
@@ -779,24 +811,46 @@ impl Group for KernelGroup {
     }
 }
 
+/// How a socket of announcements is read, one datagram a call, into a
+/// buffer without waiting: what the receive put there and the sender it
+/// said. The kernel's socket is read by [`received`], which says its
+/// sender as the kernel wrote it; a test's play of the kernel's datagrams
+/// on a socket pair by the test's own, which says the kernel's port
+/// nought -- a socket pair says no netlink sender, which [`heard`] refuses.
+pub type Receive = fn(BorrowedFd<'_>, &mut [u8]) -> Result<(Came, Option<SocketAddrAny>), Errno>;
+
+/// The next datagram on `socket`, a socket of the kernel's group
+/// ([`listen`]), put in `buffer` without waiting: `recvfrom(2)`, which says
+/// the sender's netlink port.
+///
+/// # Errors
+///
+/// What the kernel answered: `EAGAIN` where none is queued, `ENOBUFS`
+/// after a loss.
+pub fn received(
+    socket: BorrowedFd<'_>,
+    buffer: &mut [u8],
+) -> Result<(Came, Option<SocketAddrAny>), Errno> {
+    crate::net::recvfrom(socket, buffer, RecvFlags::DONTWAIT)
+}
+
 /// Every announcement `socket` has queued read into `buffer` without
-/// waiting, and judged by `matchers`: for each of them, whether one it
-/// matches was heard -- or one lost or not read, which may have been.
+/// waiting, each as `receive` reads it ([`received`] on the kernel's
+/// socket), and judged by `matchers`: for each of them, whether one it
+/// matches was heard -- or one lost or not read, which may have been. One
+/// of any sender but the kernel ([`heard`]) is not read.
 ///
 /// # Errors
 ///
 /// [`Unheard::Ended`] where the socket ended, and [`Unheard::Failed`]
 /// where it could not be read.
 pub fn drain<const N: usize>(
+    receive: Receive,
     socket: impl AsFd,
     buffer: &mut [u8],
     matchers: [&Matcher<'_>; N],
 ) -> Result<[bool; N], Unheard> {
-    drained::<KernelGroup, N>(
-        |buffer| crate::net::recv(&socket, buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC),
-        buffer,
-        matchers,
-    )
+    drained::<KernelGroup, N>(|buffer| receive(socket.as_fd(), buffer), buffer, matchers)
 }
 
 /// What a drain says of the datagrams `receive` hands, read into `buffer`
@@ -826,8 +880,9 @@ pub(super) fn drained<G: Group, const N: usize>(
 }
 
 /// Hands `each` what every datagram `socket` has queued is, read into
-/// `buffer`, one after the other in the order they came, until none is
-/// left or the socket ended, without waiting.
+/// `buffer` as `receive` reads it ([`received`] on the kernel's socket),
+/// one after the other in the order they came, until none is left or the
+/// socket ended, without waiting.
 ///
 /// # Errors
 ///
@@ -835,15 +890,12 @@ pub(super) fn drained<G: Group, const N: usize>(
 /// `ENOBUFS`, which is [`Heard::Lost`] and read on: `ENOTSOCK` for no
 /// socket. What was handed before it stays handed.
 pub fn for_each_queued(
+    receive: Receive,
     socket: impl AsFd,
     buffer: &mut [u8],
     each: impl FnMut(&Heard<'_>),
 ) -> Result<(), Errno> {
-    for_each_received::<KernelGroup>(
-        |buffer| crate::net::recv(&socket, buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC),
-        buffer,
-        each,
-    )
+    for_each_received::<KernelGroup>(|buffer| receive(socket.as_fd(), buffer), buffer, each)
 }
 
 /// Hands `each` what every datagram `receive` hands is, as `G`'s reader
@@ -866,21 +918,46 @@ pub(super) fn for_each_received<G: Group>(
     }
 }
 
-/// What a read of `recv(2)` that answered `received`, its bytes put in
-/// `buffer`, heard.
-fn heard(
-    received: Result<(usize, usize), Errno>,
+/// What a receive that answered `received`, its bytes put in `buffer`,
+/// heard: `ENOBUFS` a loss, `EAGAIN` nothing, any other answer the
+/// kernel's error.
+fn sorted(
+    received: Result<(Came, Option<SocketAddrAny>), Errno>,
     buffer: &[u8],
 ) -> Result<Option<Heard<'_>>, Errno> {
     match received {
-        Ok((0, _)) => Ok(Some(Heard::Ended)),
-        Ok((put, came)) if came > put => Ok(Some(Heard::Lost)),
-        Ok((put, _)) => Ok(Some(
-            Announcement::read(&buffer[..put]).map_or_else(Heard::Refused, Heard::Announced),
-        )),
+        Ok((came, sender)) => Ok(Some(heard(came, sender, buffer))),
         Err(Errno::NOBUFS) => Ok(Some(Heard::Lost)),
         Err(Errno::AGAIN) => Ok(None),
         Err(error) => Err(error),
+    }
+}
+
+/// What one receive heard, `came` of it put in `buffer` from `sender`: a
+/// datagram from any sender but the kernel's netlink port nought refused
+/// first, whatever it holds -- a process's port ([`Refusal::Sender`]), or
+/// no netlink sender at all, as a socket of another family says or a
+/// receive that said none ([`Refusal::Unsent`]); then one the buffer cut,
+/// lost; an empty one, an end; any other, the announcement it is or its
+/// refusal. Called by [`drain`] and [`for_each_queued`] and, outside this
+/// crate, by the fuzz target `read_kernel_uevent`, which feeds it any
+/// sender and bytes.
+#[must_use]
+pub fn heard(came: Came, sender: Option<SocketAddrAny>, buffer: &[u8]) -> Heard<'_> {
+    let port = sender
+        .and_then(|sender| SocketAddrNetlink::try_from(sender).ok())
+        .map(|sender| sender.port());
+    match port {
+        Some(0) => {}
+        Some(port) => return Heard::Refused(Refusal::Sender { port }),
+        None => return Heard::Refused(Refusal::Unsent),
+    }
+    if came.data_cut {
+        return Heard::Lost;
+    }
+    match buffer.get(..came.length) {
+        None | Some([]) => Heard::Ended,
+        Some(message) => Announcement::read(message).map_or_else(Heard::Refused, Heard::Announced),
     }
 }
 
@@ -888,7 +965,7 @@ fn heard(
 mod tests {
     use std::io::Write as _;
     use std::net::Shutdown;
-    use std::os::fd::OwnedFd;
+    use std::os::fd::{BorrowedFd, OwnedFd};
     use std::os::unix::net::{UnixDatagram, UnixStream};
     use std::time::{Duration, Instant};
 
@@ -896,9 +973,11 @@ mod tests {
     use atomos_testkit::uevent::announcement;
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
-    use super::{Action, Announcement, Heard, LONGEST, Matcher, Refusal, Spacing, Unheard};
-    use crate::net::Waiting;
+    use super::{
+        Action, Announcement, Heard, KERNEL_GROUP, LONGEST, Matcher, Refusal, Spacing, Unheard,
+    };
     use crate::net::filter::Instruction;
+    use crate::net::{AddressFamily, Came, RecvFlags, SocketAddrAny, Waiting};
 
     /// Matchers as the listeners compose them, each with whether the
     /// kernel keeps exactly what it matches: all but one that asks a
@@ -1108,23 +1187,83 @@ mod tests {
         assert_eq!(read.sequence(), 4);
     }
 
+    /// A test's play of the kernel's datagrams on a socket pair, read as
+    /// from the kernel's netlink port nought, which no socket pair says.
+    fn played(
+        socket: BorrowedFd<'_>,
+        buffer: &mut [u8],
+    ) -> Result<(Came, Option<SocketAddrAny>), Errno> {
+        let came = crate::net::recv(socket, buffer, RecvFlags::DONTWAIT)?;
+        Ok((came, Some(sender(0))))
+    }
+
+    /// What a walk of the queue on `socket`, each datagram read by
+    /// `receive`, handed: each announcement's path and anything else as it
+    /// is, and how the walk ended.
+    fn queued(
+        receive: super::Receive,
+        socket: &OwnedFd,
+        buffer: &mut [u8],
+    ) -> (Vec<String>, Result<(), Errno>) {
+        let mut said = Vec::new();
+        let read = super::for_each_queued(receive, socket, buffer, |heard| {
+            said.push(match heard {
+                Heard::Announced(announcement) => format!("{:?}", announcement.devpath()),
+                other => format!("{other:?}"),
+            });
+        });
+        (said, read)
+    }
+
+    /// Technique: partition (a datagram, one cut, a stream's end, nothing,
+    /// no socket). Oracle: specification -- unix(7): a Unix socket says no
+    /// netlink sender, so whatever comes on one is no announcement of the
+    /// kernel's, even the kernel's own bytes; and recv(2)'s answers.
+    #[test]
+    fn a_read_of_another_family_s_socket_is_refused_whatever_it_holds() {
+        let (sent, heard) = UnixDatagram::pair().expect("a pair");
+        heard.set_nonblocking(true).expect("not waiting");
+        let heard = OwnedFd::from(heard);
+        let mut buffer = vec![0_u8; LONGEST];
+        assert_eq!(
+            queued(super::received, &heard, &mut buffer),
+            (vec![], Ok(()))
+        );
+        let disk = announcement("add", "/devices/virtual/block/loop9", "block", &[]);
+        sent.send(&disk).expect("sent");
+        sent.send(&vec![b'a'; LONGEST + 1]).expect("sent");
+        assert_eq!(
+            queued(super::received, &heard, &mut buffer),
+            (vec!["Refused(Unsent)".to_owned(); 2], Ok(()))
+        );
+        // A stream's end: the socket shut for writing, which a copy of its
+        // descriptor in a child another test spawns meanwhile does not keep
+        // open, as it would a close.
+        let (written, read) = UnixStream::pair().expect("a pair");
+        written.shutdown(Shutdown::Write).expect("shut");
+        let read = OwnedFd::from(read);
+        let said = queued(super::received, &read, &mut buffer);
+        assert_eq!(said, (vec!["Refused(Unsent)".to_owned()], Ok(())));
+        // What is no socket is said by the kernel's answer.
+        let (pipe, mut writer) = std::io::pipe().expect("a pipe");
+        writer.write_all(b"x").expect("written");
+        let pipe = OwnedFd::from(pipe);
+        assert_eq!(
+            queued(super::received, &pipe, &mut buffer),
+            (vec![], Err(Errno::NOTSOCK))
+        );
+    }
+
+    /// Technique: partition (an announcement, a refusal, a loss, a stream's
+    /// end, nothing, no socket). Oracle: specification -- recv(2)'s
+    /// answers, as the kernel's port nought sends them.
     #[test]
     fn a_read_says_an_announcement_a_refusal_a_loss_an_end_or_nothing() {
         let (sent, heard) = UnixDatagram::pair().expect("a pair");
         heard.set_nonblocking(true).expect("not waiting");
         let heard = OwnedFd::from(heard);
         let mut buffer = vec![0_u8; LONGEST];
-        let queued = |socket: &OwnedFd, buffer: &mut [u8]| {
-            let mut said = Vec::new();
-            let read = super::for_each_queued(socket, buffer, |heard| {
-                said.push(match heard {
-                    Heard::Announced(announcement) => format!("{:?}", announcement.devpath()),
-                    other => format!("{other:?}"),
-                });
-            });
-            (said, read)
-        };
-        assert_eq!(queued(&heard, &mut buffer), (vec![], Ok(())));
+        assert_eq!(queued(played, &heard, &mut buffer), (vec![], Ok(())));
         let disk = announcement("add", "/devices/virtual/block/loop9", "block", &[]);
         sent.send(&disk).expect("sent");
         sent.send(b"libudev\0").expect("sent");
@@ -1133,7 +1272,7 @@ mod tests {
         // Longer than the buffer: what it said is not known, so it is lost;
         // what comes after it is read on, in order.
         assert_eq!(
-            queued(&heard, &mut buffer),
+            queued(played, &heard, &mut buffer),
             (
                 vec![
                     format!("{:?}", b"/devices/virtual/block/loop9"),
@@ -1151,25 +1290,119 @@ mod tests {
         written.shutdown(Shutdown::Write).expect("shut");
         let read = OwnedFd::from(read);
         assert_eq!(
-            queued(&read, &mut buffer),
+            queued(played, &read, &mut buffer),
             (vec!["Ended".to_owned()], Ok(()))
         );
         // What is no socket is said by the kernel's answer.
         let (pipe, mut writer) = std::io::pipe().expect("a pipe");
         writer.write_all(b"x").expect("written");
         let pipe = OwnedFd::from(pipe);
-        assert_eq!(queued(&pipe, &mut buffer), (vec![], Err(Errno::NOTSOCK)));
+        assert_eq!(
+            queued(played, &pipe, &mut buffer),
+            (vec![], Err(Errno::NOTSOCK))
+        );
     }
 
     #[test]
     fn a_burst_the_socket_s_buffer_ran_over_by_is_lost_and_said_so() {
         // `ENOBUFS`, as the kernel answers once announcements were dropped
         // for want of room -- a burst no unprivileged test can make.
-        assert_eq!(super::heard(Err(Errno::NOBUFS), &[]), Ok(Some(Heard::Lost)));
-        assert_eq!(super::heard(Err(Errno::AGAIN), &[]), Ok(None));
-        assert_eq!(super::heard(Err(Errno::BADF), &[]), Err(Errno::BADF));
-        assert_eq!(super::heard(Ok((0, 0)), &[]), Ok(Some(Heard::Ended)));
-        assert_eq!(super::heard(Ok((4, 9)), b"add@"), Ok(Some(Heard::Lost)));
+        assert_eq!(
+            super::sorted(Err(Errno::NOBUFS), &[]),
+            Ok(Some(Heard::Lost))
+        );
+        assert_eq!(super::sorted(Err(Errno::AGAIN), &[]), Ok(None));
+        assert_eq!(super::sorted(Err(Errno::BADF), &[]), Err(Errno::BADF));
+        assert_eq!(
+            super::sorted(Ok((came(0, false), Some(sender(0)))), &[]),
+            Ok(Some(Heard::Ended))
+        );
+        assert_eq!(
+            super::sorted(Ok((came(4, true), Some(sender(0)))), b"add@"),
+            Ok(Some(Heard::Lost))
+        );
+    }
+
+    /// What a receive said: `length` bytes put, and whether the buffer cut
+    /// the datagram.
+    fn came(length: usize, data_cut: bool) -> Came {
+        Came {
+            length,
+            full_length: length,
+            data_cut,
+        }
+    }
+
+    /// The netlink address of `port`, as the kernel writes a sender's.
+    fn sender(port: u32) -> SocketAddrAny {
+        let bytes = [
+            &AddressFamily::NETLINK.raw().to_ne_bytes()[..],
+            &[0; 2],
+            &port.to_ne_bytes(),
+            &KERNEL_GROUP.to_ne_bytes(),
+        ]
+        .concat();
+        SocketAddrAny::read(&bytes).expect("an address")
+    }
+
+    /// Technique: partition (the kernel's port, a process's port, a sender
+    /// of another family, none said; an announcement, an empty datagram, a
+    /// cut one, libudev's form). Oracle: specification -- netlink(7): the
+    /// kernel's messages carry the port nought, and a process's its own --
+    /// as systemd's sd-device passes over a multicast message on the
+    /// kernel's group from a port other than nought: a process's datagram
+    /// is refused whatever it holds, and so is one that says no netlink
+    /// sender, which no reader can tell the kernel's (archreview-r113
+    /// r113-b: the kernel's announcements only); the kernel's read by its
+    /// bytes.
+    ///
+    /// Verifies: REQ-SYSCALL-93
+    #[test]
+    fn a_datagram_a_process_sent_is_refused_and_the_kernel_s_read() {
+        let disk = announcement("add", "/devices/virtual/block/loop9", "block", &[]);
+        let read = Announcement::read(&disk).expect("read");
+        let whole = came(disk.len(), false);
+        assert_eq!(
+            super::heard(whole, Some(sender(0)), &disk),
+            Heard::Announced(read)
+        );
+        assert_eq!(
+            super::heard(whole, Some(sender(4242)), &disk),
+            Heard::Refused(Refusal::Sender { port: 4242 })
+        );
+        assert_eq!(
+            super::heard(came(0, false), Some(sender(1)), &[]),
+            Heard::Refused(Refusal::Sender { port: 1 })
+        );
+        assert_eq!(
+            super::heard(came(4, true), Some(sender(7)), b"add@"),
+            Heard::Refused(Refusal::Sender { port: 7 })
+        );
+        assert_eq!(
+            super::heard(came(0, false), Some(sender(0)), &[]),
+            Heard::Ended
+        );
+        assert_eq!(
+            super::heard(came(4, true), Some(sender(0)), b"add@"),
+            Heard::Lost
+        );
+        assert_eq!(
+            super::heard(came(8, false), Some(sender(0)), b"libudev\0"),
+            Heard::Refused(Refusal::Header)
+        );
+        // No netlink sender -- a Unix socket's, or none said: the kernel's
+        // very bytes are refused, as a forged announcement would be.
+        let unix = SocketAddrAny::read(&AddressFamily::UNIX.raw().to_ne_bytes()).expect("a family");
+        for unsent in [Some(unix), None] {
+            assert_eq!(
+                super::heard(whole, unsent, &disk),
+                Heard::Refused(Refusal::Unsent)
+            );
+            assert_eq!(
+                super::heard(came(0, false), unsent, &[]),
+                Heard::Refused(Refusal::Unsent)
+            );
+        }
     }
 
     /// What a queue answers to one read: a datagram, or the kernel's error.
@@ -1185,12 +1418,17 @@ mod tests {
         let mut buffer = vec![0_u8; LONGEST];
         super::drained::<super::KernelGroup, N>(
             |buffer| {
-                // As the kernel receives with `MSG_TRUNC`: what fits put in
-                // the buffer, the datagram's whole length answered.
+                // As the kernel's port nought sends: what fits put in the
+                // buffer, whether the datagram was cut said.
                 let message = answers.next().unwrap_or(Err(Errno::AGAIN))?;
                 let put = message.len().min(buffer.len());
                 buffer[..put].copy_from_slice(&message[..put]);
-                Ok((put, message.len()))
+                let came = Came {
+                    length: put,
+                    full_length: message.len(),
+                    data_cut: put < message.len(),
+                };
+                Ok((came, Some(sender(0))))
             },
             &mut buffer,
             matchers,
@@ -1251,11 +1489,11 @@ mod tests {
         sent.send(&disk().expect("bytes")).expect("sent");
         let mut buffer = vec![0_u8; LONGEST];
         assert_eq!(
-            super::drain(&heard, &mut buffer, [&USB, &ADDED]),
+            super::drain(played, &heard, &mut buffer, [&USB, &ADDED]),
             Ok([false, true])
         );
         assert_eq!(
-            super::drain(&heard, &mut buffer, [&USB, &ADDED]),
+            super::drain(played, &heard, &mut buffer, [&USB, &ADDED]),
             Ok([false, false])
         );
     }
@@ -1477,8 +1715,9 @@ mod tests {
         let mut buffer = vec![0_u8; LONGEST];
         // Nothing waits, or an announcement this machine just made, read.
         let mut heard = Vec::new();
-        let read =
-            super::for_each_queued(&socket, &mut buffer, |one| heard.push(format!("{one:?}")));
+        let read = super::for_each_queued(super::received, &socket, &mut buffer, |one| {
+            heard.push(format!("{one:?}"));
+        });
         assert_eq!(read, Ok(()));
         heard.retain(|one| !one.starts_with("Announced(") && one != "Lost");
         assert!(heard.is_empty(), "{heard:?}");
@@ -1619,8 +1858,10 @@ mod tests {
                 .collect();
             let mut buffer = vec![0_u8; LONGEST];
             let mut handed = Vec::new();
-            super::for_each_queued(&heard, &mut buffer, |one| handed.push(format!("{one:?}")))
-                .expect("drained");
+            super::for_each_queued(played, &heard, &mut buffer, |one| {
+                handed.push(format!("{one:?}"));
+            })
+            .expect("drained");
             prop_assert_eq!(handed, expected);
         }
 

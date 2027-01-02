@@ -1606,8 +1606,8 @@ fn answer<K: Kernel>(
     let mut message = [0_u8; steering::REQUEST_LENGTH + 1];
     loop {
         let (put, came) = match recv(&connection, &mut message, RecvFlags::TRUNC) {
-            Ok((_, 0)) => return,
-            Ok(received) => received,
+            Ok(received) if received.full_length == 0 => return,
+            Ok(received) => (received.length, received.full_length),
             Err(error) => {
                 crate::journal::steering_request_failed(
                     journal,

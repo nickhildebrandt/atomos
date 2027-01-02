@@ -493,14 +493,19 @@ impl Termios {
     pub const fn special_code(&self, index: SpecialCodeIndex) -> u8 {
         // Every index the enum names is below `CODES`: the test of the
         // kernel's numbers holds it.
-        self.special_codes[index.index()]
+        match self.special_codes.split_at_checked(index.index()) {
+            Some((_, [code, ..])) => *code,
+            _ => 0,
+        }
     }
 
     /// The same settings with `code` as the control character `index`
     /// names.
     #[must_use]
     pub const fn with_special_code(mut self, index: SpecialCodeIndex, code: u8) -> Self {
-        self.special_codes[index.index()] = code;
+        if let Some((_, [slot, ..])) = self.special_codes.split_at_mut_checked(index.index()) {
+            *slot = code;
+        }
         self
     }
 
@@ -546,25 +551,29 @@ impl Termios {
     /// the settings before said. The rest as they were.
     #[must_use]
     pub fn with_raw_mode(self) -> Self {
-        let input = self.input_modes
-            - (InputModes::IGNBRK
+        let input = self.input_modes.difference(
+            InputModes::IGNBRK
                 | InputModes::BRKINT
                 | InputModes::PARMRK
                 | InputModes::ISTRIP
                 | InputModes::INLCR
                 | InputModes::IGNCR
                 | InputModes::ICRNL
-                | InputModes::IXON);
-        let local = self.local_modes
-            - (LocalModes::ECHO
+                | InputModes::IXON,
+        );
+        let local = self.local_modes.difference(
+            LocalModes::ECHO
                 | LocalModes::ECHONL
                 | LocalModes::ICANON
                 | LocalModes::ISIG
-                | LocalModes::IEXTEN);
-        let control =
-            (self.control_modes - (ControlModes::CSIZE | ControlModes::PARENB)) | ControlModes::CS8;
+                | LocalModes::IEXTEN,
+        );
+        let control = self
+            .control_modes
+            .difference(ControlModes::CSIZE | ControlModes::PARENB)
+            .union(ControlModes::CS8);
         self.with_input_modes(input)
-            .with_output_modes(self.output_modes - OutputModes::OPOST)
+            .with_output_modes(self.output_modes.difference(OutputModes::OPOST))
             .with_local_modes(local)
             .with_control_modes(control)
             .with_special_code(SpecialCodeIndex::Minimum, 1)

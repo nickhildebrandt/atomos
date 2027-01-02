@@ -1210,10 +1210,10 @@ impl Wire {
             {
                 continue;
             }
-            let Ok((length, _)) = net::recv(&self.socket, &mut buffer, RecvFlags::DONTWAIT) else {
+            let Ok(came) = net::recv(&self.socket, &mut buffer, RecvFlags::DONTWAIT) else {
                 continue;
             };
-            let frame = &buffer[..length];
+            let frame = &buffer[..came.length];
             let from_the_machine = atomos_packet::frame::walk(frame)
                 .is_some_and(|walked| walked.source == MACHINE_MAC);
             if from_the_machine && wanted(frame) {

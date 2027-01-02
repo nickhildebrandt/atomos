@@ -35,7 +35,7 @@ use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_netlink::route::{ROUTE_ANNOUNCEMENTS, RouteNetlinkMessage, UNICAST, route};
 use atomos_syscall::net::netlink::{ROUTE, SocketAddrNetlink, socket};
-use atomos_syscall::net::{RecvFlags, Waiting, bind, recv};
+use atomos_syscall::net::{Came, RecvFlags, Waiting, bind, recv};
 use atomos_syscall_process::Errno;
 
 /// The largest datagram of announcements read whole: a page, which the
@@ -74,10 +74,10 @@ pub(super) enum Read {
 ///
 /// What the kernel answered, but that nothing waits and that the queue ran
 /// over.
-pub(super) fn read(received: Result<(usize, usize), Errno>, room: usize) -> Result<Read, Errno> {
+pub(super) fn read(received: Result<Came, Errno>, room: usize) -> Result<Read, Errno> {
     match received {
-        Ok((_, size)) if size > room => Ok(Read::Lost),
-        Ok((size, _)) => Ok(Read::Whole(size)),
+        Ok(came) if came.full_length > room => Ok(Read::Lost),
+        Ok(came) => Ok(Read::Whole(came.length)),
         Err(Errno::AGAIN) => Ok(Read::Drained),
         Err(Errno::NOBUFS) => Ok(Read::Lost),
         Err(error) => Err(error),
@@ -140,7 +140,7 @@ pub(super) mod tests {
     use atomos_syscall::net::{AddressFamily, SocketType, Waiting, send, socketpair_waiting};
     use atomos_syscall_process::Errno;
 
-    use super::{Read, announcements, came, read, says_a_way};
+    use super::{Came, Read, announcements, came, read, says_a_way};
 
     /// The type of the kernel's route of an address of its own
     /// (`RTN_LOCAL`, rtnetlink(7)).
@@ -235,8 +235,13 @@ pub(super) mod tests {
 
     #[test]
     fn a_read_is_a_datagram_whole_a_loss_or_the_end_of_what_waits() {
-        assert_eq!(read(Ok((40, 40)), 8192), Ok(Read::Whole(40)));
-        assert_eq!(read(Ok((8192, 9000)), 8192), Ok(Read::Lost));
+        let taken = |length, full_length| Came {
+            length,
+            full_length,
+            data_cut: full_length > length,
+        };
+        assert_eq!(read(Ok(taken(40, 40)), 8192), Ok(Read::Whole(40)));
+        assert_eq!(read(Ok(taken(8192, 9000)), 8192), Ok(Read::Lost));
         assert_eq!(read(Err(Errno::NOBUFS), 8192), Ok(Read::Lost));
         assert_eq!(read(Err(Errno::AGAIN), 8192), Ok(Read::Drained));
         assert_eq!(read(Err(Errno::BADF), 8192), Err(Errno::BADF));

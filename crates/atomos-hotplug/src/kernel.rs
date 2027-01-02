@@ -2,7 +2,7 @@
 
 //! The kernel's announcements of its devices, heard by atomos-syscall's one
 //! listener of them (`atomos_syscall::net::netlink::uevent`) in the kernel's
-//! own group, which only the kernel sends to: one of [`BUS`] says only that
+//! own group, taking only what the kernel sent: one of [`BUS`] says only that
 //! a round is due ([`crate::service`] looks at the bus itself), and an
 //! announcement lost to a full socket (`ENOBUFS`), or one that could not be
 //! read, is one more reason for one. The kernel keeps on the service's
@@ -36,6 +36,7 @@ pub enum Error {
 #[derive(Debug)]
 pub struct Kernel {
     socket: OwnedFd,
+    receive: uevent::Receive,
 }
 
 impl Kernel {
@@ -46,13 +47,15 @@ impl Kernel {
     /// [`Error::Listen`], where the kernel refuses.
     pub fn open() -> Result<Self, Error> {
         let socket = uevent::listen(Waiting::Returns, &BUS).map_err(Error::Listen)?;
-        Ok(Self::over(socket))
+        Ok(Self::over(socket, uevent::received))
     }
 
-    /// Announcements that come on `socket`, which does not wait.
+    /// Announcements that come on `socket`, which does not wait, each read
+    /// by `receive`: the kernel's socket by `uevent::received`, a test's
+    /// play of the kernel's datagrams by its own.
     #[must_use]
-    pub const fn over(socket: OwnedFd) -> Self {
-        Self { socket }
+    pub const fn over(socket: OwnedFd, receive: uevent::Receive) -> Self {
+        Self { socket, receive }
     }
 
     /// Every announcement waiting read and passed over: whether one was of
@@ -65,9 +68,11 @@ impl Kernel {
     pub fn drained(&self) -> Result<bool, Error> {
         let mut buffer = [0_u8; uevent::LONGEST];
         let [due] =
-            uevent::drain(&self.socket, &mut buffer, [&BUS]).map_err(|unheard| match unheard {
-                Unheard::Ended => Error::Ended,
-                Unheard::Failed(errno) => Error::Read(errno),
+            uevent::drain(self.receive, &self.socket, &mut buffer, [&BUS]).map_err(|unheard| {
+                match unheard {
+                    Unheard::Ended => Error::Ended,
+                    Unheard::Failed(errno) => Error::Read(errno),
+                }
             })?;
         Ok(due)
     }
@@ -86,7 +91,7 @@ mod tests {
     use std::os::unix::net::{UnixDatagram, UnixStream};
 
     use atomos_syscall::net::netlink::uevent::{self, Announcement};
-    use atomos_testkit::uevent::announcement;
+    use atomos_testkit::uevent::{announcement, played};
 
     use super::{BUS, Error, Kernel};
 
@@ -122,7 +127,7 @@ mod tests {
     fn told() -> (Kernel, UnixDatagram) {
         let (ours, theirs) = UnixDatagram::pair().expect("a pair");
         ours.set_nonblocking(true).expect("not waiting");
-        (Kernel::over(OwnedFd::from(ours)), theirs)
+        (Kernel::over(OwnedFd::from(ours), played), theirs)
     }
 
     /// Verifies: REQ-PERIPHERAL-1. Technique: state-transition. Oracle: specification.
@@ -147,11 +152,11 @@ mod tests {
         assert!(kernel.drained().expect("drained"));
         let (written, read) = UnixStream::pair().expect("a pair");
         written.shutdown(std::net::Shutdown::Write).expect("shut");
-        let ended = Kernel::over(OwnedFd::from(read)).drained();
+        let ended = Kernel::over(OwnedFd::from(read), played).drained();
         assert!(matches!(ended, Err(Error::Ended)), "{ended:?}");
         let (pipe, mut writer) = std::io::pipe().expect("a pipe");
         writer.write_all(b"x").expect("written");
-        let failed = Kernel::over(OwnedFd::from(pipe))
+        let failed = Kernel::over(OwnedFd::from(pipe), played)
             .drained()
             .expect_err("no socket");
         assert_eq!(

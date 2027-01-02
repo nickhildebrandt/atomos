@@ -242,7 +242,7 @@ fn a_steerer_that_is_not_there_or_silent_or_gone_is_said_so() {
     assert_eq!(
         recv(&accepted, &mut request, RecvFlags::empty())
             .expect("read")
-            .0,
+            .length,
         24
     );
     // Closed: the request read, and the connection closed unanswered.

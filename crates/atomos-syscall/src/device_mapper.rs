@@ -20,7 +20,9 @@ use atomos_syscall_process::Errno;
 
 use crate::raw;
 
-/// `struct dm_ioctl`'s size: what every request begins with.
+/// `struct dm_ioctl`'s size: what every request begins with. Read outside
+/// this crate by atomos-init's unit test
+/// `the_device_mapper_s_header_is_the_one_atomos_init_writes`.
 pub const HEADER: usize = 312;
 
 /// Where the header says the request's length: `data_size`, after the
@@ -63,9 +65,10 @@ impl Command {
 /// kernel answered.
 pub fn request(control: impl AsFd, command: Command, buffer: &mut [u8]) -> Result<(), Errno> {
     let said = buffer
-        .get(LENGTH_AT..LENGTH_AT + 4)
+        .get(LENGTH_AT..)
+        .and_then(|after| after.first_chunk::<4>())
         .filter(|_| buffer.len() >= HEADER)
-        .map(|length| u32::from_ne_bytes([length[0], length[1], length[2], length[3]]))
+        .map(|length| u32::from_ne_bytes(*length))
         .and_then(|length| usize::try_from(length).ok())
         .ok_or(Errno::INVAL)?;
     if said < HEADER || said > buffer.len() {

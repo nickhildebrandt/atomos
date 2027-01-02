@@ -294,6 +294,8 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          | crates/atomos-hardware/ | minor | CONTRIBUTING §5 | the processor's level |\n\
          | crates/atomos-secret/ | minor | CONTRIBUTING §5 | the secrets |\n\
          | crates/atomos-terminal-emulator/ | minor | CONTRIBUTING §5 | the terminal's emulator |\n\
+         | crates/atomos-syscall/ | minor | CONTRIBUTING §5 | the kernel's interface |\n\
+         | crates/atomos-syscall-process/ | minor | CONTRIBUTING §5 | a process's own calls |\n\
          | crates/atomos-wayland/ | minor | CONTRIBUTING §5 | the protocol |\n\
          | crates/atomos-wayland-server/ | minor | CONTRIBUTING §5 | the server's wire |\n\
          | crates/atomos-xtask/ | minor | CONTRIBUTING §5 | the tasks |\n",
@@ -347,6 +349,8 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-programs | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-terminal-emulator | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-syscall | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-syscall-process | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",

@@ -5,12 +5,11 @@
 //! taken safely, are atomos's own.
 //!
 //! What is done with any descriptor: reading from it, duplicating it, its
-//! flags, bytes moved to another inside the kernel -- `splice(2)`, `tee(2)`,
-//! `sendfile(2)`, never through a buffer of the process --, the descriptors
-//! a process is handed at its start, and a call interrupted by a signal
-//! made again.
+//! flags, the descriptors a process is handed at its start, and a call
+//! interrupted by a signal made again.
 
 use std::ffi::OsStr;
+use std::ops::Range;
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 use std::os::unix::fs::FileTypeExt as _;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -94,7 +93,9 @@ pub const F_GETFD: i32 = libc::F_GETFD;
 /// threads, and is allowed no other command.
 pub const F_DUPFD_CLOEXEC: i32 = libc::F_DUPFD_CLOEXEC;
 
-/// `fcntl(F_GETFD)`: the descriptor's own flags.
+/// `fcntl(F_GETFD)`: the descriptor's own flags. Called outside this crate
+/// by atomos-bus's and atomos-picture-loader's tests and by the unit tests
+/// of atomos-testkit's `listening` module.
 ///
 /// # Errors
 ///
@@ -105,7 +106,8 @@ pub fn fcntl_getfd(file: impl AsFd) -> Result<FdFlags, Errno> {
 
 /// `fcntl(F_SETFD)`: the descriptor's own flags set to `flags` -- its
 /// `FD_CLOEXEC` cleared for a program the process starts to inherit it, and
-/// set again.
+/// set again. Called outside this crate by atomos-confinement's,
+/// atomos-instance-listener's and atomos-settingsd's tests.
 ///
 /// # Errors
 ///
@@ -125,6 +127,41 @@ pub const INHERITED_START: i32 = 3;
 /// variable [`take_inherited`] takes by does: the take removes it, so a
 /// program started after it finds none.
 pub const COUNTED: &str = raw::start::COUNTED;
+
+/// What the record of a process's start takes of its environment: the
+/// numbers a program may take as handed over, and whether more were handed
+/// than the record holds.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Handed {
+    /// The numbers recorded, in the order the environment named them.
+    pub numbers: Vec<i32>,
+    /// Whether the start handed more than the record holds, so that a
+    /// number it does not hold is refused as unrecorded.
+    pub overflowed: bool,
+}
+
+/// What the record of a process's start takes of `environment` -- its
+/// variables, each `NAME=value` as the C library hands them -- for the
+/// process `ours`, whose numbers `open` says are open and not
+/// close-on-exec: each number a variable names from [`INHERITED_START`]
+/// on, [`COUNTED`]'s count of them, and systemd's `LISTEN_FDS` where
+/// `LISTEN_PID` is `ours`, each where it is open. The record's reading
+/// alone, before `main` and without a descriptor looked at; its one caller
+/// beside the crate's tests is the fuzz target `judge_handed_environment`,
+/// which hands it raw bytes (CONTRIBUTING section 7, every outermost
+/// reader fuzzed raw).
+#[must_use]
+pub fn handed_at_start<'a>(
+    environment: impl IntoIterator<Item = &'a [u8]>,
+    ours: i32,
+    open: impl Fn(i32) -> bool,
+) -> Handed {
+    let (numbers, overflowed) = raw::start::noted(environment.into_iter(), ours, open);
+    Handed {
+        numbers,
+        overflowed,
+    }
+}
 
 /// What a descriptor a program's parent counted must be, as the program
 /// says of each it takes ([`take_counted`]); any other is refused.
@@ -273,6 +310,13 @@ impl Listened {
         self.count
     }
 
+    /// The numbers handed, from [`INHERITED_START`] on: as many as
+    /// [`Listened::count`], whose last a process's numbers reach, as
+    /// [`Listened::read`] held it to.
+    fn numbers(&self) -> Range<i32> {
+        INHERITED_START..INHERITED_START.saturating_add(self.count)
+    }
+
     /// `LISTEN_PID`'s, `LISTEN_FDS`'s and `LISTEN_FDNAMES`' values -- `pid`,
     /// `fds` and `names` -- read for the process whose ID is `ours`: a
     /// count only where `LISTEN_PID` names that process and `LISTEN_FDS` is
@@ -292,7 +336,7 @@ impl Listened {
     ) -> Result<Self, Inheritance> {
         let names = names.map(|names| names.to_string_lossy().into_owned());
         let count = match fds {
-            Some(fds) if pid.is_some_and(|pid| pid == ours) => count_in("LISTEN_FDS", fds)?,
+            Some(fds) if pid.is_some_and(|pid| pid == ours) => count_in("LISTEN_FDS", fds)?.0,
             _ => 0,
         };
         Ok(Self { count, names })
@@ -575,14 +619,13 @@ fn alone() -> Result<(), Inheritance> {
 /// What [`take_counted`] takes, once it found the process on its one
 /// thread.
 fn counted(kinds: &[Kind]) -> Result<Vec<OwnedFd>, Inheritance> {
-    let count = handed_count()?;
+    let (count, numbers) = handed_count()?;
     if usize::try_from(count).ok() != Some(kinds.len()) {
         return Err(Inheritance::Count {
             count,
             kinds: kinds.len(),
         });
     }
-    let numbers = INHERITED_START..INHERITED_START + count;
     // The highest first, as for systemd's count.
     for number in numbers.clone().rev() {
         handed(number)?;
@@ -608,14 +651,17 @@ fn counted(kinds: &[Kind]) -> Result<Vec<OwnedFd>, Inheritance> {
 /// descriptor [`COUNTED`] counts that was handed marked close-on-exec,
 /// then the variables removed.
 fn counted_refused() {
-    let numbers = handed_count().map_or(0..0, |count| INHERITED_START..INHERITED_START + count);
+    let numbers = handed_count().map_or(0..0, |(_, numbers)| numbers);
     marked(|number| numbers.contains(&number));
     removed(&[COUNTED]);
 }
 
-/// How many descriptors [`COUNTED`] counts: none where it is not set.
-fn handed_count() -> Result<i32, Inheritance> {
-    std::env::var_os(COUNTED).map_or(Ok(0), |value| count_in(COUNTED, &value))
+/// How many descriptors [`COUNTED`] counts, and their numbers: none where
+/// it is not set.
+fn handed_count() -> Result<(i32, Range<i32>), Inheritance> {
+    std::env::var_os(COUNTED).map_or(Ok((0, INHERITED_START..INHERITED_START)), |value| {
+        count_in(COUNTED, &value)
+    })
 }
 
 /// The failed call on descriptor `number`, said.
@@ -644,8 +690,12 @@ fn taken(variables: &[&'static str]) -> Result<Inherited, Inheritance> {
         .chain(named.iter().map(|(_, number)| *number))
         .collect();
     numbers.sort_unstable();
-    if let Some(pair) = numbers.windows(2).find(|pair| pair[0] == pair[1]) {
-        return Err(Inheritance::Twice { number: pair[0] });
+    if let Some(number) = numbers
+        .iter()
+        .zip(numbers.iter().skip(1))
+        .find_map(|(first, second)| (first == second).then_some(*first))
+    {
+        return Err(Inheritance::Twice { number });
     }
     for &number in &numbers {
         handed(number)?;
@@ -690,9 +740,7 @@ fn taken(variables: &[&'static str]) -> Result<Inherited, Inheritance> {
 /// then the variables removed. A mark the kernel refuses leaves that
 /// descriptor as it was: the refusal returned is the call's answer.
 fn refused(variables: &[&'static str]) {
-    let systemd = systemd_listened().map_or(0..0, |listened| {
-        INHERITED_START..INHERITED_START + listened.count
-    });
+    let systemd = systemd_listened().map_or(0..0, |listened| listened.numbers());
     let named: Vec<i32> = variables
         .iter()
         .filter_map(|variable| named_number(&std::env::var_os(variable)?))
@@ -735,10 +783,7 @@ fn removed(variables: &[&'static str]) {
 
 /// The number of a descriptor above the standard streams `value` says.
 fn named_number(value: &std::ffi::OsStr) -> Option<i32> {
-    value
-        .to_str()
-        .and_then(|value| value.parse::<i32>().ok())
-        .filter(|&number| number >= INHERITED_START)
+    raw::start::decimal(value.as_encoded_bytes()).filter(|&number| number >= INHERITED_START)
 }
 
 /// How many threads the process runs, as `/proc/self/status` says.
@@ -770,16 +815,17 @@ fn systemd_listened() -> Result<Listened, Inheritance> {
 }
 
 /// The count of descriptors from [`INHERITED_START`] on `value`, of
-/// `variable`, says: one no number reaches refused.
-fn count_in(variable: &'static str, value: &std::ffi::OsStr) -> Result<i32, Inheritance> {
+/// `variable`, says, and their numbers: one no number reaches refused.
+fn count_in(
+    variable: &'static str,
+    value: &std::ffi::OsStr,
+) -> Result<(i32, Range<i32>), Inheritance> {
     let refused = || Inheritance::Number {
         variable,
         value: value.to_string_lossy().into_owned(),
     };
-    value
-        .to_str()
-        .and_then(|count| count.parse::<i32>().ok())
-        .filter(|&count| count >= 0 && INHERITED_START.checked_add(count).is_some())
+    raw::start::decimal(value.as_encoded_bytes())
+        .and_then(|count| Some((count, INHERITED_START..INHERITED_START.checked_add(count)?)))
         .ok_or_else(refused)
 }
 
@@ -787,14 +833,14 @@ fn count_in(variable: &'static str, value: &std::ffi::OsStr) -> Result<i32, Inhe
 /// where `LISTEN_PID` names another process or none.
 fn systemd_numbers() -> Result<Vec<(String, i32)>, Inheritance> {
     let listened = systemd_listened()?;
-    if listened.count == 0 {
+    let numbers = listened.numbers();
+    let Some(highest) = numbers.clone().next_back() else {
         // sd_listen_fds(3): none handed, whatever `LISTEN_FDNAMES` says.
         return Ok(Vec::new());
-    }
-    let numbers = INHERITED_START..INHERITED_START + listened.count;
+    };
     // The highest first: a count the process's table does not hold is
     // refused before a name or a number is made for each.
-    handed(numbers.end - 1)?;
+    handed(highest)?;
     Ok(listened.names()?.into_iter().zip(numbers).collect())
 }
 
@@ -823,7 +869,7 @@ fn handed(number: i32) -> Result<(), Inheritance> {
 }
 
 bitflags! {
-    /// `SPLICE_F_*`: how [`splice`] and [`tee`] move bytes.
+    /// `SPLICE_F_*`: how [`splice`] moves bytes.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct SpliceFlags: u32 {
         /// `SPLICE_F_MOVE`: pages moved rather than copied, where the
@@ -895,24 +941,6 @@ pub fn splice(
     Ok(moved)
 }
 
-/// `tee(2)`: up to `length` bytes of the pipe `from` copied into the pipe
-/// `to`, inside the kernel, and left in `from` for its reader; how many
-/// were, nought where `from` holds none and has no writer.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::INVAL`] where either is no pipe, or
-/// both are the same; [`Errno::AGAIN`] with [`SpliceFlags::NONBLOCK`]
-/// where it would wait.
-pub fn tee(
-    from: impl AsFd,
-    to: impl AsFd,
-    length: usize,
-    flags: SpliceFlags,
-) -> Result<usize, Errno> {
-    raw::io::tee(from.as_fd(), to.as_fd(), length, flags.bits())
-}
-
 /// `sendfile(2)`: up to `count` bytes of the file `from` written to `to`
 /// -- any descriptor that takes writes -- inside the kernel; how many
 /// were, nought at the file's end. Read at `offset`, moved on by what was
@@ -967,8 +995,101 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::{Access, FdFlags, Inheritance, Inherited, Listened, counted_threads};
+    use super::{
+        Access, FdFlags, Handed, Inheritance, Inherited, Listened, count_in, counted_threads,
+        handed_at_start, named_number,
+    };
     use crate::fs::{Mode, OFlags};
+
+    /// Technique: partition (a plus sign, a space, a minus sign, leading
+    /// zeros, digits alone). Oracle: specification -- `sd_listen_fds(3)`, a
+    /// count in decimal, and the record of the program's start (SC-21),
+    /// which reads a handed number as ASCII digits alone: the take reads
+    /// every form as the record does, so a sign or a space is refused as no
+    /// number, never taken as the number it would parse to.
+    ///
+    /// Verifies: SC-21
+    #[test]
+    fn a_handed_number_is_read_as_the_record_of_the_start_reads_it() {
+        let refused = |value: &str| {
+            matches!(
+                count_in("LISTEN_FDS", std::ffi::OsStr::new(value)),
+                Err(Inheritance::Number { variable: "LISTEN_FDS", value: said }) if said == value
+            )
+        };
+        for value in ["+1", " 1", "-1", "1 ", ""] {
+            assert!(refused(value), "{value:?} counted");
+            assert_eq!(named_number(std::ffi::OsStr::new(value)), None, "{value:?}");
+        }
+        for (value, number, numbers) in [
+            ("0001", 1, 3..4),
+            ("1", 1, 3..4),
+            ("0003", 3, 3..6),
+            ("3", 3, 3..6),
+            ("0", 0, 3..3),
+        ] {
+            assert!(
+                matches!(
+                    count_in("LISTEN_FDS", std::ffi::OsStr::new(value)),
+                    Ok((count, counted)) if count == number && counted == numbers
+                ),
+                "{value:?}"
+            );
+        }
+        assert_eq!(named_number(std::ffi::OsStr::new("0003")), Some(3));
+        assert_eq!(named_number(std::ffi::OsStr::new("3")), Some(3));
+        assert_eq!(named_number(std::ffi::OsStr::new("+3")), None);
+        assert_eq!(
+            named_number(std::ffi::OsStr::new("2")),
+            None,
+            "a standard stream"
+        );
+        // The record of the start reads each form as the take does: a
+        // count with a sign or a space hands nothing over.
+        let none = Handed {
+            numbers: Vec::new(),
+            overflowed: false,
+        };
+        for value in ["+1", " 1", "-1", "1 ", ""] {
+            let count = format!("ATOMOS_HANDED={value}");
+            assert_eq!(
+                handed_at_start([count.as_bytes()], 7, |_| true),
+                none,
+                "{value:?}"
+            );
+        }
+        assert_eq!(
+            handed_at_start(
+                [b"ATOMOS_HANDED=0001".as_slice(), b"NAMED=0005", b"CLOSED=4"],
+                7,
+                |number| number != 4
+            ),
+            Handed {
+                numbers: vec![5, 3],
+                overflowed: false
+            }
+        );
+        assert!(handed_at_start([b"ATOMOS_HANDED=65".as_slice()], 7, |_| true).overflowed);
+    }
+
+    /// Technique: boundary (the highest count whose last number an `int`
+    /// holds, and one more). Oracle: specification -- `sd_listen_fds(3)`,
+    /// the descriptors numbered from 3 on, each number an `int`: a count
+    /// whose numbers reach past the highest `int` names no descriptor, and
+    /// is refused as no count.
+    ///
+    /// Verifies: SC-16
+    #[test]
+    fn a_count_whose_numbers_pass_the_highest_descriptor_is_refused() {
+        assert!(matches!(
+            count_in("LISTEN_FDS", std::ffi::OsStr::new("2147483644")),
+            Ok((2_147_483_644, numbers)) if numbers == (3..i32::MAX)
+        ));
+        assert!(matches!(
+            count_in("LISTEN_FDS", std::ffi::OsStr::new("2147483645")),
+            Err(Inheritance::Number { variable: "LISTEN_FDS", value }) if value == "2147483645"
+        ));
+    }
 
     /// Technique: partition (each access mode open(2) takes, and a path
     /// alone). Oracle: open(2) -- the flags the kernel hands back for a
@@ -1392,41 +1513,6 @@ mod tests {
         // A pipe with no writer is at its end.
         drop(writer);
         assert_eq!(super::splice(&reader, None, &target, None, 5, flags), Ok(0));
-    }
-
-    /// Verifies: REQ-SYSCALL-112. Technique: scenario (bytes in a pipe
-    /// copied into a second). Oracle: specification -- tee(2): the bytes
-    /// are copied, not taken out: both pipes' readers read them; one pipe
-    /// both ways, or a file, is refused with `EINVAL`.
-    #[test]
-    fn bytes_teed_into_a_second_pipe_are_read_from_both() {
-        use std::io::Read as _;
-
-        let (mut first, mut into_first) = std::io::pipe().expect("a pipe");
-        let (mut second, into_second) = std::io::pipe().expect("a pipe");
-        into_first.write_all(b"both ways").expect("written");
-        let flags = super::SpliceFlags::NONBLOCK;
-        assert_eq!(super::tee(&first, &into_second, 100, flags), Ok(9));
-        drop((into_first, into_second));
-        let (mut read_first, mut read_second) = (Vec::new(), Vec::new());
-        first.read_to_end(&mut read_first).expect("read");
-        second.read_to_end(&mut read_second).expect("read");
-        assert_eq!(
-            (read_first.as_slice(), read_second.as_slice()),
-            (&b"both ways"[..], &b"both ways"[..])
-        );
-        let (reader, writer) = std::io::pipe().expect("a pipe");
-        let file = std::fs::File::options()
-            .read(true)
-            .write(true)
-            .open("/dev/null")
-            .expect("opened");
-        assert_eq!(super::tee(&reader, &file, 1, flags), Err(Errno::INVAL));
-        assert_eq!(super::tee(&file, &writer, 1, flags), Err(Errno::INVAL));
-        // One pipe into itself.
-        assert_eq!(super::tee(&reader, &writer, 1, flags), Err(Errno::INVAL));
-        let (empty, _writer) = std::io::pipe().expect("a pipe");
-        assert_eq!(super::tee(&empty, &writer, 1, flags), Err(Errno::AGAIN));
     }
 
     /// Verifies: REQ-SYSCALL-112. Technique: scenario (a file sent into

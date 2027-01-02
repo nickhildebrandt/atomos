@@ -559,18 +559,19 @@ atomos-network-manager = { path = "../crates/atomos-network-manager" }
 # capture sockets (`read_capture_call`).
 atomos-intrusion-detection = { path = "../crates/atomos-intrusion-detection" }
 atomos-network-plan = { path = "../crates/atomos-network-plan" }
-# Netlink framed and read once, and the route family's objects: the
-# kernel's route netlink answers (`read_route_netlink`), and the answers
-# the connection tracker's, the sockets' diagnostics' and dyndns's readers
-# read through it (`read_conntrack_dump`, `read_socket_diagnostics`,
+# Netlink framed and read once, and the route family's objects: the kernel's
+# route netlink answers (`read_route_netlink`), and the answers the
+# connection tracker's, the sockets' diagnostics' and dyndns's readers read
+# through it (`read_conntrack_dump`, `read_socket_diagnostics`,
 # `read_interface_addresses`; decision 0312); the generic families'
 # controller, ethtool's and nl80211's messages and nf_tables' tables
 # (`read_generic_netlink`, `read_ethtool_message`, `read_nl80211_message`,
-# `read_nftables_table`; decision 0360), a table's sets and elements and
-# the answer to a transaction of them (`read_nftables_sets`,
+# `read_nftables_table`; decision 0360), a table's sets and elements and the
+# answer to a transaction of them (`read_nftables_sets`,
 # `read_nftables_commit`; roadmap M21.19); a WireGuard device's dump
 # (`read_wireguard_device`; roadmap M21.10); a route lookup, written and
-# read back, and the kernel's answer to it (`read_route_lookup`).
+# read back, and the kernel's answer to it (`read_route_lookup`); the
+# kernel's audit status testd reads (`read_audit_status`; roadmap M4.97).
 atomos-netlink = { path = "../crates/atomos-netlink" }
 # A power supply's uevent file (`read_power_supply`) and the calls on the
 # power service's socket (`read_power_call`), as atomos-power reads them.
@@ -756,16 +757,18 @@ atomos-settings = { path = "../crates/atomos-settings" }
 # (`read_settings_daemon_inputs`, decision 0215).
 atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # A directory's entries as getdents64(2) writes them, a socket's address as
-# the kernel writes it, the events a read of a DRM device returns, a
-# plane's formats with their modifiers, fanotify(7)'s events, inotify(7)'s
-# events, udev's events on its netlink group and a receive's control data
+# the kernel writes it, the events a read of a DRM device returns, a plane's
+# formats with their modifiers, fanotify(7)'s events, inotify(7)'s events,
+# udev's events on its netlink group and a receive's control data
 # (`read_directory_entries`, `read_socket_address`, `read_drm_events`,
 # `read_format_modifiers`, `read_fanotify_events`, `read_inotify_events`,
-# `read_udev_event`, `walk_control_messages`); the kernel's announcements of its devices
-# and the matchers and socket filters of their listeners (`read_kernel_uevent`);
-# the descriptors systemd hands a service, as its variables say them
-# (`read_listen_fds`); and the memory files and sends of the client
-# `drive_compositor` drives.
+# `read_udev_event`, `walk_control_messages`); the kernel's announcements of
+# its devices and the matchers and socket filters of their listeners
+# (`read_kernel_uevent`); the descriptors systemd hands a service, as its
+# variables say them (`read_listen_fds`); the environment a program's
+# parent hands it, read before `main` (`judge_handed_environment`), and a
+# kernel's release (`judge_kernel_release`); and the memory files and
+# sends of the client `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 # A control group's `cpu.stat` and `memory.peak`
 # (`read_control_group_files`); a process's limits: every target's
@@ -4177,6 +4180,18 @@ path = "targets/pin_grundschutz_catalogue.rs"
 [[bin]]
 name = "read_audit_record"
 path = "targets/read_audit_record.rs"
+
+[[bin]]
+name = "read_audit_status"
+path = "targets/read_audit_status.rs"
+
+[[bin]]
+name = "judge_handed_environment"
+path = "targets/judge_handed_environment.rs"
+
+[[bin]]
+name = "judge_kernel_release"
+path = "targets/judge_kernel_release.rs"
 
 [[bin]]
 name = "read_instance_frames"

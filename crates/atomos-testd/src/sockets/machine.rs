@@ -24,7 +24,7 @@ use atomos_netlink::flags::DUMP;
 use atomos_netlink::route::{AddressMessage, LinkMessage, RouteMessage, RouteNetlinkMessage};
 use atomos_netlink::{Answer, Heard, Payload, Readable, Requests};
 use atomos_syscall::net::netlink::{ROUTE, SOCK_DIAG, SocketAddrNetlink};
-use atomos_syscall::net::{Protocol, RecvFlags, Waiting};
+use atomos_syscall::net::{Came, Protocol, RecvFlags, Waiting};
 
 use super::{BusName, Facts, Holder, Listening};
 
@@ -435,12 +435,11 @@ fn dumped<Q: Payload, A: Readable, T>(
         let mut answer = request.answer();
         let mut found = Vec::new();
         loop {
-            let (copied, whole) = atomos_syscall::net::recv(
+            let copied = held_whole(atomos_syscall::net::recv(
                 &socket,
                 &mut buffer,
                 RecvFlags::DONTWAIT | RecvFlags::TRUNC,
-            )?;
-            let copied = held_whole(copied, whole)?;
+            )?)?;
             let heard = answer
                 .read(&buffer[..copied], |message: A| found.extend(read(message)))
                 .map_err(std::io::Error::other)?;
@@ -452,19 +451,21 @@ fn dumped<Q: Payload, A: Readable, T>(
     dumped.map_err(|error| atomos_error::said(&error))
 }
 
-/// A datagram's length where all of it was read: `copied` of `whole`
-/// bytes.
+/// A datagram's length where all of it was read, as the receive that took
+/// it with [`RecvFlags::TRUNC`] says: `came`.
 ///
 /// # Errors
 ///
-/// A datagram longer than what it was read into.
-pub(crate) fn held_whole(copied: usize, whole: usize) -> Result<usize, std::io::Error> {
-    if whole > copied {
+/// A datagram longer than what it was read into, the buffer having cut it,
+/// said with its whole length.
+pub(crate) fn held_whole(came: Came) -> Result<usize, std::io::Error> {
+    if came.data_cut {
         return Err(std::io::Error::other(format!(
-            "a netlink datagram of {whole} bytes, longer than the {copied} it was read into"
+            "a netlink datagram of {} bytes, longer than the {} it was read into",
+            came.full_length, came.length
         )));
     }
-    Ok(copied)
+    Ok(came.length)
 }
 
 /// A netlink socket of `protocol`'s family, bound.
@@ -483,7 +484,7 @@ mod tests {
     use atomos_netlink::diagnostics::{KernelSocket, Transport};
 
     use super::{
-        BusName, Holder, Listening, Roots, ephemeral, groups, listening, names, read_under,
+        BusName, Came, Holder, Listening, Roots, ephemeral, groups, listening, names, read_under,
     };
 
     /// A machine's trees laid out under a test's directory: control groups
@@ -665,8 +666,18 @@ mod tests {
             super::address(RouteNetlinkMessage::NewLink(LinkMessage::default())),
             None
         );
-        assert_eq!(super::held_whole(64, 64).ok(), Some(64));
-        let cut = super::held_whole(64, 65).expect_err("a datagram cut short");
+        let whole = Came {
+            length: 64,
+            full_length: 64,
+            data_cut: false,
+        };
+        assert_eq!(super::held_whole(whole).ok(), Some(64));
+        let cut = super::held_whole(Came {
+            length: 64,
+            full_length: 65,
+            data_cut: true,
+        })
+        .expect_err("a datagram cut short");
         assert_eq!(
             cut.to_string(),
             "a netlink datagram of 65 bytes, longer than the 64 it was read into"

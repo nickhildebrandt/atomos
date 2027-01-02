@@ -140,12 +140,11 @@ impl Steered {
             return Err(Error::Silent);
         }
         let mut reply = [0_u8; steering::REPLY_LENGTH + 1];
-        let (put, came) =
-            recv(&self.connection, &mut reply, RecvFlags::TRUNC).map_err(Error::Lost)?;
-        if came == 0 {
+        let came = recv(&self.connection, &mut reply, RecvFlags::TRUNC).map_err(Error::Lost)?;
+        if came.full_length == 0 {
             return Err(Error::Closed);
         }
-        match Reply::read(&reply[..put.min(came)])? {
+        match Reply::read(&reply[..came.length.min(came.full_length)])? {
             Reply::Applied(moment) => Ok(moment),
             Reply::Refused(source) => Err(Error::Refused { request, source }),
         }

@@ -231,12 +231,16 @@ fn fill(mut source: impl Read, limit: u64) -> Result<Vec<u8>, io::Error> {
     while filled < limit {
         if filled == held.len() {
             let larger = filled.saturating_mul(2).max(FIRST).min(limit);
-            held.reserve_exact(larger - filled);
+            held.reserve_exact(larger.saturating_sub(filled));
             held.resize(larger, 0);
         }
-        match source.read(&mut held[filled..]) {
+        let Some(room) = held.get_mut(filled..) else {
+            break;
+        };
+        match source.read(room) {
             Ok(0) => break,
-            Ok(count) => filled += count,
+            // A read answers at most the room it was handed.
+            Ok(count) => filled = filled.saturating_add(count),
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(error) => return Err(error),
         }

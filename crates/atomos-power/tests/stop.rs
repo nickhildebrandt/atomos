@@ -72,7 +72,7 @@ fn a_stop_signal_ends_the_service_in_order_and_is_said() {
         &places,
         Ok(OwnedFd::from(listener)),
         &mut told,
-        Kernel::over(OwnedFd::from(heard)),
+        Kernel::over(OwnedFd::from(heard), atomos_testkit::uevent::played),
         &mut journal,
         Pace::MACHINE,
         &[Signal::TERM],

@@ -3534,6 +3534,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/decision_table.rs | critical | REQ-TEST-883; REQ-TEST-884 | the one judge of a decision table enumerated whole: a wrong comparison passes a security verdict that should fail |
 | crates/atomos-testkit/src/descriptors.rs | minor | CONTRIBUTING §7, §5d rule 44 | room for a test's open descriptors: the soft limit raised to the hard one, whatever limit the test was started with; and the process's table of descriptors held full in a test's child, one freed when the test says |
 | crates/atomos-testkit/src/disks.rs | minor | CONTRIBUTING §7 | a disk of the machine a test runs on, which a test is refused to write |
+| crates/atomos-testkit/src/dmabuf.rs | minor | CONTRIBUTING §7 | a DMA-BUF of memory a test hands over as a client's buffer, as a client without a GPU makes one |
 | crates/atomos-testkit/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
 | crates/atomos-testkit/src/evidence/ | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |

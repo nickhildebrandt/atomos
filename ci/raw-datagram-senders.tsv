@@ -33,8 +33,7 @@ crates/atomos-node/tests/common/mod.rs	its tests set and take away neighbours in
 crates/atomos-peer/src/tcp.rs	asks the kernel's socket diagnostics which account holds the other end of one TCP connection of the machine's, a netlink request (sock_diag)
 crates/atomos-syscall/src/net/filter.rs	its tests send datagrams through the socket filters they judge
 crates/atomos-syscall/src/net/mod.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
-crates/atomos-syscall/src/net/netlink/audit.rs	asks the kernel's audit family for its status, a netlink request
-crates/atomos-syscall/src/net/netlink/mod.rs	its tests ask the kernel's route family over netlink
+crates/atomos-syscall/src/net/netlink/mod.rs	asks the kernel one question and waits its bound for the answer, testd's audit status; its tests ask the kernel's route family over netlink
 crates/atomos-syscall/src/net/sockopt.rs	its tests send datagrams through the socket filter they judge
 crates/atomos-syscall/tests/processes/adversarial.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
 crates/atomos-syscall/tests/processes/net.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by

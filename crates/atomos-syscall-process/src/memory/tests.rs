@@ -14,7 +14,7 @@ use super::{
     read_kept, take_handed,
 };
 use crate::Errno;
-use crate::raw::memory::{Region, Remainder};
+use crate::raw::memory::{Region, Remainder, Whole};
 
 /// The lines of `/proc/self/smaps` that describe the mapping that holds
 /// the address `within`: its line of `/proc/self/maps` and its fields,
@@ -65,6 +65,18 @@ fn the_page_size_is_the_one_getconf_says() {
     let size = super::page_size().expect("a size");
     assert_eq!(size, said);
     assert!(size.is_power_of_two());
+}
+
+/// Verifies: SC-18. Technique: boundary (a part of the array's bytes, one
+/// byte short, one byte more). Oracle: specification -- SC-18 as worded: a
+/// part is lent as a secret array only where it holds that array's bytes
+/// exactly, never more or fewer.
+#[test]
+fn a_part_is_an_array_only_of_the_array_s_length() {
+    let part = |length| super::cut(length).expect("secret memory");
+    assert!(Whole::<u16, 8>::of(part(16)).is_some());
+    assert!(Whole::<u16, 8>::of(part(15)).is_none());
+    assert!(Whole::<u16, 8>::of(part(17)).is_none());
 }
 
 /// A region of `length` bytes, laid as the shared ones are.

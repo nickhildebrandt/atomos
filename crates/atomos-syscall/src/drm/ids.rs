@@ -43,7 +43,9 @@ pub struct BlobId(pub(super) u32);
 
 impl CrtcId {
     /// The CRTC the device numbers `id`: one described, not asked -- a
-    /// recorded device's, or a test's.
+    /// recorded device's, or a test's. Called outside this crate by
+    /// atomos-compositor's unit tests of `kms` and atomos-hardware-harness's
+    /// unit tests of `capture::kms`.
     #[must_use]
     pub const fn new(id: u32) -> Self {
         Self(id)
@@ -64,7 +66,9 @@ impl CrtcId {
 }
 
 impl ConnectorId {
-    /// The connector the device numbers `id`, described, not asked.
+    /// The connector the device numbers `id`, described, not asked. Called
+    /// outside this crate by atomos-hardware-harness's unit tests of
+    /// `capture::kms`.
     #[must_use]
     pub const fn new(id: u32) -> Self {
         Self(id)
@@ -78,7 +82,9 @@ impl ConnectorId {
 }
 
 impl PlaneId {
-    /// The plane the device numbers `id`, described, not asked.
+    /// The plane the device numbers `id`, described, not asked. Called
+    /// outside this crate by atomos-compositor's unit tests of `kms` and
+    /// atomos-hardware-harness's unit tests of `capture::kms`.
     #[must_use]
     pub const fn new(id: u32) -> Self {
         Self(id)
@@ -92,7 +98,9 @@ impl PlaneId {
 }
 
 impl PropertyId {
-    /// The property the device numbers `id`, described, not asked.
+    /// The property the device numbers `id`, described, not asked. Called
+    /// outside this crate by atomos-compositor's unit tests of `kms` and
+    /// atomos-hardware-harness's unit tests of `capture::kms`.
     #[must_use]
     pub const fn new(id: u32) -> Self {
         Self(id)
@@ -107,6 +115,8 @@ impl PropertyId {
 
 impl FramebufferId {
     /// The framebuffer numbered `id`, for fakes alone ([`CrtcId::new`]).
+    /// Called outside this crate by atomos-compositor's unit tests of `kms`
+    /// and of `kms::cursor`.
     #[must_use]
     pub const fn new(id: u32) -> Self {
         Self(id)
@@ -140,7 +150,8 @@ impl BlobId {
 pub struct CrtcMask(pub(super) u32);
 
 impl CrtcMask {
-    /// The CRTCs `bits` name, described, not asked.
+    /// The CRTCs `bits` name, described, not asked. Called outside this
+    /// crate by atomos-hardware-harness's unit tests of `capture::kms`.
     #[must_use]
     pub const fn new(bits: u32) -> Self {
         Self(bits)

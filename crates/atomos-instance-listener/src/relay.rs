@@ -253,7 +253,7 @@ enum Read {
 fn read(instance: impl AsFd, bytes: &mut Vec<u8>) -> Result<Read, Fault> {
     taken(bytes, |room| {
         retry_on_intr(|| net::recv(instance.as_fd(), room, RecvFlags::DONTWAIT))
-            .map(|(read, _)| read)
+            .map(|came| came.length)
             .map_err(io::Error::from)
     })
 }

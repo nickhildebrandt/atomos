@@ -137,7 +137,10 @@ pub fn pidfd_spawn(
 fn actions(map: &[(RawFd, RawFd)]) -> Result<Vec<FileAction>, Errno> {
     let mut numbers: Vec<RawFd> = map.iter().map(|&(_, number)| number).collect();
     numbers.sort_unstable();
-    let given_twice = numbers.windows(2).any(|pair| pair[0] == pair[1]);
+    let given_twice = numbers
+        .iter()
+        .zip(numbers.iter().skip(1))
+        .any(|(number, next)| number == next);
     let negative = map.iter().any(|&(source, number)| source < 0 || number < 0);
     if given_twice || negative {
         return Err(Errno::INVAL);
@@ -154,7 +157,7 @@ fn actions(map: &[(RawFd, RawFd)]) -> Result<Vec<FileAction>, Errno> {
     if places.len() < map.len() {
         return Err(Errno::INVAL);
     }
-    let mut actions = Vec::with_capacity(2 * map.len() + numbers.len() + 1);
+    let mut actions = Vec::new();
     for (&place, &(source, _)) in places.iter().zip(map) {
         actions.push(FileAction::Duplicate {
             from: source,

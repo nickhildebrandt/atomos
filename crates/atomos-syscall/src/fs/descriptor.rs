@@ -114,7 +114,8 @@ pub fn ioctl_fbioput_con2fbmap(
 }
 
 /// `ioctl(VT_OPENQRY)`: the first virtual console no process has open,
-/// asked of a console.
+/// asked of a console. Called outside this crate by atomos-compositor's
+/// test `console`.
 ///
 /// # Errors
 ///
@@ -381,13 +382,14 @@ pub fn copy_whole(
     }
     let (mut read_at, mut written_at) = (0, at);
     loop {
-        let bytes = written_at - at;
+        // The kernel moves the offset on from `at` alone.
+        let bytes = written_at.abs_diff(at);
         match retry_on_intr(|| copy_file_range(from, &mut read_at, to, &mut written_at, chunk)) {
             Ok(0) => return Ok(bytes),
             Ok(moved) if copied(moved) => {}
             Ok(_) => {
                 return Err(Copying::Stopped {
-                    bytes: written_at - at,
+                    bytes: written_at.abs_diff(at),
                 });
             }
             Err(Errno::XDEV | Errno::INVAL | Errno::OPNOTSUPP) if bytes == 0 => {
@@ -518,8 +520,10 @@ impl<'a> Apart<'a> {
         if until <= read_at {
             return Ok(read_at);
         }
-        self.to.set_len(self.at + until).map_err(Copying::Write)?;
-        if !copied(usize::try_from(until - read_at).unwrap_or(usize::MAX)) {
+        self.to
+            .set_len(self.at.saturating_add(until))
+            .map_err(Copying::Write)?;
+        if !copied(usize::try_from(until.saturating_sub(read_at)).unwrap_or(usize::MAX)) {
             return Err(Copying::Stopped { bytes: until });
         }
         Ok(until)
@@ -534,13 +538,15 @@ impl<'a> Apart<'a> {
         copied: &mut impl FnMut(usize) -> bool,
     ) -> Result<u64, Copying> {
         while read_at < until {
-            let asked =
-                usize::try_from(until - read_at).map_or(self.chunk, |left| left.min(self.chunk));
+            let asked = usize::try_from(until.saturating_sub(read_at))
+                .map_or(self.chunk, |left| left.min(self.chunk));
             let moved = self.moved(read_at, asked)?;
             if moved == 0 {
                 break;
             }
-            read_at += moved as u64;
+            // A move is at most a chunk, and the source's offsets end at
+            // the last a file can hold: the sum never saturates.
+            read_at = read_at.saturating_add(moved as u64);
             if !copied(moved) {
                 return Err(Copying::Stopped { bytes: read_at });
             }
@@ -565,7 +571,7 @@ impl<'a> Apart<'a> {
                     0 => Ok(0),
                     _ => Err(Copying::Beyond {
                         at: self.at,
-                        bytes: read_at + 1,
+                        bytes: read_at.saturating_add(1),
                     }),
                 };
             }
@@ -589,7 +595,10 @@ impl<'a> Apart<'a> {
                 }
             }
         }
-        let buffer = &mut self.buffer[..asked.min(BUFFER)];
+        // The buffer holds a chunk, or [`BUFFER`] where that is less, and
+        // `asked` is at most a chunk.
+        let length = asked.min(self.buffer.len());
+        let buffer = self.buffer.get_mut(..length).unwrap_or_default();
         buffered((self.from, place), buffer, (self.to, written_at))
     }
 }
@@ -621,7 +630,7 @@ fn spliced(
     let (reader, writer) = pipe;
     let mut moved = 0;
     while moved < asked {
-        let left = asked - moved;
+        let left = asked.saturating_sub(moved);
         let taken = retry_on_intr(|| {
             splice(
                 from,
@@ -664,12 +673,13 @@ fn spliced(
             };
             // A target that takes none of what is held would be asked
             // again for ever.
-            held -= std::num::NonZeroUsize::new(written)
-                .ok_or_else(|| Copying::Write(std::io::ErrorKind::WriteZero.into()))?
-                .get();
+            let written = std::num::NonZeroUsize::new(written)
+                .ok_or_else(|| Copying::Write(std::io::ErrorKind::WriteZero.into()))?;
+            // A splice moves at most what it was asked, what the pipe holds.
+            held = held.saturating_sub(written.get());
         }
         *proven = true;
-        moved += taken;
+        moved = moved.saturating_add(taken);
     }
     Ok(Spliced::Moved(moved))
 }
@@ -685,7 +695,8 @@ fn buffered(
 ) -> Result<usize, Copying> {
     use std::os::unix::fs::FileExt as _;
     let read = read_from(from, buffer)?;
-    to.write_all_at(&buffer[..read], written_at)
+    // A read answers at most its buffer's length (`Read::read`).
+    to.write_all_at(buffer.get(..read).unwrap_or_default(), written_at)
         .map_err(Copying::Write)?;
     Ok(read)
 }
@@ -734,6 +745,8 @@ pub fn ioctl_ficlonerange(
 }
 
 /// One extent of a file: a run of its bytes that lie together on its disk.
+/// Read outside this crate by atomos-installer's unit tests of `device`,
+/// as [`ioctl_fiemap`] answers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Extent {
     /// Where in the file it begins, in bytes.
@@ -755,7 +768,8 @@ const FIEMAP_EXTENT_SHARED: u32 = 0x2000;
 
 /// `ioctl(FS_IOC_FIEMAP)`: the extents of `file` among the `length` bytes
 /// from `start`, in order -- a hole is none -- what was written made to
-/// reach the disk first.
+/// reach the disk first. Called outside this crate by atomos-installer's
+/// unit tests of `device`.
 ///
 /// # Errors
 ///
@@ -766,16 +780,21 @@ pub fn ioctl_fiemap(file: impl AsFd, start: u64, length: u64) -> Result<Vec<Exte
     let mut extents = Vec::new();
     let mut from = start;
     while from < end {
-        let map = raw::fs::ioctl_fiemap(file.as_fd(), from, end - from, FIEMAP_FLAG_SYNC)?;
-        let mapped = &map.extents[..map.extents.len().min(map.mapped as usize)];
-        let Some(last) = mapped.last() else {
+        // `from` is short of `end` here: the bytes from it to the end.
+        let left = end.abs_diff(from);
+        let map = raw::fs::ioctl_fiemap(file.as_fd(), from, left, FIEMAP_FLAG_SYNC)?;
+        let mut last = None;
+        for extent in map.extents.iter().take(map.mapped as usize) {
+            extents.push(Extent {
+                logical: extent.logical,
+                length: extent.length,
+                shared: extent.flags & FIEMAP_EXTENT_SHARED != 0,
+            });
+            last = Some(extent);
+        }
+        let Some(last) = last else {
             break;
         };
-        extents.extend(mapped.iter().map(|extent| Extent {
-            logical: extent.logical,
-            length: extent.length,
-            shared: extent.flags & FIEMAP_EXTENT_SHARED != 0,
-        }));
         if last.flags & FIEMAP_EXTENT_LAST != 0 {
             break;
         }

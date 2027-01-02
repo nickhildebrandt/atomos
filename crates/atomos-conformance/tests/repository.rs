@@ -333,3 +333,157 @@ fn the_archive_manager_s_engine_cannot_link_a_reader_of_an_archive() {
         )]
     );
 }
+
+/// What C-TECHNOLOGIES-1 reads beside the manifests, each at its place
+/// beneath the root and its path: the technology table, the debts beside
+/// it, the owner table, the lock, the register of technology choices and
+/// the fuzz project's manifest.
+const TECHNOLOGY_LISTS: [(&str, &str); 6] = [
+    (
+        "ci/technologies.tsv",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/technologies.tsv"),
+    ),
+    (
+        "ci/technology-dependents.tsv",
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ci/technology-dependents.tsv"
+        ),
+    ),
+    (
+        "ci/owners.tsv",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"),
+    ),
+    (
+        "Cargo.lock",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"),
+    ),
+    (
+        "docs/planning/performance.md",
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/planning/performance.md"
+        ),
+    ),
+    (
+        "fuzz/Cargo.toml",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../fuzz/Cargo.toml"),
+    ),
+];
+
+/// The row of the technology table whose owner is the one wrapper of the
+/// kernel's system calls.
+const KERNEL_INTERFACE: &str = "the kernel's interface\tatomos-syscall\t";
+
+/// What C-TECHNOLOGIES-1 reads of the working tree: every manifest
+/// ([`directed`]), the lock, the technology table with its debts, the owner
+/// table, the register of technology choices and the fuzz project's
+/// manifest.
+fn technological() -> Tree {
+    let mut tree = directed();
+    for (place, path) in TECHNOLOGY_LISTS {
+        tree.insert(place, std::fs::read(path).expect("read"));
+    }
+    tree
+}
+
+/// Verifies: REQ-SYSCALL-14. Technique: fault-injection. Oracle:
+/// specification (decision 0125: never a second crate of system calls; decision 0090 as
+/// superseded by 0125 on 2026-12-23: `SO_BINDTODEVICE` through
+/// atomos-syscall, socket2 gone; the row "the kernel's interface" of
+/// `ci/technologies.tsv`, `replaced: nix,rustix,socket2`).
+/// No member depends on a second wrapper of the kernel's system calls: the
+/// tree depends on none, and a dependency on socket2, rustix or nix planted
+/// in atomos-testd's manifest -- the crate decision 0090 once let take
+/// socket2 -- is each the one finding of C-TECHNOLOGIES-1 that names it,
+/// at the row that replaces it. Beneath the members, in the graph Cargo
+/// resolves, the same row's refusals let rustix in only beneath the foreign
+/// crates the row names and socket2 and nix beneath none: cargo-deny's
+/// `wrappers` the `deps` stage holds the lock to.
+#[test]
+fn no_member_depends_on_a_second_wrapper_of_the_kernel_s_system_calls() {
+    // Security invariant, class S (decision 0125, REQ-SYSCALL-14): one
+    // crate says `unsafe` for the kernel, so a second wrapper is the absence
+    // the property is; held by the table's construction, shown by its
+    // breaker.
+    let rules: Vec<_> = RULES
+        .iter()
+        .filter(|rule| rule.id == "C-TECHNOLOGIES-1")
+        .collect();
+    assert!(!rules.is_empty(), "C-TECHNOLOGIES-1 is a rule of the set");
+    let found = |tree: &Tree, package: &str| -> Vec<(String, usize, String)> {
+        rules
+            .iter()
+            .flat_map(|rule| (rule.check)(tree))
+            .filter(|finding| finding.message.contains(package))
+            .map(|finding| (finding.path, finding.line, finding.message))
+            .collect()
+    };
+    let mut tree = technological();
+    let table = String::from_utf8(
+        tree.file("ci/technologies.tsv")
+            .expect("the technology table")
+            .to_vec(),
+    )
+    .expect("UTF-8");
+    let row = 1 + table
+        .lines()
+        .position(|line| line.starts_with(KERNEL_INTERFACE))
+        .expect("the row of the kernel's interface");
+    let manifest = "crates/atomos-testd/Cargo.toml";
+    let written =
+        String::from_utf8(tree.file(manifest).expect("testd's manifest").to_vec()).expect("UTF-8");
+    for package in ["socket2", "rustix", "nix"] {
+        assert_eq!(found(&tree, package), Vec::new(), "{package} on the tree");
+        let planted = written.replacen(
+            "[dependencies]\n",
+            &format!("[dependencies]\n{package} = \"1\"\n"),
+            1,
+        );
+        assert_ne!(
+            planted, written,
+            "testd's manifest has a [dependencies] table"
+        );
+        tree.insert(manifest, planted);
+        assert_eq!(
+            found(&tree, package),
+            [(
+                "ci/technologies.tsv".to_owned(),
+                row,
+                format!(
+                    "names {package}, on which atomos-testd depends: the kernel's interface is \
+                     atomos-syscall's alone, so atomos-testd takes it from atomos-syscall -- or \
+                     owes it, a row of ci/technology-dependents.tsv"
+                ),
+            )],
+            "{package} planted"
+        );
+        tree.insert(manifest, written.clone());
+    }
+    let text =
+        |place: &str| String::from_utf8(tree.file(place).expect("a list").to_vec()).expect("UTF-8");
+    let lock = text("Cargo.lock");
+    let (refusals, unread) = atomos_conformance::technologies::refusals(
+        &text("ci/technologies.tsv"),
+        &text("ci/technology-dependents.tsv"),
+        Some(&lock),
+    );
+    let unread: Vec<String> = unread.iter().map(ToString::to_string).collect();
+    assert_eq!(unread, Vec::<String>::new(), "the lists read");
+    let wrappers = |package: &str| {
+        refusals
+            .iter()
+            .find(|refusal| refusal.item == package)
+            .map(|refusal| refusal.owners.clone())
+    };
+    assert_eq!(wrappers("socket2"), Some(Vec::new()));
+    assert_eq!(wrappers("nix"), Some(Vec::new()));
+    assert_eq!(
+        wrappers("rustix"),
+        Some(
+            ["tempfile", "wayland-backend", "wayland-client"]
+                .map(str::to_owned)
+                .to_vec()
+        )
+    );
+}

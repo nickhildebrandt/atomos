@@ -224,8 +224,12 @@ fn probed(number: c_int) -> Option<Identity> {
     })
 }
 
-/// A variable's value as a decimal number, where it is one an `i32` holds.
-fn decimal(value: &[u8]) -> Option<c_int> {
+/// A variable's value as a decimal number, where it is one an `i32` holds:
+/// ASCII digits alone, no sign and no space. The one reading of a number a
+/// parent hands over in the environment, by the record of the start and by
+/// the take (`io::take_inherited`, `io::take_counted`) alike, and of a
+/// kernel's release (`seccomp::release_of`).
+pub(crate) fn decimal(value: &[u8]) -> Option<c_int> {
     if value.is_empty() {
         return None;
     }
@@ -278,6 +282,28 @@ fn note_start<'a>(
             record.overflowed.store(true, Ordering::Release);
         }
     }
+}
+
+/// What a record of a start holds of `variables` for the process `ours`,
+/// where `open` says which numbers are open and not close-on-exec, each on
+/// a file of its own: the numbers noted, in order, and whether the start
+/// handed more than it holds. [`note_start`] on a record of its own, no
+/// descriptor looked at, for `io::handed_at_start`.
+pub(crate) fn noted<'a>(
+    variables: impl Iterator<Item = &'a [u8]>,
+    ours: c_int,
+    open: impl Fn(c_int) -> bool,
+) -> (Vec<c_int>, bool) {
+    let record = Record::new();
+    note_start(&record, variables, ours, |number| {
+        open(number).then(|| Identity {
+            device: 0,
+            inode: u64::from(number.unsigned_abs()),
+        })
+    });
+    let numbers = record.entries().map(|(number, _)| number).collect();
+    // Ordering: Acquire -- pairs with the flag's Release stores, which `note_start` makes.
+    (numbers, record.overflowed.load(Ordering::Acquire))
 }
 
 /// What the record of the process's start says of `number` now.

@@ -113,7 +113,7 @@ pub fn watched(path: &Path) -> Result<OwnedFd, Errno> {
     let watch = inotify::init(CreateFlags::empty())?;
     let mut at = PathBuf::from(if path.is_absolute() { "/" } else { "." });
     let mut ahead = names(path);
-    let mut followed = 0;
+    let mut followed: usize = 0;
     while let Some(name) = ahead.pop_front() {
         let next = at.join(&name);
         // The directory, for the name made in it, before the name is looked
@@ -137,7 +137,7 @@ pub fn watched(path: &Path) -> Result<OwnedFd, Errno> {
             .and_then(|link| inotify::add_watch(&watch, &at, GONE).map(|_| link));
         match there {
             Ok(Some(target)) => {
-                followed += 1;
+                followed = followed.saturating_add(1);
                 if followed > LINKS_FOLLOWED {
                     return Err(Errno::LOOP);
                 }

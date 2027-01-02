@@ -45,7 +45,9 @@ pub fn length(fd: impl AsFd) -> Option<u64> {
 /// from `offset`, made by `device` (`/dev/udmabuf`), its descriptor
 /// close-on-exec. The kernel takes only a memfd sealed against shrinking
 /// (`F_SEAL_SHRINK`) and not against writing, and a range of whole pages
-/// inside it.
+/// inside it. Called outside this crate by atomos-testkit's
+/// `dmabuf::shared`, the DMA-BUF the compositor's, the graphics' and the
+/// Wayland crates' tests take.
 ///
 /// # Errors
 ///
@@ -93,23 +95,13 @@ pub(crate) mod tests {
     use std::os::unix::fs::FileExt as _;
 
     use atomos_syscall_process::Errno;
+    // A memfd sealed against shrinking, what udmabuf takes, and
+    // `/dev/udmabuf`: the test kit's, which every test of a DMA-BUF
+    // import makes its buffers with.
+    use atomos_testkit::dmabuf::{device, pages};
 
-    use crate::fs::{self, AtFlags, FileType, MemfdFlags, SealFlags, SeekFrom, StatxFlags};
+    use crate::fs::{self, AtFlags, FileType, MemfdFlags, SeekFrom, StatxFlags};
     use crate::raw::dmabuf::{EXPORT_SYNC_FILE, ExportSyncFile, UDMABUF_CREATE, UdmabufCreate};
-
-    /// A memfd of `size` bytes, sealed against shrinking: what udmabuf
-    /// takes.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
-    )]
-    fn pages(size: u64) -> File {
-        let memfd =
-            File::from(fs::memfd_create("udmabuf", MemfdFlags::ALLOW_SEALING).expect("a memfd"));
-        memfd.set_len(size).expect("its size");
-        fs::fcntl_add_seals(&memfd, SealFlags::SHRINK).expect("sealed");
-        memfd
-    }
 
     /// A DMA-BUF of `size` bytes of a memfd's pages: one no device writes.
     #[cfg(feature = "kms")]
@@ -133,16 +125,6 @@ pub(crate) mod tests {
                 atomos_error::said(&errno)
             )
         })
-    }
-
-    /// `/dev/udmabuf`, which the build machines give the group `kvm` the
-    /// tests run in (udev's default rule).
-    fn device() -> File {
-        File::options()
-            .read(true)
-            .write(true)
-            .open("/dev/udmabuf")
-            .expect("/dev/udmabuf, which the test machines have")
     }
 
     #[test]

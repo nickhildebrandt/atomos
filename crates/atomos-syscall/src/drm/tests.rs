@@ -531,6 +531,7 @@ mod kernel {
             };
             let theirs = (direction << 30) | ((size as u64) << 16) | (0x64 << 8) | number;
             assert_eq!(ours, theirs, "{name}");
+            let number = u8::try_from(number).expect("a request's number is a byte");
             let made = if direction == 3 {
                 read_write(number, size)
             } else {

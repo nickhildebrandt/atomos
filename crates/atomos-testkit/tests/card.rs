@@ -111,7 +111,9 @@ fn a_wire_s_end_brought_up_first_transmits_once_waited_for_and_its_frame_arrives
             "the frame never arrived"
         );
         let mut heard = vec![0; 2048];
-        let (size, _) = net::recv(&hearing, &mut heard, RecvFlags::empty()).expect("a frame");
+        let size = net::recv(&hearing, &mut heard, RecvFlags::empty())
+            .expect("a frame")
+            .length;
         // What else the namespace says on the wire -- a router
         // solicitation of IPv6 -- is passed over.
         if heard[..size] == frame[..] {

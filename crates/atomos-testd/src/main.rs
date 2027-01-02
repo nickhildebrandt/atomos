@@ -84,6 +84,7 @@ mod answer;
 mod arc;
 mod asked;
 mod attacks;
+mod audit_status;
 mod breaking;
 mod claim;
 mod confinement;

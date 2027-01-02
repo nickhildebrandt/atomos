@@ -380,8 +380,6 @@ mod tests {
         "fanotify_init",
         "fanotify_mark",
         "name_to_handle_at",
-        // the wall clock set (decision 0132);
-        "clock_settime",
         // `eventfd(2)`, the event loop's ping (decision 0149, its
         // amendment of 2026-12-21);
         "eventfd",
@@ -549,13 +547,14 @@ mod tests {
         // peer's address, an option read as bytes (the bind to a card by
         // its name above became any option set as bytes), a vectored
         // send that raises no signal,
-        // datagrams received and sent in batches with their control
-        // data, and a reuseport group's steering program attached.
+        // datagrams received in batches with their control data, and a
+        // reuseport group's steering program attached (their batched
+        // send, `sendmmsg`, taken out again by the syscallbounds block:
+        // no protocol sends by it yet);
         "accept4_from",
         "getsockopt_bytes",
         "sendmsg_vectored",
         "recvmmsg",
-        "sendmmsg",
         "attach_reuseport_filter",
         // atomos's own XDP loader's `bpf(2)`, one site per call
         // (decision 0086's amendment of 2026-12-25, roadmap M5.159):
@@ -675,17 +674,16 @@ mod tests {
         // the calls atomos's own commands make (roadmap M24.31, the
         // syscallcommands block; decision 0125's surface, the study
         // corecommands' list): a file's permission bits and owner changed
-        // through a name or a descriptor, its extended attributes through
-        // a descriptor, and bytes moved between descriptors in the kernel.
+        // through a name or a descriptor, and its extended attributes
+        // through a descriptor (the bytes moved between descriptors in
+        // the kernel, `splice`, `tee` and `sendfile`, taken out again by
+        // the syscallbounds block: no command calls them).
         "fchmodat2",
         "fchownat",
         "fgetxattr",
         "flistxattr",
         "fsetxattr",
         "fremovexattr",
-        "splice",
-        "tee",
-        "sendfile",
         // the one mapping of atomos and its unmapping (SC-19; the
         // coordinator's rulings of 2026-12-27, 12:25, and 2026-12-29,
         // 12:25 S1, and of 2026-12-29 on its split): screencast2's call
@@ -785,6 +783,12 @@ mod tests {
         // interrupts a call without restarting it.
         "pread64",
         "the copy's tests' sigaction",
+        // a secret array's part lent as the array it is, to read and to
+        // write, its length checked once as the part is made whole, in
+        // place of an index of its one chunk a program could abort at
+        // (the syscallbounds block, archreview-r104 R104-18 item 5).
+        "Whole::lent",
+        "Whole::lent_mut",
     ];
 
     #[test]
@@ -871,17 +875,25 @@ mod tests {
         // extern "C" fn` -- the type of the callback Linux-PAM calls, no
         // call of ours.
         let generated = ["pam_conv's conversation function type"];
-        // And one of a test's own since, in atomos-pam's: the property over
-        // the answers handed to PAM reads each block its allocator made
-        // before releasing it (PAM-4, the review of 2026-12-24).
-        let tested = ["the property's read of a released block"];
+        // And tests' own since: in atomos-pam's, the property over the
+        // answers handed to PAM reads each block its allocator made before
+        // releasing it (PAM-4, the review of 2026-12-24); in atomos-syscall's
+        // `raw/event.rs`, the probe that times an epoll wait that returns at
+        // once through `syscall(2)` and glibc's `epoll_wait` beside the
+        // crate's, run by hand
+        // (archreview-r90 R90-11 item 2; the coordinator's ruling (a) on the
+        // syscallbounds review's decision 5, 2027-01-01).
+        let tested = [
+            "the property's read of a released block",
+            "the probe's bare epoll_pwait2",
+            "the probe's epoll_wait of glibc",
+        ];
         // And blocks split, no call added: each `unsafe` block holds one
         // unsafe operation, as Clippy's `multiple_unsafe_ops_per_block`
         // holds them at `deny` (decision 0422, section 9) -- the second
         // operation of each such block now a site of its own.
         let split = [
             "socketpair's second descriptor",
-            "if_nameindex's entry read after its place",
             "waitid's si_status",
             // the spawn's file actions, the terminal's foreground first
             // (processcallsshell); its attributes, the process group last;
