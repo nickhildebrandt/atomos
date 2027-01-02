@@ -9,12 +9,12 @@
 use atomos_desktop_entry::keyfile::{Unwritable, Value};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
-use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
+use atomos_program_manifest::{Kind, Patience, PersonsOwn, Restart, Slice, User};
 
 use super::{
-    BUS, BUS_ADDRESS, ENVIRONMENT, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, app_unit,
-    clipboard_history_unit, entry_of, files, greeter_session, persons_steps, scans_step,
-    session_manager, shell_units, unit, units,
+    AFTER_THE_BAR, BUS, BUS_ADDRESS, ENVIRONMENT, PANEL_PATIENCE, SESSION, SHELL_RECOVERY, SOCKET,
+    UNITS, alarms_entry, app_unit, bar_point, clipboard_history_unit, entry_of, files,
+    greeter_session, persons_steps, scans_step, session_manager, shell_units, unit, units,
 };
 use crate::systemd::person::{self, Unit};
 
@@ -214,17 +214,32 @@ fn each_component_of_the_shell_is_a_unit_of_the_person_s_session_bound_to_it() {
         );
         // And after the drawing unit, whose file it reads as it stands,
         // and the person's unit that makes the places it binds, which it
-        // wants.
+        // wants; the switcher and the close dialog after the bar's point
+        // too, which they want, the panel up once its first frame is
+        // committed (block barbeside).
+        let mut after = vec![
+            "atomos-desktop.service",
+            "atomos-drawing.service",
+            "atomos-session-places-ada.service",
+            "user-runtime-dir@1000.service",
+        ];
+        let mut wants = vec!["atomos-session-places-ada.service"];
+        let (kind, patience) = match word {
+            "panel" => (Kind::Notify, Some(Patience::Span(PANEL_PATIENCE))),
+            "overview" => (Kind::Exec, None),
+            _ => {
+                after.push(AFTER_THE_BAR);
+                wants.push(AFTER_THE_BAR);
+                (Kind::Exec, None)
+            }
+        };
         assert_eq!(
-            part.after,
-            [
-                "atomos-desktop.service",
-                "atomos-drawing.service",
-                "atomos-session-places-ada.service",
-                "user-runtime-dir@1000.service"
-            ]
+            (part.program.kind, part.program.start_patience),
+            (kind, patience),
+            "{word}"
         );
-        assert_eq!(part.wants, ["atomos-session-places-ada.service"]);
+        assert_eq!(part.after, after, "{word}");
+        assert_eq!(part.wants, wants, "{word}");
         assert_eq!(
             part.program.environment_file.as_deref(),
             Some(super::DRAWING_FILE)
@@ -329,6 +344,16 @@ fn the_clipboard_history_is_a_unit_of_the_person_s_session_whose_memory_never_le
         history.bound_to,
         ["atomos-desktop.service", "user-runtime-dir@1000.service"]
     );
+    // Started after the bar's first frame (block barbeside).
+    assert_eq!(
+        history.after,
+        [
+            "atomos-desktop.service",
+            "user-runtime-dir@1000.service",
+            AFTER_THE_BAR
+        ]
+    );
+    assert_eq!(history.wants, [AFTER_THE_BAR]);
     assert_eq!(history.program.environment["WAYLAND_DISPLAY"], SOCKET);
     // Told the session's environment, and nothing else.
     let told: std::collections::BTreeMap<_, _> = super::session_environment()
@@ -347,6 +372,58 @@ fn the_clipboard_history_is_a_unit_of_the_person_s_session_whose_memory_never_le
     let planned = clipboard_history_unit("ada", None);
     assert_eq!(planned.program.name, history.program.name);
     assert_eq!(planned.program.slice, Slice::Layer);
+}
+
+/// Verifies: R22.45, M22.838. Technique: partition. Oracle: specification.
+///
+/// The top bar first (block barbeside, speed-r1-1), the point as written,
+/// by `systemd.unit(5)` and the block's form: reached after the panel's
+/// start, stopped with the session, with no
+/// patience of its own -- the panel's start bound is the wait's --; the
+/// parts that start after the bar are those that want it, the overview not
+/// among them (the owner, 2026-12-29).
+#[test]
+fn the_point_after_the_bar_waits_for_the_panel_within_the_session() {
+    let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+    bar_point(&mut rootfs).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let file = format!("/etc/systemd/system/{AFTER_THE_BAR}");
+    let text = String::from_utf8_lossy(rootfs.read(&file).expect("its unit")).into_owned();
+    let directives: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.starts_with('#') && line.contains('='))
+        .skip(1)
+        .collect();
+    assert_eq!(
+        directives,
+        [
+            "BindsTo=atomos-desktop.service",
+            "After=atomos-desktop.service atomos-shell-panel.service",
+        ]
+    );
+    let waiting: Vec<String> = shell_units("ada", Some(1000))
+        .into_iter()
+        .chain([clipboard_history_unit("ada", Some(1000))])
+        .filter(|part| part.wants.iter().any(|wanted| wanted == AFTER_THE_BAR))
+        .map(|part| part.program.name.clone())
+        .collect();
+    assert_eq!(
+        waiting,
+        [
+            "atomos-shell-switcher",
+            "atomos-shell-close-dialog",
+            "atomos-clipboard-history"
+        ]
+    );
+    // The plan of the session's step says the point among what it writes.
+    let planned = super::opened_step("ada", atomos_config::error::Location { line: 1, column: 1 });
+    assert!(
+        planned
+            .writes
+            .as_ref()
+            .is_some_and(|places| places.holds(file.trim_start_matches('/'))),
+        "{:?}",
+        planned.writes
+    );
 }
 
 /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.

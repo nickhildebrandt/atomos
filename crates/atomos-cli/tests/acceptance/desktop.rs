@@ -937,7 +937,7 @@ const LOGO_READ: &str = "the firmware's logo, ";
 
 /// What the compositor says once a client drew and it reveals the session
 /// through the handover frame.
-const REVEALED: &str = "a client's surface is drawn: the screen is revealed";
+pub(crate) const REVEALED: &str = "a client's surface is drawn: the screen is revealed";
 
 /// What it says where it starts no client of its own -- no shell, as the
 /// image's session has none until the shell is wired (M22.166) -- and so
@@ -948,7 +948,8 @@ const REVEALED_AT_ONCE: &str =
 /// What it says where its own client drew nothing within the handover
 /// frame's deadline: the screen held covered for 3 s, which no start of a
 /// machine may take (the brief: no time is wasted).
-const REVEALED_AT_THE_DEADLINE: &str = "no client drew within 3000 ms of the first frame";
+pub(crate) const REVEALED_AT_THE_DEADLINE: &str =
+    "no client drew within 3000 ms of the first frame";
 
 /// What the compositor says once the reveal ended, before how long it
 /// took and in how many frames: "... over 200 ms in 13 frames".

@@ -767,7 +767,8 @@ ada:!:::::::
 Description=The atomos Desktop's clipboard history: what was copied kept after its program closed
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service user-runtime-dir@36398.service
+Wants=atomos-desktop-bar.target
+After=atomos-desktop.service user-runtime-dir@36398.service atomos-desktop-bar.target
 
 [Service]
 Type=exec
@@ -933,6 +934,13 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.1
+== /etc/systemd/system/atomos-desktop-bar.target  file, 0644, 0:0
+# Written by atomos: the point of the session's start after its top bar's first frame.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's top bar first: what starts after its first frame
+BindsTo=atomos-desktop.service
+After=atomos-desktop.service atomos-shell-panel.service
 == /etc/systemd/system/atomos-desktop-console.service  file, 0644, 0:0
 # Written by atomos: the atomos-desktop-console service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1543,8 +1551,8 @@ After=atomos-consoles.service
 Description=The desktop shell, its close-dialog
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-Wants=atomos-session-places-ada.service
-After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service atomos-desktop-bar.target
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service atomos-desktop-bar.target
 
 [Service]
 Type=exec
@@ -1683,13 +1691,14 @@ Wants=atomos-session-places-ada.service
 After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
-Type=exec
+Type=notify
 Slice=user-36398-session.slice
 ExecStart=/usr/lib/atomos/atomos-shell panel
 Restart=on-failure
 RestartSec=100ms
 RestartSteps=6
 RestartMaxDelaySec=5s
+TimeoutStartSec=1min
 User=ada
 Group=ada
 OOMScoreAdjust=0
@@ -1747,8 +1756,8 @@ X-AtomosExposure=0.8
 Description=The desktop shell, its switcher
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-Wants=atomos-session-places-ada.service
-After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service atomos-desktop-bar.target
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service atomos-desktop-bar.target
 
 [Service]
 Type=exec

@@ -28,6 +28,7 @@ pub(crate) mod console;
 pub(crate) mod crash_points;
 pub(crate) mod desktop;
 pub(crate) mod desktop_apps;
+pub(crate) mod desktop_bar_first;
 pub(crate) mod desktop_chromium;
 pub(crate) mod desktop_force_quit;
 pub(crate) mod desktop_hostile;
