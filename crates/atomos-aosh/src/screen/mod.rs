@@ -1573,6 +1573,14 @@ pub(crate) fn screen_set_midnight_commander_hack() {
     MIDNIGHT_COMMANDER_HACK.store(true);
 }
 
+/// Turns the hack for Midnight Commander off again, as it was before a
+/// test turned it on: the flag is the process's, and a test that sets it
+/// puts it back.
+#[cfg(test)]
+pub(crate) fn screen_clear_midnight_commander_hack() {
+    MIDNIGHT_COMMANDER_HACK.store(false);
+}
+
 /// The number of columns a block indents by.
 const INDENT_STEP: usize = 4;
 
@@ -1682,9 +1690,10 @@ mod tests {
     use crate::parse_util::compute_indents;
     use crate::prelude::*;
     use crate::screen::{
-        CharOffset, Cursor, IS_DUMB, Line, MIDNIGHT_COMMANDER_HACK, Screen, ScreenData,
-        abandon_line_string, line_shared_prefix, rendered_character, screen_force_clear_to_end,
-        screen_set_midnight_commander_hack, wcswidth_rendered, wcwidth_rendered,
+        CharOffset, Cursor, IS_DUMB, Line, Screen, ScreenData, abandon_line_string,
+        line_shared_prefix, rendered_character, screen_clear_midnight_commander_hack,
+        screen_force_clear_to_end, screen_set_midnight_commander_hack, wcswidth_rendered,
+        wcwidth_rendered,
     };
     use crate::terminal::Outputter;
     use crate::termsize::Termsize;
@@ -2294,7 +2303,7 @@ mod tests {
         assert!(written.contains(&b'\r'), "{written:?}");
         screen_set_midnight_commander_hack();
         let written = Drawn::new().draw(&frame);
-        MIDNIGHT_COMMANDER_HACK.store(false);
+        screen_clear_midnight_commander_hack();
         assert!(!written.contains(&b'\r'), "{written:?}");
     }
 
