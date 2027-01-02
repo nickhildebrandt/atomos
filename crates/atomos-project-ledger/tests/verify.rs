@@ -11,16 +11,17 @@ mod common;
 
 use atomos_project_ledger::entry::{Body, Seen};
 use atomos_project_ledger::kind::Kind;
-use atomos_project_ledger::verify::{Error, Refused, State, verify};
+use atomos_project_ledger::verify::{Aside, Error, Judged, Refused, State, Waiting, verify};
 use atomos_register::act::{Kind as Acting, Person};
+use atomos_register::kept::Read;
 use atomos_register::standing::Refusal;
 use atomos_statement::Digest;
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::administrator::rights::{Grants, Right};
 
 use common::{
-    ANNA, BEN, CARLA, DORA, Office, TODAY, day, entry_on, fields, holding, key, named, signed,
-    version,
+    ANNA, BEN, CARLA, DORA, Office, Standings, TODAY, day, entry_on, fields, holding, key, named,
+    signed, version,
 };
 
 /// What `result` refused, said whole where it was not refused.
@@ -958,4 +959,490 @@ fn a_signer_the_register_here_does_not_know_naming_a_later_head_is_not_judged() 
         .accept(&signed(&entry, &[&newcomer]))
         .expect("admitted at the head it names");
     assert_eq!(accepted.actor, Person([9; 16]));
+}
+
+/// `body` signed by `signer`, dated `on`, at the first position of a
+/// ledger, naming the register `office` at `size` acts.
+fn naming(office: &Office, size: u64, on: &str, body: Body, signer: &PrivateKey) -> Vec<u8> {
+    let entry = atomos_project_ledger::entry::Entry {
+        day: day(on),
+        after: Seen::empty(),
+        register: office.head_at(size),
+        body,
+    };
+    signed(&entry, &[signer])
+}
+
+/// The verdicts on `bytes` at the first position of a ledger judged against
+/// `register` today here: `accept`'s, and `judge`'s.
+fn verdicts(register: &Read, bytes: &[u8]) -> (Result<Person, Refused>, Result<Judged, Refused>) {
+    let accepted = State::on(register.clone(), day(TODAY))
+        .accept(bytes)
+        .map(|accepted| accepted.actor);
+    let judged = State::on(register.clone(), day(TODAY)).judge(bytes);
+    (accepted, judged)
+}
+
+/// That `bytes` is refused at once by `accept` and `judge` alike against
+/// `register`, saying `said` whole.
+#[track_caller]
+fn refused_at_once(register: &Read, bytes: &[u8], said: &str) {
+    let (accepted, judged) = verdicts(register, bytes);
+    let accepted = accepted.expect_err("refused by accept");
+    assert_eq!(atomos_error::said(&accepted), said);
+    let judged = judged.expect_err("refused by judge, never set aside");
+    assert_eq!(atomos_error::said(&judged), said);
+}
+
+/// That `bytes` waits against `register` as `waiting` -- `accept` refusing
+/// it saying `said` whole, `judge` setting it aside, never counted.
+#[track_caller]
+fn waits(register: &Read, bytes: &[u8], waiting: Waiting, said: &str) {
+    let (accepted, judged) = verdicts(register, bytes);
+    let accepted = accepted.expect_err("refused by accept");
+    assert_eq!(atomos_error::said(&accepted), said);
+    match judged {
+        Ok(Judged::Aside(aside)) => assert_eq!(aside.waiting, waiting),
+        other => panic!("not set aside: {other:?}"),
+    }
+}
+
+/// What a refusal for a day past tomorrow here says of an entry dated `on`
+/// and signed by `signer`.
+fn dated(on: &str, signer: &PrivateKey) -> String {
+    format!(
+        "entry 0 does not hold: it is dated {on}, more than a day after {TODAY}, today here, \
+         signed by {}: the clock that dated it ran ahead of the clock here -- no writer dates an \
+         entry past its tomorrow, and it is judged again on a later day",
+        common::public(signer).fingerprint()
+    )
+}
+
+#[test]
+fn one_day_bounds_every_signer_s_entry_whatever_head_it_names() {
+    // Breaker of foldtrainp-0r-8 and assurance-r17-3. Technique: boundary
+    // values of the day (today, tomorrow, the day after) crossed with the
+    // head named (held here, beyond); oracle: D-20261231-0250 and
+    // D-20261231-1241 -- an entry dated more than a day after today here is
+    // refused for its day, whoever signed it and whatever head it names; a
+    // known signer allowed here waits for a lag within that day.
+    let mut standings = Standings::new();
+    let held = standings.size();
+    standings.moved_on();
+    let Standings {
+        office, held: read, ..
+    } = &standings;
+    let anna = &office.anna;
+    let named = office.size();
+    for on in [TODAY, "2026-12-25"] {
+        let bytes = naming(office, held, on, fields(Kind::IncidentOpen), anna);
+        let (accepted, judged) = verdicts(read, &bytes);
+        assert_eq!(accepted.ok(), Some(ANNA), "{on}");
+        assert!(matches!(judged, Ok(Judged::Held(_))), "{on}");
+        let bytes = naming(office, named, on, fields(Kind::IncidentOpen), anna);
+        waits(
+            read,
+            &bytes,
+            Waiting::Lag { named, held },
+            &format!(
+                "entry 0 does not hold: it was judged against the register at {named} acts, and \
+                 the register here holds {held}: it is judged where the register holds that head"
+            ),
+        );
+    }
+    for size in [held, named] {
+        let bytes = naming(office, size, "2026-12-26", fields(Kind::IncidentOpen), anna);
+        refused_at_once(read, &bytes, &dated("2026-12-26", anna));
+    }
+    // Judged on a later day, on its own day it is judged as any other.
+    let bytes = naming(office, held, "2026-12-26", fields(Kind::IncidentOpen), anna);
+    let mut later = State::on(read.clone(), day("2026-12-25"));
+    assert_eq!(later.accept(&bytes).expect("on a later day").actor, ANNA);
+}
+
+#[test]
+fn a_removed_or_expired_signer_naming_a_head_beyond_is_refused_at_once() {
+    // Breaker of foldtrainp-0r-6. Technique: equivalence classes of a
+    // final standing (a key removed, the old key of a renewal, a key
+    // expired on the entry's day, one suspended and expired); oracle:
+    // D-20261231-0250 -- a removal and an expiry are final, so the entry is
+    // refused at once with its own reason, from `accept` and `judge` alike,
+    // never set aside as signed by a key unknown here; and a reader that
+    // holds the head it names refuses it with the same reason.
+    let mut standings = Standings::new();
+    let held = standings.size();
+    standings.moved_on();
+    let Standings {
+        office,
+        held: read,
+        eva,
+        fay,
+        gus,
+    } = &standings;
+    let named = office.size();
+    let version = || common::version(None, "a version");
+    for signer in [&office.dora, eva] {
+        let fingerprint = common::public(signer).fingerprint();
+        let bytes = naming(office, named, TODAY, version(), signer);
+        refused_at_once(
+            read,
+            &bytes,
+            &format!(
+                "entry 0 does not hold: it is signed by {fingerprint}, a key the register at \
+                 {held} acts had removed: rights are the register's where an entry stands"
+            ),
+        );
+        refused_at_once(
+            &office.read(),
+            &bytes,
+            &format!(
+                "entry 0 does not hold: it is signed by {fingerprint}, a key the register at \
+                 {named} acts had removed: rights are the register's where an entry stands"
+            ),
+        );
+    }
+    for signer in [fay, gus] {
+        let bytes = naming(office, named, "2026-12-25", version(), signer);
+        let said = format!(
+            "entry 0 does not hold: the key {} expires on 2026-12-25 and signs nothing on \
+             2026-12-25 (Q-389)",
+            common::public(signer).fingerprint()
+        );
+        refused_at_once(read, &bytes, &said);
+        // Gus still suspended there: the expiry is said before the
+        // suspension wherever the entry is read.
+        refused_at_once(&office.read(), &bytes, &said);
+    }
+}
+
+#[test]
+fn a_known_signer_without_the_right_at_the_head_held_waits_for_the_head_it_names() {
+    // Breaker of foldtrainp-0r-6 as the coordinator narrowed it (03:17).
+    // Technique: state transition (the register here at the held head, then
+    // moved on to the head named by a scope act that grants the right, or
+    // by one that does not); oracle: D-20261231-0250 -- a right is not
+    // final, so the entry waits, in its own words, never unknown here, and
+    // is judged at the head it names: held where the right was granted on
+    // the way, refused there otherwise (a register that lags voids
+    // nothing); at a head held here a missing right is refused at once.
+    let build = |granted: bool| {
+        let mut standings = Standings::new();
+        let (anna, carla, recovery) = (
+            standings.office.anna.clone(),
+            standings.office.carla.clone(),
+            standings.office.recovery.clone(),
+        );
+        if granted {
+            standings
+                .office
+                .scope(&carla, Grants::full(), &[&anna, &recovery], "2026-12-23");
+        } else {
+            standings.moved_on();
+        }
+        standings
+    };
+    for granted in [true, false] {
+        let standings = build(granted);
+        let Standings {
+            office, held: read, ..
+        } = &standings;
+        let (held, named) = (read.checkpoint.size, office.size());
+        let carla = &office.carla;
+        let version = || common::version(None, "Carla's version");
+        let bytes = naming(office, named, "2026-12-25", version(), carla);
+        waits(
+            read,
+            &bytes,
+            Waiting::Unentitled { named, held },
+            &format!(
+                "entry 0 does not hold: it is not judged yet: its signer is known, but without \
+                 the right at the head held here, {held} acts -- the entry names the register at \
+                 {named} acts, and is judged there once the register here holds that head; it is \
+                 dated no further than tomorrow"
+            ),
+        );
+        let (caught_up, _) = verdicts(&office.read(), &bytes);
+        if granted {
+            assert_eq!(caught_up.expect("granted on the way"), CARLA);
+        } else {
+            assert_eq!(
+                atomos_error::said(&caught_up.expect_err("never granted")),
+                format!(
+                    "entry 0 does not hold: its actor holds no right to sign version at the \
+                     register's {named} acts: an owner, who holds `full`"
+                )
+            );
+        }
+        let ahead = naming(office, named, "2026-12-26", version(), carla);
+        refused_at_once(read, &ahead, &dated("2026-12-26", carla));
+        // At the head held here, a missing right is refused at once.
+        let bytes = naming(office, held, TODAY, version(), carla);
+        refused_at_once(
+            read,
+            &bytes,
+            &format!(
+                "entry 0 does not hold: its actor holds no right to sign version at the \
+                 register's {held} acts: an owner, who holds `full`"
+            ),
+        );
+        // The recovery key, the actor of nothing here, is not final either.
+        let bytes = naming(office, named, TODAY, version(), &office.recovery);
+        let (_, judged) = verdicts(read, &bytes);
+        assert!(
+            matches!(
+                judged,
+                Ok(Judged::Aside(Aside {
+                    waiting: Waiting::Unentitled { .. },
+                    ..
+                }))
+            ),
+            "{judged:?}"
+        );
+    }
+}
+
+#[test]
+fn a_known_signer_suspended_at_the_head_held_waits_for_the_head_it_names() {
+    // Technique: state transition (Ben suspended at the head held here, the
+    // register then moved on by a release act, or by one that changes
+    // nothing of his); oracle: the coordinator's answer after 03:26 --
+    // "known, but suspended at the head held here", waiting under the
+    // one-day bound, as a release act may end a suspension; judged at the
+    // head it names: held where he was released, refused there with the
+    // suspension's own refusal otherwise.
+    for released in [true, false] {
+        let mut standings = Standings::new();
+        if released {
+            let (anna, ben, recovery) = (
+                standings.office.anna.clone(),
+                standings.office.ben.clone(),
+                standings.office.recovery.clone(),
+            );
+            standings
+                .office
+                .bare(Acting::Release, &ben, &[&anna, &recovery], "2026-12-23");
+        } else {
+            standings.moved_on();
+        }
+        let Standings {
+            office, held: read, ..
+        } = &standings;
+        let (held, named) = (read.checkpoint.size, office.size());
+        let ben = &office.ben;
+        let bytes = naming(office, named, TODAY, fields(Kind::Erase), ben);
+        waits(
+            read,
+            &bytes,
+            Waiting::Suspended { named, held },
+            &format!(
+                "entry 0 does not hold: it is not judged yet: its signer is known, but suspended \
+                 at the head held here, {held} acts -- the entry names the register at {named} \
+                 acts, and is judged there once the register here holds that head; it is dated \
+                 no further than tomorrow"
+            ),
+        );
+        let (caught_up, _) = verdicts(&office.read(), &bytes);
+        if released {
+            assert_eq!(caught_up.expect("released on the way"), BEN);
+        } else {
+            assert_eq!(
+                atomos_error::said(&caught_up.expect_err("still suspended")),
+                format!(
+                    "entry 0 does not hold: the register at {named} acts refuses its actor: {} \
+                     is suspended, and a suspended key signs nothing until it is released",
+                    common::public(ben).fingerprint()
+                )
+            );
+        }
+        let ahead = naming(office, named, "2026-12-26", fields(Kind::Erase), ben);
+        refused_at_once(read, &ahead, &dated("2026-12-26", ben));
+    }
+}
+
+#[test]
+fn a_key_the_register_here_does_not_hold_is_unknown_here_within_the_day() {
+    // Technique: boundary value of the day for a stranger; oracle: the
+    // coordinator's ruling of 2026-12-30 on decision 0349, as today -- not
+    // judged, who signed it unknown here, within tomorrow; refused for its
+    // day past it.
+    let mut standings = Standings::new();
+    let held = standings.size();
+    standings.moved_on();
+    let Standings {
+        office, held: read, ..
+    } = &standings;
+    let named = office.size();
+    let stranger = key();
+    let bytes = naming(
+        office,
+        named,
+        "2026-12-25",
+        fields(Kind::IncidentOpen),
+        &stranger,
+    );
+    waits(
+        read,
+        &bytes,
+        Waiting::Unknown { named, held },
+        &format!(
+            "entry 0 does not hold: it is not judged: the register held here ends at {held} acts, \
+             the entry names {named}, and its signer is a key the register here does not hold -- \
+             it counts for nothing until the register's newest head is fetched, and is refused \
+             there if its signer is still unknown"
+        ),
+    );
+    let ahead = naming(
+        office,
+        named,
+        "2026-12-26",
+        fields(Kind::IncidentOpen),
+        &stranger,
+    );
+    refused_at_once(read, &ahead, &dated("2026-12-26", &stranger));
+}
+
+#[test]
+fn an_entry_s_own_faults_are_refused_before_it_waits_behind_one_set_aside() {
+    // Breaker of foldtrainp-0r-9. Technique: state transition over a
+    // ledger with one entry set aside -- a newcomer's version naming a head
+    // beyond the one held here, dated tomorrow; oracle: `refused_once_held`'s
+    // own rule -- an entry waits only for what it would be refused for once
+    // the set-aside one holds -- and the ruling's "an entry that waits
+    // stops nothing" (2026-12-29, option B): a fork of the register held at
+    // a held head, and a signer without the right there, are refused
+    // whatever the set-aside entry becomes, and so, at a head beyond, are
+    // a signer removed there and a kind no administrator signs; an honest
+    // entry that depends on it waits, and holds once it does.
+    let mut office = Office::staffed("2026-12-20");
+    let (anna, ben, carla, dora) = (
+        office.anna.clone(),
+        office.ben.clone(),
+        office.carla.clone(),
+        office.dora.clone(),
+    );
+    office.bare(Acting::Removal, &dora, &[&anna, &ben], "2026-12-20");
+    let suspended = key();
+    office.grant(
+        &suspended,
+        Person([8; 16]),
+        Grants::full(),
+        &[&anna, &ben],
+        "2026-12-20",
+    );
+    office.bare(Acting::Suspend, &suspended, &[&anna], "2026-12-20");
+    let before = office.read();
+    let newcomer = key();
+    office.grant(
+        &newcomer,
+        Person([9; 16]),
+        Grants::full(),
+        &[&anna, &ben],
+        "2026-12-21",
+    );
+    let mut state = State::on(before.clone(), day(TODAY));
+    let proposed = naming(
+        &office,
+        office.size(),
+        "2026-12-25",
+        version(None, "the newcomer's"),
+        &newcomer,
+    );
+    let Judged::Aside(aside) = state.judge(&proposed).expect("set aside") else {
+        panic!("held against the register before the newcomer");
+    };
+    let held = before.checkpoint.size;
+    let at_held = |body: Body, signer: &PrivateKey, root: Option<[u8; 32]>| {
+        let mut entry = entry_on(&state, TODAY, body);
+        entry.register = Seen {
+            size: held,
+            root: root.unwrap_or(before.checkpoint.root),
+        };
+        signed(&entry, &[signer])
+    };
+    // (a) A fork of the register held, at a held head: refused at once.
+    let forked = at_held(fields(Kind::IncidentOpen), &anna, Some([0; 32]));
+    let error = refused(state.clone().judge(&forked));
+    expect(
+        &error,
+        matches!(error, Error::RegisterFork { size } if size == held),
+    );
+    // (b) A signer without the right at the held head: refused at once.
+    let unentitled = at_held(version(None, "Carla's"), &carla, None);
+    let error = refused(state.clone().judge(&unentitled));
+    expect(
+        &error,
+        matches!(error, Error::Actor { kind: Kind::Version, size, .. } if size == held),
+    );
+    // At a head beyond, dated before the one set aside: a removed signer,
+    // and a kind no administrator signs, are refused at once.
+    let beyond = |body: Body, signer: &PrivateKey| {
+        let mut entry = entry_on(&state, TODAY, body);
+        entry.register = office.head();
+        signed(&entry, &[signer])
+    };
+    let error = refused(
+        state
+            .clone()
+            .judge(&beyond(fields(Kind::IncidentOpen), &dora)),
+    );
+    expect(
+        &error,
+        matches!(error, Error::Retired { size, .. } if size == held),
+    );
+    // A kind no administrator signs is refused whoever signed it, at a head
+    // beyond: an active signer, one suspended at the head held and a key
+    // unknown here, which would otherwise wait for it; and at the head held,
+    // where the suspended one would otherwise be refused as suspended
+    // (review of the block, finding 1).
+    let raised = [&anna, &suspended, &key()].map(|signer| beyond(fields(Kind::LockRaise), signer));
+    let raised_here = at_held(fields(Kind::LockRaise), &suspended, None);
+    refused_as_plane(&state, raised.iter().chain([&raised_here]));
+    // Dated before the one set aside, an honest entry waits for it.
+    let before_it = at_held(fields(Kind::IncidentOpen), &anna, None);
+    let error = refused(state.clone().accept(&before_it));
+    expect(&error, matches!(error, Error::Waits { on: 0, .. }));
+    // (c) An honest later entry that depends on it waits for it.
+    let mut after = entry_on(&state, "2026-12-25", version(Some(aside.digest), "Anna's"));
+    after.register = before_head(&before);
+    let after = signed(&after, &[&anna]);
+    let waiting = state.judge(&after).expect("set aside");
+    assert!(
+        matches!(
+            waiting,
+            Judged::Aside(Aside {
+                waiting: Waiting::On { entry: 0 },
+                ..
+            })
+        ),
+        "{waiting:?}"
+    );
+    // (d) The set-aside one held, the one after it holds too.
+    let whole = verify([proposed.as_slice(), &after], office.read()).expect("both hold");
+    assert_eq!(whole.position(), 2);
+    assert_eq!(whole.aside(), []);
+}
+
+/// That `state` refuses each of `entries` at once, a kind no administrator
+/// signs, whoever signed it.
+fn refused_as_plane<'a>(state: &State, entries: impl IntoIterator<Item = &'a Vec<u8>>) {
+    for entry in entries {
+        let error = refused(state.clone().judge(entry));
+        expect(
+            &error,
+            matches!(
+                error,
+                Error::Plane {
+                    kind: Kind::LockRaise
+                }
+            ),
+        );
+    }
+}
+
+/// The head of the register `read`, as an entry names it.
+fn before_head(read: &Read) -> Seen {
+    Seen {
+        size: read.checkpoint.size,
+        root: read.checkpoint.root,
+    }
 }

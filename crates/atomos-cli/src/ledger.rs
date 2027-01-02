@@ -557,6 +557,20 @@ fn aside(set: &[Aside]) -> String {
                 acts(named),
                 acts(held)
             ),
+            Waiting::Unentitled { named, held } => format!(
+                "not judged yet: its signer is known, but without the right at the head held \
+                 here, {} -- it names the register at {}, and is judged there once the register \
+                 here holds that head",
+                acts(held),
+                acts(named)
+            ),
+            Waiting::Suspended { named, held } => format!(
+                "not judged yet: its signer is known, but suspended at the head held here, {} -- \
+                 it names the register at {}, and is judged there once the register here holds \
+                 that head",
+                acts(held),
+                acts(named)
+            ),
             Waiting::On { entry } => {
                 format!("not judged yet: it depends on entry {entry}, which is set aside")
             }
@@ -567,13 +581,28 @@ fn aside(set: &[Aside]) -> String {
 }
 
 /// Whether `one` and `other` wait for one reason, as [`aside`] runs them:
-/// the same kind, and where they wait for a lag, on the same register here.
+/// the same kind, and where they wait for a lag or a signer known here, on
+/// the same head named and the same register here.
 fn same(one: Waiting, other: Waiting) -> bool {
     match (one, other) {
         (Waiting::Unknown { held, .. }, Waiting::Unknown { held: other, .. }) => held == other,
         (
             Waiting::Lag { named, held },
             Waiting::Lag {
+                named: next,
+                held: other,
+            },
+        )
+        | (
+            Waiting::Unentitled { named, held },
+            Waiting::Unentitled {
+                named: next,
+                held: other,
+            },
+        )
+        | (
+            Waiting::Suspended { named, held },
+            Waiting::Suspended {
                 named: next,
                 held: other,
             },
@@ -820,9 +849,14 @@ mod tests {
             );
         }
         let read = kept.read().clone();
-        let mut writer =
-            Writer::create(&replica_of(&file), "atomos-project/office", signer(), read)
-                .expect("made");
+        let mut writer = Writer::create(
+            &replica_of(&file),
+            "atomos-project/office",
+            signer(),
+            read,
+            atomos_vault::administrator::Day::today(),
+        )
+        .expect("made");
         if whole {
             let version = appended(
                 &mut writer,
@@ -1233,6 +1267,7 @@ mod tests {
                 "atomos-project/office",
                 theirs,
                 held(&file),
+                atomos_vault::administrator::Day::today(),
             )
             .expect("their own"),
         );
@@ -1537,10 +1572,21 @@ mod tests {
         set.push(at(1003, Waiting::On { entry: 1 }));
         set.push(at(1004, Waiting::Lag { named: 3, held: 2 }));
         set.push(at(1005, Waiting::Lag { named: 4, held: 2 }));
+        // Signers known here, but without the right or suspended at the
+        // head held here (D-20261231-0250): a run of each for one head, and
+        // another head a run of its own.
+        let unentitled = Waiting::Unentitled { named: 3, held: 2 };
+        let suspended = Waiting::Suspended { named: 3, held: 2 };
+        set.push(at(1006, unentitled));
+        set.push(at(1007, unentitled));
+        set.push(at(1008, Waiting::Unentitled { named: 4, held: 2 }));
+        set.push(at(1009, suspended));
+        set.push(at(1010, suspended));
+        set.push(at(1011, Waiting::Suspended { named: 4, held: 2 }));
         let said = super::aside(&set);
         let lines: Vec<&str> = said.lines().collect();
         assert!(
-            lines[0].starts_with("1004 entries set aside, no verdict on them yet"),
+            lines[0].starts_with("1010 entries set aside, no verdict on them yet"),
             "{said}"
         );
         assert!(
@@ -1554,7 +1600,27 @@ mod tests {
         assert!(lines[3].starts_with("  entry 1003: "), "{said}");
         assert!(lines[4].contains("names the register at 3 acts"), "{said}");
         assert!(lines[5].contains("names the register at 4 acts"), "{said}");
-        assert_eq!(lines.len(), 6, "{said}");
+        assert_eq!(
+            lines[6],
+            "  entries 1006 to 1007: not judged yet: its signer is known, but without the right \
+             at the head held here, 2 acts -- it names the register at 3 acts, and is judged \
+             there once the register here holds that head"
+        );
+        assert!(
+            lines[7].starts_with("  entry 1008: ") && lines[7].contains("register at 4 acts"),
+            "{said}"
+        );
+        assert_eq!(
+            lines[8],
+            "  entries 1009 to 1010: not judged yet: its signer is known, but suspended at the \
+             head held here, 2 acts -- it names the register at 3 acts, and is judged there once \
+             the register here holds that head"
+        );
+        assert!(
+            lines[9].starts_with("  entry 1011: ") && lines[9].contains("register at 4 acts"),
+            "{said}"
+        );
+        assert_eq!(lines.len(), 10, "{said}");
         assert!(
             super::aside(&[at(7, unknown)]).starts_with("1 entry set aside, no verdict on it yet"),
         );
@@ -1621,6 +1687,145 @@ mod tests {
         hold(&back, &back_anna, "no checkpoint\n");
         assert_eq!(
             run(put_back.path(), &back_anna),
+            ExitCode::from(DOES_NOT_HOLD)
+        );
+    }
+
+    #[test]
+    fn journal_verify_refuses_an_entry_dated_past_tomorrow_rather_than_waiting_for_it() {
+        // Technique: error guessing (a known signer's entry dated the day
+        // after tomorrow, appended by the log's engine past the writer, as
+        // a computer whose clock ran ahead appends it; read against the
+        // register here, and against the register put back, where it names
+        // a head beyond); oracle: D-20261231-0250 and D-20261231-1241 -- an
+        // entry dated more than a day after today here is refused for its
+        // day whoever signed it and whatever head it names: a verdict (4),
+        // never an entry that waits (3).
+        let directory = tempfile::tempdir().expect("a directory");
+        let (file, anna) = project(directory.path(), true);
+        let state = opened(&file, &anna, held(&file))
+            .expect("it opens")
+            .state()
+            .clone();
+        let entry = Entry {
+            day: atomos_vault::administrator::Day::today().days_later(2),
+            after: state.seen(),
+            register: state.register_head(),
+            body: Body::Fields {
+                kind: Kind::IncidentOpen,
+                fields: vec![Field::new("subject", "ahead").expect("a field")],
+            },
+        };
+        let signed = Signed::made(entry.statement().expect("a statement"), &anna).expect("signed");
+        let mut log = atomos_ledger::log::Log::reopen(
+            atomos_ledger::store::Directory::open(&replica_of(&file).join("ledger"))
+                .expect("its store"),
+            signer(),
+            "atomos-project/office",
+        )
+        .expect("its log");
+        log.append(&[signed.bytes().as_slice()], None)
+            .expect("the engine takes any bytes");
+        hold(&file, &anna, log.reader().note());
+        drop(log);
+        let run = || {
+            journal::command(
+                &Journals::Verify(JournalVerifyArguments {
+                    config: Some(directory.path().to_owned()),
+                }),
+                &asking(&anna),
+                &Output::new(false),
+            )
+            .expect("a verdict")
+        };
+        assert_eq!(run(), ExitCode::from(DOES_NOT_HOLD));
+        put_back(&file, directory.path());
+        assert_eq!(run(), ExitCode::from(DOES_NOT_HOLD));
+    }
+
+    #[test]
+    fn journal_verify_refuses_a_removed_signer_s_entry_naming_a_head_beyond_rather_than_waiting() {
+        // Technique: error guessing (Anna's key removed, by her own act,
+        // logged after the ledger's entries were made, then an entry of hers
+        // naming a register head beyond the register here, appended by the
+        // log's engine past the writer); oracle: D-20261231-0250 -- a
+        // removal is final, so the entry is refused at once: a verdict (4),
+        // never an entry set aside as signed by a key unknown here (3).
+        let directory = tempfile::tempdir().expect("a directory");
+        let (file, anna) = project(directory.path(), true);
+        let root = crate::register::directory(&file);
+        let checkpoints =
+            Composite::new(&origin("office"), &Key::new(Box::new(REGISTER_SEED))).expect("a key");
+        let mut kept = Kept::reopen(&root, checkpoints, "office").expect("the register");
+        let act = Act {
+            project: "office".to_owned(),
+            kind: Acting::Removal,
+            id: ActId::new().expect("an id"),
+            subject: Subject::Administrator,
+            about: kept.register().key_id(&anna.public().expect("a key")),
+            body: Acted::Bare,
+        };
+        // A week after the entries' day: no act an entry's day cannot have
+        // missed, so the entries before still hold.
+        let logged = LOGGED + 7 * 86_400_000;
+        kept.offer(
+            act.signed(&anna).expect("signed"),
+            logged,
+            &Limits::default(),
+        )
+        .expect("her own removal");
+        drop(kept);
+        let state = opened(&file, &anna, held(&file))
+            .expect("it opens")
+            .state()
+            .clone();
+        let entry = Entry {
+            day: "2026-12-24".parse().expect("a day"),
+            after: state.seen(),
+            register: atomos_project_ledger::entry::Seen {
+                size: state.register_head().size + 1,
+                root: state.register_head().root,
+            },
+            body: Body::Fields {
+                kind: Kind::IncidentOpen,
+                fields: vec![Field::new("subject", "removed").expect("a field")],
+            },
+        };
+        let signed = Signed::made(entry.statement().expect("a statement"), &anna).expect("signed");
+        let mut log = atomos_ledger::log::Log::reopen(
+            atomos_ledger::store::Directory::open(&replica_of(&file).join("ledger"))
+                .expect("its store"),
+            signer(),
+            "atomos-project/office",
+        )
+        .expect("its log");
+        log.append(&[signed.bytes().as_slice()], None)
+            .expect("the engine takes any bytes");
+        hold(&file, &anna, log.reader().note());
+        drop(log);
+        let (output, kept) = Output::kept(false);
+        assert_eq!(
+            verdict(&file, &asking(&anna), &output).expect("a verdict"),
+            Verdict::Fails
+        );
+        assert!(
+            kept.status().contains(&format!(
+                "entry 3 does not hold: it is signed by {}, a key the register at 4 acts had \
+                 removed",
+                anna.public().expect("a key").fingerprint()
+            )),
+            "{}",
+            kept.status()
+        );
+        assert_eq!(
+            journal::command(
+                &Journals::Verify(JournalVerifyArguments {
+                    config: Some(directory.path().to_owned()),
+                }),
+                &asking(&anna),
+                &Output::new(false),
+            )
+            .expect("a verdict"),
             ExitCode::from(DOES_NOT_HOLD)
         );
     }

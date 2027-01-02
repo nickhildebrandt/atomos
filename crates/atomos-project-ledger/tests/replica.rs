@@ -20,20 +20,9 @@ use atomos_project_ledger::replica::{ENDING, Error, Replica, Trust, Writer, orig
 use atomos_project_ledger::verify::Error::{Dated, Waits};
 use atomos_project_ledger::verify::{State, Waiting};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_vault::administrator::PrivateKey;
+use atomos_vault::administrator::{Day, PrivateKey};
 
-use common::{ORIGIN, Office, TODAY, entry_on, fields, signed, signer_of};
-
-/// The trust the project's vault keeps of a ledger signed by the key
-/// `signer_of(1)`, the highest checkpoint its writer kept `held`: the
-/// origin, keys and checkpoint no replica's directory says.
-fn trust(held: &str) -> Trust {
-    Trust {
-        origin: ORIGIN.to_owned(),
-        keys: vec![Verifier::of(&signer_of(1)).expect("a key")],
-        held: held.to_owned(),
-    }
-}
+use common::{ORIGIN, Office, TODAY, entry_on, fields, signed, signer_of, trust};
 
 /// The trust of `writer`'s ledger, its head the highest checkpoint kept, as
 /// its caller keeps it in the project's vault after every append.
@@ -44,7 +33,8 @@ fn kept(writer: &Writer<Composite>) -> Trust {
 /// A replica in `root` begun by Anna, the lone administrator of the
 /// register `office`, with an incident she opened: the writer and her key.
 fn begun(root: &Path, office: &Office) -> (Writer<Composite>, PrivateKey) {
-    let mut writer = Writer::create(root, ORIGIN, signer_of(1), office.read()).expect("made");
+    let mut writer =
+        Writer::create(root, ORIGIN, signer_of(1), office.read(), Day::today()).expect("made");
     let anna = office.anna.clone();
     let entry = entry_on(writer.state(), TODAY, fields(Kind::IncidentOpen));
     writer
@@ -122,8 +112,14 @@ fn what_a_writer_appends_a_reader_opens_verified_whole() {
     assert_eq!(replica.checkpoint().size, 2);
     assert_eq!(replica.checkpoint().root, replica.state().root());
     assert_eq!(replica.entries()[1].entry.kind(), Kind::IncidentRecord);
-    let mut writer = Writer::open(root.path(), signer_of(1), &held, office.read())
-        .expect("its writer opens it again");
+    let mut writer = Writer::open(
+        root.path(),
+        signer_of(1),
+        &held,
+        office.read(),
+        Day::today(),
+    )
+    .expect("its writer opens it again");
     assert_eq!(writer.state().position(), 2);
     recorded(&mut writer, &first, "assessed");
     // An entry that does not hold is refused, and nothing is written.
@@ -132,7 +128,7 @@ fn what_a_writer_appends_a_reader_opens_verified_whole() {
         .append(&signed(&entry, &[&first]))
         .expect_err("refused");
     assert!(
-        matches!(error, Error::Refused(_)),
+        matches!(error, Error::Unappended(_)),
         "{}",
         atomos_error::said(&error)
     );
@@ -143,8 +139,14 @@ fn what_a_writer_appends_a_reader_opens_verified_whole() {
             .len(),
         3
     );
-    let error =
-        Writer::create(root.path(), ORIGIN, signer_of(1), office.read()).expect_err("made already");
+    let error = Writer::create(
+        root.path(),
+        ORIGIN,
+        signer_of(1),
+        office.read(),
+        Day::today(),
+    )
+    .expect_err("made already");
     assert!(
         matches!(error, Error::Made { .. }),
         "{}",
@@ -174,12 +176,28 @@ fn a_rewritten_directory_with_its_own_key_is_refused_saying_what_differs() {
     drop(writer);
     // Rewritten by whoever holds another key: an empty ledger of its own.
     fs::remove_dir_all(root.path().join("ledger")).expect("rewritten");
-    drop(Writer::create(root.path(), ORIGIN, signer_of(2), office.read()).expect("their own"));
+    drop(
+        Writer::create(
+            root.path(),
+            ORIGIN,
+            signer_of(2),
+            office.read(),
+            Day::today(),
+        )
+        .expect("their own"),
+    );
     let ours = Verifier::of(&signer_of(1)).expect("a key");
     let theirs = Verifier::of(&signer_of(2)).expect("a key");
     for error in [
         Replica::open(root.path(), &held, office.read()).expect_err("another key"),
-        Writer::open(root.path(), signer_of(1), &held, office.read()).expect_err("another key"),
+        Writer::open(
+            root.path(),
+            signer_of(1),
+            &held,
+            office.read(),
+            Day::today(),
+        )
+        .expect_err("another key"),
     ] {
         let said = atomos_error::said(&error);
         assert!(matches!(error, Error::Untrusted(_)), "{said}");
@@ -209,6 +227,7 @@ fn a_rewritten_directory_with_its_own_key_is_refused_saying_what_differs() {
             )
             .expect("a key"),
             office.read(),
+            Day::today(),
         )
         .expect("another log"),
     );
@@ -282,11 +301,19 @@ fn fork_detected_two_appends_after_one_checkpoint() {
     let held = kept(&writer);
     drop(writer);
     copied(one.path(), other.path());
-    let mut writer = Writer::open(one.path(), signer_of(1), &held, office.read()).expect("opens");
+    let mut writer =
+        Writer::open(one.path(), signer_of(1), &held, office.read(), Day::today()).expect("opens");
     recorded(&mut writer, &first, "one side");
     let ones = kept(&writer);
     drop(writer);
-    let mut forked = Writer::open(other.path(), signer_of(1), &held, office.read()).expect("opens");
+    let mut forked = Writer::open(
+        other.path(),
+        signer_of(1),
+        &held,
+        office.read(),
+        Day::today(),
+    )
+    .expect("opens");
     recorded(&mut forked, &first, "the other side");
     recorded(&mut forked, &first, "and on");
     let others = kept(&forked);
@@ -320,7 +347,14 @@ fn a_ledger_that_extends_the_replica_s_is_received_entry_by_entry() {
     let held = kept(&writer);
     drop(writer);
     copied(one.path(), other.path());
-    let mut ahead = Writer::open(other.path(), signer_of(1), &held, office.read()).expect("opens");
+    let mut ahead = Writer::open(
+        other.path(),
+        signer_of(1),
+        &held,
+        office.read(),
+        Day::today(),
+    )
+    .expect("opens");
     recorded(&mut ahead, &first, "opened");
     drop(ahead);
     let replica = Replica::open(one.path(), &held, office.read()).expect("it opens");
@@ -419,6 +453,7 @@ fn a_trust_or_a_store_that_does_not_hold_is_refused_with_why() {
         signer_of(1),
         &held,
         office.read(),
+        Day::today(),
     )
     .expect_err("no replica");
     assert!(
@@ -427,8 +462,14 @@ fn a_trust_or_a_store_that_does_not_hold_is_refused_with_why() {
         atomos_error::said(&error)
     );
     assert!(!root.path().join("nowhere").exists());
-    let error =
-        Writer::open(root.path(), signer_of(2), &held, office.read()).expect_err("another signer");
+    let error = Writer::open(
+        root.path(),
+        signer_of(2),
+        &held,
+        office.read(),
+        Day::today(),
+    )
+    .expect_err("another signer");
     assert!(
         matches!(error, Error::Log(_)),
         "{}",
@@ -444,7 +485,14 @@ fn a_trust_or_a_store_that_does_not_hold_is_refused_with_why() {
     fs::write(root.path().join("ledger"), "").expect("a file");
     for error in [
         Replica::open(root.path(), &held, office.read()).expect_err("no store"),
-        Writer::open(root.path(), signer_of(1), &held, office.read()).expect_err("no store"),
+        Writer::open(
+            root.path(),
+            signer_of(1),
+            &held,
+            office.read(),
+            Day::today(),
+        )
+        .expect_err("no store"),
     ] {
         assert!(
             matches!(error, Error::File { .. }),
@@ -484,7 +532,14 @@ fn an_empty_replica_opens_and_takes_a_ledger_whole() {
     let empty = tempfile::tempdir().expect("a directory");
     let full = tempfile::tempdir().expect("a directory");
     let office = Office::founded("2026-12-20");
-    let made = Writer::create(empty.path(), ORIGIN, signer_of(1), office.read()).expect("made");
+    let made = Writer::create(
+        empty.path(),
+        ORIGIN,
+        signer_of(1),
+        office.read(),
+        Day::today(),
+    )
+    .expect("made");
     let held = kept(&made);
     drop(made);
     let (writer, _) = begun(full.path(), &office);
@@ -509,7 +564,8 @@ fn a_replica_is_not_made_where_its_store_cannot_be() {
     let file = directory.path().join("a file");
     fs::write(&file, "").expect("a file");
     let root = file.join("replica");
-    let error = Writer::create(&root, ORIGIN, signer_of(1), office.read()).expect_err("refused");
+    let error = Writer::create(&root, ORIGIN, signer_of(1), office.read(), Day::today())
+        .expect_err("refused");
     match &error {
         Error::File { path, .. } => assert_eq!(path, &root.join("ledger")),
         other => panic!("{}", atomos_error::said(other)),
@@ -518,14 +574,18 @@ fn a_replica_is_not_made_where_its_store_cannot_be() {
 
 #[test]
 fn the_writer_appends_nothing_dated_after_tomorrow_by_its_clock() {
-    // Technique: boundary values of the day around this machine's date;
-    // oracle: decision 0349 -- the writer refuses an entry dated after
-    // tomorrow, so that no entry it appends dates every later one ahead.
+    // Technique: boundary values of the day around the writer's own clock,
+    // held at the 24th; oracle: decision 0349 and D-20261231-1241 -- the
+    // writer refuses an entry dated after its tomorrow, as every reader
+    // does, with the words of an append: nothing is written, and the
+    // refusal says the entry's day, the day here and its signer.
     let directory = tempfile::tempdir().expect("a directory");
     let office = Office::founded("2026-12-20");
-    let (mut writer, first) = begun(directory.path(), &office);
-    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
-    let on = |day: atomos_vault::administrator::Day, writer: &Writer<_>| {
+    let today = common::day(TODAY);
+    let mut writer =
+        Writer::create(directory.path(), ORIGIN, signer_of(1), office.read(), today).expect("made");
+    let first = office.anna.clone();
+    let on = |day: Day, writer: &Writer<_>| {
         signed(
             &entry_on(writer.state(), &day.to_string(), fields(Kind::IncidentOpen)),
             &[&first],
@@ -533,12 +593,17 @@ fn the_writer_appends_nothing_dated_after_tomorrow_by_its_clock() {
     };
     let ahead = on(today.days_later(2), &writer);
     let error = writer.append(&ahead).expect_err("refused");
-    assert!(
-        matches!(error, Error::Ahead { day, .. } if day == today.days_later(2)),
-        "{}",
-        atomos_error::said(&error)
+    assert_eq!(
+        atomos_error::said(&error),
+        format!(
+            "the entry offered does not hold at the ledger's head, and nothing is written: entry \
+             0 does not hold: it is dated 2026-12-26, more than a day after 2026-12-24, today \
+             here, signed by {}: the clock that dated it ran ahead of the clock here -- no writer \
+             dates an entry past its tomorrow, and it is judged again on a later day",
+            common::public(&first).fingerprint()
+        )
     );
-    assert_eq!(writer.state().position(), 1);
+    assert_eq!(writer.state().position(), 0);
     let tomorrow = on(today.days_later(1), &writer);
     writer.append(&tomorrow).expect("dated tomorrow");
     assert_eq!(
@@ -546,7 +611,7 @@ fn the_writer_appends_nothing_dated_after_tomorrow_by_its_clock() {
             .expect("it opens")
             .entries()
             .len(),
-        2
+        1
     );
 }
 
@@ -571,8 +636,14 @@ fn the_writer_appends_only_what_was_judged_against_the_register_s_newest_head_it
         &[&recovery],
         "2026-12-21",
     );
-    let mut writer =
-        Writer::open(directory.path(), signer_of(1), &held, office.read()).expect("opens again");
+    let mut writer = Writer::open(
+        directory.path(),
+        signer_of(1),
+        &held,
+        office.read(),
+        Day::today(),
+    )
+    .expect("opens again");
     assert_eq!(writer.state().register_head(), office.head());
     let mut entry = entry_on(writer.state(), TODAY, fields(Kind::IncidentRecord));
     entry.register = older;
@@ -620,8 +691,14 @@ fn a_register_restored_from_a_backup_sets_aside_what_it_lacks_and_stops_nothing(
         &[&recovery],
         "2026-12-21",
     );
-    let mut writer =
-        Writer::open(directory.path(), signer_of(1), &first, office.read()).expect("opens again");
+    let mut writer = Writer::open(
+        directory.path(),
+        signer_of(1),
+        &first,
+        office.read(),
+        Day::today(),
+    )
+    .expect("opens again");
     recorded(&mut writer, &anna, "at the newest head");
     let held = kept(&writer);
     drop(writer);
@@ -638,8 +715,14 @@ fn a_register_restored_from_a_backup_sets_aside_what_it_lacks_and_stops_nothing(
     assert_eq!(lagging.entries().len(), 1);
     assert_eq!(lagging.state().position(), 2);
     // The writer goes on against the register put back.
-    let mut writer = Writer::open(directory.path(), signer_of(1), &held, before.clone())
-        .expect("the writer goes on");
+    let mut writer = Writer::open(
+        directory.path(),
+        signer_of(1),
+        &held,
+        before.clone(),
+        Day::today(),
+    )
+    .expect("the writer goes on");
     recorded(&mut writer, &anna, "against the register put back");
     let held = kept(&writer);
     drop(writer);
@@ -681,8 +764,14 @@ fn flooded(root: &Path, office: &Office, flood: usize) -> Trust {
     log.append(&entries, None)
         .expect("the engine takes any bytes");
     drop(log);
-    let mut writer = Writer::open(root, signer_of(1), &trust(&state_note(root)), office.read())
-        .expect("the writer goes on");
+    let mut writer = Writer::open(
+        root,
+        signer_of(1),
+        &trust(&state_note(root)),
+        office.read(),
+        Day::today(),
+    )
+    .expect("the writer goes on");
     recorded(&mut writer, &anna, "after the flood");
     kept(&writer)
 }
@@ -772,6 +861,150 @@ fn a_stranger_s_entry_dated_past_tomorrow_is_judged_by_its_day() {
 }
 
 #[test]
+fn a_writer_refuses_a_removed_signer_s_entry_naming_a_head_beyond_its_register() {
+    // Technique: state transition (Dora removed in the register the writer
+    // holds, her entry naming a head beyond it); oracle: D-20261231-0250 --
+    // a removal is final: the writer refuses the entry at once, for its
+    // signer, and writes nothing, never setting it aside as signed by a key
+    // unknown here.
+    let root = tempfile::tempdir().expect("a directory");
+    let mut office = Office::staffed("2026-12-20");
+    let (anna, ben, dora) = (office.anna.clone(), office.ben.clone(), office.dora.clone());
+    office.bare(
+        atomos_register::act::Kind::Removal,
+        &dora,
+        &[&anna, &ben],
+        "2026-12-21",
+    );
+    let held = office.read();
+    let recovery = office.recovery.clone();
+    office.grant(
+        &common::key(),
+        atomos_register::act::Person([9; 16]),
+        common::holding(atomos_vault::administrator::rights::Right::Enrol),
+        &[&recovery],
+        "2026-12-22",
+    );
+    let mut writer = Writer::create(
+        root.path(),
+        ORIGIN,
+        signer_of(1),
+        held.clone(),
+        Day::today(),
+    )
+    .expect("made");
+    let mut entry = entry_on(writer.state(), TODAY, fields(Kind::IncidentOpen));
+    entry.register = office.head();
+    let error = writer
+        .append(&signed(&entry, &[&dora]))
+        .expect_err("refused at once");
+    assert_eq!(
+        atomos_error::said(&error),
+        format!(
+            "the entry offered does not hold at the ledger's head, and nothing is written: entry \
+             0 does not hold: it is signed by {}, a key the register at {} acts had removed: \
+             rights are the register's where an entry stands",
+            common::public(&dora).fingerprint(),
+            held.checkpoint.size
+        )
+    );
+    assert_eq!(
+        (writer.state().position(), writer.state().aside().len()),
+        (0, 0)
+    );
+}
+
+#[test]
+fn the_writer_gives_the_last_day_the_ledger_holds_within_its_tomorrow() {
+    // Technique: equivalence classes of the ledger's last day against the
+    // writer's clock (none yet, today, tomorrow held, tomorrow set aside
+    // alone); oracle: finding assurance-r17-3 as the brief rules it --
+    // the later of today here and the ledger's latest day, never past
+    // tomorrow here, said once in the writer for every caller.
+    let root = tempfile::tempdir().expect("a directory");
+    let mut office = Office::founded("2026-12-20");
+    let before = office.read();
+    let today = common::day(TODAY);
+    let anna = office.anna.clone();
+    let mut writer =
+        Writer::create(root.path(), ORIGIN, signer_of(1), office.read(), today).expect("made");
+    assert_eq!(writer.day(), today);
+    let entry = entry_on(writer.state(), TODAY, fields(Kind::IncidentOpen));
+    writer.append(&signed(&entry, &[&anna])).expect("today's");
+    assert_eq!(writer.day(), today);
+    let held = kept(&writer);
+    drop(writer);
+    // Ben, granted since, dates his entry tomorrow: held, it is the day the
+    // writer gives.
+    let tomorrow = today.days_later(1);
+    let (ben, recovery) = (office.ben.clone(), office.recovery.clone());
+    office.grant(
+        &ben,
+        common::BEN,
+        atomos_vault::administrator::rights::Grants::full(),
+        &[&recovery],
+        "2026-12-21",
+    );
+    let mut writer =
+        Writer::open(root.path(), signer_of(1), &held, office.read(), today).expect("opens");
+    let entry = entry_on(
+        writer.state(),
+        &tomorrow.to_string(),
+        fields(Kind::IncidentRecord),
+    );
+    writer
+        .append(&signed(&entry, &[&ben]))
+        .expect("Ben's, tomorrow");
+    assert_eq!(writer.day(), tomorrow);
+    let held = kept(&writer);
+    drop(writer);
+    // Set aside by a writer whose register lags, the only entry dated
+    // tomorrow is his: the day it gives is still tomorrow, so that nothing
+    // it signs waits for it.
+    let lagging = Writer::open(root.path(), signer_of(1), &held, before, today).expect("opens");
+    assert_eq!(lagging.state().aside().len(), 1);
+    assert_eq!(lagging.day(), tomorrow);
+}
+
+#[test]
+fn a_ledger_received_with_an_entry_dated_past_tomorrow_is_not_taken_and_the_replica_goes_on() {
+    // Technique: state transition (Ben's computer, its clock 31 days ahead,
+    // appends to a copy of the replica; the replica here is shown it, then
+    // appended to by Anna); oracle: D-20261231-1241 -- refused at the
+    // other readers until its day, and the other administrators' appends
+    // never held behind it.
+    let root = tempfile::tempdir().expect("a directory");
+    let theirs = tempfile::tempdir().expect("a directory");
+    let office = Office::staffed("2026-12-20");
+    let (mut writer, anna) = begun(root.path(), &office);
+    let held = kept(&writer);
+    copied(root.path(), theirs.path());
+    let ahead = Day::today().days_later(31);
+    let mut bens =
+        Writer::open(theirs.path(), signer_of(1), &held, office.read(), ahead).expect("opens");
+    let entry = entry_on(
+        bens.state(),
+        &bens.day().to_string(),
+        fields(Kind::IncidentRecord),
+    );
+    bens.append(&signed(&entry, &[&office.ben]))
+        .expect("taken by his own clock");
+    drop(bens);
+    let replica = Replica::open(root.path(), &held, office.read()).expect("it opens");
+    let error = replica
+        .received(&reader(theirs.path()))
+        .expect_err("refused for its day");
+    assert!(
+        matches!(&error, Error::Refused(refused)
+            if refused.position == 1 && matches!(refused.why, Dated { day, .. } if day == ahead)),
+        "{}",
+        atomos_error::said(&error)
+    );
+    recorded(&mut writer, &anna, "Anna goes on");
+    assert_eq!(writer.state().position(), 2);
+}
+
+#[test]
 fn a_replica_read_without_its_trust_judges_every_entry_and_says_nothing_of_whose_it_is() {
     // Technique: equivalence classes (a ledger whole, another log's, none,
     // a tile lost); oracle: the coordinator's ruling of 2026-12-29 on
@@ -820,8 +1053,14 @@ fn a_thousand_entries_set_aside_are_seen_and_judging_and_writing_still_work() {
     let replica = Replica::open(root.path(), &held, office.read()).expect("it opens");
     assert_eq!(replica.aside().len(), 1000);
     assert_eq!(replica.entries().len(), 2);
-    let writer =
-        Writer::open(root.path(), signer_of(1), &held, office.read()).expect("the writer opens");
+    let writer = Writer::open(
+        root.path(),
+        signer_of(1),
+        &held,
+        office.read(),
+        Day::today(),
+    )
+    .expect("the writer opens");
     assert_eq!(writer.state().aside().len(), 1000);
 }
 
@@ -850,8 +1089,14 @@ fn a_thousand_entries_set_aside_are_timed_beside_a_hundred() {
             judging = judging.min(started.elapsed());
             assert_eq!(replica.aside().len(), flood);
             let started = Instant::now();
-            let writer = Writer::open(root.path(), signer_of(1), &held, office.read())
-                .expect("the writer opens");
+            let writer = Writer::open(
+                root.path(),
+                signer_of(1),
+                &held,
+                office.read(),
+                Day::today(),
+            )
+            .expect("the writer opens");
             writing = writing.min(started.elapsed());
             assert_eq!(writer.state().aside().len(), flood);
         }
@@ -888,8 +1133,14 @@ fn an_entry_that_depends_on_one_set_aside_waits_with_it() {
         &[&recovery],
         "2026-12-21",
     );
-    let mut writer =
-        Writer::open(root.path(), signer_of(1), &first, office.read()).expect("opens again");
+    let mut writer = Writer::open(
+        root.path(),
+        signer_of(1),
+        &first,
+        office.read(),
+        Day::today(),
+    )
+    .expect("opens again");
     let proposed = entry_on(writer.state(), TODAY, common::version(None, "a version"));
     let version = writer
         .append(&signed(&proposed, &[&ben]))
@@ -979,14 +1230,20 @@ fn what_one_set_aside_would_refuse_once_it_holds_waits_for_it() {
         let plan = common::named("a plan");
         entry_on(state, tomorrow, Body::Publish { version, plan })
     };
-    let mut writer =
-        Writer::open(root.path(), signer_of(1), &held, office.read()).expect("opens again");
+    let mut writer = Writer::open(
+        root.path(),
+        signer_of(1),
+        &held,
+        office.read(),
+        Day::today(),
+    )
+    .expect("opens again");
     let bens = signed(&publish(writer.state(), first), &[&ben]);
     writer.append(&bens).expect("Ben's publication");
     let held = kept(&writer);
     drop(writer);
-    let mut lagging =
-        Writer::open(root.path(), signer_of(1), &held, before).expect("the writer goes on");
+    let mut lagging = Writer::open(root.path(), signer_of(1), &held, before, Day::today())
+        .expect("the writer goes on");
     assert_eq!(lagging.state().aside().len(), 1);
     let at = |state: &State, day| entry_on(state, day, fields(Kind::IncidentRecord));
     for (bytes, what) in [
@@ -1004,7 +1261,7 @@ fn what_one_set_aside_would_refuse_once_it_holds_waits_for_it() {
         // line reads it: who signed it, its day, and what settles it.
         let error = lagging.append(&bytes).expect_err(what);
         assert!(
-            matches!(&error, Error::Refused(refused)
+            matches!(&error, Error::Unappended(refused)
                 if matches!(refused.why, Waits { on: 3, by: Some(_) })),
             "{what}: {}",
             atomos_error::said(&error)
@@ -1051,8 +1308,14 @@ fn a_clock_behind_or_ahead_voids_nothing_and_stops_nothing() {
         &[&recovery],
         "2027-06-24",
     );
-    let mut writer =
-        Writer::create(root.path(), ORIGIN, signer_of(1), office.read()).expect("made");
+    let mut writer = Writer::create(
+        root.path(),
+        ORIGIN,
+        signer_of(1),
+        office.read(),
+        Day::today(),
+    )
+    .expect("made");
     // Ben's entry dated by a clock behind the act that granted him.
     let behind = entry_on(writer.state(), "2026-12-19", fields(Kind::IncidentOpen));
     writer
@@ -1063,7 +1326,7 @@ fn a_clock_behind_or_ahead_voids_nothing_and_stops_nothing() {
         .append(&signed(&earlier, &[&ben]))
         .expect_err("dated before the entry before it");
     assert!(
-        matches!(&error, Error::Refused(refused) if refused.position == 1),
+        matches!(&error, Error::Unappended(refused) if refused.position == 1),
         "{}",
         atomos_error::said(&error)
     );
@@ -1116,8 +1379,14 @@ fn a_brake_raised_and_lowered_again_bounds_no_entry() {
         &[&anna, &ben],
         "2026-12-22",
     );
-    let mut writer =
-        Writer::create(root.path(), ORIGIN, signer_of(1), office.read()).expect("made");
+    let mut writer = Writer::create(
+        root.path(),
+        ORIGIN,
+        signer_of(1),
+        office.read(),
+        Day::today(),
+    )
+    .expect("made");
     for key in granted.iter().chain([&last]) {
         recorded(&mut writer, key, "a grantee records");
     }

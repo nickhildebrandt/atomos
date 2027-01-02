@@ -38,12 +38,23 @@
 //! **No entry stops the judging, and none stops the writer** (0379 item 8,
 //! and the coordinator's ruling of 2026-12-29, option B): an entry that
 //! names a register head beyond the register held here -- a register that
-//! lags, or a signer unknown here -- or that depends on one such, is set
-//! aside where it stands ([`Aside`]): named and counted, never
-//! counted as holding, never called forged, and the entries after it judged
-//! on. Its writer opens and appends past it, and a ledger received is taken
+//! lags, a signer known but without the right or suspended at the head
+//! held here, or a signer unknown here -- or that depends on one such, is
+//! set aside where it stands ([`Aside`]): named and counted, never counted
+//! as holding, never called forged, and the entries after it judged on.
+//! Its writer opens and appends past it, and a ledger received is taken
 //! with it set aside. What a reader says of them is its own: no verdict on
 //! them yet.
+//!
+//! **The writer gives the day** an entry is signed with ([`Writer::day`]):
+//! today by its clock, or the latest day the ledger holds where that is
+//! later, within the day between that decision 0349 allows, so that an
+//! administrator whose clock is behind another's is not refused for it
+//! (finding assurance-r17-3). An entry dated more than a day after today
+//! here is refused at every reader, whoever signed it (D-20261231-1241): a
+//! ledger received with it is not taken, and the replica here goes on; a
+//! ledger that holds it is refused until that day at every reader, its own
+//! writer's too once that writer's clock is set right.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -179,9 +190,13 @@ pub enum Error {
         /// How many entries the highest checkpoint held counts.
         kept: u64,
     },
-    /// An entry that does not hold.
+    /// An entry of the ledger that does not hold.
     #[error("the ledger holds an entry that does not hold")]
     Refused(#[source] Refused),
+    /// An entry offered to be appended that does not hold at the ledger's
+    /// head: nothing is written.
+    #[error("the entry offered does not hold at the ledger's head, and nothing is written")]
+    Unappended(#[source] Refused),
     /// An entry judged against another register head than the newest its
     /// writer holds: an entry is judged where its writer stands (decision
     /// 0349 as amended on 2026-12-27).
@@ -194,15 +209,6 @@ pub enum Error {
         named: u64,
         /// The size of the register its writer holds.
         held: u64,
-    },
-    /// An entry dated after tomorrow by this machine's clock: every entry
-    /// after it would have to be dated as late (decision 0349).
-    #[error("the entry is dated {day}, after tomorrow ({today} here): it is not appended")]
-    Ahead {
-        /// The entry's day.
-        day: Day,
-        /// The day here.
-        today: Day,
     },
 }
 
@@ -461,16 +467,24 @@ pub struct Writer<G: Signer> {
 
 impl<G: Signer> Writer<G> {
     /// A new replica in `root`, its log `origin` signed by `signer`, its
-    /// entries judged against the project's admission register `register`:
-    /// empty, its empty checkpoint the one its caller keeps as the highest
-    /// held ([`Writer::note`]).
+    /// entries judged against the project's admission register `register`
+    /// on `today`, the day by this machine's clock, which the writer dates
+    /// by while it is open -- one open across midnight is opened again to
+    /// date by the next day: empty, its empty checkpoint the one its caller
+    /// keeps as the highest held ([`Writer::note`]).
     ///
     /// # Errors
     ///
     /// [`Error::Made`] where `root` holds a replica already,
     /// [`Error::File`] where its store cannot be made, and [`Error::Log`]
     /// where the log cannot be begun.
-    pub fn create(root: &Path, origin: &str, signer: G, register: Read) -> Result<Self, Error> {
+    pub fn create(
+        root: &Path,
+        origin: &str,
+        signer: G,
+        register: Read,
+        today: Day,
+    ) -> Result<Self, Error> {
         let path = root.join(LEDGER);
         if path.exists() {
             return Err(Error::Made {
@@ -481,22 +495,29 @@ impl<G: Signer> Writer<G> {
         let log = Log::open(store, signer, origin).map_err(Error::Log)?;
         Ok(Self {
             log,
-            state: State::new(register),
+            state: State::on(register, today),
         })
     }
 
     /// The replica in `root`, which was begun, opened by its writer
     /// `signer`, whose key `trust` must hold: held to `trust` and verified
-    /// whole against the project's admission register `register`, as
-    /// [`Replica::open`] verifies it -- and never begun where its log is
-    /// not there.
+    /// whole against the project's admission register `register` on
+    /// `today`, the day by this machine's clock, which the writer dates by
+    /// while it is open, as [`Replica::open`] verifies it -- and never
+    /// begun where its log is not there.
     ///
     /// # Errors
     ///
     /// As [`Replica::open`]'s, [`Error::Absent`] where `root` holds no log,
     /// nothing made. An entry that waits is set aside, and stops no append
     /// after it (the coordinator's ruling of 2026-12-29, option B).
-    pub fn open(root: &Path, signer: G, trust: &Trust, register: Read) -> Result<Self, Error> {
+    pub fn open(
+        root: &Path,
+        signer: G,
+        trust: &Trust,
+        register: Read,
+        today: Day,
+    ) -> Result<Self, Error> {
         let path = root.join(LEDGER);
         let store = Directory::begun(&path)
             .map_err(|why| Error::File {
@@ -507,7 +528,7 @@ impl<G: Signer> Writer<G> {
         trusted(&path, &store, trust)?;
         let log = Log::reopen(store, signer, &trust.origin).map_err(Error::Log)?;
         let held = held(trust)?;
-        let (state, _) = extended(log.reader(), Some(&held), State::new(register))?;
+        let (state, _) = extended(log.reader(), Some(&held), State::on(register, today))?;
         Ok(Self { log, state })
     }
 
@@ -525,35 +546,40 @@ impl<G: Signer> Writer<G> {
         self.log.reader().note()
     }
 
+    /// The day the next entry is dated, which its actor signs it with:
+    /// today here, or the latest day of an entry the ledger holds or sets
+    /// aside where that is later -- never past tomorrow here, since the
+    /// ledger holds no entry dated past it (decision 0349's day between,
+    /// said once, here, for every caller; finding assurance-r17-3). So an
+    /// administrator whose clock is behind another's within that day is
+    /// never refused for a day before the one before it.
+    #[must_use]
+    pub fn day(&self) -> Day {
+        let today = self.state.today();
+        self.state.last_day().map_or(today, |last| last.max(today))
+    }
+
     /// The entry `bytes` verified at the ledger's head and appended.
     ///
     /// # Errors
     ///
-    /// [`Error::Refused`] where it does not hold there, [`Error::Stale`]
-    /// where it was judged against an older register head than the newest
-    /// the writer holds, and [`Error::Ahead`] where it is dated after
-    /// tomorrow by this machine's clock, nothing written in any; and
-    /// [`Error::Log`] where the log does not append it.
+    /// [`Error::Unappended`] where it does not hold there -- one dated past
+    /// tomorrow here among them, or before the day [`Writer::day`] gives --
+    /// and [`Error::Stale`] where it was judged against an older register
+    /// head than the newest the writer holds, nothing written in either;
+    /// and [`Error::Log`] where the log does not append it.
     pub fn append(&mut self, bytes: &[u8]) -> Result<Accepted, Error> {
         let mut state = self.state.clone();
-        let accepted = state.accept(bytes).map_err(Error::Refused)?;
-        // The verifier reads the ledger and the register alone, the same
-        // everywhere; the writer here also holds an entry to the register's
+        let accepted = state.accept(bytes).map_err(Error::Unappended)?;
+        // The verifier reads the ledger, the register and its own clock
+        // alone; the writer here also holds an entry to the register's
         // newest head it holds, so that an entry is judged where its writer
-        // stands, and to this machine's clock, so that no entry it appends
-        // dates every later one ahead (decision 0349).
+        // stands (decision 0349).
         let held = self.state.register_head().size;
         if accepted.entry.register.size != held {
             return Err(Error::Stale {
                 named: accepted.entry.register.size,
                 held,
-            });
-        }
-        let today = Day::today();
-        if accepted.entry.day > today.days_later(1) {
-            return Err(Error::Ahead {
-                day: accepted.entry.day,
-                today,
             });
         }
         self.log.append(&[bytes], None).map_err(Error::Log)?;

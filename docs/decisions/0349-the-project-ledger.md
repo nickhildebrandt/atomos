@@ -401,6 +401,54 @@ checkpoint -- as a fork.
 > goes back. A register restored from a backup, a clock behind or ahead,
 > and a brake limit raised and lowered again stop nothing.*
 >
+> *Amended 2026-12-31 (the coordinator's rulings D-20261231-0250, on
+> findings foldtrainp-0r-8 and foldtrainp-0r-6, and D-20261231-1241, on
+> finding assurance-r17-3; block ledgerjudged): "not judged: who signed it
+> is unknown here" above is said of a key the register held here does not
+> hold, and no longer of every signer it does not allow. Three rules stand
+> beside it. **One day bounds every entry:** one dated more than a day
+> after today at its reader is refused for its day, whoever signed it and
+> whatever register head it names -- a known signer's at a head held here
+> too -- and judged again on a later day, on its own day as any other.
+> **A removed or expired signer is refused at once:** where the entry names
+> a head beyond the register held here and the register held here holds
+> its key as removed (the old key of a renewal among them) or as expired on
+> the entry's day -- an expiry judged before a suspension -- it is refused
+> with that reason, never set aside, as a removal and an expiry are final.
+> **A known signer without the right, or suspended, waits:** one the
+> register held here knows, but without the right its kind asks there (the
+> recovery key among them) or suspended there, waits for the head its entry
+> names, as a scope, a recovery or a release act may come between, in
+> words of its own -- "known, but without the right at the head held
+> here", "known, but suspended at the head held here" -- and is judged at
+> that head once the register here holds it. And an entry's own faults
+> come before any wait (finding foldtrainp-0r-9): its form, day, signature
+> and signer; at a head the register here holds, that head's root and its
+> signer's right there; and at a head beyond it, a signer removed or
+> expired there, or a kind no administrator signs, are judged before it
+> waits for an entry set aside, which can change none of them.*
+>
+> *Amended 2026-12-31 (D-20261231-1241; finding assurance-r17-3): a clock
+> behind or ahead is met so. **The writer gives the day** an entry is
+> signed with: the later of today by its clock and the latest day the
+> ledger holds, which is never past its tomorrow -- said once, in the
+> writer, for every caller -- so an administrator whose clock is behind
+> another's by no more than a day is never refused for dating before the
+> entry before. **A clock more than a day ahead is refused where the entry
+> is read:** the entry it dated is refused at every other reader until its
+> day, and a ledger received with it is not taken, the replica there going
+> on. That is the price of the rule: an honest entry made by a computer
+> whose clock ran ahead counts for nothing at the others until its day,
+> and a ledger that holds it is refused until then at every reader, its
+> own writer's once that clock is set right -- on one replica that every
+> administrator writes, every reader with a true clock. What its writer
+> does then, the ledger another replica holds taken in place of its own,
+> is sync's (roadmap M9.40). The refusal for the day stays a refusal of
+> the ledger that holds the entry, never an entry set aside to be judged
+> on, which on its own day would refuse every entry appended after it
+> (the coordinator, 2027-01-02, on the block's question: appends past it
+> on one shared replica would change this record, and are not asked).*
+>
 > *What this leaves: the seed of the ledger's checkpoint key is one for
 > the project, shared by every administrator the vault is encrypted to, and
 > cannot be rotated yet: one removed who kept a copy of the vault can sign

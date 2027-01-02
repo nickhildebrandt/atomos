@@ -9,7 +9,11 @@
 //!
 //! - it is a statement of the one form, written in its one way, of a kind
 //!   of the catalogue, never appended before, dated no earlier than the
-//!   entry before it;
+//!   entry before it, and **no more than a day after today here**, whoever
+//!   signed it and whatever register head it names ([`Error::Dated`]; the
+//!   coordinator's rulings of 2026-12-30 on decision 0349, D-20261231-0250
+//!   and D-20261231-1241): the clocks' day between, and no more -- an entry
+//!   from a computer whose clock ran ahead is refused until its day;
 //! - the checkpoint it names, `after`, is a prefix of this ledger at or
 //!   below *n* -- the entry was made on this ledger, never on a fork;
 //! - the register head it names, `register`, is a prefix of the project's
@@ -18,11 +22,15 @@
 //!   register an entry is judged against never goes back, and a writer
 //!   that held a register put back or lagging is not refused for it.
 //!   Where it names a head beyond the register held here, its signer is
-//!   asked first: one the register held here knows and allows waits for a
-//!   register that lags ([`Error::RegisterAhead`]); any other -- an
-//!   administrator admitted since, or a stranger naming any size -- is not
-//!   judged and never counted ([`Error::Unjudged`]), and at that head, once
-//!   the register here holds it, a signer still unknown is refused;
+//!   asked first at the head held here (D-20261231-0250): a key it holds as
+//!   removed, or as expired by the entry's day, is refused at once, both
+//!   being final; one it knows and allows waits for a register that lags
+//!   ([`Error::RegisterAhead`]); one it knows, but without the right the
+//!   kind asks or suspended there, waits for the head the entry names, as a
+//!   scope or a release act may come between ([`Error::Unentitled`],
+//!   [`Error::Suspended`]); and a key the register here does not hold is not
+//!   judged and never counted ([`Error::Unjudged`]). At that head, once the
+//!   register here holds it, each that waits is judged as any entry there;
 //! - it carries one signature, its actor's, and it holds: **no act needs
 //!   a second administrator's approval, and none carries one**
 //!   (D-20261227-1912, the owner's) -- a second signature is refused, so
@@ -61,13 +69,23 @@
 //!
 //! **An entry that waits stops nothing** (the coordinator's ruling of
 //! 2026-12-29, option B): a reader judges with [`State::judge`], which sets
-//! aside an entry that names a head beyond the register here -- a lag, or a
-//! signer unknown here -- or that depends on one set aside, names it
-//! ([`Aside`]), takes none of its effects, and judges the entries after it
-//! on. Nothing set aside is called forged, and nothing set aside counts as
-//! holding; no bound on the size an entry may name is drawn from the
-//! register's velocity brake, which lets a `full` administrator past every
-//! limit (D-20261224-1452).
+//! aside an entry that names a head beyond the register here -- a lag, a
+//! signer known but without the right or suspended there, or a signer
+//! unknown here -- or that depends on one set aside, names it ([`Aside`]),
+//! takes none of its effects, and judges the entries after it on. Nothing
+//! set aside is called forged, and nothing set aside counts as holding; no
+//! bound on the size an entry may name is drawn from the register's
+//! velocity brake, which lets a `full` administrator past every limit
+//! (D-20261224-1452).
+//!
+//! **An entry's own faults are judged before it waits behind another**
+//! (finding foldtrainp-0r-9): its form, its day, its signature and its one
+//! signer; at a head the register here holds, that head's root and its
+//! signer's right there; and at a head beyond it, whether its signer is
+//! removed or expired there, or signs a kind no administrator signs, are
+//! judged first, as no entry set aside can change them; only then does it
+//! wait for an entry set aside that it would be refused for once that one
+//! holds.
 
 use std::collections::BTreeMap;
 
@@ -114,7 +132,9 @@ pub enum Error {
         first: u64,
     },
     /// An entry dated before the one before it.
-    #[error("it is dated {day}, before {last}, the day of the entry before it")]
+    #[error(
+        "it is dated {day}, and the entry before it {last}: an entry here is dated {last} or later"
+    )]
     Earlier {
         /// The entry's day.
         day: Day,
@@ -149,18 +169,54 @@ pub enum Error {
         held: u64,
     },
     /// The register head it names is beyond the register held here, and its
-    /// signer is none the register held here knows and allows: an
+    /// signer is a key the register held here does not hold: an
     /// administrator admitted since, or a stranger. Neither a lag nor a
     /// forgery: not judged, and never counted as holding, until the
     /// register here holds that head -- where a signer still unknown is
     /// refused ([`Error::Register`]).
     #[error(
         "it is not judged: the register held here ends at {held} acts, the entry names {size}, \
-         and its signer is none the register here knows and allows -- it counts for nothing until \
+         and its signer is a key the register here does not hold -- it counts for nothing until \
          the register's newest head is fetched, and is refused there if its signer is still \
          unknown"
     )]
     Unjudged {
+        /// The size it names.
+        size: u64,
+        /// The size of the register held here.
+        held: u64,
+    },
+    /// The register head it names is beyond the register held here, and its
+    /// signer is known, but without the right at the head held here: the
+    /// right its kind asks, or the recovery key, which is the actor of
+    /// nothing there. A right is not final -- a scope act, or a recovery act
+    /// that names another recovery key, may come between -- so it is not
+    /// judged, and never counted as holding, until the register here holds
+    /// the head it names, where it is judged as any entry there; and it is
+    /// dated no further than tomorrow ([`Error::Dated`]).
+    #[error(
+        "it is not judged yet: its signer is known, but without the right at the head held here, \
+         {held} acts -- the entry names the register at {size} acts, and is judged there once the \
+         register here holds that head; it is dated no further than tomorrow"
+    )]
+    Unentitled {
+        /// The size it names.
+        size: u64,
+        /// The size of the register held here.
+        held: u64,
+    },
+    /// The register head it names is beyond the register held here, and its
+    /// signer is known, but suspended at the head held here. A suspension is
+    /// not final -- a release act may come between -- so it is not judged,
+    /// and never counted as holding, until the register here holds the head
+    /// it names, where it is judged as any entry there; and it is dated no
+    /// further than tomorrow ([`Error::Dated`]).
+    #[error(
+        "it is not judged yet: its signer is known, but suspended at the head held here, {held} \
+         acts -- the entry names the register at {size} acts, and is judged there once the \
+         register here holds that head; it is dated no further than tomorrow"
+    )]
+    Suspended {
         /// The size it names.
         size: u64,
         /// The size of the register held here.
@@ -189,17 +245,25 @@ pub enum Error {
         /// register's head that settles it.
         by: Option<Box<Aside>>,
     },
-    /// Who signed it is unknown here, and it is dated further ahead than a
-    /// clock's error allows: judged by its day before it is set aside, and
-    /// refused (the coordinator's ruling of 2026-12-30 on decision 0349).
+    /// It is dated further ahead than a clock's error allows, more than a
+    /// day after today here: refused for its day, whoever signed it and
+    /// whatever register head it names, before anything else is asked of
+    /// its signer and before it is set aside (the coordinator's rulings of
+    /// 2026-12-30 on decision 0349, D-20261231-0250 and D-20261231-1241).
+    /// Judged again on a later day, on its own day it is judged as any
+    /// other.
     #[error(
-        "it is dated {day}, more than a day after {today}, today here, by a key unknown here: an          entry is judged by its day before it is set aside, and no writer dates one past its          tomorrow"
+        "it is dated {day}, more than a day after {today}, today here, signed by {signer}: the \
+         clock that dated it ran ahead of the clock here -- no writer dates an entry past its \
+         tomorrow, and it is judged again on a later day"
     )]
     Dated {
         /// The entry's day.
         day: Day,
         /// Today, by this machine's clock.
         today: Day,
+        /// The fingerprint of the key that signed it.
+        signer: String,
     },
     /// A signature over it does not hold.
     #[error("a signature over it does not hold")]
@@ -222,7 +286,9 @@ pub enum Error {
         #[source]
         why: Refusal,
     },
-    /// An actor whose key the register had removed.
+    /// An actor whose key the register had removed -- itself, or as the
+    /// old key of a renewal. Returned at once, as a removal is final, for an
+    /// entry naming a head beyond the register held here too.
     #[error(
         "it is signed by {fingerprint}, a key the register at {size} acts had removed: rights are \
          the register's where an entry stands"
@@ -233,7 +299,9 @@ pub enum Error {
         /// The register's size it was judged at.
         size: u64,
     },
-    /// A key that signs nothing on the entry's day.
+    /// A key that signs nothing on the entry's day: it expires on it or
+    /// before, suspended or not. Returned at once, as an expiry is final,
+    /// for an entry naming a head beyond the register held here too.
     #[error("the key {fingerprint} expires on {expires} and signs nothing on {day} (Q-389)")]
     Expired {
         /// The key's fingerprint.
@@ -295,10 +363,30 @@ pub enum Waiting {
         /// The size of the register held here.
         held: u64,
     },
-    /// Its signer is none the register held here knows and allows, and it
+    /// Its signer is a key the register held here does not hold, and it
     /// names a head beyond it: who signed it is unknown here
     /// ([`Error::Unjudged`]).
     Unknown {
+        /// The register's size it names.
+        named: u64,
+        /// The size of the register held here.
+        held: u64,
+    },
+    /// Its signer is known, but without the right at the head held here,
+    /// and it names a head beyond it: judged at the head it names once the
+    /// register here holds it, and dated no further than tomorrow
+    /// ([`Error::Unentitled`]).
+    Unentitled {
+        /// The register's size it names.
+        named: u64,
+        /// The size of the register held here.
+        held: u64,
+    },
+    /// Its signer is known, but suspended at the head held here, and it
+    /// names a head beyond it: judged at the head it names once the
+    /// register here holds it, and dated no further than tomorrow
+    /// ([`Error::Suspended`]).
+    Suspended {
         /// The register's size it names.
         named: u64,
         /// The size of the register held here.
@@ -416,8 +504,8 @@ pub struct State {
     /// entry's position: an entry dated before it waits too, for once that
     /// one holds, an entry dated before it is refused.
     latest: Option<(Day, u64)>,
-    /// Today, by this machine's clock: an entry whose signer is unknown
-    /// here, dated more than a day after it, is refused for its day.
+    /// Today here, by this machine's clock: an entry dated more than a day
+    /// after it is refused for its day.
     today: Day,
     /// The register replayed to the head the entry judged last names.
     at: Replay,
@@ -428,9 +516,18 @@ pub struct State {
 
 impl State {
     /// The empty ledger's, its entries judged against the project's
-    /// admission register `register`: no entry yet.
+    /// admission register `register` on today by this machine's clock: no
+    /// entry yet.
     #[must_use]
     pub fn new(register: Read) -> Self {
+        Self::on(register, Day::today())
+    }
+
+    /// The empty ledger's, its entries judged against the project's
+    /// admission register `register` on the day `today` here: the day a
+    /// writer's own clock says, which it dates and judges by.
+    #[must_use]
+    pub fn on(register: Read, today: Day) -> Self {
         let tree = Frontier::new();
         Self {
             roots: vec![tree.root()],
@@ -444,7 +541,7 @@ impl State {
             waiting: BTreeMap::new(),
             unpublished: None,
             latest: None,
-            today: Day::today(),
+            today,
             at: Replay::new(&register),
             missed: Replay::new(&register),
             register,
@@ -508,6 +605,22 @@ impl State {
         &self.aside
     }
 
+    /// Today here, which every entry is judged by.
+    #[must_use]
+    pub fn today(&self) -> Day {
+        self.today
+    }
+
+    /// The last day of an entry held or set aside here: an entry dated
+    /// before it is refused, or waits for the one set aside. None judged yet
+    /// has none. It is never after tomorrow here, as no entry judged here is
+    /// dated past it.
+    #[must_use]
+    pub fn last_day(&self) -> Option<Day> {
+        let aside = self.latest.map(|(day, _)| day);
+        self.last.max(aside)
+    }
+
     /// The entry `bytes` judged at this position and, where it holds, the
     /// state moved past it; refused -- an entry that waits included -- the
     /// state is as it was. What a writer appends is held so.
@@ -527,6 +640,8 @@ impl State {
                 why: match waits.waiting {
                     Waiting::Lag { named, held } => Error::RegisterAhead { size: named, held },
                     Waiting::Unknown { named, held } => Error::Unjudged { size: named, held },
+                    Waiting::Unentitled { named, held } => Error::Unentitled { size: named, held },
+                    Waiting::Suspended { named, held } => Error::Suspended { size: named, held },
                     Waiting::On { entry } => Error::Waits {
                         on: entry,
                         by: self.set_aside(entry).cloned().map(Box::new),
@@ -539,12 +654,13 @@ impl State {
 
     /// The entry `bytes` judged at this position, as a reader judges a
     /// ledger: held, and the state moved past it; or set aside where it
-    /// waits -- a register here that lags, a signer unknown here, an entry
-    /// set aside it depends on -- named and counted, its effects not taken,
-    /// and the state moved past its position, so that the entries after it
-    /// are judged on and no entry stops the judging (the coordinator's
-    /// ruling of 2026-12-29, option B). Each costs the same whatever was set
-    /// aside before it.
+    /// waits -- a register here that lags, a signer known but without the
+    /// right or suspended at the head held here, a signer unknown here, an
+    /// entry set aside it depends on -- named and counted, its effects not
+    /// taken, and the state moved past its position, so that the entries
+    /// after it are judged on and no entry stops the judging (the
+    /// coordinator's ruling of 2026-12-29, option B). Each costs the same
+    /// whatever was set aside before it.
     ///
     /// # Errors
     ///
@@ -565,7 +681,10 @@ impl State {
                     waiting,
                 } = waits;
                 let settles = match waiting {
-                    Waiting::Lag { named, .. } | Waiting::Unknown { named, .. } => named,
+                    Waiting::Lag { named, .. }
+                    | Waiting::Unknown { named, .. }
+                    | Waiting::Unentitled { named, .. }
+                    | Waiting::Suspended { named, .. } => named,
                     // An entry waits only on one set aside before it, which
                     // is found; were it not, the register held here.
                     Waiting::On { entry } => self
@@ -602,27 +721,8 @@ impl State {
     fn judged(&mut self, bytes: &[u8], position: u64) -> Result<Outcome, Error> {
         let signed = atomos_statement::read(bytes).map_err(Error::Form)?;
         let entry = Entry::read(signed.statement()).map_err(Error::Entry)?;
-        if let Some(last) = self.last
-            && entry.day < last
-        {
-            return Err(Error::Earlier {
-                day: entry.day,
-                last,
-            });
-        }
         let digest = signed.statement().digest();
-        if let Some(first) = self.digests.get(&digest) {
-            return Err(Error::Replayed { first: *first });
-        }
-        let after = entry.after;
-        let prefix = usize::try_from(after.size)
-            .ok()
-            .and_then(|size| self.roots.get(size));
-        match prefix {
-            None => return Err(Error::Ahead { size: after.size }),
-            Some(root) if *root != after.root => return Err(Error::Fork { size: after.size }),
-            Some(_) => {}
-        }
+        self.placed(&entry, &digest)?;
         // The signatures first: a register that lags is no verdict, and an
         // entry whose signatures do not verify, or that carries another's
         // beside its actor's, is one whatever head it names. And its signer
@@ -635,6 +735,7 @@ impl State {
                 signatures: keys.len(),
             });
         };
+        self.dated(&entry, key)?;
         let waits = |waiting| {
             Ok(Outcome::Waits(Waits {
                 digest,
@@ -644,15 +745,20 @@ impl State {
                 waiting,
             }))
         };
-        if let Some(on) = self.refused_once_held(&digest, entry.day) {
-            return waits(Waiting::On { entry: on });
-        }
+        // What it is refused for whatever an entry set aside becomes is
+        // judged before it waits for one (finding foldtrainp-0r-9): its
+        // signer at the head held here where it names one beyond, and the
+        // register's root and its signer's right at the head it names where
+        // the register here holds that.
         let head = entry.register;
         match self.register.root(head.size) {
-            // The signer before the lag: only an entry whose signer the
-            // register held here knows and allows may wait for a register
-            // that lags; any other is not judged, and never counted.
-            None => return waits(self.beyond(&entry, key, head.size)?),
+            None => {
+                let waiting = self.beyond(&entry, key, head.size)?;
+                if let Some(on) = self.refused_once_held(&digest, entry.day) {
+                    return waits(Waiting::On { entry: on });
+                }
+                return waits(waiting);
+            }
             Some(root) if root != head.root => {
                 return Err(Error::RegisterFork { size: head.size });
             }
@@ -661,8 +767,6 @@ impl State {
         let Self {
             register: ref read,
             ref mut at,
-            ref mut missed,
-            named,
             ..
         } = *self;
         let actor = actor(
@@ -673,10 +777,21 @@ impl State {
                 size: head.size,
             },
         )?;
+        if let Some(on) = self.refused_once_held(&digest, entry.day) {
+            return waits(Waiting::On { entry: on });
+        }
         // The register an entry is judged against never goes back: one
         // naming an older head than an entry before it named -- its writer
         // held a register put back, or lagging -- is judged at that newer
-        // head as well, so that a key removed meanwhile signs nothing.
+        // head as well, so that a key removed meanwhile signs nothing. That
+        // head grows with what an entry set aside names once it holds, so it
+        // is asked after the wait.
+        let Self {
+            register: ref read,
+            ref mut missed,
+            named,
+            ..
+        } = *self;
         let beyond = head
             .size
             .max(named)
@@ -706,6 +821,58 @@ impl State {
         })))
     }
 
+    /// That `entry`, of the statement `digest`, stands in this ledger: dated
+    /// no earlier than the entry before it, never appended before, and made
+    /// after a checkpoint of this ledger at or below its position.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Earlier`], [`Error::Replayed`], [`Error::Ahead`] and
+    /// [`Error::Fork`].
+    fn placed(&self, entry: &Entry, digest: &Digest) -> Result<(), Error> {
+        if let Some(last) = self.last
+            && entry.day < last
+        {
+            return Err(Error::Earlier {
+                day: entry.day,
+                last,
+            });
+        }
+        if let Some(first) = self.digests.get(digest) {
+            return Err(Error::Replayed { first: *first });
+        }
+        let after = entry.after;
+        let prefix = usize::try_from(after.size)
+            .ok()
+            .and_then(|size| self.roots.get(size));
+        match prefix {
+            None => Err(Error::Ahead { size: after.size }),
+            Some(root) if *root != after.root => Err(Error::Fork { size: after.size }),
+            Some(_) => Ok(()),
+        }
+    }
+
+    /// That `entry`, signed by `key`, is dated no more than a day after
+    /// today here: the one bound of an entry's day ahead, whoever signed it
+    /// and whatever register head it names (the coordinator's rulings of
+    /// 2026-12-30 on decision 0349, D-20261231-0250 and D-20261231-1241).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Dated`] for an entry dated later: the clock that dated it
+    /// ran ahead of the clock here, as no writer dates one past its
+    /// tomorrow.
+    fn dated(&self, entry: &Entry, key: &PublicKey) -> Result<(), Error> {
+        if entry.day > self.today.days_later(1) {
+            return Err(Error::Dated {
+                day: entry.day,
+                today: self.today,
+                signer: key.fingerprint(),
+            });
+        }
+        Ok(())
+    }
+
     /// The entry set aside at `position`, where one is.
     fn set_aside(&self, position: u64) -> Option<&Aside> {
         let index = self
@@ -716,31 +883,36 @@ impl State {
     }
 
     /// Why the entry `entry` by `key`, naming the register at `named` acts
-    /// -- beyond the register held here -- waits: its signer asked before
-    /// the lag. One the register held here knows and allows waits for a
-    /// register that lags; any other is unknown here.
+    /// -- beyond the register held here -- waits: its signer asked at the
+    /// head held here before the lag (D-20261231-0250). One it knows and
+    /// allows waits for a register that lags; one it knows, but without the
+    /// right its kind asks there or suspended there, waits for the head the
+    /// entry names, as a right or a suspension is not final; a key it does
+    /// not hold is unknown here. Its day is judged before ([`State::dated`]).
     ///
     /// # Errors
     ///
-    /// [`Error::Dated`] for an entry by a key unknown here dated more than
-    /// a day after today here: judged by its day first, as no writer could
-    /// date it, it is no lag to wait for.
+    /// What is final whatever head it names: [`Error::Retired`] for a key
+    /// the register here removed, [`Error::Expired`] for one that expires on
+    /// the entry's day or before, and, before either, [`Error::Plane`] for
+    /// a kind no administrator signs, whoever signed it: a key suspended or
+    /// unknown here too.
     fn beyond(&self, entry: &Entry, key: &PublicKey, named: u64) -> Result<Waiting, Error> {
         let held = self.register.checkpoint.size;
         let here = At {
             register: &self.register.register,
             size: held,
         };
-        if actor(entry, key, here).is_ok() {
-            return Ok(Waiting::Lag { named, held });
+        match actor(entry, key, here) {
+            Ok(_) => Ok(Waiting::Lag { named, held }),
+            Err(Error::Actor { .. }) => Ok(Waiting::Unentitled { named, held }),
+            Err(Error::Register {
+                why: Refusal::Suspended { .. },
+                ..
+            }) => Ok(Waiting::Suspended { named, held }),
+            Err(Error::Register { .. }) => Ok(Waiting::Unknown { named, held }),
+            Err(why) => Err(why),
         }
-        if entry.day > self.today.days_later(1) {
-            return Err(Error::Dated {
-                day: entry.day,
-                today: self.today,
-            });
-        }
-        Ok(Waiting::Unknown { named, held })
     }
 
     /// The entry set aside that an entry of the statement `digest`, dated
@@ -832,29 +1004,39 @@ fn published(entry: &Entry) -> bool {
 /// The actor of `entry`, who signed it with `key`, judged by the register
 /// `at` a size: an administrator it lists, neither suspended nor removed,
 /// on a day their key signs on, who holds what the kind asks -- the
-/// recovery key is the actor of nothing.
+/// recovery key is the actor of nothing. A removal is said before an
+/// expiry, and an expiry before a suspension; and, before any of them, a
+/// kind no administrator signs ([`Error::Plane`]), whoever signed it.
 fn actor(entry: &Entry, key: &PublicKey, at: At<'_>) -> Result<Person, Error> {
     let At { register, size } = at;
     let kind = entry.kind();
-    let signatory = register.signatory(key).map_err(|why| {
-        let removed = matches!(why, Refusal::Stranger { .. })
-            && register
-                .administrator(key)
-                .is_some_and(|known| known.standing == Standing::Removed);
-        if removed {
-            Error::Retired {
-                fingerprint: key.fingerprint(),
-                size,
-            }
-        } else {
-            Error::Register { size, why }
-        }
-    })?;
+    // A kind no administrator signs is refused whoever signed it, before
+    // the signer is asked of: so an entry of it is refused at once at every
+    // head, its signer's standing there whatever it is, and never waits for
+    // a head beyond (finding foldtrainp-0r-9).
     let right = match kind.signer() {
         Signer::Plane => return Err(Error::Plane { kind }),
         Signer::Holder(right) => Some(right),
         Signer::Administrator => None,
     };
+    // A key the register refuses, asked of its record: a removal and an
+    // expiry are final, and an expiry is judged before a suspension, so
+    // that a reader that holds a later head refuses the entry for the same
+    // reason.
+    let signatory = register
+        .signatory(key)
+        .map_err(|why| match register.administrator(key) {
+            Some(known) if known.standing == Standing::Removed => Error::Retired {
+                fingerprint: key.fingerprint(),
+                size,
+            },
+            Some(known) if entry.day >= known.expires => Error::Expired {
+                fingerprint: key.fingerprint(),
+                expires: known.expires,
+                day: entry.day,
+            },
+            _ => Error::Register { size, why },
+        })?;
     if let Signatory::Administrator(actor) = signatory {
         if entry.day >= actor.expires {
             return Err(Error::Expired {

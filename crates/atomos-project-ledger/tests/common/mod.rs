@@ -7,9 +7,10 @@
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
 use atomos_brake::limits::Limits;
-use atomos_ledger::key::Composite;
+use atomos_ledger::key::{Composite, Verifier};
 use atomos_project_ledger::entry::{Body, Entry, Seen};
 use atomos_project_ledger::kind::Kind;
+use atomos_project_ledger::replica::Trust;
 use atomos_project_ledger::verify::State;
 use atomos_register::act::{Act, ActId, Body as Acted, Kind as Acting, Person};
 use atomos_register::checkpoint::origin;
@@ -53,6 +54,17 @@ pub(crate) fn noon(written: &str) -> u64 {
 /// A replica's signer of checkpoints, from the seed `[seed; 32]`.
 pub(crate) fn signer_of(seed: u8) -> Composite {
     Composite::new(ORIGIN, &Key::new(Box::new([seed; 32]))).expect("a composite key")
+}
+
+/// The trust the project's vault keeps of a ledger signed by the key
+/// `signer_of(1)`, the highest checkpoint its writer kept `held`: the
+/// origin, keys and checkpoint no replica's directory says.
+pub(crate) fn trust(held: &str) -> Trust {
+    Trust {
+        origin: ORIGIN.to_owned(),
+        keys: vec![Verifier::of(&signer_of(1)).expect("a key")],
+        held: held.to_owned(),
+    }
 }
 
 /// A digest that names something no entry is: a tree, a plan.
@@ -254,6 +266,39 @@ impl Office {
         );
     }
 
+    /// The administrator's key `old` renewed to `new`, of `person` with the
+    /// same `rights` and expiring on [`EXPIRES`]: signed by `old` alone, as
+    /// a renewal is its key's own (Q-389). The old key is removed with it.
+    pub(crate) fn renew(
+        &mut self,
+        (old, new): (&PrivateKey, &PrivateKey),
+        person: Person,
+        rights: Grants,
+        day: &str,
+    ) {
+        let replaces = self.kept.register().key_id(&public(old));
+        let key = public(new);
+        let about = self.kept.register().key_id(&key);
+        self.log(
+            Acting::Renewal,
+            about,
+            Acted::Renewal {
+                replaces,
+                person,
+                key,
+                seeded: atomos_vault::administrator::seed::Seed::generate()
+                    .expect("a seed")
+                    .identity()
+                    .and_then(|identity| identity.public())
+                    .expect("its keys"),
+                expires: self::day(EXPIRES),
+                rights: rights.into(),
+            },
+            &[old],
+            day,
+        );
+    }
+
     /// The administrator's key `key` given `rights` from now, by `keys`.
     pub(crate) fn scope(
         &mut self,
@@ -316,5 +361,78 @@ pub(crate) fn version(parent: Option<Digest>, message: &str) -> Body {
         parent,
         tree: named(message),
         message: message.to_owned(),
+    }
+}
+
+/// Eva: `full`, her first key renewed to a second on the 21st.
+pub(crate) const EVA: Person = Person([5; 16]);
+/// Fay: `full`, her key expiring on the 25th.
+pub(crate) const FAY: Person = Person([6; 16]);
+/// Gus: `full`, his key expiring on the 25th and suspended on the 22nd.
+pub(crate) const GUS: Person = Person([7; 16]);
+
+/// The register of the cases of a head beyond the register held here, as
+/// held here (`held`), and the keys of each standing in it: the staffed
+/// office (Carla holds `enrol` alone); on the 21st Dora's key removed,
+/// Eva's first key renewed to her second, Fay's key granted until the 25th;
+/// on the 22nd Gus's granted until the 25th, then Gus and Ben suspended.
+pub(crate) struct Standings {
+    pub(crate) office: Office,
+    pub(crate) held: Read,
+    pub(crate) eva: PrivateKey,
+    pub(crate) fay: PrivateKey,
+    pub(crate) gus: PrivateKey,
+}
+
+impl Standings {
+    pub(crate) fn new() -> Self {
+        let mut office = Office::staffed("2026-12-20");
+        let (anna, ben, dora) = (office.anna.clone(), office.ben.clone(), office.dora.clone());
+        let (eva, renewed, fay, gus) = (key(), key(), key(), key());
+        office.bare(Acting::Removal, &dora, &[&anna, &ben], "2026-12-21");
+        office.grant(&eva, EVA, Grants::full(), &[&anna, &ben], "2026-12-21");
+        office.renew((&eva, &renewed), EVA, Grants::full(), "2026-12-21");
+        office.grant_until(
+            &fay,
+            FAY,
+            Grants::full(),
+            &[&ben, &anna],
+            ("2026-12-21", "2026-12-25"),
+        );
+        office.grant_until(
+            &gus,
+            GUS,
+            Grants::full(),
+            &[&ben, &anna],
+            ("2026-12-22", "2026-12-25"),
+        );
+        office.bare(Acting::Suspend, &gus, &[&anna], "2026-12-22");
+        office.bare(Acting::Suspend, &ben, &[&anna], "2026-12-22");
+        let held = office.read();
+        Self {
+            office,
+            held,
+            eva,
+            fay,
+            gus,
+        }
+    }
+
+    /// The register moved on by an act that changes no standing of the
+    /// cases': a key granted to a newcomer, on the 23rd.
+    pub(crate) fn moved_on(&mut self) {
+        let recovery = self.office.recovery.clone();
+        self.office.grant(
+            &key(),
+            Person([9; 16]),
+            holding(Right::Enrol),
+            &[&recovery],
+            "2026-12-23",
+        );
+    }
+
+    /// The register held here, as its size.
+    pub(crate) fn size(&self) -> u64 {
+        self.held.checkpoint.size
     }
 }
