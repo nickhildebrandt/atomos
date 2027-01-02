@@ -30,6 +30,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-access | no -- every module held through its public interface, by the tests of `tests/`, as the authority and every asker use it | yes | yes | yes |
 | atomos-accounts | yes | yes | yes | yes |
 | atomos-acme | yes | yes | yes | yes |
+| atomos-oauth | yes | no -- a leaf of messages, each module held by its own tests through the functions its callers use; the endpoints that carry them are M6.12's, whose tests take it end to end | yes | yes |
 | atomos-archive | yes | yes | yes | yes |
 | atomos-archive-decoder | yes | no -- every format held through the decoder's public interface by its unit tests, each built with the families it reads, so that a family's own tests run with its feature and the formats left off are refused; and every reader of a compressed stream by its own integration tests | yes | yes |
 | atomos-archive-read | yes | yes | yes | yes |

@@ -22,6 +22,8 @@ MTPD
 MTU
 NAT
 NTS
+OAuth 2\.0
+OpenID Connect
 PCR
 PPPoE
 Platform Key

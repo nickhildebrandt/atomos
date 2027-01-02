@@ -160,6 +160,9 @@ pub enum Standard {
     /// `acmeIdentifier`, the qualifying data `device-attest-01`'s
     /// attestation is made over -- not in what is hashed.
     AcmeKeyAuthorization,
+    /// RFC 7636, section 4.2: PKCE's `S256` code challenge, the digest of
+    /// the code verifier's ASCII text.
+    PkceChallenge,
     /// RFC 9846, section 4.1: a TLS 1.3 handshake's transcript hash, the
     /// digest of its messages so far -- the empty transcript's included,
     /// which a pre-shared key's binder key is expanded over (section 7.1)

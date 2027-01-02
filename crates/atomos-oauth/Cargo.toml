@@ -1,0 +1,55 @@
+[package]
+name = "atomos-oauth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "OAuth 2.0 and OpenID Connect as atomos speaks them (decision 0280): every request and response of a provider's endpoints read and written, the metadata of the provider and of its clients, and the checks the specifications ask of each -- PKCE, client assertions, logout tokens, redirect URIs -- with no input or output"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+# Written new from the RFCs; Kanidm's wire types read as a checklist of the
+# messages, none of its code taken (decision 0280, its answer Q1).
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MPL-2.0"
+name = "kanidm"
+source = "git+https://github.com/kanidm/kanidm"
+version = "v1.12.4"
+
+[dependencies]
+# Every signature, digest and base64url of the protocol -- a JWS and its
+# keys, PKCE's SHA-256, a constant-time comparison -- is the one
+# cryptography crate's (decision 0074), JOSE by its `jose` (decision 0280
+# section 5).
+atomos-cryptography = { workspace = true }
+# The JSON bodies, as atomos reads JSON everywhere (decision 0007).
+atomos-json = { workspace = true }
+# The place a refusal of JSON names, its line and column, in the one place
+# type of every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
+# The form encoding of requests and of the authorisation responses, the
+# one reader of a URI reference and of its authority (decision 0366).
+atomos-uri = { workspace = true }
+# The instants a token's and an assertion's times are, on atomos's one
+# calendar (decision 0107).
+jiff = { workspace = true }
+# The JSON objects, as atomos reads JSON everywhere.
+serde = { features = ["derive"], workspace = true }
+# A refusal, an error of the crate's own.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Values made and changed, and any text read without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

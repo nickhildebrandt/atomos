@@ -1,0 +1,1 @@
+{"redirect_uris":["https://client.example.org/callback","https://client.example.org/callback2"],"client_name":"My Example Client","token_endpoint_auth_method":"client_secret_basic","jwks_uri":"https://client.example.org/my_public_keys.jwks"}

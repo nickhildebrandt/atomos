@@ -337,6 +337,7 @@ members = [
     "crates/atomos-status",
     "crates/atomos-diff",
     "crates/atomos-acme",
+    "crates/atomos-oauth",
     "crates/atomos-doc-model",
     "crates/atomos-ecosystem",
     "crates/atomos-tsv",

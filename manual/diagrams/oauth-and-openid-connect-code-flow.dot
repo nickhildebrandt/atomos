@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// OAuth 2.0 and OpenID Connect
+// (manual/src/foundations/services/oauth-and-openid-connect.md): the
+// authorisation code flow with PKCE, from the client's redirect to its
+// tokens. A sequence diagram from the house template (manual/STYLE.md,
+// "Sequence diagrams"). The browser is no participant: the two messages of
+// the front channel say they pass through it, and the token request and the
+// tokens, the back channel, go directly between the two.
+
+digraph "How a client obtains its tokens by the authorisation code flow with PKCE" {
+    class="sequence";
+
+    client [label="Client\nthe app, holds the verifier"];
+    server [label="Authorisation server\nsigns the person in", class="accent"];
+
+    edge [style=invis];
+    {rank=same; client -> server;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> server_1;}
+        {rank=same; client_2 -> server_2;}
+        {rank=same; client_3 -> server_3;}
+        {rank=same; client_4 -> server_4;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3 -> client_4;
+    server -> server_1 -> server_2 -> server_3 -> server_4;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> server_1 [label="the authorisation request, through the browser\nthe challenge, the state"];
+    server_2 -> client_2 [label="the code, the state, iss, through the browser\nback to the redirect URI", class="reply"];
+    client_3 -> server_3 [label="the token request\nthe code, the verifier, the client's proof"];
+    server_4 -> client_4 [label="the access token\nand the ID token", class="reply"];
+}

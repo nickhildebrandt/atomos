@@ -1712,7 +1712,7 @@ entered by the block that adds it.
 | M6.9 | amended 2026-12-22 | in force in part; superseded in part by Q-346 | REQ-CLUSTER-58, REQ-CLUSTER-208, REQ-DATABASE-93, REQ-IDENTITY-89, REQ-IDENTITY-189, REQ-IDENTITY-190 |
 | M6.10 | - | in force | REQ-IDENTITY-191, REQ-PERM-164 |
 | M6.11 | amended 2026-12-20 | in force | REQ-FLEET-99, REQ-FLEET-100, REQ-IDENTITY-85, REQ-IDENTITY-124, REQ-IDENTITY-125, REQ-IDENTITY-191, REQ-IDENTITY-192, REQ-IDENTITY-193, REQ-IDENTITY-194 |
-| M6.12 | - | in force | REQ-IDENTITY-195 |
+| M6.12 | - | in force | REQ-IDENTITY-195, REQ-IDENTITY-337, REQ-IDENTITY-338, REQ-IDENTITY-339 |
 | M6.13 | - | in force | REQ-IDENTITY-196 |
 | M6.14 | - | in force | REQ-IDENTITY-197, REQ-LOGIN-68 |
 | M6.15 | amended 2026-12-22 | in force in part; superseded in part by Q-475 | REQ-IDENTITY-101, REQ-IDENTITY-102, REQ-IDENTITY-103, REQ-IDENTITY-176, REQ-IDENTITY-198, REQ-OBSERVE-177, REQ-OBSERVE-178, REQ-OBSERVE-249, REQ-OBSERVE-250 |
@@ -2858,6 +2858,7 @@ another standard enters when a change next touches a place that cites it.
 | RFC 7638 | 2015-09 | current | 2026-12-30 |
 | RFC 7807 | 2016-03 | older, followed: atomos-acme speaks it until M18.59 moves it to RFC 9457 | 2026-12-30 |
 | RFC 8200 | 2017-07 | current | 2026-12-30 |
+| RFC 8252 | 2017-10 | current | 2027-01-01 |
 | RFC 8259 | 2017-12 | current | 2026-12-30 |
 | RFC 8312 | 2018-02 | replaced by RFC 9438; moved by M5.282 | 2026-12-30 |
 | RFC 8422 | 2018-08 | older, followed: the ECC rules of TLS 1.2, to which RFC 9846 4.3.7 points | 2026-12-30 |
@@ -2882,6 +2883,7 @@ another standard enters when a change next touches a place that cites it.
 | RFC 9562 | 2024-05 | current | 2026-12-30 |
 | RFC 9568 | 2024-04 | current | 2026-12-30 |
 | RFC 9651 | 2024-09 | current | 2026-12-30 |
+| RFC 9700 | 2025-01 | current | 2027-01-01 |
 | RFC 9773 | 2025-06 | current | 2026-12-30 |
 | RFC 9776 | 2025-03 | current | 2026-12-30 |
 | RFC 9777 | 2025-03 | current | 2026-12-30 |
@@ -2889,6 +2891,7 @@ another standard enters when a change next touches a place that cites it.
 | RFC 9846 | 2026-07 | current | 2026-12-30 |
 | RFC 9904 | 2025-11 | current | 2026-12-30 |
 | RFC 9915 | 2026-01 | current | 2026-12-30 |
+| RFC 10070 | 2026-11 | current | 2027-01-01 |
 | draft-ietf-acme-device-attest-10 | 2026-08-10 | current | 2026-12-30 |
 | draft-ietf-acme-profiles-03 | 2026-10-29 | current | 2026-12-30 |
 | draft-ietf-quic-ack-frequency-14 | 2026-02-05 | current | 2026-12-30 |

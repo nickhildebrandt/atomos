@@ -20,6 +20,11 @@ afl = "0.18.2"
 # requests are read from the input, against the reference store of its
 # `harness` feature (`drive_acme_server`).
 atomos-acme = { path = "../crates/atomos-acme", features = ["harness"] }
+# OAuth 2.0 and OpenID Connect as atomos-oauth reads them (decision 0280
+# section 3): each endpoint's request, a client's metadata, a client
+# assertion and a back-channel logout token (`read_oauth_*`,
+# `read_oidc_logout_token`).
+atomos-oauth = { path = "../crates/atomos-oauth" }
 # A ZIP entry's kind, as atomos's own formats name it (`serve_archive`),
 # and a member's name, read by the one checked name (`read_member_name`);
 # and the tar an image layout's members are written anew into
@@ -4366,3 +4371,39 @@ path = "targets/read_status_call.rs"
 [[bin]]
 name = "read_status_view"
 path = "targets/read_status_view.rs"
+
+[[bin]]
+name = "read_oauth_authorization_request"
+path = "targets/read_oauth_authorization_request.rs"
+
+[[bin]]
+name = "read_oauth_pushed_request"
+path = "targets/read_oauth_pushed_request.rs"
+
+[[bin]]
+name = "read_oauth_token_request"
+path = "targets/read_oauth_token_request.rs"
+
+[[bin]]
+name = "read_oauth_device_request"
+path = "targets/read_oauth_device_request.rs"
+
+[[bin]]
+name = "read_oauth_introspection_request"
+path = "targets/read_oauth_introspection_request.rs"
+
+[[bin]]
+name = "read_oauth_revocation_request"
+path = "targets/read_oauth_revocation_request.rs"
+
+[[bin]]
+name = "read_oauth_client_metadata"
+path = "targets/read_oauth_client_metadata.rs"
+
+[[bin]]
+name = "read_oauth_client_assertion"
+path = "targets/read_oauth_client_assertion.rs"
+
+[[bin]]
+name = "read_oidc_logout_token"
+path = "targets/read_oidc_logout_token.rs"

@@ -1571,6 +1571,25 @@ register! {
         revocation: "known to the test's authority alone",
         loss: "nothing: it ends with its run",
     },
+    /// The key a test's OAuth 2.0 client signs its client assertions with
+    /// (RFC 7523, `atomos-oauth`'s tests), and a test's provider its logout
+    /// tokens: ECDSA P-384, the one classical curve of the policy's tokens,
+    /// known to the test alone, for one run.
+    TestOauthClient = "test-oauth-client" => KeyRow {
+        what: "the key a test's OAuth 2.0 client or provider signs its tokens with for one run",
+        class: Class::Authentication,
+        holder: Holder::Test,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("made for each run"),
+        revocation: "known to the test alone",
+        loss: "nothing: it ends with its run",
+    },
     /// The key a fuzz target makes for its process, one the input cannot
     /// have signed with (`read_jose_jws`): ECDSA P-384, as a test's
     /// server's is, made for each process and known to no one else.

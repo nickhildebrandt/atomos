@@ -116,6 +116,7 @@
   - [Time, NTP and NTS](foundations/services/time.md)
   - [SSH and its keys](foundations/services/ssh.md)
   - [HTTPS, reverse proxies and ACME](foundations/services/https-and-acme.md)
+  - [OAuth 2.0 and OpenID Connect](foundations/services/oauth-and-openid-connect.md)
   - [PostgreSQL and the write-ahead log](foundations/services/postgresql.md)
   - [Discovery across networks: mDNS and SSDP](foundations/services/discovery.md)
 - [Cryptography](foundations/cryptography/index.md)

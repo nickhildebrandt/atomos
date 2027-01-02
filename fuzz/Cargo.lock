@@ -1593,6 +1593,7 @@ dependencies = [
  "atomos-node-health",
  "atomos-notifications",
  "atomos-ntp",
+ "atomos-oauth",
  "atomos-objects",
  "atomos-oci",
  "atomos-openapi",
@@ -2724,6 +2725,19 @@ dependencies = [
  "atomos-cryptography",
  "atomos-secret",
  "jiff",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-oauth"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-json",
+ "atomos-text-location",
+ "atomos-uri",
+ "jiff",
+ "serde",
  "thiserror",
 ]
 

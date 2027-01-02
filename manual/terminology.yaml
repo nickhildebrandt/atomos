@@ -452,6 +452,17 @@
   exact: true
   explained: foundations/services/https-and-acme.md
 
+- term: OAuth 2.0
+  definition: The framework by which a client obtains a token from an authorisation server that a person has signed in to, in place of the person's password.
+  exact: true
+  explained: foundations/services/oauth-and-openid-connect.md
+
+- term: OpenID Connect
+  definition: The layer over OAuth 2.0 by which an authorisation server also states, in a signed ID token, who the person is.
+  also: [OIDC]
+  exact: true
+  explained: foundations/services/oauth-and-openid-connect.md
+
 - term: PostgreSQL
   definition: The free relational database that keeps every committed change by writing it to its write-ahead log first.
   exact: true

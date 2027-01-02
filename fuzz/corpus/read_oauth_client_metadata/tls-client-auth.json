@@ -1,0 +1,1 @@
+{"grant_types":["client_credentials"],"token_endpoint_auth_method":"tls_client_auth","tls_client_auth_subject_dn":"CN=a","tls_client_certificate_bound_access_tokens":true}

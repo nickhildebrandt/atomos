@@ -255,6 +255,23 @@ crates/atomos-acme/src/problem.rs	A problem document -- read from outside (M0.17
 crates/atomos-acme/src/renewal.rs	Renewal information and a certificate's identifier -- read from outside (M0.17)
 crates/atomos-acme/src/resource.rs	The objects of RFC 8555 -- read from outside (M0.17)
 crates/atomos-acme/src/server/mod.rs	The server's verification of a request and the transitions it makes -- read from outside (M0.17)
+crates/atomos-oauth/src/assertion.rs	A client assertion, read and held to its client, its sole audience, its times and its jti -- read from outside (M0.17)
+crates/atomos-oauth/src/authentication.rs	A client's authentication at the direct endpoints, one method of the form, the Basic field or the certificate -- read from outside (M0.17)
+crates/atomos-oauth/src/authorisation.rs	An authorisation request with its PKCE challenge, and the response held to its issuer and state -- read from outside (M0.17)
+crates/atomos-oauth/src/claims.rs	A JWT in the compact serialisation, its signature by a key of a set, its audience and its times -- read from outside (M0.17)
+crates/atomos-oauth/src/client.rs	A client's metadata, its redirect URIs, grants, keys and certificate names held to one another -- read from outside (M0.17)
+crates/atomos-oauth/src/device.rs	The device authorisation request and its response, its verification URIs https alone -- read from outside (M0.17)
+crates/atomos-oauth/src/error_response.rs	An error response, its code one of a closed list and its description of NQSCHAR -- read from outside (M0.17)
+crates/atomos-oauth/src/form.rs	A form's parameters, each given once and bounded, under every request -- read from outside (M0.17)
+crates/atomos-oauth/src/introspection.rs	The introspection request and its response, an inactive token said as inactive alone -- read from outside (M0.17)
+crates/atomos-oauth/src/logout.rs	A back-channel logout token, read and held to its issuer, audience, event, expiry and jti -- read from outside (M0.17)
+crates/atomos-oauth/src/pkce.rs	PKCE's code verifier and its S256 challenge, compared in constant time -- read from outside (M0.17)
+crates/atomos-oauth/src/provider.rs	A provider's metadata and the client's check of its issuer -- read from outside (M0.17)
+crates/atomos-oauth/src/pushed.rs	A pushed authorisation request and its reference -- read from outside (M0.17)
+crates/atomos-oauth/src/redirect.rs	A redirect URI, registered by its kind and matched exactly, a loopback one on any port -- read from outside (M0.17)
+crates/atomos-oauth/src/revocation.rs	The revocation request -- read from outside (M0.17)
+crates/atomos-oauth/src/scope.rs	A scope, its tokens of NQCHAR -- read from outside (M0.17)
+crates/atomos-oauth/src/token.rs	The token request by its four grants, and a token response of Bearer tokens alone -- read from outside (M0.17)
 # A reader of what comes from outside (M0.17): a field's value as
 # atomos-http's one reader of parameters reads it for every client and
 # server -- the media type an ACME request is sent as, a registry's

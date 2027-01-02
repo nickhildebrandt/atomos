@@ -1,0 +1,1 @@
+{"redirect_uris":["https://c.example/cb"],"jwks":{"keys":[{"kty":"RSA","e":"AQAB","n":"nj3Y"}]}}
