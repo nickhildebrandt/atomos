@@ -1182,8 +1182,9 @@ jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 # fields, a choice, a value with its place (`read_yaml`).
 serde = { version = "1.0.228", features = ["derive"] }
 # The table of which of NetworkManager's secrets are which vault entries
-# (`read_secret_table`, decision 0032), and the keyring's configuration
-# (`read_keyring_configuration`, Q-266).
+# (`read_secret_table`, decision 0032), the keyring's configuration
+# (`read_keyring_configuration`, Q-266), and its table of which unit is
+# given and keeps which entry (`read_keyring_credentials`, Q-115, Q-128).
 atomos-keyring = { path = "../crates/atomos-keyring" }
 # The S3 protocol as atomos serves it (decision 0348): SigV4's parts and a
 # whole request's verification (`read_s3_signature`, `verify_s3_request`),
@@ -4366,3 +4367,7 @@ path = "targets/read_status_call.rs"
 [[bin]]
 name = "read_status_view"
 path = "targets/read_status_view.rs"
+
+[[bin]]
+name = "read_keyring_credentials"
+path = "targets/read_keyring_credentials.rs"

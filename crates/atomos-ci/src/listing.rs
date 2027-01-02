@@ -48,17 +48,20 @@ pub struct Named {
 const POOLS: &str = "crates/atomos-cli/tests/qemu/pools.rs";
 
 /// The tests the measurements stage runs by their names: the measurements
-/// of atomos-cli's acceptance target on a pooled machine, which ask
-/// nothing outside the host and no person's wait. Each is recorded and
-/// fails nothing (CONTRIBUTING 5d rule 33): the four figures by what they
-/// are, and the two claims asked again and again in one boot because a red
-/// of theirs cannot yet be told from the base's own -- its start held at
-/// the serial console's lock, a thread of its own starved beside a fork
-/// bomb in the workload (roadmap M4.248, M4.266, measurement 0484); the
-/// row M4.266 moves them where a red fails the stage once it is met, the
-/// second once M4.249 is met too (its writers left running beside the
-/// claims after it).
-pub const NAMED: [Named; 6] = [
+/// of atomos-cli's acceptance target on a pooled machine, which ask nothing
+/// outside the host and no person's wait. Each is recorded and fails
+/// nothing (CONTRIBUTING 5d rule 33): the nine figures by what they are, so
+/// that a figure a measurement's record or a module's page cites is taken
+/// again on every tree the stage runs on (the memory bomb's stall of the
+/// base at the flagship's shape among them, asked with none of the
+/// variables its test reads set, as in measurement 0544's quiet run), and
+/// the two claims asked again and again in one boot because a red of theirs
+/// cannot yet be told from the base's own -- its start held at the serial
+/// console's lock, a thread of its own starved beside a fork bomb in the
+/// workload (roadmap M4.248, M4.266, measurement 0484); the row M4.266
+/// moves them where a red fails the stage once it is met, the second once
+/// M4.249 is met too (its writers left running beside the claims after it).
+pub const NAMED: [Named; 11] = [
     // Measurement 0250: OpenZFS's open defects met by their loads.
     Named {
         package: "atomos-cli",
@@ -71,6 +74,41 @@ pub const NAMED: [Named; 6] = [
         package: "atomos-cli",
         target: "qemu",
         test: "pools::what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with_a_pool",
+        file: POOLS,
+    },
+    // Measurement 0529: a pool of data whose every write fails.
+    Named {
+        package: "atomos-cli",
+        target: "qemu",
+        test: "pools::what_a_pool_of_data_whose_writes_fail_does_to_its_machine_is_measured",
+        file: POOLS,
+    },
+    // Measurement 0529: what /dev/zfs root's alone breaks.
+    Named {
+        package: "atomos-cli",
+        target: "qemu",
+        test: "pools::what_a_narrower_dev_zfs_breaks_is_measured_on_a_machine_with_a_pool",
+        file: POOLS,
+    },
+    // Measurement 0529: each failmode, normalised names and /dev/zfs.
+    Named {
+        package: "atomos-cli",
+        target: "qemu",
+        test: "pools::what_each_failmode_normalised_names_and_dev_zfs_do_is_measured_on_a_machine_with_a_pool",
+        file: POOLS,
+    },
+    // Measurement 0494: a draft's write beside a large copy.
+    Named {
+        package: "atomos-cli",
+        target: "qemu",
+        test: "pools::a_draft_s_write_beside_a_large_copy_is_measured_on_a_machine_with_a_pool",
+        file: POOLS,
+    },
+    // Measurement 0544: the memory bomb's stall of the base, quiet.
+    Named {
+        package: "atomos-cli",
+        target: "qemu",
+        test: "pools::the_memory_bomb_s_claim_asked_again_at_the_flagship_s_shape_sixteen_times_in_one_boot",
         file: POOLS,
     },
     // Decision 0094 as amended 2026-12-25: the journal's rooms.

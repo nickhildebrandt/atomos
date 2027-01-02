@@ -1876,7 +1876,7 @@ The acceptance tests (QEMU) create real pools:
   data/atomos-headroom`, sees 8 MiB written, and gives the headroom back by
   the command the warning names;
 - **`what_each_failmode_normalised_names_and_dev_zfs_do_is_measured_on_a_machine_with_a_pool`**,
-  on demand, is
+  taken again in stage 3's measurements stage, is
   [measurement 0529](../measurements/0529-what-a-pool-does-in-each-state-by-its-role.md);
 - `atomos test` stands a disk in for each member of an installation's pool
   ([the world's disks](../boot/testd.md#the-worlds-disks)), so the pairwise

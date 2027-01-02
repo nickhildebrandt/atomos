@@ -1,0 +1,3 @@
+# Written by atomos: the receiver is given the key the project made for
+# this machine, which its vault holds (decision 0098).
+give	atomos-update-receive@.service	receiver.key	receiver_gw
