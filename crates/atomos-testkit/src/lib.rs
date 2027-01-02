@@ -165,6 +165,9 @@
 //! follows, no run of the input that is no word of the reader's -- judged
 //! by the one oracle of every reader's property tests and fuzz targets:
 //! [`withheld`].
+//! And what a machine holds for a peer that does not read, a fuzz target's
+//! run withholding its output across any number of inputs, held after
+//! every step to the bound the machine states: [`backlog`].
 //! And the run of QEMU acceptance tests whose image steps a test shares
 //! with the run's others, or compares with them (D-20261229-1656):
 //! [`steps_of_the_run`].
@@ -189,6 +192,7 @@
 pub mod accepting;
 pub mod address_space;
 pub mod administrators;
+pub mod backlog;
 pub mod blocked;
 pub mod bound;
 pub mod budget;

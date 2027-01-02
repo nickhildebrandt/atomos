@@ -14,12 +14,19 @@
 //!   read as its type in the signature says (`Driver::argument`). A
 //!   `new_id` is the client's next id, and the object is held with the
 //!   interface the request makes; a destructor lets the object go.
-//! - **An act of the compositor**, for a byte from [`ACT_BASE`] on:
-//!   [`Harness::act`] with the [`Act`] the byte picks.
+//! - **An act of the compositor**, for a byte from [`ACT_BASE`] on and
+//!   below [`WITHHOLD`]: [`Harness::act`] with the [`Act`] the byte picks.
+//! - **The client stops reading**, for [`WITHHOLD`]: what it is sent waits
+//!   for it, in its socket and then in the display's queue for it, across
+//!   every record until the next [`WITHHOLD`], at which it reads all of it
+//!   and reads on.
 //!
 //! After each record the display dispatches the client and flushes, and
-//! whatever the client was sent is read and dropped, descriptors closed. A
-//! run ends where the input does, or where the client was ended.
+//! whatever the client was sent is read, where it reads, and dropped,
+//! descriptors closed; the caller is told of each turn ([`Turn`]), so that
+//! it holds what the display holds for the client to the display's bounds
+//! after every one. A run ends where the input does -- the client then
+//! reads what waits for it -- or where the client was ended.
 //!
 //! The objects a run starts with are the display, its registry, and each
 //! global the target asks for, bound at the version the compositor serves.
@@ -43,6 +50,11 @@ use crate::harness::{Act, Harness};
 
 /// The first record byte that is an act rather than a request.
 pub const ACT_BASE: u8 = 0xF0;
+
+/// The record byte at which the client stops reading what it is sent, or,
+/// where it had stopped, reads all of it and reads on; those from
+/// [`ACT_BASE`] below it are acts.
+pub const WITHHOLD: u8 = 0xFF;
 
 /// Bytes of a message's header: the object's id, then its size and opcode.
 const HEADER: usize = 8;
@@ -118,6 +130,15 @@ pub enum Ending {
     Ended(Option<(String, u32)>),
 }
 
+/// A turn of a run, after which the caller is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Turn {
+    /// The display dispatched the client and flushed what it had for it.
+    Dispatched,
+    /// The client read all it was sent.
+    Read,
+}
+
 /// An object the client holds: its id, interface and version.
 #[derive(Debug, Clone, Copy)]
 struct Held {
@@ -146,6 +167,8 @@ pub struct Driver {
     /// What the client was sent and has not yet been read as whole
     /// events: a message may come in parts.
     incoming: Vec<u8>,
+    /// Whether the client reads what it is sent after each record.
+    reading: bool,
 }
 
 /// One message, as it is framed on the wire, and the descriptors that go
@@ -235,6 +258,7 @@ impl Driver {
                 .filter(|global| globals.contains(&global.name))
                 .collect(),
             incoming: Vec::new(),
+            reading: true,
         };
         driver.bind_globals();
         Ok(driver)
@@ -284,6 +308,8 @@ impl Driver {
                 words: frame(2, 0, &body),
                 descriptors: Vec::new(),
             });
+            self.dispatch();
+            self.read();
             self.objects.push(Held {
                 id,
                 interface,
@@ -309,25 +335,58 @@ impl Driver {
     }
 
     /// Every record of `input` played, until the input ends or the client
-    /// is ended.
-    pub fn run(&mut self, input: &[u8]) -> Ending {
+    /// is ended, `turned` told after each turn; at the end the client reads
+    /// what waits for it.
+    pub fn run(&mut self, input: &[u8], mut turned: impl FnMut(&Self, Turn)) -> Ending {
         let mut bytes = Bytes { data: input };
         while !bytes.is_empty() {
             if self.access.is_disconnected() {
                 break;
             }
             let pick = bytes.byte();
+            if pick == WITHHOLD {
+                self.reading = !self.reading;
+                if self.reading {
+                    self.read();
+                    turned(self, Turn::Read);
+                }
+                continue;
+            }
             if pick >= ACT_BASE {
                 let act = Act::ALL[usize::from(pick - ACT_BASE) % Act::ALL.len()];
                 self.harness.act(act);
-                self.pump();
+            } else if let Some(message) = self.request(pick, &mut bytes) {
+                self.send(message);
+            } else {
                 continue;
             }
-            if let Some(message) = self.request(pick, &mut bytes) {
-                self.send(message);
+            self.dispatch();
+            turned(self, Turn::Dispatched);
+            if self.reading {
+                self.read();
+                turned(self, Turn::Read);
             }
         }
+        if !self.reading {
+            self.reading = true;
+            self.read();
+            turned(self, Turn::Read);
+        }
         self.ending()
+    }
+
+    /// The display the client is served on: what it holds for the client,
+    /// written and not yet sent, is asked of its handle.
+    #[must_use]
+    pub const fn display(&self) -> &Display<Harness> {
+        &self.display
+    }
+
+    /// The client's access, which says whether and why the display ended
+    /// it.
+    #[must_use]
+    pub fn access(&self) -> &ClientAccess {
+        &self.access
     }
 
     /// Whether the display still serves a second client, whatever the
@@ -463,8 +522,7 @@ impl Driver {
         }
     }
 
-    /// `message` sent, the display dispatched and flushed, and what came
-    /// back read.
+    /// `message` sent.
     fn send(&mut self, message: Message) {
         let borrowed: Vec<BorrowedFd<'_>> = message.descriptors.iter().map(AsFd::as_fd).collect();
         // A client already ended cannot be written to; that is the run's
@@ -476,7 +534,6 @@ impl Driver {
             SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
         );
         drop(message);
-        self.pump();
     }
 
     /// Both clients dispatched, each read once: the harness drives both
@@ -487,22 +544,35 @@ impl Driver {
         let _read = self.display.dispatch_clients(&mut self.harness, &served);
     }
 
-    /// The display dispatched and flushed, and what the client was sent
-    /// read: the objects its events make held, those they destroy let go,
-    /// the rest dropped, descriptors closed.
-    fn pump(&mut self) {
+    /// The display dispatched and flushed.
+    fn dispatch(&mut self) {
         // A client the backend ended is said by what `ending` reads.
         self.dispatched();
         let _ = self.display.flush_clients();
+    }
+
+    /// All the client was sent read -- its socket emptied, and again after
+    /// a flush while the display still holds bytes for it --: the objects
+    /// its events make held, those they destroy let go, the rest dropped,
+    /// descriptors closed.
+    fn read(&mut self) {
         let mut buffer = [0u8; 4096];
         loop {
-            match recvmsg(&self.socket, &mut buffer, RecvFlags::DONTWAIT) {
-                Ok(received) if received.length > 0 => {
-                    self.incoming.extend_from_slice(&buffer[..received.length]);
+            let before = self.incoming.len();
+            loop {
+                match recvmsg(&self.socket, &mut buffer, RecvFlags::DONTWAIT) {
+                    Ok(received) if received.length > 0 => {
+                        self.incoming.extend_from_slice(&buffer[..received.length]);
+                    }
+                    Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                    Ok(_) | Err(_) => break,
                 }
-                Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                Ok(_) | Err(_) => break,
             }
+            let handle = self.display.handle().backend_handle();
+            if self.incoming.len() == before || handle.unsent(&self.client.id()) == 0 {
+                break;
+            }
+            let _ = self.display.flush_clients();
         }
         self.read_events();
     }
@@ -689,14 +759,18 @@ fn descriptor(pick: u8) -> Option<OwnedFd> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall::net::{RecvFlags, recvmsg};
     use atomos_wayland_protocols::wayland::interfaces::WL_REGISTRY_INTERFACE;
     use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
     use atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice;
     use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
     use atomos_wayland_server::Resource as _;
+    use atomos_wayland_server::bounds::OUTGOING_BYTES;
     use atomos_wayland_server::protocol::{AllowNull, ArgumentType};
 
-    use super::{ACT_BASE, Bytes, Driver, Ending, Held, IDS, frame, globals_of, new_ids};
+    use super::{
+        ACT_BASE, Bytes, Driver, Ending, Held, IDS, Turn, WITHHOLD, frame, globals_of, new_ids,
+    };
     use crate::access::Access;
     use crate::activation::{ActivationHandler as _, TokenData};
     use crate::compositor::IMPLEMENTATION;
@@ -787,6 +861,121 @@ mod tests {
         3, 4, 1, // xdg_surface.ack_configure of the latest serial
     ];
 
+    /// Verifies: M0.831. Technique: scenario. Oracle: observation -- a
+    /// client that reads after every record is told of a dispatch and a
+    /// read at each; one that stops reading is told of each dispatch alone,
+    /// what it was sent waiting in its socket, until it reads again at the
+    /// next [`WITHHOLD`] or at the input's end, and it then reads all of
+    /// it: the same window's objects as the client that read on.
+    #[test]
+    fn a_client_that_stops_reading_is_sent_all_once_it_reads_again() {
+        let globals = ["wl_compositor", "xdg_wm_base"];
+        let mut reading = Driver::new(Access::Public, &globals).expect("the harness");
+        let mut turns = Vec::new();
+        let ending = reading.run(&WINDOW, |_, turn| turns.push(turn));
+        assert_eq!(ending, Ending::Served);
+        assert_eq!(turns, [Turn::Dispatched, Turn::Read].repeat(6));
+        let mut open = vec![WITHHOLD];
+        open.extend(WINDOW);
+        let mut closed = open.clone();
+        closed.push(WITHHOLD);
+        for input in [open, closed] {
+            let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
+            let mut turns = Vec::new();
+            let ending = driver.run(&input, |driver, turn| {
+                let mut buffer = [0_u8; 64];
+                let waiting = recvmsg(
+                    &driver.socket,
+                    &mut buffer,
+                    RecvFlags::PEEK | RecvFlags::DONTWAIT,
+                )
+                .is_ok_and(|received| received.length > 0);
+                let unsent = driver
+                    .display
+                    .handle()
+                    .backend_handle()
+                    .unsent(&driver.client.id());
+                turns.push((turn, waiting, unsent));
+            });
+            assert_eq!(ending, Ending::Served);
+            let (read, dispatched) = turns.split_last().expect("turns");
+            assert_eq!(read, &(Turn::Read, false, 0));
+            assert_eq!(dispatched.len(), 6);
+            assert!(
+                dispatched
+                    .iter()
+                    .all(|(turn, ..)| *turn == Turn::Dispatched)
+            );
+            assert!(dispatched.last().is_some_and(|(_, waiting, _)| *waiting));
+            assert_eq!(driver.objects.len(), reading.objects.len());
+        }
+    }
+
+    /// Verifies: M0.831. Technique: boundary. Oracle: specification -- a
+    /// client that reads nothing while the compositor configures its 75
+    /// windows again and again is ended by the display, without a word,
+    /// once what the display holds for it comes past `OUTGOING_BYTES`,
+    /// and was never held more while it was served: more than half of the
+    /// bound at the last turn before its end.
+    #[test]
+    fn a_client_that_reads_nothing_while_told_ever_more_is_ended_past_the_outgoing_bound() {
+        let mut driver = driver();
+        let mut input = vec![WITHHOLD];
+        for window in 0..75_u8 {
+            // The compositor (0) makes a surface, the shell (1) its
+            // xdg_surface, which makes its window: three objects a window.
+            let surface = 2 + 3 * window;
+            input.extend([0, 0, 1, 2, surface, surface + 1, 1]);
+        }
+        input.extend([ACT_BASE; 600]);
+        let mut most = 0;
+        let ending = driver.run(&input, |driver, _| {
+            if !driver.access.is_disconnected() {
+                let handle = driver.display.handle().backend_handle();
+                most = most.max(handle.unsent(&driver.client.id()));
+            }
+        });
+        assert_eq!(ending, Ending::Ended(None));
+        assert!(driver.access.backlogged());
+        assert!(
+            most > OUTGOING_BYTES / 2 && most <= OUTGOING_BYTES,
+            "{most}"
+        );
+    }
+
+    /// Verifies: M0.831. Technique: scenario. Oracle: observation -- a
+    /// client that stops reading while its 75 windows are configured 200
+    /// times is sent more than its socket holds, the rest kept by the
+    /// display within `OUTGOING_BYTES`; once it reads again, the display
+    /// is flushed as often as the socket takes more, until it holds
+    /// nothing for the client, which it still serves.
+    #[test]
+    fn a_client_that_reads_again_after_more_than_its_socket_holds_is_sent_the_rest() {
+        let mut driver = driver();
+        let mut input = vec![WITHHOLD];
+        for window in 0..75_u8 {
+            let surface = 2 + 3 * window;
+            input.extend([0, 0, 1, 2, surface, surface + 1, 1]);
+        }
+        input.extend([ACT_BASE; 200]);
+        input.push(WITHHOLD);
+        let mut turns = Vec::new();
+        let ending = driver.run(&input, |driver, turn| {
+            let unsent = driver
+                .display()
+                .handle()
+                .backend_handle()
+                .unsent(&driver.client().id());
+            turns.push((turn, unsent, driver.access().backlogged()));
+        });
+        assert_eq!(ending, Ending::Served);
+        let (read, dispatched) = turns.split_last().expect("turns");
+        assert_eq!(read, &(Turn::Read, 0, false));
+        let (turn, held, backlogged) = *dispatched.last().expect("a dispatch");
+        assert_eq!((turn, backlogged), (Turn::Dispatched, false));
+        assert!(held > 0 && held <= OUTGOING_BYTES, "{held}");
+    }
+
     /// `drive_xdg_activation`'s crash of 2026-12-21: a run that binds the
     /// seat, after which the dropped harness kept the seat's state -- and its
     /// keymap's memfd -- alive, one descriptor a run, until AFL's loop ran
@@ -798,7 +987,7 @@ mod tests {
             &["wl_compositor", "wl_seat", "xdg_activation_v1"],
         )
         .expect("the harness");
-        let _ending = driver.run(&[0x02, 0x01, 0x80, 0x03, 0x03, 0x10, 0x00]);
+        let _ending = driver.run(&[0x02, 0x01, 0x80, 0x03, 0x03, 0x10, 0x00], |_, _| {});
         let seat = driver.harness().seat.shared();
         assert!(seat.upgrade().is_some());
         drop(driver);
@@ -823,7 +1012,7 @@ mod tests {
         .expect("the harness");
         // wl_seat.get_pointer, then zwp_pointer_gestures_v1's swipe, pinch
         // and hold of that pointer, the fourth object held.
-        let ending = driver.run(&[1, 0, 2, 0, 3, 2, 1, 3, 2, 3, 3]);
+        let ending = driver.run(&[1, 0, 2, 0, 3, 2, 1, 3, 2, 3, 3], |_, _| {});
         assert_eq!(ending, Ending::Served);
         let made: Vec<&str> = driver
             .objects
@@ -859,13 +1048,13 @@ mod tests {
             driver.objects.is_empty(),
             "the session lock is the shell's lock alone"
         );
-        assert_eq!(driver.run(&[0, 1, 2]), Ending::Served);
+        assert_eq!(driver.run(&[0, 1, 2], |_, _| {}), Ending::Served);
     }
 
     #[test]
     fn a_well_behaved_window_is_served() {
         let mut driver = driver();
-        assert_eq!(driver.run(&WINDOW), Ending::Served);
+        assert_eq!(driver.run(&WINDOW, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().toplevels.len(), 1);
         assert!(driver.harness().toplevels[0].acknowledged().is_some());
         assert!(driver.is_still_serving());
@@ -878,7 +1067,7 @@ mod tests {
         // xdg_surface.ack_configure of a literal serial never sent.
         input.extend([3, 4, 0, 0x39, 0x30, 0, 0]);
         assert_eq!(
-            driver.run(&input),
+            driver.run(&input, |_, _| {}),
             Ending::Ended(Some(("xdg_surface".to_owned(), 4)))
         );
         assert!(driver.is_still_serving());
@@ -900,7 +1089,7 @@ mod tests {
         let made = [&WINDOW[..5], &[1, 1]].concat();
         for asked in [&[3_u8, 1][..], &[3, 2, 0, 4]] {
             let mut driver = driver();
-            assert_eq!(driver.run(&made), Ending::Served);
+            assert_eq!(driver.run(&made, |_, _| {}), Ending::Served);
             let handle = driver.display.handle();
             let object = handle
                 .backend_handle()
@@ -916,7 +1105,7 @@ mod tests {
                 .expect("an xdg_surface's data");
             assert!(locked(&data.role).take().is_some());
             assert_eq!(
-                driver.run(asked),
+                driver.run(asked, |_, _| {}),
                 Ending::Ended(Some(("wl_display".to_owned(), IMPLEMENTATION)))
             );
             assert_eq!(driver.harness().toplevels.len(), 0, "no window made");
@@ -960,13 +1149,13 @@ mod tests {
         let copy = seed("a-copy-offered-and-received.bin");
         let (received, let_go) = copy.split_at(copy.len() - 2);
         let mut driver = selections();
-        assert_eq!(driver.run(received), Ending::Served);
+        assert_eq!(driver.run(received, |_, _| {}), Ending::Served);
         assert_eq!(held(&driver, "wl_data_offer"), 1);
-        assert_eq!(driver.run(let_go), Ending::Served);
+        assert_eq!(driver.run(let_go, |_, _| {}), Ending::Served);
         assert_eq!(held(&driver, "wl_data_offer"), 0);
         let mut driver = selections();
         let primary = seed("a-primary-selection-offered-and-received.bin");
-        assert_eq!(driver.run(&primary), Ending::Served);
+        assert_eq!(driver.run(&primary, |_, _| {}), Ending::Served);
         // The first offer kept, the second let go.
         assert_eq!(held(&driver, "zwp_primary_selection_offer_v1"), 1);
         let dropped = seed("a-drag-dropped-and-finished.bin");
@@ -976,24 +1165,24 @@ mod tests {
             .expect("the drop");
         let (dragging, finished) = dropped.split_at(drop);
         let mut driver = selections();
-        assert_eq!(driver.run(dragging), Ending::Served);
+        assert_eq!(driver.run(dragging, |_, _| {}), Ending::Served);
         assert!(driver.harness().seat.is_dragging());
         assert_eq!(held(&driver, "wl_data_offer"), 1);
-        assert_eq!(driver.run(finished), Ending::Served);
+        assert_eq!(driver.run(finished, |_, _| {}), Ending::Served);
         assert!(!driver.harness().seat.is_dragging());
         let cancelled = seed("a-drag-left-and-cancelled.bin");
         let (going, cancel) = cancelled.split_at(cancelled.len() - 1);
         let mut driver = selections();
-        assert_eq!(driver.run(going), Ending::Served);
+        assert_eq!(driver.run(going, |_, _| {}), Ending::Served);
         assert!(driver.harness().seat.is_dragging());
         assert_eq!(held(&driver, "wl_data_offer"), 2);
-        assert_eq!(driver.run(cancel), Ending::Served);
+        assert_eq!(driver.run(cancel, |_, _| {}), Ending::Served);
         assert!(!driver.harness().seat.is_dragging());
         let marked = seed("a-copy-from-a-sensitive-field-set-again-from-a-plain-one.bin");
         let again = marked.len() - 5;
         let (copied, set_again) = marked.split_at(again);
         let mut driver = selections();
-        assert_eq!(driver.run(copied), Ending::Served);
+        assert_eq!(driver.run(copied, |_, _| {}), Ending::Served);
         // The copy was asked for from a sensitive field, as the selection
         // core asks the compositor.
         assert!(SelectionHandler::copies_from_sensitive_field(
@@ -1002,7 +1191,7 @@ mod tests {
         ));
         // Offered to the client with the focus, marked or not.
         assert_eq!(held(&driver, "wl_data_offer"), 1);
-        assert_eq!(driver.run(set_again), Ending::Served);
+        assert_eq!(driver.run(set_again, |_, _| {}), Ending::Served);
         assert!(!SelectionHandler::copies_from_sensitive_field(
             driver.harness(),
             &driver.client.id()
@@ -1049,13 +1238,13 @@ mod tests {
         let told = seed("the-history-sets-the-primary-selection-and-reads-it.bin");
         let (received, let_go) = told.split_at(told.len() - 2);
         let mut driver = history();
-        assert_eq!(driver.run(received), Ending::Served);
+        assert_eq!(driver.run(received, |_, _| {}), Ending::Served);
         assert_eq!(held(&driver, "ext_data_control_offer_v1"), 1);
-        assert_eq!(driver.run(let_go), Ending::Served);
+        assert_eq!(driver.run(let_go, |_, _| {}), Ending::Served);
         assert_eq!(held(&driver, "ext_data_control_offer_v1"), 0);
         let set = seed("the-history-sets-the-clipboard.bin");
         let mut driver = history();
-        assert_eq!(driver.run(&set), Ending::Served);
+        assert_eq!(driver.run(&set, |_, _| {}), Ending::Served);
         assert_eq!(held(&driver, "ext_data_control_offer_v1"), 1);
         assert_eq!(held(&driver, "wl_data_offer"), 0);
     }
@@ -1091,9 +1280,9 @@ mod tests {
         };
         // The last record destroys the copy's source.
         let (kept, gone) = seed.split_at(seed.len() - 2);
-        assert_eq!(driver.run(kept), Ending::Served);
+        assert_eq!(driver.run(kept, |_, _| {}), Ending::Served);
         assert_eq!(offers(&driver), 1);
-        assert_eq!(driver.run(gone), Ending::Served);
+        assert_eq!(driver.run(gone, |_, _| {}), Ending::Served);
         assert_eq!(offers(&driver), 2);
         assert!(driver.is_still_serving());
     }
@@ -1132,20 +1321,20 @@ mod tests {
         };
         let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
         let told = seed("a-gesture-of-each-kind-told.bin");
-        assert_eq!(driver.run(&told), Ending::Served);
+        assert_eq!(driver.run(&told, |_, _| {}), Ending::Served);
         assert_eq!(held(&driver), [1, 1, 1, 1]);
         // Every step of the gestures was played: eight a round.
         assert_eq!(driver.harness().gesture_steps, 8);
         let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
         let gone = seed("an-object-and-the-surface-gone-mid-gesture.bin");
-        assert_eq!(driver.run(&gone), Ending::Served);
+        assert_eq!(driver.run(&gone, |_, _| {}), Ending::Served);
         // The swipe object and the surface destroyed, the rest held.
         assert_eq!(held(&driver), [0, 1, 1, 0]);
         assert!(driver.harness().gesture_steps > 1);
         let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
         let past = seed("gesture-objects-past-the-bound.bin");
         assert_eq!(
-            driver.run(&past),
+            driver.run(&past, |_, _| {}),
             Ending::Ended(Some(("wl_display".to_owned(), 2)))
         );
         assert!(driver.is_still_serving());
@@ -1180,21 +1369,21 @@ mod tests {
         // Up to the lock's end: held again after the focus came back.
         let (held, rest) = lock.split_at(lock.len() - 3);
         let (let_go, moved) = rest.split_at(2);
-        assert_eq!(driver.run(held), Ending::Served);
+        assert_eq!(driver.run(held, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().seat.pointer_hold(), Hold::Locked);
         // Four motions, none of which moved the pointer from the focus's
         // place.
         assert_eq!(driver.harness().pointer_motions, 4);
         assert_eq!(driver.harness().pointer_at, (1.0, 1.0));
-        assert_eq!(driver.run(let_go), Ending::Served);
+        assert_eq!(driver.run(let_go, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().pointer_at, (2.5, 1.5));
         assert_eq!(driver.harness().seat.pointer_hold(), Hold::Free);
         // Free, the pointer moves from the hint.
-        assert_eq!(driver.run(moved), Ending::Served);
+        assert_eq!(driver.run(moved, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().pointer_at, (3.5, 3.5));
         let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
         let confine = seed("a-confinement-held-to-its-committed-region.bin");
-        assert_eq!(driver.run(&confine), Ending::Served);
+        assert_eq!(driver.run(&confine, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().seat.pointer_hold(), Hold::Confined);
         let (x, y) = driver.harness().pointer_at;
         assert!(
@@ -1205,7 +1394,7 @@ mod tests {
         let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
         let second = seed("a-second-constraint-of-a-surface.bin");
         assert_eq!(
-            driver.run(&second),
+            driver.run(&second, |_, _| {}),
             Ending::Ended(Some(("zwp_pointer_constraints_v1".to_owned(), 1)))
         );
         assert!(driver.is_still_serving());
@@ -1243,7 +1432,7 @@ mod tests {
             .expect("the configure");
         let (named, rest) = restored.split_at(configure);
         let mut driver = sessions();
-        assert_eq!(driver.run(named), Ending::Served);
+        assert_eq!(driver.run(named, |_, _| {}), Ending::Served);
         let window = driver.harness().toplevels[0].clone();
         let name = window
             .session_name()
@@ -1252,21 +1441,21 @@ mod tests {
             name,
             Some(("session-0".to_owned(), "main".to_owned(), true))
         );
-        assert_eq!(driver.run(rest), Ending::Served);
+        assert_eq!(driver.run(rest, |_, _| {}), Ending::Served);
         assert_eq!(window.session_name().map(|named| named.name), None);
         assert_eq!(driver.harness().sessions.in_use(), Vec::<String>::new());
         assert_eq!(driver.harness().sessions_kept, Vec::<String>::new());
 
         let mut driver = sessions();
         let again = corpus("drive_session_management", "a-session-asked-for-again.bin");
-        assert_eq!(driver.run(&again), Ending::Served);
+        assert_eq!(driver.run(&again, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().sessions.in_use(), ["session-0"]);
         assert!(driver.is_still_serving());
 
         let mut driver = sessions();
         let twice = corpus("drive_session_management", "a-name-in-use.bin");
         assert_eq!(
-            driver.run(&twice),
+            driver.run(&twice, |_, _| {}),
             Ending::Ended(Some(("xdg_session_v1".to_owned(), 1)))
         );
 
@@ -1283,13 +1472,19 @@ mod tests {
         };
         let mut driver = tags();
         assert_eq!(
-            driver.run(&corpus("drive_toplevel_tag", "a-window-tagged.bin")),
+            driver.run(
+                &corpus("drive_toplevel_tag", "a-window-tagged.bin"),
+                |_, _| {}
+            ),
             Ending::Served
         );
         assert_eq!(driver.harness().toplevels[0].tag(), Some("main".to_owned()));
         let mut driver = tags();
         assert_eq!(
-            driver.run(&corpus("drive_toplevel_tag", "the-longest-tag.bin")),
+            driver.run(
+                &corpus("drive_toplevel_tag", "the-longest-tag.bin"),
+                |_, _| {}
+            ),
             Ending::Served
         );
         assert_eq!(
@@ -1418,7 +1613,7 @@ mod tests {
         ] {
             let mut driver = Driver::new(Access::Public, &viewporter).expect("the harness");
             assert_eq!(
-                driver.run(&corpus("drive_viewporter", seed)),
+                driver.run(&corpus("drive_viewporter", seed), |_, _| {}),
                 ending,
                 "{seed}"
             );
@@ -1432,7 +1627,7 @@ mod tests {
         for seed in ["presented.bin", "replaced.bin", "subsurface-cached.bin"] {
             let mut driver = Driver::new(Access::Public, &presentation).expect("the harness");
             assert_eq!(
-                driver.run(&corpus("drive_presentation", seed)),
+                driver.run(&corpus("drive_presentation", seed), |_, _| {}),
                 Ending::Served
             );
             // The frame presented took every feedback it showed.
@@ -1446,7 +1641,7 @@ mod tests {
         let scale = ["wl_compositor", "wp_fractional_scale_manager_v1"];
         let mut driver = Driver::new(Access::Public, &scale).expect("the harness");
         assert_eq!(
-            driver.run(&corpus("drive_fractional_scale", "told.bin")),
+            driver.run(&corpus("drive_fractional_scale", "told.bin"), |_, _| {}),
             Ending::Served
         );
         let surface = driver.harness().surfaces[0].clone();
@@ -1456,7 +1651,10 @@ mod tests {
         );
         let mut driver = Driver::new(Access::Public, &scale).expect("the harness");
         assert_eq!(
-            driver.run(&corpus("drive_fractional_scale", "second-object.bin")),
+            driver.run(
+                &corpus("drive_fractional_scale", "second-object.bin"),
+                |_, _| {}
+            ),
             Ending::Ended(Some(("wp_fractional_scale_manager_v1".to_owned(), 0)))
         );
     }
@@ -1490,19 +1688,22 @@ mod tests {
         let faded = seed("a-fade-run-and-ended.bin");
         let (run, shown) = faded.split_at(faded.len() - 1);
         let mut driver = motion();
-        assert_eq!(driver.run(run), Ending::Served);
+        assert_eq!(driver.run(run, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().motions.len(), 1);
-        assert_eq!(driver.run(shown), Ending::Served);
+        assert_eq!(driver.run(shown, |_, _| {}), Ending::Served);
         assert!(driver.harness().motions.is_empty(), "told its end");
         let pulse = seed("a-pulse-shown-and-stopped.bin");
         let (shown, stopped) = pulse.split_at(pulse.len() - 2);
         let mut driver = motion();
-        assert_eq!(driver.run(shown), Ending::Served);
+        assert_eq!(driver.run(shown, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().motions.len(), 1, "it repeats");
-        assert_eq!(driver.run(stopped), Ending::Served);
+        assert_eq!(driver.run(stopped, |_, _| {}), Ending::Served);
         assert!(driver.harness().motions.is_empty(), "stopped as it went");
         let mut driver = motion();
-        assert_eq!(driver.run(&seed("a-layer-at-half.bin")), Ending::Served);
+        assert_eq!(
+            driver.run(&seed("a-layer-at-half.bin"), |_, _| {}),
+            Ending::Served
+        );
         let layer = driver.harness().surfaces[1].clone();
         assert_eq!(
             crate::compositor::with_state(&layer, |state| state.alpha_multiplier),
@@ -1515,7 +1716,7 @@ mod tests {
         ] {
             let mut driver = motion();
             assert_eq!(
-                driver.run(&seed(name)),
+                driver.run(&seed(name), |_, _| {}),
                 Ending::Ended(Some(("atomos_motion_manager_v1".to_owned(), code))),
                 "{name}"
             );
@@ -1705,7 +1906,10 @@ mod tests {
     #[test]
     fn every_act_of_the_compositor_reaches_the_windows_popups_and_tokens() {
         let mut driver = shell_and_seat();
-        assert_eq!(driver.run(&[ACT_BASE + 3, ACT_BASE + 5]), Ending::Served);
+        assert_eq!(
+            driver.run(&[ACT_BASE + 3, ACT_BASE + 5], |_, _| {}),
+            Ending::Served
+        );
         assert_eq!(driver.harness().seat.keyboard_focus(), None);
         let mut input = vec![
             0, 0, // wl_compositor.create_surface: 4
@@ -1786,7 +1990,7 @@ mod tests {
             1,
             1, // its grab for the latest serial: granted
         ]);
-        assert_eq!(driver.run(&input), Ending::Served);
+        assert_eq!(driver.run(&input, |_, _| {}), Ending::Served);
         assert_eq!(driver.harness().popups.len(), 2);
         assert_eq!(
             driver.harness().seat.keyboard_focus().as_ref(),
@@ -1867,7 +2071,7 @@ mod tests {
         input.extend([3, 4, 0, 0x39, 0x30, 0, 0]);
         input.extend(WINDOW);
         assert_eq!(
-            driver.run(&input),
+            driver.run(&input, |_, _| {}),
             Ending::Ended(Some(("xdg_surface".to_owned(), 4)))
         );
         assert_eq!(driver.harness().toplevels.len(), 1);
@@ -1899,7 +2103,7 @@ mod tests {
         ];
         let run_seed = |seed: &str| {
             let mut driver = Driver::new(Access::Public, &pacing).expect("the harness");
-            let ending = driver.run(&corpus(seed));
+            let ending = driver.run(&corpus(seed), |_, _| {});
             (driver, ending)
         };
         let (driver, ending) = run_seed("barrier-waited.bin");
