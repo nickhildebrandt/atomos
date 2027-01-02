@@ -20,7 +20,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
 
 use atomos_desktop_kit::texture::{Layout, memory_format};
 use atomos_files_model::thumbnail::{self, Stop, Thumbnail};
@@ -30,8 +29,6 @@ use crate::item::Item;
 
 /// How many decode helpers run at once.
 pub const RUNNING: usize = 2;
-/// How long a decode helper may take for a thumbnail before it is ended.
-pub const WITHIN: Duration = Duration::from_secs(5);
 
 /// The thumbnails asked for, and the decode helper that makes them.
 #[derive(Debug, Clone, Default)]
@@ -94,7 +91,7 @@ impl Queue {
             let stop = self.0.stop.clone();
             glib::spawn_future_local(async move {
                 let made = gio::spawn_blocking(move || {
-                    thumbnail::make(&helper, &path, size, WITHIN, &stop)
+                    thumbnail::make(&helper, &path, size, thumbnail::WITHIN, &stop)
                 })
                 .await;
                 if let Ok(Ok(made)) = made {

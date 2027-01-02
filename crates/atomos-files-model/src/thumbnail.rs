@@ -72,6 +72,11 @@ pub const MAXIMUM_SIZE: u32 = 1024;
 /// allocated; the Image Viewer's requests keep the helper's own bound.
 pub const MOST_MEBIBYTES: NonZeroU16 = NonZeroU16::MIN.saturating_add(511);
 
+/// How long a decode helper may take for a thumbnail Files asks before it
+/// is ended: Files's wait, which a picture the person only lets a folder
+/// show is held to, whatever it holds.
+pub const WITHIN: Duration = Duration::from_secs(5);
+
 /// The content types the helper decodes: PNG and JPEG (decision 0247).
 pub const CONTENT_TYPES: [&str; 2] = ["image/png", "image/jpeg"];
 
