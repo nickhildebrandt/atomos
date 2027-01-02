@@ -16,6 +16,7 @@ pub(crate) mod desktop;
 pub(crate) mod devices;
 pub(crate) mod gestures;
 pub(crate) mod globals;
+pub(crate) mod golden;
 pub(crate) mod keyboard;
 pub(crate) mod launcher;
 pub(crate) mod lock;

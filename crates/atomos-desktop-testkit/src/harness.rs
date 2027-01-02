@@ -60,6 +60,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall_process::proc_pid::{self, Stat, ThreadFile};
 use atomos_test_harness::{Arguments, Threads, Trial};
 use atomos_testkit::bus::{self, Bus, Configuration};
+use atomos_testkit::golden::record;
 use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
 use gtk::prelude::*;
@@ -331,8 +332,8 @@ impl Harness {
     }
 
     /// Records the look's references in `capture`, as a run with
-    /// [`reference::DIRECTORY`], [`reference::VARIANT`] and
-    /// [`reference::RUN`] in its environment
+    /// [`record::DIRECTORY`], [`record::VARIANT`] and
+    /// [`record::RUN`] in its environment
     /// records them, the session's faces read under `faces`: a target that
     /// tests the recording itself, in a record of its own whatever the
     /// run's environment says.
@@ -462,9 +463,9 @@ impl Harness {
             .env(RECORD, record);
         if let Some((capture, faces)) = &self.references {
             command
-                .env(reference::DIRECTORY, &capture.directory)
-                .env(reference::VARIANT, capture.variant.name())
-                .env(reference::RUN, &capture.run)
+                .env(record::DIRECTORY, &capture.directory)
+                .env(record::VARIANT, capture.variant.name())
+                .env(record::RUN, &capture.run)
                 .env(reference::FACES_ROOT, faces);
         }
         if let Some(schemas) = &self.schemas {
@@ -566,7 +567,7 @@ fn each_variant(variants: &[reference::Variant]) -> Result<ExitCode, Error> {
         let mut command = orphanless(&binary);
         command
             .args(std::env::args_os().skip(1))
-            .env(reference::VARIANT, variant.name());
+            .env(record::VARIANT, variant.name());
         // A run that cannot start is a variant that failed; those started
         // are still waited for.
         runs.push((variant.name(), command.spawn()));

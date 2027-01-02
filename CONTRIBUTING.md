@@ -8346,10 +8346,15 @@ C, `en_US` and `de_DE` to CLDR 49's.
     why, and that case alone is held to a golden; and outputs alike for many
     inputs share one golden named for what it serves in one index of the
     test's (the examples' bus policies, `APPROVED`), each asserted to be the
-    first's, which alone is handed to `held`. A reference picture
-    that a drawing does not match keeps the drawing, its reference and
-    where they differ in the CI driver's run (`atomos-pictures/` of
-    `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), each test
+    first's, which alone is handed to `held`. Every picture is held to
+    its reference picture by one comparison, without a toolkit,
+    `atomos_testkit::golden::picture` -- a window as the desktop's kit
+    draws it, a compositor's screen, a QEMU machine's screen
+    (`atomos_testkit::screen::held_to`) --, its tolerance each test's own
+    and none by default. A reference picture that a drawing does not
+    match keeps the drawing, its reference and where they differ, each a
+    PNG file, in the CI driver's run (`atomos-pictures/` of
+    `ATOMOS_CI_RUN`, `atomos_testkit::golden::picture::Kept`), each test
     under its own name, as a window target's tests share one process; a
     run keeps those of its first 40 failed comparisons, 64 MiB at most,
     and counts and names the rest in `beyond-the-bound.txt` (M0.254). A
@@ -12522,7 +12527,14 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   `atomos_testkit::bus::Scripted` bus, atomos-dbus's own server side,
   whose every byte the test writes. A new stand-in is written on them,
   never as a loop or a scripted bus of a crate's own; those older than
-  them move onto them (roadmap M0.248 names what is left).
+  them move onto them (roadmap M0.248 names what is left). A Varlink
+  service a test stands in for is one `atomos_testkit::varlink::Service`,
+  on a socket of the test's own: atomos-varlink's one server form reads
+  its calls and answers `org.varlink.service` from its interfaces'
+  descriptions, the test's answerer every other call, and it keeps every
+  call and every connection that ended, told as each happens (roadmap
+  M0.823); a new Varlink stand-in is written on it, never as a loop or a
+  reading of a Varlink stream of a crate's own.
 - **`atomos test` asks a machine through one seam**: what the harness
   decides of a machine it hears from it and asks of it through
   `testing::qemu::Asked` -- what the machine said, a line told its

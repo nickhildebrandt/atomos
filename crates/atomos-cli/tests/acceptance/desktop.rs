@@ -2009,7 +2009,6 @@ pub(crate) fn every_app_draws(
         let drawn = settled(machine, app.name);
         let reference = references.join(format!("{}.ppm.gz", app.name));
         let drawn = unmeasured(drawn, app.name);
-        let kept = kept_picture(app.name, &drawn);
         let held = as_drawn(machine, &drawn, &reference);
         screens_kept(screens, app.name, &drawn, &reference);
         let said = match &held {
@@ -2028,11 +2027,10 @@ pub(crate) fn every_app_draws(
             app.name,
             started.elapsed()
         );
-        if !held.is_ok_and(Held::holds) {
+        if !held.as_ref().is_ok_and(Held::holds) {
             otherwise.push(DrawnOtherwise {
                 app: app.name,
                 found: said,
-                kept,
             });
         }
         memory_budgets::an_app_s_memory(written, (app, &unit), index == 0, &ask, &read);
@@ -2345,7 +2343,6 @@ pub(crate) fn held_to_reference(machine: &Machine, name: &str, keys: &[&str]) {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let shown = unmeasured(settled(machine, name), name);
-        let kept = kept_picture(name, &shown);
         let held = held_as_drawn(machine, &shown, &reference);
         println!("{name}: {held}");
         if held.holds() {
@@ -2353,9 +2350,8 @@ pub(crate) fn held_to_reference(machine: &Machine, name: &str, keys: &[&str]) {
         }
         assert!(
             Instant::now() < deadline,
-            "{name} is drawn other than {}: {held}; {}",
-            reference.display(),
-            look_at(&kept)
+            "{name} is drawn other than {}: {held}",
+            reference.display()
         );
     }
 }
@@ -2413,8 +2409,10 @@ pub(crate) fn differ_where(one: &Picture, other: &Picture) -> Option<([usize; 4]
 }
 
 /// `picture`, what the screen showed of `what`, kept as `<what>.ppm` in
-/// the directory the run's captures are kept in, to be looked at whatever
-/// its reference says. Its file.
+/// the directory the run's captures are kept in, to be read: a page no
+/// reference holds. Its file. A screen held to its reference is kept, where
+/// it differs, by the comparison itself (`atomos_testkit::golden::picture`),
+/// in the run's evidence.
 pub(crate) fn kept_picture(what: &str, picture: &Picture) -> PathBuf {
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     let file = directory.join(format!("{what}.ppm"));
@@ -2428,16 +2426,6 @@ pub(crate) fn kept_picture(what: &str, picture: &Picture) -> PathBuf {
             )
         });
     file
-}
-
-/// What a picture held to its reference and found other is to be done
-/// with: looked at where it is kept, and blessed where its change is meant.
-pub(crate) fn look_at(kept: &Path) -> String {
-    format!(
-        "look at the picture drawn, kept at {}, and where the change is meant, write it as \
-         the reference with ATOMOS_BLESS=1",
-        kept.display()
-    )
 }
 
 /// The screen's size, as the compositor serves it ([`serves_the_screen`]):
@@ -2769,14 +2757,12 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let arranged = unmeasured(settled(machine, "the two apps"), "arranged");
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(ARRANGED);
-    let kept = kept_picture("arranged", &arranged);
     let held = held_as_drawn(machine, &arranged, &reference);
     println!("the two apps arranged: {held}");
     assert!(
         held.holds(),
-        "the two apps arranged are drawn other than {}: {held}; {}",
-        reference.display(),
-        look_at(&kept)
+        "the two apps arranged are drawn other than {}: {held}",
+        reference.display()
     );
     arranged
 }

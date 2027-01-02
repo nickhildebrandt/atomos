@@ -9,15 +9,12 @@
 //! against golden pictures at the start, the middle and the end of each
 //! motion on two outputs.
 
-use std::path::PathBuf;
-
 use atomos_compositor::desktop::{ANIMATION_US, Drawn, ShellSurface};
 use atomos_compositor::input::Event;
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_server::Resource as _;
-use gtk::{gdk, glib, prelude::*};
 use wayland_client::protocol::wl_compositor;
 
 use super::common::world::{Guest, Window, World, frames as counted_frames, passed};
@@ -661,19 +658,7 @@ fn a_component_without_a_dock_is_drawn_whole_while_shown_and_nowhere_once_left()
 /// The screen of `world`, `width` x `height`, held to the golden picture
 /// `name`.
 fn looks(world: &mut World, width: u32, height: u32, name: &str) {
-    let pixels = world.session.screen().read().expect("the screen read back");
-    let texture = gdk::MemoryTexture::new(
-        i32::try_from(width).expect("a width"),
-        i32::try_from(height).expect("a height"),
-        gdk::MemoryFormat::R8g8b8a8,
-        &glib::Bytes::from_owned(pixels),
-        usize::try_from(width * 4).expect("a stride"),
-    );
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/dock")
-        .join(format!("{name}.png"));
-    atomos_desktop_testkit::picture::compare(texture.upcast_ref(), &path)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    super::common::golden::golden(world, (width, height), "dock", name);
 }
 
 /// The frames of a motion of the dock, the screen held at its start -- the
