@@ -130,23 +130,23 @@ fn every_cell_of_a_built_topology_is_held_by_its_claims_or_says_why_not() {
                         ));
                     }
                 }
-                Standing::Planned(row) => assert!(
-                    roadmap().contains(&format!("| {row} |")),
-                    "{row} is no row of the roadmap"
-                ),
+                Standing::Planned(row) => {
+                    assert!(on_the_roadmap(row), "{row} is no row of the roadmap");
+                }
             }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The roadmap's text.
-fn roadmap() -> String {
-    std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../docs/planning/roadmap.md"
-    ))
-    .expect("the roadmap")
+/// The roadmap's directory: a page each milestone, `M<n>.md`.
+const ROADMAP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/planning/roadmap");
+
+/// Whether `row` is a row of the roadmap: a line of its milestone's page.
+fn on_the_roadmap(row: &str) -> bool {
+    let milestone = row.split('.').next().unwrap_or(row);
+    std::fs::read_to_string(format!("{ROADMAP}/{milestone}.md"))
+        .is_ok_and(|page| page.contains(&format!("| {row} |")))
 }
 
 #[test]
@@ -567,10 +567,9 @@ fn every_configuration_s_matrix_is_whole_held_by_breakable_claims_and_its_gaps_a
                             "{name}: {claim} holds a cell and has no breaker"
                         );
                     }
-                    Cell::NotBuilt(row_id) | Cell::AtRunTime(row_id) => assert!(
-                        roadmap().contains(&format!("| {row_id} |")),
-                        "{row_id} is no row of the roadmap"
-                    ),
+                    Cell::NotBuilt(row_id) | Cell::AtRunTime(row_id) => {
+                        assert!(on_the_roadmap(row_id), "{row_id} is no row of the roadmap");
+                    }
                     Cell::AbsentByDesign(_) | Cell::HeldBy(_) | Cell::Gap(_) => {}
                 }
             }

@@ -270,7 +270,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     // the dependency tables the deps fixture writes (C-DOCS-1).
     (
         "docs/README.md",
-        "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
+        "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap/README.md), \
          [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
          [the modules](modules/README.md), [the warnings](warnings/README.md), \
          [a warning](warnings/a.md), [performance](planning/performance.md), [the API standard](api/standard.md), \

@@ -3837,7 +3837,9 @@ dependencies = [
 name = "atomos-roadmap"
 version = "0.1.0"
 dependencies = [
+ "atomos-tsv",
  "jiff",
+ "thiserror",
 ]
 
 [[package]]

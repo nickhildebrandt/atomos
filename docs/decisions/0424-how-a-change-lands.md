@@ -13,7 +13,7 @@ the honouring of the list, the daily coverage's place) · **Amended by:**
 [0438](0438-landing-until-1-0.md), 2026-12-29 (until 1.0, the rest proven on `develop` after a
 landing; the list's kinds named `flaky` and `landed`) · **Paragraphs:** CONTRIBUTING §7a,
 §10 · [`docs/ci.md`](../ci.md), the duty's runbook (01-landingduty) · roadmap
-[M0.539](../planning/roadmap.md) (landverdict: every run's events bound to its tree,
+[M0.539](../planning/roadmap/M0.md) (landverdict: every run's events bound to its tree,
 `cargo xtask ci land-verdict`, the exit codes) · **Amended by:**
 [0427](0427-quality-assurance-and-integration-as-one-whole.md), 2026-12-28 (tier L
 gains the count gate's suite and the perturbation stage, its point 12; the

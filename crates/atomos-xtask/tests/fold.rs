@@ -98,11 +98,19 @@ exit 0
 "#;
 
 /// The records the repository's rules read (§8), each at its least: a
-/// fold of a repository without them breaks the records' rule.
-const RECORDS: [(&str, &str); 5] = [
+/// fold of a repository without them breaks the records' rule. The
+/// roadmap is its opening page, a milestone's page, its table of what was
+/// dropped or changed and its ledger of the shares done.
+const RECORDS: [(&str, &str); 8] = [
     ("CONTRIBUTING.md", "# Contributing\n"),
     ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
-    ("docs/planning/roadmap.md", "# Roadmap\n"),
+    ("docs/planning/roadmap/README.md", "# Roadmap\n"),
+    ("docs/planning/roadmap/M0.md", "# M0 -- A\n"),
+    (
+        "docs/planning/roadmap/dropped-or-changed.md",
+        "# Dropped or changed\n",
+    ),
+    ("docs/planning/roadmap/done.tsv", "# The shares done.\n"),
     (
         "docs/decisions/README.md",
         "# Decisions\n\n## Shape\n\n**Status:** proposed | accepted | amended | superseded in \

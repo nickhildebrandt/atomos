@@ -341,9 +341,10 @@ pub struct Records {
     /// decision's entries, each its table row -- what a row's decision must
     /// name its roadmap row or its thing in ([`Refusal::Unrelated`]).
     pub said: BTreeMap<String, String>,
-    /// The roadmap's rows, each with its Done column as written, none
-    /// where it has none, as the roadmap's one reader reads them.
-    pub roadmap: BTreeMap<String, Option<String>>,
+    /// The rows of the roadmap's milestones, each with its share done in
+    /// per cent -- nought where the ledger names none -- as the roadmap's
+    /// one reader reads them.
+    pub roadmap: BTreeMap<String, u8>,
     /// Every test the quarantine's ledger holds, by its identity as
     /// written, each a test once proven flaky -- none where the base has no
     /// ledger; and no set at all where its ledger does not read, which
@@ -381,7 +382,11 @@ impl Records {
                 .collect(),
             registered,
             said,
-            roadmap: atomos_roadmap::done(&text(atomos_roadmap::PATH)),
+            roadmap: crate::roadmap::pages(base)
+                .milestones()
+                .into_iter()
+                .map(|(id, milestone)| (id, milestone.share))
+                .collect(),
             flaky: base.file(crate::quarantine::LEDGER).map_or_else(
                 || Some(BTreeSet::new()),
                 |bytes| {
@@ -488,17 +493,17 @@ pub enum Refusal {
     /// A roadmap row the base has not.
     #[error("names {0} as the row that removes it, which the base's roadmap does not hold")]
     Rowless(String),
-    /// A roadmap row the base shows built, or with no share.
+    /// A roadmap row the base shows built.
     #[error(
-        "names {row} as the row that removes it, which the base's roadmap shows built or with no \
-         share (Done: {done}): a row built removes nothing more, and what it removed leaves the \
-         list with it"
+        "names {row} as the row that removes it, which the base's roadmap shows built \
+         ({share} %): a row built removes nothing more, and what it removed leaves the list \
+         with it"
     )]
     Built {
         /// The row.
         row: String,
-        /// Its Done column.
-        done: String,
+        /// Its share done, in per cent.
+        share: u8,
     },
     /// No such test or program in the tree.
     #[error(
@@ -678,18 +683,15 @@ fn unrelated(entry: &Entry, records: &Records) -> Option<Refusal> {
 }
 
 /// Why `row` removes nothing, where it does not: the base's roadmap has
-/// no such row, or shows it built -- 90 % or more -- or says no share.
+/// no such row, or shows it built -- 90 % or more.
 fn unremoved(row: &str, records: &Records) -> Option<Refusal> {
-    let Some(done) = records.roadmap.get(row) else {
+    let Some(&share) = records.roadmap.get(row) else {
         return Some(Refusal::Rowless(row.to_owned()));
     };
-    match done.as_deref().map(str::parse::<u32>) {
-        Some(Ok(share)) if share < BUILT_SHARE => None,
-        _ => Some(Refusal::Built {
-            row: row.to_owned(),
-            done: done.clone().unwrap_or_else(|| "none".to_owned()),
-        }),
-    }
+    (u32::from(share) >= BUILT_SHARE).then(|| Refusal::Built {
+        row: row.to_owned(),
+        share,
+    })
 }
 
 /// What the rule refuses of a row's `subject`.

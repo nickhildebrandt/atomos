@@ -40,7 +40,7 @@ impl Decision {
     }
 }
 
-/// A row of `docs/planning/roadmap.md`, by its identifier: `M24.18`.
+/// A row of the roadmap, `docs/planning/roadmap/`, by its identifier: `M24.18`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Row(String);

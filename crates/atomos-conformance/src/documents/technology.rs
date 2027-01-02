@@ -39,7 +39,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_roadmap::PATH as ROADMAP;
+use atomos_roadmap::DIRECTORY as ROADMAP;
 
 use super::missing;
 use crate::change::{Change, ChangeRule, Compared, Pair};
@@ -301,7 +301,7 @@ fn carried_wrong(
         .into_iter()
         .filter(|carrier| rows.is_some_and(|rows| !rows.contains(*carrier)))
         .map(|carrier| {
-            format!("is carried by {carrier}, which is no row of {ROADMAP}'s milestones")
+            format!("is carried by {carrier}, which is no row of the milestones of {ROADMAP}")
         })
         .collect();
     for question in questions {
@@ -364,11 +364,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
         message,
     };
     let mut findings = Vec::new();
-    let roadmap = tree.file(ROADMAP).map(|bytes| {
-        atomos_roadmap::done(&String::from_utf8_lossy(bytes))
-            .into_keys()
-            .collect::<BTreeSet<String>>()
-    });
+    let roadmap: Option<BTreeSet<String>> =
+        crate::roadmap::held(tree).map(|roadmap| roadmap.milestones().into_keys().collect());
     if roadmap.is_none() {
         findings.push(missing(ROADMAP, READER, ID));
     }
@@ -601,8 +598,9 @@ const RECORDS: [(&str, &str); 4] = [
     ("docs/decisions/0001-a.md", "# 0001\n"),
     ("docs/measurements/0002-b.md", "# 0002\n"),
     (
-        "docs/planning/roadmap.md",
-        "| ID | Item |\n| --- | --- |\n| M1.2 | a row | 1 | 0 | x |\n| M1.3 | a row | 1 | 0 | x |\n",
+        "docs/planning/roadmap/M1.md",
+        "# M1 -- One\n\n| ID | Item | Days | Source |\n| --- | --- | --- | --- |\n\
+         | M1.2 | a row | 1 | x |\n| M1.3 | a row | 1 | x |\n",
     ),
     (
         "docs/QUESTIONS.md",
@@ -656,8 +654,8 @@ pub(crate) const RULE: Rule = Rule {
                     "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives compared | \
                      Open gap, carried by | Looked at |\n| --- | --- | --- | --- | --- | --- |\n\
                      | Kernel interfaces | epoll | [decision 0009](../decisions/0009-gone.md), \
-                     [a page](../planning/roadmap.md), Q-4, Q-8 | io_uring (0009, 0050) | M9.9 | \
-                     2026-02-30 |\n\
+                     [a page](../planning/roadmap/README.md), Q-4, Q-8 | io_uring (0009, 0050) | \
+                     M9.9 | 2026-02-30 |\n\
                      | Network | cubic | none | BBR | none | 2026-12-24 |\n\
                      | Network | cubic | gut feeling | BBR (Q-3) | soon | 2026-12-24 |\n\
                      | Wishes | x | Q-3 | y | none | 2026-12-24 |\n\
@@ -1059,8 +1057,8 @@ mod tests {
                 ),
                 at(
                     5,
-                    "links ../planning/roadmap.md, which is no decision of docs/decisions/ and no \
-                     measurement of docs/measurements/"
+                    "links ../planning/roadmap/README.md, which is no decision of docs/decisions/ \
+                     and no measurement of docs/measurements/"
                 ),
                 at(
                     5,
@@ -1079,7 +1077,8 @@ mod tests {
                 ),
                 at(
                     5,
-                    "is carried by M9.9, which is no row of docs/planning/roadmap.md's milestones"
+                    "is carried by M9.9, which is no row of the milestones of \
+                     docs/planning/roadmap/"
                 ),
                 at(
                     5,
@@ -1108,7 +1107,7 @@ mod tests {
                 ),
                 at(
                     7,
-                    "says a gap and names no row of docs/planning/roadmap.md that carries it, \
+                    "says a gap and names no row of docs/planning/roadmap/ that carries it, \
                      `M<milestone>.<row>`, no open question of docs/QUESTIONS.md that waits for \
                      the owner, `Q-<n>`, and not `none`"
                 ),
@@ -1152,8 +1151,8 @@ mod tests {
         let absent = "is not there, and the register of technology choices reads it: a check \
                       with nothing to read holds nothing";
         assert_eq!(
-            without("docs/planning/roadmap.md"),
-            [format!("docs/planning/roadmap.md:0 {absent}")]
+            without("docs/planning/roadmap/M1.md"),
+            [format!("docs/planning/roadmap/:0 {absent}")]
         );
         assert_eq!(
             without("docs/QUESTIONS.md"),
@@ -1410,7 +1409,7 @@ mod tests {
             "../decisions/0125-x.txt",
             "../decisions/0125-x/y.md",
             "../measurements/0196-.md",
-            "../planning/roadmap.md",
+            "../planning/roadmap/README.md",
             "decisions/0125-x.md",
             "https://example.org/0125-x.md",
             "../decisions",

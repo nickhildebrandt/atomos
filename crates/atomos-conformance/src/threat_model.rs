@@ -38,7 +38,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_roadmap::{Closed, Part};
+use atomos_roadmap::{Closed, Part, Roadmap};
 use pulldown_cmark::HeadingLevel;
 
 use crate::markdown;
@@ -57,7 +57,7 @@ const DECISIONS: &str = "docs/decisions/";
 
 /// What the rule reads: the model, the records, and the roadmap whose rows
 /// carry what is open.
-const PLACES: &[&str] = &[MODEL, DECISIONS, atomos_roadmap::PATH];
+const PLACES: &[&str] = &[MODEL, DECISIONS, atomos_roadmap::DIRECTORY];
 
 /// The words a record's heading of its threat model begins with.
 const SECTION: &str = "Threat model";
@@ -614,20 +614,18 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let tables = specification::tables(&text);
     let assets = assets(&tables, &mut findings);
     threats(&tables, &parts, &assets, &mut findings);
-    let roadmap = specification::text(tree, atomos_roadmap::PATH);
+    let roadmap = crate::roadmap::held(tree);
     if roadmap.is_none() {
         findings.push(finding(
-            atomos_roadmap::PATH,
+            atomos_roadmap::DIRECTORY,
             0,
             0,
-            "is not there, and the threat model's answers name its rows: a place a check reads \
-             that is not there fails it (\u{a7}10)"
+            "holds no milestone's page, and the threat model's answers name its rows: a place a \
+             check reads that is not there fails it (\u{a7}10)"
                 .to_owned(),
         ));
     }
-    let read = roadmap
-        .as_deref()
-        .map_or_else(Vec::new, atomos_roadmap::rows);
+    let read = roadmap.as_ref().map_or_else(Vec::new, Roadmap::rows);
     let rows: Rows<'_> = read
         .iter()
         .filter(|row| row.part == Part::Milestones)
@@ -667,11 +665,14 @@ const MODEL_LEVEL: &str = concat!(
 const RECORD_LEVEL: &str =
     "# 0001 -- The first\n\n**Status:** accepted\n\n## Threat model (STRIDE)\n\nWords.\n";
 
+/// The roadmap's page of the cases' milestone.
+const ROADMAP_PAGE: &str = "docs/planning/roadmap/M1.md";
+
 /// The roadmap of a tree that keeps the rule.
-const ROADMAP_LEVEL: &str = "## M1 -- One\n\n| M1.1 | a | 1 | 0 | x |\n";
+const ROADMAP_LEVEL: &str = "# M1 -- One\n\n| M1.1 | a | 1 | x |\n";
 
 /// The roadmap of a tree whose row M1.1 the roadmap dropped.
-const ROADMAP_DROPPED: &str = "## M1 -- One\n\n| M1.1 | **Dropped 2026-12-01** a | 1 | 0 | x |\n";
+const ROADMAP_DROPPED: &str = "# M1 -- One\n\n| M1.1 | **Dropped 2026-12-01** a | 1 | x |\n";
 
 /// A model whose next review is more than a year after its last.
 const MODEL_LATE: &str = concat!(
@@ -753,7 +754,7 @@ pub(crate) const RULE: Rule = Rule {
             name: "the model gone",
             files: &[
                 ("docs/decisions/0001-first.md", RECORD_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                (ROADMAP_PAGE, ROADMAP_LEVEL),
             ],
             links: &[],
         },
@@ -766,7 +767,7 @@ pub(crate) const RULE: Rule = Rule {
                     "docs/decisions/0002-second.md",
                     "# 0002 -- The second\n\n**Status:** proposed\n\n### Threat model\n",
                 ),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                (ROADMAP_PAGE, ROADMAP_LEVEL),
             ],
             links: &[],
         },
@@ -779,7 +780,7 @@ pub(crate) const RULE: Rule = Rule {
                     "# 0001 -- The first\n\n**Status:** accepted\n\nThe threat model is \
                      elsewhere.\n",
                 ),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                (ROADMAP_PAGE, ROADMAP_LEVEL),
             ],
             links: &[],
         },
@@ -791,7 +792,7 @@ pub(crate) const RULE: Rule = Rule {
                     "docs/decisions/0001-first.md",
                     "# 0001 -- The first\n\n**Status:** superseded\n\n## Threat model\n",
                 ),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                (ROADMAP_PAGE, ROADMAP_LEVEL),
             ],
             links: &[],
         },
@@ -800,10 +801,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (MODEL, MODEL_LEVEL),
                 ("docs/decisions/0001-first.md", RECORD_LEVEL),
-                (
-                    "docs/planning/roadmap.md",
-                    "## M1 -- One\n\n| M1.2 | a | 1 | 0 | x |\n",
-                ),
+                (ROADMAP_PAGE, "# M1 -- One\n\n| M1.2 | a | 1 | x |\n"),
             ],
             links: &[],
         },
@@ -812,40 +810,28 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (MODEL, MODEL_LEVEL),
                 ("docs/decisions/0001-first.md", RECORD_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_DROPPED),
+                (ROADMAP_PAGE, ROADMAP_DROPPED),
             ],
             links: &[],
         },
         Case {
             name: "the next review more than a year after the last",
-            files: &[
-                (MODEL, MODEL_LATE),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
-            ],
+            files: &[(MODEL, MODEL_LATE), (ROADMAP_PAGE, ROADMAP_LEVEL)],
             links: &[],
         },
         Case {
             name: "a threat under no boundary, of no letter of STRIDE, endangering no asset",
-            files: &[
-                (MODEL, MODEL_ADRIFT),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
-            ],
+            files: &[(MODEL, MODEL_ADRIFT), (ROADMAP_PAGE, ROADMAP_LEVEL)],
             links: &[],
         },
         Case {
             name: "a boundary whose table of threats is in another header",
-            files: &[
-                (MODEL, MODEL_UNHEADED),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
-            ],
+            files: &[(MODEL, MODEL_UNHEADED), (ROADMAP_PAGE, ROADMAP_LEVEL)],
             links: &[],
         },
         Case {
             name: "a boundary with no table of threats",
-            files: &[
-                (MODEL, MODEL_BARE),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
-            ],
+            files: &[(MODEL, MODEL_BARE), (ROADMAP_PAGE, ROADMAP_LEVEL)],
             links: &[],
         },
         Case {
@@ -871,7 +857,7 @@ pub(crate) const RULE: Rule = Rule {
                 "# 0003 -- The third\n\n**Status:** accepted\n\nA threat model in words.\n",
             ),
             ("docs/decisions/README.md", "# Threat model\n"),
-            ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+            (ROADMAP_PAGE, ROADMAP_LEVEL),
         ],
         links: &[],
     }],
@@ -885,8 +871,8 @@ mod tests {
     use pulldown_cmark::HeadingLevel;
 
     use super::{
-        ID, MODEL, MODEL_LEVEL, RECORD_LEVEL, ROADMAP_LEVEL, RULE, STRIDE, boundary_id, is_record,
-        is_stride, review, section,
+        ID, MODEL, MODEL_LEVEL, RECORD_LEVEL, ROADMAP_LEVEL, ROADMAP_PAGE, RULE, STRIDE,
+        boundary_id, is_record, is_stride, review, section,
     };
     use crate::Tree;
 
@@ -912,7 +898,7 @@ mod tests {
         let mut tree = Tree::new();
         tree.insert(MODEL, MODEL_LEVEL.replacen(from, to, 1));
         tree.insert("docs/decisions/0001-first.md", RECORD_LEVEL);
-        tree.insert("docs/planning/roadmap.md", ROADMAP_LEVEL);
+        tree.insert(ROADMAP_PAGE, ROADMAP_LEVEL);
         (RULE.check)(&tree)
             .iter()
             .map(ToString::to_string)
@@ -1032,8 +1018,9 @@ mod tests {
         assert_eq!(
             told(10),
             [format!(
-                "docs/planning/roadmap.md:0:0: is not there, and the threat model's answers name \
-                 its rows: a place a check reads that is not there fails it (\u{a7}10) {CITED}"
+                "docs/planning/roadmap/:0:0: holds no milestone's page, and the threat model's \
+                 answers name its rows: a place a check reads that is not there fails it (\u{a7}10) \
+                 {CITED}"
             )]
         );
     }
@@ -1372,7 +1359,7 @@ mod tests {
                         "docs/decisions/0001-first.md",
                         format!("# 0001\n\n## Threat model\n{record}"),
                     ),
-                    ("docs/planning/roadmap.md", roadmap.clone()),
+                    (ROADMAP_PAGE, roadmap.clone()),
                 ];
                 for (path, text) in &files {
                     tree.insert(*path, text.as_str());

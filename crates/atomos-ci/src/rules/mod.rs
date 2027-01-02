@@ -787,8 +787,10 @@ mod tests {
     /// without them is one the records' rule fails -- CONTRIBUTING with the
     /// two tables of §7a the specification's cells are read against, the
     /// second every key of rule 13's, the impacts of a fault, and the
-    /// owner's acts of §11e ([`records`]).
-    const RECORDS: [(&str, &str); 5] = [
+    /// owner's acts of §11e ([`records`]); and the roadmap's opening page, a
+    /// milestone's page, its table of what was dropped or changed and its
+    /// ledger of the shares done.
+    const RECORDS: [(&str, &str); 8] = [
         (
             "CONTRIBUTING.md",
             "# Contributing\n\n## \u{a7}7a The test strategy\n\n\
@@ -804,7 +806,13 @@ mod tests {
              | `localisation` | a | b |\n| `reproducibility` | a | b |\n",
         ),
         ("docs/QUESTIONS.md", "| Q-1 | a |\n"),
-        ("docs/planning/roadmap.md", "# Roadmap\n"),
+        ("docs/planning/roadmap/README.md", "# Roadmap\n"),
+        ("docs/planning/roadmap/M0.md", "# M0 -- A\n"),
+        (
+            "docs/planning/roadmap/dropped-or-changed.md",
+            "# Dropped or changed\n",
+        ),
+        ("docs/planning/roadmap/done.tsv", "# The shares done.\n"),
         ("docs/measurements/README.md", "# Measurements\n"),
         (
             "docs/decisions/README.md",
@@ -859,8 +867,8 @@ mod tests {
         engine/web/protocol/protocol_unittest.cc\tcargo xtask build generated web-protocol\t\
         crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n";
 
-    /// The roadmap, its row M0.8 planned.
-    const ROADMAP: &str = "| M0.8 | planned | 1 | 0 | x |\n";
+    /// The roadmap's milestone page, its row M0.8 planned.
+    const ROADMAP: &str = "# M0 -- A\n| M0.8 | planned | 1 | x |\n";
 
     /// Verifies: REQ-CI-24. Technique: fault-injection. Oracle: specification.
     /// The job never passes what it could not read (D8): a directory that is no
@@ -1654,7 +1662,15 @@ mod tests {
              | Codecs | dav1d | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
              | Power | its service | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n",
         ),
-        ("docs/planning/roadmap.md", "# Roadmap\n"),
+        (
+            "docs/planning/roadmap/README.md",
+            "# Roadmap\n\n[M0](M0.md), [dropped or changed](dropped-or-changed.md)\n",
+        ),
+        ("docs/planning/roadmap/M0.md", "# M0 -- A\n"),
+        (
+            "docs/planning/roadmap/dropped-or-changed.md",
+            "# Dropped or changed\n",
+        ),
         ("docs/QUESTIONS.md", "# Questions\n"),
         // The brain's entry, every page reached from it (C-DOCS-1), and the
         // manual's.
@@ -1664,7 +1680,7 @@ mod tests {
              [the API](api/standard.md), [the design](database/design.md), \
              [the access](database/access.md), [the review](database/review.md), \
              [the modules](modules/README.md), [the performance](planning/performance.md), \
-             [the roadmap](planning/roadmap.md), [the questions](QUESTIONS.md), \
+             [the roadmap](planning/roadmap/README.md), [the questions](QUESTIONS.md), \
              [the upkeep](upkeep/README.md)\n",
         ),
         ("manual/src/SUMMARY.md", "# Summary\n"),
@@ -2660,7 +2676,7 @@ mod tests {
         for (path, text) in records() {
             staged(root, path, &text);
         }
-        staged(root, "docs/planning/roadmap.md", ROADMAP);
+        staged(root, "docs/planning/roadmap/M0.md", ROADMAP);
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
         staged(root, "ci/oracles/packages", "# The packages.\n");
         for (path, text) in linted() {

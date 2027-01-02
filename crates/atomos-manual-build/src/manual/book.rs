@@ -267,18 +267,18 @@ fn marked() -> String {
 
 /// The roadmap of `workspace`, whose rows a section of the desktop's
 /// chapter may await: empty where the workspace has none, and why where it
-/// has one that cannot be read -- not an empty one, under which every
-/// awaited row would be said to be missing.
+/// has one whose directory or a page of it cannot be read -- not an empty
+/// one, under which every awaited row would be said to be missing.
 fn awaitable(workspace: &Path) -> Result<crate::site::Roadmap, String> {
-    match std::fs::read_to_string(workspace.join(atomos_roadmap::PATH)) {
-        Ok(text) => Ok(crate::site::roadmap(&text)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+    match atomos_roadmap::Files::read(&workspace.join(atomos_roadmap::DIRECTORY)) {
+        Ok(pages) => Ok(crate::site::roadmap(&pages.roadmap())),
+        Err(unread) if unread.source.kind() == std::io::ErrorKind::NotFound => {
             Ok(crate::site::Roadmap::default())
         }
-        Err(error) => Err(format!(
+        Err(unread) => Err(format!(
             "{} could not be read: {}",
-            atomos_roadmap::PATH,
-            atomos_error::said(&error)
+            unread.path,
+            atomos_error::said(&unread.source)
         )),
     }
 }
@@ -526,16 +526,18 @@ mod tests {
             awaitable(workspace.path()),
             Ok(crate::site::Roadmap::default())
         );
-        let path = workspace.path().join(atomos_roadmap::PATH);
-        std::fs::create_dir_all(path.parent().expect("the roadmap's directory")).expect("made");
-        std::fs::write(&path, "| M1.1 | One | 1 | 50 | here |\n").expect("written");
+        let directory = workspace.path().join(atomos_roadmap::DIRECTORY);
+        std::fs::create_dir_all(&directory).expect("the roadmap's directory");
+        let path = directory.join("M1.md");
+        std::fs::write(&path, "| M1.1 | One | 1 | here |\n").expect("written");
+        std::fs::write(directory.join("done.tsv"), "M1.1\t50\n").expect("written");
         let read = awaitable(workspace.path()).expect("the roadmap read");
-        assert_eq!(read.done.get("M1.1"), Some(&Some("50".to_owned())));
+        assert_eq!(read.shares.get("M1.1"), Some(&50));
         // Not UTF-8: a roadmap there that does not read, not an empty one.
-        std::fs::write(&path, b"| M1.1 | \xff | 1 | 50 | here |\n").expect("written");
+        std::fs::write(&path, b"| M1.1 | \xff | 1 | here |\n").expect("written");
         let why = awaitable(workspace.path()).expect_err("refused");
         assert!(
-            why.starts_with("docs/planning/roadmap.md could not be read: "),
+            why.starts_with("docs/planning/roadmap/M1.md could not be read: "),
             "{why}"
         );
     }
@@ -1227,9 +1229,9 @@ mod tests {
     fn a_workspace_whose_roadmap_cannot_be_read_fails_the_manual_naming_it() {
         let directory = book(TOML, &[]);
         let workspace = tempfile::tempdir().expect("a directory of the test's own");
-        let roadmap = workspace.path().join(atomos_roadmap::PATH);
-        std::fs::create_dir_all(roadmap.parent().expect("the roadmap's directory")).expect("made");
-        std::fs::write(&roadmap, b"| M1.1 | \xff | 1 | 50 | here |\n").expect("written");
+        let roadmap = workspace.path().join(atomos_roadmap::DIRECTORY);
+        std::fs::create_dir_all(&roadmap).expect("the roadmap's directory");
+        std::fs::write(roadmap.join("M1.md"), b"| M1.1 | \xff | 1 | here |\n").expect("written");
         let found = Rc::new(RefCell::new(Found::default()));
         let atomos = Atomos {
             root: directory.path().to_owned(),
@@ -1247,9 +1249,9 @@ mod tests {
             .expect_err("the manual refused");
         let faults = &found.borrow().faults;
         assert!(
-            faults
-                .iter()
-                .any(|fault| fault.starts_with("docs/planning/roadmap.md could not be read: ")),
+            faults.iter().any(|fault| {
+                fault.starts_with("docs/planning/roadmap/M1.md could not be read: ")
+            }),
             "{faults:?}"
         );
     }

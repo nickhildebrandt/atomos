@@ -11,8 +11,12 @@
 //! and this rule refuses each:
 //!
 //! - **one id, one row** ([`ids`]): two rows of one index -- the
-//!   questions, the decisions', the measurements', the roadmap's
-//!   milestones -- under the same id;
+//!   questions, the decisions', the measurements' -- under the same id;
+//! - **the roadmap's pages are level** ([`roadmap`]): one id a row of the
+//!   milestones, in its milestone's page; one heading a page, its own
+//!   milestone's; a ledger of the shares done that names the pages' rows,
+//!   each once with a share, in their order; a row its item and at most one
+//!   dated line of state, within a bound of bytes;
 //! - **one number, one rule** ([`numbered`]): two rules of one paragraph
 //!   of the rulebook under the same number;
 //! - **the decisions agree with their index and with one another**
@@ -41,6 +45,7 @@ pub(crate) mod ids;
 mod numbered;
 mod questions;
 mod references;
+mod roadmap;
 
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -146,6 +151,7 @@ fn leading_digits(text: &str) -> &str {
 
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut findings = ids::check(tree);
+    findings.extend(roadmap::check(tree));
     findings.extend(numbered::check(tree));
     questions::check(tree, &mut findings);
     let records = decisions::read(tree, &mut findings);
@@ -177,8 +183,21 @@ const QUESTIONS_LEVEL: &str =
 /// The measurements' index of a tree that keeps the rule.
 const MEASUREMENTS_LEVEL: &str = "| [0001](0001-a.md) | a |\n";
 
-/// The roadmap of a tree that keeps the rule.
-const ROADMAP_LEVEL: &str = "| M0.1 | a |\n";
+/// The roadmap's milestone page of a tree that keeps the rule.
+const ROADMAP_LEVEL: (&str, &str) = ("docs/planning/roadmap/M0.md", "# M0 -- A\n| M0.1 | a |\n");
+
+/// The roadmap's opening page of a tree that keeps the rule.
+const ROADMAP_INDEX: (&str, &str) = ("docs/planning/roadmap/README.md", "# Roadmap\n");
+
+/// The roadmap's table of what was dropped or changed of a tree that keeps
+/// the rule.
+const ROADMAP_TABLE: (&str, &str) = (
+    "docs/planning/roadmap/dropped-or-changed.md",
+    "# Dropped or changed\n",
+);
+
+/// The roadmap's ledger of the shares done of a tree that keeps the rule.
+const ROADMAP_LEDGER: (&str, &str) = ("docs/planning/roadmap/done.tsv", "M0.1\t40\n");
 
 /// The second decision of a tree that keeps the rule.
 const SECOND_LEVEL: &str = "# 0002 -- The second\n\n**Date:** 2026-12-02 · **Status:** accepted · \
@@ -189,8 +208,10 @@ const SECOND_LEVEL: &str = "# 0002 -- The second\n\n**Date:** 2026-12-02 · **St
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}8 records",
-    holds: "the records are level: one id a row of an index, one heading a milestone of the \
-            roadmap, one number a rule of a paragraph, \
+    holds: "the records are level: one id a row of an index, one page and one heading a \
+            milestone of the roadmap, its rows each in its milestone's page, a ledger of shares \
+            that names its rows, a row its item and one dated line of state, one number a rule \
+            of a paragraph, \
             the decisions agree with their index and with one another, the questions' relations \
             are said by both their rows, and every reference to a decision or a numbered rule \
             resolves",
@@ -212,7 +233,10 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/decisions/0002-second.md", SECOND_LEVEL),
                 ("docs/QUESTIONS.md", "| Q-1 | a |\n| Q-1 | b |\n"),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
             ],
             links: &[],
         },
@@ -224,7 +248,10 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/decisions/0002-second.md", SECOND_LEVEL),
                 ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
             ],
             links: &[],
         },
@@ -241,7 +268,10 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/decisions/0002-second.md", SECOND_LEVEL),
                 ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
             ],
             links: &[],
         },
@@ -257,7 +287,10 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
             ],
             links: &[],
         },
@@ -275,7 +308,10 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/decisions/0002-second.md", SECOND_LEVEL),
                 ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
             ],
             links: &[],
         },
@@ -288,7 +324,10 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/decisions/0002-second.md", SECOND_LEVEL),
                 ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
                 (
                     "crates/atomos-x/src/lib.rs",
                     "//! The daemon's (decision 0215).\n",
@@ -305,7 +344,10 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/decisions/0002-second.md", SECOND_LEVEL),
                 ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
                 ("ci/x.py", "# CONTRIBUTING §5d rule 47\n"),
             ],
             links: &[],
@@ -320,9 +362,12 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
                 (
-                    "docs/planning/roadmap.md",
-                    "## M0 -- A\n| M0.1 | a |\n## M0 -- A\n| M0.2 | b |\n",
+                    "docs/planning/roadmap/M0.md",
+                    "# M0 -- A\n| M0.1 | a |\n# M0 -- A\n| M0.2 | b |\n",
                 ),
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
             ],
             links: &[],
         },
@@ -338,7 +383,10 @@ pub(crate) const RULE: Rule = Rule {
                     "| Q-1 | a |\n| Q-2 | b; supersedes Q-1 |\n",
                 ),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
             ],
             links: &[],
         },
@@ -354,7 +402,10 @@ pub(crate) const RULE: Rule = Rule {
                     "| Q-1 | a **Superseded 2026-12-01 by Q-2** |\n| Q-2 | b |\n",
                 ),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
             ],
             links: &[],
         },
@@ -372,7 +423,123 @@ pub(crate) const RULE: Rule = Rule {
                      Q-1\tQ-2\tuntil: 2027-01-31\trow: M3.1\tits lane marks it\n",
                 ),
                 ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a row in two milestones' pages",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                ROADMAP_LEVEL,
+                (
+                    "docs/planning/roadmap/M1.md",
+                    "# M1 -- B\n| M0.1 | a again |\n",
+                ),
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a share done written in the row's own column",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                (
+                    "docs/planning/roadmap/M0.md",
+                    "# M0 -- A\n| M0.1 | a | 3 | 40 | x |\n",
+                ),
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a row with a second dated paragraph",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                (
+                    "docs/planning/roadmap/M0.md",
+                    "# M0 -- A\n| M0.1 | a **Amended 2026-12-20** b **State 2026-12-24:** built \
+                     | 1 | x |\n",
+                ),
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a share in the ledger for a row no page holds",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                ROADMAP_LEVEL,
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                (ROADMAP_LEDGER.0, "M0.1\t40\nM9.9\t5\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a share done written as a per cent in a column of its own",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                (
+                    "docs/planning/roadmap/M0.md",
+                    "# M0 -- A\n| M0.1 | a | 12 | 60 % | x |\n",
+                ),
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a share done written before the Days in a column of its own",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                (
+                    "docs/planning/roadmap/M0.md",
+                    "# M0 -- A\n| M0.1 | a | 60% | 12 | x |\n",
+                ),
+                ROADMAP_INDEX,
+                ROADMAP_TABLE,
+                ROADMAP_LEDGER,
             ],
             links: &[],
         },
@@ -386,7 +553,10 @@ pub(crate) const RULE: Rule = Rule {
             ("docs/decisions/0002-second.md", SECOND_LEVEL),
             ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
             ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
-            ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+            ROADMAP_LEVEL,
+            ROADMAP_INDEX,
+            ROADMAP_TABLE,
+            ROADMAP_LEDGER,
             (
                 "crates/atomos-x/src/lib.rs",
                 "//! As decisions 0001 and 0002 say, and [the second](../../docs/decisions/\
@@ -405,7 +575,10 @@ pub(crate) const RULE: Rule = Rule {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{ID, RULE, document, leading_digits, line_of, prose};
+    use super::{
+        ID, ROADMAP_INDEX, ROADMAP_LEDGER, ROADMAP_TABLE, RULE, document, leading_digits, line_of,
+        prose,
+    };
     use crate::Tree;
 
     /// Text for the documents the rule parses: any characters, or the
@@ -419,18 +592,21 @@ mod tests {
         ]
     }
 
+    /// What the rule finds in its breaker `index`'s tree, each finding said
+    /// whole.
+    fn said(index: usize) -> Vec<String> {
+        (RULE.check)(&RULE.breakers[index].tree())
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
     /// Technique: one breaker for each kind of drift, its finding read
     /// whole. Oracle: CONTRIBUTING §8, "The records are level with one
     /// another", and the decisions' Shape -- what is wrong, where, and what
     /// to do -- for the case the breaker lays.
     #[test]
     fn each_breaker_is_found_where_it_breaks_and_said_so() {
-        let said = |index: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[index].tree())
-                .iter()
-                .map(ToString::to_string)
-                .collect()
-        };
         assert_eq!(
             said(0),
             [
@@ -485,9 +661,10 @@ mod tests {
         assert_eq!(
             said(7),
             [
-                "docs/planning/roadmap.md:3:1: the milestone M0 has 2 headings, lines 1, 3: a \
-              milestone is one section -- move the later section's rows into the first one's \
-              table by their numbers, and drop the later heading (C-RECORDS-1, \u{a7}8 records)"
+                "docs/planning/roadmap/M0.md:3:1: a second heading of a milestone, M0, in M0's \
+              page: a milestone is one page, its rows the one table under its one heading -- \
+              move the rows into their milestones' pages by their numbers, and drop the \
+              heading (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
         assert_eq!(
@@ -514,6 +691,66 @@ mod tests {
               (the list only shrinks) (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
+    }
+
+    /// Verifies: C-RECORDS-1. Technique: one breaker for each kind of the
+    /// roadmap's drift, its finding read whole. Oracle: CONTRIBUTING §8 and
+    /// \u{a7}9 -- a row stands once, in its own milestone's page, says one
+    /// dated line of state and no share of its own, and the ledger names
+    /// rows the pages hold.
+    #[test]
+    fn each_roadmap_breaker_is_found_where_it_breaks_and_said_so() {
+        assert_eq!(
+            said(11),
+            [
+                "docs/planning/roadmap/M1.md:2:1: M0.1 stands in another milestone's page: a \
+                 row is found where its number says -- move it into \
+                 docs/planning/roadmap/M0.md's table (C-RECORDS-1, \u{a7}8 records)",
+                "docs/planning/roadmap/M1.md:2:1: M0.1 is the id of 2 rows, \
+                 docs/planning/roadmap/M0.md:2, docs/planning/roadmap/M1.md:2: give the newer \
+                 row the next free id (claim-number.sh), and name it so wherever it is referred \
+                 to (C-RECORDS-1, \u{a7}8 records)"
+            ]
+        );
+        assert_eq!(
+            said(12),
+            [
+                "docs/planning/roadmap/M0.md:2:1: M0.1 holds 5 columns, more than a row's 4, \
+                 `| ID | Item | Days | Source |`: a share done is the landing's statement, in \
+                 docs/planning/roadmap/done.tsv (CONTRIBUTING \u{a7}9), never a column of the \
+                 row -- drop the column, and say the share in the block's report; a bar in an \
+                 item is written `\\|` (C-RECORDS-1, \u{a7}8 records)"
+            ]
+        );
+        assert_eq!(
+            said(13),
+            [
+                "docs/planning/roadmap/M0.md:2:1: M0.1 holds 2 dated marks in bold: a row says \
+                 its item and at most one dated line of state, its mark or `**State \
+                 <YYYY-MM-DD>:**` -- its history stays in Git and in the records it cites \
+                 (C-RECORDS-1, \u{a7}8 records)"
+            ]
+        );
+        assert_eq!(
+            said(14),
+            [
+                "docs/planning/roadmap/done.tsv:2:1: names M9.9, no row of the milestones' \
+                 pages: the ledger names the rows the landings moved (C-RECORDS-1, \u{a7}8 \
+                 records)"
+            ]
+        );
+        for index in [15, 16] {
+            assert_eq!(
+                said(index),
+                [
+                    "docs/planning/roadmap/M0.md:2:1: M0.1 holds 5 columns, more than a row's 4, \
+                     `| ID | Item | Days | Source |`: a share done is the landing's statement, in \
+                     docs/planning/roadmap/done.tsv (CONTRIBUTING \u{a7}9), never a column of the \
+                     row -- drop the column, and say the share in the block's report; a bar in an \
+                     item is written `\\|` (C-RECORDS-1, \u{a7}8 records)"
+                ]
+            );
+        }
     }
 
     /// Technique: partition of a document's bytes -- missing, no UTF-8,
@@ -551,9 +788,10 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Technique: property-based, over arbitrary text in every
         /// document the rule parses -- the rulebook's paragraphs, the
-        /// questions, the measurements' index, the roadmap, the decisions'
-        /// index's rows and the text after them, and two records'
-        /// headers. Oracle: the rule reads any text without a panic, and
+        /// questions, the measurements' index, the roadmap's page and its
+        /// ledger, the decisions' index's rows and the text after them,
+        /// and two records' headers. Oracle: the rule reads any text
+        /// without a panic, and
         /// each finding is §8's, of a file of the tree or one of the
         /// documents it reads, at a line that file has.
         #[test]
@@ -563,6 +801,7 @@ mod tests {
             questions in documentish(),
             measurements in documentish(),
             roadmap in documentish(),
+            ledger in documentish(),
             row in documentish(),
             status in documentish(),
             record in documentish(),
@@ -572,7 +811,10 @@ mod tests {
                 (super::RULEBOOK, format!("## §5d A\n\n{rulebook}")),
                 ("docs/QUESTIONS.md", questions),
                 ("docs/measurements/README.md", measurements),
-                ("docs/planning/roadmap.md", roadmap),
+                ("docs/planning/roadmap/M0.md", roadmap),
+                (ROADMAP_INDEX.0, ROADMAP_INDEX.1.to_owned()),
+                (ROADMAP_TABLE.0, ROADMAP_TABLE.1.to_owned()),
+                (ROADMAP_LEDGER.0, ledger),
                 (
                     super::INDEX,
                     format!("## Index\n\n| [0001](0001-first.md) | {row} |\n{trailer}"),

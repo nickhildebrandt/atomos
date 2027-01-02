@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-23 · **Belongs to:** [the release document's design](the-release-document.md), [decision 0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md), roadmap M14.25
 
-Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's release document, placed under each chapter it contributes to; the chapters are those of the design's table of contents. A section is rendered only once its row is built (M14.25: every feature brings its part). Each row stands once in a chapter; a row merged into or superseded by another is left out, its successor placed in its stead. Rows that belong to no project's document -- atomos's own development, its CI and tooling, the manual and the website -- are not listed. A row added to the roadmap later is placed here by the block that adds it. M14.53, the manual's diagrams, belongs to the manual and has no place here.
+Every row of the [roadmap](roadmap/README.md) of 2026-12-23 that belongs in a project's release document, placed under each chapter it contributes to; the chapters are those of the design's table of contents. A section is rendered only once its row is built (M14.25: every feature brings its part). Each row stands once in a chapter; a row merged into or superseded by another is left out, its successor placed in its stead. Rows that belong to no project's document -- atomos's own development, its CI and tooling, the manual and the website -- are not listed. A row added to the roadmap later is placed here by the block that adds it. M14.53, the manual's diagrams, belongs to the manual and has no place here.
 
 ## F -- First page
 

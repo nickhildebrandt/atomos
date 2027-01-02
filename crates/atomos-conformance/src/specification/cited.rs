@@ -82,11 +82,11 @@ pub const CHECK_DAYS: i64 = crate::technology_register::LOOK_DAYS;
 
 /// The places the rule reads: the book, its inventory among it, the
 /// desktop's rulebook, whose rules are the desktop's requirements, and the
-/// roadmap, whose rows move what a row replaced.
+/// roadmap's pages, whose rows move what a row replaced.
 const PLACES: &[&str] = &[
     super::DIRECTORY,
     super::rulebook::BOOK,
-    atomos_roadmap::PATH,
+    atomos_roadmap::DIRECTORY,
 ];
 
 /// The state of a row, as written.
@@ -546,11 +546,11 @@ fn mover(why: &str) -> Option<&str> {
 /// The day of every case.
 const TODAY: &str = "2026-12-30";
 
-/// The roadmap of the cases: two rows of the milestones.
+/// The roadmap of the cases: a milestone's page of two rows.
 const ROADMAP: (&str, &str) = (
-    atomos_roadmap::PATH,
-    "| ID | Item |\n| --- | --- |\n| M4.12 | the vault | 1 | 0 | x |\n\
-     | M4.13 | the move | 1 | 0 | x |\n",
+    "docs/planning/roadmap/M4.md",
+    "# M4 -- The vault\n\n| ID | Item | Days | Source |\n| --- | --- | --- | --- |\n\
+     | M4.12 | the vault | 1 | x |\n| M4.13 | the move | 1 | x |\n",
 );
 
 /// A page of two requirements, one in force citing `RFC 9000` and one

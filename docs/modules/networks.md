@@ -922,7 +922,7 @@ own names it asks of the project's machine that runs the network it is on,
 which alone knows them (`dns:asks_the_project/<zone>`) -- over TLS on port
 853 under that machine's name on the network, its certificate checked
 against the project's root, and never in the clear
-([M5.132](../planning/roadmap.md), D-20261224-0545); their signatures
+([M5.132](../planning/roadmap/M5.md), D-20261224-0545); their signatures
 unchecked, since nobody signs them, and said among its decisions.
 A laptop that joins the office by DHCP asks Quad9 so, whatever resolver the
 office hands out:

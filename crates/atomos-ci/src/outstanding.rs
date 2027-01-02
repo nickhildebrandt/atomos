@@ -648,11 +648,12 @@ mod tests {
     /// D-20261222-2042: each outstanding check named with its row.
     #[test]
     fn every_requirement_not_built_names_a_row_of_the_roadmap_its_block_and_a_consent() {
-        let roadmap = std::fs::read_to_string(concat!(
+        let files = atomos_roadmap::Files::read(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../docs/planning/roadmap.md"
-        ))
-        .expect("the roadmap read");
+            "/../../docs/planning/roadmap"
+        )))
+        .expect("the roadmap's pages");
+        let roadmap = files.roadmap().milestones();
         let mut seen = BTreeSet::new();
         for requirement in REQUIREMENTS {
             assert!(seen.insert(requirement.what), "{} twice", requirement.what);
@@ -663,10 +664,7 @@ mod tests {
                 consent,
             } = requirement.carrier
             {
-                assert!(
-                    roadmap.contains(&format!("\n| {row} |")),
-                    "{row} is no row of the roadmap"
-                );
+                assert!(roadmap.contains_key(row), "{row} is no row of the roadmap");
                 assert!(!block.is_empty() && !consent.is_empty(), "{row}");
                 let (reason, why) = skip(requirement).expect("a skip");
                 assert!(

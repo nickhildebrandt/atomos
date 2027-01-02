@@ -400,11 +400,7 @@ fn an_entry_names_a_kind_that_should_have_found_it_under_the_entries_header() {
     let check = |text: &str| {
         found(
             &ENTRIES_RULE,
-            &[
-                (LEDGER, text),
-                (atomos_roadmap::PATH, ROADMAP),
-                (BOOK_PAGE, PAGE),
-            ],
+            &[(LEDGER, text), ROADMAP[0], ROADMAP[1], (BOOK_PAGE, PAGE)],
         )
     };
     assert_eq!(
@@ -433,7 +429,7 @@ fn an_entry_names_a_kind_that_should_have_found_it_under_the_entries_header() {
         )]
     );
     assert_eq!(
-        messages(&ENTRIES_RULE, &[(atomos_roadmap::PATH, ROADMAP)]),
+        messages(&ENTRIES_RULE, &[ROADMAP[0], ROADMAP[1]]),
         [
             "the escape ledger is missing: every escaped fault is an entry of it, in the \
              words of a fault (\u{a7}7a rule 14)"
@@ -846,7 +842,8 @@ fn an_entry_s_level_seen_in_and_red_are_held_to_the_book_and_the_roadmap() {
         &ENTRIES_RULE,
         &[
             (LEDGER, &text),
-            (atomos_roadmap::PATH, ROADMAP),
+            ROADMAP[0],
+            ROADMAP[1],
             (BOOK_PAGE, PAGE),
             (specification::README, LEVELS),
         ],
@@ -1100,7 +1097,7 @@ proptest! {
         prop_assert_eq!(escapes(&text).get("ESC-7").copied(), Some(Some(classification)));
         let said = found(
             &ENTRIES_RULE,
-            &[(LEDGER, &text), (atomos_roadmap::PATH, ROADMAP), (BOOK_PAGE, PAGE)],
+            &[(LEDGER, &text), ROADMAP[0], ROADMAP[1], (BOOK_PAGE, PAGE)],
         );
         prop_assert_eq!(
             said.is_empty(),
@@ -1155,7 +1152,8 @@ proptest! {
             &ENTRIES_RULE,
             &[
                 (LEDGER, &text),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],

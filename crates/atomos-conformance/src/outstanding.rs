@@ -72,8 +72,9 @@ const DRIVER: &str = "crates/atomos-ci/Cargo.toml";
 /// under the rule's third way.
 const ITSELF: &str = "crates/atomos-conformance/src/outstanding.rs";
 
-/// The roadmap, whose rows build what the table names as not built.
-const ROADMAP: &str = atomos_roadmap::PATH;
+/// The roadmap's directory, whose rows build what the table names as not
+/// built: its milestones' pages and the ledger of the shares done.
+const ROADMAP: &str = atomos_roadmap::DIRECTORY;
 
 /// The owner's decisions not yet in a record, each an entry `| D-<id> |`.
 const DECIDED: &str = "docs/planning/decided.md";
@@ -316,7 +317,7 @@ impl Records {
         Self {
             questions: text(QUESTIONS).map(|text| questions(&text)),
             decided: text(DECIDED).map(|text| decided(&text)),
-            roadmap: text(ROADMAP).map(|text| atomos_roadmap::milestones(&text)),
+            roadmap: crate::roadmap::held(tree).map(|roadmap| roadmap.milestones()),
         }
     }
 
@@ -360,7 +361,7 @@ impl Records {
     fn row_wrong(&self, row: &str) -> Option<String> {
         let Some(roadmap) = &self.roadmap else {
             return Some(format!(
-                "{ROADMAP} is not there: the row {row} cannot be read"
+                "{ROADMAP} holds no milestone's page: the row {row} cannot be read"
             ));
         };
         match roadmap.get(row) {
@@ -373,17 +374,11 @@ impl Records {
                  its work went to, with the owner's grant",
                 mark.verb()
             )),
-            Some(Milestone { done, .. }) => match done.as_deref().map(str::parse::<u32>) {
-                Some(Ok(share)) if share >= BUILT_SHARE => Some(format!(
-                    "{row} is built ({share} %): the check is there -- name the stages that \
-                     carry the requirement, `Carrier::Stages`, and take the skip off"
-                )),
-                Some(Ok(_)) => None,
-                _ => Some(format!(
-                    "{row} says no share done: give the row its Done column, a whole number of \
-                     per cent"
-                )),
-            },
+            Some(Milestone { share, .. }) if u32::from(*share) >= BUILT_SHARE => Some(format!(
+                "{row} is built ({share} %): the check is there -- name the stages that carry the \
+                 requirement, `Carrier::Stages`, and take the skip off"
+            )),
+            Some(_) => None,
         }
     }
 }
@@ -501,17 +496,20 @@ fn added(change: &Change<'_>) -> Vec<Finding> {
 /// The day every case is judged on.
 const DAY: &str = "2026-12-31";
 
-/// The roadmap of the cases: a row open, one built, one at the last share
-/// short of built, one dropped and one without a share.
-const CASE_ROADMAP: (&str, &str) = (
-    ROADMAP,
-    "| ID | Item | Days | Done | Source |\n|----|------|------|------|--------|\n\
-     | M0.1 | open | 1 | 0 | case |\n\
-     | M0.2 | built | 1 | 90 | case |\n\
-     | M0.3 | nearly built | 1 | 89 | case |\n\
-     | M0.4 | gone **Dropped 2026-12-20** (owner): its reason | 0 | 0 | case |\n\
-     | M0.5 | without a share | 1 | soon | case |\n",
-);
+/// The roadmap of the cases, its milestone's page and the ledger of the
+/// shares done: a row open, one built, one at the last share short of
+/// built, and one dropped.
+const CASE_ROADMAP: [(&str, &str); 2] = [
+    (
+        "docs/planning/roadmap/M0.md",
+        "# M0 -- The cases\n\n| ID | Item | Days | Source |\n|----|------|------|--------|\n\
+         | M0.1 | open | 1 | case |\n\
+         | M0.2 | built | 1 | case |\n\
+         | M0.3 | nearly built | 1 | case |\n\
+         | M0.4 | gone **Dropped 2026-12-20** (owner): its reason | 0 | case |\n",
+    ),
+    (atomos_roadmap::DONE, "M0.2\t90\nM0.3\t89\n"),
+];
 
 /// The owner's questions of the cases: one settled that grants the table
 /// its first skips, one settled that names `outstanding` and that no table
@@ -550,7 +548,8 @@ const TWO: &str = "const Q1: &str = \"Q-1 (the owner)\";\n\
 /// not laid.
 const BASE_TWO: &[(&str, &str)] = &[
     CASE_DRIVER,
-    CASE_ROADMAP,
+    CASE_ROADMAP[0],
+    CASE_ROADMAP[1],
     CASE_QUESTIONS,
     CASE_DECIDED,
     (TABLE, TWO),
@@ -560,7 +559,8 @@ const BASE_TWO: &[(&str, &str)] = &[
 const LAID_TWO: &[(&str, &str)] = &[
     CASE_DRIVER,
     CASE_ITSELF,
-    CASE_ROADMAP,
+    CASE_ROADMAP[0],
+    CASE_ROADMAP[1],
     CASE_QUESTIONS,
     CASE_DECIDED,
     (TABLE, TWO),
@@ -574,7 +574,8 @@ const BREAKERS: &[Pair] = &[
         base: BASE_TWO,
         tree: &[
             CASE_DRIVER,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -592,7 +593,8 @@ const BREAKERS: &[Pair] = &[
         base: BASE_TWO,
         tree: &[
             CASE_DRIVER,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -610,7 +612,8 @@ const BREAKERS: &[Pair] = &[
         base: BASE_TWO,
         tree: &[
             CASE_DRIVER,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -628,7 +631,8 @@ const BREAKERS: &[Pair] = &[
         base: BASE_TWO,
         tree: &[
             CASE_DRIVER,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -648,7 +652,8 @@ const BREAKERS: &[Pair] = &[
         tree: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -671,7 +676,8 @@ const BREAKERS: &[Pair] = &[
         tree: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -695,7 +701,8 @@ const BREAKERS: &[Pair] = &[
         tree: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -719,7 +726,8 @@ const BREAKERS: &[Pair] = &[
         tree: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -743,7 +751,8 @@ const BREAKERS: &[Pair] = &[
         tree: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -766,7 +775,8 @@ const BREAKERS: &[Pair] = &[
         tree: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (TABLE, "pub const REQUIREMENTS: &[Requirement] = &[42];\n"),
@@ -780,10 +790,17 @@ const PASSERS: &[Pair] = &[
     Pair {
         name: "the table brought in before the rule was laid, by the consents it came with",
         says: "",
-        base: &[CASE_DRIVER, CASE_ROADMAP, CASE_QUESTIONS, CASE_DECIDED],
+        base: &[
+            CASE_DRIVER,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
+            CASE_QUESTIONS,
+            CASE_DECIDED,
+        ],
         tree: &[
             CASE_DRIVER,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -805,7 +822,8 @@ const PASSERS: &[Pair] = &[
         tree: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -826,14 +844,16 @@ const PASSERS: &[Pair] = &[
         base: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
         ],
         tree: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -852,7 +872,8 @@ const PASSERS: &[Pair] = &[
         tree: &[
             CASE_DRIVER,
             CASE_ITSELF,
-            CASE_ROADMAP,
+            CASE_ROADMAP[0],
+            CASE_ROADMAP[1],
             CASE_QUESTIONS,
             CASE_DECIDED,
             (
@@ -943,14 +964,14 @@ mod tests {
         );
         assert_eq!(
             none.row_wrong("M0.1").as_deref(),
-            Some("docs/planning/roadmap.md is not there: the row M0.1 cannot be read")
+            Some("docs/planning/roadmap/ holds no milestone's page: the row M0.1 cannot be read")
         );
         let mut tree = Tree::new();
         tree.insert("docs/QUESTIONS.md", "| Q-1 | settled |\n");
         tree.insert(
-            "docs/planning/roadmap.md",
-            "| ID | Item | Days | Done | Source |\n|----|------|------|------|--------|\n\
-             | M0.1 | open | 1 | 0 | case |\n| M0.5 | without a share | 1 | soon | case |\n",
+            "docs/planning/roadmap/M0.md",
+            "# M0 -- The cases\n\n| ID | Item | Days | Source |\n|----|------|------|--------|\n\
+             | M0.1 | open | 1 | case |\n",
         );
         let records = Records::of(&tree);
         assert_eq!(records.consent_wrong("Q-1"), None);
@@ -966,11 +987,6 @@ mod tests {
         assert_eq!(
             records.row_wrong("M9.9").as_deref(),
             Some("M9.9 is no row of the roadmap's milestones")
-        );
-        assert!(
-            records
-                .row_wrong("M0.5")
-                .is_some_and(|wrong| wrong.starts_with("M0.5 says no share done"))
         );
         assert_eq!(records.row_wrong("M0.1"), None);
     }

@@ -16,12 +16,14 @@ use atomos_conformance::{CHANGE_RULES, Day, History, Step, Tree, check_history, 
 /// The list the input is.
 const PATH: &str = "ci/fuzzed.tsv";
 
-/// The records a debt and a grant point into.
-const RECORDS: [(&str, &str); 2] = [
+/// The records a debt and a grant point into: the roadmap's milestone page
+/// and its ledger of the shares done, and the questions.
+const RECORDS: [(&str, &str); 3] = [
     (
-        "docs/planning/roadmap.md",
-        "| M0.7 | built | 1 | 90 | x |\n| M0.8 | planned | 1 | 0 | x |\n",
+        "docs/planning/roadmap/M0.md",
+        "| M0.7 | built | 1 | x |\n| M0.8 | planned | 1 | x |\n",
     ),
+    ("docs/planning/roadmap/done.tsv", "M0.7\t90\n"),
     (
         "docs/QUESTIONS.md",
         "| Q-1 | granted for `ci/fuzzed.tsv` |\n| Q-2 | **Open** |\n| Q-3 | granted elsewhere |\n",

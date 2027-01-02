@@ -23,7 +23,7 @@ it says otherwise. Quoted upstream strings keep their Unicode punctuation
 (`—`, `…`, `×`, `‘’`, `“”`) because they are msgids; everything else is
 ASCII.
 
-Roadmap row M22.24 (`docs/planning/roadmap.md:1275`) fixes the frame: the
+Roadmap row M22.24 (`docs/planning/roadmap/M22.md`) fixes the frame: the
 Console is ported on `vte4`, its UI sandboxed, the user's host shell
 started by a host-spawn service as the user's own service with the PTY
 passed in (R22.16, `docs/desktop/rules.md:990-993`); titles, paths and

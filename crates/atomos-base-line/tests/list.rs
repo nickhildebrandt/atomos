@@ -8,9 +8,11 @@
 //! target's seed.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use atomos_recipe::list::{Disposition, Library, Package, RecipeList};
 use atomos_recipe::reason::Reason;
+use atomos_roadmap::{DONE, Files, Roadmap};
 use atomos_testkit::golden;
 use proptest::prelude::*;
 
@@ -195,6 +197,10 @@ fn chromium_s_own_vulkan_loader_provides_nothing_to_the_loader_s_search() {
     );
 }
 
+/// The roadmap's directory in the repository: a page each milestone,
+/// `M<n>.md`, and the ledger of the shares done, `done.tsv`.
+const ROADMAP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/planning/roadmap");
+
 /// Requirement: a library is planned, and a source left out by a row, by
 /// a row of the roadmap that is not done, so that each is someone's work
 /// still to do; a replacement names the row that builds it, and while that
@@ -202,15 +208,15 @@ fn chromium_s_own_vulkan_loader_provides_nothing_to_the_loader_s_search() {
 /// entry names its crate, which the workspace has, and no library atomos's
 /// programs link of it (M24.8: "so no library is missed again";
 /// C-RECIPES-3; the coordinator's ruling of 2026-12-29). Technique: the
-/// repository's data. Oracle: docs/planning/roadmap.md's rows, each a
-/// table line opening with its identifier, its Done column the fourth;
-/// the workspace's crates.
+/// repository's data. Oracle: the roadmap's milestones' rows and their
+/// shares done, as its one reader reads the pages and the ledger
+/// (`atomos-roadmap`); the workspace's crates.
 #[test]
 fn every_plan_replacement_and_source_left_out_by_a_row_names_an_open_row() {
-    let roadmap =
-        std::fs::read_to_string(std::path::Path::new(HERE).join("../../docs/planning/roadmap.md"))
-            .expect("the roadmap");
-    let open = open_rows(&roadmap);
+    let files = Files::read(Path::new(ROADMAP))
+        .unwrap_or_else(|unread| panic!("the roadmap: {}", atomos_error::said(&unread)));
+    let open_rows = open_rows(&files.roadmap());
+    let open: BTreeSet<&str> = open_rows.iter().map(String::as_str).collect();
     let list = list();
     let planned = planned_rows(&list);
     assert_ne!(planned.len(), 0);
@@ -352,8 +358,15 @@ fn every_decision_and_measurement_the_list_names_is_written_down() {
         written.push_str(&std::fs::read_to_string(&path).expect("a record"));
     }
     let questions = std::fs::read_to_string(docs.join("QUESTIONS.md")).expect("the questions");
-    written
-        .push_str(&std::fs::read_to_string(docs.join("planning/roadmap.md")).expect("the roadmap"));
+    let mut pages: Vec<std::path::PathBuf> = std::fs::read_dir(docs.join("planning/roadmap"))
+        .expect("the roadmap's pages")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "md"))
+        .collect();
+    pages.sort();
+    for page in pages {
+        written.push_str(&std::fs::read_to_string(page).expect("a page of the roadmap"));
+    }
     let measured: BTreeSet<String> = std::fs::read_dir(docs.join("measurements"))
         .expect("the measurements")
         .filter_map(|entry| {
@@ -428,33 +441,37 @@ fn a_register_entry_is_named_only_by_its_whole_identifier() {
     assert!(!names_whole("nothing", "D-20261223-0556"));
 }
 
-/// Requirement: a row whose Done column says 100 is no open row, nor is a
-/// line that is no row; a row below 100 is (C-RECIPES-3). Technique: one
-/// table of each case, the Item cell holding the separator once. Oracle:
-/// the roadmap's columns, ID, Item, Days, Done, Source.
+/// Requirement: a row the ledger of the shares done says 100 for is no
+/// open row, nor is a line that is no row; a row below 100, or one the
+/// ledger has no line for, is (C-RECIPES-3). Technique: one page of each
+/// case, the Item cell holding the separator once. Oracle: the roadmap's
+/// columns, ID, Item, Days, Source, and its ledger, a row and its share a
+/// line under its comment lines.
 #[test]
 fn a_done_row_is_no_open_row() {
-    let roadmap = "| ID | Item | Days | Done | Source |\n\
-                   | --- | --- | --- | --- | --- |\n\
-                   | M24.5 | done | 3 | 100 | a |\n\
-                   | M24.6 | half | 3 | 50 | a |\n\
-                   | M24.7 | a | b | c | 4 | 0 | a |\n\
-                   M24.9 | no row | 1 | 0 | a |\n";
-    assert_eq!(open_rows(roadmap), BTreeSet::from(["M24.6", "M24.7"]));
+    let page = "# M24 -- The own base\n\n| ID | Item | Days | Source |\n\
+                | --- | --- | --- | --- |\n\
+                | M24.5 | done | 3 | a |\n\
+                | M24.6 | half | 3 | a |\n\
+                | M24.7 | a | b | 4 | a |\n\
+                | M24.8 | not begun | 1 | a |\n\
+                M24.9 | no row | 1 | a |\n";
+    let ledger = "# The shares done.\nM24.5\t100\nM24.6\t50\nM24.7\t20\n";
+    let roadmap = Roadmap::new([("docs/planning/roadmap/M24.md", page), (DONE, ledger)]);
+    assert_eq!(
+        open_rows(&roadmap),
+        BTreeSet::from(["M24.6", "M24.7", "M24.8"].map(str::to_owned))
+    );
 }
 
-/// The rows of `roadmap` whose Done column is below 100: each table line
-/// opening with its identifier, read from its end, since an item may hold
-/// the column separator.
-fn open_rows(roadmap: &str) -> BTreeSet<&str> {
+/// The rows of the roadmap `roadmap`'s milestones that are not done: each
+/// row its one reader reads, but one whose share the ledger says is 100.
+fn open_rows(roadmap: &Roadmap<'_>) -> BTreeSet<String> {
     roadmap
-        .lines()
-        .filter_map(|line| line.strip_prefix("| "))
-        .filter_map(|line| {
-            let (row, _) = line.split_once(" | ")?;
-            let done: u8 = line.rsplit(" | ").nth(1)?.trim().parse().ok()?;
-            (done < 100).then_some(row)
-        })
+        .milestones()
+        .into_iter()
+        .filter(|(_, milestone)| milestone.share < 100)
+        .map(|(row, _)| row)
         .collect()
 }
 

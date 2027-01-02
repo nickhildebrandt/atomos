@@ -33,7 +33,7 @@ hand `macros.rs`, both inside `raw`) · **Keeps:** the owner's `libc`
 D-20261227-2012-3 (libinput stays, with a binding of atomos's own),
 [0300](0300-the-exit-from-debian.md)'s plan of 2026-12-24 (zlib and bzip2
 through the one shared library) · **Roadmap:**
-[M0.620](../planning/roadmap.md) (bindingstandard)
+[M0.620](../planning/roadmap/M0.md) (bindingstandard)
 
 ## Context
 

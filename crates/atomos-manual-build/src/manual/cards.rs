@@ -97,8 +97,12 @@ mod tests {
     fn the_roadmap() -> Roadmap {
         let at = Path::new(crate::manual::SOURCE)
             .join("..")
-            .join(atomos_roadmap::PATH);
-        roadmap(&std::fs::read_to_string(at).expect("the roadmap is there"))
+            .join(atomos_roadmap::DIRECTORY);
+        roadmap(
+            &atomos_roadmap::Files::read(&at)
+                .expect("the roadmap is there")
+                .roadmap(),
+        )
     }
 
     /// Verifies: REQ-STATUS-33. Technique: partition. Oracle: specification.

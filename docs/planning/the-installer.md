@@ -10,7 +10,7 @@
 > Setup), [decision 0054](../decisions/0054-zfs-the-one-filesystem.md) (ZFS
 > the one filesystem), [the requirements](../requirements.md) and Q-273 (a
 > class's machines named by derivation) replaced. What holds is atomos
-> Setup's rows of the [roadmap](roadmap.md) (M8.24, M8.29 to M8.32),
+> Setup's rows of the [roadmap](roadmap/README.md) (M8.24, M8.29 to M8.32),
 > [decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md),
 > [atomos Setup's module page](../modules/setup.md), [the
 > disks](../output/disks.md) and the manual's page of how a machine is

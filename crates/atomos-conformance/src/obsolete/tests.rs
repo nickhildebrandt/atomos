@@ -172,8 +172,8 @@ fn requirements() -> BTreeMap<String, Requirement> {
 }
 
 /// The base's records: a settled question, an open one, a registered
-/// decision, roadmap rows open, built and without a share, and the
-/// quarantine's ledger of one test.
+/// decision, a roadmap row open and one built, and the quarantine's ledger
+/// of one test.
 fn records() -> Records {
     Records {
         questions: BTreeMap::from([("Q-1".to_owned(), false), ("Q-2".to_owned(), true)]),
@@ -181,7 +181,7 @@ fn records() -> Records {
         said: BTreeMap::from([
             (
                 "Q-1".to_owned(),
-                " **Decided.** The old paths go with M0.1, M0.2, M0.3 and M0.9. |".to_owned(),
+                " **Decided.** The old paths go with M0.1, M0.2 and M0.9. |".to_owned(),
             ),
             ("Q-2".to_owned(), " **Open.** |".to_owned()),
             (
@@ -189,11 +189,7 @@ fn records() -> Records {
                 " the owner: what M0.1 removes |\n".to_owned(),
             ),
         ]),
-        roadmap: BTreeMap::from([
-            ("M0.1".to_owned(), Some("0".to_owned())),
-            ("M0.2".to_owned(), Some("90".to_owned())),
-            ("M0.3".to_owned(), None),
-        ]),
+        roadmap: BTreeMap::from([("M0.1".to_owned(), 0), ("M0.2".to_owned(), 90)]),
         flaky: Some(BTreeSet::from(["a/lib/a/old::wobbly".to_owned()])),
     }
 }
@@ -254,7 +250,7 @@ fn alone(kind: &str, name: &str, decision: &str, until: &str, row: &str) -> Vec<
 #[test]
 fn each_refusal_of_the_rule_is_one_row_of_its_decision_table() {
     let table: Vec<Case> = [days_and_records(), names(), classes()].concat();
-    assert_eq!(table.len(), 27);
+    assert_eq!(table.len(), 26);
     for (case, found, expected) in table {
         assert_eq!(found, expected, "{case}");
         // Each refusal says what to do, by its own words.
@@ -335,15 +331,7 @@ fn days_and_records() -> Vec<Case> {
             alone("test", ORDINARY, "Q-1", FOURTEEN, "M0.2"),
             vec![Refusal::Built {
                 row: "M0.2".to_owned(),
-                done: "90".to_owned(),
-            }],
-        ),
-        (
-            "point 1: a row without a share",
-            alone("test", ORDINARY, "Q-1", FOURTEEN, "M0.3"),
-            vec![Refusal::Built {
-                row: "M0.3".to_owned(),
-                done: "none".to_owned(),
+                share: 90,
             }],
         ),
     ]
@@ -746,9 +734,10 @@ fn a_decision_is_registered_only_by_its_own_entry_in_the_base_s_register() {
         "| Q-1 | **A.** settled, D-20261224-0204 |\n| Q-2 | **Open.** |\n",
     );
     base.insert(
-        "docs/planning/roadmap.md",
-        "| M0.1 | an item | 1 | 0 | x |\n",
+        "docs/planning/roadmap/M0.md",
+        "| M0.1 | an item | 1 | x |\n",
     );
+    base.insert("docs/planning/roadmap/done.tsv", "M0.1\t40\n");
     let records = Records::read(&base);
     assert_eq!(
         records.registered,
@@ -768,10 +757,7 @@ fn a_decision_is_registered_only_by_its_own_entry_in_the_base_s_register() {
         Some(" the owner's rule |\n")
     );
     assert_eq!(records.said.get("D-20261224-0159"), None);
-    assert_eq!(
-        records.roadmap.get("M0.1").cloned().flatten().as_deref(),
-        Some("0")
-    );
+    assert_eq!(records.roadmap.get("M0.1"), Some(&40));
     // The quarantine's ledger: its tests, none where the base has none, and
     // no set where it does not read.
     assert_eq!(records.flaky, Some(BTreeSet::new()));
@@ -1044,9 +1030,7 @@ fn a_decision_stands_for_a_row_only_where_its_record_names_the_row_or_the_thing(
         records.questions.insert("Q-555".to_owned(), false);
         records.registered.insert("D-20261229-1500".to_owned());
         records.said.insert(decision.to_owned(), said.to_owned());
-        records
-            .roadmap
-            .insert("M22.26".to_owned(), Some("0".to_owned()));
+        records.roadmap.insert("M22.26".to_owned(), 0);
         let entered = BTreeMap::new();
         judged(
             &[entry(3, "test", ORDINARY, decision, FOURTEEN, "M22.26")],

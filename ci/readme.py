@@ -27,9 +27,10 @@ where one is wrong. What it holds:
   the machine the commit under test under exactly that address.
 - *The status is the roadmap's.* Every row of the table under `## Status`
   is `| <capability> | <status> <!-- roadmap: <id> ... --> |`: each id a
-  row of docs/planning/roadmap.md, and the status what their share done
-  makes it -- `Available` where every one is complete, `Planned` where none
-  is begun, `In progress` otherwise.
+  row of a milestone's page in docs/planning/roadmap/, and the status what
+  their share done in the roadmap's ledger, done.tsv, makes it --
+  `Available` where every one is complete, `Planned` where none is begun,
+  `In progress` otherwise.
 
 `steps` writes the blocks of STEPS, in order, as one script for bash, each
 after a line that says which step begins.
@@ -40,7 +41,9 @@ import re
 import sys
 
 README = "README.md"
-ROADMAP = "docs/planning/roadmap.md"
+ROADMAP = "docs/planning/roadmap/"
+LEDGER = "docs/planning/roadmap/done.tsv"
+MILESTONE_PAGE = re.compile(r"^M\d+\.md$")
 MANIFEST = "Cargo.toml"
 
 # The steps a new Debian 13 machine runs, in the README's order: the source
@@ -109,19 +112,24 @@ def workspace_repository(manifest):
     return None
 
 
-def roadmap_done(text):
-    """Every roadmap row's id and its share done, from the right, since an
-    item's text may hold a ` | ` of its own."""
+def roadmap_done(pages, ledger):
+    """Every roadmap row's id, from the milestones' pages, and its share
+    done, from the ledger: a row the ledger has no line for has none done, a
+    line whose share is no number is None."""
     done = {}
-    for line in text.splitlines():
-        match = ROADMAP_ROW.match(line)
-        if not match:
+    for text in pages:
+        for line in text.splitlines():
+            match = ROADMAP_ROW.match(line)
+            if match:
+                done[match.group(1)] = 0.0
+    for line in ledger.splitlines():
+        row, _, share = line.partition("\t")
+        if row not in done:
             continue
-        cells = line.rstrip().rstrip("|").rstrip().split(" | ")
         try:
-            done[match.group(1)] = float(cells[-2])
-        except (IndexError, ValueError):
-            done[match.group(1)] = None
+            done[row] = float(share)
+        except ValueError:
+            done[row] = None
     return done
 
 
@@ -255,13 +263,15 @@ ci/release-package.sh --compile target/debian
 | None | Planned <!-- roadmap: M1.3 --> |
 """
 
-ROADMAP_FIXED = """| ID | Item | Days | Done | Source |
-| --- | --- | --- | --- | --- |
-| M1.1 | a `x | y` in it | 1 | 100 | here |
-| M1.2 | b | 0.5 | 100 | here |
-| M1.3 | c | 2 | 0 | here |
-| M1.4 | d | 2 | soon | here |
+ROADMAP_FIXED = """| ID | Item | Days | Source |
+| --- | --- | --- | --- |
+| M1.1 | a `x | y` in it | 1 | here |
+| M1.2 | b | 0.5 | here |
+| M1.3 | c | 2 | here |
+| M1.4 | d | 2 | here |
 """
+
+LEDGER_FIXED = "M1.1\t100\nM1.2\t100\nM1.4\tsoon\n"
 
 FIXED = [
     (GOOD, []),
@@ -276,9 +286,9 @@ FIXED = [
     (GOOD.replace("| None | Planned", "| None | Soon"),
      ["README.md:32: \"Soon\" is no status; one of Available, In progress, Planned"]),
     (GOOD.replace("roadmap: M1.3 -->", "roadmap: M9.9 -->"),
-     ["README.md:32: M9.9 is no row of docs/planning/roadmap.md"]),
+     ["README.md:32: M9.9 is no row of docs/planning/roadmap/"]),
     (GOOD.replace("roadmap: M1.3 -->", "roadmap: M1.4 -->"),
-     ["README.md:32: M1.4 has no share done that can be read in docs/planning/roadmap.md"]),
+     ["README.md:32: M1.4 has no share done that can be read in docs/planning/roadmap/"]),
     (GOOD.replace(" <!-- roadmap: M1.3 -->", ""),
      ["README.md:32: a status row is `| <capability> | <status> <!-- roadmap: <id> ... --> |`"]),
     (GOOD.replace("```sh\nsudo", "  ```sh\nsudo"),
@@ -298,7 +308,7 @@ STEPS_FIXED = (
 def fixed():
     """What FIXED answers wrongly, a line each."""
     wrong = []
-    roadmap = roadmap_done(ROADMAP_FIXED)
+    roadmap = roadmap_done([ROADMAP_FIXED], LEDGER_FIXED)
     for readme, want in FIXED:
         got, _ = findings(readme, "https://example.org/x", roadmap)
         if got != want:
@@ -330,7 +340,14 @@ def main(argv):
     if repository is None:
         print(f"FAIL\t{MANIFEST} names no repository in [workspace.package]")
         return 1
-    found, counted = findings(readme, repository, roadmap_done(read(root, ROADMAP)))
+    found, counted = findings(
+        readme,
+        repository,
+        roadmap_done(
+            [read(root, ROADMAP + name) for name in sorted(os.listdir(os.path.join(root, ROADMAP))) if MILESTONE_PAGE.match(name)],
+            read(root, LEDGER),
+        ),
+    )
     for line in found:
         print(line)
     print("inspected {} steps, {} rows".format(*counted))

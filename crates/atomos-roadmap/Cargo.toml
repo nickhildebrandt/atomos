@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace"
+description = "The workspace's one reader of the roadmap, docs/planning/roadmap/: its milestones' pages, their rows by their id, page, line and part, each row's share done from the ledger the landings write, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace but its reader of tables"
 
 [package.metadata.atomos]
 # Read by the CI's rules, the manual's build and the tests of other
@@ -17,8 +17,13 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The ledger of the shares done, a table read by the workspace's one
+# reader of tables.
+atomos-tsv = { workspace = true }
 # The calendar a mark's day is held to: a day it has not closes no row.
 jiff = { workspace = true }
+# A page that could not be read, its cause beside it (§5d rule 22).
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
@@ -26,6 +31,8 @@ jiff = { workspace = true }
 atomos-testkit = { workspace = true }
 # A page of every form, generated: read as the rows it was made of (§7).
 proptest = { workspace = true }
+# The directory a test reads the pages from (§5d rule 31).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

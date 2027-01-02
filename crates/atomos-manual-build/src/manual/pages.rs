@@ -617,15 +617,10 @@ pub(super) fn unbuilt(rows: &crate::site::Roadmap, row: &str) -> Option<&'static
     if rows.dropped.contains(row) {
         return Some("was dropped or changed");
     }
-    match rows
-        .done
-        .get(row)
-        .map(|done| done.as_deref().and_then(atomos_roadmap::share))
-    {
+    match rows.shares.get(row) {
         None => Some("is no row of the roadmap"),
-        Some(None) => Some("says no share in per cent in its Done"),
-        Some(Some(100)) => Some("is done"),
-        Some(Some(_)) => None,
+        Some(100) => Some("is done"),
+        Some(_) => None,
     }
 }
 
@@ -857,12 +852,18 @@ mod tests {
     #[test]
     fn a_section_awaits_only_a_row_still_to_build_and_shows_nothing_meanwhile() {
         let at = Path::new("desktop/app.md");
-        let rows = crate::site::roadmap(
-            "| M1.1 | Open | 1 | 40 | s |\n| M1.2 | Done | 1 | 100 | s |\n\
-             | M1.3 | Dropped | 1 | 0 | s |\n| M1.4 | No share | 1 | many | s |\n\n\
-             ## Dropped or changed\n\n| Was | Now | Why |\n| --- | --- | --- |\n\
-             | M1.3 Dropped | gone | reasons |\n",
-        );
+        let rows = crate::site::roadmap(&atomos_roadmap::Roadmap::new([
+            (
+                "docs/planning/roadmap/M1.md",
+                "| M1.1 | Open | 1 | s |\n| M1.2 | Done | 1 | s |\n| M1.3 | Dropped | 1 | s |\n",
+            ),
+            (
+                "docs/planning/roadmap/dropped-or-changed.md",
+                "# Dropped or changed\n\n| Was | Now | Why |\n| --- | --- | --- |\n\
+                 | M1.3 Dropped | gone | reasons |\n",
+            ),
+            ("docs/planning/roadmap/done.tsv", "M1.1\t40\nM1.2\t100\n"),
+        ]));
         let text = |awaiting: &[&str], sections: &[(&str, bool)]| {
             let held = awaiting
                 .iter()
@@ -885,7 +886,6 @@ mod tests {
                     "Print: M1.2",
                     "Save: M1.3",
                     "Open: M9.9",
-                    "Many: M1.4",
                     "Keys: M1.1",
                     "Gone: M1.1",
                     "Shown: M1.1",
@@ -894,7 +894,6 @@ mod tests {
                     ("Print", false),
                     ("Save", false),
                     ("Open", false),
-                    ("Many", false),
                     ("Keys", false),
                     ("Shown", true),
                 ],
@@ -911,8 +910,6 @@ mod tests {
                 "desktop/app.md: its section \"Shown\" shows a picture, and `awaiting` names it \
                  as one whose picture is still to be built",
                 "desktop/app.md: its front matter names \"Gone\", which is no section of the page",
-                "desktop/app.md: `awaiting` holds \"Many\" for M1.4, which says no share in per \
-                 cent in its Done: show the section as it is now, and take it off `awaiting`",
                 "desktop/app.md: `awaiting` holds \"Open\" for M9.9, which is no row of the \
                  roadmap: show the section as it is now, and take it off `awaiting`",
                 "desktop/app.md: `awaiting` holds \"Print\" for M1.2, which is done: show the \

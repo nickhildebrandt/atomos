@@ -287,7 +287,19 @@ impl Fixture {
                 "# No oracle group.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n",
             ),
             ("ci/oracles/packages", "# The packages it is pinned from.\n"),
-            ("docs/planning/roadmap.md", "# Roadmap\n"),
+            // The roadmap's opening page, linking its others (C-DOCS-1), a
+            // milestone's page, its table of what was dropped or changed and
+            // its ledger of the shares done.
+            (
+                "docs/planning/roadmap/README.md",
+                "# Roadmap\n\n[M0](M0.md), [dropped or changed](dropped-or-changed.md)\n",
+            ),
+            ("docs/planning/roadmap/M0.md", "# M0 -- A\n"),
+            (
+                "docs/planning/roadmap/dropped-or-changed.md",
+                "# Dropped or changed\n",
+            ),
+            ("docs/planning/roadmap/done.tsv", "# The shares done.\n"),
             // The decision the release set's header names (C-RECORDS-1),
             // its row added once the deps fixture's has been.
             ("docs/decisions/README.md", DECISIONS),
@@ -322,11 +334,11 @@ impl Fixture {
             ),
             (
                 "docs/README.md",
-                "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
-                 [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
-                 [the modules](modules/README.md), [the test kinds](test-kinds.md), \
-                 [performance](planning/performance.md), [the escape ledger](escapes.md), \
-                 [the threat model](threat-model.md)\n",
+                "# The brain\n\n[The questions](QUESTIONS.md), \
+                 [the roadmap](planning/roadmap/README.md), [the decisions](decisions/README.md), \
+                 [the measurements](measurements/README.md), [the modules](modules/README.md), \
+                 [the test kinds](test-kinds.md), [performance](planning/performance.md), \
+                 [the escape ledger](escapes.md), [the threat model](threat-model.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
             // The technology table, which the technologies' rules read

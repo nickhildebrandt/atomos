@@ -367,6 +367,7 @@ dependencies = [
  "atomos-json",
  "atomos-recipe",
  "atomos-release-index",
+ "atomos-roadmap",
  "atomos-sysroot",
  "atomos-testkit",
  "atomos-yaml",
@@ -5647,8 +5648,11 @@ name = "atomos-roadmap"
 version = "0.1.0"
 dependencies = [
  "atomos-testkit",
+ "atomos-tsv",
  "jiff",
  "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

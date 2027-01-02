@@ -1173,7 +1173,7 @@ rules hold it:
   and every package the list names is a package row there.
 - **C-RECIPES-3** (class P, stage 2, `atomos-base-line`'s `list`): every plan
   of the list, and every source it leaves out by a row, names a roadmap
-  row whose Done column is below 100; every replacement names the row
+  row whose share done is below 100; every replacement names the row
   that builds it -- while that row is below 100 the entry is not settled,
   and once it is done the entry names its crate, which the workspace has,
   and no library.
@@ -3205,7 +3205,7 @@ can test.
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
 | `atomos-icon-pack` | The icon pack format: symbolic icons as paths, colour icons as pictures, looked up by name, size and scale |
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
-| `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
+| `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap/: its milestones' pages, their rows by their id, page, line and part, each row's share done from the ledger the landings write, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace but its reader of tables |
 | `atomos-manual-pictures` | The manual's pictures as manual/pictures.yaml lists them and manual/pictures.lock pins them: the list read, and each pin -- the SHA-256 of the pixels its words were read against and of its source's bytes -- read and written, by one definition for the manual's build, which pins them, and the repository's rule, which holds the index's sources to their pins |
 | `atomos-concordance` | One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) |
 | `atomos-jq` | jq, the command-line processor of JSON, adopted from jaq (roadmap M24.46): the jq language's parser, compiler and interpreter, its standard library, its values read and written by atomos-json, and the command, its command line read by atomos-arguments |
@@ -6016,11 +6016,12 @@ inherited from the workspace, each by the crate it is:
   `atomos-manual-build`'s `rust-release verify` believes a release by, takes the
   target and what a release's version is from it -- a leaf, so that both
   may link it and the driver still links nothing of the product.
-- `atomos-roadmap` depends on nothing of the workspace: the one reader of
-  the roadmap (REQ-CI-6096), which `atomos-conformance`'s rules read it by
-  and `atomos-manual-build` holds the website's claims to (§8b) -- a leaf,
-  so that every reader of the roadmap can afford it and the driver still
-  links nothing of the product.
+- `atomos-roadmap` depends on `atomos-tsv` alone: the one reader of the
+  roadmap (REQ-CI-6096), which `atomos-conformance`'s rules read it by and
+  `atomos-manual-build` holds the website's claims to (§8b), reads its
+  ledger of the shares done by the one reader of tables -- a leaf over a
+  leaf, so that every reader of the roadmap can afford it and the driver
+  still links nothing of the product.
 - `atomos-ipp` depends on `atomos-mdns` and `atomos-dns`: the
   browse's instances it reads as printers, at the address `atomos-mdns`'s
   admission takes for the scan and the print services alike (roadmap
@@ -13933,10 +13934,16 @@ the brain; §8a binds the manual.
   the first cell of its row, and the roadmap read up to its table of what
   was dropped or changed, which names ids again on purpose. Two rows with
   one id are two things under one name, and a fold that keeps both sides'
-  rows makes them (§9). A milestone of the roadmap is one section in the
-  same way: its heading stands once and its rows are the one table under
-  it, by their numbers, so that a row is found where its number says
-  (C-RECORDS-1).
+  rows makes them (§9). A milestone of the roadmap is one page in the
+  same way, `docs/planning/roadmap/M<n>.md`: its heading stands once and
+  its rows are the one table under it, by their numbers, so that a row is
+  found where its number says, and no row stands in two pages. A row is
+  its item and at most one dated line of state -- its closing mark or
+  `**State <YYYY-MM-DD>:**` --, within a bound in bytes; its history
+  stays in Git and in the decisions, and its share done in the roadmap's
+  ledger, `done.tsv`, which names rows of the pages alone, each once, in
+  their order (C-RECORDS-1; the roadmap's
+  [opening page](docs/planning/roadmap/README.md)).
 - **The records are level with one another** (C-RECORDS-1; the architecture review of
   2026-12-22): the decisions and this rulebook's numbered rules are read
   by their numbers, as the indices' ids are, so a number names one thing
@@ -14458,9 +14465,9 @@ terminology refuses.
   atomos as 1.0 is planned, and marks nothing as in progress (the owner,
   2026-12-20). Each element that says what atomos does carries
   `data-claim`, and `site.yaml` names the roadmap rows that build that claim
-  and the decisions its words were written from. The build fails four
-  things: a claim no page makes, a page's claim that is not listed, a row
-  or a decision that does not exist, and a row whose Done says no share.
+  and the decisions its words were written from. The build fails three
+  things: a claim no page makes, a page's claim that is not listed, and a
+  row or a decision that does not exist.
   It notes without failing a claim whose rows are not done, were dropped
   or changed, or whose decisions changed since `cargo xtask site update`
   recorded them. The roadmap is read by the one reader the repository's
@@ -14551,7 +14558,7 @@ as authors, a checkable format is the only way to keep the history legible.
 - **A message's trailers are a closed vocabulary.** Its closing block, as
   Git reads it (`git interpret-trailers --parse --no-divider`), holds only
   the trailers a rule of this book reads, each spelled as here:
-  `Languages-Dropped` (below), and a fix's `Fault-type`, `Trigger`,
+  `Languages-Dropped` and `Roadmap-Done` (below), and a fix's `Fault-type`, `Trigger`,
   `Impact`, `Fault-class`, `Found-by`, `Should-find` and `Escape` (below).
   Anything else is said in the body. A commit
   credits nobody: its author is Git's author field, so no trailer of the
@@ -14828,6 +14835,54 @@ one list, blessing after a new message emptied `LINGUAS` of every
 language that did not translate it, and three apps once stopped shipping
 any language that way, their commit silent about it.
 
+**A row's share done is the landing's statement** (roadmapsplit, study
+qualityconcept A7): the pipeline's share commit on `develop`, written
+after a block's stage 2, states the share each row of the block stands
+at, in a trailer of its closing block, one per row, and writes the
+roadmap's ledger of the shares done, `docs/planning/roadmap/done.tsv`,
+from those statements -- the row's line set to its share, nought taking
+the line out, the lines in the order of the rows' numbers:
+
+    Roadmap-Done: M22.5 60
+
+A lane never writes the ledger nor states a share, and touches a
+milestone's page only to add a row or change a row's scope: it says in
+its report how far its row came, and the pipeline's share commit states
+it. The share's meaning is the roadmap's, said once in
+[its opening page](docs/planning/roadmap/README.md#the-share-done).
+
+**A row's share done is the landing's statement** (roadmapsplit, study
+qualityconcept A7): the pipeline's share commit on `develop`, written
+after a block's stage 2, states the share each row of the block stands
+at, in a trailer of its closing block, one per row, and writes the
+roadmap's ledger of the shares done, `docs/planning/roadmap/done.tsv`,
+from those statements -- the row's line set to its share, nought taking
+the line out, the lines in the order of the rows' numbers:
+
+    Roadmap-Done: M22.5 60
+
+A lane never writes the ledger nor states a share, and touches a
+milestone's page only to add a row or change a row's scope: it says in
+its report how far its row came, and the pipeline's share commit states
+it. The share's meaning is the roadmap's, said once in
+[its opening page](docs/planning/roadmap/README.md#the-share-done).
+
+**A row's share done is the landing's statement** (roadmapsplit, study
+qualityconcept A7): the pipeline's share commit on `develop`, written
+after a block's stage 2, states the share each row of the block stands
+at, in a trailer of its closing block, one per row, and writes the
+roadmap's ledger of the shares done, `docs/planning/roadmap/done.tsv`,
+from those statements -- the row's line set to its share, nought taking
+the line out, the lines in the order of the rows' numbers:
+
+    Roadmap-Done: M22.5 60
+
+A lane never writes the ledger nor states a share, and touches a
+milestone's page only to add a row or change a row's scope: it says in
+its report how far its row came, and the pipeline's share commit states
+it. The share's meaning is the roadmap's, said once in
+[its opening page](docs/planning/roadmap/README.md#the-share-done).
+
 **Enforcement:** the `lint` stage's rule C-COMMIT-1 (`atomos-conformance`)
 fails a conflict's marker in any file of the index. The `commit` stage
 validates the Conventional Commits format; holds each trailer of the
@@ -14840,16 +14895,21 @@ names one, a fix whose finder acts later than the kind that should have
 found it without an `Escape` naming the entry its own change adds to the
 ledger, classified alike, and one with an `Escape` whose finder acts no
 later (REQ-CI-6123, REQ-CI-6124); fails a commit that drops languages
-its message does not name; and fails a change of the pinned release that
-is not a commit of its own (§2) (the driver's `commit/messages` job over
-`atomos_conformance::commits`, the shell's breakers its tests). A
-trailer that names no crate fails, and so does a change git cannot read:
-the check never passes what it did not see. In every tier the stage judges
-the block's own commits, those since the base `affected` compares with
-(§10). On a branch, those are the commits since it parted from `develop`:
-a branch's run never judges a commit `develop` already has, which was
-judged when it landed. A clean checkout of `develop` judges its last
-commit, the one the run gates.
+its message does not name; fails a change of the roadmap's ledger that
+its `Roadmap-Done` trailers do not state exactly, and, in a block's own
+commits and its staged change, HEAD on a branch that parts from
+`develop`, any `Roadmap-Done` trailer and any change of the ledger; and
+fails a change of the pinned release that is not a commit of its own (§2)
+(the driver's `commit/messages` job over `atomos_conformance::commits`,
+the shell's breakers its tests). A trailer that names no crate fails, and
+so does a change git cannot read, and a base named in a repository without
+`develop`, which cannot say whether the commits are a block's own: the
+check never passes what it did not see. In every tier the stage judges the
+block's own commits, those since the base `affected` compares with (§10).
+On a branch, those are the commits since it parted from `develop`: a
+branch's run never judges a commit `develop` already has, which was judged
+when it landed. A clean checkout of `develop` judges its last commit, the
+one the run gates.
 A block not yet committed, its change staged, has no message: the stage
 judges the staged change against `HEAD` with an empty message, so a staged
 drop fails, and the failure names the exact trailer its commit is to
@@ -16713,14 +16773,14 @@ holding the landings that change its test program's own crate (decision 0424
 points 3 and 5; `cargo xtask __overdue`) -- or more than 92 days ahead (the
 quarantine's seven); a debt whose row no milestone of the roadmap holds (its
 table of what was dropped or changed names a row again, and is not it),
-whose row has no Done column or says no share of it, whose row shows built
--- 90 % or more, where a row built and landed waits for stage 3 -- or whose
+whose row shows built -- 90 % or more in the roadmap's ledger, where a row
+built and landed waits for stage 3 -- or whose
 row is closed unbuilt by the roadmap's own mark, a word and a day in bold,
 `**Dropped <YYYY-MM-DD>**`, or `Merged`, `Superseded`, `Replaced`, `Folded`
 or `Absorbed` with the rows its work went to, where no work of it is left to
 end the debt; and a grant that names no settled question fail. The driver
 says each debt in its last 14 days. A roadmap row the plan counts no days
-and no share for (Days 0, Done 0) is closed by its mark, so that a debt tied
+and no share for (Days 0, no share done) is closed by its mark, so that a debt tied
 to it is never read as waiting on open work: the test of the roadmap's
 reader in atomos-conformance names each such row without a mark, but for the
 rows whose own work goes on, each named there with why.

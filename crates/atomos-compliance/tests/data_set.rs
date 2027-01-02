@@ -17,11 +17,9 @@ use atomos_compliance::{
 /// The decisions' records and their index.
 const DECISIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/decisions");
 
-/// The roadmap.
-const ROADMAP: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../docs/planning/roadmap.md"
-);
+/// The roadmap's directory: a page each milestone, `M<n>.md`, and the
+/// ledger of the shares done, `done.tsv`.
+const ROADMAP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/planning/roadmap");
 
 /// The examples, the reference projects among them.
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
@@ -109,21 +107,50 @@ fn every_decision_a_row_names_is_a_recorded_decision() {
     assert_eq!(Decision(309).to_string(), "0309");
 }
 
-/// The roadmap's rows, each with its share done.
+/// The rows of the roadmap's milestones' pages, each with its share done:
+/// the ledger's, nought where the ledger has no line for the row.
 fn roadmap() -> BTreeMap<String, u8> {
-    let text = std::fs::read_to_string(ROADMAP)
-        .unwrap_or_else(|error| panic!("the roadmap: {}", atomos_error::said(&error)));
-    text.lines()
-        .filter_map(|line| {
-            let cells: Vec<&str> = line.strip_prefix("| M")?.split(" | ").collect();
-            let done = cells
-                .get(cells.len().checked_sub(2)?)?
-                .trim()
-                .parse()
-                .ok()?;
-            Some((format!("M{}", cells.first()?.trim()), done))
+    let read = |path: &Path| {
+        std::fs::read_to_string(path).unwrap_or_else(|error| {
+            panic!(
+                "the roadmap's {}: {}",
+                path.display(),
+                atomos_error::said(&error)
+            )
         })
-        .collect()
+    };
+    let ledger = read(&Path::new(ROADMAP).join("done.tsv"));
+    let shares: BTreeMap<&str, u8> = ledger
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| {
+            let (row, share) = line.split_once('\t')?;
+            Some((row, share.trim().parse().ok()?))
+        })
+        .collect();
+    let mut rows = BTreeMap::new();
+    for entry in std::fs::read_dir(ROADMAP)
+        .unwrap_or_else(|error| panic!("the roadmap: {}", atomos_error::said(&error)))
+    {
+        let path = entry.expect("an entry of the roadmap's directory").path();
+        let page = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".md"))
+            .is_some_and(|name| name.starts_with('M'));
+        if !page {
+            continue;
+        }
+        for line in read(&path).lines() {
+            let Some(rest) = line.strip_prefix("| M") else {
+                continue;
+            };
+            let id = format!("M{}", rest.split(" | ").next().unwrap_or(rest).trim());
+            let share = shares.get(id.as_str()).copied().unwrap_or(0);
+            rows.entry(id).or_insert(share);
+        }
+    }
+    rows
 }
 
 /// Verifies: REQ-COMPLIANCE-6. Technique: exhaustive (every row carried in

@@ -101,7 +101,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "the shell's row merge's marker",
             files: &[(
-                "docs/planning/roadmap.md",
+                "docs/planning/roadmap/M1.md",
                 "| M1.1 | a |\n<<<CONFLICT M1.1\n",
             )],
             links: &[],

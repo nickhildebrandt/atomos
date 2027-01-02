@@ -7,7 +7,7 @@ and high availability as a core idea, a complete security milestone, central
 identity, observability, a build service with update waves, virtual
 machines, third-party modules, and releases. This page is the record of
 every decision of that round, by topic, with the reason where one was given.
-The work packages and their order are in [the roadmap](roadmap.md); the
+The work packages and their order are in [the roadmap](roadmap/README.md); the
 answered questions are indexed in [the questions](../QUESTIONS.md#settled).
 
 **1.0 ships only when everything on this page is done.** The date is the

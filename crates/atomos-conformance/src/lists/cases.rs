@@ -13,6 +13,21 @@ use crate::Pair;
 /// The day every case is judged on.
 pub(super) const TODAY: &str = "2026-12-22";
 
+/// The shares done of the cases' roadmap: its built rows at 90, the row
+/// nearly built at 89, a share that is none, and the table of what was
+/// dropped or changed, which alone names M0.13.
+const SHARES: [(&str, &str); 2] = [
+    (
+        "docs/planning/roadmap/done.tsv",
+        "M0.7\t90\nM0.9\t90\nM0.10\tsoon\nM0.11\t89\n",
+    ),
+    (
+        "docs/planning/roadmap/dropped-or-changed.md",
+        "# Dropped or changed\n| Was | Now | Why |\n| --- | --- | --- |\n\
+         | M0.13 | merged into M0.8 | case |\n",
+    ),
+];
+
 /// The owner's questions of the cases: four settled -- one granting
 /// `a.tsv`, one `a.tsv`, `b.tsv` and the gaps, one another list, one the
 /// two registers' lists -- and one open.
