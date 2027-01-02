@@ -373,7 +373,8 @@ mod tests {
 
     use atomos_init::{esp, slot};
     use atomos_journal::Priority;
-    use atomos_uefi_variables::{Attributes, Value, Variable};
+    use atomos_uefi_identifiers::Variable;
+    use atomos_uefi_variables::{Attributes, Value};
 
     use super::{Boot, Machine, Trial, boot_of, generated, laid, said, told};
 

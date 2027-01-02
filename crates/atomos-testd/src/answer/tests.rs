@@ -259,7 +259,7 @@ fn a_locked_password_is_asked_of_the_machine_s_own_shadow_file() {
 #[test]
 fn the_memory_overwrite_request_is_asked_of_the_machine_s_own_efivarfs() {
     let request = atomos_uefi_variables::Variables::at(atomos_uefi_variables::EFIVARS)
-        .file(&atomos_uefi_variables::Variable::MEMORY_OVERWRITE_REQUEST);
+        .file(&atomos_uefi_identifiers::Variable::MEMORY_OVERWRITE_REQUEST);
     let request = request.display().to_string();
     match about(&claim("memory-overwrite-requested", &[])) {
         Answer::Ok(_) => {}

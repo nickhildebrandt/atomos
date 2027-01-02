@@ -23,7 +23,8 @@
 
 use std::path::Path;
 
-use atomos_uefi_variables::{Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::Variables;
 
 /// The name the device-mapper gives the verity device the running root is
 /// read through, as systemd names it and `atomos-init` makes it.
@@ -276,7 +277,8 @@ fn root_disks(root: &Path) -> Vec<String> {
 mod tests {
     use std::path::Path;
 
-    use atomos_uefi_variables::{EFIVARS, Variable};
+    use atomos_uefi_identifiers::Variable;
+    use atomos_uefi_variables::EFIVARS;
 
     use super::{Started, Unknown, started};
     use crate::disk::tests::{link, put};

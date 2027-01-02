@@ -39,6 +39,9 @@ atomos-version = { workspace = true }
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The UEFI variables, each named once -- its name and its vendor's GUID
+# -- by the crate atomos's own stub names them by too.
+atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables as the tests lay them: the file systemd-boot
 # counts this boot's try in, by its one name.
 atomos-uefi-variables = { workspace = true }

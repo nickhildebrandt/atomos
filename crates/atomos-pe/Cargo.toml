@@ -1,0 +1,29 @@
+[package]
+name = "atomos-pe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A PE image's headers read, as the file holds them or as the firmware loaded them, every part held to its bytes; and a UKI's sections as its stub takes them by profile and measures them, in the one model the build predicts PCR 11 by and atomos's own stub measures by, without the standard library"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The errors' Display and their Error, the trait core and std share.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said whole in a test's message (§6).
+atomos-error = { workspace = true }
+# The workspace's one form of a property test's cases (C-TESTCODE-5).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

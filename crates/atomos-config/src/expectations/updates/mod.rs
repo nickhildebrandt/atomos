@@ -63,7 +63,8 @@
 use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
 use atomos_cryptography::tpm_policy::nv::NvIndex;
-use atomos_uefi_variables::{EFIVARS, Variable, Vendor};
+use atomos_uefi_identifiers::{Variable, Vendor};
+use atomos_uefi_variables::EFIVARS;
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted};

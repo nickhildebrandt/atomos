@@ -178,7 +178,7 @@ pub fn certificates(lists: &[List]) -> impl Iterator<Item = &[u8]> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_uefi_variables::Vendor;
+    use atomos_uefi_identifiers::Vendor;
     use proptest::prelude::*;
 
     use super::{

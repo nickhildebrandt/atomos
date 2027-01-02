@@ -1,0 +1,26 @@
+[package]
+name = "atomos-initramfs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The initramfs written as the newc archive the kernel unpacks, by one writer, the image's and the stub's policy archive alike, without the standard library"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The errors' Display and their Error, the trait core and std share.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said whole in a test's message (§6).
+atomos-error = { workspace = true }
+
+[lints]
+workspace = true

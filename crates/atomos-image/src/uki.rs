@@ -299,13 +299,9 @@ pub fn carried_in(image: &[u8], section: Section, profile: u32) -> Result<&[u8],
 ///
 /// [`Error::Unreadable`] for a file that is not a PE image or is cut short.
 pub fn profiles(image: &[u8]) -> Result<u32, Error> {
-    let described = pe::read(image)
-        .map_err(unreadable)?
-        .sections
-        .iter()
-        .filter(|section| named(section.name, Section::Profile.word()))
-        .count();
-    Ok(u32::try_from(described).unwrap_or(u32::MAX).max(1))
+    Ok(pe::uki::profiles(
+        &pe::read(image).map_err(unreadable)?.sections,
+    ))
 }
 
 /// The machine a PE image is for, as its COFF header says it: x86-64's,
@@ -423,7 +419,9 @@ pub fn menu_part<E>(
     for (index, (name, size, raw, pointer)) in sections.into_iter().enumerate() {
         let entry = table_at + index * SECTION_HEADER_SIZE;
         let pointing = entry + 20;
-        if !(named(name, Section::OsRelease.word()) || named(name, Section::Profile.word())) {
+        if !(pe::uki::named(name, Section::OsRelease.word())
+            || pe::uki::named(name, Section::Profile.word()))
+        {
             let whole = u64::from(pointer)
                 .checked_add(u64::from(raw))
                 .is_some_and(|end| end <= length);
@@ -459,26 +457,32 @@ pub fn menu_part<E>(
     Ok(part)
 }
 
-/// A section found in an image by its name: the bytes the file holds of it,
-/// and how large it is loaded.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Located<'a> {
-    /// What the file holds of it: as much of its loaded size as the file
-    /// stores, without the padding the file aligns it with.
-    pub(crate) stored: &'a [u8],
-    /// Its size loaded, `VirtualSize`: past what the file stores, the
-    /// loader fills it with noughts.
-    pub(crate) loaded: u32,
+/// The section of `image` named `word` as its profile `profile` sees it,
+/// by the one model of a UKI's sections the stub takes them by
+/// ([`pe::uki::located`]).
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a file that is not a PE image or is cut short,
+/// and [`Error::NoProfile`] for a profile it does not carry.
+pub(crate) fn located<'a>(
+    image: &'a [u8],
+    word: &str,
+    profile: u32,
+) -> Result<Option<pe::uki::Located<'a>>, Error> {
+    let sections = pe::read(image).map_err(unreadable)?.sections;
+    Ok(pe::uki::located(&sections, word, profile)?)
 }
 
-/// Whether the eight bytes of a section table's `name` say `word`.
-fn named(name: [u8; 8], word: &str) -> bool {
-    let end = name.iter().position(|byte| *byte == 0).unwrap_or(8);
-    name.get(..end) == Some(word.as_bytes())
+impl From<pe::uki::NoProfile> for Error {
+    /// A profile the image does not carry, as this module says it.
+    fn from(pe::uki::NoProfile { asked, carried }: pe::uki::NoProfile) -> Self {
+        Self::NoProfile { asked, carried }
+    }
 }
 
 /// What a reading of the PE headers refused, as this module says it.
-fn unreadable(error: pe::Error) -> Error {
+pub(crate) fn unreadable(error: pe::Error) -> Error {
     Error::Unreadable(atomos_error::said(&error))
 }
 
@@ -532,68 +536,6 @@ fn located_table(image: &[u8]) -> Result<(usize, Vec<Entry>), Error> {
     Ok((table, entries))
 }
 
-/// What the file holds of `section`: as much of its loaded size as the
-/// file stores -- what was put there is the section's own size, and the
-/// file pads it to its alignment.
-fn stored<'a>(section: &pe::Section<'a>) -> Located<'a> {
-    let length = section.data.len().min(section.virtual_size as usize);
-    Located {
-        // Within: no longer than the data the reader held to the file.
-        stored: &section.data[..length],
-        loaded: section.virtual_size,
-    }
-}
-
-/// The section of `image` named `word` as its profile `profile` sees it --
-/// any section of the table, the stub's own among them -- where there is
-/// one. As systemd 257's stub finds them (`pe_locate_profile_sections`):
-/// the base is every section before the first `.profile`, profile `n` the
-/// `n`th `.profile`, counted from nought, and the sections after it up to
-/// the next; the profile's own section where it carries one, else the
-/// base's, the first of a name in either. An image without a `.profile` is
-/// its base alone, profile nought.
-///
-/// # Errors
-///
-/// [`Error::Unreadable`] for a file that is not a PE image or is cut short,
-/// and [`Error::NoProfile`] for a profile it does not carry.
-pub(crate) fn located<'a>(
-    image: &'a [u8],
-    word: &str,
-    profile: u32,
-) -> Result<Option<Located<'a>>, Error> {
-    let sections = pe::read(image).map_err(unreadable)?.sections;
-    let starts: Vec<usize> = sections
-        .iter()
-        .enumerate()
-        .filter(|(_, section)| named(section.name, Section::Profile.word()))
-        .map(|(index, _)| index)
-        .collect();
-    let base = starts.first().copied().unwrap_or(sections.len());
-    let own = match usize::try_from(profile).ok().and_then(|at| starts.get(at)) {
-        Some(&start) => {
-            let end = starts
-                .iter()
-                .copied()
-                .find(|&next| next > start)
-                .unwrap_or(sections.len());
-            &sections[start..end]
-        }
-        None if profile == 0 && starts.is_empty() => &[],
-        None => {
-            return Err(Error::NoProfile {
-                asked: profile,
-                carried: u32::try_from(starts.len()).unwrap_or(u32::MAX).max(1),
-            });
-        }
-    };
-    Ok(own
-        .iter()
-        .chain(&sections[..base])
-        .find(|section| named(section.name, word))
-        .map(stored))
-}
-
 /// Append `payloads` to `stub`, and the start of one more section — `last` —
 /// whose contents are whatever the caller appends to the image next.
 /// [`Open::close`] then takes that as the section, lays `profiles` out after
@@ -643,7 +585,7 @@ pub fn stub_of(image: &[u8]) -> Result<Vec<u8>, Error> {
     let ours = |section: &pe::Section<'_>| {
         Section::ALL
             .iter()
-            .any(|known| named(section.name, known.word()))
+            .any(|known| pe::uki::named(section.name, known.word()))
     };
     let first = (0..headers.file_header.number_of_sections)
         .zip(&headers.sections)

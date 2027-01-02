@@ -727,7 +727,7 @@ mod tests {
             &root
                 .path()
                 .join(atomos_uefi_variables::EFIVARS.trim_start_matches('/'))
-                .join(atomos_uefi_variables::Variable::LOADER_ENTRY_SELECTED.file_name()),
+                .join(atomos_uefi_identifiers::Variable::LOADER_ENTRY_SELECTED.file_name()),
             &crate::started::tests::variable("atomos_20261223t0900z-setup.conf"),
         );
         let settings = said(run(root.path(), &BTreeMap::new()).expect_err("no settings"));
@@ -917,7 +917,7 @@ mod tests {
         crate::started::tests::made(
             &laid
                 .efivars
-                .join(atomos_uefi_variables::Variable::LOADER_ENTRY_SELECTED.file_name()),
+                .join(atomos_uefi_identifiers::Variable::LOADER_ENTRY_SELECTED.file_name()),
             &crate::started::tests::variable("box.conf"),
         );
         let ended = run(&directory.path().join("root"), &named).expect_err("no boot entry");
@@ -1561,7 +1561,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let one_shot = directory
             .path()
-            .join(atomos_uefi_variables::Variable::LOADER_ENTRY_ONE_SHOT.file_name());
+            .join(atomos_uefi_identifiers::Variable::LOADER_ENTRY_ONE_SHOT.file_name());
         let settings = atomos_settings::Settings::read("hostname: box\n").expect("settings");
         let whose = atomos_installer::install::Destination::This;
         let output = atomos_output::Output::new(false);

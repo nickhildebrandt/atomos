@@ -363,7 +363,7 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
     use atomos_image::load_option::{FALLBACK, HardDrive, LoadOption, Node};
     use atomos_uefi_variables::StandIn;
 
-    const VENDOR: &str = atomos_uefi_variables::Vendor::GLOBAL.word();
+    const VENDOR: &str = atomos_uefi_identifiers::Vendor::GLOBAL.word();
     let directory = tempfile::tempdir().expect("a directory");
     let efivars = directory.path().join("efivars");
     std::fs::create_dir(&efivars).expect("made");
@@ -504,7 +504,7 @@ fn where_no_boot_entry_can_be_written_why_is_said_and_none_stays() {
     // variables left, and the reasons as the decision words them.
     use atomos_uefi_variables::{StandIn, Variables};
 
-    const VENDOR: &str = atomos_uefi_variables::Vendor::GLOBAL.word();
+    const VENDOR: &str = atomos_uefi_identifiers::Vendor::GLOBAL.word();
     let directory = tempfile::tempdir().expect("a directory");
     let efivars = directory.path().join("efivars");
     std::fs::create_dir(&efivars).expect("made");

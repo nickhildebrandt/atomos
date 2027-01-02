@@ -72,7 +72,8 @@ use atomos_syscall_process::kept::ESP_STAGING;
 use atomos_syscall_process::replacement::{
     Attributes, Existing, Name, Replacement, Unflushed, directory_synced,
 };
-use atomos_uefi_variables::{EFIVARS, Value, Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::{EFIVARS, Value, Variables};
 
 use crate::command::Settings;
 use crate::machine::Machine;
