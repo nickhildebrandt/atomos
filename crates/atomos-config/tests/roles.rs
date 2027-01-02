@@ -227,16 +227,17 @@ fn a_description_on_more_than_one_line_is_refused_at_it() {
 }
 
 /// Verifies: REQ-SEC-27. Technique: partition. Oracle: specification.
-/// What a role may not write (Q-356, Q-392: the organisation's people and
-/// their Identity groups are runtime data, never the configuration's;
-/// Q-482: an administrator's right is the administrator list's): a role
-/// holds its name and description alone, and the reader refuses any other
-/// key at its line.
+/// What a role may not write (Q-356, Q-392: the organisation's people are
+/// runtime data, never the configuration's; decision 0388: a person holds
+/// a role by a group's membership alone; Q-482: an administrator's right
+/// is the administrator list's): a role holds its name, its description,
+/// where its people sign in and the groups that hold it where no plane runs
+/// Identity (`tests/sign_in.rs`), and the reader refuses any other key --
+/// a person, a right -- at its line.
 #[test]
-fn a_role_writes_no_person_no_group_and_no_right() {
+fn a_role_writes_no_person_and_no_right() {
     for (key, word) in [
         ("members: [ada]", "members"),
-        ("groups: [staff]", "groups"),
         ("users: [ada]", "users"),
         ("rights: [full]", "rights"),
     ] {

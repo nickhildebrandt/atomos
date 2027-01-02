@@ -66,7 +66,84 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
     out.extend(applications(config));
+    out.push(sign_in(config));
     out
+}
+
+/// Who may sign in on the machine (D-20261229-2201-2, D-20261229-2325):
+/// the people of the roles whose `sign_in` names it, or, where none does,
+/// every person of the project on an image with a person's session and its
+/// administrators alone on one without -- and an administrator wherever
+/// root is theirs; where a plane runs Identity and a role names the
+/// machine, its administrators alone until Identity's memberships reach
+/// it (M6.10). Whom the device is assigned to is no part of it
+/// (D-20261229-2306-5).
+fn sign_in(config: &Config) -> Decision {
+    use atomos_access::sign_in::Session;
+    let table = &config.sign_in.table;
+    let administrators = "administrators where root is theirs";
+    // What the table does not hold yet: SSH lets in the accounts its block
+    // names until it asks the same judgement.
+    let apart = "; over SSH, the accounts the `ssh` block names get in until SSH judges by the \
+                 same table";
+    let names = |roles: &[atomos_access::sign_in::Role]| {
+        roles
+            .iter()
+            .map(|role| format!("{} ({})", role.name, role.at))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    // Where a plane runs Identity, the project's file names no group that
+    // holds a role: Identity is to, and its memberships reach no machine yet.
+    let identity = !matches!(
+        config.management,
+        crate::project::plane::Management::Image(_)
+    );
+    let (decided, because) = match (table.roles.as_slice(), table.session) {
+        (roles, _) if identity && !roles.is_empty() => (
+            format!("its {administrators}, alone, until Identity's memberships reach it"),
+            format!(
+                "the roles {} name this machine, and where a plane runs Identity a person holds \
+                 a role by Identity's assignment of it to a group the person is in (decision \
+                 0388), which reaches no machine yet (M6.10): the roles hold nobody, and \
+                 nobody else signs in at its screen or has a session opened at its start{apart}",
+                names(roles)
+            ),
+        ),
+        ([], Session::Person) => (
+            format!("every person of the project, and {administrators}"),
+            format!(
+                "no role's `sign_in` names this machine, and its image opens a person's session: \
+                 every person of the project signs in (D-20261229-2325); a role that names it \
+                 would let its people alone in{apart}"
+            ),
+        ),
+        ([], Session::None) => (
+            format!("its {administrators}, alone"),
+            format!(
+                "no role's `sign_in` names this machine, and its image opens no person's \
+                 session: its administrators alone sign in (D-20261229-2201-2); a role that \
+                 names it lets its people in{apart}"
+            ),
+        ),
+        (roles, _) => (
+            format!(
+                "the people of the roles {}, and {administrators}",
+                names(roles)
+            ),
+            format!(
+                "each role's `sign_in` names this machine -- its image, its site or itself -- and \
+                 a person holds a role by a membership of a group it is assigned to (decision \
+                 0388); nobody else signs in at its screen or has a session opened at its \
+                 start{apart}"
+            ),
+        ),
+    };
+    Decision {
+        about: "sign-in",
+        decided,
+        because,
+    }
 }
 
 /// The applications a desktop session takes (roadmap M22.298): which, and

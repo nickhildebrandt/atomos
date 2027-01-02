@@ -881,8 +881,16 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     (
         "roles",
         "the project's `roles`, taken from it as it is assembled, never written by a machine's \
-         file: nothing in an image holds a role before Identity's assignments (M6.10), and its \
-         refusals and its warning are the configuration's tests' (Q-356)",
+         file: a role reaches an image only through its `sign_in` and the groups of its own \
+         the `users` module makes, and its refusals and its warning are the configuration's \
+         tests' (Q-356)",
+    ),
+    (
+        "sign_in",
+        "a role's `sign_in`, the project's, taken from it as it is assembled, never written by \
+         a machine's file: each machine's table of who may sign in is derived from it, held by \
+         the configuration's tests (tests/sign_in.rs) and the users module's \
+         (D-20261229-2201-2)",
     ),
     (
         "administration",

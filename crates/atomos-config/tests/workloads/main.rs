@@ -11,6 +11,8 @@
 //! computed by the code under test.
 
 mod choices;
+#[path = "../common/mod.rs"]
+mod common;
 mod contract;
 mod disruption;
 mod fields;
@@ -29,6 +31,8 @@ use std::fmt::Write as _;
 use atomos_config::error::{Contradiction, Error, Invalid};
 use atomos_config::project::{self, Project};
 use atomos_config::workload::{Context, Declared, Platform};
+
+use common::places::line_of;
 
 /// The machines a project of [`project`] has, in its order: each a single
 /// machine that may hold a workload's data.
@@ -101,15 +105,6 @@ fn platform(project: &Project) -> Platform<'_> {
         &[Declared::by_the_project(project, project::FILE)],
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
-/// The line of `source` that holds `text` first, counted from one.
-fn line_of(source: &str, text: &str) -> u64 {
-    let index = source
-        .lines()
-        .position(|line| line.contains(text))
-        .unwrap_or_else(|| panic!("no line holds {text:?}"));
-    u64::try_from(index + 1).expect("a line number")
 }
 
 /// The line of `source` that holds `text` last, counted from one.

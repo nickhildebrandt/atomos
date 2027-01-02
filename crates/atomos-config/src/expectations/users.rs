@@ -15,8 +15,11 @@
 //! password is refused is asked of it, because asking the running system
 //! would need a password to try -- a stop-short, written down here.
 
+use atomos_access::sign_in::IN_IMAGE;
+
 use super::{Breaker, Check, Expectation, Level, Origin, answers, quoted};
-use crate::schema::User;
+use crate::schema::roles::{By, Here};
+use crate::schema::{Config, User};
 
 /// What every account claims, and what a service account and a key add.
 pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
@@ -130,6 +133,65 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         out.extend(as_a_process(user, &origin));
     }
 
+    out
+}
+
+/// What the image carries of who may sign in on the machine
+/// (D-20261229-2201-2): its table at `/etc/atomos/sign-in`, which every
+/// way in judges by -- whether its image opens a person's session, and for
+/// each role whose `sign_in` names the machine its line: claimed once from
+/// the entry that names the machine (`users:sign_in/<role>`) and once from
+/// the groups that hold it (`users:sign_in_held/<role>`), so that a line
+/// lost or changed points at what wrote it. What a person who signs in is
+/// let do there is the ways in's own claims.
+pub(super) fn sign_in(config: &Config) -> Vec<Expectation> {
+    let Here { table, named } = &config.sign_in;
+    let contains = |line: String| Check::FileContains {
+        path: IN_IMAGE.to_owned(),
+        needle: format!("\n{line}\n"),
+    };
+    let mut out = vec![Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "users:sign_in_session".to_owned(),
+        level: Level::One,
+        origin: config.desktop.as_ref().map_or_else(
+            || Origin::defaulted("desktop"),
+            |desktop| Origin::placed("desktop", desktop),
+        ),
+        check: contains(format!("session {}", table.session.word())),
+    }];
+    // A table that cannot be written has no lines to claim: the users
+    // module's step refuses to build it, before any claim is asked.
+    let written = table.written().unwrap_or_default();
+    let lines = written.lines().filter(|line| line.starts_with("role "));
+    for ((role, (by, at)), line) in table.roles.iter().zip(named).zip(lines) {
+        let field = match by {
+            By::Machine => "roles.sign_in.machines",
+            By::Site => "roles.sign_in.sites",
+            By::Image => "roles.sign_in.images",
+        };
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("users:sign_in/{}", role.name),
+            level: Level::One,
+            origin: Origin::at(field, *at),
+            check: contains(line.to_owned()),
+        });
+        let first = config
+            .roles
+            .iter()
+            .find(|written| written.name.value == role.name)
+            .and_then(|written| written.groups.first());
+        if let Some(group) = first {
+            out.push(Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("users:sign_in_held/{}", role.name),
+                level: Level::One,
+                origin: Origin::placed("roles.groups", group),
+                check: contains(line.to_owned()),
+            });
+        }
+    }
     out
 }
 

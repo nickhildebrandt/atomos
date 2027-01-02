@@ -31,8 +31,12 @@ serves = ["de.ts13.atomos.Login"]
 kind = "own"
 
 [dependencies]
-# The persons' lines of passwd(5), read by the one reader of them
-# (decision 0290).
+# Who may sign in on the machine: the one judgement of every way in, of the
+# machine's table, said as the verdict and the access record every asker
+# shares (D-20261229-2201-2, decision 0297 point 6).
+atomos-access = { workspace = true }
+# The persons' lines of passwd(5) and the groups of group(5), read by the
+# one reader of them (decision 0290).
 atomos-accounts = { workspace = true }
 # Its command line's tree, by which it reads its words and answers `--help`
 # and `--version` (D-20261223-0659-4).
@@ -93,6 +97,10 @@ atomos-tpm = { workspace = true }
 # Varlink (decision 0136): the messages read and written, and
 # `org.varlink.service` answered.
 atomos-varlink = { workspace = true }
+# What an administrator's credential holds on the machine, which makes root
+# theirs and lets them sign in: nothing at the greeter, where none is
+# presented.
+atomos-vault = { workspace = true }
 # What the program says to `--version` (decision 0068).
 atomos-version = { workspace = true }
 # The interface's types as its parameters, JSON (the Varlink specification).

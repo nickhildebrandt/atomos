@@ -5,8 +5,8 @@ exit: 0
 │ Name          router                                                                             │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  365                                                                                │
-│ Build steps   32                                                                                 │
+│ Expectations  366                                                                                │
+│ Build steps   33                                                                                 │
 │ Secrets       1 named; no vault at ./atomos.project.vault                                        │
 │ Vault         opened with its passphrase, typed at the console at every boot                     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -107,6 +107,12 @@ exit: 0
 │ built        uki                              `target: installation`, line 15: an installation   │
 │                                               boots its UKI, which the installer lays onto the   │
 │                                               machine's disks                                    │
+│ sign-in      its administrators where root    no role's `sign_in` names this machine, and its    │
+│              is theirs, alone                 image opens no person's session: its               │
+│                                               administrators alone sign in (D-20261229-2201-2);  │
+│                                               a role that names it lets its people in; over SSH, │
+│                                               the accounts the `ssh` block names get in until    │
+│                                               SSH judges by the same table                       │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
 │ Admission            9 not built (M5.72), 1 gap (control-plane-at-the-switch)                    │
 │ Isolation            3 at run time (M5.74), 1 not built (M5.71)                                  │

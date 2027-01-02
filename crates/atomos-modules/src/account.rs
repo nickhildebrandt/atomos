@@ -483,17 +483,43 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
 /// [`Error::Unsupported`] if the name is taken by a group or an account,
 /// or the range is full; [`Error::Tree`] if a path is refused.
 pub fn install_group(rootfs: &mut Rootfs, name: &str) -> Result<u32, Error> {
+    group_in(rootfs, name, SERVICES, derived(name, SERVICES))
+}
+
+/// Create a group people join and nothing else, for a role of the project
+/// to name (`atomos_config::schema::roles::groups_made`): no user, its id
+/// the one its name leads to in the people's range
+/// (`atomos_config::schema::roles::made_id`), as a person's account's is,
+/// or the next free one after it where a group the image already has holds
+/// it.
+///
+/// # Errors
+///
+/// As [`install_group`]'s.
+pub fn install_role_group(rootfs: &mut Rootfs, name: &str) -> Result<u32, Error> {
+    group_in(
+        rootfs,
+        name,
+        PEOPLE,
+        atomos_config::schema::roles::made_id(name),
+    )
+}
+
+/// A group of no user's, `name`, with the first id of `range` from `wanted`
+/// on that no group of the image has.
+fn group_in(
+    rootfs: &mut Rootfs,
+    name: &str,
+    range: std::ops::Range<u32>,
+    wanted: u32,
+) -> Result<u32, Error> {
     let users = read(rootfs, PASSWD);
     let groups = read(rootfs, GROUP);
     // Admitted as an account of the name would be: no group, and no user
     // whose own group it would read as, holds it.
     admissible(&Account::declared_service(name), &users, &groups)?;
-    let gid = first_free(
-        &ids(&groups, Database::Group),
-        SERVICES,
-        derived(name, SERVICES),
-    )
-    .ok_or_else(|| full(SERVICES, "group"))?;
+    let gid = first_free(&ids(&groups, Database::Group), range.clone(), wanted)
+        .ok_or_else(|| full(range, "group"))?;
     let line = group::Entry {
         name,
         password: "x",

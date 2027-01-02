@@ -20,6 +20,10 @@ testing-only = ["recommended"]
 kind = "own"
 
 [dependencies]
+# The table of who may sign in on a machine, which the configuration
+# compiles from the project's roles for every way in to judge by
+# (D-20261229-2201-2).
+atomos-access = { workspace = true }
 # base-passwd's master files read as passwd(5) and group(5) by the one
 # reader of them (decision 0290).
 atomos-accounts = { workspace = true }

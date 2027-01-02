@@ -818,18 +818,29 @@ sets one -- so a `passwords` block is the held finding
 roles:
   - name: household
     description: The people who run the house's automation
+    sign_in:
+      sites: [home]
+    # The project's own group: the persons of the machines at home join
+    # it under `users` (`groups: [household]`), and the build makes it.
+    groups: [household]
   - name: accounting
 ```
 
 A role is what the project's people may use, declared once in the
 project's file (Q-356): permissions arise only in configuration, so a role
-is written here and checked with everything else. Who holds it is not: the
-organisation's people and their groups are runtime data (Q-356, Q-392),
-and a person is to hold a role because atomos Identity assigns it to a
-group the person is in, at run time through the management API, recorded
-in the ledger (Q-354; roadmap M6.10). An Identity group permits nothing of
-its own and is never written in a file -- nor is it the `groups` of an
-account a machine declares, which are the machine's Unix groups.
+is written here and checked with everything else. Who holds it depends on
+the project. Where a plane runs atomos Identity, the organisation's people
+and their groups are runtime data (Q-356, Q-392), and a person is to hold
+a role because Identity assigns it to a group the person is in, at run
+time through the management API, recorded in the ledger (Q-354; roadmap
+M6.10); an Identity group permits nothing of its own and is never written
+in a file, and a role's `groups` there are refused at their line
+([decision 0388](../decisions/0388-atomos-identity-s-directory-model.md)).
+Where no plane runs, a role's `groups` name the Unix groups the machines'
+persons join under `users` -- each one a person's account joins, of the
+project's own, which the `users` module makes where a person joins it,
+never one of the system's own range or a service's -- and whoever is in
+one holds the role (D-20261229-2201-2).
 
 Each role has a `name`, once in the project, by [the grammar of
 names](rules.md#names) and by none of the administrators' rights' words:
@@ -839,7 +850,17 @@ list's (Q-482, Q-392), and a role is the operational plane's. A
 A machine's file that writes `roles` is refused at the key.
 
 What a role permits is written with it, each kind of thing as its block is
-built: dashboards and an application's data, metrics and logs (the owner,
+built. Signing in is the first: a role's `sign_in` names the images, sites
+and machines on which its people may sign in, each refused at its line
+where the project has none of that name. Where no role names a machine,
+every person of the project signs in on an image that opens a person's
+session, and its administrators alone on one that opens none
+(D-20261229-2325); an administrator signs in wherever root is theirs,
+whatever a role says. `atomos validate` says which holds for each
+machine, among its decisions. The login daemon judges by one table the image carries, with one
+judgement, and `validate` holds the person a desktop opens a session for
+at the start to the same judgement; SSH lets in the accounts its block
+names until it judges by the table too. The kinds to come: dashboards and an application's data, metrics and logs (the owner,
 2026-12-22; roadmap M7.6), printing (M12.2), a person's SSH access with
 the key Identity holds for them (decision 0096). No role ever permits root
 or a network: elevation is the administrator list's alone, and a device's
@@ -848,8 +869,9 @@ answer gives a device is its class (Q-487), never a role. How the permissions of
 several roles add up is one rule for every kind ([the
 rules](rules.md#roles-and-groups)).
 
-Until a kind is built and Identity assigns roles, a role is its name alone
-and nothing holds it, so a `roles` block is the held finding
+Until Identity assigns roles, a role of a project a plane manages is its
+name alone and nothing holds it, nor does anything hold a role that lets
+nobody sign in: either is the held finding
 [`unbuilt-roles`](../warnings/unbuilt-roles.md), acknowledged once in the
 project's file.
 

@@ -635,9 +635,15 @@ impl Daemon {
         std::fs::create_dir(&pam).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         write(&pam.join("atomos-login"), stack);
         write(&root.join("attempts"), attempts);
+        // Who may sign in: where no role names the machine, every person of
+        // an image with a person's session -- the greeter's -- with no group.
+        write(&root.join("sign-in"), "session person\n");
+        write(&root.join("group"), "");
         let started = Arc::new(Started::default());
         let daemon = Arc::new(Served {
             passwd: root.join("passwd"),
+            sign_in: root.join("sign-in"),
+            group: root.join("group"),
             confdir: Some(pam),
             throttle: Mutex::new(Throttle::open(&root.join("attempts"), NOW).0),
             list: Blocklist::common()

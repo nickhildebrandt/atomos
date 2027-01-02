@@ -327,6 +327,40 @@ No right is a login. An administrator holding `diagnostics` on a machine
 has no account and no key on it: the machine's SSH server lets in exactly
 the accounts its configuration names, whatever the administrators hold.
 
+## Who may sign in
+
+Signing in on a machine is not a right of the administrators' five: it
+is a permission of a role of the project (D-20261229-2201-2). A role's
+`sign_in` names the images, sites and machines its people may sign in
+on, and in a project without a Management Plane its `groups` name the
+groups that hold it -- groups the machines' persons join under `users`.
+They are people's groups: the project's own, such as `developers`, which
+the build makes on each machine where a person joins it, before that
+person's account -- never a group of the system's own range, such as
+`sudo` or `users`, nor a service's, which `atomos validate` refuses by
+its name. With a plane, atomos Identity is to give a role to its groups
+instead (roadmap M6.10); until it does, a role there admits nobody, and
+`atomos validate` says so as `unbuilt-roles`. `atomos validate` refuses
+a `sign_in` that names an image, a site or a machine the project does
+not have, and a group no person's account joins, each at its line.
+
+Where no role names a machine, its image decides (D-20261229-2325): on
+an image that opens a person's session -- one with a `desktop` -- every
+person of the project may sign in; on one that opens none, its
+administrators alone. An administrator signs in wherever root is theirs,
+where they hold `full`, whatever a role says. Who holds a device, or whom
+it is assigned to, plays no part (D-20261229-2242-2). `atomos validate`
+says, among its decisions, which of these holds for the machine and why.
+
+Each machine's image carries its table, `/etc/atomos/sign-in`, and the
+login daemon judges every person by it, with one judgement, as the login
+screen asks it. A machine's desktop that opens a session at its start
+opens it only for a person the same judgement admits: `atomos validate`
+refuses one it does not. A person the daemon refuses is told which roles
+would let them in -- each by the line of `atomos.project.yaml` it is
+written at -- and the groups that hold them, and the refusal is written to
+the machine's journal as an access decision.
+
 ## No login at a console
 
 No atomos machine has a login at any of its consoles: not on the screen's
@@ -670,6 +704,12 @@ which the next build takes as they are.
   grant it, and no other right and nobody else does. `run0` asks atomos's
   own authority, which is not built yet (roadmap M4.125); until it is, no
   person's account on a machine reaches root.
+- Who may sign in: the login daemon judges by the table, and the login
+  screen that asks it comes with roadmap M22.17. It presents no
+  administrator's key, so there an administrator signs in by the roles of
+  their person's account alone. Identity's groups come with M6.10, and SSH
+  still lets in the accounts its `ssh` block names until it judges by the
+  same table.
 - `rollout`, `enrol` and `lock` are signed into the list, and the velocity
   brake asks the list whether the actor holds the right used; the places
   that enforce them arrive with the Management Server's rollouts,

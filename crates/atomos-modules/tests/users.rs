@@ -216,8 +216,112 @@ ssh:
         [
             "Create user account: ada",
             "Create user account: grace",
-            "Authorize SSH keys for ada: 2 keys"
+            "Authorize SSH keys for ada: 2 keys",
+            "Lay who may sign in"
         ]
+    );
+}
+
+/// Verifies: REQ-SEC-287 (the table every way in judges by is the one the
+/// configuration derives). Technique: scenario -- a role that names the
+/// machine, held by a group its person joins. Oracle: round trip -- the
+/// file the image carries, header and all, reads back as the machine's
+/// table.
+#[test]
+fn the_table_of_who_may_sign_in_is_laid_as_derived_and_reads_back() {
+    use atomos_access::sign_in::{IN_IMAGE, Table};
+
+    let blocks = format!(
+        "{PROJECT}roles:\n  - name: household\n    sign_in:\n      machines: [gw]\n    groups: \
+         [developers]\n"
+    );
+    let source = A_SERVICE_AND_ITS_USER.replacen(
+        "  - name: ada\n    service: false\n",
+        "  - name: ada\n    service: false\n    groups: [developers]\n",
+        1,
+    );
+    let config = common::on(&blocks, &source);
+    let image = common::build_config(&config, &Nothing);
+    let laid = common::files::text(&image, IN_IMAGE);
+    assert_eq!(
+        Table::read(laid.as_bytes()),
+        Ok(config.sign_in.table.clone())
+    );
+    assert!(
+        laid.contains("\nrole household atomos.project.yaml:"),
+        "{laid}"
+    );
+}
+
+/// Verifies: REQ-SEC-27 (a role held by the project's own group without
+/// Identity: the coordinator's ruling of the signinrule review's decision
+/// 1). Technique: scenario -- a role held by `developers`, which no Debian
+/// image has, joined by the machine's person; validated and built.
+/// Oracle: specification -- the group made in a step before the accounts,
+/// with the id its name leads to in the people's range and the person in
+/// it, and the table naming it.
+#[test]
+fn a_group_a_role_names_that_the_image_lacks_is_made_before_the_accounts_join_it() {
+    let blocks = format!(
+        "{PROJECT}roles:\n  - name: developers\n    sign_in:\n      machines: [gw]\n    groups: \
+         [developers]\n"
+    );
+    let source = A_SERVICE_AND_ITS_USER.replacen(
+        "  - name: ada\n    service: false\n",
+        "  - name: ada\n    service: false\n    groups: [developers]\n",
+        1,
+    );
+    let config = common::on(&blocks, &source);
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let summaries: Vec<&str> = plan::steps_of(&plan, atomos_modules::users::ID)
+        .into_iter()
+        .map(|planned| planned.step.summary.as_str())
+        .collect();
+    assert_eq!(
+        summaries.first(),
+        Some(&"Create the roles' groups: developers"),
+        "{summaries:?}"
+    );
+
+    let image = common::build_config(&config, &Nothing);
+    let group = line(&image, "/etc/group", "developers");
+    assert_eq!(
+        group[2],
+        atomos_config::schema::roles::made_id("developers").to_string(),
+        "{group:?}"
+    );
+    assert_eq!(group[3], "ada", "{group:?}");
+    assert_eq!(line(&image, "/etc/gshadow", "developers")[1], "!");
+    let laid = common::files::text(&image, atomos_access::sign_in::IN_IMAGE);
+    assert!(laid.contains(" developers\n"), "{laid}");
+}
+
+/// Verifies: REQ-SEC-287 (no table laid that the daemon would not read).
+/// Technique: fault injection -- a role the configuration's checks never
+/// let through, a name of two words, put into the table after them.
+/// Oracle: specification -- the plan is refused, naming the table.
+#[test]
+fn a_table_that_cannot_be_written_is_refused_and_never_laid() {
+    use atomos_access::sign_in::{Role, Written};
+
+    let mut config = common::on(PROJECT, A_SERVICE_AND_ITS_USER);
+    config.sign_in.table.roles.push(Role {
+        name: "two words".to_owned(),
+        at: Written {
+            file: "atomos.project.yaml".to_owned(),
+            line: 1,
+        },
+        groups: Vec::new(),
+    });
+    let registry = atomos_modules::registry().expect("it registers");
+    let Err(error) = plan::derive(&config, &registry, &Auxiliary::new()) else {
+        panic!("a table that does not read back planned");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains("the table of who may sign in cannot be written"),
+        "{said}"
     );
 }
 

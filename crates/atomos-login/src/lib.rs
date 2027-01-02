@@ -9,8 +9,9 @@
 //! account with the answer in its normal form, counts every failed attempt
 //! against that account in the project's password policy's throttle
 //! (`atomos-password-policy`, decision 0270), and once the person is
-//! authenticated asks systemd to start that person's session unit
-//! (`session`). A session's lock screen asks the same daemon whether its
+//! authenticated and the one judgement of who may sign in admits them
+//! (`atomos_access::sign_in`) asks systemd to start that person's session
+//! unit (`session`). A session's lock screen asks the same daemon whether its
 //! own person's password is right, and so does every other service of the
 //! machine's through PAM (`verify`): the console's `login` and polkit's
 //! helper; nobody else is answered (`caller`). The password the greeter

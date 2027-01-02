@@ -5,8 +5,8 @@ exit: 0
 │ Name          box                                                                                │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  273                                                                                │
-│ Build steps   25                                                                                 │
+│ Expectations  274                                                                                │
+│ Build steps   26                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ Decision     Decided                          Why                                                │
 │ host name    box                              its name in the project, line 12                   │
@@ -47,6 +47,12 @@ exit: 0
 │ built        uki                              `target: installation`, line 12: an installation   │
 │                                               boots its UKI, which the installer lays onto the   │
 │                                               machine's disks                                    │
+│ sign-in      its administrators where root    no role's `sign_in` names this machine, and its    │
+│              is theirs, alone                 image opens no person's session: its               │
+│                                               administrators alone sign in (D-20261229-2201-2);  │
+│                                               a role that names it lets its people in; over SSH, │
+│                                               the accounts the `ssh` block names get in until    │
+│                                               SSH judges by the same table                       │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    medium                                                                                  │
 │ reach    no network the internet reaches into                                                    │

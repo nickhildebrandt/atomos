@@ -710,7 +710,7 @@ the browse's window, and nothing else of multicast DNS.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `desktop.users` | list of account names | — | always | The people who sit at the machine. **A requirement**: each is declared under `users`, as a person (`service: false`), each once. A service's account, a name `users` does not declare, or an empty list is refused at this field. **One person** until the login screen exists (M22.17): a second is refused, as nothing would say whose the screen is |
+| `desktop.users` | list of account names | — | always | The people who sit at the machine. **A requirement**: each is declared under `users`, as a person (`service: false`), each once. A service's account, a name `users` does not declare, or an empty list is refused at this field. **One person** until the login screen exists (M22.17): a second is refused, as nothing would say whose the screen is. Where a role's `sign_in` names the machine, the person is one it lets in -- a member of one of its `groups` -- or refused at this field, naming the roles: the session opened at the start is judged as the login daemon judges ([the rules](../schema/rules.md#roles-and-groups)) |
 | `desktop.applications` | list of application names | every application | no | The applications the desktop takes, **these alone**, each once: `[files, calculator]`; `[]` for the session alone. A new application atomos adds does not come. Refused beside `without` |
 | `desktop.without` | list of application names | none left out | no | The applications the desktop leaves out, each once: **every other comes**, an application atomos adds later too. Refused beside `applications`, and written empty |
 

@@ -198,7 +198,7 @@ impl Project {
         if let Some(passwords) = &self.passwords {
             crate::schema::passwords::validate(path, passwords)?;
         }
-        crate::schema::roles::validate(path, &self.roles)?;
+        self.check_roles(path)?;
         let networks: Vec<&str> = self
             .networks
             .iter()
@@ -215,6 +215,38 @@ impl Project {
             .collect();
         crate::schema::cryptography::validate(path, &self.cryptographic_exceptions, &time_servers)?;
         self.check_tests(path)
+    }
+
+    /// The project's roles, each reference of theirs resolved against the
+    /// project ([`crate::schema::roles::validate`]): its images, each once
+    /// whatever number of machines share its file; its sites; its machines
+    /// as an administrator's right names them, a pair once by its name; and
+    /// whether a plane runs Identity, which a written `plane` says.
+    fn check_roles(&self, path: &str) -> Result<(), Error> {
+        let mut images: Vec<String> = Vec::with_capacity(self.machines.len());
+        for image in self.machines.iter().map(Entry::image) {
+            if !images.contains(&image) {
+                images.push(image);
+            }
+        }
+        let images: Vec<&str> = images.iter().map(String::as_str).collect();
+        let sites: Vec<&str> = self
+            .sites
+            .iter()
+            .map(|site| site.name.value.as_str())
+            .collect();
+        self.with_places(|places| {
+            crate::schema::roles::validate(
+                path,
+                &self.roles,
+                crate::schema::roles::Known {
+                    images: &images,
+                    sites: &sites,
+                    machines: places.machines,
+                    identity: self.plane.is_some(),
+                },
+            )
+        })
     }
 
     /// `telemetry` in a project with a domain, which it answers: each

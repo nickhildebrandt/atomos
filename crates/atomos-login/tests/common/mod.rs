@@ -274,6 +274,12 @@ pub(crate) struct Made {
     pub(crate) attempts_in_missing_directory: bool,
     /// What fails of the store key's way: nothing, by default.
     pub(crate) fault: Fault,
+    /// The machine's table of who may sign in, where the bed has one: by
+    /// default one of an image with a person's session that no role
+    /// names, where every person signs in.
+    pub(crate) sign_in: Option<&'static str>,
+    /// The groups file, where the bed has one: by default one of no group.
+    pub(crate) group: Option<&'static str>,
 }
 
 /// What fails of the store key's way in a bed.
@@ -298,6 +304,18 @@ impl Default for Made {
             refuse: false,
             attempts_in_missing_directory: false,
             fault: Fault::None,
+            sign_in: Some("session person\n"),
+            group: Some(""),
+        }
+    }
+}
+
+/// The machine's table of who may sign in and its groups file, in `root`,
+/// where `made` gives the bed them.
+fn lay_the_rule(root: &std::path::Path, made: &Made) {
+    for (file, text) in [("sign-in", made.sign_in), ("group", made.group)] {
+        if let Some(text) = text {
+            std::fs::write(root.join(file), text).expect("the file");
         }
     }
 }
@@ -311,6 +329,7 @@ impl Bed {
             .expect("a directory");
         let root = directory.path();
         std::fs::write(root.join("passwd"), PASSWD).expect("the accounts");
+        lay_the_rule(root, made);
         let pam = root.join("pam.d");
         std::fs::create_dir(&pam).expect("the stacks");
         for pipe in ["go", "held"] {
@@ -367,6 +386,8 @@ impl Bed {
         let (sender, heard) = mpsc::channel::<Recorded>();
         let daemon = Arc::new(Daemon {
             passwd: root.join("passwd"),
+            sign_in: root.join("sign-in"),
+            group: root.join("group"),
             confdir: Some(pam),
             throttle: Mutex::new(Throttle::open(&attempts, NOW).0),
             list: Blocklist::common().expect("the common list reads"),

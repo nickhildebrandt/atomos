@@ -347,11 +347,19 @@ pub struct Config {
     /// machine's file, taken from the project as the machine is assembled.
     pub passwords: Option<passwords::Passwords>,
 
-    /// The project's `roles`: what its people may use (Q-356), each to be
-    /// held by the people of the Identity groups it is assigned to at run
-    /// time. Never in a machine's file, taken from the project as the
-    /// machine is assembled, where nothing holds one yet (`unbuilt-roles`).
+    /// The project's `roles`: what its people may use (Q-356), each held
+    /// by the groups it names where no plane runs Identity, and by the
+    /// Identity groups it is assigned to at run time where one does. Never
+    /// in a machine's file, taken from the project as the machine is
+    /// assembled.
     pub roles: Vec<roles::Role>,
+
+    /// Who may sign in on this machine (D-20261229-2201-2): whether its
+    /// image opens a person's session, and the project's roles whose
+    /// `sign_in` names it. Never in a file, derived as the machine is
+    /// assembled ([`roles::here`]): the table its image carries for every
+    /// way in to judge by (`atomos_access::sign_in`).
+    pub sign_in: roles::Here,
 
     /// The project's `brake` block, where it writes one: the velocity
     /// brake's limits each machine counts by (decision 0097), and what the

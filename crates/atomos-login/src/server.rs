@@ -6,15 +6,16 @@
 //! closed at once, holds no place and gets no answer, so that no other
 //! process can fill the places the greeter needs.
 //!
-//! A connection is a conversation of calls (`protocol`), one at a time:
-//! the greeter lists the people, begins an authentication, answers its
-//! prompts, and starts the session of the person authenticated; a lock
-//! screen begins and answers for its own person and learns whether the
-//! answer was right; root -- PAM's program for the console's `login` and
-//! polkit's helper -- does the same for any person. Every answer is handed
-//! to PAM in its normal form, and every attempt is counted against its
-//! account by the one throttle, whoever makes it (decision 0270): the way
-//! a person came to the machine changes nothing of either.
+//! A connection is a conversation of calls (`protocol`), one at a time: the
+//! greeter lists the people, begins an authentication, answers its prompts,
+//! and starts the session of the person authenticated, whom the one
+//! judgement of who may sign in admitted first (`atomos_access::sign_in`);
+//! a lock screen begins and answers for its own person and learns whether
+//! the answer was right; root -- PAM's program for the console's `login`
+//! and polkit's helper -- does the same for any person. Every answer is
+//! handed to PAM in its normal form, and every attempt is counted against
+//! its account by the one throttle, whoever makes it (decision 0270): the
+//! way a person came to the machine changes nothing of either.
 
 use std::io::Write as _;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -22,6 +23,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_access::record::{Record, Source};
+use atomos_access::sign_in::{self, Person, Table, may_sign_in};
+use atomos_access::verdict::{Grade, Verdict};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_cryptography::tpm::Lockout;
 use atomos_event_loop::EventLoop;
@@ -57,6 +61,58 @@ use crate::protocol::{
 };
 use crate::session::Sessions;
 use crate::store_key::{self, Keys, Opened, Resealed};
+
+/// The way in the login screen is, as the access record names it.
+pub const SCREEN: &str = "screen";
+
+/// Why who may sign in could not be judged: the machine's table or its
+/// groups file does not read.
+#[derive(Debug, thiserror::Error)]
+enum Unjudged {
+    /// A file could not be read.
+    #[error("{} could not be read", path.display())]
+    Read {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The table is none.
+    #[error("{} is no table of who may sign in", path.display())]
+    Table {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong with it.
+        #[source]
+        source: sign_in::Unreadable,
+    },
+}
+
+/// The machine's table of who may sign in, at `table`, and the groups
+/// `account` is a member of, of the groups file at `group`.
+fn read_sign_in(
+    table: &Path,
+    group: &Path,
+    account: &str,
+) -> Result<(Table, Vec<String>), Unjudged> {
+    let read = |path: &Path| {
+        std::fs::read(path).map_err(|source| Unjudged::Read {
+            path: path.to_owned(),
+            source,
+        })
+    };
+    let table = Table::read(&read(table)?).map_err(|source| Unjudged::Table {
+        path: table.to_owned(),
+        source,
+    })?;
+    let groups = read(group)?;
+    let memberships = atomos_accounts::group::entries(&String::from_utf8_lossy(&groups))
+        .filter(|entry| entry.members().any(|member| member == account))
+        .map(|entry| entry.name.to_owned())
+        .collect();
+    Ok((table, memberships))
+}
 
 /// The most connections served at once: the greeter's and lock screens',
 /// with room for a restart of either while the old connection closes. The
@@ -133,6 +189,12 @@ pub type Identify = dyn Fn(&UnixStream, &[Account], Option<u32>) -> Caller + Sen
 pub struct Daemon {
     /// The accounts file, `/etc/passwd`, read at each connection.
     pub passwd: PathBuf,
+    /// The machine's table of who may sign in
+    /// (`atomos_access::sign_in::IN_IMAGE`), read at each judgement.
+    pub sign_in: PathBuf,
+    /// The groups file, `/etc/group`, a person's memberships are read
+    /// from at each judgement.
+    pub group: PathBuf,
     /// The PAM stacks' directory: `None` for `/etc/pam.d`, a test's
     /// otherwise.
     pub confdir: Option<PathBuf>,
@@ -866,9 +928,14 @@ impl Connection<'_> {
                     });
                 }
                 match self.caller {
-                    Caller::Greeter | Caller::Session { .. } => {
+                    Caller::Greeter => {
+                        if let Err(refusal) = self.admitted(&account) {
+                            notes.push(refusal);
+                            return Reply::Error(Error::AuthenticationFailed { notes });
+                        }
                         self.unwrapped(account, notes, secrets)
                     }
+                    Caller::Session { .. } => self.unwrapped(account, notes, secrets),
                     Caller::Root | Caller::Other => Reply::Step(Step {
                         notes,
                         prompt: None,
@@ -880,6 +947,61 @@ impl Connection<'_> {
             }
             Outcome::Unavailable(_) => Reply::Error(Error::Unavailable),
         }
+    }
+
+    /// Whether `account`, whose password PAM accepted at the greeter, may
+    /// sign in on the machine: the one judgement of every way in
+    /// (`atomos_access::sign_in::may_sign_in`), of the machine's table and
+    /// the groups the person is a member of, each read now, asked before
+    /// their store key is opened or their session started. The person
+    /// presents no administrator's credential at the greeter, so root is
+    /// theirs by nothing here. A table or a groups file that does not read
+    /// is a refusal naming why (REQ-SEC-4), and the judgement is one access
+    /// record either way (REQ-SEC-10); a refusal is told to the person as
+    /// PAM's account phase tells one, a note of what refused them.
+    fn admitted(&self, account: &str) -> Result<(), Note> {
+        let judged = read_sign_in(&self.daemon.sign_in, &self.daemon.group, account).map(
+            |(table, memberships)| {
+                let person = Person {
+                    account,
+                    memberships: &memberships,
+                };
+                let none = atomos_vault::administrator::rights::Held::default();
+                let ground = may_sign_in(&table, &person, &none);
+                (ground.record(account, SCREEN), ground.verdict::<()>())
+            },
+        );
+        let (record, verdict) = match judged {
+            Ok(judged) => judged,
+            Err(unjudged) => (
+                Record {
+                    subject: account.to_owned(),
+                    object: SCREEN.to_owned(),
+                    verb: sign_in::VERB.to_owned(),
+                    verdict: Grade::Refuse,
+                    source: Source::Failure,
+                    present: false,
+                },
+                Verdict::of(Err::<Verdict<()>, _>(unjudged)),
+            ),
+        };
+        record.say(
+            &mut **self
+                .daemon
+                .journal
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        if verdict.grade() == Grade::Allow {
+            return Ok(());
+        }
+        Err(Note {
+            kind: NoteKind::Error,
+            text: format!(
+                "You may not sign in on this computer: {}.",
+                verdict.reason()
+            ),
+        })
     }
 
     /// `StartSession`: the greeter's authenticated person's session.

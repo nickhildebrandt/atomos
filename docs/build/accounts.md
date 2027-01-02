@@ -20,9 +20,10 @@ The build resolves the name in the image.
 ## What the check step does with them
 
 - A file's `owner` or `group`, and every group a person joins, has to be a name
-  the configuration's own accounts bring, or one on either list. Any other is
-  refused with the names nearest it — `postgress`: `postgres` is a user Debian
-  has — before anything is fetched.
+  the configuration's own accounts bring, a group of the project's own a role
+  names that a person joins, which the `users` module makes, or one on either
+  list. Any other is refused with the names nearest it — `postgress`:
+  `postgres` is a user Debian has — before anything is fetched.
 - A person declared under a name base-passwd uses is refused, with the id
   base-passwd gives it: the account module would find the name taken.
 - A name a package creates passes. Whether the package is installed — perhaps as
@@ -60,8 +61,9 @@ it derives, and every one it derives is in them.
   an older release, stops the build here rather than shipping an account
   nobody looked at.
 - **The configuration's**: each account `users` declares, with the group of
-  its own name; and each membership `users.groups` declares is there, and no
-  other. And what the project's own services are given
+  its own name, and each group of the project's own a role names that `users`
+  makes where a person joins it; and each membership `users.groups` declares
+  is there, and no other. And what the project's own services are given
   (`atomos_config::accounts::of_services`): each service's account, with
   the group of its own name, and each group alone atomos gives the devices
   they are granted, `atomos-gpio` and `atomos-microphone` -- declared by the

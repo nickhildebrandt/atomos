@@ -17,12 +17,13 @@
 //! Every place that acts on an administrator's word asks the same two
 //! questions of the same list: what the administrator holds on the machine
 //! at hand ([`Grants::on`], a [`Held`]), and whether that covers the right
-//! the act uses ([`Held::holds`]). The vault's recipients are the holders
-//! of `full`, and the velocity brake asks [`Grants::cosigns`] whether a
-//! second administrator is competent to co-sign an act. An act on the project
-//! itself -- signing a version, an approval, a change of the administrators
-//! -- asks whether the signer holds its right on every machine
-//! ([`Grants::throughout`]), in the one authorisation of a signer,
+//! the act uses ([`Held::holds`]). Whether that makes them root there is
+//! one function's, [`may_become_root`]. The vault's recipients are the
+//! holders of `full`, and the velocity brake asks [`Grants::cosigns`]
+//! whether a second administrator is competent to co-sign an act. An act
+//! on the project itself -- signing a version, an approval, a change of
+//! the administrators -- asks whether the signer holds its right on every
+//! machine ([`Grants::throughout`]), in the one authorisation of a signer,
 //! [`super::signing_administrator`].
 //!
 //! [decision 0096]: ../../../../docs/decisions/0096-the-administrators-rights.md
@@ -335,11 +336,25 @@ impl Held {
     }
 }
 
+/// Whether an administrator who holds `held` on a machine may become root
+/// there: where they hold `full`, and nowhere else ([Q-364] as changed
+/// 2026-12-23: the actions that grant root are authorised for the
+/// administrators holding `full` on the machine). Root is decided here
+/// alone, and every place that lets an administrator be root, or sign in
+/// where root is theirs, asks this function of the rights the credential
+/// they present holds there.
+///
+/// [Q-364]: ../../../../docs/QUESTIONS.md
+#[must_use]
+pub fn may_become_root(held: &Held) -> bool {
+    held.holds(Right::Full)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Grant, Grants, Place, Refused, Right, Scope};
+    use super::{Grant, Grants, Place, Refused, Right, Scope, may_become_root};
 
     fn names(names: &[&str]) -> BTreeSet<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -515,6 +530,23 @@ mod tests {
         assert!(!Grants::default().throughout(Right::Diagnostics));
     }
 
+    /// Verifies: Q-364 as changed 2026-12-23. Technique: decision table,
+    /// each right of the catalogue held alone on the machine, none held, and
+    /// a right held on another machine only. Oracle: specification -- root
+    /// is theirs iff they hold `full` there.
+    #[test]
+    fn root_is_theirs_where_they_hold_full_and_by_no_other_right() {
+        assert!(may_become_root(&Grants::full().on(GW)));
+        for right in Right::ALL.into_iter().filter(|right| right.scoped()) {
+            let alone = Grants::new(vec![grant(right, Scope::Project)]).expect("grants");
+            assert!(!may_become_root(&alone.on(GW)), "{right} alone");
+        }
+        assert!(!may_become_root(&Grants::default().on(GW)));
+        let elsewhere = Grants::new(vec![grant(Right::Lock, Scope::Machines(names(&["nas"])))])
+            .expect("grants");
+        assert!(!may_become_root(&elsewhere.on(GW)));
+    }
+
     mod properties {
         //! What the catalogue promises, over any grants and any machine.
 
@@ -593,6 +625,8 @@ mod tests {
                     prop_assert_eq!(read.cosigns(right, place), granted_here);
                 }
                 prop_assert_eq!(read.is_full(), held.holds(Right::Full));
+                // Root on any machine is `full`'s, and `full`'s alone.
+                prop_assert_eq!(super::super::may_become_root(&held), read.is_full());
                 // The statement is one line a grant, in the catalogue's order.
                 let said = read.said();
                 prop_assert_eq!(said.lines().count(), read.iter().count());

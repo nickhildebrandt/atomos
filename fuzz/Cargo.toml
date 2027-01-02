@@ -35,7 +35,8 @@ atomos-archive-read = { path = "../crates/atomos-archive-read", features = ["har
 # (`follow_bluez_objects`, decision 0226).
 atomos-bluetooth = { path = "../crates/atomos-bluetooth" }
 # An access record as a reader of the journal reads one
-# (`read_access_record`, decision 0297).
+# (`read_access_record`, decision 0297), and a machine's table of who may
+# sign in (`read_sign_in_table`, D-20261229-2201-2).
 atomos-access = { path = "../crates/atomos-access" }
 # atomos's own polkit: a package's actions' file and rules file, the
 # authority's table and a caller's subject and details
@@ -3715,6 +3716,10 @@ path = "targets/read_command_line.rs"
 [[bin]]
 name = "read_access_record"
 path = "targets/read_access_record.rs"
+
+[[bin]]
+name = "read_sign_in_table"
+path = "targets/read_sign_in_table.rs"
 
 [[bin]]
 name = "read_authority_policy"

@@ -24,6 +24,13 @@
 //!   mediator's system unit and counted only where the journal's trusted
 //!   fields say it was.
 //!
+//! And one judgement the ways in share, **[`sign_in`]**: who may sign in on
+//! a machine -- an administrator where root is theirs, the people of the
+//! roles that name it, and where none does every person on an image with
+//! a person's session and its administrators alone on one without
+//! (D-20261229-2201-2) -- of the machine's one table, which the build
+//! writes and every way in reads.
+//!
 //! The crate reads and writes nothing: the subject is atomos-peer's
 //! (decision 0216), read once from the kernel, and its identity is handed
 //! in as the caller's own type; a record is bytes the caller sends to the
@@ -35,4 +42,5 @@
 
 pub mod presence;
 pub mod record;
+pub mod sign_in;
 pub mod verdict;

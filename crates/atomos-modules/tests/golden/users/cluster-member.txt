@@ -1,0 +1,5 @@
+== /etc/atomos/sign-in  file, 0644, 0:0
+# Written by atomos: who may sign in on this machine, which every way in judges by (users).
+# Changes here are replaced on the next build; change the configuration instead.
+# Written by atomos: who may sign in on this machine.
+session none

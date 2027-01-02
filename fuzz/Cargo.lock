@@ -47,6 +47,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-journal",
+ "atomos-setting-lines",
+ "atomos-vault",
  "thiserror",
 ]
 
@@ -587,6 +589,7 @@ dependencies = [
 name = "atomos-config"
 version = "0.1.0"
 dependencies = [
+ "atomos-access",
  "atomos-accounts",
  "atomos-archive-decoder",
  "atomos-archive-methods",
@@ -2207,6 +2210,7 @@ dependencies = [
 name = "atomos-login"
 version = "0.1.0"
 dependencies = [
+ "atomos-access",
  "atomos-accounts",
  "atomos-arguments",
  "atomos-cryptography",
@@ -2228,6 +2232,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-tpm",
  "atomos-varlink",
+ "atomos-vault",
  "atomos-version",
  "serde",
  "thiserror",

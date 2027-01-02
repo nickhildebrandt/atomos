@@ -1,0 +1,5 @@
+# Written by atomos: who may sign in on this machine.
+session person
+role developers atomos.project.yaml:41 developers
+role reception atomos.project.yaml:46 front-desk night-shift
+role planned atomos.project.yaml:50

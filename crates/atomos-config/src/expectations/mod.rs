@@ -2595,6 +2595,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(packages::derive(&config.packages));
     out.extend(files::derive(&config.files));
     out.extend(users::derive(&config.users));
+    out.extend(users::sign_in(config));
     out.extend(networks::derive(config));
     out.extend(neighbours::derive(config));
     out.extend(trust::derive(config));

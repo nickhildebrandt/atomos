@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	1f4117c5f9c9b3f9
+inputs	c73a338b5e904e6d
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -1976,6 +1976,7 @@ release	zune-jpeg 0.5.19	default,neon,scaled,std,x86
 atomos-cli	aho-corasick 1.1.5	perf-literal,std
 atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
+atomos-cli	atomos-access 0.1.0	-
 atomos-cli	atomos-accounts 0.1.0	-
 atomos-cli	atomos-app-id 0.1.0	-
 atomos-cli	atomos-app-profile 0.1.0	-
@@ -2245,6 +2246,7 @@ atomos-manual-build	alloc-no-stdlib 3.0.0	-
 atomos-manual-build	anstyle 1.0.14	default,std
 atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
+atomos-manual-build	atomos-access 0.1.0	-
 atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-app-id 0.1.0	-
 atomos-manual-build	atomos-app-profile 0.1.0	-

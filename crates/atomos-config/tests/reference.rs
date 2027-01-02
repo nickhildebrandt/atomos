@@ -203,7 +203,9 @@ machines:
 /// class of `retention` nothing the project builds keeps yet, refused where
 /// it is written (decision 0160); and a pool's `accelerate` and a dataset's
 /// `holds` and `zfs`, which nothing builds yet either, refused where they
-/// are written until 05-poollayouts and 04-poolproperties build them.
+/// are written until 05-poollayouts and 04-poolproperties build them; and
+/// a role's `groups`, which a managed project -- the reference is one --
+/// leaves to atomos Identity (decision 0388).
 const UNWRITTEN: &[Unwritten] = &[
     Unwritten {
         kind: File::Project,
@@ -379,6 +381,13 @@ const UNWRITTEN: &[Unwritten] = &[
         text: "workloads:\n  - name: notes\n    image: registry.example.org/notes@sha256:\
                4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011\n    memory: \
                256MiB\n    tolerable_downtime: 4h\n    availability: high\n",
+    },
+    Unwritten {
+        kind: File::Project,
+        field: "roles.groups",
+        refused: "roles.groups",
+        text: "plane: evidence\nroles:\n  - name: r\n    sign_in:\n      machines: [evidence]\n    \
+               groups: [users]\n",
     },
     Unwritten {
         kind: File::Project,

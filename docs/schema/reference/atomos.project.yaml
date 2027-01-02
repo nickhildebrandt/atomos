@@ -416,17 +416,30 @@ passwords:
   minimum_length: 20
 
 # What the project's people may use (Q-356): each role once, by its name.
-# Who holds one is to be atomos Identity's assignment of it to a group, at
-# run time and never in this file; a role is never an administrator's
-# right, and never gives root or a network. Until Identity assigns roles
-# and a kind of thing a role permits is built, a role is its name alone:
-# the warning unbuilt-roles. Default: none -- no role.
+# Who holds one is, in a managed project like this one, to be atomos
+# Identity's assignment of it to a group, at run time and never in this
+# file; in a project no plane manages, the groups its `groups` names. A
+# role is never an administrator's right, and never gives root or a
+# network. Until Identity assigns roles, a role of a managed project is
+# its name alone: the warning unbuilt-roles. Default: none -- no role.
 roles:
   # Its name, by the grammar of names; none of the rights' words. Required.
   - name: facilities
     # One line: what the role is for, to whoever assigns it. Default:
     # none.
     description: Who watches the building's sensors and its doors
+    # Where its people may sign in (D-20261229-2201-2): images by their
+    # file's name, sites and machines, each one of the project's, once. A
+    # machine no role names lets every person in where its image opens a
+    # person's session, its administrators alone where it opens none.
+    # Default: none -- the role lets nobody sign in anywhere.
+    sign_in:
+      # Images, by their file's name without `.atomos.yaml`. Default: none.
+      images: [records]
+      # Sites. Default: none.
+      sites: [vaduz]
+      # Machines, a router pair by its pair's name. Default: none.
+      machines: [gateway]
 
 # The velocity brake (decision 0097): for each class of security-critical
 # acts, how many one administrator may make in an hour and in a day, and

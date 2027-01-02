@@ -1047,3 +1047,33 @@ fn a_group_alone_is_made_with_no_account_and_read_back_by_its_name() {
         atomos_error::said(&refused)
     );
 }
+
+/// Requirement REQ-SEC-27 (a role's group of the project's own: the
+/// coordinator's ruling of the signinrule review's decision 1): a group
+/// made for a role is a group alone, its id from its name in the people's
+/// range. Technique: partition -- a new name, the same again; oracle:
+/// group(5), gshadow(5), Q-125.
+#[test]
+fn a_role_s_group_is_made_alone_with_the_id_its_name_leads_to_among_people() {
+    let mut rootfs = common::image();
+    let wanted = atomos_config::schema::roles::made_id("developers");
+    let gid = account::install_role_group(&mut rootfs, "developers")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(gid, wanted);
+    assert!(atomos_config::accounts::PEOPLE.contains(&gid), "{gid}");
+    assert_eq!(
+        line(&rootfs, "/etc/group", "developers"),
+        ["developers", "x", gid.to_string().as_str(), ""]
+    );
+    assert_eq!(
+        line(&rootfs, "/etc/gshadow", "developers"),
+        ["developers", "!", "", ""]
+    );
+    assert_eq!(account::uid(&rootfs, "developers"), None);
+    let refused = account::install_role_group(&mut rootfs, "developers").expect_err("refused");
+    assert!(
+        atomos_error::said(&refused).contains("already has a group called"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}

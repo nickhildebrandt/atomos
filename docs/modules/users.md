@@ -21,7 +21,7 @@ picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
 | `users[].name` | string | — | yes | The login name. 1 to 32 characters: a lowercase letter or `_`, then lowercase letters, digits, `_` and `-`. Each name once per file |
-| `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each is one Debian makes or one a declared account brings, and has to exist in the image when the account is made |
+| `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each is one Debian makes, one a declared account brings, or one a role of the project names, which this module makes for it; each has to exist in the image when the account is made |
 | `users[].shell` | absolute path | none: a choice | on a person's account | The login shell of a person's account; `/bin/bash` is recommended. Refused on a service user |
 | `users[].service` | boolean | — | yes | `true` makes this a service user, `false` a person's account: a fact atomos does not guess ([decision 0100](../decisions/0100-no-implicit-choices.md)) |
 | `users[].uid` | integer | the id its name leads to | no | The account's id. It may be written on any account; it is needed where the one its name leads to would be another declared account's too, which the check refuses naming both and a free id: the number its files on a pool or a mount carry (Q-125). A person's from 1000 to 59999, a service user's from 100 to 999 |
@@ -33,6 +33,29 @@ and the public half is put into this account's file of keys as if it had
 been declared. The account does not decide *whether* it may log in — that is
 the [ssh](ssh.md) block's — this module only reads it to learn where the key
 comes from.
+
+The project's `roles` reach it as well. Each image carries
+`/etc/atomos/sign-in`, the machine's table of who may sign in there:
+whether its image opens a person's session (a `desktop` block), and each
+role whose `sign_in` names the machine -- by itself, its site or its image
+-- with the line of the project's file it is written at and the groups that
+hold it. The module lays it in a step of its own, mode `0644`, root's; the
+login daemon judges every sign-in by it, with the person's groups as
+`/etc/group` holds them, through one judgement
+(`atomos_access::sign_in::may_sign_in`): an administrator where root is
+theirs; else, where a role names the machine, a member of one of its
+groups; else every person where the image opens a person's session and its
+administrators alone where it opens none
+([the rules](../schema/rules.md#roles-and-groups)). In a project no plane
+manages, a role's `groups` are groups these accounts join under `groups`:
+one that no person's account joins is refused at its line, and so is one
+of the system's own range or a service's (`sudo`, `users`, a package's,
+a service account's). One the image lacks -- named after no account,
+such as `developers` -- the module makes in a step before the accounts,
+where a person's account joins it, with no account of its own and the id
+its name leads to in the people's range; `atomos validate` refuses a
+person whose id is that one, at the person, as two accounts sharing one
+are.
 
 What each kind of account gets:
 
@@ -111,6 +134,9 @@ step refuses every field that would contradict one of them.
 | `users:runs_as/<name>` | L3 | `runuser -u <name> -- id -un` prints the name | A process can run as the account, and is it |
 | `users:group/<name>/<group>` | L3 | A process running as the account (`runuser … id -nG`) has the group, as a whole word | The membership is in effect, not only written. One per group. Broken by taking the account out of the group's members in `/etc/group`, written there, as `gpasswd` is on no image |
 | `users:disks_refused/<name>` | L3 | A process running as the account with its ids and the groups the account database gives it (`setpriv --init-groups`) opens each block device of the machine its driver says is not removable -- the disks and what is laid over them, device-mapper's, RAID's, loop and zram devices -- and the device that holds `/` with the disks beneath it whether removable or not (a machine started from a USB or SD medium), and each of their partitions, for reading and for reading and writing: the kernel refuses every open with "Permission denied", read in the C locale whatever language the machine speaks, and at least one block device is found. Another removable device is a person's own medium, which the seat may be given, and is not opened (REQ-PERM-282) | The machine's own disks are held by its rights, never by leaving a program out ([decision 0300](../decisions/0300-the-exit-from-debian.md), point 4 as amended 2026-12-28): their nodes are root's and the `disk` group's, and nothing an account runs raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), so util-linux's fdisk, sfdisk and wipefs reach them as root alone, by `run0`, which is an administrator's. Not made for an account the entry gives `disk`. Broken by adding the account to `disk` in `/etc/group` |
+| `users:sign_in_session` | L1 | `/etc/atomos/sign-in` holds the line `session person` where the machine has a `desktop` block, `session none` where it has none | Where no role names the machine, who signs in follows from its session: every person, or its administrators alone. Origin: `desktop` |
+| `users:sign_in/<role>` | L1 | `/etc/atomos/sign-in` holds the role's line: its name, the project's file and line it is written at, and its groups | The role lets its people sign in here. One per role whose `sign_in` names the machine, from the list that names it |
+| `users:sign_in_held/<role>` | L1 | The same line | The groups that hold the role are the ones written. One per such role with `groups`, from them |
 
 One more is made about every image, with or without this block:
 `system:root/no_password`, L2 — `root` is locked too.
@@ -182,9 +208,10 @@ users:
 ```
 
 **A group nothing makes.** The check step knows the groups Debian makes —
-base-passwd's, and the ones a package creates when it is installed — and the
-ones the configuration's own accounts bring, and refuses any other with the
-groups it was probably meant to be (`audoi`: `audio` is a group Debian has).
+base-passwd's, and the ones a package creates when it is installed — the
+ones the configuration's own accounts bring, and the project's own a role
+names, which this module makes, and refuses any other with the groups it
+was probably meant to be (`audoi`: `audio` is a group Debian has).
 A group a package creates, such as `docker`, passes the check; if nothing
 installed the package, the build refuses, naming it. Joining the group of an
 account declared **further down** the list is fine: an account is made after

@@ -440,6 +440,49 @@ fn several_ways_out_are_said_in_their_order_and_each_reached_once() {
     );
 }
 
+/// Verifies: D-20261229-2201-2, D-20261229-2325 (who signs in, said among
+/// the decisions), decision 0388 (where a plane runs Identity, a role's
+/// holders are Identity's). Technique: decision table -- the project's
+/// kind (a plane or none) against a role that names the machine or none.
+/// Oracle: specification -- where a plane runs and a role names the
+/// machine, its administrators alone until Identity's memberships reach
+/// it, never the roles' people, whom nothing holds yet.
+#[test]
+fn who_signs_in_is_said_of_the_project_s_kind_and_the_roles_that_name_the_machine() {
+    let role = "roles:\n  - name: developers\n    sign_in:\n      machines: [gw]\n";
+    let person = "users:\n  - name: alice\n    service: false\n    shell: /bin/bash\n    groups: \
+                  [developers]\n";
+    let held = format!("{role}    groups: [developers]\n");
+    let plane_named = format!("plane: gw\n{role}");
+    for (blocks, source, decided) in [
+        (
+            held.as_str(),
+            person,
+            "the people of the roles developers (atomos.project.yaml:2), and administrators \
+             where root is theirs",
+        ),
+        (
+            plane_named.as_str(),
+            "",
+            "its administrators where root is theirs, alone, until Identity's memberships \
+             reach it",
+        ),
+        (
+            "plane: gw\n",
+            "",
+            "its administrators where root is theirs, alone",
+        ),
+    ] {
+        let decisions = decided_on(blocks, source);
+        let sign_in = about(&decisions, "sign-in");
+        assert_eq!(sign_in.decided, decided, "{blocks}");
+    }
+    let decisions = decided_on(&plane_named, "");
+    let because = &about(&decisions, "sign-in").because;
+    assert!(because.contains("the roles hold nobody"), "{because}");
+    assert!(because.contains("(M6.10)"), "{because}");
+}
+
 #[test]
 fn the_order_is_settled_so_two_runs_print_the_same_log() {
     let source = "";
@@ -457,7 +500,8 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
             "state",
             "journal",
             "proprietary",
-            "built"
+            "built",
+            "sign-in"
         ]
     );
 }

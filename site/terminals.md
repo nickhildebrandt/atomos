@@ -102,8 +102,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  505                                                                                │
-│ Build steps   40                                                                                 │
+│ Expectations  506                                                                                │
+│ Build steps   41                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
 │               Setup at installation                                                              │
@@ -211,6 +211,12 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                                machine's disks                                   │
 │ replaced      /etc/motd by ./motd              `replaces_atomos` says so at line 28, and atomos  │
 │                                                would write it otherwise                          │
+│ sign-in       its administrators where root    no role's `sign_in` names this machine, and its   │
+│               is theirs, alone                 image opens no person's session: its              │
+│                                                administrators alone sign in (D-20261229-2201-2); │
+│                                                a role that names it lets its people in; over     │
+│                                                SSH, the accounts the `ssh` block names get in    │
+│                                                until SSH judges by the same table                │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
 │ Admission            20 not built (M5.72), 2 gaps (control-plane-at-the-switch)                  │
 │ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │

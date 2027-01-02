@@ -1473,6 +1473,17 @@ impl Entry {
         )
     }
 
+    /// The image it is built from, by the name the project knows it by: its
+    /// file's path in the project without `.atomos.yaml`, one image for
+    /// every entry that names the same file -- what a role's `sign_in`
+    /// names it by ([`crate::schema::roles::SignIn`]).
+    #[must_use]
+    pub fn image(&self) -> String {
+        let file = self.file();
+        file.strip_suffix(".atomos.yaml")
+            .map_or_else(|| file.clone(), str::to_owned)
+    }
+
     /// The name the project file knows it by: a member of a router pair by
     /// its pair's, as rights are held on it (decision 0128), any other
     /// machine by its own.

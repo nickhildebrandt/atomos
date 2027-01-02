@@ -9,9 +9,11 @@
 //!   end -- and keeping every account's failed attempts in the file
 //!   `--attempts` names. Its unit names both: the socket in its runtime
 //!   directory, the file in its state directory. It reads the persons from
-//!   `/etc/passwd`, authenticates through `/etc/pam.d/atomos-login`, and
-//!   asks systemd on the system bus to start a person's session. It runs
-//!   until SIGTERM or SIGINT, then ends with 0.
+//!   `/etc/passwd`, authenticates through `/etc/pam.d/atomos-login`, judges
+//!   whether the greeter's person may sign in by the machine's table,
+//!   `/etc/atomos/sign-in`, and their groups in `/etc/group`, and asks
+//!   systemd on the system bus to start a person's session. It runs until
+//!   SIGTERM or SIGINT, then ends with 0.
 //! - `verify --socket=PATH`: the program `pam_exec` runs for every other
 //!   service that asks a person's password (decision 0270): the password
 //!   on standard input, the account in `PAM_USER`, the daemon on `PATH`
@@ -46,6 +48,9 @@ use crate::{caller, store_key, verify};
 
 /// The accounts.
 const PASSWD: &str = "/etc/passwd";
+
+/// The groups, whose members a person's memberships are read from.
+const GROUP: &str = "/etc/group";
 
 /// How long a person's answer to a prompt is waited for: typing a new
 /// password twice included.
@@ -182,6 +187,8 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     let hush = server::Hush::default();
     let daemon = Arc::new(Daemon {
         passwd: PathBuf::from(PASSWD),
+        sign_in: PathBuf::from(atomos_access::sign_in::IN_IMAGE),
+        group: PathBuf::from(GROUP),
         confdir: None,
         throttle: Mutex::new(throttle),
         list,

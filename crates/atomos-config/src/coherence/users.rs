@@ -16,12 +16,14 @@
 //! else's dependency. That is the build's to find out, in the image, and its
 //! refusal names the package.
 
+use std::collections::BTreeSet;
+
 use atomos_yaml::near;
 
 use super::{Anchor, Contradiction, location};
 use crate::accounts::{self, Kind, Maker};
 use crate::error::Error;
-use crate::schema::Config;
+use crate::schema::{Config, roles};
 
 /// Every account check.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
@@ -31,6 +33,8 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     people_join_groups_the_image_has(path, config)?;
     accounts_join_no_circle_of_groups(path, config)?;
     no_two_accounts_share_an_id(path, config)?;
+    no_two_groups_made_for_roles_share_an_id(path, config)?;
+    no_group_made_for_a_role_takes_an_account_s_id(path, config)?;
     files_belong_to_accounts_the_image_has(path, config)
 }
 
@@ -126,11 +130,127 @@ fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), 
 
 /// Whether the image has this user or group: one the configuration declares
 /// -- every account brings a group of its own name, which is a standard the
-/// account module carries -- or one Debian makes.
+/// account module carries, and the `users` module makes a group a role
+/// names that a person joins ([`roles::groups_made`]) -- or one Debian
+/// makes.
 pub(super) fn has(config: &Config, kind: Kind, name: &str) -> bool {
     name == "root"
         || config.users.iter().any(|user| user.name.value == name)
         || accounts::maker(kind, name).is_some()
+        || (kind == Kind::Group
+            && roles::groups_made(config)
+                .iter()
+                .any(|made| made.value == name))
+}
+
+/// Two groups the `users` module makes for the roles ([`roles::groups_made`])
+/// whose names lead to one id: the second would be given the next free one,
+/// which moves whenever the first is named or left out, and a pool or a
+/// mount keeps its files' groups as numbers. Refused at the second, the
+/// first beside it, as two accounts sharing one are (Q-125).
+fn no_two_groups_made_for_roles_share_an_id(path: &str, config: &Config) -> Result<(), Error> {
+    let made = roles::groups_made(config);
+    let Some((first, second, id)) = made.iter().enumerate().find_map(|(at, second)| {
+        let id = roles::made_id(&second.value);
+        made[..at]
+            .iter()
+            .find(|first| roles::made_id(&first.value) == id)
+            .map(|first| (*first, *second, id))
+    }) else {
+        return Ok(());
+    };
+    let anchor = |group: &atomos_yaml::Spanned<String>, note: String| Anchor {
+        file: None,
+        location: location(group),
+        field: "roles.groups".to_owned(),
+        note,
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the groups {:?} and {:?}, which the users module makes for the roles, would both \
+             have the id {id}",
+            first.value, second.value
+        ),
+        primary: anchor(second, format!("{} would have the id {id}", second.value)),
+        related: vec![anchor(first, format!("and so would {}", first.value))],
+        remedy: "a group made for a role has the id its name leads to, and a pool or a mount \
+                 keeps its files' groups as numbers: name one of the two otherwise, so that \
+                 neither moves when the other is named or left out"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A group the `users` module makes for a role ([`roles::groups_made`])
+/// with the id a person's account of the image has: the account's own
+/// group, made after it, would be given another id than its account's, and
+/// a pool or a mount keeps its files' groups as numbers. Refused as two
+/// accounts sharing one are, at the role's group and the account, with the
+/// `uid` that parts them (Q-125).
+fn no_group_made_for_a_role_takes_an_account_s_id(
+    path: &str,
+    config: &Config,
+) -> Result<(), Error> {
+    let made = roles::groups_made(config);
+    let Some((group, user, id)) = made.iter().find_map(|group| {
+        let id = roles::made_id(&group.value);
+        config
+            .users
+            .iter()
+            .find(|user| accounts::id(user) == id)
+            .map(|user| (*group, user, id))
+    }) else {
+        return Ok(());
+    };
+    let held: BTreeSet<u32> = made
+        .iter()
+        .map(|group| roles::made_id(&group.value))
+        .collect();
+    let proposed = a_free_uid(accounts::unheld(&config.users, user, &held));
+    let (name, account) = (&group.value, &user.name.value);
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the group {name:?}, which the users module makes for a role, and the account \
+             {account:?} would both have the id {id}"
+        ),
+        // At the `uid` that gives the account the id, where one does.
+        primary: Anchor {
+            file: None,
+            location: user
+                .uid
+                .as_ref()
+                .map_or_else(|| location(&user.name), location),
+            field: if user.uid.is_some() {
+                "users.uid"
+            } else {
+                "users.name"
+            }
+            .to_owned(),
+            note: format!("{account} would have the id {id}"),
+        },
+        related: vec![Anchor {
+            file: None,
+            location: location(group),
+            field: "roles.groups".to_owned(),
+            note: format!("and so would the group {name}, which its name leads to"),
+        }],
+        remedy: format!(
+            "an account's own group has its account's id, and a pool or a mount keeps its files' \
+             groups as numbers: write a `uid` of its own on the account{proposed}"
+        ),
+    }
+    .at())
+}
+
+/// The `uid` a refusal of a shared id proposes, of `free`: the first id
+/// nothing holds, where one is.
+fn a_free_uid(free: Option<u32>) -> String {
+    free.map_or_else(
+        || " -- and every id of its range is another account's or group's".to_owned(),
+        |free| format!(" -- `uid: {free}` is free"),
+    )
 }
 
 /// What to say about a name the image does not have: the names nearest it,
@@ -226,8 +346,8 @@ fn nobody_joins_a_group_atomos_makes_for_itself(path: &str, config: &Config) -> 
         location: location(group),
         field: "users.groups".to_owned(),
         problem: "the group of a service account atomos makes for itself".to_owned(),
-        expected: "a group Debian has -- base-passwd's, or one a package creates -- or one \
-                   named after an account under `users`"
+        expected: "a group Debian has -- base-passwd's, or one a package creates -- one named \
+                   after an account under `users`, or one a role names that a person joins"
             .to_owned(),
         found: format!("{:?}", group.value),
         remedy: format!(
@@ -261,12 +381,14 @@ fn people_join_groups_the_image_has(path: &str, config: &Config) -> Result<(), E
             location: location(group),
             field: "users.groups".to_owned(),
             problem: "a group nothing in this image creates".to_owned(),
-            expected: "a group Debian has -- base-passwd's, or one a package creates -- or one \
-                       named after an account under `users`"
+            expected: "a group Debian has -- base-passwd's, or one a package creates -- one \
+                       named after an account under `users`, or one a role names that a \
+                       person joins"
                 .to_owned(),
             found: format!("{:?}", group.value),
             remedy: format!(
-                "{}a group named after an account comes with it",
+                "{}a group named after an account comes with it, and a group a role of the \
+                 project names is made where a person joins it",
                 meant(Kind::Group, &group.value)
             ),
         }
@@ -320,4 +442,21 @@ fn files_belong_to_accounts_the_image_has(path: &str, config: &Config) -> Result
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::a_free_uid;
+
+    /// Verifies: Q-125 (a shared id's refusal proposes a free one).
+    /// Technique: partition -- a free id, and a range all taken, which no
+    /// configuration of a test can reach. Oracle: specification.
+    #[test]
+    fn a_refusal_proposes_a_free_uid_or_says_there_is_none() {
+        assert_eq!(a_free_uid(Some(1042)), " -- `uid: 1042` is free");
+        assert_eq!(
+            a_free_uid(None),
+            " -- and every id of its range is another account's or group's"
+        );
+    }
 }

@@ -32,7 +32,9 @@
 //!   whose scripts made a name its row does not give, or a row the release
 //!   changed, is found here rather than carried.
 //! - **The configuration's**: each account `users` declares and the group
-//!   of its own name, each a resource of the module instance `users`; and
+//!   of its own name, and each group a role names that `users` makes where
+//!   a person joins it (`atomos_config::schema::roles::groups_made`), each
+//!   a resource of the module instance `users`; and
 //!   what the project's own services are given
 //!   ([`atomos_config::accounts::of_services`]) -- each service's account
 //!   and the group of its own name, and each group alone atomos gives the
@@ -159,27 +161,27 @@ pub enum Undeclared {
 
 /// What an account or a group of an image whose base was laid from
 /// Debian's packages may be, as a refusal says it.
-const DEBIAN: &str = "An account or a group is Debian's -- base-passwd's, or made by a package \
-    the image installs, as decision 0026's tables say -- one `users` declares, a project's own \
-    service's or a group atomos gives the devices one is granted, or one of atomos's own its \
-    module makes, and a membership one `users.groups` declares: a package whose scripts make one \
-    its row does not give is reported to atomos, so that the tables are written again from the \
-    release; one of atomos's own is listed in atomos_config::accounts with its module. Each name \
-    is one line, and base-passwd's names keep the ids decision 0026's first table gives them, \
-    which no other name holds";
+const DEBIAN: &str = "An account or a group is Debian's -- base-passwd's, or made by a package the \
+    image installs, as decision 0026's tables say -- one `users` declares or makes for a role, a \
+    project's own service's or a group atomos gives the devices one is granted, or one of atomos's \
+    own its module makes, and a membership one `users.groups` declares: a package whose scripts \
+    make one its row does not give is reported to atomos, so that the tables are written again \
+    from the release; one of atomos's own is listed in atomos_config::accounts with its module. \
+    Each name is one line, and base-passwd's names keep the ids decision 0026's first table gives \
+    them, which no other name holds";
 
 /// What an account or a group of an image whose base was laid from the
 /// line's recipes may be, as a refusal says it.
-const RECIPES: &str = "An account or a group is the base's -- declared by a sysusers.d(5) file \
-    of a recipe the base was laid from, as decision 0300 amends decision 0026 -- one a package \
-    the image installs from Debian makes, as decision 0026's second table says, one `users` \
-    declares, a project's own service's or a group atomos gives the devices one is granted, or \
-    one of atomos's own its module makes, and a membership one `users.groups` declares: the \
-    base's /etc/passwd and /etc/group are written from its declarations alone, so a name of the \
-    base that is missing or has another id was changed after the base was laid, and a name \
-    nothing declares was made by a later step; one of atomos's own is listed in \
-    atomos_config::accounts with its module. Each name is one line, and the base's names keep \
-    the ids their declarations give them, which no other name holds";
+const RECIPES: &str = "An account or a group is the base's -- declared by a sysusers.d(5) file of \
+    a recipe the base was laid from, as decision 0300 amends decision 0026 -- one a package the \
+    image installs from Debian makes, as decision 0026's second table says, one `users` declares \
+    or makes for a role, a project's own service's or a group atomos gives the devices one is \
+    granted, or one of atomos's own its module makes, and a membership one `users.groups` \
+    declares: the base's /etc/passwd and /etc/group are written from its declarations alone, so a \
+    name of the base that is missing or has another id was changed after the base was laid, and a \
+    name nothing declares was made by a later step; one of atomos's own is listed in \
+    atomos_config::accounts with its module. Each name is one line, and the base's names keep the \
+    ids their declarations give them, which no other name holds";
 
 impl Undeclared {
     /// The rule of decision 0264 the refusal holds: the composition's own
@@ -634,9 +636,11 @@ struct Declared {
 }
 
 impl Declared {
-    /// The accounts `users` declares, the accounts and groups the project's
-    /// own services are given ([`atomos_config::accounts::of_services`]),
-    /// and those of atomos's own the image holds whose module ran.
+    /// The accounts `users` declares and the groups it makes for the roles
+    /// ([`atomos_config::schema::roles::groups_made`]), the accounts and
+    /// groups the project's own services are given
+    /// ([`atomos_config::accounts::of_services`]), and those of atomos's own
+    /// the image holds whose module ran.
     fn of(config: &Config, modules: &BTreeSet<&str>, held: &Held) -> Self {
         let mut accounts: BTreeMap<String, String> = config
             .users
@@ -649,11 +653,16 @@ impl Declared {
         for name in services.accounts {
             accounts.insert(name, SERVICES_MODULE.to_owned());
         }
-        let groups = services
+        let mut groups: BTreeMap<String, String> = services
             .groups
             .into_iter()
             .map(|group| (group.to_owned(), SERVICES_MODULE.to_owned()))
             .collect();
+        // And each group a role names that `users` makes where a person
+        // joins it, a group alone.
+        for group in atomos_config::schema::roles::groups_made(config) {
+            groups.insert(group.value.clone(), USERS.to_owned());
+        }
         for name in held.account_names().union(&held.group_names()) {
             if let Some(own) = atomos_config::accounts::atomos(name)
                 && modules.contains(own.module)
@@ -1092,11 +1101,11 @@ mod tests {
                  An account or a group is the base's -- declared by a sysusers.d(5) file of a \
                  recipe the base was laid from, as decision 0300 amends decision 0026 -- one a \
                  package the image installs from Debian makes, as decision 0026's second table \
-                 says, one `users` declares, a project's own service's or a group atomos gives \
-                 the devices one is granted, or one of atomos's own its module makes, and a \
-                 membership one `users.groups` declares: the base's /etc/passwd and /etc/group \
-                 are written from its declarations alone, so a name of the base that is missing \
-                 or has another id was changed after the base was laid, and a name nothing \
+                 says, one `users` declares or makes for a role, a project's own service's or a \
+                 group atomos gives the devices one is granted, or one of atomos's own its module \
+                 makes, and a membership one `users.groups` declares: the base's /etc/passwd and \
+                 /etc/group are written from its declarations alone, so a name of the base that is \
+                 missing or has another id was changed after the base was laid, and a name nothing \
                  declares was made by a later step; one of atomos's own is listed in \
                  atomos_config::accounts with its module. Each name is one line, and the base's \
                  names keep the ids their declarations give them, which no other name holds"

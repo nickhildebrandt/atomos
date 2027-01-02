@@ -123,9 +123,9 @@ pub const OBSERVATION: Part = Part {
     granted: None,
 };
 
-/// The project's roles, which nothing holds yet: no Identity assigns one
-/// to a group, and no kind of thing a role permits is built (Q-356,
-/// M3.34).
+/// The project's roles that give nobody anything yet: no Identity assigns
+/// one to a group, and of the kinds of thing a role permits only signing
+/// in is built (Q-356, M3.34).
 pub const ROLES: Part = Part {
     entry: &warnings::UNBUILT_ROLES,
     until: "2027-03-22",
@@ -442,21 +442,38 @@ fn passwords(config: &Config) -> Option<Unbuilt> {
     })
 }
 
-/// The project's roles, which nothing holds yet (Q-356, roadmap M3.34):
-/// no Identity assigns one to a group (M6.10), and no kind of thing a role
-/// permits is built -- dashboards and an application's data, metrics and
-/// logs (M7.6), printing (M12.2). Said at the project's first role, and
-/// acknowledged there once.
+/// The project's roles that give nobody anything yet (Q-356, roadmap
+/// M3.34): where a plane runs Identity, every role, as no Identity assigns
+/// one to a group yet (M6.10); where none does, a role without `sign_in`,
+/// as signing in is the one kind of thing a role permits that is built --
+/// dashboards and an application's data, metrics and logs (M7.6) and
+/// printing (M12.2) are not. Said at the first such role, and acknowledged
+/// there once.
 fn roles(config: &Config) -> Option<Unbuilt> {
-    let first = config.roles.first()?;
+    let identity = !matches!(
+        config.management,
+        crate::project::plane::Management::Image(_)
+    );
+    let first = config
+        .roles
+        .iter()
+        .find(|role| identity || role.sign_in.is_none())?;
     Some(Unbuilt {
         at: Some(("roles.name", crate::schema::at(&first.name))),
         part: &ROLES,
         said_alone: false,
         about: "roles",
-        instead: "no Identity assigns a role to a group yet (M6.10), and no kind of thing a \
-                  role permits is built -- dashboards and an application's data, metrics and \
-                  logs (M7.6), printing (M12.2) -- until both are, a role gives nobody anything",
+        instead: if identity {
+            "no Identity assigns a role to a group yet (M6.10), so no role holds anybody where \
+             a plane runs Identity: on a machine a role's `sign_in` names, administrators alone \
+             sign in, where root is theirs and they present it, until Identity's memberships \
+             reach it"
+        } else {
+            "no Identity assigns a role to a group yet (M6.10), and of the kinds of thing a role \
+             permits only signing in is built -- dashboards and an application's data, metrics \
+             and logs (M7.6), printing (M12.2) are not -- so a role without `sign_in` gives \
+             nobody anything"
+        },
     })
 }
 

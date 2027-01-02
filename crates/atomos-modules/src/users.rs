@@ -36,8 +36,24 @@
 //! that grants access, and this module only reads it to find out where the
 //! account's key comes from.
 //!
+//! ## Who may sign in
+//!
+//! Every image carries the table every way in judges a sign-in by
+//! (`atomos_access::sign_in`, D-20261229-2201-2): whether it opens a
+//! person's session, and the project's roles whose `sign_in` names the
+//! machine, each with the groups that hold it -- the configuration's
+//! derivation of it (`atomos_config::schema::roles::here`), laid here, in
+//! one step, as a file of the system's.
+//!
+//! A role's group that a person's account joins and the image would lack
+//! -- neither Debian's nor named after an account -- is made here, in the
+//! step before the accounts that join it
+//! (`atomos_config::schema::roles::groups_made`): the project's own groups
+//! are written where the people are, under `users`, and a role names them.
+//!
 //! [§5b]: ../../../CONTRIBUTING.md
 
+use atomos_access::sign_in::IN_IMAGE;
 use atomos_config::expectations::authorised_keys;
 use atomos_config::schema::{Config, SshUser, at};
 use atomos_modulekit::build::Build;
@@ -47,6 +63,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
+use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("users");
@@ -56,6 +73,14 @@ pub const ID: ModuleId = ModuleId::new("users");
 /// A group name cannot contain a comma — the group file is comma-separated
 /// and would not survive one — so this cannot collide with a name.
 const GROUP_SEPARATOR: char = ',';
+
+/// The input of the step that lays the table of who may sign in: the
+/// table's text.
+const TABLE: &str = "table";
+
+/// The input of the step that makes the groups the roles name and the
+/// image lacks: their names, [`GROUP_SEPARATOR`] between them.
+const ROLE_GROUPS: &str = "role_groups";
 
 /// The module.
 #[derive(Debug)]
@@ -83,8 +108,9 @@ impl Module for Users {
 
     fn after(&self) -> &'static [ModuleId] {
         // The account module has to be registered, or "these accounts are
-        // created through it" is only a comment.
-        &[account::ID]
+        // created through it" is only a comment; and the conventions the
+        // table of who may sign in is written through.
+        &[account::ID, systemfile::ID]
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -152,6 +178,11 @@ impl Legacy for Users {
                     .declared("users", at(&user.name))
             })
             .collect();
+        // The roles' groups the image lacks before them, in one step: an
+        // account that joins one is refused while the image does not have it.
+        if let Some(step) = role_groups(config) {
+            steps.insert(0, step);
+        }
 
         // Every account the `ssh` block lets in, root among them: its keys
         // are in the step because a key that changed is a step that changed --
@@ -186,11 +217,54 @@ impl Legacy for Users {
                 .declared("ssh.users", at(&granted.user)),
             );
         }
+
+        // Who may sign in here: on every image, as every machine has a way
+        // in. The table is the step's input, so a role that names the
+        // machine anew is a step that changed (§13).
+        let table = config
+            .sign_in
+            .table
+            .written()
+            .map_err(|error| Error::Contradiction {
+                module: ID,
+                problem: format!(
+                    "the table of who may sign in cannot be written: {}",
+                    atomos_error::said(&error)
+                ),
+            })?;
+        // Declared where the machine's first role names it: a machine no
+        // role names has its table from its session, no line of a role.
+        let first = config.sign_in.named.first().map(|(_, named)| *named);
+        steps.push(
+            Step::new(ID, "Lay who may sign in", crate::limits::WRITES)
+                .reads_nothing()
+                .writes(Place::path(IN_IMAGE))
+                .with(TABLE, table)
+                .declared("roles.sign_in", first),
+        );
         Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let rootfs = &mut *build.image;
+        if let Some(table) = step.inputs.get(TABLE) {
+            return systemfile::install(
+                rootfs,
+                &SystemFile {
+                    path: IN_IMAGE.to_owned(),
+                    contents: table.clone(),
+                    because: "who may sign in on this machine, which every way in judges by \
+                              (users)"
+                        .to_owned(),
+                },
+            );
+        }
+        if let Some(groups) = step.inputs.get(ROLE_GROUPS) {
+            for group in split(groups, GROUP_SEPARATOR) {
+                account::install_role_group(rootfs, &group)?;
+            }
+            return Ok(());
+        }
 
         let missing = |what: &str| Error::Unsupported {
             module: ID,
@@ -234,6 +308,32 @@ impl Legacy for Users {
 
         account::install(rootfs, &account).map(|_| ())
     }
+}
+
+/// The step that makes the groups the project's roles name that a person's
+/// account here joins and the image lacks
+/// ([`atomos_config::schema::roles::groups_made`]), declared at the first:
+/// none where there is none.
+fn role_groups(config: &Config) -> Option<Step> {
+    let made = atomos_config::schema::roles::groups_made(config);
+    let first = made.first()?;
+    let names: Vec<&str> = made.iter().map(|group| group.value.as_str()).collect();
+    let step = Step::new(
+        ID,
+        format!("Create the roles' groups: {}", names.join(", ")),
+        crate::limits::WRITES,
+    );
+    // The account files it reads to choose the ids and writes the lines
+    // into.
+    Some(
+        account::DATABASES
+            .iter()
+            .fold(step, |step, file| {
+                step.reads(Place::path(file)).writes(Place::path(file))
+            })
+            .with(ROLE_GROUPS, names.join(&GROUP_SEPARATOR.to_string()))
+            .declared("roles.groups", at(first)),
+    )
 }
 
 /// Every public key that may log in as this account, one per line: the ones

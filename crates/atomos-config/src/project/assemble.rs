@@ -165,6 +165,12 @@ fn assemble_one(
     let pair = pair::shared(entry, shared, &networks);
     let wireguard = tunnel_ends(project, &networks);
     let ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    let sign_in = sign_in_here(
+        project,
+        (project_path, path),
+        entry,
+        (machine.desktop.as_ref(), &machine.users),
+    )?;
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -222,6 +228,7 @@ fn assemble_one(
         brake: project.brake.clone(),
         passwords: project.passwords.clone(),
         roles: project.roles.clone(),
+        sign_in,
         emergency_contacts: project.emergency_contacts.clone(),
         administration: super::administration::of(project),
         scale: scale(project),
@@ -256,6 +263,39 @@ fn assemble_one(
     }
     config.from_the_project = owned;
     Ok(config)
+}
+
+/// Who may sign in on the machine of `entry`, whose file, read from
+/// `path`, writes `desktop` and `users`: the roles of `project`, read from
+/// `project_path`, that name it, and its session
+/// ([`crate::schema::roles::here`]) -- where the session a desktop opens
+/// at its start is one that table admits.
+fn sign_in_here(
+    project: &Project,
+    (project_path, path): (&str, &str),
+    entry: &Entry,
+    (desktop, users): (
+        Option<&Spanned<crate::schema::desktop::Desktop>>,
+        &[crate::schema::User],
+    ),
+) -> Result<crate::schema::roles::Here, Error> {
+    let (image, known_as) = (entry.image(), entry.known_as());
+    let site = project.site_of(project_path, entry)?;
+    let sign_in = crate::schema::roles::here(
+        &project.roles,
+        crate::schema::roles::Place {
+            image: &image,
+            machine: &known_as,
+            site: site.map(|site| site.name.value.as_str()),
+        },
+        if desktop.is_some() {
+            atomos_access::sign_in::Session::Person
+        } else {
+            atomos_access::sign_in::Session::None
+        },
+    );
+    crate::schema::roles::boot_session_admitted(path, &sign_in, desktop, users)?;
+    Ok(sign_in)
 }
 
 /// What a machine of `project`, read from `project_path`, is told of its
@@ -695,6 +735,26 @@ fn written_of_the_policies(
     }
     for role in &config.roles {
         take(at(&role.name), "roles.name", "roles.name");
+        if let Some(sign_in) = &role.sign_in {
+            take(at(sign_in), "roles.sign_in", "roles.sign_in");
+            let crate::schema::roles::SignIn {
+                images,
+                sites,
+                machines,
+            } = &sign_in.value;
+            for (named, field) in [
+                (images, "roles.sign_in.images"),
+                (sites, "roles.sign_in.sites"),
+                (machines, "roles.sign_in.machines"),
+            ] {
+                for name in named {
+                    take(at(name), field, field);
+                }
+            }
+        }
+        for group in &role.groups {
+            take(at(group), "roles.groups", "roles.groups");
+        }
     }
     if let Some(domain) = &config.domain {
         take(at(domain), "domain", "domain");
@@ -820,6 +880,29 @@ fn attributed(error: Error, (project, machine): (&str, &str), owned: &[FromThePr
         | Error::Unacknowledged(_)
         | Error::Refusals(_)) => other,
     }
+}
+
+/// A role's groups are its people's, which only every image says: no
+/// service's own group, and each joined by a person's account
+/// ([`crate::schema::roles::no_service_s_group`],
+/// [`crate::schema::roles::groups_joined`]), of every machine of
+/// `project`, read as `read`.
+fn roles_held_by_people(
+    project: &Project,
+    project_path: &str,
+    read: &[(&Entry, String, ImageFile)],
+) -> Result<(), Error> {
+    let users: Vec<&crate::schema::User> = read
+        .iter()
+        .flat_map(|(_, _, machine)| &machine.users)
+        .collect();
+    let services: Vec<&str> = read
+        .iter()
+        .flat_map(|(_, _, machine)| &machine.services)
+        .map(|service| service.name.value.as_str())
+        .collect();
+    crate::schema::roles::no_service_s_group(project_path, &project.roles, &users, &services)?;
+    crate::schema::roles::groups_joined(project_path, &project.roles, &users)
 }
 
 /// The project's network each attachment of each machine names, in the
@@ -1226,8 +1309,9 @@ fn dialled(
 ///
 /// # Errors
 ///
-/// Two machines that provide one network, a tunnel on a network no machine
-/// provides, a machine that does not assemble,
+/// A role's group that is a service's or that no person joins, two machines
+/// that provide one network, a tunnel on a network no machine provides, a
+/// machine that does not assemble,
 /// a fixed address two hosts hold or one in the run its provider hands out,
 /// a network with no host left for an address derived from a name, an
 /// address asked of a provider that hands none out, one VLAN
@@ -1240,6 +1324,9 @@ pub fn assemble_every<'p>(
     project_path: &str,
     read: Vec<(&'p Entry, String, ImageFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
+    if read.len() == project.machines.len() {
+        roles_held_by_people(project, project_path, &read)?;
+    }
     assemble_without(project, project_path, read, &[])
 }
 

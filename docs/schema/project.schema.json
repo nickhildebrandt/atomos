@@ -1863,6 +1863,26 @@
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the role is known by its name alone"
+        },
+        "sign_in": {
+          "description": "Where its people may sign in: the images, sites and machines it names (D-20261229-2201-2).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SignIn"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none: the role lets nobody sign in anywhere"
+        },
+        "groups": {
+          "description": "The groups that hold it where no plane runs Identity, each one that a person's account of the project joins (`users.groups`); where a plane runs Identity, Identity assigns it to its groups at run time, and none is written here (decision 0388, D-20261229-2201-2).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none: no group of the project's file holds it; where a plane runs Identity, Identity assigns it at run time"
         }
       },
       "required": [
@@ -1992,6 +2012,43 @@
           "x-atomos-kind": "choice",
           "x-atomos-absent": "choice-not-written: where a pool of the project holds its site's backups; 90d is recommended",
           "x-atomos-recommended": "90d"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SignIn": {
+      "type": "object",
+      "description": "Where a role's people may sign in: each image, site and machine named, by its name in the project.",
+      "properties": {
+        "images": {
+          "description": "The images, each by its file's name in the project without `.atomos.yaml`: every machine built from it.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none: no image by its name"
+        },
+        "sites": {
+          "description": "The sites: every machine at each.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none: no site by its name"
+        },
+        "machines": {
+          "description": "The machines, each by the name the project's `machines` gives it -- a router pair by its pair's.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none: no machine by its name"
         }
       },
       "additionalProperties": false

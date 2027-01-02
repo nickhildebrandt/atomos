@@ -20,6 +20,7 @@ use std::time::Duration;
 
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::Message;
+use atomos_journal::message::access::ACCESS_DECISION;
 use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED,
@@ -139,13 +140,15 @@ fn the_right_password_starts_the_session_of_that_person_only() {
     );
     assert_eq!(bed.attempts(), "");
     // Said: the connection answered, a trace at debug priority; the person
-    // authenticated, by the greeter; the person's store key handed to their
-    // store before they are told; and the session.
+    // authenticated, by the greeter; the judgement that they may sign in,
+    // its access record; the person's store key handed to their store
+    // before they are told; and the session.
     assert_eq!(
         bed.said().said(),
         [
             LOGIN_CONNECTION_ANSWERED.name,
             LOGIN_AUTHENTICATED.name,
+            ACCESS_DECISION.name,
             LOGIN_STORE_KEY_HANDED.name,
             LOGIN_SESSION_STARTED.name
         ]
@@ -158,6 +161,188 @@ fn the_right_password_starts_the_session_of_that_person_only() {
         assert_eq!(
             said_of(&bed, message, Priority::Notice),
             [about("alice", "greeter", 0, &[])]
+        );
+    }
+}
+
+/// The fields of the access record of a judgement of `account`'s sign-in
+/// at the screen: its verdict and its source.
+fn judged(account: &str, verdict: &str, source: &str) -> Vec<(String, String)> {
+    [
+        ("ATOMOS_ACCESS_SUBJECT", account),
+        ("ATOMOS_ACCESS_OBJECT", "screen"),
+        ("ATOMOS_ACCESS_VERB", "sign in"),
+        ("ATOMOS_ACCESS_VERDICT", verdict),
+        ("ATOMOS_ACCESS_SOURCE", source),
+        ("ATOMOS_ACCESS_PRESENT", "0"),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .collect()
+}
+
+/// `account`'s right password answered at the greeter: the reply.
+fn signed_in(bed: &Bed, account: &str) -> Result<Value, (String, Value)> {
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": account})));
+    let answered = greeter.call("Answer", &json!({"answer": "right"}));
+    if answered.is_ok() {
+        assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    } else {
+        assert_eq!(
+            greeter.refused("StartSession", &json!({})),
+            "de.ts13.atomos.Login.NotAuthenticated"
+        );
+    }
+    answered
+}
+
+/// What the greeter is told of a person whose right password the
+/// judgement of who may sign in refused for `reason`.
+fn refused_for(reason: &str) -> Result<Value, (String, Value)> {
+    Err((
+        "de.ts13.atomos.Login.AuthenticationFailed".to_owned(),
+        json!({"notes": [{
+            "kind": "error",
+            "text": format!("You may not sign in on this computer: {reason}."),
+        }]}),
+    ))
+}
+
+/// Verifies: REQ-SEC-287, D-20261229-2201-2 (who may sign in is said by
+/// groups, per machine) (the login daemon's account check calls
+/// `may_sign_in`; a refusal names the role, its file and line, and the group
+/// that would admit). Technique: partition -- a member of the group that
+/// holds the role naming the machine, and a person of no such group, each
+/// with the right password of the stand-in verifier. Oracle: specification.
+/// Breaker: bob, whom `may_sign_in` refuses, is admitted by a greeter that
+/// skips the judgement -- his session started and his store key handed --
+/// which the assertions on both refuse.
+#[test]
+fn a_role_that_names_the_machine_admits_its_group_s_members_alone() {
+    let bed = Bed::new(&Made {
+        sign_in: Some("session person\nrole developers atomos.project.yaml:41 developers\n"),
+        group: Some("developers:x:2000:carol,alice\nstaff:x:2001:bob\n"),
+        ..Made::default()
+    });
+    assert_eq!(
+        signed_in(&bed, "alice").map(|reply| reply["step"].clone()),
+        Ok(json!({"notes": []}))
+    );
+    assert_eq!(
+        signed_in(&bed, "bob"),
+        refused_for(
+            "the roles that let people sign in here are developers (atomos.project.yaml:41, held \
+             by the group developers), and the person is a member of none of their groups"
+        )
+    );
+    assert_eq!(*bed.started.accounts.lock().expect("held"), ["alice"]);
+    assert_eq!(bed.handed.keys.lock().expect("held").len(), 1);
+    // A right password refused by the rule spends no guess.
+    assert_eq!(bed.attempts(), "");
+    assert_eq!(
+        bed.said()
+            .of(&ACCESS_DECISION)
+            .into_iter()
+            .map(|entry| entry.fields.clone())
+            .collect::<Vec<_>>(),
+        [
+            judged("alice", "allow", "project"),
+            judged("bob", "refuse", "project")
+        ]
+    );
+}
+
+/// Verifies: REQ-SEC-287, D-20261229-2201-2, D-20261229-2325 (the defaults
+/// where no role names the machine). Technique: partition of the image's
+/// session. Oracle: specification -- every person with a person's session (the
+/// bed's default table, which every other test signs in by), its
+/// administrators alone without one, whom the greeter never presents.
+#[test]
+fn where_no_role_names_the_machine_its_session_says_who_signs_in() {
+    let bed = Bed::new(&Made {
+        sign_in: Some("session none\n"),
+        ..Made::default()
+    });
+    assert_eq!(
+        signed_in(&bed, "alice"),
+        refused_for(
+            "no role names this machine, whose image opens no person's session, so its \
+             administrators alone sign in"
+        )
+    );
+    assert_eq!(
+        bed.said()
+            .of(&ACCESS_DECISION)
+            .into_iter()
+            .map(|entry| entry.fields.clone())
+            .collect::<Vec<_>>(),
+        [judged("alice", "refuse", "default")]
+    );
+    assert!(bed.started.accounts.lock().expect("held").is_empty());
+    let bed = Bed::new(&Made::default());
+    assert_eq!(
+        signed_in(&bed, "alice").map(|reply| reply["step"].clone()),
+        Ok(json!({"notes": []}))
+    );
+    assert_eq!(
+        bed.said()
+            .of(&ACCESS_DECISION)
+            .into_iter()
+            .map(|entry| entry.fields.clone())
+            .collect::<Vec<_>>(),
+        [judged("alice", "allow", "default")]
+    );
+}
+
+/// Verifies: REQ-SEC-287, REQ-SEC-4 for the judgement (every failure a refusal
+/// that names it). Technique: fault injection -- the table missing, the table
+/// no table, the groups file missing. Oracle: specification -- refused, the
+/// failure named, and one access record of the failure's.
+#[test]
+fn a_table_or_a_groups_file_that_does_not_read_refuses_and_says_why() {
+    for (made, why) in [
+        (
+            Made {
+                sign_in: None,
+                ..Made::default()
+            },
+            "sign-in could not be read",
+        ),
+        (
+            Made {
+                sign_in: Some("session people\n"),
+                ..Made::default()
+            },
+            "sign-in is no table of who may sign in: line 1 says a session that is neither \
+             person nor none",
+        ),
+        (
+            Made {
+                group: None,
+                ..Made::default()
+            },
+            "group could not be read",
+        ),
+    ] {
+        let bed = Bed::new(&made);
+        let Err((error, parameters)) = signed_in(&bed, "alice") else {
+            panic!("admitted: {why}");
+        };
+        assert_eq!(error, "de.ts13.atomos.Login.AuthenticationFailed");
+        let text = parameters["notes"][0]["text"].as_str().expect("a note");
+        assert!(
+            text.starts_with("You may not sign in on this computer: ") && text.contains(why),
+            "{text}"
+        );
+        assert!(bed.started.accounts.lock().expect("held").is_empty());
+        assert_eq!(
+            bed.said()
+                .of(&ACCESS_DECISION)
+                .into_iter()
+                .map(|entry| entry.fields.clone())
+                .collect::<Vec<_>>(),
+            [judged("alice", "refuse", "failure")]
         );
     }
 }
@@ -634,6 +819,7 @@ fn a_session_systemd_did_not_take_is_said() {
         [
             LOGIN_CONNECTION_ANSWERED.name,
             LOGIN_AUTHENTICATED.name,
+            ACCESS_DECISION.name,
             LOGIN_STORE_KEY_HANDED.name,
             LOGIN_SESSION_NOT_STARTED.name
         ]
@@ -952,6 +1138,7 @@ fn a_success_that_cannot_be_written_still_lets_the_person_in() {
             LOGIN_CONNECTION_ANSWERED.name,
             LOGIN_ATTEMPT_NOT_SETTLED.name,
             LOGIN_AUTHENTICATED.name,
+            ACCESS_DECISION.name,
             LOGIN_STORE_KEY_HANDED.name
         ]
     );

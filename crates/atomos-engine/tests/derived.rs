@@ -141,6 +141,42 @@ fn an_image_with_nothing_in_it_and_nothing_installed_is_fit() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// Verifies: REQ-SEC-27 (a role's group of the project's own, which the
+/// `users` module makes: the coordinator's ruling of the signinrule
+/// review's decision 1). Technique: scenario and its breaker -- a role held
+/// by `developers`, which `ada` joins, and the same image of a machine of
+/// no role. Oracle: specification -- the group is the configuration's,
+/// declared by `users`; where no role names it, nobody's.
+#[test]
+fn a_group_a_role_names_that_users_makes_is_declared() {
+    let (passwd, mut group) = image();
+    group.push(format!(
+        "developers:x:{}:ada",
+        atomos_config::schema::roles::made_id("developers")
+    ));
+    let machine = MACHINE.replace("groups: [sudo]", "groups: [sudo, developers]");
+    let tree = accounts_tree(&(passwd, group));
+    let roles = "roles:\n  - name: developers\n    sign_in:\n      machines: [gw]\n    groups: \
+                 [developers]\n";
+    let with_the_role = atomos_config::recommended::on(roles, &machine)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    derived::accounts(&with_the_role, &modules_that_ran(), &Laid::Debian, &tree)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The same image, of a machine with no role: nothing makes the group.
+    let Err(Undeclared::Differs { differences, .. }) =
+        derived::accounts(&config(MACHINE), &modules_that_ran(), &Laid::Debian, &tree)
+    else {
+        panic!("a group no role names taken");
+    };
+    assert!(
+        differences.contains(&Difference::Undeclared {
+            kind: "group",
+            name: "developers".to_owned()
+        }),
+        "{differences:?}"
+    );
+}
+
 #[test]
 fn an_account_or_a_group_nobody_declared_is_refused_by_its_name() {
     let (mut passwd, mut group) = image();
@@ -270,13 +306,13 @@ fn the_refusal_names_every_difference_and_what_explains_one() {
          - the account \"_chrony\", which interface:package:chrony provides, is not in the \
          image\n\
          An account or a group is Debian's -- base-passwd's, or made by a package the image \
-         installs, as decision 0026's tables say -- one `users` declares, a project's own \
-         service's or a group atomos gives the devices one is granted, or one of atomos's own \
-         its module makes, and a membership one `users.groups` declares: a package whose \
-         scripts make one its row does not give is reported to atomos, so that the tables are \
-         written again from the release; one of atomos's own is listed in \
-         atomos_config::accounts with its module. Each name is one line, and base-passwd's \
-         names keep the ids decision 0026's first table gives them, which no other name holds"
+         installs, as decision 0026's tables say -- one `users` declares or makes for a role, a \
+         project's own service's or a group atomos gives the devices one is granted, or one of \
+         atomos's own its module makes, and a membership one `users.groups` declares: a package \
+         whose scripts make one its row does not give is reported to atomos, so that the tables \
+         are written again from the release; one of atomos's own is listed in \
+         atomos_config::accounts with its module. Each name is one line, and base-passwd's names \
+         keep the ids decision 0026's first table gives them, which no other name holds"
     );
     assert_eq!(
         (refused.rule(), refused.class()),

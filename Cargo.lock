@@ -63,7 +63,9 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-journal-export",
+ "atomos-setting-lines",
  "atomos-testkit",
+ "atomos-vault",
  "proptest",
  "thiserror",
 ]
@@ -1176,6 +1178,7 @@ dependencies = [
 name = "atomos-config"
 version = "0.1.0"
 dependencies = [
+ "atomos-access",
  "atomos-accounts",
  "atomos-archive-decoder",
  "atomos-archive-methods",
@@ -3261,6 +3264,7 @@ dependencies = [
 name = "atomos-login"
 version = "0.1.0"
 dependencies = [
+ "atomos-access",
  "atomos-accounts",
  "atomos-arguments",
  "atomos-cryptography",
@@ -3283,6 +3287,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-tpm",
  "atomos-varlink",
+ "atomos-vault",
  "atomos-version",
  "proptest",
  "serde",
@@ -3536,6 +3541,7 @@ dependencies = [
 name = "atomos-modules"
 version = "0.1.0"
 dependencies = [
+ "atomos-access",
  "atomos-accounts",
  "atomos-app-id",
  "atomos-app-profile",

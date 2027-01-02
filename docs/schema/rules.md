@@ -858,10 +858,14 @@ Four words are easily taken for one another; each has one sense:
 - **S-ROLE-1. A role is configuration** (Q-356): what people may use, declared once
   in the project's file, `roles`, by its name. Permissions arise only in
   configuration ("rights arise only in configuration", in Q-356's words).
-  The organisation's people and their groups are runtime data, never
-  written in a project's file (Q-356, Q-392); what a role permits is
-  written with it, each kind of thing a person may use by the block that
-  builds that thing.
+  Where a plane runs atomos Identity, the organisation's people and
+  their groups are runtime data, never written in a project's file
+  (Q-356, Q-392); where none does, a role's `groups` name the groups the
+  machines' `users` join (D-20261229-2201-2, Nick, 2026-12-29 22:01), and
+  are refused at their line where a plane runs Identity ([decision
+  0388](../decisions/0388-atomos-identity-s-directory-model.md)). What a
+  role permits is written with it, each kind of thing a person may use by
+  the block that builds that thing.
 - **S-ROLE-2. An Identity group is runtime data**: atomos Identity's people, changed
   online through the management API, acting at once and recorded in the
   ledger (Q-354, Q-356). It permits nothing until it is assigned a role,
@@ -874,9 +878,12 @@ Four words are easily taken for one another; each has one sense:
   no role is named with a right's word, and Identity never grants one.
 - **S-ROLE-4. An account's `groups`** are the Unix supplementary groups of an
   account a machine's file declares: the machine's own, never an Identity
-  group.
+  group. Where no plane runs Identity, one a role's `groups` names holds
+  that role for the accounts that join it.
 
-The kinds of thing a role may permit, as their blocks are built: the
+The kinds of thing a role may permit, as their blocks are built:
+signing in on a machine, the first built -- a role's `sign_in` naming
+images, sites and machines (D-20261229-2201-2) -- the
 dashboards and an application's data, metrics and logs (the owner,
 2026-12-22, Q-475 as changed; roadmap M7.6, M6.15), printing (M12.2), and
 a person's SSH access to a machine with the key Identity holds for them
@@ -884,7 +891,10 @@ a person's SSH access to a machine with the key Identity holds for them
 
 - **S-ROLE-5. Root.** Elevation and every action that grants root come from the
   administrator list alone (Q-364 as changed 2026-12-22): a role feeds
-  atomos's authority only where nothing it allows grants root.
+  atomos's authority only where nothing it allows grants root. An
+  administrator signs in where root is theirs, where they hold `full`,
+  whatever a role says; a role lets nobody become root where it lets
+  them sign in.
 - **S-ROLE-6. A network.** A device's network follows from its certificate or its
   port, as administrators assign it, and no Identity group maps to one
   (Q-487): neither an opening of the firewall nor a WireGuard profile into
@@ -896,13 +906,24 @@ built -- Cedar's semantics, the domain enumerated rather than solved:
 
 - **S-ROLE-7. Nothing without a role.** A person holds what the roles assigned to
   their Identity groups permit, and nothing else; a role absent permits
-  nothing (D1).
+  nothing (D1). Signing in has defaults where no role's `sign_in` names a
+  machine (D-20261229-2325): on an image that opens a person's session
+  every person of the project signs in, and on one that opens none its
+  administrators alone; `atomos validate` says which, and why. Who
+  holds a device or whom it is assigned to plays no part
+  (D-20261229-2242-2).
 - **S-ROLE-8. A forbid overrides every permit**, from whichever role, and nothing
   depends on the order roles are written or assigned in -- the rule Q-486
   set for the device policies, deny over allow.
 - **S-ROLE-9. Every reference resolved.** A thing a role names that the project does
   not declare is to be refused at its line, naming what it could have
-  meant.
+  meant: an image, a site or a machine of its `sign_in`, and a group of
+  its `groups` no person's account joins, are -- and where no plane runs,
+  a `sign_in` with no `groups`, which nothing else could hold. A group of
+  its `groups` is people's: one of the system's own range or a service's
+  is refused by its name, so that a role never hands a person what a
+  program runs in; one of the project's own, the `users` module makes
+  where a person joins it.
 - **S-ROLE-10. Derived whole, and every change shown.** The things a role can name
   are finite -- the project's roles, its things, the kinds of access -- so
   `validate` is to derive every role's effective permissions by
@@ -913,10 +934,14 @@ built -- Cedar's semantics, the domain enumerated rather than solved:
   where the data is served, never only in what a screen shows, and every
   access it allows recorded where it is enforced.
 
-Until a kind is built and Identity assigns roles, a role is its name alone
-and nothing holds it: a project that writes `roles` is the held finding
-[`unbuilt-roles`](../warnings/unbuilt-roles.md), acknowledged once in the
-project's file.
+A role of a project no plane manages, whose `sign_in` says where its
+groups' people sign in, is held by each machine it names: the machine's
+table of who may sign in, which every way in judges by, one judgement
+(`atomos_access::sign_in::may_sign_in`). Until Identity assigns roles
+(roadmap M6.10), a role of a managed project is its name alone and
+nothing holds it, nor one that lets nobody sign in: each is the held
+finding [`unbuilt-roles`](../warnings/unbuilt-roles.md), acknowledged
+once in the project's file.
 
 ## Acknowledging a deviation
 

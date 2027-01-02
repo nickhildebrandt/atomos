@@ -602,6 +602,11 @@ it is one of a closed set, `block` where it holds others.
 | `roles` | list | list of block | none: no role; nothing holds one before Identity assigns it at run time (roadmap M6.10) |
 | `roles.name` | identity | text | Refused: nothing names the role otherwise |
 | `roles.description` | fact | text | none: the role is known by its name alone |
+| `roles.sign_in` | feature | block | none: the role lets nobody sign in anywhere |
+| `roles.sign_in.images` | opening | list of text | none: no image by its name |
+| `roles.sign_in.sites` | opening | list of text | none: no site by its name |
+| `roles.sign_in.machines` | opening | list of text | none: no machine by its name |
+| `roles.groups` | opening | list of text | none: no group of the project's file holds it; where a plane runs Identity, Identity assigns it at run time |
 | `brake` | part | block | its defaults: atomos's limits for every class of security-critical acts, for one administrator and for the project (decision 0097) |
 | `brake.administrator_grants` | standard | list of rate | `[3/h, 5/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
 | `brake.administrator_removals` | standard | list of rate | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
