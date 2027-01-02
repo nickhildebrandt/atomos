@@ -1,0 +1,4 @@
+# Written by atomos: the backup's units, each given the vault's entry it logs
+# in, answers or signs with, or its pool's key (Q-454).
+give	atomos-backup-endpoint.service	host	backup_host_keeper
+give	atomos-backup-pull-files.service	key	backup_pull_keeper
