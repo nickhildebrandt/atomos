@@ -88,6 +88,20 @@ impl Desktop {
         true
     }
 
+    /// How many windows are held for the bar: at most those that show
+    /// while the session awaits it.
+    #[must_use]
+    pub fn held_for_bar(&self) -> usize {
+        self.bar.held.len()
+    }
+
+    /// The window `window` stopped being shown, or went: held for the bar
+    /// no more, so that windows made and closed while the bar is awaited
+    /// leave nothing behind them.
+    pub(super) fn bar_forgets(&mut self, window: &ObjectId) {
+        self.bar.held.retain(|id| id != window);
+    }
+
     /// The bar is shown, at `height`: its room is kept from now on, and
     /// the windows held for it are placed beneath it.
     pub(super) fn bar_shown(&mut self, height: i32) {

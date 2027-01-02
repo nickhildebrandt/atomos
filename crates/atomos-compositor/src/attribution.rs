@@ -14,6 +14,11 @@
 //! it was seen, its commits, its frames by cause and outcome, the bytes
 //! read from its buffers (`read=`), and last its client by who named it. No
 //! title and nothing a client shows is said; a desktop at rest says none.
+//! A surface gone in the interval is said in its client's one line of
+//! surfaces gone, and an entry says at most [`SOURCES`] sources, those with
+//! most frames, the rest counted in `ATOMOS_FRAME_SOURCES_LEFT_OUT`: what
+//! the interval keeps is bounded by the surfaces alive and the clients,
+//! however many surfaces a client makes and destroys in it.
 //! Where frames are drawn with nobody at the machine, the surface with the
 //! most frames is the one that draws.
 //!
@@ -48,6 +53,7 @@
 //! session that ends by an error says nothing more.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::fmt::Write as _;
 
 use atomos_journal::entry::FieldName;
@@ -77,6 +83,16 @@ const COMPOSITOR: FieldName = FieldName::new("ATOMOS_COMPOSITOR_");
 /// One source's line, one for each surface counted: the surface and its
 /// counts, as [`Counted::word`] writes them.
 const SOURCE: FieldName = FieldName::new("ATOMOS_FRAME_SOURCE");
+
+/// The sources an entry left out past [`SOURCES`], where it left any.
+const LEFT_OUT: FieldName = FieldName::new("ATOMOS_FRAME_SOURCES_LEFT_OUT");
+
+/// The most sources one entry says, and the most clients whose surfaces
+/// gone an interval keeps apart: those with most frames said, the rest
+/// only counted ([`Summary::left_out`]). A client that makes and destroys
+/// surfaces in a loop adds none: each gone surface folds into its
+/// client's one line ([`Attribution::forget`]).
+pub const SOURCES: usize = 64;
 
 /// Why a frame was wanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -154,6 +170,18 @@ impl Counts {
     pub const fn frames(&self) -> u64 {
         self.damage_drawn + self.damage_unchanged + self.callback_drawn + self.callback_unchanged
     }
+
+    /// `other`'s counts added to these.
+    const fn add(&mut self, other: &Self) {
+        self.commits = self.commits.saturating_add(other.commits);
+        self.damage_drawn = self.damage_drawn.saturating_add(other.damage_drawn);
+        self.damage_unchanged = self.damage_unchanged.saturating_add(other.damage_unchanged);
+        self.callback_drawn = self.callback_drawn.saturating_add(other.callback_drawn);
+        self.callback_unchanged = self
+            .callback_unchanged
+            .saturating_add(other.callback_unchanged);
+        self.read = self.read.saturating_add(other.read);
+    }
 }
 
 /// One surface's line of an entry.
@@ -221,8 +249,13 @@ pub struct Summary {
     pub drawn: u64,
     /// The frames found to change nothing.
     pub unchanged: u64,
-    /// Each surface counted, by client and surface.
+    /// Each surface counted, by client and surface -- the surfaces of a
+    /// client gone in the interval as one, "`n` surfaces gone" --, at most
+    /// [`SOURCES`] of them.
     pub surfaces: Vec<Counted>,
+    /// The sources counted and not said, past [`SOURCES`]: those with
+    /// fewest frames.
+    pub left_out: u64,
     /// The compositor's own frames drawn, by cause ([`Cause::OWN`]).
     pub own: BTreeMap<Cause, u64>,
 }
@@ -270,13 +303,17 @@ impl Summary {
         if !own.is_empty() {
             let _ = write!(said, "; the compositor's own: {}", own.join(", "));
         }
+        if self.left_out > 0 {
+            let _ = write!(said, "; {} sources more not said", self.left_out);
+        }
         said
     }
 
     /// The entry's fields: the interval, the frames, the compositor's own
     /// by cause -- counts, technical -- and a line for each surface
     /// ([`Counted::word`]), which names the client a person ran: personal
-    /// detail (decision 0352, the class by the field's name).
+    /// detail (decision 0352, the class by the field's name); and the
+    /// sources left out, a count, where any were.
     #[must_use]
     pub fn fields(&self) -> Vec<Field> {
         let mut fields = vec![
@@ -295,6 +332,9 @@ impl Summary {
                 .iter()
                 .map(|counted| Field::new(SOURCE, &Personal(counted.word().as_str()))),
         );
+        if self.left_out > 0 {
+            fields.push(Field::new(LEFT_OUT, &self.left_out));
+        }
         fields
     }
 }
@@ -322,6 +362,15 @@ struct Tally {
     counts: Counts,
 }
 
+/// The surfaces of one client counted in the interval and gone: how many,
+/// whether any was seen, and their counts together.
+#[derive(Debug)]
+struct Gone {
+    surfaces: u64,
+    seen: bool,
+    counts: Counts,
+}
+
 /// The attribution of a session's frames, the surfaces keyed by `K`: their
 /// protocol objects in the compositor, anything a test names them by in
 /// its tests.
@@ -334,8 +383,16 @@ pub struct Attribution<K> {
     latest_us: i64,
     /// What each surface committed that no frame answered yet.
     pending: BTreeMap<K, Pending>,
-    /// Each surface counted in the interval.
+    /// Each surface counted in the interval and alive: one gone is
+    /// folded into its client's line of `gone`.
     tallies: BTreeMap<K, Tally>,
+    /// The surfaces counted in the interval and gone, one line for each
+    /// client, at most [`SOURCES`] clients: bounded by the clients, not
+    /// by the surfaces a client made and destroyed.
+    gone: BTreeMap<ClientName, Gone>,
+    /// The gone surfaces of clients past [`SOURCES`] in the interval,
+    /// counted only.
+    left_out: u64,
     /// What named each surface at its last count, until it is gone: a
     /// buffer read at a frame of an interval after its commit's is counted
     /// under it.
@@ -363,6 +420,8 @@ impl<K> Default for Attribution<K> {
             latest_us: i64::MIN,
             pending: BTreeMap::new(),
             tallies: BTreeMap::new(),
+            gone: BTreeMap::new(),
+            left_out: 0,
             names: BTreeMap::new(),
             changes: 0,
             // The primary head is always there, whether or not it drew yet.
@@ -450,10 +509,38 @@ impl<K: Ord + Clone> Attribution<K> {
 
     /// The surface `key` is gone: no frame will show what it committed,
     /// so nothing of it waits for one. What it was counted for in the
-    /// interval is said with the interval.
+    /// interval is said with the interval, folded into its client's line
+    /// of surfaces gone: nothing of it is kept by its key.
     pub fn forget(&mut self, key: &K) {
         self.pending.remove(key);
         self.names.remove(key);
+        let Some(tally) = self.tallies.remove(key) else {
+            return;
+        };
+        let room = self.gone.len() < SOURCES;
+        match self.gone.entry(tally.surface.client) {
+            Entry::Occupied(mut held) => {
+                let held = held.get_mut();
+                held.surfaces = held.surfaces.saturating_add(1);
+                held.seen |= tally.seen;
+                held.counts.add(&tally.counts);
+            }
+            Entry::Vacant(place) if room => {
+                place.insert(Gone {
+                    surfaces: 1,
+                    seen: tally.seen,
+                    counts: tally.counts,
+                });
+            }
+            Entry::Vacant(_) => self.left_out = self.left_out.saturating_add(1),
+        }
+    }
+
+    /// How many lines the interval holds so far: a surface alive counted,
+    /// or a client's surfaces gone.
+    #[must_use]
+    pub fn tallied(&self) -> usize {
+        self.tallies.len() + self.gone.len()
     }
 
     /// `bytes` read from the buffer the surface `key` committed, at
@@ -574,20 +661,48 @@ impl<K: Ord + Clone> Attribution<K> {
     pub fn take(&mut self, now_us: i64) -> Option<Summary> {
         let since = self.since_us.take()?;
         let ends_us = now_us.max(std::mem::replace(&mut self.latest_us, i64::MIN));
-        let mut surfaces: Vec<Counted> = std::mem::take(&mut self.tallies)
+        let alive = std::mem::take(&mut self.tallies)
             .into_values()
             .map(|tally| Counted {
                 surface: tally.surface,
                 seen: tally.seen,
                 counts: tally.counts,
-            })
-            .collect();
+            });
+        let gone = std::mem::take(&mut self.gone)
+            .into_iter()
+            .map(|(client, gone)| Counted {
+                surface: Surface {
+                    client,
+                    surface: if gone.surfaces == 1 {
+                        "1 surface gone".to_owned()
+                    } else {
+                        format!("{} surfaces gone", gone.surfaces)
+                    },
+                },
+                seen: gone.seen,
+                counts: gone.counts,
+            });
+        let mut surfaces: Vec<Counted> = alive.chain(gone).collect();
+        let mut left_out = std::mem::take(&mut self.left_out);
+        if surfaces.len() > SOURCES {
+            // Those with most frames are said, the rest counted.
+            surfaces.sort_by(|one, other| {
+                other
+                    .counts
+                    .frames()
+                    .cmp(&one.counts.frames())
+                    .then_with(|| one.surface.cmp(&other.surface))
+            });
+            let past = surfaces.split_off(SOURCES);
+            left_out = left_out.saturating_add(u64::try_from(past.len()).unwrap_or(u64::MAX));
+        }
         surfaces.sort_by(|one, other| one.surface.cmp(&other.surface));
         Some(Summary {
             interval_us: ends_us.saturating_sub(since),
             drawn: std::mem::take(&mut self.drawn),
             unchanged: std::mem::take(&mut self.unchanged),
             surfaces,
+            left_out,
             own: std::mem::take(&mut self.own),
         })
     }
@@ -602,7 +717,9 @@ mod tests {
     use atomos_wayland_protocols::role::ShellRole;
     use proptest::prelude::*;
 
-    use super::{Attribution, Cause, Counted, Counts, INTERVAL_US, Outcome, Summary, Surface};
+    use super::{
+        Attribution, Cause, Counted, Counts, INTERVAL_US, Outcome, SOURCES, Summary, Surface,
+    };
 
     /// A surface of the app that claims `client`, a toplevel of the object
     /// `id`.
@@ -840,7 +957,8 @@ mod tests {
     }
 
     /// Verifies: M22.426. Technique: scenario. Oracle: specification: no
-    /// frame shows a destroyed surface, and its commits are still said.
+    /// frame shows a destroyed surface, and its commits are still said, in
+    /// its client's line of surfaces gone.
     #[test]
     fn a_surface_destroyed_waits_for_no_frame_and_its_commits_are_said() {
         let mut attribution = Attribution::new();
@@ -853,13 +971,23 @@ mod tests {
         assert_eq!(
             summary.surfaces,
             [Counted {
-                surface: named("tooltip", 9),
+                surface: Surface {
+                    client: named("tooltip", 9).client,
+                    surface: "1 surface gone".to_owned(),
+                },
                 seen: false,
                 counts: Counts {
                     commits: 1,
                     ..Counts::default()
                 },
             }]
+        );
+        assert!(
+            summary.surfaces[0]
+                .word()
+                .starts_with("surface=1_surface_gone seen=0 commits=1 "),
+            "{}",
+            summary.surfaces[0].word()
         );
         assert_eq!(summary.own, BTreeMap::from([(Cause::Scene, 1)]));
     }
@@ -958,6 +1086,118 @@ mod tests {
         assert_eq!(attribution.take(6), None);
     }
 
+    /// Verifies: R22.33 (codequality-r17-7). Technique: breaker -- a
+    /// client makes, commits and destroys 100,000 surfaces in one interval
+    /// while two of its surfaces live. Oracle: invariant (what the
+    /// interval holds is at most the surfaces alive and one line for the
+    /// client's surfaces gone) and specification (every commit and frame
+    /// of the surfaces gone still counted, in that one line).
+    /// Escape: ESC-117.
+    #[test]
+    fn a_client_making_and_destroying_surfaces_in_a_loop_leaves_one_line_of_them() {
+        const MADE: u32 = 100_000;
+        let mut attribution = Attribution::new();
+        attribution.committed(&0, || named("looper", 0), true, false, 0);
+        attribution.committed(&1, || named("looper", 1), false, true, 0);
+        for key in 2..MADE + 2 {
+            attribution.committed(&key, || named("looper", key), true, false, i64::from(key));
+            attribution.frame(0, Outcome::Drawn, false, |_| false, i64::from(key));
+            attribution.forget(&key);
+        }
+        let summary = attribution.take(INTERVAL_US).expect("counted");
+        assert_eq!(
+            summary.surfaces.len(),
+            3,
+            "{} lines",
+            summary.surfaces.len()
+        );
+        let line = format!("{MADE} surfaces gone");
+        let gone = summary
+            .surfaces
+            .iter()
+            .find(|counted| counted.surface.surface == line)
+            .expect("the client's line of surfaces gone");
+        assert_eq!(gone.surface.client, named("looper", 0).client);
+        assert_eq!(gone.counts.commits, u64::from(MADE));
+        assert_eq!(gone.counts.damage_drawn, u64::from(MADE));
+        assert!(
+            gone.word().starts_with(&format!(
+                "surface={MADE}_surfaces_gone seen=0 commits={MADE} "
+            )),
+            "{}",
+            gone.word()
+        );
+    }
+
+    /// Verifies: M22.426 (codequality-r17-7). Technique: boundary value
+    /// analysis at [`SOURCES`] and past it, surfaces alive and clients'
+    /// surfaces gone. Oracle: specification (at most [`SOURCES`] sources
+    /// said, those with most frames; the rest counted, said and carried
+    /// as a field of their own; none said where none was left out).
+    #[test]
+    fn an_entry_says_at_most_its_bound_of_sources_and_counts_the_rest() {
+        let mut attribution = Attribution::new();
+        let sources = u32::try_from(SOURCES).expect("a small bound");
+        for key in 0..sources {
+            attribution.committed(&key, || named("alive", key), false, false, 0);
+        }
+        let within = attribution.take(1).expect("counted");
+        assert_eq!((within.surfaces.len(), within.left_out), (SOURCES, 0));
+        assert!(
+            within
+                .fields()
+                .iter()
+                .all(|field| field.name().word() != "ATOMOS_FRAME_SOURCES_LEFT_OUT")
+        );
+        assert!(!within.said().contains("not said"));
+        // Past it: one surface more alive, with a frame, and the surfaces
+        // gone of more clients than the bound, each of one commit.
+        attribution.committed(&sources, || named("drawn", sources), true, false, 2);
+        attribution.frame(0, Outcome::Drawn, false, |_| true, 2);
+        for key in 0..sources {
+            attribution.committed(&key, || named("alive", key), false, false, 2);
+        }
+        let clients = sources + 3;
+        for client in 0..clients {
+            let key = 1_000 + client;
+            attribution.committed(
+                &key,
+                || named(&format!("gone{client}"), key),
+                false,
+                false,
+                3,
+            );
+            attribution.forget(&key);
+        }
+        assert!(attribution.tallied() <= SOURCES + 1 + SOURCES);
+        let past = attribution.take(4).expect("counted");
+        assert_eq!(past.surfaces.len(), SOURCES);
+        let counted = u64::from(sources + 1 + clients);
+        assert_eq!(
+            u64::try_from(past.surfaces.len()).expect("a count") + past.left_out,
+            counted
+        );
+        assert!(
+            past.surfaces
+                .iter()
+                .any(|counted| counted.surface == named("drawn", sources)),
+            "the source with most frames is said"
+        );
+        assert!(
+            past.said()
+                .ends_with(&format!("; {} sources more not said", past.left_out)),
+            "{}",
+            past.said()
+        );
+        let left_out: Vec<String> = past
+            .fields()
+            .iter()
+            .filter(|field| field.name().word() == "ATOMOS_FRAME_SOURCES_LEFT_OUT")
+            .map(|field| field.value().to_owned())
+            .collect();
+        assert_eq!(left_out, [past.left_out.to_string()]);
+    }
+
     /// Verifies: M22.426. Technique: example. Oracle: specification (the
     /// catalogue's fields).
     #[test]
@@ -987,6 +1227,7 @@ mod tests {
                     },
                 },
             ],
+            left_out: 0,
             own: BTreeMap::from([(Cause::Pointer, 2)]),
         };
         assert_eq!(
@@ -1077,6 +1318,7 @@ mod tests {
                     counts: Counts::default(),
                 })
                 .collect(),
+            left_out: 0,
             own: BTreeMap::new(),
         };
         let whole = format!("claimed=\"{long}\"");
