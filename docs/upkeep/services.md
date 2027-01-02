@@ -78,8 +78,8 @@ person's data.
 
 ### A new machine
 
-1. Set it up in one step: `cargo xtask doctor` says what it lacks
-   of `ci/tools.tsv`, `cargo xtask setup` installs it, `ci/host-setup.sh`
+1. Set it up in one step: `cargo xtask status` says what it lacks of
+   `ci/tools.tsv`, `cargo xtask setup` installs it, `ci/host-setup.sh`
    does what needs the system.
 2. `cargo xtask schedule install` writes the timers of the jobs that run
    there, the reading of its jobs among them, and beside every judged

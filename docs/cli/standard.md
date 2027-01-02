@@ -1083,22 +1083,27 @@ it 0 with the exit enum.
 data in `atomos_task_grammar`, a crate of its own beside the driver (decision
 0200, amended 2026-12-31), read by `atomos-arguments`, and held by
 the same checks, `atomos_conformance::command_line::CHECKS`, which every
-program hands its tree and its own closed lists (`atomos_ci::task::standard`).
-`atomos-manual-build`, which links the product's parts the driver does not,
-reads the same tree: its commands are declared there, beside the others,
-and the driver hands them on. The repository is its project: the object
-every top-level verb works on. It departs from the standard in four
-places: the verbs `doctor` and `format`, which the book's tree names
-`status` and `tidy`, and two exits -- a wrong command line ends with 3
-and a run that passed in part with 2, where A.5 has 2 and 3. The block
-26-clicontract2 ends all four (the coordinator, 2027-01-01, R174-2).
-No list excepts another: the tree test fails any other departure (the
-coordinator's note of 2026-12-29). The tree is held in stage 2
-(`affected`, whenever atomos-ci changes); every
-`cargo xtask` line of `docs/` but its records, of `CONTRIBUTING.md`, the
-README, `fuzz/README.md` and of every command's examples is one the tree
-takes (the tests of `atomos_ci::task`, CLI-071), and every command of the
-tree has its runner, which a test walks the tree for.
+program hands its tree and its own closed lists
+(`atomos_ci::task::standard`). `atomos-manual-build`, which links the
+product's parts the driver does not, reads the same tree: its commands are
+declared there, beside the others, and the driver hands them on. The
+repository is its project: the object every top-level verb works on. Its
+verbs are the ones the book's tree is ruled to have: `status` says what the
+host lacks, as `doctor` leaves the book's tree for a part of `status`
+(D-20261223-0343, M17.53), and `tidy` puts files in their form, as `format`
+becomes the disks' verb alone (D-20261231-1022, which yamlformat writes
+into the lists above); the coordinator ruled the two a part of their own
+(2027-01-01, on archreview-r181 R181-7 (e)). It departs from the standard
+in two places, its exits: a wrong command line ends with 3 and a run that
+passed in part with 2, where A.5 has 2 and 3; the block 26-clicontract2
+ends both (the coordinator, 2027-01-01, R174-3). No list excepts another:
+the tree test fails any other departure (the coordinator's note of
+2026-12-29). The tree is held in stage 2 (`affected`, whenever atomos-ci
+changes); every `cargo xtask` line of `docs/` but its records, of
+`CONTRIBUTING.md`, the README, `fuzz/README.md` and of every command's
+examples is one the tree takes (the tests of `atomos_ci::task`, CLI-071),
+and every command of the tree has its runner, which a test walks the tree
+for.
 
 | Top-level verb | Changes state | Meaning |
 | --- | --- | --- |
@@ -1106,9 +1111,9 @@ tree has its runner, which a test walks the tree for.
 | `test` | no | Alone, stage 2, the feature tier: compiled, and the tests of what changed; `test <stage>...` runs a stage of the CI alone, in no tier, as its stage runs it; `--record RUN --only TEST` runs a test of a run's record again, with `--condition ROW` under a row of the flakes stage's conditions; `--first` gives the change's first answer, the tests it affects nearest first, ended at the first red |
 | `publish` | yes | Stage 3, the release tier: everything over the whole tree, the images booted |
 | `build` | yes | `build <what>` writes what is generated from the tree: the golden files, the generated files, the derived files, the bindings, the manual, the release, the programs |
-| `doctor` | no | Say every tool of `ci/tools.tsv` this host lacks (Q-318) |
+| `status` | no | Say every tool of `ci/tools.tsv` this host lacks (Q-318) |
 | `setup` | yes | Alone, install what this host lacks and configure the fold's merge drivers; `setup corpus` lays the PDF corpus's files a gate reads offline |
-| `format` | yes | Put the files the change touches, or those named, in the lint stage's form, then rustfmt them |
+| `tidy` | yes | Put the files the change touches, or those named, in the lint stage's form, then rustfmt them |
 
 `validate`, `build` and `setup` hold the things they act on as commands
 beneath, each named by its noun (`validate generated`, `build manual`,
@@ -1193,7 +1198,7 @@ command, each is now an option by its name: `__deadlines`'s five
 `--tier`, `--tree`), and its two files, the run's records and the
 phases' history (`--records`, `--phases`), which go together. The common
 flags it has are `-v/--verbose`, `--json` -- answered by `stage list` and
-`doctor`, refused by every other command until M3.19 -- `-n/--dry-run` and
+`status`, refused by every other command until M3.19 -- `-n/--dry-run` and
 `-o/--output`; `--yes`, `--project` and `--machine` are `atomos`'s, for a
 project and its machines the repository is not. CLI-082 is held for it by
 construction: the model has no alias, and the reader takes a command word
@@ -1205,7 +1210,7 @@ know: before 1.0 nothing is read or warned of as former (decision 0082).
 
 | Kind | Words of `cargo xtask`'s names beside the vocabulary above |
 | --- | --- |
-| word | `acceptance`, `accepted`, `adopted`, `advisories`, `affected`, `after`, `again`, `ancestor`, `animation`, `app`, `archive`, `atomos`, `attention`, `bad`, `base`, `baseline`, `before`, `began`, `binding`, `bisect`, `bond`, `bound`, `branch`, `budget`, `buffer`, `bus`, `by`, `campaign`, `candidate`, `ceiling`, `checkout`, `checksums`, `claims`, `commit`, `compliance`, `component`, `compositor`, `condition`, `conservation`, `continuous`, `control`, `corpus`, `counted`, `cycles`, `date`, `deadline`, `deadlines`, `declaration`, `delays`, `derived`, `descriptors`, `desktop`, `develop`, `draft`, `driver`, `drop`, `duration`, `elapsed`, `end`, `ended`, `enter`, `environment`, `evidence`, `feature`, `features`, `files`, `first`, `flakes`, `floor`, `fold`, `format`, `frame`, `gaps`, `gating`, `generated`, `going`, `golden`, `good`, `group`, `groups`, `harness`, `held`, `history`, `home`, `host`, `hosts`, `ignored`, `import`, `impressum`, `input`, `ins`, `into`, `intrusion`, `job`, `jobs`, `jobserver`, `kind`, `known`, `laid`, `landing`, `latency`, `lay`, `layout`, `measured`, `measurements`, `merge`, `message`, `messages`, `mutation`, `name`, `network`, `onto`, `oracle`, `oracles`, `ours`, `overdue`, `package`, `pages`, `part`, `parts`, `phases`, `ports`, `processors`, `program`, `programs`, `protocol`, `ran`, `reason`, `recorded`, `records`, `reference`, `refresh`, `release`, `repository`, `request`, `restart`, `result`, `results`, `revision`, `rollback`, `room`, `rounds`, `rules`, `runner`, `rust`, `samples`, `scale`, `scenario`, `schedule`, `scope`, `seconds`, `seed`, `seeds`, `select`, `settled`, `setup`, `shares`, `shell`, `signature`, `site`, `slack`, `spool`, `stage`, `stale`, `store`, `strict`, `structure`, `suite`, `suites`, `synthetic`, `sysroot`, `target`, `targets`, `temporary`, `tested`, `tests`, `theirs`, `tier`, `times`, `timings`, `trace`, `tracefs`, `tree`, `trend`, `trigger`, `umask`, `unchanged`, `unicode`, `units`, `unjudged`, `unmeasured`, `upstream`, `url`, `verdict`, `warm`, `within`, `workspace`, `yield`, `zone` |
+| word | `acceptance`, `accepted`, `adopted`, `advisories`, `affected`, `after`, `again`, `ancestor`, `animation`, `app`, `archive`, `atomos`, `attention`, `bad`, `base`, `baseline`, `before`, `began`, `binding`, `bisect`, `bond`, `bound`, `branch`, `budget`, `buffer`, `bus`, `by`, `campaign`, `candidate`, `ceiling`, `checkout`, `checksums`, `claims`, `commit`, `compliance`, `component`, `compositor`, `condition`, `conservation`, `continuous`, `control`, `corpus`, `counted`, `cycles`, `date`, `deadline`, `deadlines`, `declaration`, `delays`, `derived`, `descriptors`, `desktop`, `develop`, `draft`, `driver`, `drop`, `duration`, `elapsed`, `end`, `ended`, `enter`, `environment`, `evidence`, `feature`, `features`, `files`, `first`, `flakes`, `floor`, `fold`, `frame`, `gaps`, `gating`, `generated`, `going`, `golden`, `good`, `group`, `groups`, `harness`, `held`, `history`, `home`, `host`, `hosts`, `ignored`, `import`, `impressum`, `input`, `ins`, `into`, `intrusion`, `job`, `jobs`, `jobserver`, `kind`, `known`, `laid`, `landing`, `latency`, `lay`, `layout`, `measured`, `measurements`, `merge`, `message`, `messages`, `mutation`, `name`, `network`, `onto`, `oracle`, `oracles`, `ours`, `overdue`, `package`, `pages`, `part`, `parts`, `phases`, `ports`, `processors`, `program`, `programs`, `protocol`, `ran`, `reason`, `recorded`, `records`, `reference`, `refresh`, `release`, `repository`, `request`, `restart`, `result`, `results`, `revision`, `rollback`, `room`, `rounds`, `rules`, `runner`, `rust`, `samples`, `scale`, `scenario`, `schedule`, `scope`, `seconds`, `seed`, `seeds`, `select`, `settled`, `setup`, `shares`, `shell`, `signature`, `site`, `slack`, `spool`, `stage`, `stale`, `status`, `store`, `strict`, `structure`, `suite`, `suites`, `synthetic`, `sysroot`, `target`, `targets`, `temporary`, `tested`, `tests`, `theirs`, `tidy`, `tier`, `times`, `timings`, `trace`, `tracefs`, `tree`, `trend`, `trigger`, `umask`, `unchanged`, `unicode`, `units`, `unjudged`, `unmeasured`, `upstream`, `url`, `verdict`, `warm`, `within`, `workspace`, `yield`, `zone` |
 
 ## Annex: atomos's bindings
 

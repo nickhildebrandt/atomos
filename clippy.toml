@@ -20,7 +20,7 @@ allow-dbg-in-tests = true
 # reason. Each refusal is a row of the one owner table, ci/owners.tsv, with
 # the files it is granted to and why (CONTRIBUTING.md §7a rule 17, decision
 # 0259 §14): the lists below are generated from it.
-# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines
+# BEGIN ci/owners.tsv: written by `cargo xtask tidy` -- change the table, never these lines
 disallowed-methods = [
     # A program is started by atomos's one runner (decision 0200, "Supervision,
     # in one module", and the owner's D-20261231-1827; roadmap M0.294): its

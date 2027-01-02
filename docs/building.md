@@ -60,7 +60,7 @@ list as a page:
 
 ```sh
 cargo xtask setup                 # what is missing, installed
-cargo xtask doctor                # what is missing, only said
+cargo xtask status                # what is missing, only said
 cargo xtask setup --for package   # only what building and packaging needs
 ```
 

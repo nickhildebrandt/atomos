@@ -319,7 +319,7 @@ fn stages(word: &str) -> Result<Vec<Stage>, crate::model::Unstaged> {
     }
 }
 
-/// The stages `doctor --for` and `setup --for` name, read as [`scope`]
+/// The stages `status --for` and `setup --for` name, read as [`scope`]
 /// reads them: the command line's typed reading of the flag (CLI-027).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scope(pub Vec<Stage>);
@@ -335,7 +335,7 @@ impl atomos_arguments::FromArgument for Scope {
     }
 }
 
-/// One thing this machine lacks of the list, as `doctor --json` answers it.
+/// One thing this machine lacks of the list, as `status --json` answers it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Lacked {
     /// The row's name: a package's, a program's, a device's path, a
@@ -352,7 +352,7 @@ pub struct Lacked {
 }
 
 /// What `look` finds lacking of the list in the repository at `root`, of
-/// the rows one of `stages` needs: what `doctor` says, as data.
+/// the rows one of `stages` needs: what `status` says, as data.
 ///
 /// # Errors
 ///
@@ -1125,7 +1125,7 @@ fn parted(tools: &[Tool], stages: &[Stage], host: &Host) -> (Vec<Missing>, Vec<M
 /// What a setup installs of what the machine lacks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Installs {
-    /// Nothing: what is lacking only said (`cargo xtask doctor`).
+    /// Nothing: what is lacking only said (`cargo xtask status`).
     Nothing,
     /// Everything a setup can give: the person's part and, through
     /// `ci/host-setup.sh` as root, the rest (`cargo xtask setup`).
@@ -1568,7 +1568,7 @@ pub fn page(tools: &[Tool]) -> String {
          release; and it writes the fold's merge drivers into the repository's \
          configuration ([the CI](ci.md#folding-a-batch)). The scheduled jobs install the \
          person's part themselves before they build, and build under the pinned release \
-         alone (`atomos_ci::tools::provide`). `cargo xtask doctor` only says what is \
+         alone (`atomos_ci::tools::provide`). `cargo xtask status` only says what is \
          missing, and fails naming in its last lines what fails it -- the drivers only \
          where `--for` names no stage, since Git runs them where it merges in the \
          checkout, which no stage does. `--for` names the stages or groups to set up for -- `--for package` \

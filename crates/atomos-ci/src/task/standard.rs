@@ -7,8 +7,10 @@
 //! `docs/cli/standard.md`'s part on `cargo xtask` (CLI-002, CLI-003,
 //! CLI-004, CLI-010, CLI-020) -- and which of its commands rehearse
 //! (CLI-060 as amended for it on 2026-12-29: those that act beyond the
-//! repository). The tree has no departure from it: the test below fails
-//! any, and no list excepts one.
+//! repository). The tree has no departure from these lists: the test below
+//! fails any, and no list excepts one. Its two exits that depart from the
+//! book's table, which no list here holds, are said in that part and ended
+//! by 26-clicontract2.
 
 use atomos_conformance::command_line::{
     ABBREVIATIONS, ACRONYMS, CommonFlag, Rehearsed, Standard, VERBS, Verb, WORDS,
@@ -34,7 +36,7 @@ pub const TOP_LEVEL: &[Verb] = &[
         changes: true,
     },
     Verb {
-        word: "doctor",
+        word: "status",
         changes: false,
     },
     Verb {
@@ -42,7 +44,7 @@ pub const TOP_LEVEL: &[Verb] = &[
         changes: true,
     },
     Verb {
-        word: "format",
+        word: "tidy",
         changes: true,
     },
 ];
@@ -227,7 +229,6 @@ pub const XTASK_WORDS: &[&str] = &[
     "flakes",
     "floor",
     "fold",
-    "format",
     "frame",
     "gaps",
     "gating",
@@ -321,6 +322,7 @@ pub const XTASK_WORDS: &[&str] = &[
     "spool",
     "stage",
     "stale",
+    "status",
     "store",
     "strict",
     "structure",
@@ -334,6 +336,7 @@ pub const XTASK_WORDS: &[&str] = &[
     "tested",
     "tests",
     "theirs",
+    "tidy",
     "tier",
     "times",
     "timings",

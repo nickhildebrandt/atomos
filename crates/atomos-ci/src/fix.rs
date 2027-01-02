@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask format [FILE]...`: the mechanical form written into the
+//! `cargo xtask tidy [FILE]...`: the mechanical form written into the
 //! working tree rather than reported (decision 0279 rule 4) -- the order
 //! of `atomos_conformance::fix`, then rustfmt over what it wrote -- in the
 //! files the change touches against its base ([`crate::base`]) or, where
@@ -56,7 +56,7 @@ pub enum Chosen {
     Given(Vec<String>),
 }
 
-/// `cargo xtask format [FILE]...`, in the repository the working directory
+/// `cargo xtask tidy [FILE]...`, in the repository the working directory
 /// is in (`run`): the paths named from the working directory, as a
 /// person names them (`given`).
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
@@ -74,7 +74,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             Ok(paths) => Chosen::Given(paths),
             Err(error) => {
                 output.error(&format!(
-                    "{} format: {}",
+                    "{} tidy: {}",
                     crate::task::grammar::NAME,
                     atomos_error::said(&error)
                 ));
@@ -155,7 +155,7 @@ pub(crate) fn run(root: &Path, chosen: &Chosen, output: &Output) -> ExitCode {
         Err(Error::Unbased(baseless)) => crate::task::failed(
             output,
             &format!(
-                "{}; {}, or name the files: cargo xtask format FILE...",
+                "{}; {}, or name the files: cargo xtask tidy FILE...",
                 atomos_error::said(&baseless),
                 baseless.remedy()
             ),

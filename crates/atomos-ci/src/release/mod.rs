@@ -198,7 +198,7 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
             return Ok(ExitCode::from(crate::task::USAGE));
         }
     };
-    // As `cargo xtask doctor` finds it: a directory that is gone is no
+    // As `cargo xtask status` finds it: a directory that is gone is no
     // repository, and Git says so.
     let root = || {
         crate::repository::root(&std::env::current_dir().unwrap_or_default())

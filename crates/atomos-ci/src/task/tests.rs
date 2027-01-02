@@ -1525,12 +1525,12 @@ fn a_test_of_a_record_is_run_again_under_a_row_of_the_flakes_stage_s() {
     assert_eq!(super::rerun_of(&none), Ok(Err(Misused::Row)));
 }
 
-/// Verifies: M3.221, `doctor` and `setup` name what to set up for.
+/// Verifies: M3.221, `status` and `setup` name what to set up for.
 /// Technique: partition -- nothing, one stage, a group, a misspelling.
-/// Oracle: specification (`ci/tools.tsv`'s stages; Q-318: doctor is
+/// Oracle: specification (`ci/tools.tsv`'s stages; Q-318: `status` is
 /// setup's look).
 #[test]
-fn setup_and_doctor_name_what_to_set_up_for() {
+fn setup_and_status_name_what_to_set_up_for() {
     let scope = |words: &[&str]| {
         reading(words)
             .expect("read")
@@ -1540,7 +1540,7 @@ fn setup_and_doctor_name_what_to_set_up_for() {
     };
     assert_eq!(scope(&["setup"]), None);
     assert_eq!(
-        scope(&["doctor", "--for", "package"]),
+        scope(&["status", "--for", "package"]),
         Some(vec![Stage::Package])
     );
     assert_eq!(
@@ -1553,10 +1553,10 @@ fn setup_and_doctor_name_what_to_set_up_for() {
         "{said}"
     );
     assert_eq!(status, super::USAGE);
-    let (said, _) = refusal(&["doctor", "now"]);
+    let (said, _) = refusal(&["status", "now"]);
     assert_eq!(
         said,
-        "cargo xtask: extra operand 'now'\nTry 'cargo xtask doctor --help' for more \
+        "cargo xtask: extra operand 'now'\nTry 'cargo xtask status --help' for more \
          information.\n"
     );
 }
@@ -1666,14 +1666,14 @@ fn a_misreading_of_any_command_is_said_by_the_one_dispatch_and_fails() {
     );
 }
 
-/// Verifies: M3.221, CLI-041: `doctor --json` answers what is lacking, and
+/// Verifies: M3.221, CLI-041: `status --json` answers what is lacking, and
 /// what cannot be written is said. Technique: partition -- a host lacking
 /// everything, a result that serialises, one that does not. Oracle:
 /// specification (the envelope of docs/cli/standard.md; status 1 where
-/// something is lacking, as `doctor` exits).
+/// something is lacking, as `status` exits).
 #[test]
-fn doctor_s_document_fails_where_something_is_lacking_or_cannot_be_written() {
-    let invocation = reading(&["doctor", "--json"]).expect("read");
+fn status_s_document_fails_where_something_is_lacking_or_cannot_be_written() {
+    let invocation = reading(&["status", "--json"]).expect("read");
     let bare = |_: &std::path::Path| crate::tools::Host::default();
     let (output, _kept) = Output::kept(false);
     assert_eq!(
@@ -1723,7 +1723,9 @@ fn a_refused_command_line_is_said_in_gnu_s_words() {
 }
 
 /// The spellings of `cargo xtask` before the command-line standard's
-/// grammar (decision 0285): none is read, translated or warned of.
+/// grammar (decision 0285), and the two verbs whose places the book's
+/// `status` and `tidy` took (D-20261223-0343, D-20261231-1022): none is
+/// read, translated or warned of (D-20261214-0000-2).
 const FORMER: &[&str] = &[
     "ci",
     "ci --fix",
@@ -1824,14 +1826,18 @@ const FORMER: &[&str] = &[
     "fold verify",
     "measure",
     "__judge",
+    "doctor",
+    "doctor --for lint",
+    "format",
+    "format crates/a",
 ];
 
-/// Verifies: M3.221, decision 0082 (as the coordinator ruled on
+/// Verifies: M3.221, M3.430, decision 0082 (as the coordinator ruled on
 /// 2026-12-27: before 1.0 no former spelling is read or warned of) -- a
 /// former spelling is refused as any unknown word. Technique: the whole
-/// list of the spellings the standard's grammar replaced. Oracle:
-/// specification (the reader's refusal of what it does not know, in GNU's
-/// words, at the usage status, and nothing beside it).
+/// list of the spellings the standard's grammar and the book's verbs
+/// replaced. Oracle: specification (the reader's refusal of what it does
+/// not know, in GNU's words, at the usage status, and nothing beside it).
 #[test]
 fn a_former_spelling_is_refused_as_any_unknown_word() {
     for spelling in FORMER {
@@ -1848,7 +1854,7 @@ fn a_former_spelling_is_refused_as_any_unknown_word() {
         }
     }
     // A former word is refused as a word never spelled is.
-    for word in ["rerun", "nonesuch"] {
+    for word in ["rerun", "doctor", "format", "nonesuch"] {
         let error = reading(&[word]).expect_err(word);
         assert!(
             matches!(
@@ -2191,26 +2197,26 @@ fn the_golden_files_command_is_the_tree_s() {
 }
 
 /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.
-/// §5d: `format` mends the order rules' departures in the files it is
+/// §5d: `tidy` mends the order rules' departures in the files it is
 /// named, or the change's; it takes no run's flag.
 #[test]
-fn format_takes_files_and_no_run_s_flag() {
-    let none = reading(&["format"]).expect("read");
-    assert_eq!(none.command().name, "format");
+fn tidy_takes_files_and_no_run_s_flag() {
+    let none = reading(&["tidy"]).expect("read");
+    assert_eq!(none.command().name, "tidy");
     assert_eq!(super::operands::<String>(&none, 0), Ok(Vec::new()));
-    let named = reading(&["format", "crates/a", "README.md"]).expect("read");
+    let named = reading(&["tidy", "crates/a", "README.md"]).expect("read");
     assert_eq!(
         super::operands::<String>(&named, 0),
         Ok(vec!["crates/a".to_owned(), "README.md".to_owned()])
     );
-    let (said, _) = refusal(&["format", "--strict"]);
+    let (said, _) = refusal(&["tidy", "--strict"]);
     assert!(
         said.starts_with("cargo xtask: unrecognized option '--strict'"),
         "{said}"
     );
 }
 
-/// Every file of a test's repository, as `cargo xtask format .` names them.
+/// Every file of a test's repository, as `cargo xtask tidy .` names them.
 pub(crate) fn every() -> Chosen {
     Chosen::Given(vec![".".to_owned()])
 }
@@ -2230,252 +2236,6 @@ pub(crate) fn git(root: &std::path::Path, arguments: &[&str]) {
         "{}",
         String::from_utf8_lossy(&said.stderr)
     );
-}
-
-/// Every `cargo xtask` command line the documentation shows is one the tree
-/// takes (CLI-071 of docs/cli/standard.md, roadmap M3.221): each line of
-/// the pages of `docs/` -- but its records, whose commands are what was
-/// decided, measured, planned or asked at the time -- of `CONTRIBUTING.md`,
-/// `README.md` and `fuzz/README.md`, and every command's examples, read as
-/// a shell reads it by the one reader of documented command lines,
-/// `atomos_conformance::command_line::shown`, and read by the reader the
-/// driver reads its own command line with, `atomos_arguments::read`, over
-/// [`PROGRAM`].
-mod documented {
-    use std::ffi::{OsStr, OsString};
-    use std::path::{Path, PathBuf};
-
-    use atomos_arguments::{Command, Environment, Refusal};
-    use atomos_conformance::command_line::shown::{Shown, shown_in, shown_on_page};
-
-    use crate::task::grammar::{NAME, PROGRAM};
-
-    /// The pages of the brain, `docs/`, named from the crate as the tests'
-    /// affected run (ci/affected.py) reads what a test reads.
-    const DOCS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs");
-
-    /// The places of `docs/` that are records -- of a decision, a measurement,
-    /// a plan, a question -- and show a command as it was, or as it was to be,
-    /// when they were written, as paths from `docs/`.
-    const RECORDS: [&str; 4] = ["decisions", "measurements", "planning", "QUESTIONS.md"];
-
-    /// The pages outside `docs/` a contributor reads the tasks from, each
-    /// named from the crate, with the name a failure says it by.
-    const PAGES: [(&str, &str); 3] = [
-        (
-            "CONTRIBUTING.md",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../CONTRIBUTING.md"),
-        ),
-        (
-            "README.md",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md"),
-        ),
-        (
-            "fuzz/README.md",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../fuzz/README.md"),
-        ),
-    ];
-
-    /// What of a page's `text` is no record's: all of it, but where a part
-    /// of it is generated from a measurement, from that part's mark on --
-    /// the measurement's own words, a record's, which the development
-    /// machine's page copies ([`crate::development_machine`]).
-    fn unrecorded(text: &str) -> &str {
-        text.lines()
-            .find(|line| {
-                line.starts_with("<!-- @generated by") && line.contains("docs/measurements/")
-            })
-            .and_then(|mark| text.find(mark))
-            .map_or(text, |at| &text[..at])
-    }
-
-    /// The program's words, as a command line names it: `cargo xtask`.
-    fn program() -> Vec<&'static str> {
-        NAME.split(' ').collect()
-    }
-
-    /// Every Markdown page beneath `docs/` but its records, as a path from
-    /// `docs/`, in the order of their paths.
-    fn pages() -> Vec<PathBuf> {
-        let docs = Path::new(DOCS);
-        let mut found = Vec::new();
-        let mut waiting = vec![docs.to_owned()];
-        while let Some(place) = waiting.pop() {
-            for entry in std::fs::read_dir(&place).expect("a directory of docs/ is listed") {
-                let path = entry.expect("an entry is read").path();
-                if path.is_dir() {
-                    waiting.push(path);
-                } else if path.extension().is_some_and(|ending| ending == "md") {
-                    found.push(path.strip_prefix(docs).expect("beneath docs/").to_owned());
-                }
-            }
-        }
-        found.retain(|page| !RECORDS.iter().any(|record| page.starts_with(record)));
-        found.sort();
-        found
-    }
-
-    /// Every command `command`, reached by `path`, and the commands beneath it
-    /// show as their examples, each at `the examples of <path>:<n>`; and an
-    /// example that shows no command of the program, said as wrong.
-    fn examples(command: &Command, path: &str, found: &mut Vec<Shown>, wrong: &mut Vec<String>) {
-        let program = program();
-        for (place, example) in command.examples.iter().enumerate() {
-            let at = format!("the examples of `{path}`");
-            let shown = shown_in(example.line, &at, place + 1, false, &program);
-            if shown.is_empty() {
-                wrong.push(format!(
-                    "{at}:{}: `{}` is no command line of {NAME}",
-                    place + 1,
-                    example.line
-                ));
-            }
-            found.extend(shown);
-        }
-        for beneath in command.commands {
-            examples(beneath, &format!("{path} {}", beneath.name), found, wrong);
-        }
-    }
-
-    /// Why the tree refuses `shown`, or nothing where it takes it: a line
-    /// typed whole must be read (to run, to help or to say the version); a
-    /// sentence's name of a command may leave out an operand, a command or a
-    /// flag the command requires, and the value of the option it ends with.
-    fn refused(shown: &Shown) -> Option<String> {
-        let words: Vec<OsString> = shown
-            .words
-            .iter()
-            .skip(program().len())
-            .map(OsString::from)
-            .collect();
-        let Err(error) = atomos_arguments::read(&PROGRAM, &words, &Environment::default()) else {
-            return None;
-        };
-        let named = !shown.whole
-            && matches!(
-                error.refusal,
-                Refusal::MissingOperand(_)
-                    | Refusal::MissingCommand
-                    | Refusal::Missing(_)
-                    | Refusal::Scan(
-                        atomos_arguments::Refused::LongArgumentMissing(_)
-                            | atomos_arguments::Refused::ShortArgumentMissing(_)
-                    )
-            );
-        (!named).then(|| {
-            let report = error.report(OsStr::new(NAME));
-            format!(
-                "{}: `{}` is not a command {NAME} takes: {}",
-                shown.at,
-                shown.words.join(" "),
-                String::from_utf8_lossy(&report)
-                    .trim_end()
-                    .replace('\n', " ")
-            )
-        })
-    }
-
-    /// Verifies: CLI-071, M3.221. Technique: model check over every documented
-    /// command line -- each page's blocks and prose spans, and each command's
-    /// examples. Oracle: the tree the driver reads its own command line by --
-    /// a line it refuses names a command, a flag or a value `cargo xtask` does
-    /// not take (CLI-071); a sentence's name of a command may leave out only
-    /// what the command requires.
-    #[test]
-    fn every_cargo_xtask_line_the_documentation_and_the_examples_show_is_one_the_tree_takes() {
-        let program = program();
-        let mut shown = Vec::new();
-        for page in pages() {
-            let text =
-                std::fs::read_to_string(Path::new(DOCS).join(&page)).expect("a page is readable");
-            let named = format!("docs/{}", page.display());
-            shown.extend(shown_on_page(&named, unrecorded(&text), &program));
-        }
-        for (named, path) in PAGES {
-            let text = std::fs::read_to_string(path).expect("a page is readable");
-            shown.extend(shown_on_page(named, &text, &program));
-        }
-        let from_pages = shown.len();
-        let mut wrong = Vec::new();
-        examples(PROGRAM.root, NAME, &mut shown, &mut wrong);
-        wrong.extend(shown.iter().filter_map(refused));
-        assert!(from_pages > 0, "no page shows a {NAME} command line");
-        assert!(
-            wrong.is_empty(),
-            "{} of {} command lines are wrong ({from_pages} of the pages):\n{}",
-            wrong.len(),
-            shown.len(),
-            wrong.join("\n")
-        );
-    }
-
-    /// Verifies: CLI-071, M3.221. Technique: partition over where a page shows
-    /// a command of a program of two words -- a block's line behind a prompt,
-    /// a prose span -- and over lines of other programs beside them: `cargo
-    /// test` and `cargo xtask-other`. Oracle: the `cargo xtask` commands a
-    /// reader types or is named, with their words and their lines, and no
-    /// other.
-    #[test]
-    fn the_reader_finds_cargo_xtask_lines_in_blocks_and_prose_and_no_other() {
-        let text = "# Tasks\n\nRun `cargo xtask fold merge`, not `cargo test`.\n\n\
-                    ```console\n$ cargo test -p atomos-ci\n$ cargo xtask-other check\n\
-                    $ cargo xtask validate golden --list a.tsv\n```\n";
-        let shown = shown_on_page("CONTRIBUTING.md", text, &program());
-        let found: Vec<(&str, String, bool)> = shown
-            .iter()
-            .map(|one| (one.at.as_str(), one.words.join(" "), one.whole))
-            .collect();
-        assert_eq!(
-            found,
-            [
-                (
-                    "CONTRIBUTING.md:8",
-                    "cargo xtask validate golden --list a.tsv".to_owned(),
-                    true
-                ),
-                (
-                    "CONTRIBUTING.md:3",
-                    "cargo xtask fold merge".to_owned(),
-                    false
-                ),
-            ]
-        );
-    }
-
-    /// Verifies: CLI-071, M3.221. Technique: decision table over a line typed
-    /// whole or named in a sentence, and the tree's answer -- help, the
-    /// version, a missing command, a command it does not know. Oracle:
-    /// CLI-071 -- a typed line is one the tree reads; a sentence may leave out
-    /// what a command requires, and nothing else.
-    #[test]
-    fn a_typed_line_must_be_read_and_a_named_one_may_leave_out_what_is_required() {
-        let line = |words: &str, whole: bool| Shown {
-            at: "README.md:1".to_owned(),
-            words: words.split(' ').map(str::to_owned).collect(),
-            whole,
-        };
-        for taken in [
-            line("cargo xtask --help", true),
-            line("cargo xtask --version", true),
-            line("cargo xtask", false),
-        ] {
-            assert_eq!(refused(&taken), None, "{taken:?}");
-        }
-        for (wrong, why) in [
-            (line("cargo xtask", true), "missing command"),
-            (line("cargo xtask frobnicate", true), "frobnicate"),
-            (line("cargo xtask frobnicate", false), "frobnicate"),
-        ] {
-            let said = refused(&wrong).expect("refused");
-            assert!(
-                said.starts_with(&format!(
-                    "README.md:1: `{}` is not a command cargo xtask takes: cargo xtask: ",
-                    wrong.words.join(" ")
-                )) && said.contains(why),
-                "{said}"
-            );
-        }
-    }
 }
 
 /// Verifies: REQ-CI-6144. Technique: partition -- one entry that is no
@@ -2608,7 +2368,7 @@ fn the_patch_shown_is_the_fix_s_or_why_there_is_none() {
     let paths: std::collections::BTreeSet<&str> = [level, patched, refused].into_iter().collect();
     let shown = crate::fix::shown(root, &tree, &paths);
     let mut wanted = vec![
-        "  FIX   cargo xtask format crates/a/src/patched.rs writes what these rules ask; the patch \
+        "  FIX   cargo xtask tidy crates/a/src/patched.rs writes what these rules ask; the patch \
          it writes, for git apply in the repository's root:"
             .to_owned(),
     ];
@@ -2707,7 +2467,7 @@ fn a_manifest_s_dependencies_out_of_order_show_the_patch_that_orders_them() {
         ["[dependencies] lists alpha after zeta, out of order"]
     );
     let mut expected = vec![format!(
-        "  FIX   cargo xtask format {path} writes what these rules ask; the patch it writes, for git \
+        "  FIX   cargo xtask tidy {path} writes what these rules ask; the patch it writes, for git \
          apply in the repository's root:"
     )];
     expected.extend(

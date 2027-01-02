@@ -758,7 +758,7 @@ mod tests {
     /// emulator's colour names and the files of the browser's seam protocol.
     const GENERATED: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[source:]\t[held:]\twhy\n\
         crates/atomos-terminal-emulator/src/colour/names.rs\t\
-        cargo xtask format (atomos_conformance::terminal_tables)\t\
+        cargo xtask tidy (atomos_conformance::terminal_tables)\t\
         crates/atomos-terminal-emulator/data/x11/rgb.txt\t\
         source: X.Org's rgb 1.1.1's rgb.txt\theld: C-TERMINAL-1\ta fixture\n\
         crates/atomos-web-protocol/src/generated/\tcargo xtask build generated web-protocol\t\
@@ -1057,7 +1057,7 @@ mod tests {
             shown.first().copied(),
             Some(
                 format!(
-                    "  FIX   cargo xtask format {path} writes what these rules ask; the patch it \
+                    "  FIX   cargo xtask tidy {path} writes what these rules ask; the patch it \
                      writes, for git apply in the repository's root:"
                 )
                 .as_str()

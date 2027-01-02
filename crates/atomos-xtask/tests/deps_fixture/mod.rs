@@ -50,7 +50,7 @@ pub(crate) fn deny() -> String {
         .collect();
     format!(
         "[licenses]\nallow = [{}]\n\n[bans]\n# BEGIN ci/owners.tsv: written by `cargo xtask \
-         format` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n",
+         tidy` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n",
         listed.join(", ")
     )
 }

@@ -25,12 +25,12 @@
 //!   crates it affects checked, then their tests run the nearest to the
 //!   change first, ending at the first red with the command that repeats it
 //!   ([`crate::first_answer`]);
-//! - `cargo xtask doctor` and `setup` -- the host's tools, from
+//! - `cargo xtask status` and `setup` -- the host's tools, from
 //!   `ci/tools.tsv`, checked or set up, of the stages named or of every stage
 //!   ([`crate::tools`]); a check fails for the drivers only where `--for`
 //!   names no stage, since no stage merges in the checkout, and names what
 //!   fails it in its last lines;
-//! - `cargo xtask format [FILE]...` -- the mechanical form written into the
+//! - `cargo xtask tidy [FILE]...` -- the mechanical form written into the
 //!   working tree, in the files the change touches or under the paths
 //!   named, and the tables the repository generates ([`crate::fix`]);
 //! - `validate <thing>` judges, `build <thing>` writes what is generated
@@ -67,6 +67,7 @@
 //!   script's stages, cargo and the CI's machines ask of the driver.
 
 mod claims;
+mod documented;
 mod error;
 mod readiness;
 
@@ -163,7 +164,7 @@ fn answered(
 /// envelope (CLI-041); every other fails before it starts -- the command
 /// line is right, the answer it asks is not there yet (M3.19), so the
 /// status is the failure's, not the usage error's.
-static ANSWERS_JSON: &[&atomos_arguments::Command] = &[&grammar::STAGE_LIST, &grammar::DOCTOR];
+static ANSWERS_JSON: &[&atomos_arguments::Command] = &[&grammar::STAGE_LIST, &grammar::STATUS];
 
 /// The command `invocation` names, run through `output`; `words` its whole
 /// command line, which a run of the pipeline hands its reaper.
@@ -243,11 +244,11 @@ fn own_runner(path: &[&str]) -> Option<Runner> {
         ["publish"] => {
             |invocation, words, output| tiered(invocation, Some(Tier::Release), words, output)
         }
-        ["doctor"] => |invocation, _, output| setup(invocation, true, output),
+        ["status"] => |invocation, _, output| setup(invocation, true, output),
         ["setup"] => {
             |invocation, _, output| setup(invocation, invocation.flag(&grammar::DRY_RUN), output)
         }
-        ["format"] => |invocation, _, output| {
+        ["tidy"] => |invocation, _, output| {
             Ok(crate::fix::main(
                 &operands::<String>(invocation, 0)?,
                 output,
@@ -702,8 +703,8 @@ fn json_answered<R: serde::Serialize>(output: &Output, result: &R, status: ExitC
     }
 }
 
-/// `cargo xtask doctor`, and `setup` -- which with `-n` only looks, as
-/// `doctor` does (`check`): the repository's merge drivers and the tools
+/// `cargo xtask status`, and `setup` -- which with `-n` only looks, as
+/// `status` does (`check`): the repository's merge drivers and the tools
 /// of the stages `--for` names, or of every stage.
 fn setup(invocation: &Invocation, check: bool, output: &Output) -> Result<ExitCode, Misread> {
     let named = optional::<tools::Scope>(invocation, &grammar::FOR)?.map(|scope| scope.0);

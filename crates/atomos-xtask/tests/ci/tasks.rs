@@ -4,7 +4,7 @@
 //! saying what it did or why it could not: a run's control groups ended,
 //! the profiles settled, the records read off the machines' shares, a
 //! runner's log kept as evidence, the manual's tasks handed to their own
-//! program, and the form the rules hold written by `cargo xtask format`.
+//! program, and the form the rules hold written by `cargo xtask tidy`.
 
 use crate::{Fixture, TOOLS};
 
@@ -122,12 +122,12 @@ fn a_file_evidence_cannot_read_is_said_by_its_path_and_ends_in_one() {
 
 /// Verifies: REQ-CI-28. Technique: state-transition, fault-injection. Oracle:
 /// specification.
-/// §5d rules 24 and 25: `cargo xtask format` puts the Rust of the files the
+/// §5d rules 24 and 25: `cargo xtask tidy` puts the Rust of the files the
 /// change touches, or of the paths named, in order, rustfmt over it; what
 /// it cannot mend, a rustfmt that refuses or is not there, and a file it
 /// cannot read each end in one (§10's exit codes).
 #[test]
-fn the_format_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
+fn the_tidy_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
     let fixture = Fixture::new(TOOLS);
     let path = fixture.conformant();
     let main = "crates/atomos-xtask/src/main.rs";
@@ -137,7 +137,7 @@ fn the_format_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
     let environment = [("PATH", path.as_str())];
     // The change's files: the one the working tree changed against HEAD,
     // develop's, its base.
-    let said = fixture.xtask(&["format"], &environment);
+    let said = fixture.xtask(&["tidy"], &environment);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.all().contains(&format!("fixed {main}")), "{said:?}");
     assert!(
@@ -149,13 +149,13 @@ fn the_format_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
     assert!(fixed.contains("#[derive(Debug, Clone)]"), "{fixed}");
     // A path named, and an option, which the task does not take.
     fixture.write(main, unordered);
-    let said = fixture.xtask(&["format", "crates/atomos-xtask"], &environment);
+    let said = fixture.xtask(&["tidy", "crates/atomos-xtask"], &environment);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.all().contains(&format!("fixed {main}")), "{said:?}");
-    let said = fixture.xtask(&["format", "--all"], &environment);
+    let said = fixture.xtask(&["tidy", "--all"], &environment);
     assert_eq!(said.code, Some(3), "{said:?}");
     // A path that names nothing is a misuse, as an option is.
-    let said = fixture.xtask(&["format", "crates/none"], &environment);
+    let said = fixture.xtask(&["tidy", "crates/none"], &environment);
     assert_eq!(said.code, Some(3), "{said:?}");
     assert!(
         said.all()
@@ -165,14 +165,14 @@ fn the_format_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
     // A file no rule can read, which rustfmt does not reach: said, and one.
     let broken = "crates/atomos-xtask/src/broken.rs";
     fixture.write(broken, "fn (\n");
-    let said = fixture.xtask(&["format", "crates"], &environment);
+    let said = fixture.xtask(&["tidy", "crates"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains(&format!("{broken}:0:0: ")), "{said:?}");
     assert!(said.all().contains("move it by hand"), "{said:?}");
     std::fs::remove_file(fixture.root().join(broken)).expect("removed");
     // One the fix puts in order and rustfmt refuses.
     fixture.write(main, "#[derive(Clone, Debug)]\nstruct A\nfn main() {}\n");
-    let said = fixture.xtask(&["format", "crates"], &environment);
+    let said = fixture.xtask(&["tidy", "crates"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -189,7 +189,7 @@ fn the_format_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
         .expect("git on the PATH");
     std::os::unix::fs::symlink(git, only_git.join("git")).expect("linked");
     let said = fixture.xtask(
-        &["format", "crates"],
+        &["tidy", "crates"],
         &[("PATH", &only_git.display().to_string())],
     );
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -201,7 +201,7 @@ fn the_format_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
         b"// caf\xe9\n",
     )
     .expect("written");
-    let said = fixture.xtask(&["format", "crates"], &environment);
+    let said = fixture.xtask(&["tidy", "crates"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("latin1.rs"), "{said:?}");
 }

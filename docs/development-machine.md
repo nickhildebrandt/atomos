@@ -85,7 +85,7 @@ git config core.hooksPath .githooks
   ([the sysroot](build/sysroot.md)), built from source the first time:
   the figures' first row is all of it, the CI's driver compiled first.
   Without the sysroot the workspace does not compile, and `cargo xtask
-  doctor` only says what is missing.
+  status` only says what is missing.
 - **The snapshots.** Stages 1 and 2 judge the dependencies against a local
   copy of the RustSec advisory database, never the network, and refuse a
   stale one: `cargo xtask schedule install` installs the user timers that

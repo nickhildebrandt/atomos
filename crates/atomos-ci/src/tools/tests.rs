@@ -46,7 +46,7 @@ fn the_tree_s_groups_are_the_scope_s_own() {
     assert!(group("docs").is_none());
 }
 
-/// Verifies: CLI-041, `doctor --json`'s document. Technique: partition
+/// Verifies: CLI-041, `status --json`'s document. Technique: partition
 /// -- a row `setup` gives, a device it cannot. Oracle: specification
 /// (the list's rows as written; a device only the machine can offer).
 #[test]
@@ -213,7 +213,7 @@ fn the_setup_installs_what_is_lacking_root_only_for_what_needs_it() {
     );
     assert!(
         !directory.path().join("asked").exists(),
-        "nothing installed by doctor"
+        "nothing installed by status"
     );
     assert_eq!(
         setup(
