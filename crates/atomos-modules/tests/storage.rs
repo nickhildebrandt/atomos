@@ -21,6 +21,15 @@ use common::files::text;
 use common::sandboxes::Recording;
 use common::{build, built_example};
 
+/// The words of the profile of files of every kind, as a dataset's act is
+/// given them (`atomos_config::schema::storage::profile`, roadmap M19.20).
+const FILES_PROFILE: &str =
+    "recordsize=128K compression=lz4 logbias=latency primarycache=all secondarycache=all";
+
+/// The words of the journal's profile.
+const JOURNAL_PROFILE: &str =
+    "recordsize=128K compression=zstd logbias=latency primarycache=all secondarycache=all";
+
 /// Three datasets, each with a mount of its own.
 const INSTALLED: &str = "\
 pools:
@@ -494,8 +503,8 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
     assert!(
         import.contains(
             "ExecStart=/usr/lib/atomos/atomos-pools import system internal standard \
-             compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off \
-             mountpoint=legacy canmount=off "
+             compression=lz4 atime=off xattr=sa dnodesize=auto acltype=posixacl \
+             redundant_metadata=all setuid=off devices=off mountpoint=legacy canmount=off "
         ),
         "{import}"
     );
@@ -543,7 +552,7 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
     assert!(
         create.contains(
             "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 external cachefile=none \
-             compatibility=openzfs-2.4 failmode=continue\n"
+             autoexpand=on autoreplace=off failmode=continue\n"
         ),
         "{create}"
     );
@@ -611,7 +620,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     assert!(
         create.contains(
             "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none \
-             compatibility=openzfs-2.4 failmode=wait\n"
+             autoexpand=on autoreplace=off failmode=wait\n"
         ),
         "{create}"
     );
@@ -629,7 +638,8 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     assert!(
         import.contains(
             "atomos-pools import system internal standard compression=lz4 atime=off xattr=sa \
-             acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off "
+             dnodesize=auto acltype=posixacl redundant_metadata=all setuid=off devices=off \
+             mountpoint=legacy canmount=off "
         ),
         "{import}"
     );
@@ -892,7 +902,10 @@ fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
     // Read by atomos-pools into memory it wipes, and handed to ZFS's
     // library from there: no file names the key, and no shell runs.
     assert!(
-        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key safe aes-256-gcm +safe/papers\n"),
+        key.contains(&format!(
+            "ExecStart=/usr/lib/atomos/atomos-pools key safe aes-256-gcm +safe/papers \
+             {FILES_PROFILE}\n"
+        )),
         "{key}"
     );
     assert!(
@@ -1011,11 +1024,11 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     assert!(!early.contains("DynamicUser="), "{early}");
     assert!(!early.contains("atomos-keyring.service"), "{early}");
     assert!(
-        early.contains(
+        early.contains(&format!(
             "ExecStart=/usr/lib/atomos/atomos-pools early-key system aes-256-gcm \
-             system/atomos-journal system/atomos-timesync system/atomos-timers \
-             system/atomos-keyring\n"
-        ),
+             system/atomos-journal {JOURNAL_PROFILE} system/atomos-timesync {FILES_PROFILE} \
+             system/atomos-timers {FILES_PROFILE} system/atomos-keyring\n"
+        )),
         "{early}"
     );
     assert!(!early.contains("/bin/sh"), "{early}");
@@ -1039,7 +1052,10 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     // once the vault is open -- and only it.
     let key = text(&image, "/etc/systemd/system/atomos-pool-key-system.service");
     assert!(
-        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm +system/srv\n"),
+        key.contains(&format!(
+            "ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm +system/srv \
+             {FILES_PROFILE}\n"
+        )),
         "{key}"
     );
     assert!(key.contains("User=root\nGroup=root\n"), "{key}");
@@ -1456,7 +1472,11 @@ const NOT_MADE: [(&[(&str, &str)], &str); 22] = [
         &[
             ("pool:data", "encrypted 1 0 internal standard wait"),
             ("arc", "50"),
-            ("mount:/srv", "data\nsrv\n0\npool\nfiles\nwhy"),
+            (
+                "mount:/srv",
+                "data\nsrv\n0\npool\nfiles\nrecordsize=128K compression=lz4 logbias=latency \
+                 primarycache=all secondarycache=all\nwhy",
+            ),
         ],
         "which has no unit that loads it",
     ),
@@ -1498,7 +1518,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
     // Each key a dataset can have is read as the planner writes it: the
     // pool's own beside the unit that loads it.
     for key in ["plain", "pool", "early"] {
-        let mounted = format!("data\nsrv\n0\n{key}\nfiles\nwhy");
+        let mounted = format!("data\nsrv\n0\n{key}\nfiles\n{FILES_PROFILE}\nwhy");
         let mut inputs = vec![
             ("pool:data", "encrypted 1 0 internal standard wait"),
             ("arc", "50"),
@@ -1926,10 +1946,13 @@ fn a_unit_or_table_the_tree_cannot_hold_fails_the_build_by_its_path() {
     // replace (a found filesystem's mount is gone with `mounts`,
     // D-20261229-1348). Oracle: the module's contract, the tree's refusal
     // under the path or the part being written.
-    let dataset = [
+    let dataset: [(&str, &str); 3] = [
         ("pool:data", "plain 1 0 internal standard wait"),
         ("arc", "50"),
-        ("mount:/srv", "data\nsrv\n0\nplain\nfiles\nThe dataset srv"),
+        (
+            "mount:/srv",
+            &format!("data\nsrv\n0\nplain\nfiles\n{FILES_PROFILE}\nThe dataset srv"),
+        ),
     ];
     storage_step_on(common::image(), &dataset)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1938,10 +1961,13 @@ fn a_unit_or_table_the_tree_cannot_hold_fails_the_build_by_its_path() {
     let said = atomos_error::said(&refused);
     assert!(said.contains("/etc/systemd/system/srv.mount"), "{said}");
 
-    let encrypted = [
+    let encrypted: [(&str, &str); 4] = [
         ("pool:data", "encrypted 1 0 internal standard wait"),
         ("arc", "50"),
-        ("mount:/srv", "data\nsrv\n0\npool\nfiles\nThe dataset srv"),
+        (
+            "mount:/srv",
+            &format!("data\nsrv\n0\npool\nfiles\n{FILES_PROFILE}\nThe dataset srv"),
+        ),
         ("key:data", "atomos-pool-key-data.service"),
     ];
     storage_step_on(common::image(), &encrypted)

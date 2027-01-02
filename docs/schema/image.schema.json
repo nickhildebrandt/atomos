@@ -247,7 +247,7 @@
           "x-atomos-absent": "Refused: where it is mounted; nothing else says it"
         },
         "holds": {
-          "description": "What it holds, where that is not files of every kind -- which only its operator knows of the data, and its properties follow. Refused until the profiles per workload are built.",
+          "description": "What it holds, where that is not files of every kind -- which only its operator knows of the data, and its properties follow: the profile of its word, the table on the storage module's page.",
           "type": "string",
           "enum": [
             "media",
@@ -268,14 +268,14 @@
           "x-atomos-absent": "files of every kind, the general case"
         },
         "zfs": {
-          "description": "ZFS's own properties, for a workload atomos has no word for: an allow-list, set on the machine once the profiles per workload are built, and refused until then.",
+          "description": "ZFS's own properties, for a workload atomos has no word for: an allow-list, each key OpenZFS's own name with the meaning its manual gives it (zfsprops(7)), set over the profile of files of every kind. Refused beside `holds`: a dataset says its properties one way.",
           "allOf": [
             {
               "$ref": "#/definitions/Properties"
             }
           ],
           "x-atomos-kind": "part",
-          "x-atomos-absent": "ZFS's own, as its workload's profile sets it"
+          "x-atomos-absent": "the profile of what it holds; each key OpenZFS's own property, by its name and meaning (the glossary's `zfs`, S-WORD-3)"
         }
       },
       "required": [

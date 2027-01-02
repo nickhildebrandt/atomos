@@ -91,6 +91,33 @@ pub enum Property {
     /// compression, holes left out, a decimal number,
     /// `ZFS_PROP_LOGICALREFERENCED`.
     LogicalReferenced,
+    /// `recordsize`, in bytes, `ZFS_PROP_RECORDSIZE`.
+    RecordSize,
+    /// `logbias`: `latency` or `throughput`, `ZFS_PROP_LOGBIAS`.
+    LogBias,
+    /// `primarycache`: `all`, `metadata` or `none`,
+    /// `ZFS_PROP_PRIMARYCACHE`.
+    PrimaryCache,
+    /// `secondarycache`: `all`, `metadata` or `none`,
+    /// `ZFS_PROP_SECONDARYCACHE`.
+    SecondaryCache,
+    /// `dnodesize`: `legacy`, `auto` or a size, `ZFS_PROP_DNODESIZE`.
+    DnodeSize,
+    /// `redundant_metadata`: `all`, `most`, `some` or `none`,
+    /// `ZFS_PROP_REDUNDANT_METADATA`.
+    RedundantMetadata,
+    /// `special_small_blocks`, in bytes, `ZFS_PROP_SPECIAL_SMALL_BLOCKS`.
+    SpecialSmallBlocks,
+    /// `quota`, in bytes, `0` for none, `ZFS_PROP_QUOTA`.
+    Quota,
+    /// `refquota`, in bytes, `0` for none, `ZFS_PROP_REFQUOTA`.
+    Refquota,
+    /// `direct`: `standard`, `always` or `disabled`, `ZFS_PROP_DIRECT`.
+    Direct,
+    /// `copies`: `1`, `2` or `3`, `ZFS_PROP_COPIES`.
+    Copies,
+    /// `sync`: `standard`, `always` or `disabled`, `ZFS_PROP_SYNC`.
+    Sync,
 }
 
 impl Property {
@@ -118,6 +145,18 @@ impl Property {
             Self::KeyFormat => ffi::ZFS_PROP_KEYFORMAT,
             Self::VolMode => ffi::ZFS_PROP_VOLMODE,
             Self::LogicalReferenced => ffi::ZFS_PROP_LOGICALREFERENCED,
+            Self::RecordSize => ffi::ZFS_PROP_RECORDSIZE,
+            Self::LogBias => ffi::ZFS_PROP_LOGBIAS,
+            Self::PrimaryCache => ffi::ZFS_PROP_PRIMARYCACHE,
+            Self::SecondaryCache => ffi::ZFS_PROP_SECONDARYCACHE,
+            Self::DnodeSize => ffi::ZFS_PROP_DNODESIZE,
+            Self::RedundantMetadata => ffi::ZFS_PROP_REDUNDANT_METADATA,
+            Self::SpecialSmallBlocks => ffi::ZFS_PROP_SPECIAL_SMALL_BLOCKS,
+            Self::Quota => ffi::ZFS_PROP_QUOTA,
+            Self::Refquota => ffi::ZFS_PROP_REFQUOTA,
+            Self::Direct => ffi::ZFS_PROP_DIRECT,
+            Self::Copies => ffi::ZFS_PROP_COPIES,
+            Self::Sync => ffi::ZFS_PROP_SYNC,
         }
     }
 
@@ -139,6 +178,18 @@ impl Property {
             "devices" => Self::Devices,
             "mountpoint" => Self::Mountpoint,
             "canmount" => Self::Canmount,
+            "recordsize" => Self::RecordSize,
+            "logbias" => Self::LogBias,
+            "primarycache" => Self::PrimaryCache,
+            "secondarycache" => Self::SecondaryCache,
+            "dnodesize" => Self::DnodeSize,
+            "redundant_metadata" => Self::RedundantMetadata,
+            "special_small_blocks" => Self::SpecialSmallBlocks,
+            "quota" => Self::Quota,
+            "refquota" => Self::Refquota,
+            "direct" => Self::Direct,
+            "copies" => Self::Copies,
+            "sync" => Self::Sync,
             _ => return None,
         })
     }
@@ -321,6 +372,18 @@ mod tests {
             ("devices", ffi::ZFS_PROP_DEVICES),
             ("mountpoint", ffi::ZFS_PROP_MOUNTPOINT),
             ("canmount", ffi::ZFS_PROP_CANMOUNT),
+            ("recordsize", ffi::ZFS_PROP_RECORDSIZE),
+            ("logbias", ffi::ZFS_PROP_LOGBIAS),
+            ("primarycache", ffi::ZFS_PROP_PRIMARYCACHE),
+            ("secondarycache", ffi::ZFS_PROP_SECONDARYCACHE),
+            ("dnodesize", ffi::ZFS_PROP_DNODESIZE),
+            ("redundant_metadata", ffi::ZFS_PROP_REDUNDANT_METADATA),
+            ("special_small_blocks", ffi::ZFS_PROP_SPECIAL_SMALL_BLOCKS),
+            ("quota", ffi::ZFS_PROP_QUOTA),
+            ("refquota", ffi::ZFS_PROP_REFQUOTA),
+            ("direct", ffi::ZFS_PROP_DIRECT),
+            ("copies", ffi::ZFS_PROP_COPIES),
+            ("sync", ffi::ZFS_PROP_SYNC),
         ] {
             assert_eq!(
                 Property::named(name).map(Property::number),
@@ -328,6 +391,6 @@ mod tests {
                 "{name}"
             );
         }
-        assert_eq!(Property::named("quota"), None);
+        assert_eq!(Property::named("dedup"), None);
     }
 }

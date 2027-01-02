@@ -61,11 +61,43 @@ use atomos_pools_model::{Creation, Machine, Noticed, PATIENCE, Pool};
 use atomos_syscall_process::process::Signal;
 use atomos_zfs::Zfs;
 use atomos_zfs::pool::{BUSY_WHOLE, napped};
-use atomos_zfs_model::vdev;
+use atomos_zfs_model::{compatibility, vdev};
+
+/// The properties the creating act sets itself of the pool laid out as
+/// `tree` on `machine`, never a unit's word: its block shift of its
+/// members' disks ([`atomos_pools_model::ashift`]), its trimming by their
+/// kind ([`atomos_pools_model::autotrim`]) and its feature set, the two
+/// slots' older ([`compatibility::created`]; the image's own, as the act
+/// knows no other slot's image).
+///
+/// # Errors
+///
+/// A member's disk whose block cannot be read, said.
+fn own_properties(
+    machine: &Machine,
+    tree: &vdev::Tree,
+) -> Result<[(&'static str, String); 3], String> {
+    let ashift = atomos_pools_model::ashift(machine, tree).map_err(|why| said(&why))?;
+    let autotrim = if atomos_pools_model::autotrim(machine, tree) {
+        "on"
+    } else {
+        "off"
+    };
+    Ok([
+        (vdev::ASHIFT, ashift.to_string()),
+        (atomos_pools_model::AUTOTRIM, autotrim.to_owned()),
+        (compatibility::PROPERTY, compatibility::created(None).name()),
+    ])
+}
 
 /// The pool `pool` created where the machine did not create it before,
 /// each of `properties` -- a name and its value -- one of the pool's own,
 /// its block shift its members' disks' ([`atomos_pools_model::ashift`]),
+/// trimming as it frees where they are of a kind that gains by it
+/// ([`atomos_pools_model::autotrim`]), its feature set the two slots'
+/// older one ([`compatibility::created`]: the image's own, as no other
+/// slot's image is known to the act -- its creation at the machine's first
+/// start, or for a pool the image is the first to declare),
 /// its record planning each of `planned`, things made in its datasets
 /// ([`atomos_pools_model::datasets::things`]), and its GUID kept.
 ///
@@ -129,9 +161,7 @@ pub(super) fn created(
         }
         Creation::Create(tree) => tree,
     };
-    let ashift = atomos_pools_model::ashift(machine, &tree)
-        .map_err(|why| said(&why))?
-        .to_string();
+    let own = own_properties(machine, &tree)?;
     // Looked at once more, each member opened alone, right before libzfs is
     // handed it: `zpool_create()` looks at nothing a device holds.
     atomos_pools_model::readied(machine, &tree).map_err(atomos_pools_model::unreadied(name))?;
@@ -143,7 +173,10 @@ pub(super) fn created(
     let properties: Vec<(&str, &str)> = properties
         .iter()
         .map(|(property, value)| (property.as_str(), value.as_str()))
-        .chain([(vdev::ASHIFT, ashift.as_str())])
+        .chain(
+            own.iter()
+                .map(|(property, value)| (*property, value.as_str())),
+        )
         .collect();
     // Created with its record of the datasets it was given, its root made,
     // its headroom planned and each thing planned -- the device vault --,

@@ -7,6 +7,7 @@
 //! of journald there, and each person reads the entries of their own
 //! programs (Q-557).
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_config::requirements::{
@@ -93,6 +94,16 @@ pub(crate) fn started_on_its_pool_beside(
 ) -> (Machine, u16, PathBuf, Said) {
     let own = pooled_built(at);
     pooled_booted(at, at, &own, ORDINARY, (clock, &[]), beside)
+}
+
+/// [`started_on_its_pool_beside`], in the [`LOADED`] shape: the machine a
+/// load is measured on.
+pub(crate) fn started_loaded_on_its_pool_beside(
+    at: &Path,
+    beside: &[Disk],
+) -> (Machine, u16, PathBuf, Said) {
+    let own = pooled_built(at);
+    pooled_booted(at, at, &own, LOADED, (None, &[]), beside)
 }
 
 /// The pooled machine built in `at`, its start asking the attack round as
@@ -1259,12 +1270,24 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
     // which a pool without refuses even lz4 -- is given ours too: a pool
     // made by `zpool create` of the same release under the same options,
     // the feature set of the series among them, on a file of the pool's, is
-    // given each property and feature alike.
+    // given each property and feature alike -- every pool's properties
+    // (`POOL_PROPERTIES`), the feature set the creating act takes
+    // (`COMPATIBILITY`, the two-slot rule's), and the trimming its member's
+    // disk, a virtual one, is given (`atomos_pools_model::autotrim`).
+    let options = atomos_config::schema::storage::POOL_PROPERTIES.iter().fold(
+        String::new(),
+        |mut options, (property, value)| {
+            let _ = write!(options, " -o {property}={value}");
+            options
+        },
+    );
     as_root(
         port,
         &root,
-        "truncate -s 128M /srv/by-zpool && zpool create -o ashift=12 -o cachefile=none \
-         -o compatibility=openzfs-2.4 by-zpool /srv/by-zpool",
+        &format!(
+            "truncate -s 128M /srv/by-zpool && zpool create -o ashift=12 -o autotrim=on \
+             -o compatibility={SERIES}{options} by-zpool /srv/by-zpool"
+        ),
     );
     let theirs = given(port, &root, "by-zpool");
     as_root(port, &root, "zpool destroy by-zpool && rm /srv/by-zpool");
@@ -1435,8 +1458,8 @@ fn the_pool_s_label_carries_the_host_id_of_the_machine_id(port: u16, root: &Path
 }
 
 /// The feature set of OpenZFS's series that every pool is created with
-/// (decision 0054; `atomos_config::schema::storage::POOL_PROPERTIES`), a
-/// file OpenZFS ships among its feature sets.
+/// (decision 0054; `atomos_zfs_model::compatibility::created`, which the
+/// creating act takes), a file OpenZFS ships among its feature sets.
 const SERIES: &str = atomos_config::schema::storage::COMPATIBILITY;
 
 /// Decision 0054's fallback, on the pool `data` the machine reached

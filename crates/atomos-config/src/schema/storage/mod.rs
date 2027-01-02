@@ -28,6 +28,7 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 use role::Role;
 
 pub mod mount_point;
+pub mod profile;
 pub mod role;
 pub mod zfs;
 
@@ -712,14 +713,15 @@ pub struct Dataset {
     pub path: Spanned<String>,
 
     /// What it holds, where that is not files of every kind: a fact of the
-    /// data, which atomos cannot know, its properties following it. Refused
-    /// until the profiles per workload are built (M19.20, `not_built`).
+    /// data, which atomos cannot know, its properties following it -- its
+    /// row of the profiles ([`profile::PROFILES`], roadmap M19.20).
     #[serde(default)]
     pub holds: Option<Spanned<Workload>>,
 
     /// ZFS's own properties, for a workload atomos has no word for: an
-    /// allow-list ([`zfs`]), set on the machine once the profiles per
-    /// workload are built (M19.20) and refused until then (`not_built`).
+    /// allow-list ([`zfs`]), each key OpenZFS's own name and meaning, set
+    /// on the dataset over the profile of files of every kind. Never beside
+    /// `holds`: a dataset says its properties one way.
     #[serde(default)]
     pub zfs: Option<Spanned<zfs::Properties>>,
 }
@@ -760,17 +762,21 @@ impl Described for Dataset {
                     Kind::Fact,
                     Absence::Nothing("files of every kind, the general case"),
                     "What it holds, where that is not files of every kind -- which only its \
-                        operator knows of the data, and its properties follow. Refused until the \
-                        profiles per workload are built.",
+                        operator knows of the data, and its properties follow: the profile of \
+                        its word, the table on the storage module's page.",
                 ),
                 Field::of(
                     zfs,
                     "zfs",
                     Kind::Part,
-                    Absence::Standard("ZFS's own, as its workload's profile sets it"),
+                    Absence::Standard(
+                        "the profile of what it holds; each key OpenZFS's own property, by its \
+                            name and meaning (the glossary's `zfs`, S-WORD-3)",
+                    ),
                     "ZFS's own properties, for a workload atomos has no word for: an \
-                        allow-list, set on the machine once the profiles per workload are built, \
-                        and refused until then.",
+                        allow-list, each key OpenZFS's own name with the meaning its manual \
+                        gives it (zfsprops(7)), set over the profile of files of every kind. \
+                        Refused beside `holds`: a dataset says its properties one way.",
                 ),
             ],
         }
@@ -845,26 +851,34 @@ pub fn member(pool: &str, number: u32) -> String {
 }
 
 /// What every pool is created with, of the pool's own properties (decision
-/// 0054): no cache file, which a root in memory would not keep, and the
-/// features of OpenZFS 2.4 alone,
-/// the series the image carries: `zpool create` otherwise enables every
-/// feature of the release that runs it, and the image before a change of
-/// series could no longer import a pool the newer one made, where 0054
-/// keeps falling back possible. OpenZFS's own feature set by that name,
-/// shipped in `/usr/share/zfs/compatibility.d` (`storage:compatibility`);
-/// raised only by the migration of a change of series (decision 0054,
-/// roadmap M19.24). Its block shift is not among them: the creating act
-/// takes its members' disks' (`atomos_pools_model::ashift`, decision 0054
-/// as amended 2026-12-24).
-pub const POOL_PROPERTIES: &[(&str, &str)] =
-    &[("cachefile", "none"), ("compatibility", COMPATIBILITY)];
+/// 0054; roadmap M19.20): no cache file, which a root in memory would not
+/// keep; grown by itself once each member of a top-level device is
+/// replaced by a larger one (`autoexpand`, zpoolprops(7)), where without it
+/// the room stays the old member's until somebody asks `zpool online -e`;
+/// and never taking a disk put into a bay by itself (`autoreplace`,
+/// OpenZFS's own value, stated: a member is what the installer or an act
+/// named, Q-370). Each set once, where the pool is created. Its block
+/// shift, its trimming and its feature set are not among them: the
+/// creating act reads the first two of its members' disks
+/// (`atomos_pools_model::ashift`, decision 0054 as amended 2026-12-24;
+/// `atomos_pools_model::autotrim`), and takes the third, the two slots'
+/// older ([`COMPATIBILITY`], roadmap M19.24), by the one function
+/// (`atomos_zfs_model::compatibility::created`).
+pub const POOL_PROPERTIES: &[(&str, &str)] = &[
+    ("cachefile", "none"),
+    ("autoexpand", "on"),
+    ("autoreplace", "off"),
+];
 
-/// The feature set every pool is created with ([`POOL_PROPERTIES`]'
-/// `compatibility`): OpenZFS's own file of that name in
-/// `/usr/share/zfs/compatibility.d`, which the claim
-/// `storage:compatibility` finds, so that both move together at a change of
-/// series.
-pub const COMPATIBILITY: &str = "openzfs-2.4";
+/// The feature set every pool is created with (`compatibility`, which the
+/// creating act sets): OpenZFS's own file of the series the image carries,
+/// in `/usr/share/zfs/compatibility.d`, which the claim
+/// `storage:compatibility` finds -- the one function's answer for a pool
+/// created by the image that declares it
+/// (`atomos_zfs_model::compatibility::created`, its two-slot rule); raised
+/// only by the migration of a change of series once both slots carry it
+/// (decision 0054, roadmap M19.24, M16.16).
+pub const COMPATIBILITY: &str = atomos_zfs_model::compatibility::CARRIED;
 
 /// What every pool's root dataset is given, and every dataset of it
 /// inherits (decision 0054): LZ4, which costs less than it saves on
@@ -880,12 +894,20 @@ pub const COMPATIBILITY: &str = "openzfs-2.4";
 /// dataset as they do now: `exec` stays on. A snapshot OpenZFS mounts
 /// under `.zfs/snapshot` is not such a place: its own `mount -i` reads none
 /// of them, and the storage module's switch of the OpenZFS module holds its
-/// set-ID files there instead (decision 0325, amended 2026-12-30).
+/// set-ID files there instead (decision 0325, amended 2026-12-30). A file's
+/// extended attributes and its ACL kept in its dnode, sized as they need
+/// (`dnodesize=auto`, which OpenZFS pairs with `xattr=sa`; nothing boots
+/// from a pool, whose loader would not read it); and every block of
+/// metadata kept twice (`redundant_metadata=all`, OpenZFS's own value,
+/// stated: `most` gains a few per cent of writes at the cost of the copies
+/// a machine nobody watches keeps its data by -- research zfs-tuning §5.1).
 pub const ROOT_PROPERTIES: &[(&str, &str)] = &[
     ("compression", "lz4"),
     ("atime", "off"),
     ("xattr", "sa"),
+    ("dnodesize", "auto"),
     ("acltype", "posixacl"),
+    ("redundant_metadata", "all"),
     ("setuid", "off"),
     ("devices", "off"),
     ("mountpoint", "legacy"),
@@ -1274,6 +1296,11 @@ pub struct MountedDataset<'a> {
     /// what it is made with follows (the owner's D-20261224-0145, -0146;
     /// `atomos_pools_model::datasets::made_with`).
     pub people_s: bool,
+    /// Its profile by what it holds ([`profile`], roadmap M19.20): every
+    /// property its configuration gives it, OpenZFS's own names and
+    /// values -- set by a start only where the configuration changed it
+    /// since atomos last gave it (D-20261223-0423-2).
+    pub properties: Vec<(&'static str, String)>,
 }
 
 /// Who the root directory of a dataset atomos makes belongs to on the
@@ -1464,6 +1491,10 @@ impl super::Config {
                             dataset.name.value, pool.name.value
                         ),
                         people_s: true,
+                        properties: profile::declared(
+                            dataset.holds.as_ref().map(|holds| holds.value),
+                            dataset.zfs.as_ref().map(|zfs| &zfs.value),
+                        ),
                     };
                     (None, one)
                 })
@@ -1588,6 +1619,19 @@ impl<'a> Kept<'a> {
         }
     }
 
+    /// What its dataset holds, whose profile it is given
+    /// ([`profile::PROFILES`]): the journal's -- the diagnostic record's
+    /// too, journald's own namespace -- and a cluster's each a row of their
+    /// own, every other place's files of every kind.
+    #[must_use]
+    pub fn holding(self) -> profile::Holding {
+        match self {
+            Self::Journal | Self::Record => profile::Holding::Journal,
+            Self::Cluster(_) => profile::Holding::Cluster,
+            Self::Place(_) | Self::Service(_) => profile::Holding::Files,
+        }
+    }
+
     /// Its dataset on `pool`, the pool that holds the machine's state.
     #[must_use]
     pub fn on(self, pool: &'a Pool) -> MountedDataset<'a> {
@@ -1686,6 +1730,7 @@ impl<'a> Kept<'a> {
             // Programs' data: the journal's, a place's, a service's, a
             // cluster's images'.
             people_s: false,
+            properties: profile::of(self.holding()).given(),
         }
     }
 }
@@ -2053,9 +2098,40 @@ pub(super) fn validate(path: &str, pools: &[Pool]) -> Result<(), Error> {
             if let Some(block) = &dataset.zfs {
                 zfs::validate(path, block)?;
             }
+            validate_one_way_to_say_its_properties(path, dataset)?;
         }
     }
     Ok(())
+}
+
+/// A dataset says its properties one way: by what it holds, whose profile
+/// sets them ([`profile`]), or, for a workload atomos has no word for, by
+/// ZFS's own (`zfs`) -- never both, where the one reader would take one
+/// and leave the other unread (archreview-r61 R61-14). Refused at the
+/// `zfs` key.
+fn validate_one_way_to_say_its_properties(path: &str, dataset: &Dataset) -> Result<(), Error> {
+    let (Some(holds), Some(properties)) = (&dataset.holds, &dataset.zfs) else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(properties),
+        field: "pools.datasets.zfs".to_owned(),
+        problem: format!(
+            "`zfs` beside `holds: {}`: a dataset names what it holds, whose profile sets its \
+             properties, or, for a workload atomos has no word for, its own properties -- not \
+             both",
+            holds.value.word()
+        ),
+        expected: "`holds` or `zfs`, one of them".to_owned(),
+        found: "zfs".to_owned(),
+        remedy: format!(
+            "take `zfs` out, and the profile of `holds: {}` sets the dataset's properties; or \
+             take `holds` out and write in `zfs` each property the workload needs",
+            holds.value.word()
+        ),
+    }
+    .at())
 }
 
 /// The table's numbers for a pool of `disks`, as a message says them: each
@@ -2204,14 +2280,12 @@ fn validate_accelerate(path: &str, block: &Spanned<Accelerate>) -> Result<(), Er
 }
 
 /// What no block builds yet, refused where it is written: a pool the
-/// decision table lays out in several top-level devices, a pool's
-/// `accelerate`, and a dataset's `holds` and `zfs` (CONTRIBUTING §6a: what
-/// nothing builds is refused, never accepted with a warning). Their readers
-/// and types stay, each held to its own rules first -- this runs once the
-/// whole file holds -- and each refusal goes with the block that builds
-/// what it refuses: the layouts and `accelerate` with 05-poollayouts
-/// (roadmap M19.17, M19.18), `holds` and `zfs` with 04-poolproperties
-/// (roadmap M19.20).
+/// decision table lays out in several top-level devices, and a pool's
+/// `accelerate` (CONTRIBUTING §6a: what nothing builds is refused, never
+/// accepted with a warning). Their readers and types stay, each held to
+/// its own rules first -- this runs once the whole file holds -- and each
+/// refusal goes with the block that builds what it refuses: 05-poollayouts
+/// (roadmap M19.17, M19.18).
 ///
 /// # Errors
 ///
@@ -2236,9 +2310,6 @@ pub(crate) fn not_built(path: &str, pools: &[Pool]) -> Result<(), Error> {
                     .to_owned(),
             }
             .at());
-        }
-        for dataset in &pool.datasets {
-            dataset_properties_not_built(path, dataset)?;
         }
     }
     Ok(())
@@ -2269,44 +2340,6 @@ fn a_layout_not_built(path: &str, pool: &Pool) -> Result<(), Error> {
         found: format!("{disks} disks surviving {survives}"),
         remedy: "keep the pool to such a count, or its disks to pools of such counts, until the \
                  installation's plan lays several top-level devices out (roadmap M19.18)"
-            .to_owned(),
-    }
-    .at())
-}
-
-/// A dataset's `holds` or `zfs`, whose properties nothing sets but its
-/// pool root's.
-fn dataset_properties_not_built(path: &str, dataset: &Dataset) -> Result<(), Error> {
-    if let Some(holds) = &dataset.holds {
-        return Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: at(holds),
-            field: "pools.datasets.holds".to_owned(),
-            problem: "a dataset's `holds` is not built yet: nothing sets a workload's properties \
-                      until the profiles per workload are built (roadmap M19.20) -- a dataset \
-                      has its pool root's properties today, as a dataset without `holds` says"
-                .to_owned(),
-            expected: "no `holds`: files of every kind, on the pool root's properties".to_owned(),
-            found: format!("holds: {}", holds.value.word()),
-            remedy: "take `holds` out until the profiles per workload are built (roadmap M19.20)"
-                .to_owned(),
-        }
-        .at());
-    }
-    let Some(properties) = &dataset.zfs else {
-        return Ok(());
-    };
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(properties),
-        field: "pools.datasets.zfs".to_owned(),
-        problem: "a dataset's `zfs` is not built yet: nothing sets a dataset's own properties \
-                  until the profiles per workload are built (roadmap M19.20) -- a dataset has \
-                  its pool root's properties today, as a dataset without `zfs` says"
-            .to_owned(),
-        expected: "no `zfs`: the pool root's properties".to_owned(),
-        found: "zfs".to_owned(),
-        remedy: "take `zfs` out until the profiles per workload are built (roadmap M19.20)"
             .to_owned(),
     }
     .at())

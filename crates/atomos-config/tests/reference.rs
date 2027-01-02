@@ -312,20 +312,6 @@ const UNWRITTEN: &[Unwritten] = &[
     },
     Unwritten {
         kind: File::Image,
-        field: "pools.datasets.holds",
-        refused: "pools.datasets.holds",
-        text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
-               path: /srv\n        holds: database\n",
-    },
-    Unwritten {
-        kind: File::Image,
-        field: "pools.datasets.zfs",
-        refused: "pools.datasets.zfs",
-        text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
-               path: /srv\n        zfs:\n          recordsize: 16KiB\n",
-    },
-    Unwritten {
-        kind: File::Image,
         field: "dyndns.every",
         refused: "syntax",
         text: "dyndns:\n  address_from: https://ip.example.net\n  every: 5min\n",

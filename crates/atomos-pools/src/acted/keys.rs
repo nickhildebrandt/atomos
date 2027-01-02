@@ -125,8 +125,8 @@ fn given_and_loaded(
         (datasets, &[], things),
         told,
     );
-    for (one, given) in datasets.iter().zip(given) {
-        if given != Given::There {
+    for (one, given) in datasets.iter().zip(&given) {
+        if *given != Given::There {
             continue;
         }
         let dataset = zfs.dataset(&one.name).map_err(|why| said(&why))?;
@@ -134,6 +134,9 @@ fn given_and_loaded(
         let loaded = (!available).then(|| zfs.load_key(&one.name, key));
         loaded.transpose().map_err(|why| said(&why))?;
     }
+    // Once every key is loaded: a property refused is said, and no dataset
+    // stays shut for it.
+    super::datasets::profiled(zfs, (datasets, &given), told);
     Ok(())
 }
 
@@ -201,6 +204,7 @@ mod tests {
         Named {
             name: "data/h".to_owned(),
             people_s: true,
+            properties: Vec::new(),
         }
     }
 

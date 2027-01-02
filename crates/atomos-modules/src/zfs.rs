@@ -72,8 +72,8 @@
 //!
 //! **The package ships everything `make install` wrote but the Python
 //! diagnostics** (the owner, 2026-12-20) -- `man zpool` and `man zfsprops`
-//! answer, `zpool status -c smart` finds its script and `zpool create -o
-//! compatibility=openzfs-2.4` its feature set -- and leaves out, by a list
+//! answer, `zpool status -c smart` finds its script and a pool's creation
+//! under `compatibility=openzfs-2.4` its feature set -- and leaves out, by a list
 //! with a reason each (`LEFT_OUT`), never by a list of what goes in: the
 //! Python diagnostics (the owner, 2026-12-13 and 2026-12-20), and what
 //! follows from facts already decided -- `make install`'s unsigned copies of

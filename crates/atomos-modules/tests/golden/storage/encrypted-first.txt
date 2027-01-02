@@ -738,7 +738,7 @@ OOMScoreAdjust=-999
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools early-key system aes-256-gcm system/atomos-journal system/atomos-timesync system/atomos-timers system/atomos-keyring
+ExecStart=/usr/lib/atomos/atomos-pools early-key system aes-256-gcm system/atomos-journal recordsize=128K compression=zstd logbias=latency primarycache=all secondarycache=all system/atomos-timesync recordsize=128K compression=lz4 logbias=latency primarycache=all secondarycache=all system/atomos-timers recordsize=128K compression=lz4 logbias=latency primarycache=all secondarycache=all system/atomos-keyring
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -802,7 +802,7 @@ OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools create system 1 0 internal cachefile=none compatibility=openzfs-2.4 failmode=wait system/atomos-keyring#vault
+ExecStart=/usr/lib/atomos/atomos-pools create system 1 0 internal cachefile=none autoexpand=on autoreplace=off failmode=wait system/atomos-keyring#vault
 Restart=no
 X-AtomosStopAnswered=it blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it once its act may end
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -872,7 +872,7 @@ OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools import system internal standard compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off
+ExecStart=/usr/lib/atomos/atomos-pools import system internal standard compression=lz4 atime=off xattr=sa dnodesize=auto acltype=posixacl redundant_metadata=all setuid=off devices=off mountpoint=legacy canmount=off
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -941,7 +941,7 @@ Slice=base-storage.slice
 OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm +system/srv
+ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm +system/srv recordsize=128K compression=lz4 logbias=latency primarycache=all secondarycache=all
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.

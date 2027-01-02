@@ -1846,10 +1846,19 @@ absent, the installation's plan decides by the disks it finds (zfs-tuning
 §4.2); `reads: false` says nothing, as no read cache is laid out unasked, and
 is turned away, and a virtual machine's pool takes none. A dataset's
 `holds` says what it holds where it is not files of every kind -- `media`,
-`archive`, `database`, `vm` or `logs` -- whose properties follow it, and a
-pool that holds a database is one the risk analysis requires redundant. Its
-`zfs` block is the allow-list of ZFS's own properties for a workload atomos
-has no word for: `recordsize`, `compression` (`lz4`, `zstd-1` to `zstd-19`,
+`archive`, `database`, `vm` or `logs` -- whose properties follow it, its
+row of the table of profiles the storage module's page shows ([each dataset
+by what it holds](../modules/storage.md#each-dataset-by-what-it-holds)), and
+a pool that holds a database is one the risk analysis requires redundant.
+Its `zfs` block is the allow-list of ZFS's own properties for a workload
+atomos has no word for, set over the profile of files of every kind, and
+refused beside `holds` at its `zfs` key, as a dataset says its properties
+one way. Its keys are ZFS's own, not atomos's words: each is the name and
+the meaning the pinned OpenZFS's manual gives the property (zfsprops(7)),
+kept as ZFS writes it so that what a person reads here is what `zfs get`
+shows, the glossary's row `zfs` naming its source, the tool, as S-WORD-3
+admits a term of its owner's ([the rulebook's words](rules.md#words)); a
+test holds each key to a property of the pinned release. The keys: `recordsize`, `compression` (`lz4`, `zstd-1` to `zstd-19`,
 or `off`, acknowledged as `dataset-uncompressed`), `primarycache`,
 `secondarycache`, `logbias`, `special_small_blocks`, `quota`, `refquota`,
 `direct`, `copies` (2 or 3), `sync: always` and `redundant_metadata` (`most`
@@ -1859,9 +1868,8 @@ and `redundant_metadata` guard the data and are only ever raised past ZFS's
 own, which written is turned away (`copies: 1`, `sync: standard`,
 `redundant_metadata: all`) and `sync: disabled` refused; the rest are
 choices of speed and room, each value taken as written. Nothing sets
-`accelerate`, `holds` or `zfs` on the machine yet: each is read and held to
-the rules above, and then refused at its line until the plan (M19.17,
-M19.18) and the profiles per workload (M19.20) are built.
+`accelerate` on the machine yet: it is read and held to the rules above,
+and then refused at its line until the plan (M19.17, M19.18) is built.
 
 Every pool is ZFS ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)):
 each of its `datasets` is the dataset `<pool>/<name>`, mounted at

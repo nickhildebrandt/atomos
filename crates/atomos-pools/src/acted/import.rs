@@ -7,14 +7,16 @@
 //! `/dev`, told by inotify, never by looking again and again; never forced
 //! -- one another host holds is refused, as `zpool import` without `-f`
 //! refuses it --, nothing of it mounted,
-//! and no cache file, which a root in memory would not keep. Then the root
-//! dataset's properties set again, and each dataset without a key of its
-//! own given to the pool as its record says ([`super::datasets`]): made
+//! and no cache file, which a root in memory would not keep. Then each
+//! dataset without a key of its own given to the pool as its record says
+//! ([`super::datasets`]): made
 //! where the record never had it or a start cut short its creation, and
 //! said where the pool lost it -- never made again, empty (the owner's
 //! D-20261225-0413-3); its headroom among them where its record plans one
 //! ([`atomos_pools_model::headroom`]), made with its `refreservation`, the
-//! share of the room its datasets have then.
+//! share of the room its datasets have then. And the root's properties and
+//! each dataset's profile given where the configuration changed them, and
+//! said and left where they departed since ([`super::datasets::profiled`]).
 
 #![expect(
     clippy::disallowed_types,
@@ -28,7 +30,7 @@ use atomos_error::said;
 use atomos_pools_model::Machine;
 use atomos_pools_model::acts::Told;
 use atomos_pools_model::acts::import::{Next, Watch, claimed, foreign, unwell};
-use atomos_pools_model::datasets::{Named, PROPERTY, Record, Stage};
+use atomos_pools_model::datasets::{Given, Named, PROPERTY, Record, Stage};
 use atomos_pools_model::headroom::{self, Share};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
@@ -56,10 +58,11 @@ type Imported<'a> = (
 );
 
 /// The pool `pool` imported, `external` whether its members may be on a
-/// disk anybody can take out, its root dataset given `root`'s properties
-/// and each of `plain` given to it as its record says -- those of `apart`
-/// made apart ([`Made::Apart`]), each of `things` planned with its dataset
-/// -- and its headroom, of `share`, where the record plans it or had it.
+/// disk anybody can take out, each of `plain` given to it as its record
+/// says -- those of `apart` made apart ([`Made::Apart`]), each of `things`
+/// planned with its dataset -- and its headroom, of `share`, where the
+/// record plans it or had it -- and its root's `root` properties and each
+/// dataset's profile given as [`super::datasets::profiled`] gives them.
 ///
 /// # Errors
 ///
@@ -89,14 +92,16 @@ pub(super) fn imported(
     if let Some(why) = unwell(pool, &state) {
         crate::journal::not_imported(told, why);
     }
+    // The root's properties given before any dataset is made, as each
+    // dataset's profile is after: set where the configuration changed
+    // them, said and left where they departed since (D-20261223-0423-2).
+    let root_dataset = Named {
+        name: pool.to_owned(),
+        people_s: false,
+        properties: root.to_vec(),
+    };
+    super::datasets::profiled(zfs, (&[root_dataset], &[Given::There]), told);
     let dataset = zfs.dataset(pool).map_err(|why| said(&why))?;
-    for (name, value) in root {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/repairs.tsv): A-3, the root dataset's properties set again at every import"
-        )]
-        dataset.set(name, value).map_err(|why| said(&why))?;
-    }
     // The headroom given as every dataset is, where the record names it:
     // made where it plans it, said where it was made and is gone. Its
     // share of the room the datasets have as it is made.
@@ -108,6 +113,7 @@ pub(super) fn imported(
         named.push(Named {
             name: headroom.clone(),
             people_s: false,
+            properties: Vec::new(),
         });
         let (members, absent) = state.leaves();
         let percent = headroom::share(machine, (&members, absent.len()), share);
@@ -118,10 +124,11 @@ pub(super) fn imported(
     } else {
         None
     };
-    super::datasets::given(zfs, (pool, None, made), (&named, apart, things), told);
+    let given = super::datasets::given(zfs, (pool, None, made), (&named, apart, things), told);
     if let (Some(Stage::Planned), Some((_, Made::Refreservation(bytes)))) = (planned, made) {
         reserved(zfs, &headroom, bytes)?;
     }
+    super::datasets::profiled(zfs, (&named, &given), told);
     Ok(())
 }
 

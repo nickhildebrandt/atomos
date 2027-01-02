@@ -310,7 +310,7 @@ it is one of a closed set, `block` where it holds others.
 | `pools.datasets.name` | identity | text | Refused: the dataset's name, `<pool>/<name>` |
 | `pools.datasets.path` | fact | text | Refused: where it is mounted; nothing else says it |
 | `pools.datasets.holds` | fact | `media`, `archive`, `database`, `vm`, `logs` | files of every kind, the general case |
-| `pools.datasets.zfs` | part | block | ZFS's own, as its workload's profile sets it |
+| `pools.datasets.zfs` | part | block | the profile of what it holds; each key OpenZFS's own property, by its name and meaning (the glossary's `zfs`, S-WORD-3) |
 | `pools.datasets.zfs.recordsize` | standard | size | ZFS's own, as the dataset's profile sets it |
 | `pools.datasets.zfs.compression` | standard | `lz4`, `zstd-1`, `zstd-2`, `zstd-3`, `zstd-4`, `zstd-5`, `zstd-6`, `zstd-7`, `zstd-8`, `zstd-9`, `zstd-10`, `zstd-11`, `zstd-12`, `zstd-13`, `zstd-14`, `zstd-15`, `zstd-16`, `zstd-17`, `zstd-18`, `zstd-19`, `off` | ZFS's own, as the dataset's profile sets it |
 | `pools.datasets.zfs.primarycache` | standard | `all`, `metadata`, `none` | ZFS's own, as the dataset's profile sets it |

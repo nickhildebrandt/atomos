@@ -724,51 +724,53 @@ fn accelerate_says_something_and_is_refused_until_it_is_built() {
     );
 }
 
+/// Verifies: roadmap M19.20 and archreview-r61 (a dataset says its
+/// properties one way: `holds`, or ZFS's own in `zfs`, never both).
+/// Technique: equivalence partitioning -- each of the five words, a `zfs`
+/// block, both, and the general case. Oracle: specification.
 #[test]
-fn a_dataset_s_workload_and_properties_are_refused_until_they_are_built() {
-    // Each of the five words read as itself, and refused at its line as
-    // not built (04-poolproperties builds them); files of every kind, the
-    // general case, is none of them.
+fn a_dataset_s_workload_or_its_own_properties_are_read_and_never_both() {
+    // Each of the five words read as itself.
     for word in ["media", "archive", "database", "vm", "logs"] {
-        let invalid = expect_invalid(&surviving(
+        let read = alone(&surviving(
             2,
             None,
             &format!(
                 "    datasets:\n      - name: one\n        path: /srv/one\n        holds: {word}\n"
             ),
         ));
-        assert_eq!(invalid.field, "pools.datasets.holds", "{word}");
-        assert_eq!(invalid.location.line, 7, "{word}");
-        assert_eq!(invalid.found, format!("holds: {word}"));
-        assert!(
-            invalid
-                .problem
-                .contains("a dataset's `holds` is not built yet"),
-            "{word}: {}",
-            invalid.problem
-        );
+        assert!(read.is_ok(), "{word}: {:?}", read.err());
     }
-    // A zfs block: refused at its own line as not built, once what it
-    // writes holds on its own terms -- a value ZFS would lose a write by
-    // is refused for that first.
     let zfs = |properties: &str| {
-        expect_invalid(&surviving(
+        surviving(
             2,
             None,
             &format!(
-                "    datasets:\n      - name: one\n        path: /srv/one\n        zfs:\n          \
-                 {properties}\n"
+                "    datasets:\n      - name: one\n        path: /srv/one\n{properties}        zfs:\n          \
+                 recordsize: 1MiB\n"
             ),
-        ))
+        )
     };
-    let tuned = zfs("recordsize: 1MiB");
-    assert_eq!(tuned.field, "pools.datasets.zfs");
+    // A zfs block alone: read.
+    assert!(alone(&zfs("")).is_ok());
+    // Beside `holds`: refused at the `zfs` key, naming both.
+    let both = expect_invalid(&zfs("        holds: database\n"));
+    assert_eq!(both.field, "pools.datasets.zfs");
+    assert_eq!(both.location.line, 9);
     assert!(
-        tuned.problem.contains("a dataset's `zfs` is not built yet"),
+        both.problem.contains("`zfs` beside `holds: database`"),
         "{}",
-        tuned.problem
+        both.problem
     );
-    assert_eq!(zfs("sync: disabled").field, "pools.datasets.zfs.sync");
+    // What the block writes holds on its own terms first: a value ZFS
+    // would lose a write by is refused for that.
+    let unsafe_sync = expect_invalid(&surviving(
+        2,
+        None,
+        "    datasets:\n      - name: one\n        path: /srv/one\n        zfs:\n          \
+         sync: disabled\n",
+    ));
+    assert_eq!(unsafe_sync.field, "pools.datasets.zfs.sync");
     // Files of every kind are the general case: absence says it.
     assert!(
         alone(&surviving(

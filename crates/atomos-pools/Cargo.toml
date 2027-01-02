@@ -10,10 +10,12 @@ description = "The program every unit of a pool runs, the creating one among the
 
 [package.metadata.atomos]
 # The owner's act it does by itself -- the scrub, by which ZFS heals a
-# block from its second copy -- and the repairs it ships with today, each
-# a row of ci/repairs.tsv (CONTRIBUTING §3, "A state is set once", §11e).
+# block from its second copy --, a dataset's profile its configuration
+# gives anew, set once at the first start with it (roadmap M19.20), and
+# the repairs it ships with today, each a row of ci/repairs.tsv
+# (CONTRIBUTING §3, "A state is set once", §11e).
 acts = ["self-healing"]
-changes = ["debt"]
+changes = ["applied-configuration", "debt"]
 domain = "machine"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,

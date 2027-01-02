@@ -11,9 +11,13 @@
 
 use std::path::Path;
 
+use atomos_error::said;
+use atomos_journal::Priority;
 use atomos_pools_model::acts::Told;
+use atomos_pools_model::acts::properties::{self, Giving};
 use atomos_pools_model::datasets::{Given, Named, PROPERTY, Store, held, made_with};
 use atomos_zfs::Zfs;
+use atomos_zfs::dataset::Property;
 use atomos_zfs_model::encryption::Encryption;
 use atomos_zfs_model::made::Made;
 
@@ -124,6 +128,110 @@ pub(super) fn given(
     let given = atomos_pools_model::datasets::given(&mut pooled, pool, (&asked, things), told);
     held::laid(Path::new(held::DIRECTORY), (&asked, &given), told);
     given
+}
+
+/// Each of `named` -- a pool's datasets, its root among them -- that
+/// `given` says is there, made before or now, given its properties as
+/// [`properties::giving`] has it, by the dataset's own record of what
+/// atomos last gave it ([`properties::GIVEN`]): one the configuration now
+/// gives otherwise than atomos last gave it, or never gave, set
+/// (`zfs_prop_set()`), once, and said at the notice level with its value
+/// before and after -- so that a configuration's change of what a dataset
+/// holds reaches the dataset the image meets (roadmap M19.20); one ZFS
+/// holds otherwise than atomos last gave it, set so since, said at the
+/// warning level and left, as atomos repairs no departure by itself
+/// (D-20261223-0423-2), which the dataset's claim says too; nothing set,
+/// and nothing written to the pool's history, where ZFS holds what atomos
+/// gives. A dataset lost or not made is given nothing; nor one whose
+/// record cannot be read, said at the error level
+/// ([`properties::planned`]). A property ZFS refuses -- a quota written
+/// below what the dataset holds -- is said at the error level, not
+/// recorded given, and the rest given all the same: the unit goes on, as
+/// the machine starts as far as it can (D-20261225-0413-3). Each record
+/// is written anew with the dataset's own properties given now alone
+/// ([`properties::rewritten`]).
+pub(super) fn profiled(zfs: &Zfs, (named, given): (&[Named], &[Given]), told: &mut Told) {
+    let said_refused = |told: &mut Told, what: String| {
+        properties::said_departed(told, Priority::Error, what);
+    };
+    for (one, given) in named.iter().zip(given) {
+        if !matches!(given, Given::There | Given::Made) || one.properties.is_empty() {
+            continue;
+        }
+        let dataset = match zfs.dataset(&one.name) {
+            Ok(dataset) => dataset,
+            Err(why) => {
+                let why = said(&why);
+                said_refused(
+                    told,
+                    format!("the dataset {}'s profile is not given: {why}", one.name),
+                );
+                continue;
+            }
+        };
+        let recorded = dataset
+            .user_property(properties::GIVEN)
+            .map_err(|why| said(&why));
+        let found: Vec<Option<String>> = one
+            .properties
+            .iter()
+            .map(|(property, _)| {
+                Property::named(property).and_then(|named| dataset.property(named))
+            })
+            .collect();
+        let read = (
+            recorded
+                .as_ref()
+                .map(Option::as_deref)
+                .map_err(String::as_str),
+            found.as_slice(),
+        );
+        let Some((before, steps)) = properties::planned(&one.name, &one.properties, read, told)
+        else {
+            continue;
+        };
+        let mut done = Vec::with_capacity(steps.len());
+        for (((property, value), giving), found) in one.properties.iter().zip(steps).zip(&found) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "applied configuration: a property of the dataset's profile its configuration gives anew, set once at the first start with it (roadmap M19.20)"
+            )]
+            if giving == Giving::Given
+                && let Err(why) = dataset.set(property, value)
+            {
+                let why = said(&why);
+                said_refused(
+                    told,
+                    format!(
+                        "the dataset {}'s {property}={value} is not given: {why}",
+                        one.name
+                    ),
+                );
+                done.push(None);
+                continue;
+            }
+            properties::said_giving(told, &one.name, (property, value, found.as_deref()), giving);
+            done.push(Some(giving));
+        }
+        let after = properties::rewritten(&one.name, &one.properties, &before, &done).written();
+        let own = before.written();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the dataset's record of what atomos gave it, written as it is given"
+        )]
+        if own != after
+            && let Err(why) = dataset.set(properties::GIVEN, &after)
+        {
+            let why = said(&why);
+            said_refused(
+                told,
+                format!(
+                    "the dataset {}'s record of what atomos gave it is not written: {why}",
+                    one.name
+                ),
+            );
+        }
+    }
 }
 
 /// The act `lost <pool>`: each dataset of the pool `pool` its acts found

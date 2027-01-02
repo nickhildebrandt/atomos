@@ -73,10 +73,12 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             failmode,
             headroom,
             root,
+            datasets,
         } => opened().and_then(|zfs| {
             let asked = (pool.as_str(), failmode.as_str(), *headroom);
-            upkeep::properties(&zfs, machine, asked, root, &mut told)
+            upkeep::properties(&zfs, machine, asked, (root, datasets), &mut told)
         }),
+        Act::Profile { datasets } => opened().map(|zfs| upkeep::profile(&zfs, datasets, &mut told)),
         Act::Shared { pool, datasets } => {
             opened().and_then(|zfs| upkeep::shared(&zfs, pool, datasets, &mut told))
         }

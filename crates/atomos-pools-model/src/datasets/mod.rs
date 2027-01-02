@@ -99,13 +99,20 @@ pub const LONGEST: usize = 8191;
 /// letters, digits, `_`, `-`, `:`, `.` and a space in a name's parts).
 pub const PEOPLE_S: char = '+';
 
-/// A dataset an act names, and whether it holds people's files.
+/// A dataset an act names, whether it holds people's files, and the
+/// properties it is given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
     /// Its name, as ZFS names it.
     pub name: String,
     /// Whether it holds people's files: marked [`PEOPLE_S`].
     pub people_s: bool,
+    /// Its profile by what it holds (roadmap M19.20): every property its
+    /// configuration gives it, each OpenZFS's own name and value -- set by
+    /// a start only where the configuration changed it since atomos last
+    /// gave it -- named by an act after it as `<property>=<value>`, which
+    /// no dataset's name can hold.
+    pub properties: Vec<(String, String)>,
 }
 
 impl Named {
@@ -117,10 +124,31 @@ impl Named {
         let (name, people_s) = word
             .strip_prefix(PEOPLE_S)
             .map_or((word, false), |name| (name, true));
-        (!name.is_empty() && !name.starts_with(PEOPLE_S)).then(|| Self {
+        (!name.is_empty() && !name.starts_with(PEOPLE_S) && !name.contains('=')).then(|| Self {
             name: name.to_owned(),
             people_s,
+            properties: Vec::new(),
         })
+    }
+
+    /// The datasets `words` name, each word a dataset ([`Named::of`]) and
+    /// each `<property>=<value>` after it one of its properties: none where
+    /// a property comes before every dataset, or a word is neither.
+    #[must_use]
+    pub fn all_of<S: AsRef<str>>(words: &[S]) -> Option<Vec<Self>> {
+        let mut named: Vec<Self> = Vec::new();
+        for word in words {
+            let word = word.as_ref();
+            match word.split_once('=') {
+                Some((property, value)) if !property.is_empty() && !value.is_empty() => named
+                    .last_mut()?
+                    .properties
+                    .push((property.to_owned(), value.to_owned())),
+                Some(_) => return None,
+                None => named.push(Self::of(word)?),
+            }
+        }
+        Some(named)
     }
 
     /// The word an act names it by.
@@ -131,6 +159,19 @@ impl Named {
         } else {
             self.name.clone()
         }
+    }
+
+    /// The words an act names it by: its own ([`Named::word`]), then each
+    /// of its properties.
+    #[must_use]
+    pub fn words(&self) -> Vec<String> {
+        std::iter::once(self.word())
+            .chain(
+                self.properties
+                    .iter()
+                    .map(|(property, value)| format!("{property}={value}")),
+            )
+            .collect()
     }
 }
 

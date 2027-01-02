@@ -15,7 +15,8 @@
 //! - [`state`]: a pool's state, read from the configuration libzfs
 //!   answers -- the one reading every reader of a pool's health takes;
 //! - [`history`]: a pool's history, as typed records;
-//! - [`pin`]: the one OpenZFS release atomos builds, links and ships;
+//! - [`pin`]: the one OpenZFS release atomos builds, links and ships, and
+//!   [`compatibility`] the feature set a pool may have by it;
 //! - [`names`]: a dataset's, a snapshot's and a bookmark's name, a hold's
 //!   tag and a user property's name, each checked as ZFS checks it;
 //! - [`bookmarks`], [`holds`]: what the calls of snapshots, bookmarks and
@@ -55,6 +56,7 @@
 
 pub mod answer;
 pub mod bookmarks;
+pub mod compatibility;
 pub mod delegation;
 pub mod encryption;
 pub mod history;

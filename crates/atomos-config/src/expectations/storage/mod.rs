@@ -41,9 +41,9 @@ use crate::accounts::OF_THE_MOMENT;
 use crate::schema::storage::mount_point::mount_unit;
 use crate::schema::storage::role::Role;
 use crate::schema::storage::{
-    CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Made, Mounted, Owner, Pool, RECORD,
-    ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE, ZFS_DEVICE_RULE, ZfsDevice, dataset,
-    reserve_unit,
+    CHECKER, COMPATIBILITY, Dataset, EARLY_KEY_UNIT, ENCRYPTION, Made, Mounted, MountedDataset,
+    Owner, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE, ZFS_DEVICE_RULE, ZfsDevice,
+    dataset, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{DEVICE_VAULT_MOUNT, EARLY_DIRECTORY, EARLY_UNIT};
@@ -90,7 +90,8 @@ const HOSTID_HELD: &str = "/proc/sys/kernel/spl/hostid";
 /// Per pool: imported, its disks, its integrity, its alignment, its encryption, its key
 /// written nowhere where it has one, its properties (its root's, its
 /// `failmode` and its headroom), and eight of its health; per dataset it
-/// declares, two -- each where it is mounted; per dataset atomos makes, its
+/// declares, two -- each where it is mounted -- and a third where it writes
+/// its properties (`holds` or `zfs`); per dataset atomos makes, its
 /// root's owner and mode, and per person's home a filesystem holds, that it
 /// is theirs; and once, its host ID, its ARC, `zed` and ZFS's device root's
 /// alone.
@@ -108,7 +109,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             &own,
             config.pool_key_unit(&pool.name.value).as_deref(),
         ));
-        out.push(properties(pool, config.role(pool)));
+        out.push(properties(pool, config.role(pool), &datasets));
+        out.extend(pool.datasets.iter().filter_map(|declared| {
+            let one = datasets
+                .iter()
+                .find(|one| std::ptr::eq(one.pool, pool) && one.name == declared.name.value)?;
+            profile(one, declared)
+        }));
         out.extend(health_claims(pool));
     }
     // Where the device vault is kept on the pool: the early key that
@@ -313,24 +320,19 @@ fn aligned(pool: &Pool) -> Expectation {
 /// ([`atomos_hardware::headroom`]), the share of the pool's room its
 /// `refreservation` is, within a hundredth of that room: as written, or
 /// the share of the medium the machine reads of the pool's own members'
-/// disks, as the import made it -- not any share some medium keeps.
+/// disks, as the import made it -- not any share some medium keeps; and
+/// each of its datasets' profile by what it holds (roadmap M19.20), as
+/// its configuration gives it -- set by the start whose configuration
+/// changed it, and a value set by hand since said there and left, which
+/// this claim then fails on (D-20261223-0423-2); a dataset lost or not
+/// made passed over, which its own claims say.
 /// Broken by a root property set otherwise: `setuid` on.
-fn properties(pool: &Pool, role: Role) -> Expectation {
+fn properties(pool: &Pool, role: Role, datasets: &[MountedDataset<'_>]) -> Expectation {
     let name = &pool.name.value;
-    let share = pool
-        .headroom()
-        .map_or_else(|| "standard".to_owned(), |written| written.to_string());
-    let mut argv = vec![
-        CHECKER.to_owned(),
-        "properties".to_owned(),
-        name.clone(),
-        role.failmode().to_owned(),
-        share,
-    ];
-    argv.extend(
-        ROOT_PROPERTIES
-            .iter()
-            .map(|(property, value)| format!("{property}={value}")),
+    let argv = properties_asked(
+        pool,
+        role,
+        datasets.iter().filter(|one| one.pool.name.value == *name),
     );
     Expectation {
         breaker: Breaker::Commands {
@@ -346,6 +348,129 @@ fn properties(pool: &Pool, role: Role) -> Expectation {
         },
         check: Check::CommandSucceeds { argv },
     }
+}
+
+/// The argument vector of `atomos-pools properties` for the pool `pool`,
+/// of `role`, and `datasets` of it: its `failmode`, its headroom's share,
+/// each property of its root, and each dataset's name with its properties
+/// after it.
+fn properties_asked<'a, 'b: 'a>(
+    pool: &Pool,
+    role: Role,
+    datasets: impl Iterator<Item = &'a MountedDataset<'b>>,
+) -> Vec<String> {
+    let share = pool
+        .headroom()
+        .map_or_else(|| "standard".to_owned(), |written| written.to_string());
+    let mut argv = vec![
+        CHECKER.to_owned(),
+        "properties".to_owned(),
+        pool.name.value.clone(),
+        role.failmode().to_owned(),
+        share,
+    ];
+    argv.extend(
+        ROOT_PROPERTIES
+            .iter()
+            .map(|(property, value)| format!("{property}={value}")),
+    );
+    for one in datasets {
+        argv.push(one.zfs_name());
+        argv.extend(
+            one.properties
+                .iter()
+                .map(|(property, value)| format!("{property}={value}")),
+        );
+    }
+    argv
+}
+
+/// That a dataset whose properties the configuration writes -- its `holds`,
+/// or ZFS's own in its `zfs` block -- holds each of them on the running
+/// machine (roadmap M19.20): `atomos-pools profile`, asked of it alone,
+/// nothing of its pool's, read back through ZFS's own library. None for a
+/// dataset that writes neither, whose profile, files of every kind, its
+/// pool's `storage:properties` holds. Its place is the key that says its
+/// properties: `holds`, or the first key its `zfs` block writes. Broken
+/// by its `primarycache` set otherwise.
+fn profile(one: &MountedDataset<'_>, declared: &Dataset) -> Option<Expectation> {
+    let origin = profile_origin(declared)?;
+    let cached = one
+        .properties
+        .iter()
+        .find_map(|(property, value)| (*property == "primarycache").then_some(value.as_str()))
+        .unwrap_or("all");
+    let other = if cached == "none" { "all" } else { "none" };
+    let name = one.zfs_name();
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("zfs set primarycache={other} {}", quoted(&name)),
+            mends: format!("zfs set primarycache={cached} {}", quoted(&name)),
+            outcome: Outcome::Otherwise,
+        },
+        id: format!("storage:profile/{name}"),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: [CHECKER.to_owned(), "profile".to_owned(), name]
+                .into_iter()
+                .chain(
+                    one.properties
+                        .iter()
+                        .map(|(property, value)| format!("{property}={value}")),
+                )
+                .collect(),
+        },
+    })
+}
+
+/// Where a declared dataset says its properties: its `holds`, or the
+/// first key its `zfs` block writes, in the block's order; none where it
+/// says neither.
+fn profile_origin(declared: &Dataset) -> Option<Origin> {
+    fn key<T>(path: &str, value: Option<&Spanned<T>>) -> Option<Origin> {
+        value.map(|written| Origin::placed(path, written))
+    }
+    if let Some(holds) = &declared.holds {
+        return Some(Origin::placed("pools.datasets.holds", holds));
+    }
+    let zfs = declared.zfs.as_ref()?;
+    let block = &zfs.value;
+    let written = [
+        key("pools.datasets.zfs.recordsize", block.recordsize.as_ref()),
+        key("pools.datasets.zfs.compression", block.compression.as_ref()),
+        key(
+            "pools.datasets.zfs.primarycache",
+            block.primarycache.as_ref(),
+        ),
+        key(
+            "pools.datasets.zfs.secondarycache",
+            block.secondarycache.as_ref(),
+        ),
+        key("pools.datasets.zfs.logbias", block.logbias.as_ref()),
+        key(
+            "pools.datasets.zfs.special_small_blocks",
+            block.special_small_blocks.as_ref(),
+        ),
+        key("pools.datasets.zfs.quota", block.quota.as_ref()),
+        key("pools.datasets.zfs.refquota", block.refquota.as_ref()),
+        key("pools.datasets.zfs.direct", block.direct.as_ref()),
+        key("pools.datasets.zfs.copies", block.copies.as_ref()),
+        key("pools.datasets.zfs.sync", block.sync.as_ref()),
+        key(
+            "pools.datasets.zfs.redundant_metadata",
+            block.redundant_metadata.as_ref(),
+        ),
+    ];
+    // The block's own place where it wrote no key: a block the schema
+    // refuses as empty, read before it is checked.
+    Some(
+        written
+            .into_iter()
+            .flatten()
+            .next()
+            .unwrap_or_else(|| Origin::placed("pools.datasets.zfs", zfs)),
+    )
 }
 
 /// Whether the pool's members are on the disks its configuration allows
@@ -1284,6 +1409,56 @@ fn timer_stopped(name: &str, what: &str) -> Breaker {
 
 #[cfg(test)]
 mod tests {
+    use crate::schema::storage::Dataset;
+
+    /// Verifies: roadmap M19.20 (a dataset's profile claim sits where the
+    /// configuration says its properties). Technique: equivalence
+    /// partitioning -- a dataset that says its properties by `holds`, by a
+    /// key of its `zfs` block, and by an empty `zfs` block, which the
+    /// schema refuses and a reading before the check still holds. Oracle:
+    /// specification (the claim's place is the key that says them, or the
+    /// block itself where it writes none; the interdiff review of
+    /// poolproperties 5, finding 1). Breaker: the empty block's place named
+    /// by another path.
+    #[test]
+    fn a_dataset_s_profile_is_placed_at_what_says_it_or_at_its_empty_block() {
+        let read = |text: &str| -> Dataset { atomos_yaml::read(text).expect("read") };
+        let place = |dataset: &Dataset| {
+            super::profile_origin(dataset).map(|origin| (origin.field, origin.at))
+        };
+        let holds = read("name: db\npath: /db\nholds: database\n");
+        assert_eq!(
+            place(&holds),
+            holds.holds.as_ref().map(|written| (
+                "pools.datasets.holds".to_owned(),
+                Some(crate::schema::at(written))
+            ))
+        );
+        let keyed = read("name: db\npath: /db\nzfs:\n  logbias: throughput\n  copies: 2\n");
+        let logbias = keyed
+            .zfs
+            .as_ref()
+            .and_then(|zfs| zfs.value.logbias.as_ref())
+            .expect("written");
+        assert_eq!(
+            place(&keyed),
+            Some((
+                "pools.datasets.zfs.logbias".to_owned(),
+                Some(crate::schema::at(logbias))
+            ))
+        );
+        let empty = read("name: db\npath: /db\nzfs: {}\n");
+        let block = empty.zfs.as_ref().expect("an empty block is read");
+        assert_eq!(
+            place(&empty),
+            Some((
+                "pools.datasets.zfs".to_owned(),
+                Some(crate::schema::at(block))
+            ))
+        );
+        assert_eq!(place(&read("name: db\npath: /db\n")), None);
+    }
+
     #[test]
     fn a_pool_nothing_is_mounted_from_claims_no_encryption() {
         // The check step refuses such a pool, so the machine read loses its

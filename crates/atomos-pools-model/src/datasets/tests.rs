@@ -176,7 +176,8 @@ fn a_dataset_that_holds_people_s_files_is_made_with_names_in_form_d_and_no_other
         people_s,
         Named {
             name: "data/srv".to_owned(),
-            people_s: true
+            people_s: true,
+            properties: Vec::new()
         }
     );
     assert_eq!(people_s.word(), "+data/srv");
@@ -191,6 +192,48 @@ fn a_dataset_that_holds_people_s_files_is_made_with_names_in_form_d_and_no_other
         [atomos_zfs_model::made::Made::NamesInFormD]
     );
     assert_eq!(made_with(false), []);
+}
+
+/// Verifies: roadmap M19.20 (each dataset named with the properties its
+/// profile gives it). Technique: equivalence partitioning of an act's
+/// words -- datasets alone, each with its properties, a property before
+/// every dataset, one without a name or a value -- and a round trip.
+/// Oracle: specification (the acts' grammar: each `<property>=<value>`
+/// after a dataset one of its own, which no dataset's name can hold).
+#[test]
+fn each_dataset_is_named_with_the_properties_after_it_and_read_back_so() {
+    let words = [
+        "+data/srv",
+        "recordsize=1M",
+        "compression=lz4",
+        "data/atomos-journal",
+        "data/db",
+        "logbias=latency",
+    ];
+    let named = Named::all_of(&words).expect("datasets");
+    assert_eq!(
+        named
+            .iter()
+            .map(|one| (one.name.as_str(), one.people_s, one.properties.len()))
+            .collect::<Vec<_>>(),
+        [
+            ("data/srv", true, 2),
+            ("data/atomos-journal", false, 0),
+            ("data/db", false, 1)
+        ]
+    );
+    let again: Vec<String> = named.iter().flat_map(Named::words).collect();
+    assert_eq!(again, words);
+    assert_eq!(Named::all_of::<&str>(&[]), Some(Vec::new()));
+    for refused in [
+        &["recordsize=1M", "data/srv"][..],
+        &["data/srv", "=1M"][..],
+        &["data/srv", "recordsize="][..],
+        &["data/srv", "+"][..],
+    ] {
+        assert_eq!(Named::all_of(refused), None, "{refused:?}");
+    }
+    assert_eq!(Named::of("data/a=b"), None);
 }
 
 #[test]

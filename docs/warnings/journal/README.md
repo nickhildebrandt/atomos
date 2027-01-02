@@ -696,6 +696,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`pool-room-unread`](#pool-room-unread) | `atomos-pools` | A pool's room could not be read |
 | [`pool-as-given`](#pool-as-given) | `atomos-pools` | A pool is as atomos gives it |
 | [`pool-property-departed`](#pool-property-departed) | `atomos-pools` | A pool's property is not as atomos gives it |
+| [`pool-property-given`](#pool-property-given) | `atomos-pools` | A dataset of a pool is given a property its configuration changed |
 | [`pool-room-short`](#pool-room-short) | `atomos-pools` | A dataset of a pool keeps less room than it is given |
 | [`pool-share-given`](#pool-share-given) | `atomos-pools` | A machine a backup hub receives was given its share |
 | [`dataset-missing`](#dataset-missing) | `atomos-pools` | A dataset of a pool is missing |
@@ -9451,11 +9452,23 @@ Nothing.
 
 ### What it says
 
-A check read back a property atomos gives the pool -- its failure mode, a property of its root dataset, which every dataset of it inherits, or its headroom's reservation -- and found it otherwise, and the check fails. The entry names the property, what it was found to be and what atomos gives it. A property set by hand, a pool's headroom let go, or a pool made before the image gave it the property is such a pool.
+A check read back a property atomos gives the pool -- its failure mode, a property of its root dataset, which every dataset of it inherits, a property of a dataset's profile by what it holds, or its headroom's reservation -- and found it otherwise, and the check fails; or the pool's import or key unit found a property of its root or of a dataset's profile otherwise than atomos last gave it, and left it, as atomos sets nothing back by itself; or it could not give one, which ZFS refused, and went on. The entry names the property, what it was found to be or why it was refused, and what atomos gives it. A property set by hand, a pool's headroom let go, or a quota written below what a dataset holds is such a pool.
 
 ### What to do
 
-Set the property back as the entry names it, or start the pool's import unit again, which gives the root its properties. A headroom let go is given back by the command its pool's room watch names.
+Set the property back as the entry names it, where it was not set so on purpose; atomos sets it again only once its configuration gives it another value. A quota ZFS refused is written again above what the dataset holds. A headroom let go is given back by the command its pool's room watch names.
+
+## pool-property-given
+
+**A dataset of a pool is given a property its configuration changed.** · Said by `atomos-pools` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=8c450888281c409ebf253926b244466d`
+
+### What it says
+
+The pool's import or key unit set a property of its root or of a dataset's profile by what it holds, as the configuration now gives it otherwise than atomos last gave it, or atomos never gave it: once, at the first start of that configuration. The entry names the dataset, the property, its value before and its value now.
+
+### What to do
+
+Nothing.
 
 ## pool-room-short
 

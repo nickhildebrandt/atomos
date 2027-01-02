@@ -743,25 +743,33 @@ fn pools(config: &Config) -> Option<Step> {
     Some(with_mounts(step, &datasets))
 }
 
-/// `step`, with how each of `datasets` is mounted: its pool, its name,
-/// whether it runs no program, its key, whose files it holds, and why it
-/// is there.
-fn with_mounts(mut step: Step, datasets: &[MountedDataset<'_>]) -> Step {
-    for one in datasets {
-        step = step.with(
-            format!("{MOUNT}{}", one.path),
-            format!(
-                "{}\n{}\n{}\n{}\n{}\n{}",
-                one.pool.name.value,
-                one.name,
-                u8::from(one.noexec),
-                one.encrypted.map_or(PLAIN, Key::word),
-                if one.people_s { FILES } else { PROGRAMS },
-                one.because
-            ),
-        );
-    }
-    step
+/// `step`, with how each of `datasets` is mounted ([`with_mount`]).
+fn with_mounts(step: Step, datasets: &[MountedDataset<'_>]) -> Step {
+    datasets.iter().fold(step, with_mount)
+}
+
+/// `step` with the dataset `one`'s mount: its pool, its name, whether it
+/// runs no program, its key, whose files it holds, its properties and why,
+/// a line each.
+fn with_mount(step: Step, one: &MountedDataset<'_>) -> Step {
+    let properties: Vec<String> = one
+        .properties
+        .iter()
+        .map(|(property, value)| format!("{property}={value}"))
+        .collect();
+    step.with(
+        format!("{MOUNT}{}", one.path),
+        format!(
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            one.pool.name.value,
+            one.name,
+            u8::from(one.noexec),
+            one.encrypted.map_or(PLAIN, Key::word),
+            if one.people_s { FILES } else { PROGRAMS },
+            properties.join(" "),
+            one.because
+        ),
+    )
 }
 
 /// `step`, with what it writes for `pool` of `config`, and how the pool is
@@ -1061,6 +1069,10 @@ struct Mounted<'a> {
     /// Whether it holds people's files, not programs' data: made with its
     /// names in form D ([`atomos_pools_model::datasets::made_with`]).
     people_s: bool,
+    /// Its profile (roadmap M19.20): every property its configuration
+    /// gives it, each `<property>=<value>` -- set by a start only where
+    /// the configuration changed it since atomos last gave it.
+    properties: Vec<&'a str>,
     /// Why.
     because: &'a str,
 }
@@ -1077,7 +1089,7 @@ fn mounted(step: &Step) -> Result<Vec<Mounted<'_>>, Error> {
         .iter()
         .filter_map(|(key, value)| Some((key.strip_prefix(MOUNT)?, value)))
         .map(|(path, value)| {
-            let parts: Vec<&str> = value.splitn(6, '\n').collect();
+            let parts: Vec<&str> = value.splitn(7, '\n').collect();
             match parts[..] {
                 [
                     pool,
@@ -1085,8 +1097,13 @@ fn mounted(step: &Step) -> Result<Vec<Mounted<'_>>, Error> {
                     noexec @ ("0" | "1"),
                     key,
                     holds @ (FILES | PROGRAMS),
+                    properties,
                     because,
-                ] => {
+                ] if properties.split(' ').all(|word| {
+                    word.split_once('=')
+                        .is_some_and(|(property, set)| !property.is_empty() && !set.is_empty())
+                }) =>
+                {
                     let encrypted = match key {
                         PLAIN => None,
                         "pool" => Some(Key::Pool),
@@ -1100,6 +1117,7 @@ fn mounted(step: &Step) -> Result<Vec<Mounted<'_>>, Error> {
                         noexec: noexec == "1",
                         encrypted,
                         people_s: holds == FILES,
+                        properties: properties.split(' ').collect(),
                         because,
                     })
                 }
@@ -1109,14 +1127,21 @@ fn mounted(step: &Step) -> Result<Vec<Mounted<'_>>, Error> {
         .collect()
 }
 
-/// The word an act of the pool `pool` names the dataset `one` by: marked
-/// where it holds people's files ([`atomos_pools_model::datasets::Named`]).
-fn named(pool: &str, one: &Mounted<'_>) -> String {
+/// The words an act of the pool `pool` names the dataset `one` by: marked
+/// where it holds people's files, each property it is given after it
+/// ([`atomos_pools_model::datasets::Named`]).
+fn named(pool: &str, one: &Mounted<'_>) -> Vec<String> {
     atomos_pools_model::datasets::Named {
         name: dataset(pool, one.name),
         people_s: one.people_s,
+        properties: one
+            .properties
+            .iter()
+            .filter_map(|word| word.split_once('='))
+            .map(|(property, value)| (property.to_owned(), value.to_owned()))
+            .collect(),
     }
-    .word()
+    .words()
 }
 
 /// An error for a step the planner does not produce.
@@ -1295,7 +1320,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let plain: Vec<String> = datasets
             .iter()
             .filter(|one| one.pool == pool && one.encrypted.is_none())
-            .map(|one| named(pool, one))
+            .flat_map(|one| named(pool, one))
             .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
             .chain(apart.iter().cloned())
             .collect();
@@ -1315,7 +1340,12 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     }
     for (key, value) in &step.inputs {
         if let Some(pool) = key.strip_prefix(EARLY) {
-            early_loaded(build.image, pool, value, systemd::Halted::declared(step)?)?;
+            early_loaded(
+                build.image,
+                pool,
+                (value, &datasets),
+                systemd::Halted::declared(step)?,
+            )?;
         } else if let Some(pool) = key.strip_prefix(RESERVE) {
             reserving_as_said(build.image, step, pool, value)?;
         }
@@ -1357,7 +1387,7 @@ fn own_key_loaded(
     let keyed: Vec<String> = datasets
         .iter()
         .filter(|one| one.pool == pool && one.encrypted == Some(Key::Pool))
-        .map(|one| named(pool, one))
+        .flat_map(|one| named(pool, one))
         .collect();
     if keyed.is_empty() {
         return Err(unplanned(&format!(
@@ -1921,17 +1951,29 @@ fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64, recorded: &s
 }
 
 /// The early key's unit (Q-399), for the datasets of `pool` that `early`
-/// names, apart by spaces: before the local filesystems, given the key by
+/// names, apart by spaces, each with the properties `datasets` gives it
+/// where it is mounted: before the local filesystems, given the key by
 /// the early unit, which derives the same one at every start -- the first
-/// (Q-370) included, where the datasets are made with it. Its failure halts
-/// the machine, which says why as `halted` says.
+/// (Q-370) included, where the datasets are made with it, each of
+/// `datasets` with the properties it is given where it is mounted. Its
+/// failure halts the machine, which says why as `halted` says.
 fn early_loaded(
     image: &mut Rootfs,
     pool: &str,
-    early: &str,
+    (early, datasets): (&str, &[Mounted<'_>]),
     halted: systemd::Halted,
 ) -> Result<(), Error> {
-    let early: Vec<String> = early.split(' ').map(str::to_owned).collect();
+    // Each with the properties it is given where it is mounted: the
+    // device vault's, which the keyring's unit mounts, has none.
+    let early: Vec<String> = early
+        .split(' ')
+        .flat_map(|name| {
+            datasets
+                .iter()
+                .find(|one| one.pool == pool && dataset(pool, one.name) == name)
+                .map_or_else(|| vec![name.to_owned()], |one| named(pool, one))
+        })
+        .collect();
     key_loaded(
         image,
         &Loading {
@@ -2533,7 +2575,8 @@ mod tests {
                 "0",
                 "internal",
                 "cachefile=none",
-                "compatibility=openzfs-2.4",
+                "autoexpand=on",
+                "autoreplace=off",
                 "failmode=wait"
             ]
         );
@@ -2545,7 +2588,8 @@ mod tests {
                 "1",
                 "external",
                 "cachefile=none",
-                "compatibility=openzfs-2.4",
+                "autoexpand=on",
+                "autoreplace=off",
                 "failmode=continue"
             ]
         );

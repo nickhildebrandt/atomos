@@ -167,6 +167,32 @@ pub fn ashift(machine: &Machine, tree: &Tree) -> Result<u64, Unread> {
     Ok(shift.min(MOST_ASHIFT))
 }
 
+/// The pool property [`autotrim`] answers, which the creating act sets
+/// itself, as it sets the block shift ([`ashift`]).
+pub const AUTOTRIM: &str = "autotrim";
+
+/// Whether a pool laid out as `tree` on `machine` trims what it frees as
+/// it frees it (`autotrim`, zpoolprops(7)): where every member's disk is
+/// an `NVMe` namespace or a disk another machine provides, whose host
+/// takes back what a thin disk no longer holds -- and not on a SATA or
+/// SAS disk of flash, many of which stall on many small discards, nor on
+/// a rotating disk, which has nothing to trim, nor where a member's class
+/// is not read: there the weekly trim of every pool of flash frees it in
+/// one pass (research zfs-tuning §5.1 and §7.2; the disks' one class
+/// reading, [`atomos_hardware::disk::class`]).
+#[must_use]
+pub fn autotrim(machine: &Machine, tree: &Tree) -> bool {
+    // Known of every member, or not at all.
+    tree.devices().into_iter().all(|path| {
+        disk_of(machine, path).is_ok_and(|disk| {
+            matches!(
+                atomos_hardware::disk::class(&disk).known(),
+                Some(atomos_hardware::disk::Class::Nvme | atomos_hardware::disk::Class::Virtual)
+            )
+        })
+    })
+}
+
 /// Where sysfs keeps the disk the device `path` (as `/dev` names it,
 /// `/dev/vdb1`) is on, on `machine`: a partition's disk is the directory
 /// sysfs keeps it in, and a whole disk is its own.
@@ -364,7 +390,7 @@ impl<'t> AskedAgain<'t> {
 mod tests {
     use atomos_zfs_model::vdev::{Top, Tree};
 
-    use super::{AskedAgain, MOST_ASHIFT, Uncommitted, ashift, committed, uncommitted};
+    use super::{AskedAgain, MOST_ASHIFT, Uncommitted, ashift, autotrim, committed, uncommitted};
     use crate::tests::{Faked, MIB};
 
     /// Verifies: REQ-ZFS-10. Technique: decision table of a pool just
@@ -499,6 +525,62 @@ mod tests {
         };
         let unseen = ashift(&faked.machine(), &gone).expect_err("unseen");
         assert!(unseen.path.ends_with("sys/vdz1"), "{unseen:?}");
+    }
+
+    /// Verifies: roadmap M19.20 (`autotrim` by the members' kind).
+    /// Technique: decision table over the members' classes -- a rotating
+    /// disk, flash on SATA, a paravirtual disk, one of each beside it, and
+    /// a member sysfs does not show. Oracle: specification (research
+    /// zfs-tuning §5.1: on for `NVMe` and virtual disks alone, off
+    /// elsewhere, the weekly trim freeing the rest).
+    #[test]
+    fn a_pool_trims_as_it_frees_only_where_every_member_is_a_virtual_or_nvme_disk() {
+        let faked = Faked::new();
+        for disk in ["vdb", "vdc"] {
+            faked.disk(disk, &[]);
+            faked.partition(disk, (&format!("{disk}1"), 1), 80 * MIB, &[]);
+        }
+        let machine = faked.machine();
+        let rotational = |disk: &str, switch: &str| {
+            std::fs::write(
+                machine.places.block.join(disk).join("queue/rotational"),
+                switch,
+            )
+            .expect("written");
+        };
+        // A disk on virtio's bus: its `subsystem` names the bus.
+        let on_virtio = |disk: &str| {
+            let bus = faked.machine().places.block.join("bus/virtio");
+            std::fs::create_dir_all(&bus).expect("the bus");
+            std::os::unix::fs::symlink(&bus, machine.places.block.join(disk).join("subsystem"))
+                .expect("linked");
+        };
+        let both = Tree {
+            top: vec![Top::Mirror(vec![
+                "/dev/vdb1".to_owned(),
+                "/dev/vdc1".to_owned(),
+            ])],
+        };
+        let one = Tree {
+            top: vec![Top::Partition("/dev/vdb1".to_owned())],
+        };
+        rotational("vdb", "1\n");
+        rotational("vdc", "0\n");
+        assert!(!autotrim(&machine, &one), "a rotating disk");
+        rotational("vdb", "0\n");
+        assert!(!autotrim(&machine, &both), "flash on SATA");
+        on_virtio("vdb");
+        assert!(autotrim(&machine, &one), "a paravirtual disk");
+        assert!(
+            !autotrim(&machine, &both),
+            "a paravirtual disk beside flash on SATA"
+        );
+        on_virtio("vdc");
+        assert!(autotrim(&machine, &both), "two paravirtual disks");
+        let gone = Tree {
+            top: vec![Top::Partition("/dev/vdz1".to_owned())],
+        };
+        assert!(!autotrim(&machine, &gone), "a member sysfs does not show");
     }
 
     /// Verifies: REQ-ZFS-10. Technique: state transition of a pool's

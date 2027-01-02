@@ -12,6 +12,7 @@ use atomos_journal::message::pools::{POOL_SCRUBBED, POOL_SHARE_GIVEN};
 use atomos_pools_model::Machine;
 use atomos_pools_model::acts::upkeep::{self, Room};
 use atomos_pools_model::acts::{Told, properties};
+use atomos_pools_model::datasets::Named;
 use atomos_pools_model::headroom::{self, Share};
 use atomos_zfs::Zfs;
 use atomos_zfs::dataset::Property;
@@ -112,7 +113,7 @@ pub(super) fn properties(
     zfs: &Zfs,
     machine: &Machine,
     (pool, failmode, share): (&str, &str, Share),
-    root: &[(String, String)],
+    (root, datasets): (&[(String, String)], &[Named]),
     told: &mut Told,
 ) -> Result<(), String> {
     let looked = zfs.pool(pool).map_err(|why| said(&why))?;
@@ -120,17 +121,57 @@ pub(super) fn properties(
     let (members, absent) = state.leaves();
     let percent = headroom::share(machine, (&members, absent.len()), share);
     let dataset = zfs.dataset(pool).map_err(|why| said(&why))?;
+    let (present, profiles) = opened(zfs, datasets);
     let read = properties::Read {
         failmode: looked.failmode().map(str::to_owned),
-        root: root
-            .iter()
-            .map(|(name, _)| Property::named(name).and_then(|named| dataset.property(named)))
-            .collect(),
+        root: asked(&dataset, root),
         headroom: reservation_of(zfs, &headroom::dataset(pool))?,
         room: dataset.room(),
+        datasets: profiles,
     };
-    told.heard_from(properties::judged(pool, (failmode, root), percent, &read));
+    told.heard_from(properties::judged(
+        pool,
+        (failmode, root, &present),
+        percent,
+        &read,
+    ));
     Ok(())
+}
+
+/// The values the dataset `of` has of each of `properties`, in their
+/// order; none where one cannot be read.
+fn asked(
+    of: &atomos_zfs::dataset::Dataset<'_>,
+    properties: &[(String, String)],
+) -> Vec<Option<String>> {
+    properties
+        .iter()
+        .map(|(name, _)| Property::named(name).and_then(|named| of.property(named)))
+        .collect()
+}
+
+/// Each of `datasets` that opens, each opened anew, and its properties'
+/// values: one lost or not made is passed over, as its own claims
+/// (`storage:dataset`, `storage:mounted`) say it is gone and its profile
+/// is given it again by the import that finds it (roadmap M19.20).
+fn opened(zfs: &Zfs, datasets: &[Named]) -> (Vec<Named>, Vec<Vec<Option<String>>>) {
+    datasets
+        .iter()
+        .filter_map(|one| {
+            let opened = zfs.dataset(&one.name).ok()?;
+            Some((one.clone(), asked(&opened, &one.properties)))
+        })
+        .unzip()
+}
+
+/// The act `profile (<dataset> <property>=<value>...)...`: each of
+/// `datasets`' properties read back through ZFS's library and judged
+/// (`atomos_pools_model::acts::properties::profiled`), nothing of its
+/// pool's -- a dataset that cannot be opened passed over, as [`opened`]
+/// says.
+pub(super) fn profile(zfs: &Zfs, datasets: &[Named], told: &mut Told) {
+    let (present, read) = opened(zfs, datasets);
+    told.heard_from(properties::profiled(&present, &read));
 }
 
 /// Each dataset of `datasets` -- one for each machine a backup hub

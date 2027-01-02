@@ -26,7 +26,7 @@
 //! own mount without set-user-ID programs or devices, a full pool given
 //! room by the command its warning names (roadmap M19.20); and, measured
 //! on demand, what each `failmode`, normalised names and `/dev/zfs` do
-//! (0529). And attack-r35's act on the kept machine: a grant to
+//! (0529), and each profile per what a dataset holds. And attack-r35's act on the kept machine: a grant to
 //! everybody planted on its datasets, refused at ZFS's device, which is
 //! root's alone (M19.76). And a cluster's founding made once: a member
 //! whose etcd's data, on its pool, are lost founds nothing on empty data
@@ -71,8 +71,13 @@ use crate::acceptance::pooled::{
     refuses_a_key_that_is_not_the_dataset_s, refuses_a_pool_another_host_left_imported,
     withstands_the_attack_round,
 };
+use crate::acceptance::pooled_grown::{
+    grows_once_its_member_is_replaced_by_a_larger_disk, keeps_to_the_older_slot_s_feature_set,
+    leaves_a_property_set_by_hand_and_says_it, openzfs_read_and_raced,
+};
 use crate::acceptance::pooled_journal::{journal_at_its_largest_measured, journal_rooms_measured};
 use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
+use crate::acceptance::pooled_profiles::profiles_measured;
 use crate::acceptance::pooled_rest::its_pool_rests_without_a_write;
 use crate::acceptance::pooled_states::{
     a_disk_that_fails_its_writes_never_takes_its_machine_down,
@@ -684,6 +689,59 @@ fn what_a_narrower_dev_zfs_breaks_is_measured_on_a_machine_with_a_pool() {
     // said.
     let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     dev_zfs_narrowed_measured(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when a profile per what a dataset holds is asked again, or OpenZFS's pin or PostgreSQL's release changes (roadmap M19.20, M19.7)"]
+fn each_profile_per_what_a_dataset_holds_is_measured_on_a_machine_with_a_pool() {
+    // 04-poolproperties' item 4: PostgreSQL at four records, a virtual
+    // machine's image at three, objects of 8 MiB at two, the journal's
+    // files and the image's programs copied onto each compression and
+    // record, and a RAIDZ2 with a slow member read with `autosit` off and
+    // on. Printed as `MEASURED`.
+    profiles_measured(&workspace());
+}
+
+#[test]
+fn a_pool_grows_once_its_member_is_replaced_by_a_larger_disk_and_not_with_autoexpand_off() {
+    // Roadmap M19.20 (zpoolprops(7) `autoexpand`): the pool atomos created
+    // says `autoexpand=on`; its member replaced by a larger partition,
+    // named as atomos names a member, with the property off, it keeps its
+    // size -- the breaker --, and replaced again by a larger one with it
+    // on, it grows to that partition's.
+    grows_once_its_member_is_replaced_by_a_larger_disk(&workspace());
+}
+
+#[test]
+fn a_pool_the_slot_after_makes_for_the_slot_before_enables_the_older_set_s_features_alone() {
+    // Roadmap M19.24's two-slot rule: the pool atomos's own unit created
+    // names the set the rule gives and enables its features alone; the
+    // set of a slot before of an older series does not name them all --
+    // the breaker. The slot before's own import of it is 47-trialstate's,
+    // which carries an image of each series.
+    keeps_to_the_older_slot_s_feature_set(&workspace());
+}
+
+#[test]
+fn a_dataset_s_property_set_by_hand_is_said_and_left_by_the_next_import() {
+    // D-20261223-0423-2 (the coordinator's ruling 1 on poolproperties'
+    // review, decision 3): atomos never sets a departed property back by
+    // itself; the import that runs again says the dataset, the value found
+    // and the one atomos gives, and leaves it -- broken by the property as
+    // given, of which nothing is said.
+    leaves_a_property_set_by_hand_and_says_it(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when OpenZFS's pin moves, or OpenZFS #20475 is answered (roadmap M19.20; the coordinator, 2027-01-01)"]
+fn openzfs_s_property_names_and_a_log_write_raced_over_one_block_are_read_on_a_machine_with_a_pool()
+{
+    // The names the pinned OpenZFS lists of a pool's and a dataset's
+    // properties, the oracle of the allow-list's keys (acts-r6); and
+    // OpenZFS #20475's rounds: two writers racing O_DSYNC writes over one
+    // block of a frozen pool, the log replayed, under `logbias=latency`
+    // and `throughput`. Printed as `MEASURED`.
+    openzfs_read_and_raced(&workspace());
 }
 
 #[test]

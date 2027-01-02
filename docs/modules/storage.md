@@ -107,9 +107,11 @@ roadmap M6.39's open item is built.
 
 None of its own. It reads [`pools`](../schema/README.md#storage-says-how-many-disks-never-which):
 each pool's `name`, `disks`, `survives`, `encrypted`, `external` and `capacity`,
-and each dataset's `name` and `path`. A pool's `accelerate` and a dataset's
-`holds` and `zfs` it does not read yet: `validate` refuses each until the
-installation's plan and the profiles per workload are built. And
+and each dataset's `name`, `path`, `holds` and `zfs` -- the two a
+dataset's properties ([each dataset by what it
+holds](#each-dataset-by-what-it-holds)), never both on one dataset. A
+pool's `accelerate` it does not read yet: `validate` refuses it until the
+installation's plan is built. And
 `users`: each person's name, whose home a dataset may hold.
 
 | Target | What it writes |
@@ -478,14 +480,24 @@ as never written; any other line binds no pool, and fails the units.
 `atomos-pool-create-<pool>` runs before the pool's import, which requires it,
 early, as root with what the import holds (below: what ZFS makes is its
 maker's). It runs one program, **`atomos-pools create <pool> <disks>
-<survives> internal|external cachefile=none compatibility=openzfs-2.4
+<survives> internal|external cachefile=none autoexpand=on autoreplace=off
 failmode=wait|continue`** — the fourth
 word the pool's `external`, each word after it one of the pool's own
 properties as `<name>=<value>`, `failmode` its role's ([each pool by its
 role](#each-pool-by-its-role-in-every-state)), its block shift the act's own: the larger of
 12 and the base-2 logarithm, rounded up, of the largest physical block of its members'
 disks, at most 16, OpenZFS's `ASHIFT_MAX` (decision 0054 as amended 2026-12-24)
-([atomos-pools](../boot/atomos-pools.md)) — which asks ZFS's own libraries
+([atomos-pools](../boot/atomos-pools.md)), and its `autotrim` the act's own
+too: `on` where every member lies on an NVMe or a virtual machine's disk,
+which frees a block at once and cheaply, `off` where any member is a SATA,
+SAS or USB disk, or one of no known class, whose trim the weekly
+`atomos-trim-<pool>` does instead (zpoolprops(7) `autotrim`; roadmap
+M19.20); a unit that names either word itself is refused. `autoexpand=on`
+grows the pool once each member of a device is replaced by a larger one
+(zpoolprops(7) `autoexpand`); a member is a partition, which ZFS does not
+grow where its disk grows: that waits for the partition's own growth
+(roadmap M19.23); `autoreplace=off` puts nothing found in a member's place by
+itself, as a replacement is a person's act (roadmap M19.20) — which asks ZFS's own libraries
 (`atomos-zfs`, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md)
 as amended 2026-12-23) and runs no shell, `zpool` or `zfs`, as every unit of
 a pool does:
@@ -525,14 +537,18 @@ a pool does:
    feature of the pinned release enabled, as `zpool create` enables them —
    **never forced** — and a creation that fails fails the unit, said at
    `<3>`, and the import and every mount with it. Among the pool's own
-   properties, `compatibility=openzfs-2.4` names the features of the series
-   the image carries, so that the image before a change of series still
-   imports a pool the newer one made
-   ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)); only the
-   migration of a change of series raises it (roadmap M19.24). The root
-   dataset's properties are not given here: the import sets them at every
-   start before it makes any dataset, so nothing is ever written to the root
-   before they hold;
+   properties the act sets itself, as it sets `ashift` and `autotrim`,
+   `compatibility=openzfs-2.4`: the features of the older of the two
+   slots' series (`atomos_zfs_model::compatibility::created`, the two-slot
+   rule; the image's own, as the act knows no other slot's image at a
+   machine's first start), so that the image before a change of series
+   still imports a pool the newer one made
+   ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)); a unit
+   that names it is refused, and only the migration of a change of series
+   raises it (roadmap M19.24). The root dataset's properties are not
+   given here: the import gives them before it makes any dataset -- at
+   the first start all of them, later only one the configuration changed
+   -- so nothing is ever written to the root before they hold;
 4. the pool's GUID, read from its state, is kept on the ESP, synced before
    the import runs; a GUID not kept -- or not read, the look at the pool
    made failing -- lets the pool go again by its name (`zpool_export()`,
@@ -628,8 +644,9 @@ member is refused by name at every start: a person who knows the partition
 to be the machine's own member zeroes it (`blkdiscard --zeroout
 /dev/<partition>`), and the next start creates the pool. The clearing before
 block zfsjoin wrote each place's noughts at once, and a power lost in it
-left that refusal without the marker. After the creation, the import sets the
-root's properties at every start, which the creation gives none of; each
+left that refusal without the marker. After the creation, the import gives the
+root's properties, which the creation gives none of -- and after, only one
+the configuration changed, as each dataset's (step 8); each
 dataset is made once, as the pool's record of its datasets says ([a dataset
 made once](#a-dataset-made-once)) -- by the import where it has no key, by
 the key units with their key, its own encryption root, read from the
@@ -690,7 +707,9 @@ first start, while the pool is created, never starts it once the ESP is
 unmounted. It does this:
 
 It runs one program, **`atomos-pools import <pool> internal|external
-standard|<percent> <property>=<value>... <dataset>...`** — the third word
+standard|<percent> <property>=<value>... [<dataset> <property>=<value>...]...`**
+— each dataset followed by its own properties ([each dataset by what it
+holds](#each-dataset-by-what-it-holds)) — the third word
 the share its headroom keeps, `standard` or as the configuration writes it
 ([the headroom](#the-headroom)) — which asks ZFS's own libraries
 (`atomos-zfs`, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md)
@@ -724,14 +743,31 @@ as amended 2026-12-23) and runs no shell, `zpool` or `zfs`:
    ID imported last is refused by ZFS and fails the unit, said the same way;
 6. a pool imported in any state but `ONLINE` is said at the journal's error
    level: **never silently degraded**;
-7. the root's properties are set, at every start and before any dataset is
-   made, so that nothing is ever written to the root before they hold; then
-   each dataset that has no key is given to the pool as its record says
+7. the root's properties are given, before any dataset is made and as
+   each dataset's are (step 8), so that nothing is ever written to the
+   root before they hold; then each dataset that has no key is given to
+   the pool as its record says
    ([a dataset made once](#a-dataset-made-once)): made where the record
    never had it -- a new pool, or a dataset a configuration added since --
    or a start cut short its creation, and said where the pool lost it --
    its headroom among them where its record plans one ([the
-   headroom](#the-headroom)).
+   headroom](#the-headroom));
+8. each dataset there, made now or before, is given its own properties
+   where the configuration changed them since atomos last gave them -- each
+   dataset's own record of what it gave, `atomos:given`, which holds its
+   properties given now alone and so stays within what ZFS keeps of a user
+   property; a record that cannot be read gives the dataset nothing, said
+   at the error level -- so that a configuration that changes what a
+   dataset holds changes the dataset it made long ago, and not only one
+   made after: each set once, said at the notice level with its value
+   before and after (`pool-property-given`). One found otherwise than
+   atomos last gave it, set so since, is said at the warning level
+   (`pool-property-departed`) and left, never set back (D-20261223-0423-2),
+   which the dataset's claim fails on; the root's properties are given so
+   too, before any dataset is made. One ZFS refuses is said at the error
+   level, naming the dataset and the property, and the rest given: the unit
+   goes on (D-20261225-0413-3). A key unit does the same for the datasets
+   of its key, once its key is loaded.
 
 `TimeoutStartSec=3min` bounds the whole. A pool that is not imported fails
 every mount from it (`Requires=`), and every service that keeps its state
@@ -918,6 +954,49 @@ of the pool's mounts need -- does not fail for it. The
 import, the early key's unit and the pool's key unit write it one after the
 other, each reading it anew: the pool's key unit is ordered after the early
 key's.
+
+### Each dataset by what it holds
+
+A dataset is given the properties of what it holds, from one table
+(`atomos_config::schema::storage::profile::PROFILES`, roadmap M19.20),
+which this page shows as the table is -- a test holds the two the same:
+a dataset the configuration declares by its `holds` -- files of every kind
+where it says none --, and each dataset atomos keeps by what atomos keeps
+there. A dataset's role is no key of the table: what it holds places it,
+the journal's and a cluster member's on the pool that holds the machine's
+state. The import gives each dataset its properties where the
+configuration changed them, and the key unit each dataset of its key,
+saying and leaving one set otherwise since ([imported](#imported-with-a-time-limit-never-forced),
+step 8); `storage:properties/<pool>` reads each back, and `storage:profile/<dataset>` each whose configuration writes its `holds` or `zfs`. The names and values
+are OpenZFS's own (zfsprops(7)):
+
+| Holds | `recordsize` | `compression` | `logbias` | `primarycache` | `secondarycache` | Why |
+| --- | --- | --- | --- | --- | --- | --- |
+| files of every kind (no `holds`) | `128K` | `lz4` | `latency` | `all` | `all` | OpenZFS's own but for LZ4, which gives up early on what does not compress (decision 0054); a small file is one block of its own size whatever the record |
+| `holds: media` | `1M` | `lz4` | `latency` | `all` | `metadata` | large files read and written whole: objects of 8 MiB read back 3.4 times as fast at 1M as at 128K, written as fast into as much room (measurement 0608); an L2ARC keeps what is read again, not a film read once |
+| `holds: archive` | `1M` | `zstd` | `latency` | `metadata` | `metadata` | written once and read rarely: Zstandard compresses the image's programs 1.88 to 1 at 1M where LZ4 does 1.53 (measurement 0608), paid once as they are written, and the caches kept for what is read again |
+| `holds: database` | `32K` | `lz4` | `latency` | `all` | `all` | PostgreSQL's pages of 8 KiB written in place: at 32K pgbench ran 5,073 and 5,249 transactions a second in two passes for 32 to 33 sectors each, 16K 19 and 27 % fewer for as many, 64K 11 and 5 % more for 29 and 44 % more sectors, and `logbias=throughput` 10 to 13 % fewer (measurement 0608, roadmap M19.7); PostgreSQL reads through the cache, so the ARC keeps its data |
+| `holds: vm` | `64K` | `lz4` | `latency` | `all` | `all` | a virtual machine's disk image, read and written at random in a guest's blocks: at 64K a guest's loads of 4 KiB and 64 KiB ran 51 % and 63 % more operations than at 16K and 29 % and 25 % more than at 128K, compressed 1.77 to 1 (measurement 0608, decision 0371) |
+| `holds: logs` | `128K` | `zstd` | `latency` | `metadata` | `metadata` | appended to and read seldom: Zstandard compresses a journal 7.0 and 6.5 to 1 where LZ4 does 4.9 and 4.7 (measurement 0608), and the caches kept for what is read again |
+| the journal's | `128K` | `zstd` | `latency` | `all` | `all` | the record size OpenZFS's own: under logins a smaller one writes no less and its backup's stream grows (speed-r16, speed-r20); Zstandard compresses a journal 7.0 and 6.5 to 1 where LZ4 does 4.9 and 4.7, in two runs, for 2 to 30 ms more on 3 MB (measurement 0608), so its reservation holds more of its history; journald reads what it maps through the cache |
+| a cluster member's k3s state | `128K` | `lz4` | `latency` | `all` | `all` | etcd, k3s's files and the images' in one dataset, with ZFS's own values (decision 0148): a record for etcd's writes alone waits for a dataset of its own and its measurement (roadmap M5.234, M19.20) |
+| a copy received | `readonly=on`, `canmount=noauto`, `volmode=none`, `primarycache=metadata` | | | | | kept for its machine, never written here (decision 0127 point 9, decision 0058): what the act that receives a copy gives it (roadmap M19.20, 47-copypath); until that act, the hub's delegation makes its received tree `readonly=on`, `volmode=none`, `canmount=off` |
+
+A dataset that says ZFS's own properties instead (`zfs`, an allow-list of
+OpenZFS's own names, never beside `holds`: `validate` refuses the two
+together at `zfs`) is given the row of files of every kind with each
+property the block writes over it and its others after. A property of the
+block no row sets, written and later taken out, stays on the dataset as it
+was: atomos's binding of ZFS does not ask its inheritance, which would give
+OpenZFS's own back (roadmap M19.20's note).
+
+`direct` is no column: it stays OpenZFS's own, `standard`, on every
+dataset, as the image ships `zfs_dio_enabled=0`, with which OpenZFS takes
+every request through the ARC whatever the property says ([Direct I/O
+off](#direct-io-off); the coordinator's R141-3, D-20261230-0913). No
+dataset of a CloudNativePG instance is snapshotted by ZFS to restore its
+database: its point in time is restored from its write-ahead log's archive,
+the database's own restore (roadmap M19.7).
 
 ### Encrypted with a key written nowhere
 
@@ -1617,7 +1696,7 @@ What was decided:
 | Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, held by `AssertPathExists=!` on its fact in `/run/atomos-pools/held`, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
 | Each place the flagship keeps state in -- Kea's leases, the threat feeds' -- a `d` rule of its own in `/etc/tmpfiles.d/atomos-state.conf`, its path, mode, owner and group the state model's place, its mount among the local filesystems the rule is applied after; a pool that keeps no service's state writes none; an owner said as no account, group and octal mode refused. Oracle: `systemd-tmpfiles --dry-run` reads the rule in a root of the test's own and would make each place, and refuses it where the root has no such account (`systemd_tmpfiles_reads_the_owners_of_the_kept_places`) | Decision 0094: a place is its service's though no unit of it started -- a network whose card is absent starts no Kea |
 | The places of a desktop person's home: `d <path> :0700 - - -` for `~/.config` and `~/.config/dconf`, a base before what is below it, in `/etc/atomos/session-places.conf`, each bound by every part of the shell's unit; the person's unit `atomos-session-places-ada.service` as `ada`, a oneshot that remains, no capability, `ProtectHome=tmpfs` with `BindPaths=/home/ada` alone and its reason (`Exception::OwnHome`), `RequiresMountsFor=/home/ada`, `systemd-tmpfiles --create --prefix=/home/ada`, wanted by `multi-user.target`, which every part wants and starts after, none requiring it; none on a machine without a desktop (`each_place_of_her_home_the_shell_binds_is_made_hers_by_her_before_her_session`, in `tests/desktop.rs`). Applied by systemd-tmpfiles 257 in a root of the test's own: each made `0700` and the person's; a mode the person changed kept on the next start (`systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed`). On the booted desktop her unit ran to its end as her and succeeded (`ActiveState=active`, `Result=success`, `User=ada`), and her places are hers. Her unit started again on the booted desktop over her `.config` laid as a link of hers to a directory of root's: failed (`Result=exit-code`), the unsafe path said, nothing made through it; over her home given to root: failed, "Permission denied" said, the owner kept and nothing re-owned; the shell's parts running on each time, and one started again meanwhile starting; each put back and her unit succeeding again (the desktop's QEMU test, `her_unit_refuses_what_is_not_hers`). On the versions machine, her home a dataset of the pool, her unit succeeded and her places are hers (`a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_in_files`) | the coordinator's ruling (b) of 2026-12-23: a setting the person changes in their first session is where the bar reads it; D-20261226-1659: the person makes them, holding no right, so nothing of the person's can turn the rule on a file of the machine's, and nothing is re-owned |
-| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/ATOMOS` alone writable; one argument vector, `atomos-pools create <pool> <disks> <survives> <internal|external> cachefile=none compatibility=openzfs-2.4`, every pool's properties and not its root's, its block shift its disks', no shell (`each_unit_of_a_pool_asks_atomos_pools_for_its_act_and_runs_no_shell`); enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
+| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/ATOMOS` alone writable; one argument vector, `atomos-pools create <pool> <disks> <survives> <internal|external> cachefile=none compatibility=openzfs-2.4 autoexpand=on autoreplace=off`, every pool's properties and not its root's, its block shift and its `autotrim` its disks', no shell (`each_unit_of_a_pool_asks_atomos_pools_for_its_act_and_runs_no_shell`); enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
 | The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, no `ReadWritePaths=` and the runtime directory `atomos-pools/held` kept past it, `/dev/zfs` and the disks; one argument vector, `atomos-pools import <pool> <internal|external>`, the root's properties and the datasets of no key, no shell and no socket; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot; the ARC's unit early, after modules-load and before every pool's creation and import, `atomos-pools arc`, root with no capability, `ReadWritePaths=` OpenZFS's parameter alone; the share at 50 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the vault opened (`atomos-vault-opened.service`, by the unit module's rule, and only where `/run/atomos-keyring/give` is there), `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
@@ -1713,7 +1792,8 @@ over it.
 | `storage:early_encrypted/<pool>` | an encrypted first pool's journal and device vault datasets: `aes-256-gcm`, their key available, `raw`, each its own encryption root | not broken |
 | `storage:early_key_prompted/<pool>` | each early dataset's `keylocation=prompt` -- the key derived at every start and given there -- and neither the key unit's credentials nor `/run/atomos-early` left | a `keylocation` of a file, set and taken back |
 | `storage:early_order/<pool>` | the early unit ready, then the early key loaded, then the journal's and the device vault's mounts, then the keyring ready, then each pool key unit started, by systemd's own timestamps | not broken: the order is the units' |
-| `storage:properties/<pool>` | read back through ZFS's library by `atomos-pools properties`, no shell: the pool's `failmode` its role's (`continue` for `external`, `wait` for every other), every property of its root as `ROOT_PROPERTIES` sets it, as ZFS shows it (`acltype=posixacl` as `posix`), and its headroom's `refreservation` within a hundredth of the room of its share -- the written share, or the share of the medium read of the pool's own members' disks, a tenth for a rotational member, a twentieth for flash alone. Red where it should be: on a pool made before the headroom, which carries none (decision 0082), and once a person let the headroom go as `pool-full` names it, until it is given back | `setuid` on at the root; mended by setting it off |
+| `storage:properties/<pool>` | read back through ZFS's library by `atomos-pools properties`, no shell: the pool's `failmode` its role's (`continue` for `external`, `wait` for every other), every property of its root as `ROOT_PROPERTIES` sets it, as ZFS shows it (`acltype=posixacl` as `posix`), each dataset's every property of its profile as the import gives it, a record size as ZFS shows it in bytes, and its headroom's `refreservation` within a hundredth of the room of its share -- the written share, or the share of the medium read of the pool's own members' disks, a tenth for a rotational member, a twentieth for flash alone. Red where it should be: on a pool made before the headroom, which carries none (decision 0082), and once a person let the headroom go as `pool-full` names it, until it is given back | `setuid` on at the root; mended by setting it off |
+| `storage:profile/<dataset>` | for each dataset whose configuration writes its properties -- its `holds`, or its `zfs` block --, `atomos-pools profile` asked of it alone, nothing of its pool's: every property its profile and its block give it, read back through ZFS's library, placed at the key that says them (`holds`, or the block's first key) (roadmap M19.20) | its `primarycache` set otherwise; mended by setting it back |
 | `storage:reserved/<pool>` | read back through ZFS's library by `atomos-pools reserved`, no shell: the journal's dataset's `reservation` at least `atomos_journal::room::reservation` of the pool's size for the machine's journals -- a tenth, at most 4 GiB, and the room of journald's writes above it -- the device vault's at least 64 MiB and the kept state's at least 128 MiB | each reservation set to `none`; mended by running `atomos-pool-reserve-<pool>` again |
 | `storage:scrubbed_monthly`, `trimmed_weekly`, `errors_watched`, `room_watched` | the timer active | stopping it |
 | `storage:scrubs`, `trims`, `device_errors`, `room` | the service run to its end and ended well, where the pool is imported: run once in an asking as systemd runs jobs, every ask after it answered by that run until ZFS posts an event (the count of `zpool events` grown since the run is new evidence, and runs it again), so that a claim asked again while it fails never meets systemd's start limit (`pool-service-runs`, [the test daemon](../boot/testd.md), roadmap M19.47) | a drop-in that fails the scrub and the trim; the others not -- `device_errors` shown failing on the mirror started with a member absent, `room` by the disk disturbance, which runs it on the pool held full |

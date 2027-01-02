@@ -168,8 +168,9 @@ use atomos_zfs_model::vdev::Tree;
 use configuration::Identity;
 
 pub use creating::{
-    AskedAgain, Creation, LEAST_ASHIFT, MOST_ASHIFT, Uncommitted, Waiting, ashift, committed,
-    creation, kept, layout, readied, uncommitted, unmarked, unreadied, waits_for,
+    AUTOTRIM, AskedAgain, Creation, LEAST_ASHIFT, MOST_ASHIFT, Uncommitted, Waiting, ashift,
+    autotrim, committed, creation, kept, layout, readied, uncommitted, unmarked, unreadied,
+    waits_for,
 };
 pub use labels::{Content, LABEL, content, label_places};
 

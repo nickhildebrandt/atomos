@@ -703,16 +703,23 @@ fn openzfs_s_manual_feature_sets_and_disk_scripts_are_claimed_once() {
             "{id}"
         );
     }
-    // The feature set asked for is the one every pool is created with, so
-    // that a change of series moves both (M19.24).
+    // The feature set asked for is the one every pool is created with --
+    // the creating act's own, by the two-slot rule's one function, never a
+    // word the configuration hands it -- so that a change of series moves
+    // both (M19.24).
     let compatibility = claim(&pooled, "storage:compatibility");
     let Check::CommandSucceeds { argv } = &compatibility.check else {
         panic!("a yes or no");
     };
-    assert!(atomos_config::schema::storage::POOL_PROPERTIES.contains(&(
-        "compatibility",
+    assert_eq!(
+        atomos_zfs_model::compatibility::created(None).name(),
         atomos_config::schema::storage::COMPATIBILITY
-    )));
+    );
+    assert!(
+        atomos_config::schema::storage::POOL_PROPERTIES
+            .iter()
+            .all(|(property, _)| *property != atomos_zfs_model::compatibility::PROPERTY)
+    );
     let made = &argv[2];
     assert!(
         made.contains(&format!(
@@ -1123,8 +1130,8 @@ fn a_pool_s_properties_are_claimed_through_the_pools_program_by_its_role_and_sha
         panic!("{:?}", properties.check);
     };
     assert_eq!(
-        argv,
-        &[
+        argv[..15],
+        [
             "/usr/lib/atomos/atomos-pools",
             "properties",
             "data",
@@ -1133,18 +1140,115 @@ fn a_pool_s_properties_are_claimed_through_the_pools_program_by_its_role_and_sha
             "compression=lz4",
             "atime=off",
             "xattr=sa",
+            "dnodesize=auto",
             "acltype=posixacl",
+            "redundant_metadata=all",
             "setuid=off",
             "devices=off",
             "mountpoint=legacy",
             "canmount=off",
         ]
     );
+    // Each dataset of it after the root's, with its profile's properties
+    // (roadmap M19.20): the declared one without `holds` files of every
+    // kind's, the journal's its own, Zstandard.
+    let after = |dataset: &str| {
+        let at = argv
+            .iter()
+            .position(|word| word == dataset)
+            .unwrap_or_else(|| panic!("{dataset} in {argv:?}"));
+        argv[at + 1..at + 6].to_vec()
+    };
+    let files = [
+        "recordsize=128K",
+        "compression=lz4",
+        "logbias=latency",
+        "primarycache=all",
+        "secondarycache=all",
+    ];
+    assert_eq!(after("data/srv"), files);
+    let journal = [
+        "recordsize=128K",
+        "compression=zstd",
+        "logbias=latency",
+        "primarycache=all",
+        "secondarycache=all",
+    ];
+    assert_eq!(after("data/atomos-journal"), journal);
+    // No claim of its own where the dataset writes neither `holds` nor
+    // `zfs`: the pool's holds its profile.
+    assert!(
+        machine
+            .iter()
+            .all(|claim| !claim.id.starts_with("storage:profile/"))
+    );
     let written = claims(&MIRRORED.replace("disks: 2", "disks: 2\n    headroom: 7%"));
     let Check::CommandSucceeds { argv } = &claim(&written, "storage:properties/data").check else {
         panic!("a command");
     };
     assert_eq!(argv[4], "7");
+}
+
+/// Verifies: roadmap M19.20 (a dataset whose configuration writes its
+/// properties holds them on the running machine, each claim placed at the
+/// key that says them). Technique: equivalence partitioning -- `holds`, a
+/// `zfs` block, neither. Oracle: specification (the profile table; the
+/// block's own keys over files of every kind's).
+#[test]
+fn a_dataset_that_writes_its_properties_is_claimed_at_the_key_that_says_them() {
+    let holding = claims(&MIRRORED.replace("path: /srv", "path: /srv\n        holds: database"));
+    let profile = claim(&holding, "storage:profile/data/srv");
+    assert_eq!(profile.origin.field(), "pools.datasets.holds");
+    assert!(profile.origin.line().is_some());
+    let Check::CommandSucceeds { argv } = &profile.check else {
+        panic!("{:?}", profile.check);
+    };
+    // It alone, nothing of its pool's.
+    assert_eq!(
+        argv[..],
+        [
+            "/usr/lib/atomos/atomos-pools",
+            "profile",
+            "data/srv",
+            "recordsize=32K",
+            "compression=lz4",
+            "logbias=latency",
+            "primarycache=all",
+            "secondarycache=all",
+        ]
+    );
+    let (breaks, mends, outcome) = crate::common::claims::commands(&profile.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
+    assert_eq!(breaks, "zfs set primarycache=none 'data/srv'");
+    assert_eq!(mends, "zfs set primarycache=all 'data/srv'");
+
+    let own = claims(&MIRRORED.replace(
+        "path: /srv",
+        "path: /srv\n        zfs:\n          logbias: throughput\n          \
+         primarycache: none\n          quota: 1GiB",
+    ));
+    let profile = claim(&own, "storage:profile/data/srv");
+    // The first key the block writes, in the block's order.
+    assert_eq!(profile.origin.field(), "pools.datasets.zfs.primarycache");
+    let Check::CommandSucceeds { argv } = &profile.check else {
+        panic!("{:?}", profile.check);
+    };
+    assert_eq!(
+        argv[2..],
+        [
+            "data/srv",
+            "recordsize=128K",
+            "compression=lz4",
+            "logbias=throughput",
+            "primarycache=none",
+            "secondarycache=all",
+            "quota=1073741824",
+        ]
+    );
+    let Breaker::Commands { breaks, .. } = &profile.breaker else {
+        panic!("{:?}", profile.breaker);
+    };
+    assert_eq!(breaks, "zfs set primarycache=all 'data/srv'");
 }
 
 /// Each dataset atomos makes on the first pool, by its claim, with its

@@ -14,15 +14,17 @@
 //!   named ([`crate::datasets::things`]), and its GUID kept
 //!   ([`crate::kept`]); nothing where it is kept already;
 //! - `import <pool> <internal|external> <standard|percent>
-//!   [<property>=<value>...] [<dataset>...]`: the pool imported by the
-//!   GUID the machine created it with, from its members alone, its root
-//!   dataset given the properties, and each dataset that has no key of its
-//!   own given to it as its record says ([`crate::datasets`]): made where
-//!   the record never had it, held where the pool lost it ([`import`]) --
-//!   its headroom among them where the record plans it, of the share the
-//!   third word says ([`crate::headroom::Share`]); a dataset marked `+`
-//!   holds people's files, and is made with its names in form D
-//!   ([`crate::datasets::made_with`]);
+//!   [<property>=<value>...] [<dataset> [<property>=<value>...]...]`: the
+//!   pool imported by the GUID the machine created it with, from its
+//!   members alone, its root dataset given the properties, and each
+//!   dataset that has no key of its own given to it as its record says
+//!   ([`crate::datasets`]): made where the record never had it, held where
+//!   the pool lost it ([`import`]) -- its headroom among them where the
+//!   record plans it, of the share the third word says
+//!   ([`crate::headroom::Share`]); a dataset marked `+` holds people's
+//!   files, and is made with its names in form D
+//!   ([`crate::datasets::made_with`]); each dataset there given the
+//!   properties after it, its profile (roadmap M19.20);
 //! - `reserve <pool> <journals> <record|no-record> (<dataset>
 //!   <bytes|journal>)...`: the diagnostic record's place in the journal's
 //!   directory laid as a link to its dataset, or taken away, as the third
@@ -32,9 +34,10 @@
 //! - `reserved <pool> <journals> (<dataset> <bytes|journal>)...`: the
 //!   same room read back and judged ([`upkeep::kept`]), a claim's check;
 //! - `properties <pool> <failmode> <standard|percent>
-//!   [<property>=<value>...]`: the pool's failure mode, its root's
-//!   properties and its headroom's share read back and judged
-//!   ([`properties`]), a claim's check;
+//!   [<property>=<value>...] [<dataset> [<property>=<value>...]...]`: the
+//!   pool's failure mode, its root's properties, its headroom's share and
+//!   each dataset's profile read back and judged ([`properties`]), a
+//!   claim's check;
 //! - `shared <pool> <dataset>...`: each dataset a backup hub receives a
 //!   machine into bounded by a quota, its even share of what the pool's
 //!   datasets have beside its headroom
@@ -147,6 +150,15 @@ pub enum Act {
         /// The properties its root dataset is given, each a name and its
         /// value.
         root: Vec<Property>,
+        /// Its datasets, each with the properties its profile gives it.
+        datasets: Vec<crate::datasets::Named>,
+    },
+    /// Each dataset's properties read back and judged, nothing of its
+    /// pool's: a claim's check of a dataset whose configuration writes its
+    /// properties (roadmap M19.20).
+    Profile {
+        /// Each dataset, with the properties its profile gives it.
+        datasets: Vec<crate::datasets::Named>,
     },
     /// Each dataset a backup hub receives a machine into given its quota.
     Shared {
@@ -269,12 +281,10 @@ fn owned(words: &[&str]) -> Vec<String> {
 type Property = (String, String);
 
 /// The datasets `words` name, each marked where it holds people's files
-/// ([`crate::datasets::Named::of`]): none where one names none.
+/// and followed by its properties ([`crate::datasets::Named::all_of`]):
+/// none where one names none.
 fn named<S: AsRef<str>>(words: &[S]) -> Option<Vec<crate::datasets::Named>> {
-    words
-        .iter()
-        .map(|word| crate::datasets::Named::of(word.as_ref()))
-        .collect()
+    crate::datasets::Named::all_of(words)
 }
 
 /// The failure modes a pool may have (zpoolprops(7), `failmode`).
@@ -294,16 +304,14 @@ fn rooms(words: &[&str]) -> Option<Vec<(String, upkeep::Room)>> {
 
 /// The properties and then the datasets of an import's `words`: each
 /// property `<name>=<value>`, which no dataset's name can hold, before
-/// every dataset.
+/// every dataset -- the words after a dataset, each its own or one of its
+/// properties ([`named`]).
 fn split(words: &[&str]) -> Option<(Vec<Property>, Vec<String>)> {
     let first = words
         .iter()
         .position(|word| !word.contains('='))
         .unwrap_or(words.len());
     let (properties, datasets) = words.split_at(first);
-    if datasets.iter().any(|word| word.contains('=')) {
-        return None;
-    }
     let properties = properties
         .iter()
         .map(|word| {
@@ -353,6 +361,38 @@ impl Act {
         })
     }
 
+    /// The check of the pool `pool`'s properties its words after the verb
+    /// ask for: each dataset asked of its properties, one at least.
+    fn properties(pool: &str, failmode: &str, share: &str, rest: &[&str]) -> Option<Self> {
+        let (root, datasets) = split(rest)?;
+        let datasets = named(&datasets)?;
+        if !FAILMODES.contains(&failmode) || datasets.iter().any(|one| one.properties.is_empty()) {
+            return None;
+        }
+        Some(Self::Properties {
+            pool: pool.to_owned(),
+            failmode: failmode.to_owned(),
+            headroom: crate::headroom::Share::of(share)?,
+            root,
+            datasets,
+        })
+    }
+
+    /// The check of datasets' profiles its words after the verb ask for:
+    /// one dataset at least, each with a property, and nothing of the
+    /// pool's before them.
+    fn profile(rest: &[&str]) -> Option<Self> {
+        let (root, datasets) = split(rest)?;
+        let datasets = named(&datasets)?;
+        if !root.is_empty()
+            || datasets.is_empty()
+            || datasets.iter().any(|one| one.properties.is_empty())
+        {
+            return None;
+        }
+        Some(Self::Profile { datasets })
+    }
+
     /// The act `arguments` -- the program's, after its name -- ask for;
     /// none where they ask for none of these.
     #[must_use]
@@ -361,18 +401,24 @@ impl Act {
         Some(match words.as_slice() {
             ["create", pool, _, _, _, rest @ ..] => {
                 let (properties, planned) = split(rest)?;
-                // The block shift is the act's own, read from the members'
-                // disks (decision 0054, amended 2026-12-24): one given too
-                // would be set twice. Beside the properties, things alone,
-                // each one its record may plan.
+                // The block shift and the trimming are the act's own, read
+                // from the members' disks (decision 0054, amended
+                // 2026-12-24; roadmap M19.20), and the feature set, the
+                // two slots' older one (roadmap M19.24): one given too would
+                // be set twice. Beside the properties, things alone, each one its
+                // record may plan.
                 let begun = crate::datasets::Record::begun(pool);
-                if properties
+                if properties.iter().any(|(name, _)| {
+                    [
+                        atomos_zfs_model::vdev::ASHIFT,
+                        crate::AUTOTRIM,
+                        atomos_zfs_model::compatibility::PROPERTY,
+                    ]
+                    .contains(&name.as_str())
+                }) || planned
                     .iter()
-                    .any(|(name, _)| name == atomos_zfs_model::vdev::ASHIFT)
-                    || planned
-                        .iter()
-                        .try_fold(begun, |record, key| record.with_planned(pool, key))
-                        .is_none()
+                    .try_fold(begun, |record, key| record.with_planned(pool, key))
+                    .is_none()
                 {
                     return None;
                 }
@@ -397,17 +443,9 @@ impl Act {
                 room: rooms(room)?,
             },
             ["properties", pool, failmode, share, rest @ ..] => {
-                let (root, datasets) = split(rest)?;
-                if !datasets.is_empty() || !FAILMODES.contains(failmode) {
-                    return None;
-                }
-                Self::Properties {
-                    pool: (*pool).to_owned(),
-                    failmode: (*failmode).to_owned(),
-                    headroom: crate::headroom::Share::of(share)?,
-                    root,
-                }
+                Self::properties(pool, failmode, share, rest)?
             }
+            ["profile", rest @ ..] => Self::profile(rest)?,
             ["shared", pool, datasets @ ..] if !datasets.is_empty() => Self::Shared {
                 pool: (*pool).to_owned(),
                 datasets: owned(datasets),
@@ -640,6 +678,7 @@ mod tests {
             .map(|name| crate::datasets::Named {
                 name: (*name).to_owned(),
                 people_s: false,
+                properties: Vec::new(),
             })
             .collect()
     }
@@ -700,7 +739,9 @@ mod tests {
                 "wait",
                 "standard",
                 "setuid=off",
-                "acltype=posixacl"
+                "acltype=posixacl",
+                "data/db",
+                "recordsize=32K"
             ])),
             Some(Act::Properties {
                 pool: "data".to_owned(),
@@ -710,6 +751,11 @@ mod tests {
                     ("setuid".to_owned(), "off".to_owned()),
                     ("acltype".to_owned(), "posixacl".to_owned())
                 ],
+                datasets: vec![crate::datasets::Named {
+                    name: "data/db".to_owned(),
+                    people_s: false,
+                    properties: vec![("recordsize".to_owned(), "32K".to_owned())]
+                }],
             })
         );
         assert_eq!(
@@ -719,6 +765,26 @@ mod tests {
                 failmode: "continue".to_owned(),
                 headroom: crate::headroom::Share::Written(7),
                 root: Vec::new(),
+                datasets: Vec::new(),
+            })
+        );
+        // A dataset's own, nothing of its pool's.
+        assert_eq!(
+            Act::of(&arguments(&[
+                "profile",
+                "data/db",
+                "recordsize=32K",
+                "logbias=latency"
+            ])),
+            Some(Act::Profile {
+                datasets: vec![crate::datasets::Named {
+                    name: "data/db".to_owned(),
+                    people_s: false,
+                    properties: vec![
+                        ("recordsize".to_owned(), "32K".to_owned()),
+                        ("logbias".to_owned(), "latency".to_owned())
+                    ]
+                }],
             })
         );
         assert_eq!(
@@ -826,6 +892,8 @@ mod tests {
                 "atime=off",
                 "xattr=sa",
                 "data/a",
+                "recordsize=32K",
+                "logbias=latency",
                 "+data/b"
             ])),
             Some(Act::Import {
@@ -839,11 +907,16 @@ mod tests {
                 plain: vec![
                     crate::datasets::Named {
                         name: "data/a".to_owned(),
-                        people_s: false
+                        people_s: false,
+                        properties: vec![
+                            ("recordsize".to_owned(), "32K".to_owned()),
+                            ("logbias".to_owned(), "latency".to_owned())
+                        ]
                     },
                     crate::datasets::Named {
                         name: "data/b".to_owned(),
-                        people_s: true
+                        people_s: true,
+                        properties: Vec::new()
                     }
                 ],
                 apart: Vec::new(),
@@ -894,7 +967,8 @@ mod tests {
                 root: Vec::new(),
                 plain: vec![crate::datasets::Named {
                     name: "data/atomos-k3s".to_owned(),
-                    people_s: true
+                    people_s: true,
+                    properties: Vec::new()
                 }],
                 apart: Vec::new(),
                 things: arguments(&["data/atomos-k3s#etcd"]),
@@ -914,6 +988,13 @@ mod tests {
             Share::of("standard").map(Share::word),
             Some("standard".to_owned())
         );
+    }
+
+    /// Verifies: REQ-ZFS-9, REQ-ZFS-21. Technique: equivalence
+    /// partitioning, the pool's key's act and the early key's. Oracle:
+    /// specification (the units of atomos-modules' `storage`).
+    #[test]
+    fn each_key_act_is_read_with_its_datasets_and_their_properties() {
         assert_eq!(
             Act::of(&arguments(&["key", "data", "aes-256-gcm", "+data/h"])),
             Some(Act::Key {
@@ -921,7 +1002,8 @@ mod tests {
                 encryption: Encryption::Aes256Gcm,
                 datasets: vec![crate::datasets::Named {
                     name: "data/h".to_owned(),
-                    people_s: true
+                    people_s: true,
+                    properties: Vec::new()
                 }],
                 restored: true,
                 things: Vec::new(),
@@ -929,13 +1011,20 @@ mod tests {
         );
         // The early key's: its datasets are never put back by a restore.
         assert_eq!(
-            Act::of(&arguments(&["early-key", "data", "aes-256-gcm", "data/j"])),
+            Act::of(&arguments(&[
+                "early-key",
+                "data",
+                "aes-256-gcm",
+                "data/j",
+                "recordsize=128K"
+            ])),
             Some(Act::Key {
                 pool: "data".to_owned(),
                 encryption: Encryption::Aes256Gcm,
                 datasets: vec![crate::datasets::Named {
                     name: "data/j".to_owned(),
-                    people_s: false
+                    people_s: false,
+                    properties: vec![("recordsize".to_owned(), "128K".to_owned())]
                 }],
                 restored: false,
                 things: Vec::new(),
@@ -1018,7 +1107,7 @@ mod tests {
                 "1",
                 "external",
                 "cachefile=none",
-                "autotrim=off"
+                "autoexpand=on"
             ])),
             Some(Act::Create {
                 pool: crate::Pool {
@@ -1029,7 +1118,7 @@ mod tests {
                 },
                 properties: vec![
                     ("cachefile".to_owned(), "none".to_owned()),
-                    ("autotrim".to_owned(), "off".to_owned())
+                    ("autoexpand".to_owned(), "on".to_owned())
                 ],
                 planned: Vec::new(),
             })
@@ -1114,14 +1203,6 @@ mod tests {
             &["import", "data", "internal", "05"][..],
             &["import", "data", "internal", "most"][..],
             &["import", "data", "internal", "data/a"][..],
-            &[
-                "import",
-                "data",
-                "internal",
-                "standard",
-                "data/a",
-                "atime=off",
-            ][..],
             &["import", "data", "internal", "standard", "=off"][..],
             &["import", "data", "internal", "standard", "atime="][..],
             &["reserve", "state", "many", "record", "state/j", "journal"][..],
@@ -1138,6 +1219,12 @@ mod tests {
             &["properties", "data", "wait", "0"][..],
             &["properties", "data", "wait", "standard", "data/a"][..],
             &["properties", "data", "wait", "standard", "atime="][..],
+            // A dataset's profile: one dataset at least, each with a
+            // property, and nothing of the pool's before them.
+            &["profile"][..],
+            &["profile", "data/db"][..],
+            &["profile", "setuid=off", "data/db", "recordsize=32K"][..],
+            &["profile", "data/db", "recordsize=32K", "data/b"][..],
             &["shared", "hub"][..],
             &["key", "data", "aes-256-gcm"][..],
             &["early-key", "data", "aes-256-gcm"][..],
@@ -1156,8 +1243,18 @@ mod tests {
             &["create", "da:ta", "1", "0", "internal"][..],
             &["create", "data", "1", "0", "internal", "17"][..],
             &["create", "data", "1", "0", "internal", "ashift="][..],
-            // The block shift is the act's own, read from the disks.
+            // The block shift and the trimming are the act's own, read
+            // from the disks, and the feature set, the two slots' older.
             &["create", "data", "1", "0", "internal", "ashift=12"][..],
+            &["create", "data", "1", "0", "internal", "autotrim=on"][..],
+            &[
+                "create",
+                "data",
+                "1",
+                "0",
+                "internal",
+                "compatibility=openzfs-2.4",
+            ][..],
             &[
                 "create",
                 "data",
@@ -1169,6 +1266,11 @@ mod tests {
             ][..],
             &["data", "1", "0", "internal"][..],
             &["data", "internal"][..],
+            // A dataset's property before every dataset, or without a
+            // value.
+            &["key", "data", "aes-256-gcm", "recordsize=32K", "data/h"][..],
+            &["key", "data", "aes-256-gcm", "data/h", "recordsize="][..],
+            &["import", "data", "internal", "standard", "data/a", "=32K"][..],
         ] {
             assert_eq!(Act::of(&arguments(refused)), None, "{refused:?}");
         }

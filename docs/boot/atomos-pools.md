@@ -29,25 +29,39 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
 
 - `create <pool> <disks> <survives> <internal|external>
   [<property>=<value>...]` — the pool created on its members with its own
-  properties (the unit gives `cachefile=none`,
-  `compatibility=openzfs-2.4` and its role's `failmode`, [storage](../modules/storage.md#each-pool-by-its-role-in-every-state)),
+  properties (the unit gives `cachefile=none`, `autoexpand=on`,
+  `autoreplace=off` and its role's `failmode`, [storage](../modules/storage.md#each-pool-by-its-role-in-every-state)),
   its record of its datasets with its headroom planned, and its block shift, `ashift`, the larger
   of 12 and the base-2 logarithm, rounded up, of the largest physical
   block of its members' disks, at most 16, OpenZFS's `ASHIFT_MAX`
   (`atomos_pools_model::ashift`), set
-  on each member as `zpool create -o ashift=` sets it, where its
+  on each member as `zpool create -o ashift=` sets it, and its `autotrim`,
+  `on` where every member lies on an NVMe or a virtual machine's disk and
+  `off` otherwise (`atomos_pools_model::autotrim`), and its
+  `compatibility`, the older of the two slots' series
+  (`atomos_zfs_model::compatibility::created`) -- a unit that names any of
+  the three is refused --, where its
   GUID is not kept yet, and its GUID then kept; nothing where it is kept
   ([What it does at the creation](#what-it-does-at-the-creation));
 - `import <pool> <internal|external> <standard|percent>
-  [<property>=<value>...] [<dataset>...]` — the pool imported by the GUID
+  [<property>=<value>...] [<dataset> [<property>=<value>...]...]` — the pool imported by the GUID
   kept from its members alone, its root dataset given the properties before
-  any dataset is made, and each dataset that has no key of its own made
+  any dataset is made, as each dataset's below, and each dataset that has no key of its own made
   where it is not there -- its headroom among them where its record plans
   one, the share the third word says of the room its datasets have then:
   `standard`, its members' medium's, or a whole number of per cent
   ([storage](../modules/storage.md#the-headroom)); a dataset marked `+`,
   `+data/srv`, holds people's files and is made with its names in form D,
   `normalization=formD` and `utf8only=on`, every other as ZFS makes one;
+  then each dataset there given the properties that follow its name -- its
+  profile by what it holds
+  ([storage](../modules/storage.md#each-dataset-by-what-it-holds)) --
+  where the configuration changed them since atomos last gave them (each
+  dataset's own record `atomos:given`, of its properties given now alone;
+  one that cannot be read gives the dataset nothing, said), set once and
+  said at the notice level, and one set otherwise since said at the
+  warning level and left; a property before any dataset belongs to the
+  root, one with no value is refused;
 - `reserve <pool> <journals> (<dataset> <bytes|journal>)...` — the room
   each dataset keeps, the journal's worked out of the pool's size for the
   machine's `<journals>` by the one function the configuration's claim
@@ -58,15 +72,21 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
 - `reserved <pool> <journals> (<dataset> <bytes|journal>)...` — the same
   room read back and judged, each dataset's `reservation` at least what
   `reserve` sets: the claim `storage:reserved`;
-- `properties <pool> <failmode> <standard|percent> [<property>=<value>...]`
-  — the pool's failure mode, its root's properties and its headroom read
+- `properties <pool> <failmode> <standard|percent> [<property>=<value>...]
+  [<dataset> [<property>=<value>...]...]`
+  — the pool's failure mode, its root's properties, each dataset's and its headroom read
   back and judged, the headroom within a hundredth of the room of the share
   the configuration writes or, for `standard`, of the medium read of the
-  pool's own members' disks: the claim `storage:properties`;
+  pool's own members' disks: the claim `storage:properties`; a dataset
+  lost or not made is passed over, its own claims saying it is gone;
+- `profile (<dataset> <property>=<value>...)...` — each dataset's
+  properties read back and judged, nothing of its pool's, a dataset lost
+  or not made passed over: the claim `storage:profile`, of a dataset whose
+  configuration writes its properties;
 - `shared <pool> <dataset>...` — on a backup hub, each machine's dataset
   bounded by a quota, its even share of nine tenths of the room the pool's
   datasets have beside its headroom, as the hub's delegation asks it;
-- `key <pool> <encryption> <dataset>...` — the pool's own key, a key the
+- `key <pool> <encryption> (<dataset> [<property>=<value>...])...` — the pool's own key, a key the
   vault derives, handed as a credential loaded into each dataset, or the
   dataset made with it -- one marked `+` with its names in form D, as
   `import`'s --; nothing loaded or made while the image carries a
@@ -76,8 +96,9 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
   restore systemd counted done while it still ran, and killed, which the
   next start takes up -- said at the error level, the unit failed
   (REQ-ZFS-21; the earlydone study, row D8); a restore that refused before
-  it moved anything holds nothing back;
-- `early-key <pool> <encryption> <dataset>...` — the same of the early key,
+  it moved anything holds nothing back; each dataset of the key there then
+  given its properties, as `import` gives its own;
+- `early-key <pool> <encryption> (<dataset> [<property>=<value>...])...` — the same of the early key,
   derived at every start and kept nowhere (decision 0258 as amended
   2026-12-23), whose datasets no restore puts back;
 - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool> <full>` —
@@ -249,8 +270,8 @@ minute at most, and then decides (`atomos_pools_model::creation`):
   survives what the pool does (`atomos_hardware::redundancy::Layout`): one
   `mirror` of every member where it survives all but one, one `raidz1` to
   `raidz3` of every member otherwise, and each partition on its own where it
-  survives none. The root dataset's properties are the import's, set at
-  every start before any dataset is made. Then it keeps the pool's GUID
+  survives none. The root dataset's properties are the import's, given
+  before any dataset is made. Then it keeps the pool's GUID
   (`atomos_pools_model::kept`); where it cannot, it lets the pool go
   (`zpool_export()`, never forced) and fails: `the pool <pool> is created,
   and let go: its GUID is not kept, which the next start keeps (<why>)` —

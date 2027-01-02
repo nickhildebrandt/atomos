@@ -1,0 +1,37 @@
+# The properties OpenZFS 2.4.5 lists of a pool, its features left out, one a
+# line, as `zpool get -H -o property all <pool>` printed them on the pooled
+# machine (atomos-cli tests/qemu/pools.rs, the same test, 2027-01-01).
+size
+capacity
+altroot
+health
+guid
+version
+bootfs
+delegation
+autoreplace
+cachefile
+failmode
+listsnapshots
+autoexpand
+dedupratio
+free
+allocated
+readonly
+ashift
+comment
+expandsize
+freeing
+fragmentation
+leaked
+multihost
+checkpoint
+load_guid
+autotrim
+compatibility
+bcloneused
+bclonesaved
+bcloneratio
+dedup_table_size
+dedup_table_quota
+last_scrubbed_txg

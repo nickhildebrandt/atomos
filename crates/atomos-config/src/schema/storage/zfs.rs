@@ -750,6 +750,131 @@ impl Properties {
     }
 }
 
+impl Properties {
+    /// Each property written, by OpenZFS's own name and in the spelling
+    /// `zfs set` takes (zfsprops(7); the coordinator's C51-b (4): a passed-
+    /// through allow-list speaks the tool's language), in the block's order:
+    /// a size in bytes, every other value its word.
+    #[must_use]
+    pub fn written(&self) -> Vec<(&'static str, String)> {
+        let size = |size: &Option<Spanned<Size>>| {
+            size.as_ref()
+                .map(|written| written.value.bytes().to_string())
+        };
+        let cached = |cached: &Option<Spanned<Cached>>| {
+            cached
+                .as_ref()
+                .map(|written| written.value.word().to_owned())
+        };
+        [
+            ("recordsize", size(&self.recordsize)),
+            (
+                "compression",
+                self.compression
+                    .as_ref()
+                    .map(|written| written.value.word()),
+            ),
+            ("primarycache", cached(&self.primarycache)),
+            ("secondarycache", cached(&self.secondarycache)),
+            (
+                "logbias",
+                self.logbias
+                    .as_ref()
+                    .map(|written| written.value.word().to_owned()),
+            ),
+            ("special_small_blocks", size(&self.special_small_blocks)),
+            ("quota", size(&self.quota)),
+            ("refquota", size(&self.refquota)),
+            (
+                "direct",
+                self.direct
+                    .as_ref()
+                    .map(|written| written.value.word().to_owned()),
+            ),
+            (
+                "copies",
+                self.copies
+                    .as_ref()
+                    .map(|written| written.value.to_string()),
+            ),
+            (
+                "sync",
+                self.sync
+                    .as_ref()
+                    .map(|written| written.value.word().to_owned()),
+            ),
+            (
+                "redundant_metadata",
+                self.redundant_metadata
+                    .as_ref()
+                    .map(|written| written.value.word().to_owned()),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(property, value)| Some((property, value?)))
+        .collect()
+    }
+}
+
+impl Compression {
+    /// The word ZFS and a file write it with: `lz4`, `zstd-<level>`, `off`.
+    #[must_use]
+    pub fn word(self) -> String {
+        match self {
+            Self::Lz4 => "lz4".to_owned(),
+            Self::Zstd(level) => format!("zstd-{level}"),
+            Self::Off => "off".to_owned(),
+        }
+    }
+}
+
+impl Cached {
+    /// The word ZFS and a file write it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Metadata => "metadata",
+            Self::None => "none",
+        }
+    }
+}
+
+impl LogBias {
+    /// The word ZFS and a file write it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Latency => "latency",
+            Self::Throughput => "throughput",
+        }
+    }
+}
+
+impl Direct {
+    /// The word ZFS and a file write it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Always => "always",
+            Self::Disabled => "disabled",
+        }
+    }
+}
+
+impl Sync {
+    /// The word ZFS and a file write it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Always => "always",
+            Self::Disabled => "disabled",
+        }
+    }
+}
+
 /// The weakenings a dataset's `zfs` block writes, each a finding held until
 /// acknowledged (Q-479), of the dataset `<pool>/<name>`: `compression:
 /// off`, and `redundant_metadata` lowered.
@@ -804,13 +929,13 @@ pub fn weakenings(dataset: &str, block: &Spanned<Properties>) -> Vec<Warning> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use atomos_yaml::Spanned;
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Cached, Compression, Described, Direct, LogBias, Properties, Shape, Shaped, Size, Sync,
-        Value, validate, weakenings,
+        Cached, Compression, Described, Direct, LogBias, Properties, RedundantMetadata, Shape,
+        Shaped, Size, Sync, Value, validate, weakenings,
     };
     use crate::schema::removed::{Deduplication, Removal};
 
@@ -956,6 +1081,51 @@ mod tests {
         }
     }
 
+    /// The names the pinned OpenZFS lists of a filesystem's properties,
+    /// `zfs get -H -o property all` as a machine of the pinned release
+    /// printed them (atomos-config tests/fixtures/openzfs).
+    pub(crate) fn openzfs_s_names() -> Vec<&'static str> {
+        include_str!("../../../tests/fixtures/openzfs/dataset-properties")
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.is_empty())
+            .collect()
+    }
+
+    /// Verifies: acts-r6 and S-WORD-3 (the allow-list's keys are ZFS's own:
+    /// each the name of a property of the pinned OpenZFS, as `zfs get`
+    /// shows it). Technique: exhaustive over the allow-list, with its
+    /// breakers. Oracle: tool output -- `zfs get -H -o property all` of
+    /// OpenZFS 2.4.5 on the pooled machine.
+    #[test]
+    fn every_key_of_the_allow_list_is_a_property_the_pinned_openzfs_names() {
+        let names = openzfs_s_names();
+        // A block that writes every key the allow-list takes.
+        let every = checked(
+            "recordsize: 64KiB\ncompression: zstd-3\nprimarycache: metadata\nsecondarycache: \
+             none\nlogbias: throughput\nspecial_small_blocks: 32KiB\nquota: 1TiB\nrefquota: \
+             512GiB\ndirect: always\ncopies: 2\nsync: always\nredundant_metadata: most\n",
+        )
+        .expect("taken")
+        .value
+        .written();
+        assert_eq!(
+            every.len(),
+            12,
+            "a key the block takes is left out: {every:?}"
+        );
+        for (key, _) in every.iter().chain(&[("dedup", String::new())]) {
+            assert!(
+                names.contains(key),
+                "{key} is no property of the pinned OpenZFS"
+            );
+        }
+        // The breakers: a name of atomos's own, a spelling of another tool's,
+        // and OpenZFS's own short name, which `zfs get` never lists.
+        for invented in ["cache", "record_size", "recsize", "compress"] {
+            assert!(!names.contains(&invented), "{invented}");
+        }
+    }
+
     #[test]
     fn a_compression_is_lz4_a_zstandard_level_or_off() {
         // Boundaries of the Zstandard levels.
@@ -1011,6 +1181,49 @@ mod tests {
         assert!(Properties::BLOCK.fields.iter().any(
             |field| field.key == "compression" && field.help.contains(&Compression::expected())
         ));
+    }
+
+    /// Verifies: S-WORD-3. Technique: exhaustive. Oracle: specification.
+    ///
+    /// The specification is the schema's own list of words for each key,
+    /// which are OpenZFS's spellings (the coordinator's C51-b (4)). Each
+    /// word a `zfs` block reads is the word it gives ZFS: a key written
+    /// with any word of its list is given as the same key and the same
+    /// word, never another spelling. Breaker: a `word` that answers
+    /// another spelling for one value.
+    #[test]
+    fn each_word_a_dataset_s_block_reads_is_the_word_it_gives_zfs() {
+        fn words(shape: Shape) -> Vec<&'static str> {
+            let Shape::Value(Value::Word(words)) = shape else {
+                panic!("a closed set of words");
+            };
+            words.iter().map(|word| word.word).collect()
+        }
+        let keys = [
+            ("compression", words(<Compression as Shaped>::SHAPE)),
+            ("primarycache", words(<Cached as Shaped>::SHAPE)),
+            ("secondarycache", words(<Cached as Shaped>::SHAPE)),
+            ("logbias", words(<LogBias as Shaped>::SHAPE)),
+            ("direct", words(<Direct as Shaped>::SHAPE)),
+            ("sync", words(<Sync as Shaped>::SHAPE)),
+            (
+                "redundant_metadata",
+                words(<RedundantMetadata as Shaped>::SHAPE),
+            ),
+        ];
+        for (key, words) in keys {
+            assert!(words.len() > 1, "{key}: {words:?}");
+            for word in words {
+                assert_eq!(
+                    block(&format!("{key}: {word}\n"))
+                        .expect("read")
+                        .value
+                        .written(),
+                    vec![(key, word.to_owned())],
+                    "{key}: {word}"
+                );
+            }
+        }
     }
 
     proptest! {

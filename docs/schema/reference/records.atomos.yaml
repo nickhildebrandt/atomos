@@ -13,6 +13,36 @@ pools:
     datasets:
       - name: srv
         path: /srv
+      - name: media
+        path: /srv-media
+        # What it holds where that is not files of every kind -- media,
+        # archive, database, vm or logs --, whose properties follow it: its
+        # row of the profiles (docs/modules/storage.md). Default: files of
+        # every kind.
+        holds: media
+      - name: odd
+        path: /srv-odd
+        # ZFS's own properties, for a workload atomos has no word for, set
+        # over the profile of files of every kind: each key the name and the
+        # meaning OpenZFS's manual gives it (zfsprops(7)). Never beside
+        # holds. Default: the profile of what it holds.
+        zfs:
+          recordsize: 64KiB
+          compression: zstd-3
+          primarycache: metadata
+          secondarycache: none
+          logbias: throughput
+          special_small_blocks: 32KiB
+          quota: 1TiB
+          refquota: 512GiB
+          direct: always
+          # Only ever raised past ZFS's own: 2 or 3.
+          copies: 2
+          # Only ever always: disabled loses what a power cut takes.
+          sync: always
+          # most or some, held until acknowledged as
+          # dataset-metadata-less-redundant.
+          redundant_metadata: most
 
 vault:
   unlock: passphrase
@@ -25,3 +55,9 @@ keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: never  # a server that holds data stays up
 file_cache: 50%  # of the memory left once what the machine runs has its share
+
+acknowledge:
+  - warning: dataset-metadata-less-redundant
+    subject: data/odd
+    digest: 17008753ec30e0580c864b203d0540dcfc39bf080a899aa9ead724340d882b8e
+    because: the dataset holds copies of what is kept elsewhere, written often

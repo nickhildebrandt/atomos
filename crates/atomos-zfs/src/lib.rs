@@ -580,7 +580,7 @@ fn found(searched: Result<raw::Searched, raw::Unsearched>, guid: u64) -> Result<
 }
 
 /// The pool property that names the feature sets a pool is created with.
-const COMPATIBILITY: &str = "compatibility";
+const COMPATIBILITY: &str = atomos_zfs_model::compatibility::PROPERTY;
 
 /// Which features, in the table's order, the feature sets `sets` name, as
 /// `zpool_load_compat()` answered (`compatible`): a feature unknown in a
