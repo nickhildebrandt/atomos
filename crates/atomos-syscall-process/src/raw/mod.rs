@@ -780,6 +780,11 @@ mod tests {
         // attacker's, for crates/atomos-testkit/tests/console_race.rs alone.
         "ioctl_vt_activate",
         "ioctl_tiocnotty",
+        // a whole file copied alike on both of its paths (ESC-118): the
+        // read at the copy's own offset, and the tests' handler that
+        // interrupts a call without restarting it.
+        "pread64",
+        "the copy's tests' sigaction",
     ];
 
     #[test]
