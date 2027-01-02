@@ -1304,6 +1304,17 @@ impl Plan {
             || (self.jobs.iter().any(|job| job.work == Work::Binding) && binding_reads())
     }
 
+    /// Whether the run sweeps the build directories as it starts and as it
+    /// ends ([`crate::sweep`]): a whole tier's run, and every run one of
+    /// whose jobs builds into a directory of them ([`Need::build`]) -- a
+    /// named stage's build of a new head leaves its last one's units beside
+    /// it, which only a sweep removes. A run that builds nothing leaves the
+    /// directories as the last run found them.
+    #[must_use]
+    pub fn sweeps(&self) -> bool {
+        self.whole || self.jobs.iter().any(|job| job.need.build.is_some())
+    }
+
     /// The name `stage`'s times are kept and judged under in this run's
     /// history: its word, and a part's after it where the run is a part of
     /// the stage (`effect 1/2`), whose time is the part's and never the
@@ -1706,6 +1717,44 @@ mod tests {
                 assert_eq!(said, compiles || (binding && reads), "{ids:?}");
                 assert_eq!(asked.get(), !compiles && binding, "{ids:?}");
             }
+        }
+    }
+
+    /// Verifies: REQ-CI-34. Technique: equivalence partitioning -- a whole
+    /// tier's run, named stages one of which builds into a build directory,
+    /// named stages none of which does. Oracle: specification (CONTRIBUTING
+    /// §10, the sweep): a whole run sweeps, whether its tier builds or not,
+    /// and so does every named run one of whose jobs builds -- QA's
+    /// `affected`, `coverage` and `docbuild`, a block's stage 2 -- and a
+    /// named run that builds nothing does not.
+    #[test]
+    fn a_run_sweeps_where_it_is_whole_or_one_of_its_jobs_builds() {
+        let planned = |tier, stages: &[Stage]| {
+            let asked = Asked {
+                tier: Some(tier),
+                stages: stages.to_vec(),
+                ..Asked::default()
+            };
+            plan(&asked, &machine(8, 16), Inputs::default())
+        };
+        for (plan, sweeps) in [
+            (planned(Tier::Commit, &[]), true),
+            (planned(Tier::Feature, &[]), true),
+            (planned(Tier::Commit, &[Stage::Affected]), true),
+            (planned(Tier::Feature, &[Stage::Coverage]), true),
+            (planned(Tier::Commit, &[Stage::Docbuild]), true),
+            (
+                planned(
+                    Tier::Commit,
+                    &[Stage::Contract, Stage::Clippy, Stage::Docbuild],
+                ),
+                true,
+            ),
+            (planned(Tier::Commit, &[Stage::Format, Stage::Deps]), false),
+            (planned(Tier::Commit, &[Stage::Models]), false),
+        ] {
+            let ids: Vec<String> = plan.jobs.iter().map(super::Job::id).collect();
+            assert_eq!(plan.sweeps(), sweeps, "{ids:?}");
         }
     }
 

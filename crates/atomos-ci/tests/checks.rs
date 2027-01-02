@@ -527,7 +527,7 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
     }
     // Each check the driver runs itself is the driver's, and the shell no
     // longer has it.
-    let _: fn(&std::path::Path) -> Vec<String> = atomos_ci::sweep::swept;
+    let _: fn(&std::path::Path, &[u32]) -> Vec<String> = atomos_ci::sweep::swept;
     for (shell, check) in DRIVEN {
         assert!(
             !defined.contains_key(*check),

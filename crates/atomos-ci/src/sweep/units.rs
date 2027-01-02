@@ -16,16 +16,60 @@ use super::Machine;
 
 /// What of a fingerprint's record names a unit's slot. Not `deps` (a
 /// changed graph is what supersedes), not `rustc` (nor does a new
-/// toolchain), not `local` and `declared_features`.
-pub const SLOT_FIELDS: [&str; 7] = [
+/// toolchain), not `local` and `declared_features`; and not `profile`, the
+/// hash into which cargo folds the profile's settings and the workspace's
+/// lint table, so that a landing that changes a lint or a profile gives
+/// each member's units a new one, and no unit of before it would ever be
+/// superseded: of 2,129 pairs of units of one stem built from two heads of
+/// `develop` more than an hour apart, 2,079 differed in it alone
+/// (measurement 0096, amended 2027-01-01). In one build of the workspace's
+/// tests no two units differed in it and nothing else (none of 4,964
+/// slots). The hash holds the unit's compile mode as well, which the stem
+/// does not say of a check and a build of one target; that the slot takes
+/// from what the compiler wrote instead ([`metadata_only`]). It holds the
+/// link-time optimization a library is built for, and `cargo rustc`'s
+/// extra arguments, which nothing here tells apart: where one directory
+/// builds a member's library for a program's optimization and, more than
+/// an hour apart, for a test without it -- the password lists' `cargo test
+/// --release` beside the release programs in `target/release` -- one build
+/// of it may go and be compiled again once a head.
+pub const SLOT_FIELDS: [&str; 6] = [
     "features",
     "target",
-    "profile",
     "path",
     "compile_kind",
     "rustflags",
     "config",
 ];
+
+/// Whether a unit holds what a check writes -- `cargo check`, clippy, the
+/// dependencies of a documented crate -- rather than a build: its `out/`
+/// holds a crate's metadata (`.rmeta`) and nothing only a build writes --
+/// a library (`.rlib`, or a dynamic or static one) or a program (a file
+/// without an extension). What else a check leaves beside its metadata,
+/// dependency lists (`.d`) or the long type names a diagnostic shortened
+/// (`.long-type-<n>.txt`), does not make it a build. One directory holds
+/// both of a target, a check and a build of it in the same fingerprint's
+/// stem (clippy's and the tests' in a lane's `target/debug`), each read by
+/// other runs; so they are two slots, as the profile's hash kept them
+/// apart, and neither supersedes the other. A link where `out/` should be
+/// says nothing.
+#[must_use]
+pub fn metadata_only(unit: &Path) -> bool {
+    let names = listing(&unit.join("out"));
+    names.iter().any(|name| extension(name) == Some("rmeta"))
+        && !names.iter().any(|name| {
+            matches!(
+                extension(name),
+                None | Some("rlib" | "so" | "a" | "dylib" | "dll" | "lib" | "exe" | "wasm")
+            )
+        })
+}
+
+/// A file name's extension, as rustc writes it: in lower case alone.
+fn extension(name: &str) -> Option<&str> {
+    Path::new(name).extension()?.to_str()
+}
 
 /// The fingerprint of a build script's run, which invokes no compiler.
 pub const RUN: &str = "run-build-script-build-script-build";
@@ -35,9 +79,9 @@ pub const RUN: &str = "run-build-script-build-script-build";
 pub struct Unit {
     /// Its directory.
     pub path: PathBuf,
-    /// Its slot: its package and, for each fingerprint, the stem and the
-    /// record's slot fields; `None` where a record could not be read, which
-    /// no unit supersedes.
+    /// Its slot: its package, whether it is a check ([`metadata_only`]),
+    /// and, for each fingerprint, the stem and the record's slot fields;
+    /// `None` where a record could not be read, which no unit supersedes.
     pub slot: Option<String>,
     /// When a build last read it, by the file system's account: its
     /// fingerprints' newest access or modification.
@@ -252,7 +296,14 @@ pub fn unit(path: &Path, package: &str, members: &BTreeSet<String>, machine: &dy
         .map(|found| machine.times(&stamp, &found).1);
     Unit {
         path: path.to_owned(),
-        slot: certain.then(|| format!("{package}\n{}", keys.join("\n"))),
+        slot: certain.then(|| {
+            let mode = if metadata_only(path) {
+                "check"
+            } else {
+                "build"
+            };
+            format!("{package}\t{mode}\n{}", keys.join("\n"))
+        }),
         read,
         compiled,
         signals,
@@ -371,9 +422,53 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::{
-        crates_of, former_build, incremental_states, is_hash, listing, session, slot_of, unit,
+        crates_of, former_build, incremental_states, is_hash, listing, metadata_only, session,
+        slot_of, unit,
     };
     use crate::sweep::System;
+
+    /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.
+    /// A unit is a check where its `out/` holds metadata and nothing only a
+    /// build writes, as clippy's and `cargo check`'s do, a diagnostic's
+    /// shortened type names beside it; a library, a program, no metadata,
+    /// no `out/` or a link in its place is a build's.
+    #[test]
+    fn a_unit_is_a_check_where_it_wrote_metadata_alone() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let cases: [(&str, &[&str], bool); 9] = [
+            ("check", &["libsweep-1.rmeta", "sweep-1.d"], true),
+            ("rmeta", &["libsweep-1.rmeta"], true),
+            (
+                "shortened",
+                &["libsweep-1.rmeta", "sweep-1.d", "sweep-1.long-type-1.txt"],
+                true,
+            ),
+            ("dynamic", &["libsweep-1.rmeta", "libsweep-1.so"], false),
+            ("beside", &["libsweep-1.rmeta", "sweep-1"], false),
+            (
+                "library",
+                &["libsweep-1.rlib", "libsweep-1.rmeta", "sweep-1.d"],
+                false,
+            ),
+            ("program", &["sweep-1", "sweep-1.d"], false),
+            ("lists", &["sweep-1.d"], false),
+            ("empty", &[], false),
+        ];
+        for (name, files, check) in cases {
+            let out = directory.path().join(name).join("out");
+            std::fs::create_dir_all(&out).expect("made");
+            for file in files {
+                std::fs::write(out.join(file), b"").expect("written");
+            }
+            assert_eq!(metadata_only(&directory.path().join(name)), check, "{name}");
+        }
+        assert!(!metadata_only(&directory.path().join("none")));
+        let linked = directory.path().join("linked");
+        std::fs::create_dir(&linked).expect("made");
+        std::os::unix::fs::symlink(directory.path().join("check/out"), linked.join("out"))
+            .expect("linked");
+        assert!(!metadata_only(&linked), "a link's target is not read");
+    }
 
     /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.
     /// A stem names every crate its hyphens may part: what follows each.
@@ -427,8 +522,8 @@ mod tests {
 
     /// Verifies: REQ-CI-34. Technique: metamorphic. Oracle: invariant.
     /// A record's slot is the same whatever order its objects' keys come
-    /// in, and fields it does not name read as null; what is no object has
-    /// none.
+    /// in, and fields it does not name read as null, its profile's hash
+    /// not read; what is no object has none.
     #[test]
     fn a_slot_is_what_the_record_says_whatever_its_order() {
         let one = slot_of("s", r#"{"features":"[]","config":{"b":1,"a":[2,3]}}"#);
@@ -436,7 +531,12 @@ mod tests {
         assert_eq!(one, other);
         assert_eq!(
             one.as_deref(),
-            Some("s\t\"[]\"\tnull\tnull\tnull\tnull\tnull\t{\"a\":[2,3],\"b\":1}")
+            Some("s\t\"[]\"\tnull\tnull\tnull\tnull\t{\"a\":[2,3],\"b\":1}")
+        );
+        assert_eq!(
+            slot_of("s", r#"{"features":"[]","profile":1}"#),
+            slot_of("s", r#"{"features":"[]","profile":2}"#),
+            "a profile's hash alone names no slot"
         );
         assert_eq!(slot_of("s", "{"), None);
         assert_eq!(slot_of("s", "[1]"), None);

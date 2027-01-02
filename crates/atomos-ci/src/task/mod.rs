@@ -822,12 +822,16 @@ fn run(
     let Some(reaper) = std::env::var_os(process::REAPER) else {
         return crate::reaper::reaped(arguments, output);
     };
-    if let Err(error) = crate::reaper::bound(&reaper.to_string_lossy()) {
-        return failed(output, &atomos_error::said(&error));
-    }
+    let reaper = match crate::reaper::bound(&reaper.to_string_lossy()) {
+        Ok(reaper) => reaper,
+        Err(error) => return failed(output, &atomos_error::said(&error)),
+    };
+    // The run's own processes, the driver and its reaper: both run the
+    // driver's program, which a sweep does not keep away from.
+    let own = [std::process::id(), reaper];
     let interrupted = noted();
     match planned(planning)
-        .and_then(|(plan, root)| pipeline(&plan, &root, hook, output, &interrupted))
+        .and_then(|(plan, root)| pipeline(&plan, &root, hook, output, &interrupted, own))
     {
         Ok(code) => code,
         Err(error) => match error.signal() {
@@ -1075,51 +1079,51 @@ fn work_of(plan: &Plan, root: &Path) -> deadline::Work {
 }
 
 /// A run of the pipeline, `plan` in the repository at `root` -- the commit
-/// hook's where `hook`: its status. A whole commit tier over stage 1's
-/// bound on a loaded machine counts only once the driver ran it again on
-/// the machine quiet ([`times::again_quiet`]): that run's status is the
-/// one it exits with, the first's figure said beside its own.
+/// hook's where `hook` -- by the run's own processes `own`: its status. A
+/// whole commit tier over stage 1's bound on a loaded machine counts only
+/// once the driver ran it again on the machine quiet
+/// ([`times::again_quiet`]): that run's status is the one it exits with,
+/// the first's figure said beside its own.
 fn pipeline(
     plan: &Plan,
     root: &Path,
     hook: bool,
     output: &Output,
     interrupted: &Arc<AtomicI32>,
+    own: Own,
 ) -> Result<ExitCode, Error> {
     // The machine claimed for every run of it, the one again on a quiet
     // machine among them, so that the continuous mutation job yields.
     let _claim = claimed(output);
-    let first = once(plan, root, hook, output, interrupted, None)?;
     let proc = Path::new(quiet::PROC);
     repeated(
-        first,
+        |before| once(plan, root, hook, output, interrupted, own, before),
         || {
             let within = quiet_within(std::env::var_os(inputs::QUIET_WITHIN));
             quieted(output, interrupted, within, &mut || {
                 quiet::measured(proc, quiet::WINDOW)
             })
         },
-        |before| Ok(once(plan, root, hook, output, interrupted, Some(before))?.0),
     )
 }
 
-/// The status of a run, `first` with what its times said and the load it
-/// ran under -- or, where that was a whole commit tier over stage 1's bound
-/// on a loaded machine ([`times::again_quiet`]) and the machine came to be
-/// quiet (`quiet`), the status of the run once more (`again`), handed what
-/// the first said of its bound to say beside its own.
+/// The status of a run, `run` once with no run before it: its status, or,
+/// where that was a whole commit tier over stage 1's bound on a loaded
+/// machine ([`times::again_quiet`]) and the machine came to be quiet
+/// (`quiet`), the status of `run` once more, handed what the first said of
+/// its bound to say beside its own.
 fn repeated(
-    (status, said): (ExitCode, Option<Weighed>),
+    run: impl Fn(Option<&str>) -> Result<(ExitCode, Option<Weighed>), Error>,
     quiet: impl FnOnce() -> bool,
-    again: impl FnOnce(&str) -> Result<ExitCode, Error>,
 ) -> Result<ExitCode, Error> {
+    let (status, said) = run(None)?;
     let Some((said, under)) = said.filter(|(said, under)| times::again_quiet(said, *under)) else {
         return Ok(status);
     };
     if !quiet() {
         return Ok(status);
     }
-    again(&times::said_before(&said, under))
+    Ok(run(Some(&times::said_before(&said, under)))?.0)
 }
 
 /// What a run's times said, and the machine's load a core it ran under.
@@ -1135,6 +1139,7 @@ fn once(
     hook: bool,
     output: &Output,
     interrupted: &Arc<AtomicI32>,
+    own: Own,
     before: Option<&str>,
 ) -> Result<(ExitCode, Option<Weighed>), Error> {
     // Stage 1's bound, read before any job where a whole commit tier is
@@ -1165,8 +1170,8 @@ fn once(
     let deadline_of =
         |job: &plan::Job| deadline::of_job(job.stage, kept_word(plan.kept), &stages, &work);
     let directory = run_directory(root, output)?;
-    if plan.whole {
-        swept(root, output);
+    if plan.sweeps() {
+        swept(root, own, output);
         // A signal noted in the sweep stopped it at once; it ends the run.
         if let Some(signal) = atomos_syscall_process::process::noted_signal() {
             return Err(Error::Interrupted(signal.as_raw()));
@@ -1243,6 +1248,14 @@ fn once(
     let (took, ran_under) = (began.elapsed(), times::load_since(opened_under));
     let (ran, timed, again) = timed_and_kept(plan, ran, &stages, &setting, (&history, &tree))?;
     drop(holder);
+    // Swept again as it ends, the run lock let go of, where it was not
+    // asked to end: the units this run compiled anew supersede those the
+    // run before compiled, whose last use that run's own end bounds, so that
+    // the directories keep one build of a slot between runs, not two
+    // (measurement 0096, amended 2027-01-01).
+    if plan.sweeps() && interrupted.load(Ordering::SeqCst) == 0 {
+        swept(root, own, output);
+    }
     let mut said = times::said(plan, &timed, &ran.done, took, bound.as_ref());
     // The run before, over its bound on a loaded machine, said beside this
     // one's: a slowdown never hides behind a busy machine.
@@ -1482,12 +1495,22 @@ fn tree_of(root: &Path, directories: &atomos_directories::Directories, output: &
     }
 }
 
-/// The build directories swept, as every whole run starts
-/// ([`crate::sweep::swept`]): what the sweep says, a note each.
-fn swept(root: &Path, output: &Output) {
-    for line in crate::sweep::swept(root) {
+/// The run's own processes: the driver's and its reaper's.
+type Own = [u32; 2];
+
+/// The build directories swept, as every run that builds into them starts
+/// and ends ([`Plan::sweeps`], [`crate::sweep::swept`]), kept away from
+/// every process but the run's `own`: what the sweep says, a note each, and
+/// the time it took, which the run spends beside its jobs.
+fn swept(root: &Path, own: Own, output: &Output) {
+    let began = std::time::Instant::now();
+    for line in crate::sweep::swept(root, &own) {
         output.note(&line);
     }
+    output.note(&format!(
+        "the sweep took {}",
+        atomos_output::duration(began.elapsed())
+    ));
 }
 
 /// The build directories held for the run: the run lock held shared while

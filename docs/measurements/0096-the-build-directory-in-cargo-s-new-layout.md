@@ -149,16 +149,16 @@ none were unfinished or of a failed build.
 
 ## Workspace members, by cargo
 
-A slot is a package, its targets and their kinds, the features, the
-profile, the compile kind and the flags -- the fingerprints' records
-without their graph and compiler. Only a workspace member's unit is judged
-superseded: of a dependency, several units of one slot stay valid at once,
-and its next use compiles it from scratch. The fingerprint does not say
-which is which: cargo 1.100 records `CheckDepInfo` for 1,586 units of
-registry packages in atomos-kea's `target/debug`, as for 951 of the
-workspace's. So the members are what `cargo metadata --no-deps` names, of
-both workspaces. A unit whose record cannot be read has no slot and is
-never superseded.
+A slot is a package, its targets and their kinds, the features, the compile
+kind and the flags -- the fingerprints' records without their graph,
+compiler and profile hash (amended 2027-01-01, below). Only a workspace
+member's unit is judged superseded: of a dependency, several units of one
+slot stay valid at once, and its next use compiles it from scratch. The
+fingerprint does not say which is which: cargo 1.100 records `CheckDepInfo`
+for 1,586 units of registry packages in atomos-kea's `target/debug`, as for
+951 of the workspace's. So the members are what `cargo metadata --no-deps`
+names, of both workspaces. A unit whose record cannot be read has no slot
+and is never superseded.
 
 ## The clock, the bound, links
 
@@ -365,6 +365,120 @@ that measures the build directory.
   holds its own for a run's whole length, and a sweep keeps away from
   cargo commands and programs outside it.
 - **What is left is a day's work, not three.** Superseded units go an hour
-  after their last use, at the next whole run; what the three-day rule keeps
-  is the dependencies' old units, the variants not built since and the
-  states whose unit is not certain.
+  after their last use, at the next run that sweeps -- a whole run, or one
+  that builds into the build directories (amended 2027-01-01, below); what
+  the three-day rule keeps is the dependencies' old units, the variants not
+  built since and the states whose unit is not certain.
+
+## Amendment of 2027-01-01: the run's own reaper, and which runs sweep (block sweepruns)
+
+**What went wrong.** Since 2026-12-21 a run of the CI is two processes
+(decision 0200, the reaper): `cargo xtask ci`, the program cargo built into
+`target/tooling/atomos-xtask`, is the reaper, which starts itself again as
+the driver. The keep-away above left out the driver's own process alone, so
+a sweep found the reaper, a program of the build directories -- every sweep
+the records were read for, and likely every one since the driver's sweep
+came, 2026-12-23 -- and said `not swept: programs may use units after cargo
+let go of its lock: <the reaper's ID> runs
+<tree>/target/tooling/atomos-xtask`: of the gate runs of 2026-12-28 to
+2027-01-01 that wrote a sweep line, 5,411 of 5,411 (915, 1,352, 1,277,
+1,184 and 683 a day; study buildspeed-r61, H3). And only a whole run swept:
+QA's trees, which run named stages -- `affected`, `coverage`, `docbuild` --
+kept every run's test build of a new landed head beside the last (between
+two such runs 13 of about 1,800 test programs kept their unit), and one
+reached 687 GB on 2027-01-01.
+
+**What holds now.** The run's own processes are the driver's and its
+reaper's, the ID the driver is started with in `ATOMOS_CI_REAPER` and has
+checked is its parent's; a sweep keeps away from neither, and from every
+other process as before, another run's driver and an orphan handed to the
+reaper among them (`sweep::users`, handed the run's IDs). A whole run
+sweeps as it starts and as it ends, and so does every run one of whose jobs
+builds into the build directories (`Plan::sweeps`: a job whose need names a
+build directory), each time under the run lock taken alone before anything
+is read or removed -- at the end once the run let go of its own hold, and
+not where it was asked to end; a run of stages that build nothing leaves
+them as the last run found them. The run says what each sweep took. The end
+is what keeps a directory at one build of a slot between runs: a run's
+units were last read before its own end's sweep, which bounds their last
+use, and the next run that compiles their slots anew and ends more than an
+hour later removes them; with sweeps at the start alone, the units of the
+run before last went, and two builds stayed.
+
+**What guards a run that holds no run lock.** `vm-qemu.sh`'s phases, a
+lane's `cargo llvm-cov -p` and `cargo xtask first-answer` by `vm-run.sh`
+take no run lock; no sweep runs beside them, as the VM tools hold one lock
+a directory for a run's whole length (a gate's directory, a block's), and a
+sweep comes only with a run of the CI in that directory. Outside the tools
+-- a person's own worktree -- the keep-away sees a cargo command or a
+program of the build directories while one runs, and between one step and
+the next the rules keep what was read within the hour and the newest unit
+of each slot: what a step built or read is never superseded within an hour
+of it, nor unused within days.
+
+**Which slot a landing's unit fills.** Measured on atomos-build17 on
+2027-01-01 on one tree taken over three heads of `develop` more than an
+hour apart (d2e9486d5de, 3bf724a9e80, 0c22042ea20), the driver's test build
+(`affected`'s one `cargo test --no-run` of the workspace) at each, with
+this block's change from the second on: the second head's sweep found 92.5
+GB and removed nothing, as it should. Under the slot of then, at the third
+head a run's sweeps removed 7 superseded units, 668 kB, of a 178 GB
+directory, and after the third build another run's 7, 680 kB, of a 274 GB
+one. Of 2,129 pairs of a unit of the first head and one of the second of
+one package and stem, 2,079 differed in nothing of the slot but the
+record's `profile`: cargo folds the profile's settings and the workspace's
+lint table into that hash, and the workspace's lints changed between each
+two of the heads, as 28 landings of 2026-12-18 to 2027-01-01 changed them
+or a profile table, up to five a day. So a member's unit of one head was
+never superseded by the next's and waited for the unused rule's days. The
+profile's hash is out of the slot now (`sweep::units::SLOT_FIELDS`). In one
+build of the workspace's tests no two units differed in it and nothing else
+(none of 4,964 slots); but the hash holds the unit's compile mode as well,
+and one directory holds a check and a build of one target under one stem --
+clippy's and the tests' in a block's `target/debug`, 174 targets of them in
+this block's own on atomos-build14 -- so the slot says instead whether the
+unit's `out/` holds metadata alone (`sweep::units::metadata_only`): a check
+never supersedes a build, nor a build a check. The hash holds a library's
+link-time optimization and `cargo rustc`'s extra arguments too, which no
+file tells apart: where one directory builds a member's library for the
+release programs and, more than an hour later, for the password lists'
+`cargo test --release`, one build of it may go and be compiled again once a
+head. Where builds of one directory read two units of one slot in turn,
+both are read between sweeps and kept, as before.
+
+**The slot of 2027-01-01, measured** (atomos-build14 and atomos-build11,
+2027-01-01 evening, the tree at 0c22042ea20 with this block's change, the
+test set as above). A landing was laid as landings make it: the workspace's
+version anew, so each member's units in directories of their own, and one
+line more in the workspace's lint table, so a new profile hash in each
+member's record. The first head's set was 98.1 GB; the next head's beside
+it made 194.5 GB, two units of each member's target (atomos-ci's 44 where
+22 were). The third run, over an hour after the next head's first sweeps,
+removed 93.7 GB of 211 GB in 22.5 s -- 2,547 superseded units of the
+workspace's crates, the 2,124 incremental states that belonged to them and
+309 units a stopped build had left -- and left one set, 101.4 GB,
+atomos-ci's 22 units. A landing that changes a lint and nothing else makes
+no second set: the lint table is in the record's hash and not in the unit's
+directory, and cargo compiled every member's unit again in place (98.1 GB
+before and after). A check beside a build: in one `target/debug`, the tests
+of atomos-ci and atomos-json built, and clippy's check of the same targets
+compiled over an hour after the builds' last read, held 22 builds and 22
+checks of atomos-ci's targets and 21 and 17 of atomos-json's. The next
+run's sweep removed 6.5 GB of 115 GB in 12.3 s; of these, it kept all 22
+and 22 of atomos-ci's, all 17 of atomos-json's checks and 19 of its 21
+builds. Under a slot blind to the mode every build with a check beside it
+would have gone, all of atomos-ci's among them. Two of atomos-json's builds
+went, as superseded units or as the two units a stopped build left, which
+the same sweep counted; the rule that took them was not traced.
+
+**What it costs, and what a set is.** The sweep took 1.5 s on a lane's
+stage-1 target of 8.9 GB (its first sweep, at atomos-build16), 5 s on 92.5
+GB, 13 to 15 s on 176 to 178 GB and 20 s on 274 GB, at a load of 35 to 90
+on 64 cores: no rule that skips a sweep within an hour of the last is asked
+for. One set of the driver's test build is 82.4 GB cold (238.8 s), of which
+the incremental states are 29.7 GB, 36 %; built anew over the last head it
+added 83 and 95 GB (330.8 and 322.5 s). With `CARGO_INCREMENTAL=0` the cold
+set was 51.4 GB (251.5 s at a higher load) and the next head added 60.5 GB
+(307.5 s), with 28 % less written; a lane's edit of one constant in
+atomos-ci rebuilt its tests in 31 s without incremental states and in 24 to
+33 s with them.
