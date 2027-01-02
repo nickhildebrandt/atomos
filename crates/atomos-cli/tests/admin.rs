@@ -2335,6 +2335,51 @@ fn as_committed_in(to: &Path, files: &[(std::path::PathBuf, Vec<u8>)]) {
     }
 }
 
+/// Where realuse-r35's story stands once carl removed ada
+/// ([`ada_removed_by_carl`]).
+struct CarlsRemoval(
+    /// ada's computer, where she founded the project.
+    Workspace,
+    /// ada's administrator key.
+    std::path::PathBuf,
+    /// carl's administrator key.
+    std::path::PathBuf,
+    /// carl's computer, the one that wrote the removal.
+    Workspace,
+    /// The files the repository kept before the removal ([`committed`]).
+    Vec<(std::path::PathBuf, Vec<u8>)>,
+);
+
+/// realuse-r35's story up to the removal, in workspaces named after
+/// `name`: ada founds the project, made by [`vaulted_gw`], and admits
+/// carl; carl, on another computer, pulls it and removes ada.
+fn ada_removed_by_carl(name: &str) -> CarlsRemoval {
+    let ada_s = vaulted_gw(name);
+    let ada = founded(&ada_s);
+    let carl = ada_s.join("carl/id_atomos");
+    common::asks(&ada_s, &carl, "carl", PHRASE);
+    admits(&ada_s, &carl, "carl");
+    let before = committed(&ada_s);
+    let carl_s = Workspace::new(&format!("{name}-carl"));
+    as_committed_in(&carl_s, &before);
+    let (ok, said) = run_as(&carl_s, &carl, &["admin", "remove", "ada"], &[PHRASE]);
+    assert!(ok, "{said}");
+    CarlsRemoval(ada_s, ada, carl, carl_s, before)
+}
+
+/// The words in which a command on carl's computer refuses the vault once
+/// it is sealed again to ada's key at `ada`, which carl's removal took out
+/// of it: her key, the ways it can have come back, and both ways out.
+fn ada_readmitted(ada: &Path) -> [String; 4] {
+    let fingerprint = opened(ada).public().expect("public").fingerprint();
+    [
+        format!("is sealed to ada ({fingerprint}), which a write on this computer took out of it"),
+        "by a revert or a copy put back, or by an admission made on another computer".to_owned(),
+        "`atomos vault restore -p ".to_owned(),
+        "`atomos vault accept -p ".to_owned(),
+    ]
+}
+
 /// Verifies: REQ-VAULT-368; decision 0057 ("leaving rotates what the leaver
 /// could read") and decision 0096 as amended 2027-01-01 (realuse-r35-2).
 /// Technique: realuse-r35's story across two computers and one repository
@@ -2348,16 +2393,7 @@ fn as_committed_in(to: &Path, files: &[(std::path::PathBuf, Vec<u8>)]) {
 /// vault again once the revert is reverted. Escape: ESC-64.
 #[test]
 fn a_removal_the_one_removed_puts_back_is_refused_where_it_was_written() {
-    let ada_s = vaulted_gw("put-back-removed");
-    let ada = founded(&ada_s);
-    let carl = ada_s.join("carl/id_atomos");
-    common::asks(&ada_s, &carl, "carl", PHRASE);
-    admits(&ada_s, &carl, "carl");
-    let before = committed(&ada_s);
-    let carl_s = Workspace::new("put-back-removed-carl");
-    as_committed_in(&carl_s, &before);
-    let (ok, said) = run_as(&carl_s, &carl, &["admin", "remove", "ada"], &[PHRASE]);
-    assert!(ok, "{said}");
+    let CarlsRemoval(ada_s, ada, carl, carl_s, before) = ada_removed_by_carl("put-back-removed");
     let reached_its_init = |said: &str| {
         said.contains("Bring the machine's vault") && said.contains("atomos-init is not in")
     };
@@ -2369,13 +2405,7 @@ fn a_removal_the_one_removed_puts_back_is_refused_where_it_was_written() {
     as_committed_in(&ada_s, &before);
     as_committed_in(&carl_s, &committed(&ada_s));
     let said = built_to_its_init_as(&carl_s, &carl);
-    let fingerprint = opened(&ada).public().expect("public").fingerprint();
-    for words in [
-        format!("is sealed to ada ({fingerprint}), which a write on this computer took out of it"),
-        "by a revert or a copy put back, or by an admission made on another computer".to_owned(),
-        "`atomos vault restore -p ".to_owned(),
-        "`atomos vault accept -p ".to_owned(),
-    ] {
+    for words in ada_readmitted(&ada) {
         assert!(said.contains(&words), "{words}: {said}");
     }
     // The restore asks for the project's file the revert put back too --
@@ -2391,6 +2421,54 @@ fn a_removal_the_one_removed_puts_back_is_refused_where_it_was_written() {
     // The revert reverted: the build goes on past the vault.
     as_committed_in(&carl_s, &removed);
     assert!(reached_its_init(&built_to_its_init_as(&carl_s, &carl)));
+}
+
+/// Verifies: REQ-VAULT-368. Technique: scenario. Oracle: specification.
+/// realuse-r35's story with nothing written between the removal and its
+/// revert: ada founds the project and admits carl; carl, on another
+/// computer, removes ada and pushes; ada reverts that commit at once and
+/// pushes, and carl pulls -- no build and no other write of the vault in
+/// between. The vault put back then holds, by name, every entry and
+/// compartment the vault of the removal holds, and is none of the vaults
+/// this computer wrote before it: its copies find it in step, and its
+/// anchor agrees with the list of administrators put back with it. Only
+/// the record of the keys this computer took out of the vault finds it. On
+/// carl's computer, the one that wrote the removal, the build stops before
+/// it writes or fetches anything, and a write of the vault before it
+/// writes anything, each in the one sentence naming ada's key and both
+/// ways out; the vault put back stays as it is, since only `atomos vault
+/// restore` puts another in its place. Decision 0096 as amended 2027-01-01
+/// names the build and every guarded write as the places that refuse it,
+/// and says that `atomos validate` opens no vault; `atomos vault verify`
+/// and `atomos admin list`, which write nothing, are named by neither and
+/// read it as any other vault. Escape: ESC-64.
+#[test]
+fn a_removal_put_back_with_nothing_written_since_is_refused_where_it_was_written() {
+    // ada's workspace is bound to the end: her key and carl's lie in it.
+    let CarlsRemoval(_ada_s, ada, carl, carl_s, before) = ada_removed_by_carl("put-back-untouched");
+    // ada reverts carl's removal at once, and carl pulls the revert: the
+    // committed files of before.
+    as_committed_in(&carl_s, &before);
+    let vault = carl_s.join("atomos.project.vault");
+    let put_back = std::fs::read(&vault).expect("the vault");
+    let readmitted = ada_readmitted(&ada);
+    let refused = |said: &str, stops: &str| {
+        said.contains(stops) && readmitted.iter().all(|words| said.contains(words.as_str()))
+    };
+    let said = built_to_its_init_as(&carl_s, &carl);
+    // Judged with the write's, so that a red says what each of the two did.
+    let built = refused(&said, "the build stops before it writes anything: ");
+    let (ok, written) = run_as(
+        &carl_s,
+        &carl,
+        &["vault", "set", "other", "--file", "-"],
+        &[PHRASE, "x"],
+    );
+    assert!(
+        built && !ok && refused(&written, "nothing is written: "),
+        "the build: {said}\nthe write: {written}"
+    );
+    assert_eq!(std::fs::read(&vault).expect("the vault"), put_back);
 }
 
 #[test]
